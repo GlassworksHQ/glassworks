@@ -3,10 +3,9 @@
   width: min(100%, 1140px);
   min-height: 100dvh;
   margin: 0 auto;
-  padding: 0 clamp(20px, 3.2vw, 36px) 24px;
+  padding: 0 clamp(20px, 3.2vw, 36px) 20px;
   display: flex;
   flex-direction: column;
-  overflow-x: clip;
 }
 
 /* Header with quiet centered step rail on desktop */
@@ -82,7 +81,7 @@
   grid-template-rows: auto 1fr auto;
   column-gap: clamp(32px, 4.8vw, 68px);
   align-items: start;
-  padding-top: clamp(16px, 2.8vh, 32px);
+  padding-top: clamp(12px, 2vh, 24px);
 }
 
 /* Left column: heading, lede, search */
@@ -291,6 +290,10 @@
 
 .info {
   margin-top: 8px;
+  height: clamp(296px, calc(100dvh - 486px), 360px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--track) transparent;
   font-size: 14.5px;
   line-height: 1.44;
   transition: opacity 0.22s ease;
@@ -383,9 +386,13 @@
 }
 
 .tabletLink {
-  display: block;
-  text-align: center;
+  display: inline-block;
   margin-top: 10px;
+  font-size: 13.5px;
+}
+
+.tabletLinkWrap {
+  text-align: center;
 }
 
 /* Bottom footers: left links, right time + single ember CTA */
@@ -449,8 +456,19 @@
   align-items: center;
   justify-content: center;
   gap: 8px 20px;
-  padding-top: 18px;
-  margin-top: 8px;
+  padding-top: 14px;
+  margin-top: 4px;
+}
+
+.utilityFoot :global(.link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.utilityFoot :global(.link):hover {
+  color: var(--fg);
 }
 
 /* ---- Phone / narrow layout (matches approved 390x844 mockup) ---- */
@@ -506,12 +524,14 @@
 
   .stageCol {
     order: 2;
-    margin: 4px -20px 0;
+    margin: 8px -20px 0;
     padding: 0 20px;
   }
 
   .info {
     margin-top: 4px;
+    height: auto;
+    overflow: visible;
   }
 
   .infoTitle {

@@ -3,14 +3,13 @@
   position: relative;
   width: 100%;
   height: 300px;
-  contain: layout style;
   overflow: visible;
   pointer-events: none;
   user-select: none;
 }
 
 .stage.compact {
-  height: 178px;
+  height: 186px;
 }
 
 .stage.dimmed .body {
@@ -44,16 +43,16 @@
 .lampPos {
   --x: 50%;
   --y: calc(100% - 14px);
-  --gw: 720px;
-  --gh: 300px;
-  --u: 38px;
+  --gw: 940px;
+  --gh: 340px;
+  --u: 44px;
 }
 
 .compact .lampPos {
   --y: calc(100% - 10px);
-  --gw: 520px;
-  --gh: 196px;
-  --u: 28px;
+  --gw: 560px;
+  --gh: 210px;
+  --u: 30px;
 }
 
 /* The hardware body itself: always anchored cleanly above the lit line, centered horizontally. */

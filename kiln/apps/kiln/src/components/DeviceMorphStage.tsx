@@ -104,8 +104,8 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     if (lamp) {
       lamp.style.setProperty('--sl', `${f.slitWidth}px`);
       lamp.style.setProperty('--h', String(Math.min(1.18, 1 + f.lampBoost)));
-      const baseGw = compact ? 520 : 720;
-      const gw = Math.round(baseGw + (f.width - (compact ? 160 : 220)) * 0.55);
+      const baseGw = compact ? 560 : 940;
+      const gw = Math.round(baseGw + (f.width - (compact ? 160 : 220)) * 0.6);
       lamp.style.setProperty('--gw', `${gw}px`);
     }
 

@@ -135,6 +135,11 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       'lululemon Studio Mirror',
       'lululemon Studio Mirror 1.1, Alpha',
     ]);
+    // Short names from installer.json appear visibly in the row while full names stay in aria-label
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');
+    // Selection is announced once by the radio group; the stage and info area do not use aria-live
+    expect(screen.getByRole('complementary', { name: 'Selected panel' }).querySelector('[aria-live]')).toBeNull();
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
     expect(radioNames('Android')).toEqual([
       'Generic Android',

@@ -91,14 +91,14 @@ export const DESKTOP_STAGE: StageBounds = {
 };
 
 export const COMPACT_STAGE: StageBounds = {
-  wideMaxW: 232,
-  stdMaxW: 210,
-  tallMaxH: 148,
-  uprightMaxH: 138,
-  squareMaxH: 126,
-  landMaxH: 132,
-  slitMin: 92,
-  slitMax: 176,
+  wideMaxW: 224,
+  stdMaxW: 204,
+  tallMaxH: 132,
+  uprightMaxH: 124,
+  squareMaxH: 114,
+  landMaxH: 120,
+  slitMin: 88,
+  slitMax: 168,
 };
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -197,20 +197,22 @@ function stepSpring(ch: SpringChannel, dt: number, omega: number, zeta: number):
   ch.v = decay * ((b * omegaD - a * alpha) * cos - (a * omegaD + b * alpha) * sin);
 }
 
-// Geometry spring: one small ~3.8% overshoot around 230 ms, settles cleanly in ~480-580 ms, zero repeat bounce.
-const GEOM_OMEGA = 19.6;
+// Geometry spring: ~61% traveled at 150 ms, arrives with one gentle ~3.8% overshoot at ~345 ms,
+// and settles quietly around ~620-660 ms with zero repeat bounce.
+const GEOM_OMEGA = 13.8;
 const GEOM_ZETA = 0.72;
 // Material spring: near-critically damped so opacity / finish channels never overshoot [0, 1].
-const MAT_OMEGA = 16.0;
+const MAT_OMEGA = 12.5;
 const MAT_ZETA = 0.94;
 
 // Choreography timings (ms)
 const DARKEN_MS = 85;
-const HEAT_RISE_MS = 115;
-const HEAT_COOL_START_MS = 165;
-const HEAT_COOL_END_MS = 415;
-const WAKE_START_MS = 270;
-const WAKE_END_MS = 490;
+const SOFTEN_LEAD_MS = 25;
+const HEAT_RISE_MS = 140;
+const HEAT_COOL_START_MS = 230;
+const HEAT_COOL_END_MS = 520;
+const WAKE_START_MS = 370;
+const WAKE_END_MS = 600;
 const REDUCED_FADE_MS = 160;
 
 type NumericKey =
@@ -265,6 +267,7 @@ export class DeviceMorphEngine {
   private activeId: string;
   private outgoingId: string | null = null;
   private elapsedMs = 0;
+  private leadMs = 0;
   private heat = 0;
   private peakHeat = 0;
   private oldScreenStart = 0;
@@ -292,6 +295,7 @@ export class DeviceMorphEngine {
       this.channels[k] = { x: pose[k], v: 0, target: pose[k] };
     }
     this.elapsedMs = 0;
+    this.leadMs = 0;
     this.heat = 0;
     this.peakHeat = 0;
     this.oldScreenStart = 0;
@@ -368,6 +372,8 @@ export class DeviceMorphEngine {
         this.oldScreenStart = 0;
         this.oldScreenOpacity = 0;
       }
+      // Brief edge-softening beat only when starting from rest; mid-flight retargeting flows immediately.
+      this.leadMs = this.settled ? SOFTEN_LEAD_MS : 0;
       this.activeId = next.id;
       this.newScreenOpacity = 0;
       this.elapsedMs = 0;
@@ -397,9 +403,14 @@ export class DeviceMorphEngine {
       return this.snapshot();
     }
 
-    const dtSec = dt / 1000;
-    for (const k of GEOM_KEYS) stepSpring(this.channels[k], dtSec, GEOM_OMEGA, GEOM_ZETA);
-    for (const k of MAT_KEYS) stepSpring(this.channels[k], dtSec, MAT_OMEGA, MAT_ZETA);
+    const prevElapsed = this.elapsedMs - dt;
+    const springStart = Math.max(prevElapsed, this.leadMs);
+    const springDtMs = Math.max(0, this.elapsedMs - springStart);
+    const dtSec = springDtMs / 1000;
+    if (dtSec > 0) {
+      for (const k of GEOM_KEYS) stepSpring(this.channels[k], dtSec, GEOM_OMEGA, GEOM_ZETA);
+      for (const k of MAT_KEYS) stepSpring(this.channels[k], dtSec, MAT_OMEGA, MAT_ZETA);
+    }
 
     // 1. Outgoing screen powers down quickly.
     if (this.oldScreenOpacity > 0) {
@@ -432,13 +443,13 @@ export class DeviceMorphEngine {
 
     // 4. Exact settle check so zero rAF work runs at rest and final geometry matches frame.json exactly.
     const geomSettled = GEOM_KEYS.every(
-      (k) => Math.abs(this.channels[k].x - this.target[k]) < 0.25 && Math.abs(this.channels[k].v) < 1.6,
+      (k) => Math.abs(this.channels[k].x - this.target[k]) < 0.45 && Math.abs(this.channels[k].v) < 2.2,
     );
     const matSettled = MAT_KEYS.every(
-      (k) => Math.abs(this.channels[k].x - this.target[k]) < 0.008 && Math.abs(this.channels[k].v) < 0.12,
+      (k) => Math.abs(this.channels[k].x - this.target[k]) < 0.01 && Math.abs(this.channels[k].v) < 0.15,
     );
 
-    if (geomSettled && matSettled && this.heat < 0.015 && this.oldScreenOpacity < 0.005 && this.newScreenOpacity > 0.994) {
+    if (geomSettled && matSettled && this.heat < 0.02 && this.oldScreenOpacity < 0.005 && this.newScreenOpacity > 0.992) {
       return this.snap(this.target);
     }
 

@@ -48,6 +48,20 @@ function stripBrand(f: Pick<FrameDesign, 'name' | 'brand'>): string {
   return f.name;
 }
 
+/**
+ * Short row label derived strictly from frame data: uses the frame's own `installer.json` short name
+ * (`words.short` or `device.short`) when it is a model suffix of `stripBrand(f)`, otherwise `stripBrand(f)`.
+ */
+function shortModelName(f: Pick<FrameDesign, 'id' | 'name' | 'brand'>): string {
+  const withoutBrand = stripBrand(f);
+  const inst = INSTALLERS[f.id];
+  const short = inst?.words?.short ?? inst?.device?.short;
+  if (short && short.length < withoutBrand.length && withoutBrand.endsWith(short)) {
+    return short;
+  }
+  return withoutBrand;
+}
+
 export interface BrandRow {
   brand: string;
   items: FrameDesign[];
@@ -127,6 +141,7 @@ function matchesSearch(t: ReturnType<typeof useKilnT>, f: FrameDesign, q: string
   const hay = [
     f.name,
     f.brand ?? '',
+    shortModelName(f),
     base ? stripBrand(base) : '',
     f.aka ?? '',
     f.summary,
@@ -199,7 +214,7 @@ function DevicePill({ f, isGenericBase }: { f: FrameDesign; isGenericBase: boole
   const stage = f.status === 'stable' ? '' : `, ${STAGE_TEXT[f.status]}`;
   const tags = cardTags(f.ratings).map((x) => x.text);
   const tested = f.tested && testedText(f.tested);
-  const pillLabel = isGenericBase ? t('picker.anyDevice') : stripBrand(f);
+  const pillLabel = isGenericBase ? t('picker.anyDevice') : shortModelName(f);
 
   return (
     <>
@@ -438,7 +453,7 @@ export function Picker() {
               label={design ? t('picker.running', { name: design.name }) : undefined}
             />
 
-            <div className={`${p.info} ${!design ? p.infoHidden : ''}`} aria-live="polite">
+            <div className={`${p.info} ${!design ? p.infoHidden : ''}`}>
               {design && (
                 <>
                   <div className={p.infoCenter}>
@@ -479,9 +494,11 @@ export function Picker() {
                     )}
 
                     {data?.onDevice && (
-                      <Link className={`link ${p.tabletLink}`} href={`${frame}/${data.onDevice.route}`}>
-                        {t('picker.tablet')}
-                      </Link>
+                      <div className={p.tabletLinkWrap}>
+                        <Link className={`${p.quietLink} ${p.tabletLink}`} href={`${frame}/${data.onDevice.route}`}>
+                          {t('picker.tablet')}
+                        </Link>
+                      </div>
                     )}
 
                     <div className={p.clarityRow}>

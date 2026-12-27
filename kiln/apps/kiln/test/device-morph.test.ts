@@ -59,7 +59,7 @@ describe('device morph engine', () => {
   const upright = poseFromModel('sonoff-nspanel-pro-120', frameById('sonoff-nspanel-pro-120').model, DESKTOP_STAGE);
   const tablet = poseFromModel('google-pixel-tablet', frameById('google-pixel-tablet').model, DESKTOP_STAGE);
 
-  it('settles onto the exact target frame geometry in ~450-650 ms with one small overshoot and stops at rest', () => {
+  it('travels ~60% at 150 ms, peaks with one small overshoot at 320-360 ms, settles by ~650 ms, and stops at rest', () => {
     const engine = new DeviceMorphEngine(s1);
     const start = engine.retarget(mirror);
     expect(start.settled).toBe(false);
@@ -69,8 +69,14 @@ describe('device morph engine', () => {
     const { frames, totalMs } = runToSettle(engine, 16);
     const last = frames.at(-1)!;
     expect(last.settled).toBe(true);
-    expect(totalMs).toBeGreaterThanOrEqual(450);
-    expect(totalMs).toBeLessThanOrEqual(610);
+    expect(totalMs).toBeGreaterThanOrEqual(560);
+    expect(totalMs).toBeLessThanOrEqual(700);
+
+    // At ~150 ms, width has traveled ~55-70% of the way (not already finished at 110 ms!)
+    const at150 = frames[Math.round(150 / 16) - 1]!;
+    const frac150 = (s1.width - at150.width) / (s1.width - mirror.width);
+    expect(frac150).toBeGreaterThan(0.5);
+    expect(frac150).toBeLessThan(0.72);
 
     // Exact final geometry matches target pose down to the sub-pixel, zero heat, screen fully awake.
     expect(last.width).toBe(mirror.width);
@@ -88,15 +94,24 @@ describe('device morph engine', () => {
     expect(last.newScreenOpacity).toBe(1);
     expect(last.outgoingId).toBeNull();
 
-    // One gentle overshoot on height (> mirror.height briefly, by < 8%), never repeating bounces.
-    const peakHeight = Math.max(...frames.map((f) => f.height));
+    // One gentle overshoot on height arriving around 320-380 ms (> mirror.height briefly, by < 8%), no repeat bounce.
+    let peakHeight = 0;
+    let peakMs = 0;
+    frames.forEach((f, idx) => {
+      if (f.height > peakHeight) {
+        peakHeight = f.height;
+        peakMs = (idx + 1) * 16;
+      }
+    });
     expect(peakHeight).toBeGreaterThan(mirror.height);
     expect(peakHeight - mirror.height).toBeLessThan((mirror.height - s1.height) * 0.08);
+    expect(peakMs).toBeGreaterThanOrEqual(310);
+    expect(peakMs).toBeLessThanOrEqual(385);
 
     // Kiln choreography: old screen darkens early, glass warms mid-flight, new screen wakes up after cooling begins.
     const early = frames[Math.floor(80 / 16)]!;
-    const mid = frames[Math.floor(170 / 16)]!;
-    const waking = frames[Math.floor(420 / 16)]!;
+    const mid = frames[Math.floor(190 / 16)]!;
+    const waking = frames[Math.floor(480 / 16)]!;
     expect(early.oldScreenOpacity).toBeLessThan(0.5);
     expect(mid.heat).toBeGreaterThan(0.3);
     expect(mid.newScreenOpacity).toBe(0);
@@ -112,9 +127,9 @@ describe('device morph engine', () => {
     const engine = new DeviceMorphEngine(s1);
     engine.retarget(mirror);
 
-    // Advance ~96 ms midway from wide S1 to tall Mirror
+    // Advance ~144 ms midway from wide S1 to tall Mirror
     let mid!: MorphFrame;
-    for (let i = 0; i < 6; i++) mid = engine.step(16);
+    for (let i = 0; i < 9; i++) mid = engine.step(16);
     expect(mid.width).toBeLessThan(s1.width - 20);
     expect(mid.width).toBeGreaterThan(mirror.width + 20);
     expect(mid.height).toBeGreaterThan(s1.height + 15);

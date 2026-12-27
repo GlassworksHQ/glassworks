@@ -21,12 +21,12 @@
   --turn-wash: color-mix(in srgb, var(--amber) 12%, transparent);
   --bad-wash: color-mix(in srgb, var(--rose) 10%, transparent);
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
-  /* Kiln's Uplight lamp: ember by default; sky-to-violet (.cool) only where Glassworks itself wakes up */
-  --lamp-a: color-mix(in srgb, var(--ember-a) 74%, var(--ember-b));
-  --lamp-b: color-mix(in srgb, var(--ember-b) 82%, var(--ember-a));
+  /* Kiln's Uplight lamp: warm ember orange by default; sky-to-violet (.cool) only where Glassworks wakes up */
+  --lamp-a: color-mix(in srgb, var(--ember-a) 84%, var(--ember-b));
+  --lamp-b: color-mix(in srgb, var(--ember-a) 52%, var(--ember-b));
   --lamp-pa: color-mix(in srgb, var(--ember-a) 68%, var(--s-fg));
-  --lamp-pb: color-mix(in srgb, var(--ember-b) 48%, var(--s-fg));
-  --lamp-core: color-mix(in srgb, var(--s-fg) 92%, var(--ember-a));
+  --lamp-pb: color-mix(in srgb, var(--lamp-b) 44%, var(--s-fg));
+  --lamp-core: color-mix(in srgb, var(--s-fg) 95%, var(--ember-a));
   --lamp-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -75,10 +75,10 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 /* ---- Uplight lamp: shared ground for Kiln screens (light: 2px line, no glow; dark: warm ember wash + bright pale core) ---- */
 .uplight-lamp {
   --h: 1;
-  --gw: 760px;
-  --gh: 320px;
+  --gw: 940px;
+  --gh: 340px;
   --sl: 190px;
-  --u: 40px;
+  --u: 44px;
   position: absolute;
   left: var(--x, 50%);
   top: var(--y, 100%);
@@ -105,13 +105,13 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
   opacity: 1;
   -webkit-mask-image: linear-gradient(var(--fg) calc(100% - var(--u)), color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68), color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36), transparent);
   mask-image: linear-gradient(var(--fg) calc(100% - var(--u)), color-mix(in srgb, var(--fg) 40%, transparent) calc(100% - var(--u) * 0.68), color-mix(in srgb, var(--fg) 12%, transparent) calc(100% - var(--u) * 0.36), transparent);
-  /* light mode: calm 4–6% tint only, no glow */
+  /* light mode: calm 4–6% warm tint only, fading to 0 well inside every edge, no glow */
   background: radial-gradient(
-    50% 96% at 50% calc(100% - var(--u)),
-    color-mix(in srgb, var(--lamp-a) 6%, transparent),
-    color-mix(in srgb, var(--lamp-b) 4.5%, transparent) 45%,
-    color-mix(in srgb, var(--lamp-b) 1.3%, transparent) 78%,
-    transparent
+    42% 82% at 50% calc(100% - var(--u)),
+    color-mix(in srgb, var(--lamp-a) 5.5%, transparent) 0%,
+    color-mix(in srgb, var(--lamp-b) 3.8%, transparent) 44%,
+    color-mix(in srgb, var(--lamp-b) 1%, transparent) 74%,
+    transparent 92%
   );
   transition: opacity 0.4s var(--lamp-ease), transform 0.5s var(--lamp-ease);
 }
@@ -125,8 +125,8 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
   border-radius: 9px;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--lamp-a) 82%, var(--fg)),
-    color-mix(in srgb, var(--lamp-b) 82%, var(--fg))
+    color-mix(in srgb, var(--lamp-a) 80%, var(--fg)),
+    color-mix(in srgb, var(--lamp-b) 80%, var(--fg))
   );
   box-shadow: none;
   transition: background 0.35s var(--lamp-ease), opacity 0.35s var(--lamp-ease);
@@ -136,48 +136,44 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
 @media (prefers-color-scheme: dark) {
   .uplight-lamp::before {
     opacity: calc(0.3 + 0.7 * var(--h));
+    /* Every ellipse's center + radius stays strictly <= 96% inside the box and reaches 0% by 92% so there is never a hard edge. */
     background:
-      radial-gradient(18% 24% at 50% calc(100% - var(--u)),
-        color-mix(in srgb, var(--lamp-core) 60%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-core) 56%, transparent) 10%,
-        color-mix(in srgb, var(--lamp-core) 47%, transparent) 22%,
-        color-mix(in srgb, var(--lamp-core) 34%, transparent) 34%,
-        color-mix(in srgb, var(--lamp-core) 22%, transparent) 46%,
-        color-mix(in srgb, var(--lamp-core) 12.6%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-core) 6%, transparent) 70%,
-        color-mix(in srgb, var(--lamp-core) 2.1%, transparent) 82%,
-        color-mix(in srgb, var(--lamp-core) 0.5%, transparent) 92%,
-        transparent 100%),
-      radial-gradient(40% 62% at 47% calc(100% - var(--u)),
-        color-mix(in srgb, var(--lamp-a) 66%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-a) 62%, transparent) 10%,
-        color-mix(in srgb, var(--lamp-a) 51%, transparent) 22%,
-        color-mix(in srgb, var(--lamp-a) 38%, transparent) 34%,
-        color-mix(in srgb, var(--lamp-a) 24%, transparent) 46%,
-        color-mix(in srgb, var(--lamp-a) 13.8%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-a) 6.6%, transparent) 70%,
-        color-mix(in srgb, var(--lamp-a) 2.3%, transparent) 82%,
-        color-mix(in srgb, var(--lamp-a) 0.5%, transparent) 92%,
-        transparent 100%),
-      radial-gradient(50% 98% at 54% calc(100% - var(--u)),
-        color-mix(in srgb, var(--lamp-b) 35%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-b) 33%, transparent) 10%,
-        color-mix(in srgb, var(--lamp-b) 27%, transparent) 22%,
-        color-mix(in srgb, var(--lamp-b) 20%, transparent) 34%,
-        color-mix(in srgb, var(--lamp-b) 13%, transparent) 46%,
-        color-mix(in srgb, var(--lamp-b) 7.4%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-b) 3.5%, transparent) 70%,
-        color-mix(in srgb, var(--lamp-b) 1.2%, transparent) 82%,
-        color-mix(in srgb, var(--lamp-b) 0.3%, transparent) 92%,
-        transparent 100%);
+      radial-gradient(16% 24% at 50% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-core) 58%, transparent) 12%,
+        color-mix(in srgb, var(--lamp-core) 46%, transparent) 26%,
+        color-mix(in srgb, var(--lamp-core) 30%, transparent) 42%,
+        color-mix(in srgb, var(--lamp-core) 16%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-core) 6%, transparent) 74%,
+        color-mix(in srgb, var(--lamp-core) 1.5%, transparent) 86%,
+        transparent 96%),
+      radial-gradient(36% 58% at 48% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-a) 66%, transparent) 12%,
+        color-mix(in srgb, var(--lamp-a) 52%, transparent) 26%,
+        color-mix(in srgb, var(--lamp-a) 34%, transparent) 42%,
+        color-mix(in srgb, var(--lamp-a) 18%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-a) 7%, transparent) 74%,
+        color-mix(in srgb, var(--lamp-a) 1.6%, transparent) 86%,
+        transparent 96%),
+      radial-gradient(43% 84% at 51% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-b) 32%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-b) 28%, transparent) 12%,
+        color-mix(in srgb, var(--lamp-b) 21%, transparent) 26%,
+        color-mix(in srgb, var(--lamp-b) 13%, transparent) 42%,
+        color-mix(in srgb, var(--lamp-b) 6.5%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-b) 2.2%, transparent) 74%,
+        color-mix(in srgb, var(--lamp-b) 0.5%, transparent) 86%,
+        transparent 94%);
   }
   .uplight-lamp::after {
     top: -2px;
     height: 3.5px;
-    background: linear-gradient(90deg, var(--lamp-pa), var(--lamp-core) 45%, var(--lamp-pb));
+    background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
     box-shadow:
-      -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 60%, transparent),
-      10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 55%, transparent);
+      0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+      -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+      10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
   }
   .uplight-lamp.off::before { opacity: 0; }
   .uplight-lamp.off::after { background: var(--track); box-shadow: none; }
