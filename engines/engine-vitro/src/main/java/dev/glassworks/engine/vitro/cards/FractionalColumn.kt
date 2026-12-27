@@ -62,12 +62,14 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     }
 
     /**
+     * May re-measure this column if its cached width went stale; call from measure or after measure, never from onDraw.
      * The exact height the last measure stacked, px: the children's exact heights (or their own, for the rest), margins
-     * and padding, unrounded. Re-measures if Android's measure cache answered for another width than the children hold.
+     * and padding, unrounded.
      */
     val exactHeight: Float
         get() {
             if (exactWidth >= 0 && measuredWidth != exactWidth) {
+                exactHeightRemeasures++
                 forceMeasure(this)
                 measure(
                     MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
@@ -79,6 +81,8 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
 
     private var measuredExactHeight = 0f
     internal var exactWidth = -1
+        private set
+    internal var exactHeightRemeasures = 0
         private set
 
     /** What the paddings and a child's margin above it lost to whole px ([cssPadding], [cssMarginAbove]). */

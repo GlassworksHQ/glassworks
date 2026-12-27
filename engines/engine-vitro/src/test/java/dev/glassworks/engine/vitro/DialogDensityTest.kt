@@ -171,6 +171,8 @@ class DialogDensityTest {
         val view = GroupSpeakersDialog.Speakers(ctx, ids.first(), {})
         try {
             place(view)
+            assertEquals("Steady-state speakers measure must not force a second pass at $dp × $scale", 0, view.forcedPanelRemeasures)
+            assertEquals("Speakers layout must not trigger exactHeight re-measure at $dp × $scale", 0, view.list.exactHeightRemeasures)
             val rows = view.rows.values.toList()
             assertEquals(4, rows.size)
             // The speaker list starts 92 CSS pixels below the top, plus one header divider.

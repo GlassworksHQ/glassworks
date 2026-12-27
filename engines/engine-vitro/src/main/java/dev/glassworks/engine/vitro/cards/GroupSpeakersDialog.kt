@@ -95,7 +95,9 @@ internal object GroupSpeakersDialog {
 
         /** Half of the 16 px between two rows, which is theirs: their switches' touch targets reach that far. */
         private val gap = ctx.span(0f, 8f)
-        private val list = DialogColumn(ctx.context)
+        internal val list = DialogColumn(ctx.context)
+        internal var forcedPanelRemeasures = 0
+            private set
 
         private fun uncappedPanel(containerHeight: Int): Pair<Float, Float>? {
             if (whole) return null
@@ -112,6 +114,7 @@ internal object GroupSpeakersDialog {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             val expectedListWidth = (panel.measuredWidth - 2 * ctx.span(0f, 24f)).coerceAtLeast(0)
             if (list.childCount > 0 && list.exactWidth != expectedListWidth) {
+                forcedPanelRemeasures++
                 FractionalColumn.forceMeasure(panel)
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             }
