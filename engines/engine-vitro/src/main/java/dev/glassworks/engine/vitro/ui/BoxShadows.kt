@@ -370,33 +370,35 @@ internal class BoxShadows(
     internal fun paint(canvas: Canvas, box: RectF, radii: FloatArray) {
         // The first layer is on top.
         if (inside) return layers.asReversed().forEach { paintInside(canvas, box, radii, it) }
-        val saved = canvas.save()
-        if (!soft) clip(canvas, box, radii)
         for (l in layers.asReversed()) {
             val spread = l.spread * dp
-            rect.set(box)
-            rect.inset(-spread, -spread)
-            if (rect.width() <= 0f || rect.height() <= 0f) continue
             val (dx, dy) = l.dx * dp to l.dy * dp
             // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
             val sigma = (l.blur * dp / 2f).let { if (canvas.isHardwareAccelerated || small && !soft || !kept || radii.all { r -> r + spread <= 0f }) it else softwareSigma(it) }
             if (sigma > 0f) {
+                rect.set(box)
+                rect.inset(-spread, -spread)
+                if (rect.isEmpty) continue
                 rect.offset(-AWAY, 0f)
                 paint.color = Color.BLACK
                 paint.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), AWAY + dx, dy, l.color)
             } else {
-                rect.offset(dx, dy)
+                // GeckoView snaps the two edges separately. At 1.5x a 3 px ring reaches 4 px up and 5 down.
+                rect.set(
+                    box.left + floor(dx - spread + 0.5f), box.top + floor(dy - spread + 0.5f),
+                    box.right + floor(dx + spread + 0.5f), box.bottom + floor(dy + spread + 0.5f),
+                )
+                if (rect.isEmpty) continue
                 paint.color = l.color
                 paint.clearShadowLayer()
             }
             shape.reset()
             shape.addRoundRect(rect, FloatArray(8) { spreadRadius(radii[it], spread) }, Path.Direction.CW)
-            canvas.drawPath(shape, paint)
+            drawLayer(canvas, box, radii, sigma)
         }
-        canvas.restoreToCount(saved)
     }
 
-    /** An `inset` layer: all but a hole the size of [box]. A sharp one is one shape, as a hardware canvas cuts no smooth edge round a corner. */
+    /** An `inset` layer: all but a hole the size of [box]. */
     private fun paintInside(canvas: Canvas, box: RectF, radii: FloatArray, l: BoxShadow) {
         val spread = l.spread * dp
         val sigma = (l.blur * dp / 2f).let { if (canvas.isHardwareAccelerated) it else softwareSigma(it) }
@@ -417,13 +419,22 @@ internal class BoxShadows(
         if (sigma <= 0f) {
             paint.color = l.color
             paint.clearShadowLayer()
+        } else {
+            paint.color = Color.BLACK
+            paint.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), away + dx, dy, l.color)
+        }
+        drawLayer(canvas, box, radii, sigma)
+    }
+
+    /** Draw both edges of a sharp ring in one path. A hardware clip leaves steps along the card's corners. */
+    private fun drawLayer(canvas: Canvas, box: RectF, radii: FloatArray, sigma: Float) {
+        if (sigma <= 0f) {
             outside.reset()
+            outside.fillType = Path.FillType.WINDING
             outside.addRoundRect(box, radii, Path.Direction.CW)
-            if (shape.op(outside, Path.Op.INTERSECT)) canvas.drawPath(shape, paint)
+            if (shape.op(outside, if (inside) Path.Op.INTERSECT else Path.Op.DIFFERENCE)) canvas.drawPath(shape, paint)
             return
         }
-        paint.color = Color.BLACK
-        paint.setShadowLayer(((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f), away + dx, dy, l.color)
         val saved = canvas.save()
         if (!soft) clip(canvas, box, radii)
         canvas.drawPath(shape, paint)

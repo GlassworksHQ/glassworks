@@ -13,6 +13,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Region
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -632,6 +633,40 @@ class BoxShadowsTest {
         for (d in 0..6) {
             assertEquals("$d px down", past(d + 0.5 - 2, 3.0), moved(150, 50 + d), 0.03)
             assertEquals("$d px up", 0.0, moved(150, 249 - d), 0.02)
+        }
+    }
+
+    /** The inside edge of a ring is smooth too, even when a blurred layer was drawn first (#4739). */
+    @Test fun aSharpRingSmoothsItsInnerCorners() {
+        for (css in listOf("0 0 0 4px red", "0 0 0 4px red, 0 0 8px blue")) {
+            val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+            val shadows = BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 40f)
+            // The bitmap canvas smooths clips. Make the cut in whole pixels as on the panel.
+            val canvas = object : Canvas(bmp) {
+                override fun clipPath(path: Path): Boolean {
+                    val pixels = Region()
+                    pixels.setPath(path, Region(clipBounds))
+                    return super.clipPath(pixels.boundaryPath)
+                }
+            }
+            shadows.paint(canvas, RectF(20f, 20f, 180f, 180f), FloatArray(8) { 40f })
+            // The inner curve crosses the diagonal at 60 - 40 / sqrt(2) = 31.72 px.
+            assertEquals(css, Color.RED, bmp.getPixel(30, 30))
+            val edge = bmp.getPixel(31, 31)
+            assertTrue("$css: inner edge alpha ${Color.alpha(edge)}", Color.alpha(edge) in 1..254 && Color.red(edge) > Color.blue(edge))
+            assertEquals(css, Color.TRANSPARENT, bmp.getPixel(33, 33))
+        }
+    }
+
+    /** At 1.5x GeckoView rounds the outer bounds of a 3 CSS px ring to whole screen pixels. */
+    @Test fun aSharpRingSnapsEachEdge() {
+        val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+        val shadows = BoxShadows(BoxShadows.parse("0 0 0 3px red", Color.BLACK)!!, 1.5f, 36f)
+        shadows.draw(Canvas(bmp), RectF(20f, 20f, 180f, 180f), FloatArray(8) { 36f })
+        for (i in 14..186) {
+            val expected = if (i in 16..19 || i in 180..184) Color.RED else Color.TRANSPARENT
+            assertEquals("horizontal at $i", expected, bmp.getPixel(i, 100))
+            assertEquals("vertical at $i", expected, bmp.getPixel(100, i))
         }
     }
 
