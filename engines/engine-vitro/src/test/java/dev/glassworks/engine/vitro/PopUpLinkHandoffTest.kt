@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -637,7 +638,17 @@ class PopUpLinkHandoffTest {
         assertEquals(listOf("$living#kitchen"), fb.fallbackPage().loads.toList())
     }
 
-    @Test fun bubbleHashMatchingAcceptsBothSpellingsAndWalksContainers() {
+    @Test fun theFrontendOnlyGetsAPopUpWhoseNameMatchesTheBrowserHash() {
+        server.dashboardConfig = JSONObject(WALL_DASHBOARD.replace("#kitchen", "#küche"))
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        tapNavigate(page, "/wall-test/living#k%C3%BCche")
+        assertNative(page)
+        assertFalse("Bubble compares the encoded browser hash verbatim", fb.opens.any { it.background == Color.BLACK })
+        assertNull(vitroView(page).popUps.sheet)
+    }
+
+    @Test fun bubbleHashMatchingUsesTheBrowserSpellingAndWalksContainers() {
         val withBubble = IslandScripts.of(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")))
         val withoutBubble = IslandScripts.of(emptyList())
 
@@ -646,7 +657,7 @@ class PopUpLinkHandoffTest {
             return LovelaceParser.parseDashboard(JSONObject("""{"views":[$body]}""")).views.single()
         }
 
-        // As in Bubble, a leading # is required. Vitro also accepts a literal character in place of its percent escape.
+        // The frontend compares the browser hash verbatim. Only a native pop-up accepts both spellings.
         val edgeView = viewOf("""[
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"#lights%20on"},
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k\u00fcche"},
@@ -660,8 +671,8 @@ class PopUpLinkHandoffTest {
         assertTrue(FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withBubble))
         assertFalse("missing Bubble resource", FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withoutBubble))
         assertFalse("case sensitive", FrontendLinks.opensPopUp("$living#Lights%20on", edgeView, withBubble))
-        assertTrue("literal config matches browser location.hash", FrontendLinks.opensPopUp("$living#k\u00fcche", edgeView, withBubble))
-        assertTrue(FrontendLinks.opensPopUp("$living#k%c3%bcche", edgeView, withBubble))
+        assertFalse("a literal config cannot match browser location.hash", FrontendLinks.opensPopUp("$living#k\u00fcche", edgeView, withBubble))
+        assertFalse(FrontendLinks.opensPopUp("$living#k%c3%bcche", edgeView, withBubble))
         assertFalse("decode only once", FrontendLinks.opensPopUp("$living#k%25C3%25BCche", edgeView, withBubble))
         assertFalse("plus stays a plus", FrontendLinks.opensPopUp("$living#lights+on", edgeView, withBubble))
         assertTrue("browser-encoded config #k%C3%BCche-enc matches #küche-enc", FrontendLinks.opensPopUp("$living#k\u00fcche-enc", edgeView, withBubble))

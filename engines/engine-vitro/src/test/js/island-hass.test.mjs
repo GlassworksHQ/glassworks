@@ -635,6 +635,30 @@ test('island address and capability never leave via navigate, location-changed, 
   ]);
 });
 
+test('island anchors and location changes recognize encoded native pop-up names once', async () => {
+  const page = await openPage({ card: plainCard });
+  const fire = (type, ev) => { for (const fn of page.listeners[type] || []) fn(ev); };
+  page.ws().push({ type: 'popUpHashes', hashes: ['#küche', '#caf%C3%A9'] });
+  await settle();
+  const click = (hash) => {
+    const href = new URL(hash, page.sandbox.location.href).href;
+    let prevented = false;
+    fire('click', { button: 0, composedPath: () => [{ localName: 'a', href }], preventDefault() { prevented = true; } });
+    return prevented;
+  };
+  assert.equal(click('#k%C3%BCche'), true);
+  assert.equal(click('#k%25C3%25BCche'), false);
+  assert.equal(click('#küche-2'), false);
+  page.sandbox.history.pushState(null, '', '#caf%c3%a9');
+  fire('location-changed', { detail: {} });
+  assert.equal(page.sandbox.location.hash, '');
+  page.sandbox.history.pushState(null, '', '#k%C3%BCche');
+  fire('location-changed', { detail: {} });
+  assert.equal(page.sandbox.location.hash, '');
+  await settle();
+  assert.deepEqual(page.sent('navigate').map((m) => m.path), ['#k%C3%BCche', '#caf%c3%a9', '#k%C3%BCche']);
+});
+
 test('plain <a href="#popup"> and same-page query links route to Vitro cleanly (#3506)', async () => {
   const cap = '/0123456789abcdef0123456789abcdef';
   const islandPath = `${cap}/__vitro/island/s0`;

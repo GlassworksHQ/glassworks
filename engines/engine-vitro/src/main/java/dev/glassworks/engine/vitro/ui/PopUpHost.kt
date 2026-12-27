@@ -69,8 +69,11 @@ internal class PopUpHost(private val owner: VitroView) {
         return popUps[hash] ?: popUps.values.lastOrNull { FrontendLinks.matchesPopUpHash(hash, it.hash) }
     }
 
+    // The view can predate get_config. Check the current release and theme even for a link on the same view.
+    private fun drawable(view: ViewConfig, url: String?) = named(view, url)?.takeIf { reason(view, it) == null }
+
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
-    fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
+    fun draws(view: ViewConfig, url: String?): Boolean = drawable(view, url) != null
 
     /** Use the same native pop-ups for plain links as for a navigation action on this view. */
     fun linkHashes(view: ViewConfig): Set<String> =
@@ -98,10 +101,11 @@ internal class PopUpHost(private val owner: VitroView) {
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
-    fun ask(view: ViewConfig, url: String?) {
+    fun ask(view: ViewConfig, url: String?): Boolean {
         pageUrl = url
-        asked = named(view, url)?.takeIf { reason(view, it) == null }?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         open?.let { if (asked != it.view to it.hash) drop(it) }
+        return asked != null
     }
 
     /** The address moved to [url] on [view], already on screen: a link to a pop-up opens it, and closes it when it's the one open. */
@@ -113,7 +117,7 @@ internal class PopUpHost(private val owner: VitroView) {
             return
         }
         pageUrl = url
-        asked = named(view, url)?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         if (asked == null) was?.let(::dismiss) else {
             was?.let(::drop)
             show(view)
