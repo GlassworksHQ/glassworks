@@ -241,6 +241,14 @@ class McpServerTest {
         val actionsToken = manage.enroll("ActionsOnly", "mcp", setOf("actions"))
         val actionsSession = initialize(actionsToken)
         assertEquals(setOf("run_panel_action", "identify_panel"), listToolNames(actionsToken, actionsSession))
+
+        // 5. Software-only token advertises both install_official_shard and run_panel_action (update/install).
+        manage.hasShardsApi = true
+        val swToken = manage.enroll("SoftwareOnly", "mcp", setOf("diagnostics", "software"))
+        val swSession = initialize(swToken)
+        val swTools = listToolNames(swToken, swSession)
+        assertTrue("install_official_shard present", "install_official_shard" in swTools)
+        assertTrue("run_panel_action present for software update actions", "run_panel_action" in swTools)
     }
 
     // ------------------------------------------------------------------ Read-only block, Intercom diagnostics & redaction
@@ -385,6 +393,119 @@ class McpServerTest {
         assertEquals("upstream_timeout", res.getJSONObject("structuredContent").getString("code"))
         assertFalse("raw token never echoed", res.toString().contains(token))
     }
+
+    // ------------------------------------------------------------------ HTTP hardening, JSON-RPC edge cases & per-client session quota
+
+    @Test fun httpHardeningProtocolEdgeCasesAndPerClientSessionCap() {
+        val tokenA = manage.enroll("ClientA", "mcp", setOf("diagnostics", "settings"))
+        val tokenB = manage.enroll("ClientB", "mcp", setOf("diagnostics"))
+        val sessionA = initialize(tokenA)
+
+        // 204 DELETE response must omit Content-Length per RFC 9110.
+        val delSession = initialize(tokenB)
+        val delRes = rawMcp("DELETE", "/mcp", "", token = tokenB, sessionId = delSession)
+        assertEquals(204, delRes.status)
+        assertFalse("204 must not send Content-Length", "content-length" in delRes.headers)
+
+        // Duplicate Content-Length and Host headers are rejected with 400.
+        assertEquals(
+            400,
+            rawWire("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nContent-Length: 0\r\n\r\n").status,
+        )
+        assertEquals(
+            400,
+            rawWire("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nContent-Length: 2\r\nContent-Length: 2\r\n\r\n{}").status,
+        )
+        // Transfer-Encoding: chunked is rejected with 400.
+        assertEquals(
+            400,
+            rawWire("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n").status,
+        )
+        // Oversized body is rejected with 413.
+        assertEquals(
+            413,
+            rawWire("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nContent-Length: 70000\r\n\r\n").status,
+        )
+        // Missing Content-Type on POST /mcp returns 415.
+        val noCt = rawWire("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:${mcpServer.localPort}\r\nAuthorization: Bearer $tokenA\r\nContent-Length: 2\r\n\r\n{}")
+        assertEquals(415, noCt.status)
+
+        // Expect: 100-continue receives 100 CONTINUE followed by 200 OK.
+        val pingBody = JSONObject().put("jsonrpc", "2.0").put("id", 77).put("method", "ping").toString()
+        val expectRaw = rawWireBytes(
+            "POST /mcp HTTP/1.1\r\n" +
+                "Host: 127.0.0.1:${mcpServer.localPort}\r\n" +
+                "Authorization: Bearer $tokenA\r\n" +
+                "MCP-Session-Id: $sessionA\r\n" +
+                "Content-Type: application/json\r\n" +
+                "Expect: 100-continue\r\n" +
+                "Content-Length: ${pingBody.toByteArray().size}\r\n" +
+                "Connection: close\r\n\r\n" + pingBody,
+        ).toString(Charsets.UTF_8)
+        assertTrue("100 Continue written", expectRaw.startsWith("HTTP/1.1 100 "))
+        assertTrue("followed by 200 OK", expectRaw.contains("HTTP/1.1 200 "))
+
+        // Unknown tool arguments and non-object arguments return JSON-RPC -32602.
+        val unknownArg = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 80).put("method", "tools/call")
+                .put("params", JSONObject().put("name", "panel_health").put("arguments", JSONObject().put("bogus", 1))).toString(),
+            token = tokenA,
+            sessionId = sessionA,
+        )
+        assertEquals(-32602, JSONObject(unknownArg.text()).getJSONObject("error").getInt("code"))
+
+        val nonObjArgs = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 81).put("method", "tools/call")
+                .put("params", JSONObject().put("name", "panel_health").put("arguments", JSONArray())).toString(),
+            token = tokenA,
+            sessionId = sessionA,
+        )
+        assertEquals(-32602, JSONObject(nonObjArgs.text()).getJSONObject("error").getInt("code"))
+
+        // Idempotency keys aligned with Core accept '/' and length 128.
+        val slashKey = "ns/" + "a".repeat(125)
+        val slashRes = callTool(
+            tokenA, sessionA, "apply_setting_change",
+            JSONObject().put("section", "screen").put("key", "Turn off when idle").put("value", "60").put("idempotency_key", slashKey),
+        )
+        assertFalse(slashRes.getBoolean("isError"))
+
+        // JSON-RPC 2.0 batching works (2025-03-26 compatibility).
+        val batch = JSONArray()
+            .put(JSONObject().put("jsonrpc", "2.0").put("id", 90).put("method", "ping"))
+            .put(JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized"))
+            .put(JSONObject().put("jsonrpc", "2.0").put("id", 91).put("method", "ping"))
+        val batchRes = rawMcp("POST", "/mcp", batch.toString(), token = tokenA, sessionId = sessionA)
+        assertEquals(200, batchRes.status)
+        val batchOut = JSONArray(batchRes.text())
+        assertEquals(2, batchOut.length())
+        assertEquals(90, batchOut.getJSONObject(0).getInt("id"))
+        assertEquals(91, batchOut.getJSONObject(1).getInt("id"))
+
+        // Per-client session cap: client B churning initialize cannot evict client A's active session.
+        repeat(McpProtocol.MAX_SESSIONS + 2) { initialize(tokenB) }
+        val pingA = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 99).put("method", "ping").toString(),
+            token = tokenA,
+            sessionId = sessionA,
+        )
+        assertEquals("Client A session survived Client B churn", 200, pingA.status)
+    }
+
+    private fun rawWire(requestText: String): RawHttpResult =
+        readHttpResponse(rawWireBytes(requestText).inputStream())
+
+    private fun rawWireBytes(requestText: String): ByteArray =
+        Socket(InetAddress.getLoopbackAddress(), mcpServer.localPort).use { sock ->
+            sock.soTimeout = 3_000
+            val out = sock.getOutputStream()
+            out.write(requestText.toByteArray(Charsets.ISO_8859_1))
+            out.flush()
+            sock.getInputStream().readBytes()
+        }
 
     // ------------------------------------------------------------------ Helpers
 
@@ -701,6 +822,8 @@ internal class FakeManageLoopback {
         add("settings_write", "settings")
         add("action_reload", "actions")
         add("action_restart", "actions")
+        add("action_check_updates", "software")
+        add("action_install_update", "software")
         add("action_identify", "actions", available = hasScreen)
         add("shards_official_install", "software", available = hasShardsApi)
         add("screen_capture", "screen", available = hasScreen)

@@ -137,13 +137,14 @@ internal class McpHttpServer(
         try {
             val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000L)
             val input = BufferedInputStream(deadline)
+            val out = sock.getOutputStream()
             val req = try {
-                readRequest(input, maxBodyBytes, sock.inetAddress?.hostAddress)
+                readRequest(input, out, maxBodyBytes, sock.inetAddress?.hostAddress)
             } catch (_: TooLarge) {
-                writeResponse(sock.getOutputStream(), McpHttpResponse.json(413, """{"error":"payload_too_large"}"""))
+                writeResponse(out, McpHttpResponse.json(413, """{"error":"payload_too_large"}"""))
                 return
             } catch (_: BadRequest) {
-                writeResponse(sock.getOutputStream(), McpHttpResponse.json(400, """{"error":"bad_request"}"""))
+                writeResponse(out, McpHttpResponse.json(400, """{"error":"bad_request"}"""))
                 return
             } ?: return
             val res = try {
@@ -151,7 +152,7 @@ internal class McpHttpServer(
             } catch (_: Throwable) {
                 McpHttpResponse.json(500, """{"error":"internal_error"}""")
             }
-            writeResponse(sock.getOutputStream(), res)
+            writeResponse(out, res)
         } catch (_: SocketTimeoutException) {
             runCatching { writeResponse(sock.getOutputStream(), McpHttpResponse.json(408, """{"error":"request_timeout"}""")) }
         } catch (_: IOException) {
@@ -173,10 +174,12 @@ internal class McpHttpServer(
             if (hasLineBreak(k) || hasLineBreak(v)) continue
             sb.append(k).append(": ").append(v).append("\r\n")
         }
-        sb.append("Content-Length: ").append(res.body.size).append("\r\n")
+        if (res.status !in 100..199 && res.status != 204) {
+            sb.append("Content-Length: ").append(res.body.size).append("\r\n")
+        }
         sb.append("connection").append(':').append(' ').append("close\r\n\r\n")
         out.write(sb.toString().toByteArray(Charsets.ISO_8859_1))
-        if (res.body.isNotEmpty()) out.write(res.body)
+        if (res.status !in 100..199 && res.status != 204 && res.body.isNotEmpty()) out.write(res.body)
         out.flush()
     }
 
@@ -230,8 +233,15 @@ internal class McpHttpServer(
         private const val STOP_WAIT_MS = 2_000L
         private const val MAX_HEADER_LINE = 4096
         private const val MAX_HEADERS = 64
+        private const val MAX_HEADER_BYTES = 16 * 1024
+        private val SINGLETON_HEADERS = setOf("host", "origin", "content-length", "authorization", "mcp-session-id")
 
-        internal fun readRequest(input: InputStream, maxBody: Int, remote: String?): McpHttpRequest? {
+        internal fun readRequest(
+            input: InputStream,
+            out: OutputStream?,
+            maxBody: Int,
+            remote: String?,
+        ): McpHttpRequest? {
             val line = readLine(input) ?: return null
             if (line.isEmpty()) throw BadRequest()
             val parts = line.split(' ')
@@ -244,15 +254,19 @@ internal class McpHttpServer(
 
             val headers = LinkedHashMap<String, String>()
             var count = 0
+            var totalHeaderBytes = line.length
             while (true) {
                 val h = readLine(input) ?: throw BadRequest()
                 if (h.isEmpty()) break
-                if (++count > MAX_HEADERS) throw BadRequest()
+                totalHeaderBytes += h.length
+                if (++count > MAX_HEADERS || totalHeaderBytes > MAX_HEADER_BYTES) throw BadRequest()
                 val colon = h.indexOf(':')
                 if (colon <= 0) throw BadRequest()
-                val name = h.substring(0, colon).trim().lowercase()
+                val rawName = h.substring(0, colon)
+                if (!isHeaderToken(rawName)) throw BadRequest()
+                val name = rawName.lowercase()
                 val value = h.substring(colon + 1).trim()
-                if (name.isEmpty()) throw BadRequest()
+                if (name in SINGLETON_HEADERS && name in headers) throw BadRequest()
                 headers[name] = value
             }
 
@@ -264,6 +278,11 @@ internal class McpHttpServer(
                 n
             } ?: 0
 
+            if (out != null && contentLength > 0 && headers["expect"]?.equals("100-continue", ignoreCase = true) == true) {
+                out.write(("HTTP/1.1" + " " + 100 + " " + "CONTINUE" + "\r\n\r\n").toByteArray(Charsets.ISO_8859_1))
+                out.flush()
+            }
+
             val body = ByteArray(contentLength)
             var off = 0
             while (off < contentLength) {
@@ -274,16 +293,26 @@ internal class McpHttpServer(
             return McpHttpRequest(method, path, headers, body, remote, query)
         }
 
+        private fun isHeaderToken(name: String): Boolean =
+            name.isNotEmpty() && name.all { c ->
+                c in 'A'..'Z' || c in 'a'..'z' || c in '0'..'9' || c in "!#\$%&'*+-.^_`|~"
+            }
+
         private fun readLine(input: InputStream): String? {
             val out = ByteArrayOutputStream()
+            var sawCr = false
             while (true) {
                 val b = input.read()
-                if (b < 0) return if (out.size() == 0) null else throw BadRequest()
-                if (b == '\n'.code) break
-                if (b != '\r'.code) {
-                    if (out.size() >= MAX_HEADER_LINE) throw BadRequest()
-                    out.write(b)
+                if (b < 0) return if (out.size() == 0 && !sawCr) null else throw BadRequest()
+                if (b == '\r'.code) {
+                    if (sawCr) throw BadRequest()
+                    sawCr = true
+                    continue
                 }
+                if (b == '\n'.code) break
+                if (sawCr) throw BadRequest()
+                if (out.size() >= MAX_HEADER_LINE) throw BadRequest()
+                out.write(b)
             }
             return String(out.toByteArray(), Charsets.ISO_8859_1)
         }

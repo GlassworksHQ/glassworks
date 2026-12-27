@@ -121,26 +121,107 @@ internal class McpProtocol(
             return McpHttpResponse.json(400, """{"code":"unsupported_protocol_version"}""", corsHeaders(req))
         }
         val ct = req.headers["content-type"]?.substringBefore(';')?.trim()?.lowercase()
-        if (ct != null && ct != "application/json") {
+        if (ct != "application/json") {
             return McpHttpResponse.json(415, """{"code":"unsupported_media_type"}""", corsHeaders(req))
         }
 
         val bodyText = String(req.body, Charsets.UTF_8).trim()
+        if (bodyText.startsWith("[")) {
+            return handleBatchPost(req, bodyText, token)
+        }
         val rpc = runCatching { JSONObject(bodyText) }.getOrNull()
             ?: return jsonRpcErrorResponse(req, 400, JSONObject.NULL, -32700, "parse_error")
+        return handleSingleRpc(req, rpc, token)
+    }
+
+    private fun handleBatchPost(req: McpHttpRequest, bodyText: String, token: String): McpHttpResponse {
+        val batch = runCatching { JSONArray(bodyText) }.getOrNull()
+            ?: return jsonRpcErrorResponse(req, 400, JSONObject.NULL, -32700, "parse_error")
+        if (batch.length() == 0 || batch.length() > MAX_BATCH_SIZE) {
+            return jsonRpcErrorResponse(req, 400, JSONObject.NULL, -32600, "invalid_request")
+        }
+        val responses = JSONArray()
+        var lastHeaders: Map<String, String> = emptyMap()
+        for (i in 0 until batch.length()) {
+            val item = batch.optJSONObject(i)
+            if (item == null) {
+                responses.put(jsonRpcErrorObject(JSONObject.NULL, -32600, "invalid_request"))
+                continue
+            }
+            val single = handleSingleRpc(req, item, token)
+            if (single.status == 401 || single.status == 403 || single.status == 404 || single.status == 503) {
+                return single
+            }
+            if (single.status == 202) continue
+            lastHeaders = single.headers
+            val parsed = runCatching { JSONObject(String(single.body, Charsets.UTF_8)) }.getOrNull()
+            if (parsed != null) responses.put(parsed)
+        }
+        if (responses.length() == 0) {
+            return McpHttpResponse.empty(202, corsHeaders(req))
+        }
+        val extra = buildMap {
+            lastHeaders[SESSION_HEADER_WIRE]?.let { put(SESSION_HEADER_WIRE, it) }
+            lastHeaders[PROTOCOL_HEADER_WIRE]?.let { put(PROTOCOL_HEADER_WIRE, it) }
+        } + corsHeaders(req)
+        return McpHttpResponse.json(200, responses.toString(), extra)
+    }
+
+    private fun handleSingleRpc(req: McpHttpRequest, rpc: JSONObject, token: String): McpHttpResponse {
         if (rpc.optString("jsonrpc") != "2.0") {
+            return jsonRpcErrorResponse(req, 400, rpc.opt("id") ?: JSONObject.NULL, -32600, "invalid_request")
+        }
+        val hasMethod = rpc.has("method") && !rpc.isNull("method")
+        if (!hasMethod) {
+            // Client-sent JSON-RPC response (result/error without method): validate session and acknowledge with 202.
+            if (rpc.has("result") || rpc.has("error")) {
+                val session = requireSession(req, token) ?: return sessionErrorResponse(req, token)
+                return handleNotification(req, session, token)
+            }
             return jsonRpcErrorResponse(req, 400, rpc.opt("id") ?: JSONObject.NULL, -32600, "invalid_request")
         }
         val method = rpc.optString("method").takeIf { it.isNotEmpty() }
             ?: return jsonRpcErrorResponse(req, 400, rpc.opt("id") ?: JSONObject.NULL, -32600, "invalid_request")
-        val hasId = rpc.has("id") && !rpc.isNull("id")
-        val id = if (hasId) rpc.opt("id") else null
-        val params = rpc.optJSONObject("params") ?: JSONObject()
+        val hasId = rpc.has("id")
+        val id = if (hasId) rpc.opt("id") ?: JSONObject.NULL else null
+        val rawParams = if (rpc.has("params") && !rpc.isNull("params")) rpc.opt("params") else null
+        if (rawParams != null && rawParams !is JSONObject) {
+            return jsonRpcErrorResponse(req, 200, id ?: JSONObject.NULL, -32602, "invalid_params")
+        }
+        val params = (rawParams as? JSONObject) ?: JSONObject()
 
         if (method == "initialize") {
             return handleInitialize(req, id, params, token)
         }
 
+        val session = requireSession(req, token) ?: return sessionErrorResponse(req, token)
+        if (!hasId) {
+            return handleNotification(req, session, token)
+        }
+
+        return when (method) {
+            "ping" -> handlePing(req, id!!, session, token)
+            "tools/list" -> handleToolsList(req, id!!, session, token)
+            "tools/call" -> handleToolsCall(req, id!!, params, session, token)
+            else -> when (val auth = verifyWithCore(token)) {
+                is CoreAuth.Ok -> jsonRpcErrorResponse(req, 200, id!!, -32601, "method_not_found", sessionHeaders(session))
+                is CoreAuth.Denied -> {
+                    removeSession(session.id)
+                    authDeniedResponse(req, auth)
+                }
+                CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
+                is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
+            }
+        }
+    }
+
+    private fun requireSession(req: McpHttpRequest, token: String): Session? {
+        val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val session = lookupSession(sessionId) ?: return null
+        return if (tokenMatches(token, session)) session else null
+    }
+
+    private fun sessionErrorResponse(req: McpHttpRequest, token: String): McpHttpResponse {
         val sessionId = req.headers[SESSION_HEADER]?.trim()?.takeIf { it.isNotEmpty() }
             ?: return McpHttpResponse.json(400, """{"code":"missing_session"}""", corsHeaders(req))
         val session = lookupSession(sessionId)
@@ -149,28 +230,7 @@ internal class McpProtocol(
             authFailureCounter.incrementAndGet()
             return McpHttpResponse.json(403, """{"code":"session_mismatch"}""", corsHeaders(req))
         }
-
-        return when (method) {
-            "notifications/initialized" -> handleNotification(req, session, token)
-            "ping" -> handlePing(req, id, session, token)
-            "tools/list" -> handleToolsList(req, id, session, token)
-            "tools/call" -> handleToolsCall(req, id, params, session, token)
-            else -> {
-                if (!hasId) {
-                    handleNotification(req, session, token)
-                } else {
-                    when (val auth = verifyWithCore(token)) {
-                        is CoreAuth.Ok -> jsonRpcErrorResponse(req, 200, id!!, -32601, "method_not_found", sessionHeaders(session))
-                        is CoreAuth.Denied -> {
-                            removeSession(session.id)
-                            authDeniedResponse(req, auth)
-                        }
-                        CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-                        is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
-                    }
-                }
-            }
-        }
+        return McpHttpResponse.json(404, """{"code":"session_not_found"}""", corsHeaders(req))
     }
 
     private fun handleInitialize(
@@ -293,7 +353,11 @@ internal class McpProtocol(
         if (toolName.isEmpty()) {
             return jsonRpcErrorResponse(req, 200, id, -32602, "missing_tool_name", sessionHeaders(session))
         }
-        val args = params.optJSONObject("arguments") ?: JSONObject()
+        val rawArgs = if (params.has("arguments") && !params.isNull("arguments")) params.opt("arguments") else null
+        if (rawArgs != null && rawArgs !is JSONObject) {
+            return jsonRpcErrorResponse(req, 200, id, -32602, "invalid_arguments", sessionHeaders(session))
+        }
+        val args = (rawArgs as? JSONObject) ?: JSONObject()
         return when (val outcome = tools.call(toolName, args, token, bridge)) {
             is McpTools.CallOutcome.Ok -> {
                 touchSession(session)
@@ -386,6 +450,10 @@ internal class McpProtocol(
     private fun createSession(clientId: String, token: String, protocolVersion: String): Session {
         val (session, count) = synchronized(sessions) {
             pruneExpiredLocked()
+            val ownSessions = sessions.values.filter { it.clientId == clientId }
+            if (ownSessions.size >= MAX_SESSIONS_PER_CLIENT) {
+                ownSessions.minByOrNull { it.lastUsedMs }?.let { sessions.remove(it.id) }
+            }
             while (sessions.size >= MAX_SESSIONS) {
                 val oldest = sessions.values.minByOrNull { it.lastUsedMs } ?: break
                 sessions.remove(oldest.id)
@@ -408,8 +476,12 @@ internal class McpProtocol(
     }
 
     private fun lookupSession(id: String): Session? {
-        pruneExpired()
-        return sessions[id]
+        val (found, prunedCount) = synchronized(sessions) {
+            val pruned = pruneExpiredLocked()
+            sessions[id] to if (pruned) sessions.size else -1
+        }
+        if (prunedCount >= 0) onSessionsChanged(prunedCount)
+        return found
     }
 
     private fun touchSession(session: Session) {
@@ -494,6 +566,12 @@ internal class McpProtocol(
         return McpHttpResponse.json(200, payload.toString(), extra + corsHeaders(req))
     }
 
+    private fun jsonRpcErrorObject(id: Any, code: Int, message: String): JSONObject =
+        JSONObject()
+            .put("jsonrpc", "2.0")
+            .put("id", id)
+            .put("error", JSONObject().put("code", code).put("message", message))
+
     private fun jsonRpcErrorResponse(
         req: McpHttpRequest,
         httpStatus: Int,
@@ -501,13 +579,8 @@ internal class McpProtocol(
         code: Int,
         message: String,
         extra: Map<String, String> = emptyMap(),
-    ): McpHttpResponse {
-        val payload = JSONObject()
-            .put("jsonrpc", "2.0")
-            .put("id", id)
-            .put("error", JSONObject().put("code", code).put("message", message))
-        return McpHttpResponse.json(httpStatus, payload.toString(), extra + corsHeaders(req))
-    }
+    ): McpHttpResponse =
+        McpHttpResponse.json(httpStatus, jsonRpcErrorObject(id, code, message).toString(), extra + corsHeaders(req))
 
     private fun parseJson(text: String): JSONObject? = runCatching {
         if (text.isBlank()) null else JSONObject(text)
@@ -518,12 +591,14 @@ internal class McpProtocol(
         const val SERVER_NAME = "glassworks-mcp"
         const val SERVER_VERSION = "1.0.0"
         const val DEFAULT_PROTOCOL_VERSION = "2025-06-18"
-        val SUPPORTED_PROTOCOL_VERSIONS = setOf("2025-06-18", "2025-03-26", "2024-11-05")
+        val SUPPORTED_PROTOCOL_VERSIONS = setOf("2025-06-18", "2025-03-26")
         const val SESSION_HEADER = "mcp-session-id"
         const val SESSION_HEADER_WIRE = "MCP-Session-Id"
         const val PROTOCOL_HEADER = "mcp-protocol-version"
         const val PROTOCOL_HEADER_WIRE = "MCP-Protocol-Version"
         const val MAX_SESSIONS = 16
+        const val MAX_SESSIONS_PER_CLIENT = 4
+        const val MAX_BATCH_SIZE = 16
         const val SESSION_IDLE_TTL_MS = 3600_000L
         private val BEARER_HEADER = mapOf("WWW-Authenticate" to ManageApiClient.BEARER_SCHEME)
         private val ALLOWED_METHODS = listOf("POST", "DELETE", "OPTIONS").joinToString(",")

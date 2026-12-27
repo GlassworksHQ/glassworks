@@ -81,7 +81,7 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
             if ("action_check_updates" in permittedOps) add("update")
             if ("action_install_update" in permittedOps) add("install")
         }
-        if ("action_reload" in permittedOps || "action_restart" in permittedOps) {
+        if (allowedActions.isNotEmpty()) {
             out.put(toolRunPanelAction(allowedActions))
         }
         if ("action_identify" in permittedOps) out.put(toolIdentifyPanel())
@@ -105,29 +105,42 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
             out.put(toolPreviewSettingChange())
         }
         if ("settings" in scopes) out.put(toolApplySettingChange())
-        if ("actions" in scopes) {
-            val actions = if ("software" in scopes) listOf("reload", "restart", "update") else listOf("reload", "restart")
-            out.put(toolRunPanelAction(actions))
-            out.put(toolIdentifyPanel())
+        val fallbackActions = buildList {
+            if ("actions" in scopes) {
+                add("reload")
+                add("restart")
+            }
+            if ("software" in scopes) {
+                add("update")
+                add("install")
+            }
         }
+        if (fallbackActions.isNotEmpty()) out.put(toolRunPanelAction(fallbackActions))
+        if ("actions" in scopes) out.put(toolIdentifyPanel())
         if ("software" in scopes) out.put(toolInstallOfficialShard())
         if ("screen" in scopes) out.put(toolCaptureScreen())
         return out
     }
 
-    fun call(name: String, args: JSONObject, token: String, bridge: ManageBridge): CallOutcome = when (name) {
-        TOOL_PANEL_HEALTH -> dispatchJson(bridge.get("/manage/api/health", emptyMap(), token))
-        TOOL_PANEL_CAPABILITIES -> dispatchJson(bridge.get("/manage/api/capabilities", emptyMap(), token))
-        TOOL_PANEL_DIAGNOSTICS -> callDiagnostics(args, token, bridge)
-        TOOL_PANEL_LOGS -> callLogs(args, token, bridge)
-        TOOL_PANEL_SETTINGS -> callSettings(args, token, bridge)
-        TOOL_PREVIEW_SETTING -> callPreviewSetting(args, token, bridge)
-        TOOL_APPLY_SETTING -> callApplySetting(args, token, bridge)
-        TOOL_RUN_ACTION -> callRunAction(args, token, bridge)
-        TOOL_IDENTIFY_PANEL -> callIdentify(args, token, bridge)
-        TOOL_INSTALL_SHARD -> callInstallShard(args, token, bridge)
-        TOOL_CAPTURE_SCREEN -> callCaptureScreen(args, token, bridge)
-        else -> CallOutcome.InvalidParams("unknown_tool")
+    fun call(name: String, args: JSONObject, token: String, bridge: ManageBridge): CallOutcome {
+        val allowedKeys = ALLOWED_ARGS[name] ?: return CallOutcome.InvalidParams("unknown_tool")
+        for (k in args.keys()) {
+            if (k !in allowedKeys) return CallOutcome.InvalidParams("unknown_argument")
+        }
+        return when (name) {
+            TOOL_PANEL_HEALTH -> dispatchJson(bridge.get("/manage/api/health", emptyMap(), token))
+            TOOL_PANEL_CAPABILITIES -> dispatchJson(bridge.get("/manage/api/capabilities", emptyMap(), token))
+            TOOL_PANEL_DIAGNOSTICS -> callDiagnostics(args, token, bridge)
+            TOOL_PANEL_LOGS -> callLogs(args, token, bridge)
+            TOOL_PANEL_SETTINGS -> callSettings(args, token, bridge)
+            TOOL_PREVIEW_SETTING -> callPreviewSetting(args, token, bridge)
+            TOOL_APPLY_SETTING -> callApplySetting(args, token, bridge)
+            TOOL_RUN_ACTION -> callRunAction(args, token, bridge)
+            TOOL_IDENTIFY_PANEL -> callIdentify(args, token, bridge)
+            TOOL_INSTALL_SHARD -> callInstallShard(args, token, bridge)
+            TOOL_CAPTURE_SCREEN -> callCaptureScreen(args, token, bridge)
+            else -> CallOutcome.InvalidParams("unknown_tool")
+        }
     }
 
     private fun callDiagnostics(args: JSONObject, token: String, bridge: ManageBridge): CallOutcome {
@@ -187,12 +200,11 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
         if (key == null && path == null) return CallOutcome.InvalidParams("missing_key")
         val value = optStringValue(args, "value") ?: return CallOutcome.InvalidParams("missing_value")
 
-        // Always send an Idempotency-Key so retries across disconnects/restarts never double-apply.
+        // Always send an Idempotency-Key header (callers should pass an explicit idempotency_key for retry safety).
         val rawIdem = optNonBlank(args, "idempotency_key")
-        val idempotencyKey = if (rawIdem != null && IDEMPOTENCY_KEY.matches(rawIdem)) {
+        val idempotencyKey = if (rawIdem != null) {
+            if (!isValidIdempotencyKey(rawIdem)) return CallOutcome.InvalidParams("invalid_idempotency_key")
             rawIdem
-        } else if (rawIdem != null) {
-            return CallOutcome.InvalidParams("invalid_idempotency_key")
         } else {
             "mcp-" + UUID.randomUUID().toString()
         }
@@ -366,9 +378,10 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
             .put("key", prop(TOOL_PREVIEW_SETTING, "key", "string"))
             .put("value", prop(TOOL_PREVIEW_SETTING, "value", "string"))
             .put("path", prop(TOOL_PREVIEW_SETTING, "path", "string")),
-        required = listOf("section", "key", "value"),
+        required = listOf("section", "value"),
         readOnly = true,
         idempotent = true,
+        anyOfRequired = listOf("key", "path"),
     )
 
     private fun toolApplySettingChange() = tool(
@@ -380,9 +393,10 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
             .put("idempotency_key", prop(TOOL_APPLY_SETTING, "idempotency_key", "string"))
             .put("answer", prop(TOOL_APPLY_SETTING, "answer", "string"))
             .put("path", prop(TOOL_APPLY_SETTING, "path", "string")),
-        required = listOf("section", "key", "value"),
+        required = listOf("section", "value"),
         readOnly = false,
         idempotent = true,
+        anyOfRequired = listOf("key", "path"),
     )
 
     private fun toolRunPanelAction(allowedActions: List<String>) = tool(
@@ -432,12 +446,16 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
         required: List<String>,
         readOnly: Boolean,
         idempotent: Boolean,
+        anyOfRequired: List<String> = emptyList(),
     ): JSONObject {
         val schema = JSONObject()
             .put("type", "object")
             .put("properties", properties)
             .put("additionalProperties", false)
         if (required.isNotEmpty()) schema.put("required", JSONArray(required))
+        if (anyOfRequired.isNotEmpty()) {
+            schema.put("anyOf", JSONArray(anyOfRequired.map { JSONObject().put("required", JSONArray(listOf(it))) }))
+        }
         val annotations = JSONObject()
             .put("readOnlyHint", readOnly)
             .put("destructiveHint", false)
@@ -477,6 +495,24 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
         const val TOOL_INSTALL_SHARD = "install_official_shard"
         const val TOOL_CAPTURE_SCREEN = "capture_screen"
 
-        private val IDEMPOTENCY_KEY = Regex("^[A-Za-z0-9._:-]{1,96}$")
+        const val MAX_IDEMPOTENCY_KEY_LENGTH = 128
+
+        /** Matches Core's `ApiIdempotency.validId`: 1..128 printable ASCII non-space characters. */
+        fun isValidIdempotencyKey(raw: String): Boolean =
+            raw.isNotEmpty() && raw.length <= MAX_IDEMPOTENCY_KEY_LENGTH && raw.all { it.code in 0x21..0x7E }
+
+        private val ALLOWED_ARGS: Map<String, Set<String>> = mapOf(
+            TOOL_PANEL_HEALTH to emptySet(),
+            TOOL_PANEL_CAPABILITIES to emptySet(),
+            TOOL_PANEL_DIAGNOSTICS to setOf("shard", "log_limit", "log_level", "log_source", "log_q", "include_report"),
+            TOOL_PANEL_LOGS to setOf("level", "source", "q", "limit", "since_ms"),
+            TOOL_PANEL_SETTINGS to setOf("section", "key"),
+            TOOL_PREVIEW_SETTING to setOf("section", "key", "value", "path"),
+            TOOL_APPLY_SETTING to setOf("section", "key", "value", "idempotency_key", "answer", "path"),
+            TOOL_RUN_ACTION to setOf("action"),
+            TOOL_IDENTIFY_PANEL to setOf("name"),
+            TOOL_INSTALL_SHARD to setOf("id", "offer", "uses"),
+            TOOL_CAPTURE_SCREEN to setOf("size"),
+        )
     }
 }

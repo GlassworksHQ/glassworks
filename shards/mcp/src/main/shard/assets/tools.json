@@ -45,20 +45,20 @@
     }
   },
   "apply_setting_change": {
-    "description": "Apply an allowed panel setting change with an Idempotency-Key. Surfaces confirmation_required or panel_step_required without auto-confirming; never modifies per-panel settings, relays, Wi-Fi, or credentials.",
+    "description": "Apply an allowed panel setting change with an Idempotency-Key. Pass an explicit idempotency_key for safe deduplication across retries. Surfaces confirmation_required or panel_step_required without auto-confirming; never modifies per-panel settings, relays, Wi-Fi, or credentials.",
     "params": {
       "section": "Settings section id (for example 'screen').",
       "key": "Stable setting key from panel_settings.",
       "value": "New setting value as a string.",
-      "idempotency_key": "Optional caller-supplied Idempotency-Key for safe retries across disconnects or restarts. Generated automatically if omitted.",
+      "idempotency_key": "Caller-supplied Idempotency-Key for safe retries across disconnects or restarts. If omitted, a fresh key is generated for this call.",
       "answer": "Optional one-shot confirmation token returned by preview_setting_change or a prior confirmation_required error, only after explicit owner approval.",
       "path": "Optional localized setting path when key is not supplied."
     }
   },
   "run_panel_action": {
-    "description": "Run an allowed safe panel action such as reloading the dashboard or restarting the Glassworks app. Never reboots or factory-resets the device.",
+    "description": "Run an allowed safe panel action such as reloading the dashboard, restarting the Glassworks app, or checking/installing updates. Never reboots or factory-resets the device.",
     "params": {
-      "action": "Action name to execute (for example 'reload' or 'restart')."
+      "action": "Action name to execute (for example 'reload', 'restart', 'update', or 'install')."
     }
   },
   "identify_panel": {
@@ -68,7 +68,7 @@
     }
   },
   "install_official_shard": {
-    "description": "Install or update an official Glassworks catalog shard using the exact offer title and uses string reported by panel_health or panel_capabilities. Never installs third-party packages or removes shards.",
+    "description": "Install or update an official Glassworks catalog shard using the exact offer title and uses string reported by panel_health. Never installs third-party packages or removes shards.",
     "params": {
       "id": "Official shard id from the catalog.",
       "offer": "Exact offer title (including version) returned by panel_health.",

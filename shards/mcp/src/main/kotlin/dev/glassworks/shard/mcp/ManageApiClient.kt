@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
@@ -74,7 +75,7 @@ internal class ManageApiClient(
         if (!target.startsWith("/manage/api/")) return ManageCallResult.Unreachable("invalid_path")
         val conn = try {
             val url = URL("http", LOOPBACK_HOST, managePort, target)
-            (url.openConnection() as HttpURLConnection).apply {
+            (url.openConnection(Proxy.NO_PROXY) as HttpURLConnection).apply {
                 requestMethod = method
                 instanceFollowRedirects = false
                 useCaches = false

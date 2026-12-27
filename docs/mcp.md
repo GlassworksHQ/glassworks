@@ -1,7 +1,7 @@
 # MCP Server Shard
 
 > [!NOTE]
-> **Status: beta.** The MCP Server shard (`shards/mcp`) is an optional official Glassworks shard. It installs turned off and consumes zero resources until enabled. Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)); MCP is strictly for local panel diagnostics and administration.
+> **Status: beta.** The MCP Server shard (`shards/mcp`) is an optional official Glassworks shard. It is not installed by default and consumes zero resources when off (installing from the official catalog uses **Install and enable** and restarts to start it; uploaded `.gwp` packages install off). Normal home control stays in Home Assistant over ESPHome ([Principles](principles.md)); MCP is strictly for local panel diagnostics and administration.
 
 The MCP Server shard runs a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Streamable HTTP server directly on the panel (`http://<panel-ip>:8100/mcp` by default). It lets a local MCP client inspect panel health, read redacted logs and shard diagnostics (such as Intercom SIP audio-without-video), preview and apply allowed settings changes, and run safe panel actions—with no cloud account, Home Assistant add-on, or separate server.
 
@@ -73,8 +73,8 @@ Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `i
 | `diagnostics` | `panel_logs` | `GET /manage/api/logs` | Bounded, redacted log entries (`level`, `source`, `q`, `limit`, `since_ms`) |
 | `diagnostics` | `panel_settings` | `GET /manage/api/settings` | Settings metadata and current values (never passwords or PINs) |
 | `diagnostics` | `preview_setting_change` | `POST /manage/api/settings/preview` | Non-mutating validation, restart impact, confirmation/local-only checks |
-| `settings` | `apply_setting_change` | `POST /manage/api/settings` | Always sends `Idempotency-Key`; surfaces `confirmation_required` / `panel_step_required` without auto-confirming; never modifies `perPanel`, relays, Wi-Fi, or credentials |
-| `actions` | `run_panel_action` | `POST /manage/api/action` | Safe actions (`reload`, `restart`; never reboot or factory reset) |
+| `settings` | `apply_setting_change` | `POST /manage/api/settings` | Always sends `Idempotency-Key` (pass an explicit `idempotency_key` for safe retries across disconnects/restarts); surfaces `confirmation_required` / `panel_step_required` without auto-confirming; never modifies `perPanel`, relays, Wi-Fi, or credentials |
+| `actions` / `software` | `run_panel_action` | `POST /manage/api/action` | Safe actions: `reload`, `restart` (`actions`), `update`, `install` (`software`); never reboot or factory reset |
 | `actions` | `identify_panel` | `POST /manage/api/identify` | Briefly displays panel name on screen |
 | `software` | `install_official_shard` | `POST /manage/api/shards` | Official catalog installs/updates only (never third-party uploads or removal) |
 | `screen` | `capture_screen` | `POST /manage/api/screen` | Returns an MCP `image` (`image/jpeg`) block + `asleep` flag; refuses private screens |
@@ -90,7 +90,7 @@ With a read-only `diagnostics` token (`service: "mcp"`), call `panel_diagnostics
 ### Preview, apply, and verify a setting change
 
 1. Call `preview_setting_change` (`{"section": "screen", "key": "Turn off when idle", "value": "60"}`) to confirm `status: "ready"` without changing anything.
-2. Call `apply_setting_change` with the same parameters and an optional `idempotency_key` (if omitted, the MCP shard generates one automatically so retries are safe across disconnects and restarts).
+2. Call `apply_setting_change` with the same parameters and an explicit `idempotency_key` (for example `"idle-timeout-60-1"`). Supplying the same `idempotency_key` on retry prevents double-application across disconnects and app restarts; if omitted, the shard generates a fresh key per call.
 3. If Core returns `confirmation_required` with an `ask` prompt, show the prompt to the owner first and only retry with `answer: ask.id` after explicit approval. Never auto-confirm.
 4. Call `panel_settings` (`{"section": "screen", "key": "Turn off when idle"}`) to verify the live value.
 
@@ -99,6 +99,6 @@ With a read-only `diagnostics` token (`service: "mcp"`), call `panel_diagnostics
 - **Revoke an MCP client at any time:** Open **Manage → Security** (`http://<panel-ip>:8099/security`) and click **Revoke** next to the client. Active MCP sessions fail immediately with `401 token_revoked`.
 - **Disconnect active sessions without revoking tokens:** Open **Settings → Shards → MCP Server** (on the panel or on Manage) and press **Disconnect all**.
 - **If the MCP shard stops or crashes:** Manage (`http://<panel-ip>:8099/`) and the panel's on-screen Settings menu keep running independently in Core.
-  - Open **Manage → Shards** to inspect the shard's status or crash banner, turn it back on, or check **Manage → Log** for bind errors (for example, a port conflict).
+  - Open **Manage → Shards** to inspect the shard's status line (including port conflicts or bind errors), view its structured diagnostics via `GET /manage/api/diagnostics?shard=mcp`, or turn it back on.
   - If two consecutive starts crash with shards enabled, Glassworks' crash sentinel automatically leaves shards off so the dashboard and Manage stay reachable.
 - **If Home Assistant is offline:** Existing enrolled `gwc_...` MCP clients keep working within their scopes until expiry or revocation. You can still sign into Manage with the 6-digit code shown on the panel (plus Settings PIN if set) to inspect logs, disable the MCP shard, or revoke any MCP client in **Manage → Security**.

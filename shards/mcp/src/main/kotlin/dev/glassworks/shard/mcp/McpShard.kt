@@ -36,10 +36,13 @@ class McpShard internal constructor(
 
     private lateinit var shard: ShardContext
     private val lock = Any()
+    @Volatile private var stopped = false
     private var server: McpHttpServer? = null
     private var protocol: McpProtocol? = null
     private var listeningPort: Int = -1
     private var lastError: String? = null
+    @Volatile private var cachedHosts: Set<String> = emptySet()
+    @Volatile private var cachedHostsAtMs: Long = 0L
 
     /** Actual bound TCP port while listening, or -1 when stopped/failed (used by tests). */
     internal val boundPort: Int
@@ -47,11 +50,15 @@ class McpShard internal constructor(
 
     override fun start(context: ShardContext) {
         shard = context
+        stopped = false
+        cachedHosts = computeOwnHosts()
+        cachedHostsAtMs = System.nanoTime() / 1_000_000L
         startListener()
         updateUi()
     }
 
     override fun stop() {
+        stopped = true
         stopListener()
         if (::shard.isInitialized) {
             shard.status.clear()
@@ -138,7 +145,7 @@ class McpShard internal constructor(
     }
 
     private fun updateUi() {
-        if (!::shard.isInitialized) return
+        if (stopped || !::shard.isInitialized) return
         val words = shard.words
         val port = configuredPort()
         val (activePort, errorCode, proto) = synchronized(lock) {
@@ -238,6 +245,16 @@ class McpShard internal constructor(
     }.getOrNull()
 
     internal fun ownHosts(): Set<String> {
+        val nowMs = System.nanoTime() / 1_000_000L
+        val existing = cachedHosts
+        if (existing.isNotEmpty() && nowMs - cachedHostsAtMs < OWN_HOSTS_TTL_MS) return existing
+        val fresh = computeOwnHosts()
+        cachedHosts = fresh
+        cachedHostsAtMs = nowMs
+        return fresh
+    }
+
+    private fun computeOwnHosts(): Set<String> {
         val out = HashSet<String>()
         out += "localhost"
         out += "127.0.0.1"
@@ -263,5 +280,6 @@ class McpShard internal constructor(
         const val DEFAULT_PORT = 8100
         const val MIN_PORT = 1024
         const val MAX_PORT = 65535
+        private const val OWN_HOSTS_TTL_MS = 5_000L
     }
 }

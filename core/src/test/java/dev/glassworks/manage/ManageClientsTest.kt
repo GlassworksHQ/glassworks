@@ -116,6 +116,7 @@ class ManageClientsTest {
         assertFalse(ManageApi.isLoopbackAddress(null))
         assertFalse(ManageApi.isLoopbackAddress(""))
         assertFalse(ManageApi.isLoopbackAddress("localhost"))
+        assertFalse(ManageApi.isLoopbackAddress("abc:def"))
         assertFalse(ManageApi.isLoopbackAddress("192.0.2.77"))
         assertFalse(ManageApi.isLoopbackAddress("198.51.100.5"))
         assertFalse(ManageApi.isLoopbackAddress("fd00::1"))

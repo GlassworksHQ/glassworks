@@ -1137,8 +1137,9 @@ class ManageApi(
         fun isLoopbackAddress(remote: String?): Boolean {
             val host = remote?.trim()?.trim('[', ']')?.substringBefore('%')?.ifEmpty { return false } ?: return false
             if (host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
-            val literal = host.all { it.isDigit() || it == '.' } || (':' in host && host.all { it.isLetterOrDigit() || it == ':' || it == '.' })
-            if (!literal) return false
+            val ipv4Literal = host.all { it.isDigit() || it == '.' }
+            val ipv6Literal = ':' in host && host.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' }
+            if (!ipv4Literal && !ipv6Literal) return false
             return runCatching { java.net.InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
         }
 
