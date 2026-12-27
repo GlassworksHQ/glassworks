@@ -909,7 +909,7 @@ class ManageServer(
             else -> {
                 val edit = req.query["edit"]?.let { ManagePages.Dialog.Edit(it) }
                 settingsPage(status, viewer, path.removePrefix("/"), dialog = edit, done = req.query["done"],
-                    paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id)
+                    paused = req.query[ManagePages.LIVE_PARAM] == "off", mine = s.id, query = req.query)
                     ?: html(404, pages.notFound(status, viewer))
             }
         }
@@ -935,7 +935,7 @@ class ManageServer(
      */
     private fun settingsPage(status: PanelStatus, viewer: ManagePages.Viewer, id: String, dialog: ManagePages.Dialog? = null,
                              problem: String? = null, done: String? = null, code: Int = 200, problemSee: String? = null, paused: Boolean = false,
-                             mine: String = ""): HttpResponse? {
+                             mine: String = "", query: Map<String, String> = emptyMap()): HttpResponse? {
         val pane = status.panes.firstOrNull { it.id == id }
         val section = status.sections.firstOrNull { it.id == (pane?.sectionId ?: id) }
         if (pane == null && section == null) return null
@@ -947,7 +947,7 @@ class ManageServer(
         if (pane == null && id == ManagePages.SECURITY) return securityResponse(code, status, viewer, mine, sectionNotice(done), dialog = shown, problem = problem)
         // The Shards page: its install screen or Install a shard after the list, which the panel shows too.
         val shardsPage = id == SHARDS_PAGE && section != null
-        val content = if (shardsPage) shards?.content(mine, viewer) else null
+        val content = if (shardsPage) shards?.content(mine, viewer, query) else null
         return html(code, pages.section(status, viewer, "/$id", pane?.title ?: section!!.title, pane?.state, section, pane?.links.orEmpty(),
             dialog = shown, problem = problem, restart = done == "restart", notice = sectionNotice(done), problemSee = problemSee, paused = paused, lead = content?.lead.orEmpty(), cards = content?.cards.orEmpty()))
     }
@@ -957,6 +957,9 @@ class ManageServer(
         "pending" -> manageText("manage.change.pending")
         "installed" -> manageText("manage.shards.installed")
         "updated" -> manageText("manage.shards.updated")
+        "catalogRefreshed" -> manageText("manage.shards.catalog.refreshed")
+        "catalogAdded" -> manageText("manage.shards.catalog.added")
+        "catalogRemoved" -> manageText("manage.shards.catalog.removed")
         DONE_WIFI -> dev.glassworks.settings.WifiSettings.SWITCHING
         else -> null
     }
