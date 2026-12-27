@@ -1111,6 +1111,9 @@ class VitroView(
         cardShadows.changed(target)
     }
 
+    /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
+    internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View = buildViewTreeImpl(view, ctx)
+
     /** The cards' hardware layers and their budget ([LayerPool]). Main thread. */
     internal val layerPool = LayerPool(context)
 

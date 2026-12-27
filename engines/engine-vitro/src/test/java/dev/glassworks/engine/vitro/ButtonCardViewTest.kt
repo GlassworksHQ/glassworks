@@ -571,6 +571,48 @@ class ButtonCardViewTest {
         assertTrue(all(card).filterIsInstance<TextView>().any { it.text.toString() == "WSW 11 km/h" })
     }
 
+    @Test
+    fun weatherCardReloadsIconAfterDetachBeforeLoadAndKeepsLoadedIcon() {
+        put("weather.studio_forecast", "partlycloudy", "temperature" to 8.6)
+        val folder = "http://127.0.0.1:${icons.address.port}/icons-gated/"
+        val gate = dev.glassworks.engine.vitro.ui.CardGate(null, shown = false)
+        val base = ctx()
+        val card = LegacyWeatherCardView(
+            VitroCardContext(base.session, base.scope.withGate(gate)),
+            LovelaceParser.parseCard(JSONObject("""{"type": "custom:weather-card", "entity": "weather.studio_forecast", "name": "Studio", "icons": "$folder"}""")),
+        )
+        val icon = all(card).single { it.javaClass.simpleName == "SvgView" }
+        val getSvg = icon.javaClass.getDeclaredMethod("getSvg").apply { isAccessible = true }
+        val host = android.widget.FrameLayout(activity)
+        activity.setContentView(host, ViewGroup.LayoutParams(460, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Attached while hidden, detached before the icon ever loads, then reattached.
+        host.addView(card)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("closed gate must not fetch icon", emptyList<String>(), iconRequests.toList())
+        assertNull(getSvg.invoke(icon))
+        host.removeView(card)
+        host.addView(card)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("reattach while still hidden must not fetch icon", emptyList<String>(), iconRequests.toList())
+
+        // Opening the gate loads the icon once.
+        val pendingBefore = VitroCardContext.pendingImageLoads.get()
+        gate.show()
+        awaitImageLoads(pendingBefore)
+        assertEquals("opening gate after detach/reattach must load icon once", listOf("/icons-gated/cloudy-day-3.svg"), iconRequests.toList())
+        assertNotNull("icon must be drawn once loaded", getSvg.invoke(icon))
+
+        // Once loaded, detaching and reattaching must not fetch the icon again, even with an empty cache.
+        dev.glassworks.engine.vitro.ui.VitroImageCache.clear()
+        val pendingAfter = VitroCardContext.pendingImageLoads.get()
+        host.removeView(card)
+        host.addView(card)
+        awaitImageLoads(pendingAfter)
+        assertEquals("loaded icon must not be fetched again after detach/reattach", listOf("/icons-gated/cloudy-day-3.svg"), iconRequests.toList())
+        assertNotNull("loaded icon must remain drawn", getSvg.invoke(icon))
+    }
+
     /** The card's `ha-card`, the view TalkBack reads. */
     private fun haCard(card: View) = all(card).first { it.javaClass.simpleName == "Surface" }
 

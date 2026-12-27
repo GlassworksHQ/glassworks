@@ -593,7 +593,7 @@ internal fun VitroView.clearOverlay() {
 internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =
     backdropController.apply(theme, viewRoot)
 
-internal fun VitroView.buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
+internal fun VitroView.buildViewTreeImpl(view: ViewConfig, ctx: VitroCardContext): View {
     if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
 
     val scroll = ViewportCull.Scroller(context).apply {

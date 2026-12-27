@@ -57,6 +57,7 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
     override fun onDetachedFromWindow() {
         iconLoad?.invoke()
         iconLoad = null
+        body.onDetached()
         super.onDetachedFromWindow()
     }
 
@@ -124,6 +125,10 @@ class LegacyWeatherCardView(ctx: VitroCardContext, private val config: CardConfi
 
         private val showCurrent get() = raw.opt("current") != false
         private val showDetails get() = raw.opt("details") != false
+
+        fun onDetached() {
+            if (icon.svg == null) iconUrl = null
+        }
 
         fun update() {
             val s = current
