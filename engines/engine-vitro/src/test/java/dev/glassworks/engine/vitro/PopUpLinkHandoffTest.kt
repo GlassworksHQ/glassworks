@@ -27,6 +27,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -145,15 +146,28 @@ class PopUpLinkHandoffTest {
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun todoTapsKeepTheEncodedAddressAndReachTheNamedViewAndPopUp() = tapLinks(todo = true)
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun markdownOpensANativePopUpWithoutADashboardResource() {
+        server.resources = JSONArray()
+        tapLinks(todo = false)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun todoOpensANativePopUpWithoutADashboardResource() {
+        server.resources = JSONArray()
+        tapLinks(todo = true)
+    }
+
     private fun tapLinks(todo: Boolean) {
         val links = "[Kitchen](/wall-test/küche) [Room](</wall-test/Upper floor>) " +
-            "[Open](/wall-test/start#küche) [Web](</wall-test/Küche plan>)"
+            "[Open](/wall-test/start#küche) [Local](#küche) [Web](</wall-test/Küche plan>)"
+        val hash = if (todo) "#k%C3%BCche" else "#küche"
         server.initialEntities.put("todo.chores", JSONObject("""{"s":"1","a":{"supported_features":4}}"""))
         server.todoItems.put(JSONObject().put("uid", "a").put("summary", "Check").put("status", "needs_action").put("description", links))
         val card = if (todo) """{"type":"todo-list","entity":"todo.chores"}""" else """{"type":"markdown","content":"$links"}"""
         server.dashboardConfig = JSONObject("""{"views":[
             {"path":"start","cards":[$card,
-                {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k%C3%BCche","name":"Kitchen",
+                {"type":"custom:bubble-card","card_type":"pop-up","hash":"$hash","name":"Kitchen",
                     "cards":[{"type":"tile","entity":"light.lounge_lamp","name":"In the kitchen"}]}]},
             {"path":"küche","cards":[{"type":"tile","entity":"light.lounge_lamp"}]},
             {"path":"Upper floor","cards":[{"type":"tile","entity":"light.lounge_lamp"}]},
@@ -178,11 +192,13 @@ class PopUpLinkHandoffTest {
             page.goBack()
             awaitMain("back to start") { host.locations.last() == start }
         }
-        tap("Open")
-        assertEquals("In the kitchen", openPopUp(page))
-        assertEquals("$start#k%C3%BCche", host.locations.last())
-        page.goBack()
-        awaitMain("pop-up closed") { openPopUp(page) == null && host.locations.last() == start }
+        for (label in listOf("Open", "Local")) {
+            tap(label)
+            assertEquals(label, "In the kitchen", openPopUp(page))
+            assertEquals("$start#k%C3%BCche", host.locations.last())
+            page.goBack()
+            awaitMain("pop-up closed") { openPopUp(page) == null && host.locations.last() == start }
+        }
         tap("Web")
         awaitMain("web view opened") { fb.opens.any { it.background == Color.BLACK } }
         assertEquals("$base/wall-test/K%C3%BCche%20plan", fb.fallbackPage().loads.single())
@@ -616,12 +632,23 @@ class PopUpLinkHandoffTest {
         // (for `extra_module_url` setups), NOT FrontendLinks.popUpReason(), and keeps `#kitchen` (Finding 3).
         val livingView = LovelaceParser.parseDashboard(JSONObject(WALL_DASHBOARD)).views[2]
         assertFalse(FrontendLinks.opensPopUp("$living#kitchen", livingView, IslandScripts.of(emptyList())))
+        assertTrue("no native pop-up or known script to claim the link", vitroView(page).popUps.linkHashes(livingView).isEmpty())
         tapNavigate(page, "/wall-test/living#kitchen")
         awaitMain("BubbleFallback opened living#kitchen") { fb.opens.any { it.background == Color.BLACK } }
         assertEquals(listOf("$living#kitchen"), fb.fallbackPage().loads.toList())
     }
 
-    @Test fun bubbleHashMatchingFollowsBubble343SemanticsAndWalksContainers() {
+    @Test fun theFrontendOnlyGetsAPopUpWhoseNameMatchesTheBrowserHash() {
+        server.dashboardConfig = JSONObject(WALL_DASHBOARD.replace("#kitchen", "#küche"))
+        val fb = RecordingEngine()
+        val page = readyPage(fb)
+        tapNavigate(page, "/wall-test/living#k%C3%BCche")
+        assertNative(page)
+        assertFalse("Bubble compares the encoded browser hash verbatim", fb.opens.any { it.background == Color.BLACK })
+        assertNull(vitroView(page).popUps.sheet)
+    }
+
+    @Test fun bubbleHashMatchingUsesTheBrowserSpellingAndWalksContainers() {
         val withBubble = IslandScripts.of(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")))
         val withoutBubble = IslandScripts.of(emptyList())
 
@@ -630,7 +657,7 @@ class PopUpLinkHandoffTest {
             return LovelaceParser.parseDashboard(JSONObject("""{"views":[$body]}""")).views.single()
         }
 
-        // Exact Bubble 3.4.3 semantics: leading '#', browser-encoded location.hash, case-sensitive, missing/empty/unprefixed never match.
+        // The frontend compares the browser hash verbatim. Only a native pop-up accepts both spellings.
         val edgeView = viewOf("""[
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"#lights%20on"},
             {"type":"custom:bubble-card","card_type":"pop-up","hash":"#k\u00fcche"},
@@ -644,7 +671,10 @@ class PopUpLinkHandoffTest {
         assertTrue(FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withBubble))
         assertFalse("missing Bubble resource", FrontendLinks.opensPopUp("$living#lights%20on", edgeView, withoutBubble))
         assertFalse("case sensitive", FrontendLinks.opensPopUp("$living#Lights%20on", edgeView, withBubble))
-        assertFalse("non-ASCII config #küche never matches browser location.hash (#k%C3%BCche)", FrontendLinks.opensPopUp("$living#k\u00fcche", edgeView, withBubble))
+        assertFalse("a literal config cannot match browser location.hash", FrontendLinks.opensPopUp("$living#k\u00fcche", edgeView, withBubble))
+        assertFalse(FrontendLinks.opensPopUp("$living#k%c3%bcche", edgeView, withBubble))
+        assertFalse("decode only once", FrontendLinks.opensPopUp("$living#k%25C3%25BCche", edgeView, withBubble))
+        assertFalse("plus stays a plus", FrontendLinks.opensPopUp("$living#lights+on", edgeView, withBubble))
         assertTrue("browser-encoded config #k%C3%BCche-enc matches #küche-enc", FrontendLinks.opensPopUp("$living#k\u00fcche-enc", edgeView, withBubble))
         assertFalse("unprefixed config hash never matches", FrontendLinks.opensPopUp("$living#missing-sharp", edgeView, withBubble))
         assertFalse("bare # has empty location.hash", FrontendLinks.opensPopUp("$living#", edgeView, withBubble))
