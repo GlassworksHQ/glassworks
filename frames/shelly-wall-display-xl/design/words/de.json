@@ -43,17 +43,22 @@
       "total": "etwa 10 Minuten"
     },
     "recoveryNote": {
-      "title": "Verwende ein USB-C-auf-USB-A-Kabel und einen starken USB-Anschluss",
-      "body": "Vermeide USB-C-auf-USB-C-Kabel. Sie können beim Flashen einen Spannungseinbruch am Panel verursachen. Viele USB-Anschlüsse am Computer sind außerdem zu schwach, sobald Android den Bildschirm einschaltet. Startet das Panel dann immer wieder neu, schließe es über einen USB-Hub mit eigenem Netzteil an, der 5 V / 3 A liefert, oder setz es auf seine Wandhalterung mit Strom und lass USB-C verbunden."
+      "title": "Verwende ein USB-C-auf-USB-A-Datenkabel",
+      "body": "Vermeide USB-C-auf-USB-C-Kabel. Startet das Panel neu, sobald der Bildschirm angeht, nutze einen USB-Hub mit eigenem Netzteil (5 V / 3 A) oder die Wandhalterung mit Strom und angeschlossenem USB-C-Kabel."
+    },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das Shelly-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Die Taste hat funktioniert, aber das Panel erkennt keine USB-Datenverbindung zu diesem Computer. Zieh es ab, nimm es von der Wandhalterung ab und probiere ein anderes USB-C-auf-USB-A-Datenkabel oder einen anderen Anschluss am Computer."
     },
     "recoverySteps": [
       "**Schalte das Panel aus**: Nimm es von der Wandhalterung ab und zieh das USB-C-Kabel ab.",
       "**Halte das obere Ende der oberen Rahmentaste gedrückt**, direkt neben der oberen LED rechts vom Bildschirm.",
-      "**Steck das USB-C-auf-USB-A-Kabel** von diesem Computer ein, während du die Taste hältst.",
+      "**Steck das USB-C-auf-USB-A-Datenkabel** von diesem Computer ein, während du die Taste hältst.",
       "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz. Das ist normal."
     ],
     "drivers": {
       "win": "Klicke zuerst auf „Verbinden“ und suche nach Rockchip Loader (2207:350a). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise dem Gerät einmalig mit Zadig den WinUSB-Treiber zu. Zieh dann das Kabel ab und steck es wieder ein.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 350A, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann das Kabel ab und steck es wieder ein.",
       "linux": "Klicke zuerst auf „Verbinden“ und suche nach Rockchip Loader (2207:350a). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:350a hinzu. Zieh dann das Kabel ab und steck es wieder ein."
     },
     "undo": {

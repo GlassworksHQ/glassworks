@@ -731,7 +731,7 @@ internal fun gain(volume: Int, muted: Boolean, ducked: Boolean, outputGain: Floa
 /** Sendspin's volume curve (spec): `amplitude = (volume / 100)^1.5`. */
 internal fun amplitude(volume: Int): Float = Math.pow(volume.coerceIn(0, 100) / 100.0, 1.5).toFloat()
 
-/** [inner], with each block it is given handed to [tap] first (the player's [SendspinPlayer.outputTap]). */
+/** Feeds [tap] the samples [inner] accepted, before the scheduler reuses the buffer. */
 internal class TappedSink(private val inner: AudioSink, private val tap: () -> ((ShortArray, Int) -> Unit)?) : AudioSink by inner {
     private var channels = 2
 
@@ -741,7 +741,10 @@ internal class TappedSink(private val inner: AudioSink, private val tap: () -> (
     }
 
     override fun write(buf: ShortArray, frames: Int): Int {
-        tap()?.let { t -> try { t(buf, frames * channels) } catch (e: Exception) { SsLog.w("output tap failed", e) } }
-        return inner.write(buf, frames)
+        val written = inner.write(buf, frames)
+        if (written > 0) tap()?.let { t ->
+            try { t(buf, written * channels) } catch (e: Exception) { SsLog.w("output tap failed", e) }
+        }
+        return written
     }
 }

@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CssMedia
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -751,7 +752,7 @@ object CardCompat {
         }
         "box-shadow" -> when {
             value == "none" -> null
-            "inset" in value -> "isn't drawn natively (inset shadow)"
+            CssShadow.kind(value) == CssShadow.Kind.BROWSER -> "isn't drawn natively (a length or a color only a browser reads)"
             else -> {
                 if (GLOW.containsMatchIn(value)) notes += gap("box-shadow: glow", shown())
                 null

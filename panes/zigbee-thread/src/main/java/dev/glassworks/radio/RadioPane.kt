@@ -116,7 +116,7 @@ class RadioPane(
             // Join HA's preferred Thread network without copying the dataset (auth/ThreadJoin): the panel's
             // own sign-in if it's an administrator, else the panel shows a QR code for a one-off admin sign-in.
             add(ButtonEntity("thread_join_ha", "Join Home Assistant's Thread network", "mdi:qrcode-scan", EntityCategory.CONFIG,
-                disabledByDefault = true, press = { HaAuth.threadJoin.start() })
+                disabledByDefault = true, press = { running.joinWanted = null; HaAuth.threadJoin.start() })
                 .apply { authOnly = true })
             add(TextSensorEntity(
                 "thread_join", "Thread join", "mdi:transit-connection-variant", EntityCategory.DIAGNOSTIC,
@@ -138,7 +138,7 @@ class RadioPane(
         }
     }
 
-    private val deliverToRadio: (ThreadFetch.Ok) -> String? = { r -> radio.joinThreadNetwork(r.tlv) }
+    private val deliverToRadio: (ThreadFetch.Ok) -> String? = { r -> if (running.joinWanted?.invoke() == false) ThreadJoin.NOT_WANTED else radio.joinThreadNetwork(r.tlv) }
 
     /**
      * Whether this pane took the process-wide Thread join ([start]). Taken whatever the modes are now: a frame may

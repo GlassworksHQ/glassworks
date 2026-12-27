@@ -154,6 +154,8 @@ data class PendingSignIn(
      * in to Manage, or while the panel's screen asked for a sign-in). Its callback may then replace it.
      */
     val replaces: Boolean = false,
+    /** It began at the code on the panel's screen that had this with it ([SignInServer]): for what the screen says, for nothing else. */
+    val shown: String? = null,
 ) {
     override fun toString() =
         "PendingSignIn(clientId=$clientId, redirectUri=$redirectUri, haBase=$haBase, createdAt=$createdAt, " +
@@ -219,7 +221,7 @@ class StateStore(
     @Synchronized
     fun create(
         clientId: String, redirectUri: String, haBase: String, purpose: String = PendingSignIn.PURPOSE_SIGNIN, then: Then = Then.QR,
-        replaces: Boolean = false,
+        replaces: Boolean = false, shown: String? = null,
     ): NewSignIn {
         prune()
         while (pending.size >= max) pending.remove(pending.keys.first())
@@ -228,7 +230,7 @@ class StateStore(
         // A setup sign-in gets a slot no other pending one holds, so its binding cookie never replaces a live one,
         // and a browser never holds more than [max] of them. There is always one free: fewer than [max] are pending.
         val slot = if (then == Then.SETUP) (0 until max).first { n -> pending.values.none { it.then == Then.SETUP && it.slot == n } } else -1
-        pending[s] = PendingSignIn(clientId, redirectUri, haBase, clock(), purpose, verifier, then, slot, replaces)
+        pending[s] = PendingSignIn(clientId, redirectUri, haBase, clock(), purpose, verifier, then, slot, replaces, shown)
         save()
         return NewSignIn(s, OAuth.codeChallenge(verifier), slot)
     }
@@ -279,7 +281,7 @@ class StateStore(
             for ((state, p) in pending) put(JSONObject()
                 .put("state", state).put("client_id", p.clientId).put("redirect_uri", p.redirectUri).put("ha_base", p.haBase)
                 .put("created_at", p.createdAt).put("purpose", p.purpose).put("verifier", p.codeVerifier)
-                .put("then", p.then.name).put("slot", p.slot).put("replaces", p.replaces))
+                .put("then", p.then.name).put("slot", p.slot).put("replaces", p.replaces).put("shown", p.shown))
         }.toString()
 
         /** What [encode] wrote; anything it can't read is left out (a sign-in it drops just runs out). */
@@ -294,7 +296,7 @@ class StateStore(
                         o.getString("client_id"), o.getString("redirect_uri"), o.getString("ha_base"), o.getLong("created_at"),
                         o.getString("purpose"), o.getString("verifier"), then, o.getInt("slot"),
                         // Saved before it was recorded: no replacing.
-                        o.optBoolean("replaces", false),
+                        o.optBoolean("replaces", false), o.optString("shown").ifEmpty { null },
                     )
                 } catch (_: JSONException) {
                 }

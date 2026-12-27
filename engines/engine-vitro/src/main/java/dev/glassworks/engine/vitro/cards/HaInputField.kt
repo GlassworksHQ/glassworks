@@ -303,9 +303,9 @@ internal class HaInputField(
             multiline -> InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             else -> InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         }
+        if (multiline) t.isSingleLine = false // before the type: after it, it would take a password's dots
         t.inputType = InputType.TYPE_CLASS_TEXT or flags
         if (multiline) {
-            t.isSingleLine = false
             t.minLines = 2
             t.maxLines = 6
         }

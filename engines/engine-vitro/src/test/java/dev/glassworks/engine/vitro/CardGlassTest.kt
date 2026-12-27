@@ -86,6 +86,9 @@ class CardGlassTest {
         val picture = """{"image": "$halves", "attachment": "$attachment", "size": "cover"}"""
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "background": $picture, $view "cards": [$cards]}, {"path": "two", "cards": []}]}""")), "one")
         idle(1000)
+        // The image threads decode the picture, however long that takes: moving the looper's clock doesn't wait for them (#4690).
+        awaitCondition("the page's background", tick = { idle(0) }) { vv.backdropController.activeImageDrawableForTests != null }
+        idle(1000)
     }
 
     private fun tile(i: Int, more: String = "") = """{"type": "tile", "entity": "sensor.a$i" $more}"""
@@ -103,6 +106,18 @@ class CardGlassTest {
     }
 
     private fun picture() = Bitmap.createBitmap(vv.width, vv.height, Bitmap.Config.ARGB_8888).also { vv.draw(Canvas(it)) }
+
+    @Test fun theGlassFollowsTheCardsEllipticalCorners() {
+        show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; border-radius: 25% 0 / 40% 0; }"}}""", view = """"type": "panel", """)
+        frame()
+        val card = cards.single()
+        assertTrue(card.surface.fillElsewhere)
+        val seen = picture()
+        val b = on(card)
+        val x = b.left.toInt() + 3
+        assertEquals("outside the curve", 0, Color.red(seen.getPixel(x, b.top.toInt() + 3)))
+        assertTrue("inside the square corner", Color.red(seen.getPixel(x, b.bottom.toInt() - 4)) in 126..129)
+    }
 
     @Test fun theBackgroundIsSoftBehindACardAndSharpBeside() {
         show("""{"type": "markdown", "content": " ", "card_mod": {"style": "ha-card { height: 100px; }"}}""", view = """"type": "panel", """)

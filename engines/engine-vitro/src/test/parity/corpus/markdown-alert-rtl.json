@@ -1,0 +1,21 @@
+{
+ "title": "Alert direction with a Hebrew title, a Latin title and no title (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "<ha-alert title=\"דלת\">פתוח</ha-alert>\n\n<ha-alert title=\"Hall\">Off</ha-alert>\n\n> [!TIP]\n> דלת"
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  }
+ }
+}

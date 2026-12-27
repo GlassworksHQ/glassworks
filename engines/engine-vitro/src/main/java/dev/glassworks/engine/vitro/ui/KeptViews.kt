@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.ChartLabels
 
 /** A card somebody types in: its view isn't dropped by time while it has text that wasn't sent ([KeptViews]). */
 internal interface Draft {
@@ -71,6 +72,7 @@ internal class KeptViews(private val owner: VitroView) {
      */
     @Suppress("DEPRECATION")
     fun lowMemory(level: Int) {
+        ChartLabels.drop()
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true

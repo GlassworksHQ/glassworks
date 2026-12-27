@@ -39,7 +39,7 @@ object ParityGates {
      * 0 to 1, with Vitro's square up to 2 px away). A mean over a square ignores antialiasing but not a color: an icon
      * blue where HA's is grey.
      */
-    const val MAX_REGION = 0.10
+    const val MAX_REGION = 0.05
 
     /** A text run's weight (ink per column) and width may differ by this much, as a ratio of the web side's. */
     const val MAX_WEIGHT = 0.06

@@ -27,6 +27,7 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.s1.frame.AqaraS1Plus
 import dev.glassworks.s1.frame.TimeZoneDefinition
 import dev.glassworks.radio.ui.RadioViewWords
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.PaneFixtures
 import dev.glassworks.settings.S1Settings
@@ -60,6 +61,9 @@ class PanelManageParityTest {
      * mode only (the coordinator); RadioTwinTest checks every mode both ways with the same list.
      */
     private fun viewOwn(section: String, text: String): Boolean = section == "radio" && RadioViewWords.own(panes.coordinator, text)
+
+    /** What only the Manage page says, to a screen reader: the themes' lamps, each with its name, stand in place of their heading (#4449). */
+    private fun manageOwn(section: String, word: String): Boolean = section == CoreSettings.APPEARANCE && word == CoreSettings.THEME_TITLE
 
     /** Walk native twins too. A stable form key can differ from the label on the panel. */
     private fun walk(items: List<SettingsItem>, prefix: String = "", f: (SettingsItem, String) -> Unit) = walkTwins(items, prefix) { i, k, _ -> f(i, k) }
@@ -187,7 +191,7 @@ class PanelManageParityTest {
             }
             walkTwins(sec.items) { item, key, inTwin ->
                 for (w in words(item)) {
-                    if (!(inTwin && twinOwn(sec.id, w))) assertTrue("${sec.id}: the panel shows \"$w\"", onPanel(w))
+                    if (!(inTwin && twinOwn(sec.id, w)) && !manageOwn(sec.id, w)) assertTrue("${sec.id}: the panel shows \"$w\"", onPanel(w))
                     assertTrue("${sec.id}: the Manage page shows \"$w\"", page.contains(esc(w)))
                 }
                 if (item is SettingsItem.Native) natives += sec.id

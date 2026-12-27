@@ -67,7 +67,7 @@ export function buildLlmsTxt(): string {
 - **Zero HA plugins & native updates:** Each panel joins Home Assistant as one native ESPHome device and updates itself under Home Assistant's *Settings → Updates*.
 - **Feature parity without bloat (as of 1.2.0):** Native Lovelace rendering (**Vitro**, beta), on-device **microWakeWord** (plus custom model URLs), **Sendspin**, **AirPlay**, **Video/FCast**, **Manage** multi-panel settings copy, **Bluetooth proxy**, **camera motion presence**, **8 draft UI languages**, and opt-in **Shards (beta)** for **Photos** (Immich + HA media) and **Intercom** (encrypted panel-to-panel voice + SIP door stations with inbound H.264 video). Intentionally excluded: companion servers, user profiles/face recognition, and in-app dashboard editors.
 - **True OSI open source:** MPL-2.0 file-level core + ${libraries.length} standalone MIT libraries published on Maven Central and npm.
-- **Honest benchmarks:** Measured frames publish raw Clarity summaries and honest grades computed at build time (including a D for our own flagship Aqara S1 Plus).
+- **Repeatable benchmarks:** The site publishes raw Clarity summaries and calculates grades at build time using the same thresholds for every frame.
 
 ## Vitro (Beta)
 

@@ -81,6 +81,10 @@ class Catalogs(unittest.TestCase):
         _, problems = self.run_repo({'demo.title': 'Timers'}, {'de': {'demo.title': 'Timer', 'demo.extra': 'Mehr'}})
         self.assertTrue(any('demo.extra is not in en.json' in p for p in problems), problems)
 
+    def test_undefined_is_not_a_translation(self):
+        _, problems = self.run_repo({'demo.title': 'Timers'}, {'de': {'demo.title': 'undefined'}})
+        self.assertTrue(any('demo.title' in p and 'undefined' in p for p in problems), problems)
+
     def test_placeholders_must_match_english(self):
         _, problems = self.run_repo({'demo.title': 'Timers · {n}'}, {'de': {'demo.title': 'Timer · {count}'}})
         self.assertTrue(any("uses ['count'], English ['n']" in p for p in problems), problems)

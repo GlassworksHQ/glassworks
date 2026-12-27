@@ -22,7 +22,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startFakeServer } from './lib/fake.mjs';
 import { batchView, withGridThemes, CANVAS, WIDTHS } from './lib/batches.mjs';
-import { graphSettle } from './lib/devicepage.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const CORPUS = join(ROOT, 'engines', 'engine-vitro', 'src', 'test', 'parity');
@@ -123,17 +122,6 @@ const read = `(() => {
     const c = card.getBoundingClientRect();
     return { cardWidth: +c.width.toFixed(3), footerWidth: +f.width.toFixed(3), size: b._size && [b._size.width, b._size.height], svgHeight: +r.height.toFixed(3), svgTopInCardDevicePx: +((r.top - c.top) * ${CANVAS.density}).toFixed(2) }; }));
 })()`;
-const shot = async (name) => {
-  console.log(await evaluate(`(() => {
-  const found = []; const walk = (r) => { for (const e of r.querySelectorAll('*')) { if (e.localName === 'ha-chart-base') found.push(e); if (e.shadowRoot) walk(e.shadowRoot); } }; walk(document);
-  return JSON.stringify(found.map((c) => { const o = c.chart && c.chart.getOption(); if (!o) return null;
-    return { reads: window.__reads && window.__reads(), now: Date.now(), xmin: o.xAxis[0].min, xmax: o.xAxis[0].max, series: o.series.map((s) => ({ n: s.name, step: s.step, first: (s.data || []).slice(0, 4), count: (s.data || []).length })) }; }));
-})()`));
-const s = await cmd('browsingContext.captureScreenshot', { context, origin: 'viewport' });
-  const file = join(out, `${caseId}-span${span}-${name}.png`);
-  writeFileSync(file, Buffer.from(s.data, 'base64'));
-  console.log(`  ${file}`);
-};
 
 await new Promise((r) => setTimeout(r, 9000));
 console.log(await evaluate(`(() => {
