@@ -98,9 +98,18 @@ class DialogDensityTest {
         try {
             val names = listOf("Hall motion", "Lights", "Étage")
             view.show(LogbookDetailWords.Facts("Ceiling", "Lounge", entry.entityId, "Off", "On", null), true,
-                names.map { LogbookDetailWords.Step(it, "Hall", "Detected", entry.whenSec) }, false, false)
+                names.map { LogbookDetailWords.Step(it, "Hall", "Detected", entry.whenSec, entry.entityId) }, false, false)
             place(view)
             val labels = texts(view.panel)
+            // The 24 px dialog inset, the frame, then 12 px padding, a gap and the icon on each side.
+            fun bounds(label: TextView) = Rect(0, 0, label.width, label.height).also { view.panel.offsetDescendantRectToMyCoords(label, it) }
+            val frame = CardSurface.borderPx(1f, dp)
+            for (label in labels.filter { it.text.toString() in names }) {
+                assertEquals("Name at $dp", frame + (80f * dp).roundToInt(), bounds(label).left)
+            }
+            for (label in labels.filter { it.text.toString() == "Detected" }) {
+                assertEquals("State at $dp", frame + (72f * dp).roundToInt(), view.panel.width - bounds(label).right)
+            }
             // ha-row-item, the two value rows, the heading and the two frames. Only borders are whole device pixels.
             val twoLines = 41.6f * scale
             val date = HaFormat.formatDateTimeWithSeconds((entry.whenSec * 1000).toLong())
