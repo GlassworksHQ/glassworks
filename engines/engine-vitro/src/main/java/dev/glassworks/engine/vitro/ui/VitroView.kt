@@ -564,6 +564,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
+        removeCallbacks(connectionLostToast); toasts.clear()
         popUps.reset()
         dashboard = null
         viewBackStack.clear()

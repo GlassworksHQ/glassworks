@@ -23,6 +23,7 @@ SHARDS = {
     'shard-intercom': 'shards/intercom/src/main/shard/words',
     'shard-gestures': 'shards/gestures/src/main/shard/words',
     'shard-nowplaying': 'shards/nowplaying/src/main/shard/words',
+    'shard-mcp': 'shards/mcp/src/main/shard/words',
 }
 
 

@@ -68,7 +68,13 @@ object HaAuth {
             val base: String = "") : Access() {
             override fun toString() = "Ok(expiresIn=$expiresIn, signIn=$signIn)"
         }
-        data class Failed(val reason: String, val signedOut: Boolean) : Access()
+        data class Failed(val reason: String, val signedOut: Boolean) : Access() {
+            var signIn: Long = 0L
+                private set
+            constructor(reason: String, signedOut: Boolean, signIn: Long) : this(reason, signedOut) {
+                this.signIn = signIn
+            }
+        }
     }
 
     /** The answer to a page whose home isn't the open one any more: no token, and no reason to say that it's signed out. */
@@ -83,13 +89,16 @@ object HaAuth {
     /** And for one of the addresses to say that it's a Home Assistant: the next one may be the right one. */
     private const val EACH_MS = 6_000
     private const val ASKED_MOST = 16
-    private val clock: () -> Long = android.os.SystemClock::elapsedRealtime
+    /** Test-replaceable monotonic clock (ms). */
+    @Volatile internal var clock: () -> Long = android.os.SystemClock::elapsedRealtime
 
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
     private const val LAN_TAG = "Glassworks.SetupChannel"
     /** Tight timeout for the sign-in dashboard lookup so it finishes fast on the LAN and never stalls sign-in. */
     private const val DASHBOARDS_TIMEOUT_MS = 2_000
     private const val SIGNIN_DASHBOARDS_WAIT_MS = 2_000L
+    /** Minimum wait before [ensureDashboards] retries after a failed lookup (setup polls every 2 s). */
+    internal const val DASHBOARDS_RETRY_MS = 30_000L
 
     private lateinit var prefs: KioskPrefs
     private val main = Handler(Looper.getMainLooper())
@@ -124,6 +133,7 @@ object HaAuth {
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
+    @Volatile private var dashboardsRetryAfter = 0L
     private val dashboardGateway = HaGatewayClient(tokens) { url ->
         WsHaSocket.connect(url, connectTimeoutMs = DASHBOARDS_TIMEOUT_MS, readTimeoutMs = DASHBOARDS_TIMEOUT_MS)
     }
@@ -160,14 +170,93 @@ object HaAuth {
     /** The refresh token this process last saw stored, or null when none or not read yet: whether a new one replaced it. */
     @Volatile private var knownRefreshToken: String? = null
 
-    /** The panel now holds [now]'s sign-in: the warm start of another one goes ([HaPageData.signInReplaced]). */
-    private fun signInNow(now: StoredAuth?) {
+    /** Result of [changeAuthLocked] under [homeLock]; caller runs [afterAuthChange] outside [homeLock]. */
+    private class AuthChange(
+        val old: StoredAuth?,
+        val now: StoredAuth?,
+        val epoch: Long,
+        val beforeToken: String?,
+        val had: Boolean,
+        val wasRefused: Boolean,
+        val changed: Boolean,
+        val cleared: Boolean,
+        val forgetWarm: Boolean = false,
+    )
+
+    /**
+     * The ONE place in the process that writes or removes stored credentials (`prefs.auth`): under [homeLock] it
+     * checks [expectedEpoch], writes or removes credentials, bumps the sign-in number, clears both the stored
+     * dashboard list and [Dashboards.latest], and returns the old sign-in and new number together.
+     * Caller runs [afterAuthChange] outside [homeLock].
+     */
+    private fun changeAuthLocked(
+        next: StoredAuth?,
+        first: TokenResult.Ok? = null,
+        expectedEpoch: Long? = null,
+        restored: Boolean = false,
+        write: Boolean = true,
+        target: KioskPrefs = prefs,
+        beforeRemove: ((StoredAuth) -> Boolean)? = null,
+    ): AuthChange {
+        val prev = runCatching { target.auth }.getOrNull()
+        val epoch = cache.generation()
+        if (expectedEpoch != null && epoch != expectedEpoch) {
+            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+        }
+        if (restored && next != null && knownRefreshToken != null && knownRefreshToken == next.refreshToken) {
+            return AuthChange(prev, next, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+        }
+        val beforeToken = knownRefreshToken ?: prev?.refreshToken
+        val had = target.hasAuth
+        if (next != null) {
+            val replacing = beforeToken != null && beforeToken != next.refreshToken
+            if (write && !restored) target.auth = next
+            if (!restored || replacing) {
+                target.dashboardsJson = ""
+                Dashboards.clear()
+                dashboardsFetchedFor.set(null)
+                dashboardsRetryAfter = 0L
+            }
+            val wasRefused = clearRefusedLocked()
+            when {
+                first != null -> cache.replace(first.accessToken, first.expiresIn)
+                !restored || replacing -> cache.clear()
+                else -> cache.drop()
+            }
+            knownRefreshToken = next.refreshToken
+            return AuthChange(prev, next, cache.generation(), beforeToken, had, wasRefused, changed = true, cleared = true)
+        }
+        if (prev != null && beforeRemove != null && !beforeRemove(prev)) {
+            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+        }
+        val wasRefused = clearRefusedLocked()
+        val cleared = try {
+            if (write) target.auth = null
+            true
+        } catch (e: SignInNotStored) {
+            AuthLog.w("${e.message}; it stays until the key store is back")
+            false
+        }
+        if (cleared) target.dashboardsJson = ""
+        cache.clear()
+        dashboardsFetchedFor.set(null)
+        dashboardsRetryAfter = 0L
+        Dashboards.clear()
+        knownRefreshToken = null
+        return AuthChange(prev, null, cache.generation(), beforeToken, had, wasRefused, changed = true, cleared = cleared, forgetWarm = true)
+    }
+
+    /** Outside [homeLock]: clears compatibility cache, updates warm start, and announces the change to screens. */
+    private fun afterAuthChange(c: AuthChange, notify: Boolean = true) {
+        if (!c.changed) return
         DashboardCompatibility.clear()
-        val before = knownRefreshToken
-        knownRefreshToken = now?.refreshToken
-        // A home's first sign-in takes no one's place: the other homes' warm starts stay.
-        if (before == null && home() != null) return
-        app?.cacheDir?.let { HaPageData.signInReplaced(it, before, now?.refreshToken) }
+        if (c.forgetWarm) {
+            app?.cacheDir?.let(HaPageData::forgetWarmStart)
+        } else if (!(c.beforeToken == null && home() != null)) {
+            app?.cacheDir?.let { HaPageData.signInReplaced(it, c.beforeToken, c.now?.refreshToken) }
+        }
+        if (c.wasRefused) sayRefused()
+        if (notify && (c.now != null || c.had)) notifyChanged()
     }
 
     @Synchronized
@@ -183,7 +272,7 @@ object HaAuth {
      * ([movedAway]), although the old sign-in is still stored (#467).
      */
     val signedIn: Boolean get() = stored != null
-    internal val signInGeneration: Long get() = cache.generation()
+    val signInGeneration: Long get() = cache.generation()
 
     /** The HA base URL the stored token belongs to, if a sign-in is stored (also after a move). */
     val signedInBase: String? get() = if (::prefs.isInitialized) prefs.auth?.haBase else null
@@ -422,38 +511,74 @@ object HaAuth {
     )
 
     private fun onSignedIn(auth: StoredAuth, first: TokenResult.Ok) {
-        val replaced = prefs.auth
-        if (knownRefreshToken == null) knownRefreshToken = replaced?.refreshToken
-        prefs.auth = auth
-        signInNow(auth)
-        // A new generation: a refresh of the replaced sign-in still on its way no longer caches its token (putIf), and
-        // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
-        cache.replace(first.accessToken, first.expiresIn)
+        val change = synchronized(homeLock) { changeAuthLocked(auth, first = first) }
+        dashboardsFetchedFor.set(auth)
+        // Announce teardown immediately after credentials change, before waiting on B's dashboard list (#4789).
+        afterAuthChange(change)
         AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
         // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
         // then closes every connection still authenticated with it, so none runs on as the old user.
+        val replaced = change.old
         if (replaced != null && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) {
             onAuthThread { AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(replaced)) "confirmed" else "not confirmed"}") }
         }
-        dashboardsFetchedFor.set(auth)
-        fetchDashboards(auth, Access.Ok(first.accessToken, first.expiresIn, base = auth.haBase), waitMs = SIGNIN_DASHBOARDS_WAIT_MS, home())
-        notifyChanged()
+        fetchDashboards(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase), waitMs = SIGNIN_DASHBOARDS_WAIT_MS, home())
+    }
+
+    /**
+     * Stores [auth] atomically under [homeLock] with a new sign-in number: for panel login (`PageAuth`),
+     * Pocket login (`PageAuth` for [home]), and first-run setup (`SetupHome`). Throws [SignInNotStored] if
+     * the keystore cannot write it.
+     */
+    internal fun storeSignIn(
+        auth: StoredAuth,
+        how: String,
+        home: String? = null,
+        on: HomeNetwork? = null,
+        notify: Boolean = true,
+        target: KioskPrefs = prefs,
+    ) {
+        val change = synchronized(homeLock) {
+            val homes = target.homes
+            if (home != null && homes != null && homes.current?.id != home) {
+                homes.keepSignIn(home, auth)
+                homes.change(home) { it.copy(dashboards = "") }
+                null
+            } else {
+                changeAuthLocked(auth, target = target)
+            }
+        }
+        if (home != null) signedInAt(home, auth.haBase, on)
+        if (change == null) return
+        afterAuthChange(change, notify = notify)
+        AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
+        if (notify) {
+            ensureDashboards()
+            ensureHomeName()
+        }
+    }
+
+    /** Clears the stored sign-in atomically under [homeLock] (first-run setup teardown). Returns `(cleared, oldAuth)`. */
+    internal fun clearSignIn(how: String, target: KioskPrefs = prefs): Pair<Boolean, StoredAuth?> {
+        val change = synchronized(homeLock) { changeAuthLocked(next = null, target = target) }
+        afterAuthChange(change)
+        if (change.cleared) AuthLog.i(how)
+        return change.cleared to change.old
     }
 
     /**
      * A sign-in went into the stored settings by another way than the QR code's: an installer carried it over a
-     * reinstall (SecretHandover, #584), or Home Assistant's login page on the panel (#633). Forgets any cached token
-     * and tells the screens, which showed the sign-in QR code until now. [how] starts the log line.
+     * reinstall (SecretHandover, #584). Forgets any cached token and tells the screens. [how] starts the log line.
      */
-    fun signInStored(how: String) {
-        // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
-        signInNow(runCatching { prefs.auth }.getOrNull())
-        cache.clear()
-        if (synchronized(homeLock) { clearRefusedLocked() }) sayRefused()
-        dashboardsFetchedFor.set(null)
+    fun signInStored(how: String, restored: Boolean = false) {
+        val change = synchronized(homeLock) {
+            val current = runCatching { prefs.auth }.getOrNull()
+            changeAuthLocked(current, restored = restored, write = false)
+        }
+        if (!change.changed) return
+        afterAuthChange(change)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
-        notifyChanged()
         ensureDashboards()
         ensureHomeName()
     }
@@ -465,11 +590,16 @@ object HaAuth {
     fun ensureDashboards() {
         val home = home() // before its sign-in: a home that opens in between gets no other's token
         val auth = stored ?: return
-        if (Dashboards.latest != null) return
+        if (Dashboards.latest != null || clock() < dashboardsRetryAfter) return
         val prev = dashboardsFetchedFor.get()
         if (prev == auth || !dashboardsFetchedFor.compareAndSet(prev, auth)) return
         accessToken(force = false, home) { a ->
-            fetchDashboards(auth, a as? Access.Ok ?: return@accessToken, waitMs = 0L, home)
+            val ok = a as? Access.Ok ?: run {
+                dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
+                dashboardsFetchedFor.compareAndSet(auth, null)
+                return@accessToken
+            }
+            fetchDashboards(auth, ok, waitMs = 0L, home)
         }
     }
 
@@ -660,20 +790,29 @@ object HaAuth {
      * Its sign-in goes along, or [signIn] takes its place, which someone made there, [on] that network. As with [openHome], close the page first
      * when it's open. False when it couldn't be saved.
      */
-    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null): Boolean {
+    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null, notify: Boolean = false): Boolean {
         var changed = false
         var wasRefused = false
         val moved = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             val ok = homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain)
+            if (ok && signIn != null) homes.change(id) { it.copy(dashboards = "") }
             if (ok && home() == id) {
                 changed = true
                 wasRefused = homeChangedLocked()
+                if (signIn != null) knownRefreshToken = signIn.refreshToken
             }
             ok
         }
         if (changed) afterHomeChanged(wasRefused)
-        if (moved) { if (signIn != null) signedInAt(id, url, on) else addressKept(id, url) }
+        if (moved) {
+            if (signIn != null) signedInAt(id, url, on) else addressKept(id, url)
+            if (notify && changed) {
+                notifyChanged()
+                ensureDashboards()
+                ensureHomeName()
+            }
+        }
         return moved
     }
 
@@ -780,6 +919,7 @@ object HaAuth {
         HaPageData.space = prefs.homes?.current?.space.orEmpty()
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
+        dashboardsRetryAfter = 0L
         Dashboards.clear()
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
         exec.shutdown()
@@ -860,11 +1000,16 @@ object HaAuth {
             } catch (e: Throwable) {
                 AuthLog.w("fetching Lovelace dashboards failed: ${e.message?.takeIf { !inPocket } ?: e.javaClass.simpleName}") // its words may name the host
                 null
-            } ?: return@Thread
+            } ?: run {
+                dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
+                dashboardsFetchedFor.compareAndSet(auth, null)
+                return@Thread
+            }
             val kept = synchronized(homeLock) {
-                if (!::prefs.isInitialized || prefs.auth != auth || !stillHome(home)) return@synchronized false
+                if (!::prefs.isInitialized || cache.generation() != a.signIn || prefs.auth != auth || !stillHome(home)) return@synchronized false
                 prefs.dashboardsJson = DashboardOptions.toJson(list)
                 Dashboards.setLatest(list)
+                dashboardsRetryAfter = 0L
                 true
             }
             if (!kept) return@Thread
@@ -904,14 +1049,15 @@ object HaAuth {
                 net = app?.takeIf { owner != null }?.let(HomeNetwork::now)
                 if (a != null && knownRefreshToken == null) knownRefreshToken = a.refreshToken
                 when {
-                    a == null -> Access.Failed("not signed in", signedOut = true)
+                    a == null && prefs.authUnavailable -> Access.Failed("keystore_unavailable", signedOut = false, signIn = epoch)
+                    a == null -> Access.Failed("not signed in", signedOut = true, signIn = epoch)
                     // Before the cache: a cached token must not go out either.
-                    !a.isFor(prefs.haBase) -> Access.Failed("Home Assistant moved", signedOut = false)
+                    !a.isFor(prefs.haBase) -> Access.Failed("Home Assistant moved", signedOut = false, signIn = epoch)
                     // Nor to whoever has this address in another house, or on the way there.
-                    owner?.let { prefs.homes?.get(it) }?.let { h -> net?.let { HomeReach.mayCarry(h, a.haBase, HomeReach.seen(h, it)) } != true } == true -> Access.Failed("not_at_home", signedOut = false)
+                    owner?.let { prefs.homes?.get(it) }?.let { h -> net?.let { HomeReach.mayCarry(h, a.haBase, HomeReach.seen(h, it)) } != true } == true -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
                     !force && cache.get() != null -> cache.get()?.let { Access.Ok(it, cache.secondsLeft(), epoch, a.haBase) }
                     // Not over and over to a Home Assistant that may be the other house's.
-                    refused?.let { clock() - it < REFUSED_WAIT_MS } == true -> Access.Failed("invalid_grant", signedOut = false)
+                    refused?.let { clock() - it < REFUSED_WAIT_MS } == true -> Access.Failed("invalid_grant", signedOut = false, signIn = epoch)
                     else -> null
                 }
             }
@@ -921,42 +1067,58 @@ object HaAuth {
             // Again as it goes out: this thread may have been held up since, and the home may even be gone.
             if (home != null) {
                 val h = prefs.homes?.get(home) ?: run { done(ANOTHER_HOME); return@onAuthThread }
-                if (!mayCarry(h, signIn.haBase)) { done(Access.Failed("not_at_home", signedOut = false)); return@onAuthThread }
+                if (!mayCarry(h, signIn.haBase)) { done(Access.Failed("not_at_home", signedOut = false, signIn = epoch)); return@onAuthThread }
             }
             dev.glassworks.OpeningTime.mark("refresh")
             when (val r = tokens.refresh(signIn).also { dev.glassworks.OpeningTime.mark("refreshed") }) {
                 is TokenResult.Ok -> {
-                    // A sign-in that replaced this one during the refresh keeps its own token in the cache.
+                    // A sign-in that replaced this one during the refresh keeps its own token in the cache, and this
+                    // stale answer is never handed out (on a wall panel or in Pocket).
                     var here = false
                     val kept = synchronized(homeLock) { here = stillHome(home); here && cache.putIf(epoch, r.accessToken, r.expiresIn) }
                     if (kept && home != null) { refusedNow(home, false, epoch, signIn.haBase); learnt(home, signIn.haBase, net) }
                     done(when {
                         !here -> ANOTHER_HOME
-                        // Pocket doesn't wait for this thread to sign out: this sign-in may be over by now, and its token
-                        // reaches nobody. A wall panel's ends on this thread, before or after.
-                        !kept && home != null -> Access.Failed("sign_in_changed", signedOut = false)
+                        !kept -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)
                         // The phone went somewhere else while Home Assistant answered.
-                        home != null && prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } == false -> Access.Failed("not_at_home", signedOut = false)
+                        home != null && prefs.homes?.get(home)?.let { mayCarry(it, signIn.haBase) } == false -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
                         else -> Access.Ok(r.accessToken, r.expiresIn, epoch, signIn.haBase)
                     })
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
+                    val (here, sameEpoch) = synchronized(homeLock) { stillHome(home) to (cache.generation() == epoch) }
+                    if (here && !sameEpoch) {
+                        done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                        return@onAuthThread
+                    }
                     val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
-                    if (refused && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
-                        done(Access.Failed(r.code, signedOut = false))
+                    if (!here && home != null) {
+                        // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
+                        // server refused it, clear only that background home's sign-in and never report signedOut for the open one.
+                        if (refused) clearHomeRefused(home, signIn, epoch, r.code, backgroundOnly = true)
+                        done(ANOTHER_HOME)
+                    } else if (refused && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
+                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (refused && home != null && !proves(home, signIn.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
                         // Assistant has this address and never knew this sign-in. It stays for its own, and whoever is
                         // there says where they are ([homeRefused]).
                         refusedNow(home, true, epoch, signIn.haBase)
-                        done(Access.Failed(r.code, signedOut = false))
+                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (refused) {
-                        // invalid_request = client_id mismatch; the token can't be used either way.
-                        if (home == null) clearLocal() else clearHome(home, signIn)
-                        done(Access.Failed(r.code, signedOut = true))
+                        // invalid_grant / access_denied / client_id mismatch; decided atomically with the generation
+                        // under homeLock so a late refusal never deletes a new sign-in or stamps signedOut onto it.
+                        if (home == null) {
+                            val change = synchronized(homeLock) { changeAuthLocked(next = null, expectedEpoch = epoch) }
+                            afterAuthChange(change)
+                            if (!change.changed) done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
+                            else done(Access.Failed(r.code, signedOut = true, signIn = change.epoch))
+                        } else {
+                            done(clearHomeRefused(home, signIn, epoch, r.code, backgroundOnly = false))
+                        }
                     } else {
-                        done(Access.Failed(r.code, signedOut = false))
+                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     }
                 }
             }
@@ -1051,8 +1213,16 @@ object HaAuth {
     fun signOut(reason: String, done: (signedOut: Boolean) -> Unit = {}) {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
+        val requestedEpoch = cache.generation()
         onAuthThread {
-            val auth = prefs.auth
+            val (auth, stale, noAuthLeftBefore) = synchronized(homeLock) {
+                if (cache.generation() != requestedEpoch) Triple(null, true, !prefs.hasAuth && !prefs.authUnavailable)
+                else Triple(runCatching { prefs.auth }.getOrNull(), false, false)
+            }
+            if (stale) {
+                done(noAuthLeftBefore)
+                return@onAuthThread
+            }
             when {
                 auth == null -> Unit
                 // Revoking sends the token: never to an address that isn't the sign-in's own.
@@ -1061,7 +1231,17 @@ object HaAuth {
             }
             // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
             // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
-            done((auth == null || HomesMove.signedOutAsPanel(prefs, auth)) && clearLocal())
+            // Checked against [requestedEpoch] under [homeLock] so a queued or late sign-out never deletes a replacement (#4789).
+            val (change, noAuthLeft) = synchronized(homeLock) {
+                val c = changeAuthLocked(
+                    next = null,
+                    expectedEpoch = requestedEpoch,
+                    beforeRemove = { old -> HomesMove.signedOutAsPanel(prefs, old) },
+                )
+                c to (!prefs.hasAuth && !prefs.authUnavailable)
+            }
+            afterAuthChange(change)
+            done(change.cleared || (!change.changed && noAuthLeft))
         }
     }
 
@@ -1069,33 +1249,94 @@ object HaAuth {
      * Pocket: signs out of the home [home], whichever is open by then. The app lets go of the sign-in first and revokes it
      * after: that home may be out of reach, and nobody waits for it to answer.
      */
-    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) = apart {
-        val homes = prefs.homes
-        val was = homes?.get(home)
-        val (auth, base) = was?.let { toRevoke(homes, it) } ?: (null to null)
-        val cleared = if (auth == null) homes?.signInsReadable != false else clearHome(home, auth, asked = true)
-        done(cleared)
-        if (cleared && auth != null && was != null) revokeApart(auth, base, was, reason)
+    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) {
+        val (requestedEpoch, requestedToken) = synchronized(homeLock) {
+            cache.generation() to prefs.homes?.signIn(home)?.refreshToken
+        }
+        apart {
+            val homes = prefs.homes
+            val was = homes?.get(home)
+            val (auth, base) = synchronized(homeLock) {
+                if (homes == null || was == null) return@synchronized null to null
+                val open = homes.current?.id == home
+                if (open && cache.generation() != requestedEpoch) return@synchronized null to null
+                val now = homes.signIn(home)
+                if (now?.refreshToken != requestedToken) return@synchronized null to null
+                toRevoke(homes, was)
+            }
+            val cleared = when {
+                auth != null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+                requestedToken != null -> false // replaced or already cleared before this worker ran
+                else -> homes?.signInsReadable != false
+            }
+            val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
+            done(cleared || noSignInLeft)
+            if (cleared && auth != null && was != null) revokeApart(auth, base, was, reason)
+        }
     }
 
     /**
-     * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes with all that
-     * was read with it, as on a panel ([clearLocal]); another home's alone, and no screen hears of it.
+     * Pocket HTTPS refresh refusal: decides removal and the resulting sign-in number under one [homeLock] acquisition,
+     * so a replacement or an A → B → A home bounce never deletes the new sign-in or stamps `signedOut` onto it (#4789).
      */
-    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false): Boolean {
-        var postClear: Pair<Boolean, Boolean>? = null
+    private fun clearHomeRefused(home: String, ended: StoredAuth, expectedEpoch: Long, code: String, backgroundOnly: Boolean): Access.Failed {
+        var openChange: AuthChange? = null
+        val answer = synchronized(homeLock) {
+            val homes = prefs.homes ?: return@synchronized Access.Failed(code, signedOut = false, signIn = expectedEpoch)
+            val here = homes.current?.id == home
+            if (here && cache.generation() != expectedEpoch) {
+                return@synchronized Access.Failed("sign_in_changed", signedOut = false, signIn = expectedEpoch)
+            }
+            if (homes.signIn(home)?.refreshToken != ended.refreshToken) {
+                return@synchronized if (here) Access.Failed("sign_in_changed", signedOut = false, signIn = expectedEpoch) else ANOTHER_HOME
+            }
+            if (here && !backgroundOnly) {
+                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch)
+                openChange = change
+                if (!change.changed) Access.Failed("sign_in_changed", signedOut = false, signIn = expectedEpoch)
+                else Access.Failed(code, signedOut = true, signIn = change.epoch)
+            } else {
+                if (!takenOut(home, ended.haBase) && !notThere(home, ended, code) && proves(home, ended.haBase)) {
+                    try {
+                        homes.keepSignIn(home, null)
+                        homes.change(home) { it.copy(dashboards = "") }
+                    } catch (e: SignInNotStored) {
+                        AuthLog.w("${e.message}; it stays until the key store is back")
+                    }
+                }
+                ANOTHER_HOME
+            }
+        }
+        openChange?.let { afterAuthChange(it) }
+        return answer
+    }
+
+    /**
+     * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes through
+     * [changeAuthLocked]; another home's alone, and no screen hears of it.
+     */
+    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false, expectedEpoch: Long? = null): Boolean {
+        var openChange: AuthChange? = null
         val cleared = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             if (homes.signIn(home)?.refreshToken != ended.refreshToken) return homes.signInsReadable // at whichever of its addresses
             if (homes.current?.id == home) {
+                if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
                 if (asked) leftHome = home
-                val (ok, had, wasRefused) = clearLocalLocked()
-                postClear = had to wasRefused
-                return@synchronized ok
+                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch)
+                openChange = change
+                return@synchronized change.cleared
             }
-            try { homes.keepSignIn(home, null); true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
+            try {
+                homes.keepSignIn(home, null)
+                homes.change(home) { it.copy(dashboards = "") }
+                true
+            } catch (e: SignInNotStored) {
+                AuthLog.w("${e.message}; it stays until the key store is back")
+                false
+            }
         }
-        postClear?.let { (had, wasRefused) -> afterClearLocal(had, wasRefused) }
+        openChange?.let { afterAuthChange(it) }
         return cleared
     }
 
@@ -1104,32 +1345,4 @@ object HaAuth {
 
     /** Whether someone just signed out of the open home themselves. Once. */
     fun takeLeftHome(): Boolean = (leftHome != null && leftHome == home()).also { leftHome = null }
-
-    /** Deletes the stored sign-in; false when it couldn't be (the key store is down, so the sealed token stays). */
-    private fun clearLocal(): Boolean {
-        val (cleared, had, wasRefused) = synchronized(homeLock) { clearLocalLocked() }
-        afterClearLocal(had, wasRefused)
-        return cleared
-    }
-
-    /** Under [homeLock]: clears credentials and in-memory state. Caller runs [afterClearLocal] outside [homeLock]. */
-    private fun clearLocalLocked(): Triple<Boolean, Boolean, Boolean> {
-        val had = prefs.hasAuth
-        val wasRefused = clearRefusedLocked()
-        val cleared = try { prefs.auth = null; true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
-        cache.clear()
-        dashboardsFetchedFor.set(null)
-        Dashboards.clear()
-        knownRefreshToken = null
-        return Triple(cleared, had, wasRefused)
-    }
-
-    /** Outside [homeLock]: clears compatibility cache, warm start, and posts notifications. */
-    private fun afterClearLocal(had: Boolean, wasRefused: Boolean) {
-        DashboardCompatibility.clear()
-        // What Vitro kept of this sign-in's dashboards and themes for a faster start goes with it.
-        app?.cacheDir?.let(HaPageData::forgetWarmStart)
-        if (wasRefused) sayRefused()
-        if (had) notifyChanged()
-    }
 }

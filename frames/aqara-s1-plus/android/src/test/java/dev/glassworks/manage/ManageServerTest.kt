@@ -317,9 +317,35 @@ class ManageServerTest {
         assertEquals(429, f.Browser().post("/manage/code", mapOf("next" to "/")).status)
     }
 
-    @Test fun rebootingNeedsTheCodeOnThePanelAtThatMoment() {
+    @Test fun rebootingForAnAdministratorConfirmsInBrowserWithoutAPanelCode() {
         val b = f.Browser()
         b.signInWithHa()
+        val csrf = b.csrf()
+        val ask = b.post("/action/reboot", mapOf("csrf" to csrf))
+        assertEquals(200, ask.status)
+        assertTrue(ask.text().contains("Reboot the panel?"))
+        assertTrue(ask.text().contains("""class="pill primary danger" type="submit">Reboot the panel<"""))
+        assertTrue("no panel code shown", f.shown.isEmpty())
+        assertTrue(f.ran.isEmpty())
+        assertEquals("forged answer asks again", 200, b.post("/action/reboot", mapOf("csrf" to csrf, "answer" to "forged")).status)
+        assertTrue(f.ran.isEmpty())
+        val ok = b.post("/action/reboot", mapOf("csrf" to csrf, "answer" to ask.answer()!!))
+        assertEquals(303, ok.status)
+        assertEquals("/?done=reboot", ok.headers["Location"])
+        assertEquals(listOf("reboot"), f.ran)
+        assertTrue("still no panel code", f.shown.isEmpty())
+
+        val stale = f.Browser().also { it.cookies[ManageServer.SESSION] = f.sessions.create("Alex", SignedInWith.HOME_ASSISTANT, "Safari on Mac", true, f.haBase).first }
+        assertEquals(403, stale.post("/action/reboot", mapOf("csrf" to stale.csrf())).status)
+        assertEquals(listOf("reboot"), f.ran)
+    }
+
+    @Test fun rebootingNeedsTheCodeOnThePanelForACodeSession() {
+        val b = f.Browser()
+        b.get("/")
+        b.post("/manage/code", mapOf("next" to "/"))
+        b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        f.now += 31_000
         val csrf = b.csrf()
         assertEquals("/confirm/reboot", b.post("/action/reboot", mapOf("csrf" to csrf)).headers["Location"])
         val shown = f.shown.last()!!
@@ -339,9 +365,11 @@ class ManageServerTest {
         assertEquals(503, r.status)
         assertTrue(r.text().contains("The panel can't show a code right now."))
         assertTrue(f.shown.isEmpty())
-        // Signed in, Reboot can't ask for one either: it says so and doesn't reboot.
+        // Signed in with a code, Reboot still needs one: it says so and doesn't reboot.
         f.code.canDisplay = { true }
-        b.signInWithHa()
+        b.post("/manage/code", mapOf("next" to "/"))
+        b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+        f.now += 31_000
         f.code.canDisplay = { false }
         assertEquals("/?done=nocode", b.post("/action/reboot", mapOf("csrf" to b.csrf())).headers["Location"])
         assertTrue(b.get("/?done=nocode").text().contains("Rebooting needs it."))

@@ -36,10 +36,14 @@ class OfficialCatalogTest {
 
     @Test fun `the app carries the repo's catalog, each shard signed with Glassworks' key`() {
         val shipped = OfficialCatalog.shipped
-        assertEquals(listOf("photos", "intercom", "nowplaying", "gestures"), shipped.entries.map { it.id })
+        assertEquals(listOf("photos", "intercom", "nowplaying", "gestures", "mcp"), shipped.entries.map { it.id })
         val intercom = shipped.entry("intercom")!!
         assertEquals(listOf("microphone", "speaker"), intercom.requires)
         assertEquals("shards/intercom/v${intercom.version}", intercom.tag)
+        val mcp = shipped.entry("mcp")!!
+        assertEquals(2, mcp.apiVersion)
+        assertEquals(listOf("network"), mcp.uses)
+        assertNull(mcp.gwp)
         for (e in shipped.entries) {
             assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
             val bytes = dev.glassworks.settings.ShardCatalogRows.Card(

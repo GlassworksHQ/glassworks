@@ -14,6 +14,7 @@ import dev.glassworks.pane.keyed
 import dev.glassworks.settings.ShardCatalogRows
 import dev.glassworks.shard.format.ShardManifest
 import dev.glassworks.shard.format.ShardPanel
+import java.io.InputStream
 
 private val T = Catalog("shards")
 
@@ -34,6 +35,8 @@ class CatalogPage(
     /** What this panel offers a shard: its SDK and Android versions and its ABI. */
     private val panel: ShardPanel,
     private val restart: () -> Unit = {},
+    /** Card artwork for each official shard: bundled first, else cached from the hosted catalog. */
+    private val artwork: (String) -> InputStream? = ShardCatalogRows::bundledArtwork,
     /** Whether this panel has a piece of hardware a shard may need ([OfficialCatalog.REQUIRES]). */
     private val has: (String) -> Boolean,
 ) {
@@ -42,6 +45,7 @@ class CatalogPage(
         "intercom" -> T("shards.add.description.intercom")
         "gestures" -> T("shards.add.description.gestures")
         "nowplaying" -> T("shards.add.description.nowplaying")
+        "mcp" -> T("shards.add.description.mcp")
         else -> e.description
     }
 
@@ -70,6 +74,7 @@ class CatalogPage(
                 SettingsItem.Info(title = { T("shards.add.uses") }, detail = { ShardsPage.uses(e.uses) }),
                 state(e),
                 working = { installer.working == e.id },
+                artworkProvider = { artwork(e.id) },
             )
         }
         val intro = SettingsItem.Note {

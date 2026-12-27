@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 - **`PlaybackScheduler`, a player that plays each sample at its time.** Push 16-bit PCM with the time
   it's due on the source's clock (`StreamClock`), and it plays through an `AudioTrack`, corrected
