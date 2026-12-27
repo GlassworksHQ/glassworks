@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import android.content.Context
 import dev.glassworks.engine.ViewBlock
 import dev.glassworks.engine.vitro.cards.CardCorners
+import dev.glassworks.engine.vitro.cards.LiveColors
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -68,8 +69,8 @@ data class CardScope(
      */
     var viewColumns: Int? = null,
     /**
-     * Bubble Card pop-up `hash` strings declared on the current view when Bubble Card is loaded (#3506).
-     * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
+     * Pop-ups this view can open natively or through Bubble Card (#3506). Markdown, to-do descriptions and web
+     * islands use these hashes to distinguish pop-up links from in-card anchors.
      */
     val popUpHashes: Set<String> = emptySet(),
     /** Home Assistant's sidebar beside the view, for layout-card. */
@@ -143,11 +144,13 @@ data class CardScope(
     internal var fixedSlot = false
         private set
 
+    internal var colors: LiveColors? = null
+
     /** What a copy for the same card, or for one in it, takes along. */
-    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot }
+    private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors }
 
     /** This scope for a card with a height given to it. */
-    fun inFixedSlot(): CardScope = copy().also { it.corners = corners; it.title = title; it.fixedSlot = true }
+    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.fixedSlot = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope

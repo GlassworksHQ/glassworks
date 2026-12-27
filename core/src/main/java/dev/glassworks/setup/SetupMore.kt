@@ -121,12 +121,12 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
     }
 
     /** False when it wasn't open. */
-    fun close(): Boolean {
+    fun close(restoreFocus: Boolean = true): Boolean {
         if (!up) return false
         up = false
         onUp(false)
         go(0f, GOES_MS, StageClock.LINEAR) { visibility = GONE }
-        opener?.takeIf { it.isShown }?.requestFocus()
+        if (restoreFocus) opener?.takeIf { it.isShown }?.requestFocus()
         opener = null
         return true
     }

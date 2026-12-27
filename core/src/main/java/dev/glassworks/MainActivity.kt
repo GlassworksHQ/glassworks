@@ -344,6 +344,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The app is Glassworks Pocket, or a fresh install that may become it: this activity only opened that one ([onCreate]), and nothing of it was made. */
     private var handedOver = false
 
+    /** [handedOver], and only here still until the other one has covered it ([onStop]). Input may still come until then. */
+    private var leavesCovered = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val lampDeadline = SystemClock.uptimeMillis() + 4_000L
         OpeningTime.mark("activity")
@@ -352,8 +355,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (FirstRun.opens(this, intent)) {
             // A fresh install that hasn't been told yet what it is: nothing of a panel is made before that.
             handedOver = true
-            startActivity(Intent(this, PocketSetupActivity::class.java))
-            finish()
+            // In a task of its own (the manifest), which Android would slide in. Its first picture is this one's launch picture,
+            // which stays until then: this draws nothing, and leaves once it's covered. Up to Android 13 the slide, or black,
+            // would come with a finish() here.
+            leavesCovered = true
+            window.decorView.viewTreeObserver.addOnPreDrawListener { false }
+            startActivity(Intent(this, PocketSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             return
         }
@@ -438,6 +445,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
             onPickHome = ::onPickHome
             onChooseNetwork = { if (!setupPreview && !wifiSetupLocked()) glassworks.setupHotspot?.configured(); openWifiSettings() }
+            mayTakeInput = { !settingsOverlay.isShowing && !threadJoinOverlay.isShowing && !offlineRelays.showing }
             mayChangeWifi = { setupPreview || !wifiSetupLocked().also { if (it) showSettings() } }
             onJoinNetwork = ::onJoinNetwork
             // Whoever chooses here needs the radio: the panel's own Wi-Fi doesn't open by itself under their fingers.
@@ -1611,6 +1619,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handedOver) { // tapped, or started by adb, meanwhile: that one counts
+            setIntent(intent)
+            return recreate()
+        }
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
@@ -1779,6 +1791,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (handedOver) return
         outState.putInt(STATE_PID, android.os.Process.myPid())
         // Wi-Fi setup opened past the PIN too: the next activity has it locked, and SetupState hides it there.
         outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
@@ -1796,12 +1809,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (handedOver) return
         focusDue = false
         if (hasFocus) window.hideBars() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
+        if (handedOver) return
         resumed = true
         focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
@@ -1819,6 +1834,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onPause() {
+        if (handedOver) return super.onPause()
         resumed = false
         glassworks.screen.darkenPage()
         extensionLayer?.let {
@@ -1915,6 +1931,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         return wakesByKey(event) || super.dispatchKeyEvent(event)
     }
@@ -1929,6 +1946,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handedOver) return true // nothing here to touch, and nothing made that could hear of it
         // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
@@ -2182,6 +2200,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             finishAffinity()
             exitProcess(0)
         }
+        if (leavesCovered && !isChangingConfigurations) finish()
     }
 
     // ---- back: navigate back inside the page; never leave the kiosk

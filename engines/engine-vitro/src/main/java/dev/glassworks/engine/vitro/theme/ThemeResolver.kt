@@ -109,6 +109,8 @@ data class CardModStyle(
      * `--ha-clock-card-digital-font-size-large`, `--vertical-stack-card-gap`, ...), falling back to the theme.
      */
     val customProperties: Map<String, String> = emptyMap(),
+    /** Winning declarations before substitution, for a descendant of a live card-mod template. */
+    val rawCustomProperties: Map<String, String> = customProperties,
     /** CSS `margin` on the card (an inset inside its grid cell or stack slot), in dp. */
     val marginInsets: EdgeInsetsDp? = null,
     /** `box-shadow` on the card as a native elevation in dp (`none` is 0), or null to keep the theme's. */
@@ -1155,10 +1157,8 @@ object ThemeResolver {
                 val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.last()
                 winner.replace(IMPORTANT, "").trim()
             }
-        // The card's own custom properties come before the theme's, as they would on its ha-card, and they may refer
-        // to each other (`--inset: var(--spacing)`): resolved against that whole scope. Names in a cycle, or that need
-        // a name defined nowhere (`--fill: var(--missing)`), are invalid: left out of the scope (the theme's value of
-        // that name included, as it's shadowed), so a `var()` of theirs takes its fallback.
+            .filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
+        // Local names shadow the theme, even a cycle or a missing reference. A var() of either takes its fallback.
         val cyclic = if (rawCustom.isEmpty()) emptySet() else invalidNames(rawCustom, vars.keys)
         // (Copies of the theme's map only when needed: `- cyclic` with nothing cyclic would copy it again.)
         val rawScope = if (rawCustom.isEmpty()) vars else (vars + rawCustom).let { if (cyclic.isEmpty()) it else it - cyclic }
@@ -1316,6 +1316,7 @@ object ThemeResolver {
             textColor = prop("color")?.let(CssColors::parse),
             textAlign = prop("text-align")?.lowercase(Locale.ROOT),
             customProperties = custom,
+            rawCustomProperties = rawCustom,
             marginInsets = CssLength.parseEdgeInsets(
                 shorthand = prop("margin"),
                 top = prop("margin-top"),
@@ -1556,8 +1557,8 @@ object ThemeResolver {
         return CardModClasses.select(vars["card-mod-card"], css, mod, raw)
     }
 
-    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null): CardModStyle =
-        cardStyle(raw, vars)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
+    fun cardStyleForLayout(raw: JSONObject, vars: Map<String, String>, theme: ResolvedTheme? = null, css: String? = cardModStyleString(raw.optJSONObject("card_mod"))): CardModStyle =
+        cardStyle(raw, vars, css)?.let { if (raw.text("type") in NO_HA_CARD) withoutHaCard(it) else it }?.let { parseCardMod(it, vars, theme) } ?: CardModStyle()
 
     /** Home Assistant's stacks have no `ha-card`, and the ones of the cards in them are in shadow roots a rule on the stack doesn't reach. */
     private val NO_HA_CARD = setOf("vertical-stack", "horizontal-stack", "grid")

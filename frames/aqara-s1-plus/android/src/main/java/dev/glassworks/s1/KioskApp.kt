@@ -20,7 +20,6 @@ import dev.glassworks.GlassworksApp
 import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.VitroSentinel
-import dev.glassworks.glassworks
 
 class KioskApp : Application(), GlassworksApp {
 

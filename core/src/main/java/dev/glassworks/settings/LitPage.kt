@@ -14,6 +14,7 @@ import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.UplightMath
 import dev.glassworks.ui.UplightMath.Layer
+import dev.glassworks.ui.UplightStore
 import kotlin.math.roundToInt
 
 /**
@@ -21,12 +22,12 @@ import kotlin.math.roundToInt
  * foot of [stage], a view inside [content]. The page scrolls as a whole, the light with it. The light's shape is the Manage
  * page's (`lamp.css`): as large as [Light] says at full height, uniformly smaller and fainter below it.
  */
-internal class LitPage(context: Context, val content: View) : FrameLayout(context) {
+internal class LitPage(context: Context, val content: View, lights: UplightStore? = null) : FrameLayout(context) {
     /** In dp: the slit's [width], the glow's [wide] and [high] at full height, and how far it reaches [under] the slit. */
     data class Light(val width: Float, val wide: Float, val high: Float, val under: Float)
 
     private val dp = resources.displayMetrics.density
-    private val light = Uplight(context)
+    private val light = Uplight(context).apply { store = lights }
     private val line = View(context).apply { setBackgroundColor(Glass.BD) }
 
     /** A [stage] that says itself where its lamp stands, once it's measured. */
