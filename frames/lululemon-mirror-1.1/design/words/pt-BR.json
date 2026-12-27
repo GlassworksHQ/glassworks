@@ -54,12 +54,12 @@
     "undo": {
       "factory": {
         "title": "Restaurar a inicialização original do Mirror",
-        "detail": "Restaura o boot_b salvo e apaga o ambiente U-Boot de 4 KiB em 0x400000 para que o U-Boot original volte a iniciar o boot_a intacto. (Para restaurar os userdata de fábrica de antes da instalação, restaure seu backup completo da eMMC via ums 0 mmc 2.)",
+        "detail": "Coloca de volta o software de inicialização do seu backup para o Mirror voltar a iniciar no próprio sistema. Os dados dos apps continuam intactos, a menos que você restaure um backup completo da eMMC à mão.",
         "restored": "Seu Mirror está reiniciando no Mirror OS original pelo boot_a intacto."
       },
       "keep": {
         "title": "Reativar os apps do Mirror e restaurar a inicialização",
-        "detail": "Reativa os 8 apps originais do Mirror, remove o Glassworks, restaura o boot_b e apaga o ambiente U-Boot de 4 KiB em 0x400000.",
+        "detail": "Reativa os próprios apps do Mirror, remove o Glassworks e coloca de volta o software de inicialização do seu backup.",
         "restored": "Seu Mirror está reiniciando no Mirror OS original com os apps originais ativados."
       },
       "giveBack": {

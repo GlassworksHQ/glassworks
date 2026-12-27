@@ -702,7 +702,8 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   const t = useKilnT();
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
   const community = image.recipes.find((x) => x.community);
-  const cTruth = choiceTruth(image.recipe);
+  const fromRecipe = s.from ? image.recipeOf(s.from) : undefined;
+  const cTruth = choiceTruth(image.recipe, fromRecipe);
   const stage = s.screen === 'choose'
     ? (chip?.kind === 'bad'
       ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />

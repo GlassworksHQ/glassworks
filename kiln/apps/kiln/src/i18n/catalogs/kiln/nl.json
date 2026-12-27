@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "App-stap voltooid",
   "undo.title.neutral": "Je back-up terugzetten",
   "undo.lede.noBackup": "Kies hoe je {the} wilt terugzetten en kies een back-upbestand.",
-  "undo.lede.locked": "Deze back-up staat vast voor dit herstel omdat de apps van het paneel al zijn bijgewerkt.",
+  "undo.lede.locked": "Kiln is al begonnen de apps op {the} te wijzigen met deze back-up, dus dit herstel blijft daarbij.",
   "undo.backup.useFile": "Bestand gebruiken",
   "undo.continueHint": "Beschikbaar zodra een gecontroleerde back-up is gekozen.",
   "undo.cli.toggle": "Liever de opdrachtregel?",

@@ -20,6 +20,7 @@ import { BROWSERS } from '../../../../frames/generic-android/installer/test/brow
 import { AndroidLanding } from '../src/components/AndroidLanding';
 import { HomeGate } from '../src/components/HomeGate';
 import { Foot, NavContext } from '../src/components/Nav';
+import { kilnText } from '../src/i18n/kiln';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { explain } from '../src/wizard/explain';
 import { failureLog, registry } from '../src/wizard/registry';
@@ -813,7 +814,22 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     expect(document.body.textContent).not.toContain('Your original');
   });
 
-  it('Undo Step 1 (no backup vs earlier write vs Mirror 1.1) keeps one ember button and honest copy', async () => {
+  it('Mirror choice omits Your original plate when coming from a replace or community image', async () => {
+    const out = await imageDemo(mirrorEntry, 'image-choose', true, {}, handTo().handOver);
+    const replace = out.image.recipes.find((r) => r.mode !== 'in-place' && !r.community);
+    const inPlace = out.image.recipes.find((r) => r.mode === 'in-place');
+    expect(replace && inPlace).toBeTruthy();
+    if (!replace || !inPlace) return;
+    out.image.pick(replace.id);
+    out.image.wayBack(inPlace.id);
+    render(<ImageFlow image={out.image} app={out.app} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(document.body.textContent).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('Not kept');
+  });
+
+  it('Undo Step 1 (no backup vs earlier write vs locked vs badFile+unreadable vs Mirror 1.1) keeps one ember button, chevron Back, and honest copy', async () => {
     await show('undo-none');
     expect(document.body.textContent).toContain('Nothing written yet');
     expect(document.body.textContent).toContain('No copy yet');
@@ -822,6 +838,10 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     const cont = screen.getByRole('button', { name: 'Continue' });
     expect(cont.hasAttribute('disabled')).toBe(true);
     expect(cont.getAttribute('aria-describedby')).toBe('undo-continue-hint');
+    // Back link uses the shared chevron BackButton (.btn.back with svg)
+    const backLink = document.querySelector('a.btn.back');
+    expect(backLink?.textContent).toBe('Back');
+    expect(backLink?.querySelector('svg')).not.toBeNull();
     cleanup();
 
     await show('undo-changed');
@@ -829,9 +849,45 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     expect(document.body.textContent).toContain('An earlier attempt already changed the panel.');
     cleanup();
 
+    // Locked without appsBack: eyebrow is "Restore from backup" (NOT "App step done") and lede says started changing
+    const lockedSess = await show('undo-locked');
+    expect(document.body.textContent).toContain('Restore from backup');
+    expect(document.body.textContent).not.toContain('App step done');
+    expect(document.body.textContent).toContain('Kiln already started changing the apps on the panel with this backup, so this restore stays with it.');
+    await act(async () => {
+      lockedSess.store.dispatch({ type: 'undo', patch: { appsBack: true } });
+    });
+    expect(document.body.textContent).toContain('App step done');
+    cleanup();
+
+    // Bad picked file + unreadable browser backup: exactly one ember button and one file picker button
+    const badSess = await show('undo-none');
+    await act(async () => {
+      badSess.store.dispatch({
+        type: 'undo',
+        patch: {
+          source: 'file',
+          file: 'broken.zip',
+          ready: false,
+          inBrowser: 'saved · 9 files',
+          note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Could not read browser backup.' },
+        },
+      });
+    });
+    expect([...document.querySelectorAll('.btn.ember')].map((el) => el.textContent)).toEqual(['Choose another file']);
+    expect(screen.getAllByRole('button', { name: 'Choose another file' })).toHaveLength(1);
+    cleanup();
+
     await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Restore your backup' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
+    expect(document.body.textContent).not.toContain('0x400000');
+    expect(document.body.textContent).not.toContain('boot_b');
     expect(document.body.textContent).not.toContain('Your original');
+    cleanup();
+
+    await show('undo-locked', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Kiln already started changing the apps on the mirror with this backup, so this restore stays with it.');
     cleanup();
 
     await show('restore', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');

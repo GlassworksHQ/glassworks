@@ -21,7 +21,7 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { Foot, TroubleReport } from '../components/Nav';
+import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
@@ -866,13 +866,13 @@ export function Undo({ s, session, frame }: P) {
       {fileBtnLabel}
     </button>
   ) : null;
-  const eyebrowText = uTruth.locked
+  const eyebrowText = uTruth.eyebrow === 'apps-done'
     ? t('undo.eyebrow.locked')
-    : uTruth.panelAlreadyChanged
+    : uTruth.eyebrow === 'changed'
       ? t('undo.eyebrow.changed')
       : t('undo.eyebrow.clean');
   const ledeText = uTruth.locked
-    ? t('undo.lede.locked')
+    ? t('undo.lede.locked', { the })
     : depths.length > 1
       ? (uTruth.usable ? t('undo.lede', { the }) : t('undo.lede.noBackup', { the }))
       : t('undo.ledeOne', { detail: frame.undo[depth].detail, the });
@@ -978,7 +978,7 @@ export function Undo({ s, session, frame }: P) {
         <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
           {tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
-          {(uTruth.unreadable || (!u.source && uTruth.refused)) && chooseFileBtn && <div className={x.undoNoteAct}>{chooseFileBtn}</div>}
+          {uTruth.fileButtonInNote && chooseFileBtn && <div className={x.undoNoteAct}>{chooseFileBtn}</div>}
         </Note>
       )}
 
@@ -1012,7 +1012,7 @@ export function Undo({ s, session, frame }: P) {
 
       <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen}>
         <div className={`${x.footRow} ${x.undoFootRow}`}>
-          <Link className={x.quietLink} href="/">{t('common.back')}</Link>
+          <BackButton go={{ href: '/' }} />
           <span className={x.footSpacer} />
           <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
         </div>

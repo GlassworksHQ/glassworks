@@ -683,15 +683,50 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(tRefused.stageAside).toBe('none');
     expect(tRefused.primaryAction).toBe('choose-file');
 
-    // 5. Refused backup locked -> primaryAction is by-hand, panelAlreadyChanged is true
-    const lockedRefused = run(refused, { type: 'undo', patch: { locked: true } });
+    // 5. Refused backup locked -> primaryAction is by-hand, panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
+    const lockedRefused = run(refused, { type: 'undo', patch: { locked: true, appsBack: false } });
     const tLockedRef = undoTruth(lockedRefused, frame);
     expect(tLockedRef.panelAlreadyChanged).toBe(true);
     expect(tLockedRef.primaryAction).toBe('by-hand');
+    expect(tLockedRef.appsBack).toBe(false);
+    expect(tLockedRef.eyebrow).toBe('changed');
+
+    // 5b. Locked with appsBack true -> eyebrow is 'apps-done'
+    const lockedAppsDone = run(ready, { type: 'undo', patch: { locked: true, appsBack: true } });
+    const tLockedDone = undoTruth(lockedAppsDone, frame);
+    expect(tLockedDone.panelAlreadyChanged).toBe(true);
+    expect(tLockedDone.appsBack).toBe(true);
+    expect(tLockedDone.eyebrow).toBe('apps-done');
+
+    // 5c. Bad file + unreadable browser backup -> fileButtonInNote stays false (card already renders the one file button)
+    const badFileAndUnreadable = run(noBackup, {
+      type: 'undo',
+      patch: {
+        source: 'file',
+        file: 'broken.zip',
+        ready: false,
+        note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Unreadable' },
+      },
+    });
+    const tBoth = undoTruth(badFileAndUnreadable, frame);
+    expect(tBoth.badFile).toBe(true);
+    expect(tBoth.unreadable).toBe(true);
+    expect(tBoth.fileButtonInNote).toBe(false);
+
+    // 5d. Unreadable browser backup with no file card -> fileButtonInNote is true
+    const unreadableOnly = run(noBackup, {
+      type: 'undo',
+      patch: {
+        ready: false,
+        note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Unreadable' },
+      },
+    });
+    expect(undoTruth(unreadableOnly, frame).fileButtonInNote).toBe(true);
 
     // 6. Earlier write (e.g. loader-only install tried) -> panelAlreadyChanged is true (never "Nothing written yet")
     const earlierWrite = run(noBackup, { type: 'changed', by: 'written' });
     expect(undoTruth(earlierWrite, frame).panelAlreadyChanged).toBe(true);
+    expect(undoTruth(earlierWrite, frame).eyebrow).toBe('changed');
   });
 
   it('Mirror 1.1 Undo firingSteps, milestones, and doneTitle stay neutral (never say "original")', () => {
@@ -715,9 +750,21 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(doneTitle(undoDone, true, t, tx)).toBe('Original software is restored.');
   });
 
-  it('choiceTruth derives keepsSystem and stageAside from Mirror recipe flags', () => {
+  it('choiceTruth derives keepsSystem and stageAside from Mirror recipe flags and from recipe', () => {
     expect(choiceTruth(GLASSWORKS_IN_PLACE)).toEqual({ keepsSystem: true, community: false, stageAside: 'kept' });
     expect(choiceTruth(GLASSWORKS_IMAGE)).toEqual({ keepsSystem: false, community: false, stageAside: 'missing' });
     expect(choiceTruth(GLASS_PANES_IMAGE)).toEqual({ keepsSystem: false, community: true, stageAside: 'missing' });
+
+    // Coming from in-place keeps the normal plate behavior
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASSWORKS_IN_PLACE).stageAside).toBe('kept');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE).stageAside).toBe('missing');
+
+    // Coming from a replace or community image: lululemon's system is already gone -> never show a plate
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASS_PANES_IMAGE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASS_PANES_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
   });
 });

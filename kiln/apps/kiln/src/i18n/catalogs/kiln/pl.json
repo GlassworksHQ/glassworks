@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Krok aplikacji zakończony",
   "undo.title.neutral": "Przywróć kopię zapasową",
   "undo.lede.noBackup": "Wybierz sposób przywracania {the.gen} i wskaż plik kopii zapasowej.",
-  "undo.lede.locked": "Ta kopia zapasowa jest zablokowana dla tego przywracania, ponieważ aplikacje panelu zostały już zaktualizowane.",
+  "undo.lede.locked": "Kiln zaczął już zmieniać aplikacje na {the.loc} z tą kopią zapasową, więc to przywracanie przy niej zostaje.",
   "undo.backup.useFile": "Użyj pliku",
   "undo.continueHint": "Odblokuje się po wybraniu sprawdzonej kopii zapasowej.",
   "undo.cli.toggle": "Wolisz wiersz poleceń?",

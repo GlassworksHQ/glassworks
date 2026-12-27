@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "App-Schritt erledigt",
   "undo.title.neutral": "Backup wiederherstellen",
   "undo.lede.noBackup": "Wähle, wie {the} wiederhergestellt werden soll, und wähle eine Backup-Datei.",
-  "undo.lede.locked": "Dieses Backup ist für diese Wiederherstellung festgelegt, weil die Apps des Panels bereits aktualisiert wurden.",
+  "undo.lede.locked": "Kiln hat bereits begonnen, die Apps auf {the.dat} mit diesem Backup zu ändern, daher bleibt diese Wiederherstellung dabei.",
   "undo.backup.useFile": "Datei wählen",
   "undo.continueHint": "Wird aktiv, sobald ein geprüftes Backup gewählt ist.",
   "undo.cli.toggle": "Lieber die Kommandozeile?",

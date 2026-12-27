@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Paso de apps completado",
   "undo.title.neutral": "Restaurar tu copia de seguridad",
   "undo.lede.noBackup": "Elige cómo restaurar {the} y selecciona un archivo de copia de seguridad.",
-  "undo.lede.locked": "Esta copia de seguridad está fijada para esta restauración porque las apps del panel ya se actualizaron.",
+  "undo.lede.locked": "Kiln ya empezó a cambiar las apps en {the} con esta copia de seguridad, así que esta restauración sigue con ella.",
   "undo.backup.useFile": "Usar un archivo",
   "undo.continueHint": "Se activa cuando eliges una copia de seguridad verificada.",
   "undo.cli.toggle": "¿Prefieres la línea de comandos?",

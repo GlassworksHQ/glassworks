@@ -1389,7 +1389,7 @@
   "undo.eyebrow.locked": "App step done",
   "undo.title.neutral": "Restore your backup",
   "undo.lede.noBackup": "Choose how to restore {the} and pick a backup file.",
-  "undo.lede.locked": "This backup is locked for this restore because the panel’s apps were already updated.",
+  "undo.lede.locked": "Kiln already started changing the apps on {the} with this backup, so this restore stays with it.",
   "undo.backup.useFile": "Use a file",
   "undo.continueHint": "Opens once a checked backup is chosen.",
   "undo.cli.toggle": "Prefer the command line?",

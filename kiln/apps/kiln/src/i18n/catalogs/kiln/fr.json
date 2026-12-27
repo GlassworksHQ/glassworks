@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Étape des applis terminée",
   "undo.title.neutral": "Restaurer ta sauvegarde",
   "undo.lede.noBackup": "Choisis comment restaurer {the} et sélectionne un fichier de sauvegarde.",
-  "undo.lede.locked": "Cette sauvegarde est verrouillée pour cette restauration car les applis du panneau ont déjà été mises à jour.",
+  "undo.lede.locked": "Kiln a déjà commencé à modifier les applis sur {the} avec cette sauvegarde, donc cette restauration la conserve.",
   "undo.backup.useFile": "Utiliser un fichier",
   "undo.continueHint": "Disponible une fois une sauvegarde vérifiée choisie.",
   "undo.cli.toggle": "Tu préfères la ligne de commande ?",

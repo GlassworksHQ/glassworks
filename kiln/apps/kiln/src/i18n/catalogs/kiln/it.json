@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Passaggio app completato",
   "undo.title.neutral": "Ripristina il tuo backup",
   "undo.lede.noBackup": "Scegli come ripristinare {the} e seleziona un file di backup.",
-  "undo.lede.locked": "Questo backup è bloccato per questo ripristino perché le app del pannello sono già state aggiornate.",
+  "undo.lede.locked": "Kiln ha già iniziato a modificare le app {the.su} con questo backup, quindi questo ripristino continua con questo backup.",
   "undo.backup.useFile": "Usa un file",
   "undo.continueHint": "Si attiva dopo aver scelto un backup verificato.",
   "undo.cli.toggle": "Preferisci la riga di comando?",

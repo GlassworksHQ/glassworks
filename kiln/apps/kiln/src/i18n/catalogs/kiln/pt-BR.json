@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Etapa de apps concluída",
   "undo.title.neutral": "Restaurar seu backup",
   "undo.lede.noBackup": "Escolha como restaurar {the} e selecione um arquivo de backup.",
-  "undo.lede.locked": "Este backup está travado para esta restauração porque os apps do painel já foram atualizados.",
+  "undo.lede.locked": "O Kiln já começou a alterar os apps {the.em} com este backup, então esta restauração continua com ele.",
   "undo.backup.useFile": "Usar um arquivo",
   "undo.continueHint": "Fica disponível depois de escolher um backup verificado.",
   "undo.cli.toggle": "Prefere a linha de comando?",

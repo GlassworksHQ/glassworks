@@ -1375,7 +1375,7 @@
   "undo.eyebrow.locked": "Appsteget klart",
   "undo.title.neutral": "Återställ din säkerhetskopia",
   "undo.lede.noBackup": "Välj hur {the} ska återställas och välj en säkerhetskopia.",
-  "undo.lede.locked": "Den här säkerhetskopian är låst för den här återställningen eftersom panelens appar redan har uppdaterats.",
+  "undo.lede.locked": "Kiln har redan börjat ändra apparna på {the} med den här säkerhetskopian, så den här återställningen håller fast vid den.",
   "undo.backup.useFile": "Använd en fil",
   "undo.continueHint": "Öppnas när en kontrollerad säkerhetskopia har valts.",
   "undo.cli.toggle": "Föredrar du kommandoraden?",

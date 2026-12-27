@@ -200,8 +200,13 @@ export interface UndoTruth {
   unreadable: boolean;
   badFile: boolean;
   locked: boolean;
+  appsBack: boolean;
+  /** Eyebrow state: "App step done" only when appsBack is true; locked without appsBack stays "Restore from backup". */
+  eyebrow: 'clean' | 'changed' | 'apps-done';
   /** True when an earlier attempt or Remove Glassworks already changed the panel (never say "Nothing written yet"). */
   panelAlreadyChanged: boolean;
+  /** True only when the backup note itself should render the file picker button (never alongside a card that already shows it). */
+  fileButtonInNote: boolean;
   /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused backup. */
   stageAside: 'kept' | 'missing' | 'none';
   /** True only when a restorable backup passed verification AND the frame restores `boot`. */
@@ -224,14 +229,24 @@ export function undoTruth(
   const unreadable = Boolean(!u.ready && !u.checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
   const badFile = Boolean(u.source === 'file' && !u.ready && !u.checking && u.file);
   const locked = Boolean(u.locked);
-  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || u.appsBack);
+  const appsBack = Boolean(u.appsBack);
+  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
+  const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const hasBackupCard = Boolean(
+    (u.source === 'browser' && u.inBrowser)
+    || (u.source === 'file' && u.ready && u.file)
+    || u.checking
+    || badFile
+    || !u.note,
+  );
+  const fileButtonInNote = Boolean(!locked && !hasBackupCard && (unreadable || (!u.source && refused)));
   const passedCheck = Boolean(
     usable && (
       s.screen === 'undo-remove'
       || s.screen === 'connect'
       || s.screen === 'firing'
       || s.screen === 'done'
-      || u.appsBack
+      || appsBack
       || locked
       || u.note?.kind === 'ok'
     ),
@@ -247,7 +262,10 @@ export function undoTruth(
     unreadable,
     badFile,
     locked,
+    appsBack,
+    eyebrow,
     panelAlreadyChanged,
+    fileButtonInNote,
     stageAside,
     labelAsOriginal,
     primaryAction,
@@ -259,19 +277,23 @@ export interface ChoiceTruth {
   keepsSystem: boolean;
   /** True when this is a community image maintained outside Glassworks. */
   community: boolean;
-  /** Stage aside indicator: silver plate when a restore point keeps the original system, dashed outline when not kept. */
-  stageAside: 'kept' | 'missing';
+  /** Stage aside indicator: silver plate when a restore point keeps the original system, dashed outline when not kept, or none when `from` already replaced the maker's system. */
+  stageAside: 'kept' | 'missing' | 'none';
 }
 
 /**
  * Single source of truth for the image choice screen and stage from the recipe's own flags (`choices.ts`).
  */
-export function choiceTruth(recipe: Pick<ImageRecipe, 'mode' | 'community'>): ChoiceTruth {
+export function choiceTruth(
+  recipe: Pick<ImageRecipe, 'mode' | 'community'>,
+  from?: Pick<ImageRecipe, 'mode' | 'community'>,
+): ChoiceTruth {
   const keepsSystem = recipe.mode === 'in-place';
+  const fromReplaced = Boolean(from && from.mode !== 'in-place');
   return {
     keepsSystem,
     community: Boolean(recipe.community),
-    stageAside: keepsSystem ? 'kept' : 'missing',
+    stageAside: fromReplaced ? 'none' : keepsSystem ? 'kept' : 'missing',
   };
 }
 
