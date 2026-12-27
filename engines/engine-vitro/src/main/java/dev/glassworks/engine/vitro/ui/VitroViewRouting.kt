@@ -360,7 +360,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         WebFonts.configure(it.haBase, resourcesList, HaPageData.cacheDir(context))
         fontsFor = it.haBase to resourcesList
     }
-    refreshHeader()
+    refreshHeader(selectionOnly = true)
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
 

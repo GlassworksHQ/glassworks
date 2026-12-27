@@ -15,9 +15,12 @@ import dev.glassworks.auth.OAuth
 import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.SidebarPlace
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.data.SidebarPreferences
 import dev.glassworks.engine.vitro.panels.nativePanel
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.web.HaPageStorage
 import org.json.JSONObject
@@ -47,6 +50,40 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     private var restoreFocus: View? = null
     private var identity: Pair<VitroSession, String>? = null
     internal val motion = SidebarMotion(owner, this)
+    private data class AppRowSig(val key: String, val label: String, val icon: String, val leaves: Boolean)
+
+    private data class ContentState(
+        val panels: List<SidebarPanel>,
+        val waiting: Boolean,
+        val prefs: SidebarPreferences,
+        val userId: String?,
+        val userName: String,
+        val avatarPic: String?,
+        val admin: Boolean,
+        val notices: Int,
+        val problems: Int?,
+        val appRows: List<AppRowSig>,
+    )
+
+    private data class StyleState(
+        val theme: ResolvedTheme,
+        val words: Long,
+        val locale: String,
+        val fontScale: Float,
+        val density: Float,
+        val lowScreen: Boolean,
+        val layoutDirection: Int,
+        val drawer: Boolean,
+        val safe: SafeArea,
+    )
+
+    private data class Snapshot(val content: ContentState, val style: StyleState)
+
+    private var builtRows: SidebarRows? = null
+    private var builtSnapshot: Snapshot? = null
+    private var builtFull = false
+    private var builtPanelWidth = 0
+    private var selectionDirty = false
     private var dirty = true
     var open = false
         private set
@@ -98,6 +135,87 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         requestLayout()
     }
 
+    /** Called by [SidebarMotion] when a slide finishes: updates dock/rail width in place without rebuilding rows. */
+    internal fun motionSettled() {
+        requestLayout()
+    }
+
+    /**
+     * Moves only the active-row highlight on dashboard/view/panel switches when every other sidebar input is unchanged
+     * (#4868). Any change in rows, badges, user/avatar, theme, language, density, text size, RTL, or layout forces a
+     * full rebuild.
+     */
+    fun selectionChanged() {
+        val rows = builtRows
+        val prev = builtSnapshot
+        if (rows == null || prev == null || dirty) {
+            refresh()
+            return
+        }
+        val mounted = if (isAttachedToWindow && (!owner.header.hideSidebar || open)) owner.session else null
+        val user = mounted?.haUser?.invoke()
+        val admin = user?.optBoolean("is_admin") == true
+        val who = (user?.opt("id") as? String).orEmpty()
+        val key = if (mounted != null && who.isNotEmpty()) mounted to "$who/$admin" else null
+        if (identity != key) {
+            refresh()
+            return
+        }
+        val current = snapshot(prev.style.drawer, user, admin, owner.headerTheme())
+        if (current != prev) {
+            refresh()
+            return
+        }
+        val selected = currentSelected()
+        if (visibility == VISIBLE) {
+            selectionDirty = false
+            rows.select(selected)
+        } else {
+            selectionDirty = true
+            requestLayout()
+        }
+    }
+
+    private fun currentSelected(): String =
+        owner.nativePanel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
+
+    private fun snapshot(drawer: Boolean, user: JSONObject?, admin: Boolean, style: ResolvedTheme): Snapshot {
+        val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
+        val userId = user?.opt("id") as? String
+        val avatarPic = if (userId == null) null else {
+            feed?.avatarPicture(userId) ?: owner.store.all().values.firstOrNull {
+                it.entityId.startsWith("person.") && it.attributes["user_id"] == userId
+            }?.entityPicture
+        }
+        val rows = appRows()
+        val appSig = if (rows.isEmpty()) emptyList() else rows.map { AppRowSig(it.key, it.label, it.icon, it.leaves) }
+        return Snapshot(
+            content = ContentState(
+                panels = panels(),
+                waiting = feed?.waitingForSettings == true,
+                prefs = prefs,
+                userId = userId,
+                userName = (user?.opt("name") as? String).orEmpty(),
+                avatarPic = avatarPic,
+                admin = admin,
+                notices = feed?.notifications ?: 0,
+                problems = if (admin) feed?.problems ?: 0 else null,
+                appRows = appSig,
+            ),
+            style = StyleState(
+                theme = style,
+                words = HaText.version,
+                locale = HaLocale.current.language,
+                fontScale = context.resources.configuration.fontScale,
+                density = owner.dp,
+                lowScreen = context.resources.displayHeightDp < SIDEBAR_LOW_SCREEN_DP,
+                layoutDirection = owner.layoutDirection,
+                drawer = drawer,
+                safe = safe,
+            ),
+        )
+    }
+
     /** Opened by a card's own menu button, in a kiosk without header or sidebar too, until it's closed. */
     private var openedByCard = false
 
@@ -110,6 +228,8 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
             pending = if (dock == "auto") "docked" else "auto"
             val base = owner.session?.haBase
             if (!base.isNullOrBlank()) HaPageStorage.changeLater(context, base, "dockedSidebar", JSONObject.quote(pending))
+            requestLayout()
+            return
         } else if (open) {
             close()
             return
@@ -226,7 +346,6 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         if (inset != size) {
             inset = size
             owner.header.dockedSidebarRendered = size > 0
-            dirty = true
         }
         val visible = open || size > 0 || motion.running
         visibility = if (visible) VISIBLE else GONE
@@ -253,14 +372,39 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         val shellWidth = owner.px(if (full) 256f else 56f) + if (drawer) 0 else safe.left
         (layoutParams as LayoutParams).width = if (drawer) LayoutParams.MATCH_PARENT else shellWidth
         if (drawer && !open) return // Slide the existing rows out.
-        if (!dirty && (!drawer || width == measuredWidth)) return
-        dirty = false
-        val prefs = feed?.preferences(storage) ?: SidebarPreferences.read(null, null, null, storage)
-        val items = if (feed?.waitingForSettings == true) emptyList() else SidebarPanel.visible(panels(), admin, prefs)
-        val selected = panel?.sidebarPath ?: owner.drawnDashboard().orEmpty().ifEmpty { "lovelace" }
         val style = owner.headerTheme()
-        val rows = SidebarRows(owner, style, drawer, full, selected, safe)
-        val child = rows.build(items, user, feed?.notifications ?: 0, if (admin) feed?.problems ?: 0 else null, appRows())
+        val selected = currentSelected()
+        val targetPanelWidth = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
+        val existingRows = builtRows
+        if (!dirty && existingRows != null) {
+            val snap = snapshot(drawer, user, admin, style)
+            if (snap == builtSnapshot) {
+                if (builtFull != full) {
+                    existingRows.setExpanded(full)
+                    builtFull = full
+                    motion.bind(existingRows.labels, style.dark)
+                }
+                if (selectionDirty) selectionDirty = false
+                existingRows.select(selected)
+                if (builtPanelWidth != targetPanelWidth) {
+                    builtPanelWidth = targetPanelWidth
+                    panelView?.let { child ->
+                        val lp = child.layoutParams
+                        if (lp != null && lp.width != targetPanelWidth) {
+                            lp.width = targetPanelWidth
+                            child.layoutParams = lp
+                        }
+                    }
+                }
+                return
+            }
+        }
+        dirty = false
+        selectionDirty = false
+        val snap = snapshot(drawer, user, admin, style)
+        val items = if (snap.content.waiting) emptyList() else SidebarPanel.visible(snap.content.panels, admin, snap.content.prefs)
+        val rows = SidebarRows(owner, style, drawer, full, selected, safe, avatarPicture = snap.content.avatarPic)
+        val child = rows.build(items, user, snap.content.notices, snap.content.problems, appRows())
         // Badge and avatar updates replace the rows. Keep the same position for
         // this user, clamped to the updated list once its children have a height.
         val offset = panelList?.scrollY ?: 0
@@ -276,9 +420,12 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         restoreFocus = if (isInTouchMode) null else {
             controls.firstOrNull { it.tag == previous } ?: controls.firstOrNull()?.takeIf { open }
         }
+        builtRows = rows
+        builtSnapshot = snap
+        builtFull = full
+        builtPanelWidth = targetPanelWidth
         removeAllViews()
-        val w = if (drawer) shellWidth.coerceAtMost(width) else shellWidth - owner.px(1f).coerceAtLeast(1)
-        addView(child, LayoutParams(w, LayoutParams.MATCH_PARENT, Gravity.START))
+        addView(child, LayoutParams(targetPanelWidth, LayoutParams.MATCH_PARENT, Gravity.START))
     }
 
     /** The insets [owner] passes on, after what the frame took: HA's safe area (#2208). */
@@ -320,6 +467,11 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
         follow(emptySet())
         panelList = null
         identity = null
+        builtRows = null
+        builtSnapshot = null
+        builtFull = false
+        builtPanelWidth = 0
+        selectionDirty = false
     }
 
     override fun onDetachedFromWindow() {
