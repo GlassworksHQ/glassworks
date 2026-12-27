@@ -249,7 +249,10 @@ app stops.
   covers the dashboard and the screensaver and takes touches, while voice, timers, notifications, shards' overlays and the
   settings stay above it. One shard's shows at a time, and each shard may show six a minute. Put a close button in your
   view that calls `close()`. Back closes it too, and then calls `onDismissed()`: don't bring it straight back. It doesn't
-  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due.
+  keep the screen awake. When it goes, the panel is on the dashboard, or back in the screensaver if that's due. If a shard
+  opens its own Android `Dialog` or `PopupWindow` with text fields, exclude its decor or content view from autofill on
+  Android 11 builds where `AutofillManager.isAutofillSupported()` is false (`IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS`),
+  because separate windows do not inherit the panel activity's guard.
 - **Home Assistant's media players** (`context.mediaPlayers`, from `apiVersion` 2). `follow(entityId) { state -> … }`
   tells you what a player plays: its title, artist, album, length and position, and what it can do. Let the owner choose it
   with a `Setting.EntityPicker` for `media_player`. `state.positionMs()` moves on by itself, so draw from it instead of

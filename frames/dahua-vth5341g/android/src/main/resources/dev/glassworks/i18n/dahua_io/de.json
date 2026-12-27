@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "Kabel-E/A",
+  "dahua_io.detail": "Zwei kabelgebundene Ausgänge, acht Alarmeingänge und Sabotageschalter für Home Assistant",
+  "dahua_io.off_note": "Kabelgebundene Ausgänge und Alarmeingänge sind in Home Assistant ausgeblendet. Ihr physischer Zustand bleibt unverändert.",
+  "dahua_io.output_n": "Ausgang {n}",
+  "dahua_io.alarm_input_n": "Alarmeingang {n}",
+  "dahua_io.tamper": "Sabotage",
+  "dahua_io.triggered": "Ausgelöst",
+  "dahua_io.clear": "Inaktiv",
+  "dahua_io.unknown": "Unbekannt"
+}

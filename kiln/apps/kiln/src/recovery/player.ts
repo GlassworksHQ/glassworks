@@ -80,8 +80,8 @@ export function timeline(f: RecoveryData): Timeline {
   const far = fit(f).g < 1;
   // On a big device the camera travels further, so its moves take longer.
   const pan = () => (far ? 1.5 : 0.8);
-  // The move that switches the device on: the later of plug and power.
-  const powers = f.steps.filter((st) => st === 'plug' || st === 'power').pop();
+  // The move that switches the device on: the later of plug, power, and cord.
+  const powers = f.steps.filter((st) => st === 'plug' || st === 'power' || st === 'cord').pop();
   // A short wait plays faster, as a quick button always has; a longer hold plays in real time, so the
   // animation never says "let go" before the device is ready (a 5 s hold).
   const seconds = f.ready?.seconds ?? 2;

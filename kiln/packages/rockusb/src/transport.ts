@@ -13,6 +13,10 @@ export interface RockUsbTransport {
   bulkOut(data: Uint8Array, timeoutMs?: number): Promise<void>;
   /** Receives exactly `length` bytes from the bulk IN endpoint. */
   bulkIn(length: number, timeoutMs?: number): Promise<Uint8Array>;
+  /** Sends a vendor control OUT transfer on EP0 (used for MaskROM 0x0471/0x0472 RAM downloads). */
+  controlOut?(request: number, index: number, data: Uint8Array, timeoutMs?: number): Promise<void>;
+  /** True when the USB device descriptor indicates MaskROM (bcdUSB bit 0 == 0) rather than U-Boot Loader. */
+  readonly isMaskrom?: boolean;
   close(): Promise<void>;
 }
 
@@ -34,6 +38,11 @@ export function rockUsbFilters(): USBDeviceFilter[] {
 /** Whether a device is on Rockchip's vendor id (a Loader or MaskROM stage). */
 export function isRockchip(device: USBDevice): boolean {
   return device.vendorId === ROCKCHIP_VID;
+}
+
+/** Whether a Rockchip USB device is in BootROM MaskROM (bcdUSB bit 0 == 0, e.g. 0x0200) vs U-Boot Loader (0x0201). */
+export function isMaskromDevice(device: USBDevice): boolean {
+  return isRockchip(device) && (device.usbVersionSubminor & 1) === 0;
 }
 
 /** Same spirit as the FEL transport's 10 s: one 64 KiB LBA transfer at the slowest seen speed is ~1 s. */
@@ -153,6 +162,26 @@ export class WebUsbRockUsb implements RockUsbTransport {
       deadline = Date.now() + timeoutMs;
     }
     return buf;
+  }
+
+  get isMaskrom(): boolean {
+    return isMaskromDevice(this.device);
+  }
+
+  async controlOut(request: number, index: number, data: Uint8Array, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<void> {
+    this.checkUsable();
+    const r = await this.timed(
+      this.device.controlTransferOut(
+        { requestType: 'vendor', recipient: 'device', request, value: 0, index },
+        data as Uint8Array<ArrayBuffer>,
+      ),
+      'control write',
+      timeoutMs,
+    );
+    if (r.status !== 'ok') throw new Error(`USB control write (0x${index.toString(16)}) failed (${r.status})`);
+    if (r.bytesWritten !== data.length) {
+      throw new Error(`USB control write (0x${index.toString(16)}) short (${r.bytesWritten}/${data.length})`);
+    }
   }
 
   async close(): Promise<void> {

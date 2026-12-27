@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "E/S filaire",
+  "dahua_io.detail": "Deux sorties filaires, huit entrées d'alarme et un contact d'autoprotection exposés à Home Assistant",
+  "dahua_io.off_note": "Les sorties filaires et entrées d'alarme sont masquées dans Home Assistant. Leur état physique reste inchangé.",
+  "dahua_io.output_n": "Sortie {n}",
+  "dahua_io.alarm_input_n": "Entrée d'alarme {n}",
+  "dahua_io.tamper": "Autoprotection",
+  "dahua_io.triggered": "Déclenchée",
+  "dahua_io.clear": "Normale",
+  "dahua_io.unknown": "Inconnu"
+}
