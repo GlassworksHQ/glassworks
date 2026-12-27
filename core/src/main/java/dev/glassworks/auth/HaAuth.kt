@@ -1215,12 +1215,12 @@ object HaAuth {
         if (home != null) return signOutOf(home, reason, done)
         val requestedEpoch = cache.generation()
         onAuthThread {
-            val (auth, stale, stillHasAuthBefore) = synchronized(homeLock) {
-                if (cache.generation() != requestedEpoch) Triple(null, true, prefs.hasAuth)
+            val (auth, stale, noAuthLeftBefore) = synchronized(homeLock) {
+                if (cache.generation() != requestedEpoch) Triple(null, true, !prefs.hasAuth && !prefs.authUnavailable)
                 else Triple(runCatching { prefs.auth }.getOrNull(), false, false)
             }
             if (stale) {
-                done(!stillHasAuthBefore)
+                done(noAuthLeftBefore)
                 return@onAuthThread
             }
             when {
@@ -1232,16 +1232,16 @@ object HaAuth {
             // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
             // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
             // Checked against [requestedEpoch] under [homeLock] so a queued or late sign-out never deletes a replacement (#4789).
-            val (change, stillHasAuth) = synchronized(homeLock) {
+            val (change, noAuthLeft) = synchronized(homeLock) {
                 val c = changeAuthLocked(
                     next = null,
                     expectedEpoch = requestedEpoch,
                     beforeRemove = { old -> HomesMove.signedOutAsPanel(prefs, old) },
                 )
-                c to prefs.hasAuth
+                c to (!prefs.hasAuth && !prefs.authUnavailable)
             }
             afterAuthChange(change)
-            done(change.cleared || !stillHasAuth)
+            done(change.cleared || (!change.changed && noAuthLeft))
         }
     }
 

@@ -709,7 +709,7 @@ class HomesSignInTest {
             prefs.setHaUrl(x.base, "mdns")
             val authA = x.signIn("one")
             val authB = x.signIn("two")
-            HaAuth.storeSignIn(authA, "initial-A")
+            HaAuth.storeSignIn(authA, "initial-A", notify = false)
             Dashboards.report(listOf(Dashboard("a-only", "A Only")))
             prefs.dashboardsJson = """[{"url_path":"a-only","title":"A Only"}]"""
 
