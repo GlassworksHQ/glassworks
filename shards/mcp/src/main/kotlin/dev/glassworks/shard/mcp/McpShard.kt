@@ -35,6 +35,7 @@ class McpShard internal constructor(
     )
 
     private lateinit var shard: ShardContext
+    private val lifecycleLock = Any()
     private val lock = Any()
     @Volatile private var stopped = false
     private var server: McpHttpServer? = null
@@ -48,7 +49,7 @@ class McpShard internal constructor(
     internal val boundPort: Int
         get() = synchronized(lock) { server?.localPort ?: -1 }
 
-    override fun start(context: ShardContext) {
+    override fun start(context: ShardContext) = synchronized(lifecycleLock) {
         shard = context
         stopped = false
         cachedHosts = computeOwnHosts()
@@ -57,7 +58,7 @@ class McpShard internal constructor(
         updateUi()
     }
 
-    override fun stop() {
+    override fun stop() = synchronized(lifecycleLock) {
         stopped = true
         stopListener()
         if (::shard.isInitialized) {
@@ -66,8 +67,8 @@ class McpShard internal constructor(
         }
     }
 
-    override fun onEvent(event: ShardEvent) {
-        if (!::shard.isInitialized) return
+    override fun onEvent(event: ShardEvent) = synchronized(lifecycleLock) {
+        if (stopped || !::shard.isInitialized) return
         when (event) {
             is ShardEvent.SettingChanged -> {
                 if (event.key == KEY_PORT) {
@@ -96,6 +97,7 @@ class McpShard internal constructor(
 
     private fun startListener() {
         stopListener()
+        if (stopped) return
         val port = configuredPort()
         if (port == managePort) {
             synchronized(lock) {

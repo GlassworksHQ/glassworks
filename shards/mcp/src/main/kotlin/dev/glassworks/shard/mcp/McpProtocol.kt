@@ -153,9 +153,13 @@ internal class McpProtocol(
                 return single
             }
             if (single.status == 202) continue
-            lastHeaders = single.headers
             val parsed = runCatching { JSONObject(String(single.body, Charsets.UTF_8)) }.getOrNull()
-            if (parsed != null) responses.put(parsed)
+            // Non-JSON-RPC transport errors (such as 400 missing_session) must not be embedded in a 200 batch array.
+            if (parsed == null || parsed.optString("jsonrpc") != "2.0") {
+                return single
+            }
+            lastHeaders = single.headers
+            responses.put(parsed)
         }
         if (responses.length() == 0) {
             return McpHttpResponse.empty(202, corsHeaders(req))
@@ -351,11 +355,11 @@ internal class McpProtocol(
         if (id == null) return jsonRpcErrorResponse(req, 400, JSONObject.NULL, -32600, "invalid_request")
         val toolName = params.optString("name").trim()
         if (toolName.isEmpty()) {
-            return jsonRpcErrorResponse(req, 200, id, -32602, "missing_tool_name", sessionHeaders(session))
+            return invalidParamsAfterCoreAuth(req, id, session, token, "missing_tool_name")
         }
         val rawArgs = if (params.has("arguments") && !params.isNull("arguments")) params.opt("arguments") else null
         if (rawArgs != null && rawArgs !is JSONObject) {
-            return jsonRpcErrorResponse(req, 200, id, -32602, "invalid_arguments", sessionHeaders(session))
+            return invalidParamsAfterCoreAuth(req, id, session, token, "invalid_arguments")
         }
         val args = (rawArgs as? JSONObject) ?: JSONObject()
         return when (val outcome = tools.call(toolName, args, token, bridge)) {
@@ -367,21 +371,8 @@ internal class McpProtocol(
                 touchSession(session)
                 jsonRpcResultResponse(req, id, outcome.result, sessionHeaders(session))
             }
-            is McpTools.CallOutcome.InvalidParams -> {
-                // Still verify the caller token hasn't been revoked before answering -32602.
-                when (val auth = verifyWithCore(token)) {
-                    is CoreAuth.Ok -> {
-                        touchSession(session)
-                        jsonRpcErrorResponse(req, 200, id, -32602, outcome.code, sessionHeaders(session))
-                    }
-                    is CoreAuth.Denied -> {
-                        removeSession(session.id)
-                        authDeniedResponse(req, auth)
-                    }
-                    CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-                    is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
-                }
-            }
+            is McpTools.CallOutcome.InvalidParams ->
+                invalidParamsAfterCoreAuth(req, id, session, token, outcome.code)
             is McpTools.CallOutcome.AuthFailed -> {
                 removeSession(session.id)
                 authFailureCounter.incrementAndGet()
@@ -389,6 +380,25 @@ internal class McpProtocol(
                 McpHttpResponse.json(outcome.status, outcome.body.toString(), extra + corsHeaders(req))
             }
         }
+    }
+
+    private fun invalidParamsAfterCoreAuth(
+        req: McpHttpRequest,
+        id: Any,
+        session: Session,
+        token: String,
+        code: String,
+    ): McpHttpResponse = when (val auth = verifyWithCore(token)) {
+        is CoreAuth.Ok -> {
+            touchSession(session)
+            jsonRpcErrorResponse(req, 200, id, -32602, code, sessionHeaders(session))
+        }
+        is CoreAuth.Denied -> {
+            removeSession(session.id)
+            authDeniedResponse(req, auth)
+        }
+        CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
+        is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
     }
 
     // ------------------------------------------------------------------ Core auth & sessions

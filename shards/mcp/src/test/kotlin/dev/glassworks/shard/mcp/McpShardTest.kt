@@ -87,6 +87,14 @@ class McpShardTest {
         } catch (_: IOException) {
             // Expected: listener is closed.
         }
+
+        // A late SettingChanged event delivered after stop() must NOT rebind the listener.
+        val latePort = freePort()
+        context.prefs.edit().putFloat(McpShard.KEY_PORT, latePort.toFloat()).commit()
+        shard.onEvent(ShardEvent.SettingChanged(McpShard.KEY_PORT))
+        assertEquals(-1, shard.boundPort)
+        assertNull(context.status.current)
+        assertNull(context.diagnostics.current)
     }
 
     @Test fun `changing port rebinds listener and reserved manage port reports problem`() {

@@ -508,6 +508,24 @@ class McpServerTest {
         assertEquals(90, batchOut.getJSONObject(0).getInt("id"))
         assertEquals(91, batchOut.getJSONObject(1).getInt("id"))
 
+        // Batch without session returns transport 400 missing_session rather than embedding a non-JSON-RPC object in a 200 array.
+        val noSessBatch = rawMcp("POST", "/mcp", batch.toString(), token = tokenA, sessionId = null)
+        assertEquals(400, noSessBatch.status)
+        assertEquals("missing_session", JSONObject(noSessBatch.text()).getString("code"))
+
+        // Early tools/call parameter errors still verify Core auth so revoked tokens get 401 and drop their session.
+        val revokedToken = manage.enroll("SoonRevoked", "mcp", setOf("diagnostics"))
+        val revokedSession = initialize(revokedToken)
+        manage.revoke(revokedToken)
+        val missingNameRevoked = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 92).put("method", "tools/call").put("params", JSONObject()).toString(),
+            token = revokedToken,
+            sessionId = revokedSession,
+        )
+        assertEquals(401, missingNameRevoked.status)
+        assertEquals("token_revoked", JSONObject(missingNameRevoked.text()).getString("code"))
+
         // Per-client session cap: client B churning initialize cannot evict client A's active session.
         repeat(McpProtocol.MAX_SESSIONS + 2) { initialize(tokenB) }
         val pingA = rawMcp(
