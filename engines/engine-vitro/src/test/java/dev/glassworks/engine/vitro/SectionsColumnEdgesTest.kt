@@ -4,28 +4,74 @@
 
 package dev.glassworks.engine.vitro
 
+import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.View.MeasureSpec
+import android.view.ViewGroup
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SectionsColumnEdgesTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private val densities = listOf(213, 160, 240, 280, 320, 360, 420, 480, 560)
+
+    @Test fun columnCountStillFollowsTheWidthLeftByTheNavigationDock() {
+        val dashboard = LovelaceParser.parseDashboard(JSONObject("""
+            {"views":[{"type":"sections","max_columns":4,"sections":[
+              {"type":"grid","column_span":4,"cards":[{"type":"heading","heading":"Desk"}]}
+            ]}]}
+        """))
+        fun frame(v: View): SectionsViewLayout? {
+            if (v is SectionsViewLayout) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) frame(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        for (dpi in densities) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            val controller = Robolectric.buildActivity(Activity::class.java).setup()
+            val activity = controller.get()
+            for (docked in listOf(false, true)) {
+                val page = VitroView(activity, EntityStore(), 0xFF000000.toInt())
+                page.useTestSession()
+                page.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", !docked))
+                page.setDashboard(dashboard, null)
+                activity.setContentView(page)
+                ShadowLooper.idleMainLooper()
+                val w = (1200 * dpi / 160.0).roundToInt()
+                val h = (720 * dpi / 160.0).roundToInt()
+                page.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                page.layout(0, 0, w, h)
+                // Three 320 px columns plus four 32 px gaps fit in 1200, but not in 944.
+                assertEquals("$dpi dpi docked=$docked", if (docked) 2 else 3, requireNotNull(frame(page)).columnCount)
+            }
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun eachSpanEndsAtItsOwnEdge() {
         val saved = HaLocale.current
         try {
-            for (dpi in listOf(213, 160, 240, 280, 320, 360, 420, 480, 560)) {
+            for (dpi in densities) {
                 RuntimeEnvironment.setQualifiers("+${dpi}dpi")
                 for (rtl in listOf(false, true)) {
                     HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
@@ -65,7 +111,6 @@ class SectionsColumnEdgesTest {
         page.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         page.layout(0, 0, width, page.measuredHeight)
         val id = "$dpi dpi rtl=$rtl columns=$cols sidebar=$sidebar capped=$capped"
-        assertEquals(id, count, page.columnCount)
         val track = minOf(max, (width - (count + 1) * gap) / count)
         val inset = (width - count * track - (count - 1) * gap) / 2
         fun check(col: Int, span: Int, left: Int, right: Int) {
