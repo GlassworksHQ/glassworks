@@ -177,11 +177,19 @@ class IntercomShardTest {
         settle()
         val items = sections.last()
         // Other panels first, then the server's account.
-        assertEquals(listOf("add_panel", "server", "account", "display_name"), items.mapNotNull {
+        assertEquals(listOf("add_panel", "server", "account", "display_name", "action_caller", "action_label"), items.mapNotNull {
             when (it) { is Setting.Text -> it.key; is Setting.SignIn -> it.key; else -> null }
         })
-        assertTrue(items.filterIsInstance<Setting.Text>().filter { it.key != "add_panel" }.all { it.entity == SettingEntity.DISABLED_BY_DEFAULT })
-        assertEquals("not an entity: it's a one-off", SettingEntity.NONE, items.filterIsInstance<Setting.Text>().first().entity)
+        assertEquals(listOf("server", "display_name"), items.filterIsInstance<Setting.Text>().filter {
+            it.entity == SettingEntity.DISABLED_BY_DEFAULT
+        }.map { it.key })
+        assertEquals(listOf("add_panel", "action_caller", "action_label"), items.filterIsInstance<Setting.Text>().filter {
+            it.entity == SettingEntity.NONE
+        }.map { it.key })
+        val whenShown = items.filterIsInstance<Setting.Choice>().single { it.key == "action_when" }
+        assertEquals(SettingEntity.NONE, whenShown.entity)
+        assertEquals("both", whenShown.default)
+        assertEquals(listOf("both", "ringing", "in_call"), whenShown.options.map { it.value })
 
         val entities = shard.entities()
         assertEquals(
@@ -213,6 +221,28 @@ class IntercomShardTest {
         assertEquals(listOf("shard_intercom_ring ring"), sent)
         assertEquals("gate", entities[1].shownState())
         shard.stop()
+    }
+
+    @Test fun `the call action is opt in and separate from the ring event and incoming commands`() {
+        shard.start(context)
+        settle()
+        val id = "shard_intercom_call_action"
+        assertFalse(shard.entities().any { it.objectId == id })
+        val changed = context.entitiesChangedCount
+        prefs.values["action_caller"] = "8001"
+        shard.onEvent(ShardEvent.SettingChanged("action_caller"))
+        assertEquals(changed + 1, context.entitiesChangedCount)
+        val event = shard.entities().single { it.objectId == id } as dev.glassworks.esphome.EventEntity
+        assertEquals(listOf("press"), event.eventTypes)
+        sip.listener(SipEvent.Incoming("door", "sip:8001@192.0.2.10", "Gate"))
+        sip.listener(SipEvent.Established("door"))
+        sip.listener(SipEvent.Closed("door", ""))
+        prefs.values.remove("action_caller")
+        shard.onEvent(ShardEvent.SettingChanged("action_caller"))
+        assertEquals(changed + 2, context.entitiesChangedCount)
+        assertFalse(shard.entities().any { it.objectId == id })
+        shard.stop()
+        assertEquals(listOf("shard_intercom_ring ring"), sent)
     }
 
     @Test fun `the camera is off for calls until its switch is on, and only a panel with one has the switch`() {

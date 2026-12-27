@@ -1,6 +1,6 @@
 {
   "play.shards.description.gestures": "Pekgester som meddelar Home Assistant, byter vy eller startar Assist.",
-  "play.shards.description.intercom": "Gör panelen till en porttelefon: paneler ringer varandra utan någon server att sätta upp, och en SIP-dörrstation kan också ringa den.",
+  "play.shards.description.intercom": "Röst- och videosamtal mellan paneler och en valfri Home Assistant-knapp vid samtal från SIP-porttelefonen.",
   "play.shards.description.nowplaying": "Visar i helskärm vad en mediaspelare spelar, med omslag, uppspelningsknappar och låttext.",
   "play.shards.description.photos": "Dina bilder och Immich-videor som panelens skärmsläckare, med klocka och nattläge, eller bara en stor klocka.",
   "play.shards.from": "Från Glassworks · inbyggd i den här appen",

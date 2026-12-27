@@ -66,6 +66,13 @@
       "assets": [
         "glassworks-sonoff-nspanel-pro-gen2-arm64-v8a-{version}.apk"
       ]
+    },
+    {
+      "line": "dahua-vth5341g",
+      "tag": "^dahua-vth5341g-v(\\d+\\.\\d+\\.\\d+)$",
+      "assets": [
+        "glassworks-dahua-vth5341g-arm64-v8a-{version}.apk"
+      ]
     }
   ]
 }

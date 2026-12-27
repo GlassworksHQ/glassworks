@@ -37,7 +37,8 @@ class TestBuildLabelTest {
             "dev/glassworks/shellyx1i/ShellyX1iApp.kt" +
             "dev/glassworks/shellyx2i/ShellyX2iApp.kt" +
             "dev/glassworks/nspanel120/NsPanelApp.kt" +
-            "dev/glassworks/nspanelgen2/NsPanelGen2App.kt"
+            "dev/glassworks/nspanelgen2/NsPanelGen2App.kt" +
+            "dev/glassworks/dahuavth/DahuaVthApp.kt"
         val found = RepoFiles.sources(atLeast = 100, inModules = RepoFiles.appModules) { it.extension == "kt" }
             .filter { it.readText().let { s -> "BuildConfig.VERSION_NAME" in s || "build.versionName" in s } }.map(RepoFiles::packagePath).filter { it !in raw }
         assertTrue("show AppBuild.shown, not the raw versionName, in: $found", found.isEmpty())

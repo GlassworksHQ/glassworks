@@ -77,6 +77,7 @@ class IntercomShard(
     @Volatile private var status: Status = Status.NotSetUp
     private var entities: List<ApiEntity> = emptyList()
     private lateinit var ring: EventEntity
+    private lateinit var callAction: EventEntity
 
     private sealed class Status {
         object NotSetUp : Status()
@@ -148,6 +149,8 @@ class IntercomShard(
             audio = { open -> if (open) callStream.raise() else callStream.restore() },
             gate = panels,
             camera = camera,
+            actionConfig = ::actionConfig,
+            actionPressed = { shard.sendEvent(callAction, PRESS) },
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -362,13 +365,23 @@ class IntercomShard(
         else Log.i(TAG, "stopped in ${(System.nanoTime() - started) / 1_000_000} ms")
     }
 
-    override fun entities(): List<ApiEntity> = entities
+    override fun entities(): List<ApiEntity> =
+        if (entities.isNotEmpty() && actionCaller().isNotEmpty()) entities + callAction else entities
+
+    private fun actionCaller() = shard.prefs.getString(ACTION_CALLER, "").orEmpty().trim()
+
+    private fun actionConfig(peer: String): CallAction.Config? {
+        if (!SipConfig.matchesCaller(peer, actionCaller())) return null
+        val label = shard.prefs.getString(ACTION_LABEL, "").orEmpty().trim().ifEmpty { shard.words("intercom.action.default") }
+        return CallAction.Config(label, shard.prefs.getString(ACTION_WHEN, CallAction.BOTH).orEmpty())
+    }
 
     override fun onEvent(event: ShardEvent) {
         when (event) {
             is ShardEvent.LanguageChanged -> showSettings()
             is ShardEvent.SettingChanged -> when (event.key) {
                 SERVER, ACCOUNT, DISPLAY_NAME -> post(::applyAccount)
+                ACTION_CALLER -> shard.entitiesChanged()
                 Panels.ADD -> post(::addPanel)
                 CAMERA -> {
                     if (!shard.prefs.getBoolean(CAMERA, false)) calls?.cameraOff()
@@ -419,6 +432,8 @@ class IntercomShard(
         }
         val last = TextSensorEntity(shard.objectId("last_caller"), w("intercom.entity.last_caller"), "mdi:account-voice") { calls?.lastCaller }
         ring = EventEntity(shard.objectId("ring"), w("intercom.entity.ring"), "mdi:doorbell", deviceClass = "doorbell", eventTypes = listOf(RING))
+        callAction = EventEntity(shard.objectId("call_action"), w("intercom.entity.action"), "mdi:gesture-tap-button",
+            deviceClass = "button", eventTypes = listOf(PRESS))
         // Another panel's name first, then a SIP user or URI on the account's server.
         val call = ApiAction(shard.objectId("call"), listOf(ActionArg("target", ActionArgType.STRING)), ActionResponse.STATUS) { c ->
             val c2 = calls ?: throw IllegalStateException(problem(Calls.Problem(NOT_RUNNING)))
@@ -473,6 +488,14 @@ class IntercomShard(
             Setting.SignIn(ACCOUNT, w("intercom.account.title")),
             Setting.Text(DISPLAY_NAME, w("intercom.display_name.title"), w("intercom.display_name.detail"), "", SettingEntity.DISABLED_BY_DEFAULT),
             Setting.Note(w("intercom.beta")),
+            Setting.Note(w("intercom.action.heading")),
+            Setting.Text(ACTION_CALLER, w("intercom.action.caller"), w("intercom.action.caller_detail"), "", SettingEntity.NONE),
+            Setting.Text(ACTION_LABEL, w("intercom.action.label"), w("intercom.action.label_detail"), w("intercom.action.default"), SettingEntity.NONE),
+            Setting.Choice(ACTION_WHEN, w("intercom.action.when"), "", listOf(
+                Setting.Option(CallAction.BOTH, w("intercom.action.both")),
+                Setting.Option(CallAction.RINGING, w("intercom.action.ringing")),
+                Setting.Option(CallAction.IN_CALL, w("intercom.action.in_call")),
+            ), CallAction.BOTH, SettingEntity.NONE),
         ))
     }
 
@@ -493,6 +516,10 @@ class IntercomShard(
         const val SERVER = "server"
         const val ACCOUNT = "account"
         const val DISPLAY_NAME = "display_name"
+        const val ACTION_CALLER = "action_caller"
+        const val ACTION_LABEL = "action_label"
+        const val ACTION_WHEN = "action_when"
+        const val PRESS = "press"
         const val RING = "ring"
         const val NOT_RUNNING = "not_running"
         const val NOT_A_TARGET = "not_a_target"

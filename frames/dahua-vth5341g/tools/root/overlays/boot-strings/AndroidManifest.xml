@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words Android 8.1 shows while starting or updating: a static resource overlay of two framework-res strings.
+     Android 8.1 applies framework overlays from the top level of /vendor/overlay (zygote's idmap scan), where
+     stock firmware already keeps Rockchip's framework-res__auto_generated_rro.apk at priority 0. Installed by the
+     frame agent's Magisk module (glassworks_agent.sh). Package name does not start with the app's so
+     `pm list packages dev.glassworks.dahua_vth5341g` stays one line. No code, no permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="dev.glassworks.overlay.dahua_vth5341g.bootstrings">
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="1" />
+    <application android:hasCode="false" android:label="Glassworks boot screen" />
+</manifest>
