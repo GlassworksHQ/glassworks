@@ -194,7 +194,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.style(theme, wide, (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp)
         panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.span(0f, MoreInfoSheetHeader.HEIGHT_DP)))
 
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = DialogBodyScroll(ctx, topThresholdDp = 24f).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = false
             addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))

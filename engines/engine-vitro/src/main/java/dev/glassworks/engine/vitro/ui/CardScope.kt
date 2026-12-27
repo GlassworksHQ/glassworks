@@ -68,8 +68,8 @@ data class CardScope(
      */
     var viewColumns: Int? = null,
     /**
-     * Bubble Card pop-up `hash` strings declared on the current view when Bubble Card is loaded (#3506).
-     * Baked into web islands so plain `<a href="#popup">` links hand off to HA while in-card anchors stay local.
+     * Pop-ups this view can open natively or through Bubble Card (#3506). Markdown, to-do descriptions and web
+     * islands use these hashes to distinguish pop-up links from in-card anchors.
      */
     val popUpHashes: Set<String> = emptySet(),
     /** Home Assistant's sidebar beside the view, for layout-card. */

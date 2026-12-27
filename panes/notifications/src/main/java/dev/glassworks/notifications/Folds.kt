@@ -4,8 +4,6 @@
 
 package dev.glassworks.notifications
 
-import dev.glassworks.notifications.NotificationStore
-
 /**
  * Which cards are in view (#118): a low or normal card folds into the list after
  * `Delivery.foldAfterS` seconds *on screen*. Its time counts only while it is shown (one of the
