@@ -37,10 +37,11 @@ class ManageServerTest {
 
     @Test fun theQrPagesWorkWithoutASessionAndKeepTheirPaths() {
         val b = f.Browser()
-        for (p in listOf("/signin", "/signin/continue", "/callback", "/thread", "/thread/continue", "/thread/callback")) {
+        for (p in listOf("/signin", "/signin/continue", "/callback", "/signin/panel", "/thread", "/thread/continue", "/thread/callback")) {
             assertTrue(b.get(p).text().contains("QR $p"))
         }
-        assertEquals(6, f.qrSeen.size)
+        assertEquals(7, f.qrSeen.size)
+        assertTrue(b.post("/signin/panel", mapOf("action" to "later")).text().contains("QR /signin/panel"))
     }
 
     @Test fun beforeSetupTheRootIsTheQrSignInAfterItTheManagePage() {
@@ -147,7 +148,7 @@ class ManageServerTest {
 
     @Test fun theQrPagesAnswerOnlyToThePanelsOwnNamesToo() {
         // DNS rebinding reaches /signin, /signin/continue and /callback as well: refused before the QR pages see them.
-        for (p in listOf("/signin", "/signin/continue", "/callback", "/thread")) {
+        for (p in listOf("/signin", "/signin/continue", "/callback", "/signin/panel", "/thread")) {
             assertEquals(p, 400, f.Browser(host = "attacker.example:8099").get(p).status)
         }
         f.setUp = false
