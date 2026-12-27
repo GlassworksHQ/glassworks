@@ -801,4 +801,52 @@ class SetupStageTest {
             assertTrue("and its plate is lit", stage.litNow(1) > .99f)
         }
     }
+
+    /** Resetting mid-landing clears press (gap), glow, and every other animation Num so the next run matches a fresh stage. */
+    @Test fun resetMidLandingMatchesAFreshStage() {
+        val lamp = SetupLamp(a)
+        stage.lamp = lamp
+        stage.tiles(listOf(LineIcon.MIC, LineIcon.MUSIC))
+        stage.turnOn(booleanArrayOf(true, true))
+        stage.preview(SetupStage.Scene(seeks = true, linked = true))
+        stage.previewAfter(200f)
+        // Triggers found(s): after 500 ms land(0, s) raises glow/flash/sweep and press() squeezes gap.
+        stage.preview(SetupStage.Scene(plates = 1))
+        stage.previewAfter(560f)
+
+        fun num(target: SetupStage, name: String): Float =
+            (SetupStage::class.java.getDeclaredField(name).apply { isAccessible = true }.get(target) as StageClock.Num).now
+
+        assertTrue("press squeezed gap before reset", num(stage, "gap") < 18.5f)
+        assertTrue("landing glow active before reset", num(stage, "glow") > .3f)
+
+        stage.reset()
+
+        val fresh = SetupStage(a).also {
+            it.measure(exactly(960), exactly(480))
+            it.layout(0, 0, 960, 480)
+            it.lamp = SetupLamp(a)
+        }
+        fun render(target: SetupStage) = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { b ->
+            Canvas(b).let { it.drawColor(0xFF0A0B0F.toInt()); target.draw(it) }
+        }
+
+        // Every stage Num and visible state matches a freshly created stage.
+        for (field in listOf("camX", "camY", "camU", "gap", "camA", "glow", "seeking", "labels", "floats", "sparks", "level", "lampOn", "lampX", "lampY", "lampLong", "lampShows", "lampFlat", "up", "upA", "picture", "cone", "lum", "opened", "turn", "upFlash", "upSweep", "full", "turned")) {
+            assertEquals("reset field $field", num(fresh, field), num(stage, field), 0f)
+        }
+        assertFalse("stopped after reset", stage.running)
+        assertEquals(0, stage.plateCount)
+        assertEquals(0, stage.lit)
+        assertNull(stage.holding)
+        assertEquals(0f, lamp.level, 0f)
+        assertEquals(1f, lamp.lit, 0f)
+        assertTrue("drawn picture right after reset matches fresh stage", render(fresh).sameAs(render(stage)))
+
+        // Next scene starts clean: neither squeezed gap nor lingering glow leaks into the next stack.
+        val next = SetupStage.Scene(plates = 1)
+        stage.preview(next)
+        fresh.preview(next)
+        assertTrue("next stack after reset matches fresh stage", render(fresh).sameAs(render(stage)))
+    }
 }

@@ -7,8 +7,8 @@ package dev.glassworks.welcome
 /**
  * How much of the welcome a device draws, from all of it down. Before anything moves, [WelcomeChoice] picks a starting
  * level from `FULL` (and `BARE` if needed) and rules out chips that are hopeless; during playback, [WelcomeGlass] steps
- * down if sustained frames drop below 30 fps, and below the last level falls back to the plain scene without 3D graphics.
- * Every level has the burst, the flash and the glow.
+ * down on sustained slow frames (skipping a level when far over budget), and gives up on `BARE` to the plain scene only
+ * when playback is clearly slow. Every level has the burst, the flash and the glow.
  */
 enum class WelcomeLevel(
     /** The picture's size against the screen's while things fly. Before and after, when little moves, it's whole. */

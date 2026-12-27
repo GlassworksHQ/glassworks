@@ -77,6 +77,15 @@ class WelcomeChoiceTest {
         assertNull(failed)
         assertEquals(listOf(WelcomeLevel.FULL), probed)
 
+        // A cancelled probe returns Float.MAX_VALUE (finite); forced mode must treat it as failed too.
+        probed.clear()
+        val cancelled = WelcomeGlass.pickFor(WelcomeLevel.FULL) { l ->
+            probed += l
+            Float.MAX_VALUE
+        }
+        assertNull(cancelled)
+        assertEquals(listOf(WelcomeLevel.FULL), probed)
+
         // A valid forced level is kept regardless of speed, probing only that level.
         probed.clear()
         val kept = WelcomeGlass.pickFor(WelcomeLevel.GOOD) { l ->
@@ -87,175 +96,178 @@ class WelcomeChoiceTest {
         assertEquals(listOf(WelcomeLevel.GOOD), probed)
     }
 
-    @Test fun steppingDownInPlaybackAndGivingUpAtBare() {
-        val w = WelcomeChoice.Watch(WelcomeLevel.GOOD)
-        // Sustained ~28 fps (36 ms): 13 frames keep, 14th (504 ms) steps down by 1 to LEAN.
-        repeat(13) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(36f)) }
-        assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.LEAN), w.onFrame(36f))
-        assertEquals(WelcomeLevel.LEAN, w.level)
-
-        // Sustained 20 fps (50 ms): 9 frames keep, 10th (500 ms) steps down by 1 to BARE.
-        repeat(9) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
-        assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.BARE), w.onFrame(50f))
-        assertEquals(WelcomeLevel.BARE, w.level)
-
-        // Sustained 20 fps (50 ms) at BARE: gives up calmly after 10 frames (500 ms).
-        repeat(9) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
-        assertEquals(WelcomeChoice.Action.GiveUp, w.onFrame(50f))
-    }
-
-    @Test fun farOverBudgetSkipsALevelAndWorstCaseStaysAboutTwoSeconds() {
-        // ~14 fps (70 ms >= 68 ms) starting at FULL skips GOOD -> LEAN, then skips BARE -> GiveUp in ~1.12 s.
-        val fast = WelcomeChoice.Watch(WelcomeLevel.FULL)
-        var elapsed = 0f
-        val actions = mutableListOf<WelcomeChoice.Action>()
-        for (i in 0 until 30) {
-            elapsed += 70f
-            val a = fast.onFrame(70f)
+    private fun simulate(frames: List<Float>, initial: WelcomeLevel): List<Pair<Int, WelcomeChoice.Action>> {
+        val w = WelcomeChoice.Watch(initial)
+        var t = 0.0
+        val out = mutableListOf<Pair<Int, WelcomeChoice.Action>>()
+        for (ms in frames) {
+            t += ms
+            val a = w.onFrame(ms)
             if (a != WelcomeChoice.Action.Keep) {
-                actions += a
+                out += kotlin.math.round(t).toInt() to a
                 if (a == WelcomeChoice.Action.GiveUp) break
             }
         }
-        assertEquals(listOf(WelcomeChoice.Action.Down(WelcomeLevel.LEAN), WelcomeChoice.Action.GiveUp), actions)
-        assertTrue("far-over give-up took $elapsed ms", elapsed <= 1_200f)
+        return out
+    }
 
-        // Starting at GOOD at 70 ms skips LEAN straight to BARE.
-        val fromGood = WelcomeChoice.Watch(WelcomeLevel.GOOD)
-        repeat(7) { assertEquals(WelcomeChoice.Action.Keep, fromGood.onFrame(70f)) }
-        assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.BARE), fromGood.onFrame(70f))
+    private fun assertSimulation(
+        name: String,
+        frames: List<Float>,
+        initial: WelcomeLevel,
+        expected: List<Pair<Int, WelcomeChoice.Action>>,
+    ) {
+        val actual = simulate(frames, initial)
+        assertEquals("$name from $initial actions", expected.map { it.second }, actual.map { it.second })
+        val frameTol = kotlin.math.ceil(frames.max().toDouble()).toInt() + 1
+        for (i in expected.indices) {
+            val expMs = expected[i].first
+            val actMs = actual[i].first
+            assertTrue(
+                "$name from $initial step $i: expected ~$expMs ms (±$frameTol), got $actMs ms",
+                kotlin.math.abs(actMs - expMs) <= frameTol,
+            )
+        }
+    }
 
-        // Worst case from FULL all the way down to GiveUp stays ~2 s across slow speeds (28 fps down to 5 fps).
-        for (frameMs in listOf(36f, 50f, 70f, 100f, 150f, 200f)) {
-            val w = WelcomeChoice.Watch(WelcomeLevel.FULL)
-            var total = 0f
-            var gaveUp = false
-            for (i in 0 until 200) {
-                total += frameMs
-                if (w.onFrame(frameMs) == WelcomeChoice.Action.GiveUp) {
-                    gaveUp = true
-                    break
+    private fun repeatPattern(times: Int, vararg pattern: Float): List<Float> =
+        buildList(times * pattern.size) { repeat(times) { for (ms in pattern) add(ms) } }
+
+    @Test fun watchRuleTableMatchesFromFullAndLean() {
+        val v = 1000f / 60f
+        val dGood = WelcomeChoice.Action.Down(WelcomeLevel.GOOD)
+        val dLean = WelcomeChoice.Action.Down(WelcomeLevel.LEAN)
+        val dBare = WelcomeChoice.Action.Down(WelcomeLevel.BARE)
+        val plain = WelcomeChoice.Action.GiveUp
+
+        data class Case(
+            val name: String,
+            val frames: List<Float>,
+            val fromFull: List<Pair<Int, WelcomeChoice.Action>>,
+            val fromLean: List<Pair<Int, WelcomeChoice.Action>>,
+        )
+
+        val cases = listOf(
+            Case("30 fps steady", repeatPattern(200, 33.4f), emptyList(), emptyList()),
+            Case("16,16,50,50 (30 fps)", repeatPattern(60, v, v, 50f, 50f), emptyList(), emptyList()),
+            Case(
+                "16/50 pairs + 143 stall",
+                repeatPattern(7, v, 50f) + listOf(143f) + repeatPattern(40, v, 50f),
+                emptyList(),
+                emptyList(),
+            ),
+            Case(
+                "33/50 (24 fps)",
+                repeatPattern(70, 33.3f, 50f),
+                listOf(1083 to dGood, 2166 to dLean, 3249 to dBare),
+                listOf(1083 to dBare),
+            ),
+            Case(
+                "5x50+33",
+                repeatPattern(20, 50f, 50f, 50f, 50f, 50f, 33.3f),
+                listOf(667 to dGood, 1333 to dLean, 2033 to dBare, 2700 to plain),
+                listOf(667 to dBare, 1333 to plain),
+            ),
+            Case(
+                "6x33+100 (23 fps)",
+                repeatPattern(20, 33.3f, 33.3f, 33.3f, 33.3f, 33.3f, 33.3f, 100f),
+                listOf(1199 to dGood, 2398 to dLean, 3598 to dBare),
+                listOf(1199 to dBare),
+            ),
+            Case("5x33+50 (27.7 fps)", repeatPattern(30, 33.3f, 33.3f, 33.3f, 33.3f, 33.3f, 50f), emptyList(), emptyList()),
+            Case(
+                "steady 40",
+                repeatPattern(130, 40f),
+                listOf(1040 to dGood, 2080 to dLean, 3120 to dBare),
+                listOf(1040 to dBare),
+            ),
+            Case(
+                "steady 50",
+                repeatPattern(100, 50f),
+                listOf(650 to dGood, 1300 to dLean, 1950 to dBare, 2600 to plain),
+                listOf(650 to dBare, 1300 to plain),
+            ),
+            Case(
+                "steady 63.5",
+                repeatPattern(80, 63.5f),
+                listOf(698 to dGood, 1397 to dLean, 2096 to dBare, 2794 to plain),
+                listOf(698 to dBare, 1397 to plain),
+            ),
+            Case(
+                "steady 100",
+                repeatPattern(50, 100f),
+                listOf(700 to dLean, 1400 to plain),
+                listOf(700 to plain),
+            ),
+            Case(
+                "steady 200",
+                repeatPattern(25, 200f),
+                listOf(800 to dLean, 1600 to plain),
+                listOf(800 to plain),
+            ),
+            Case(
+                "PX30 clustered",
+                repeatPattern(60, 15.9f) + repeatPattern(6, 47.7f) + listOf(143f) + repeatPattern(150, 15.9f),
+                emptyList(),
+                emptyList(),
+            ),
+            Case(
+                "PX30 burst first",
+                listOf(143f) + repeatPattern(6, 47.7f) + repeatPattern(200, 15.9f),
+                emptyList(),
+                emptyList(),
+            ),
+            Case(
+                "two stalls 143",
+                repeatPattern(20, 15.9f) + listOf(143f) + repeatPattern(10, 15.9f) + listOf(143f) + repeatPattern(100, 15.9f),
+                emptyList(),
+                emptyList(),
+            ),
+            Case("90 Hz 22/33/44 (30 fps)", repeatPattern(60, 22.2f, 33.3f, 44.4f), emptyList(), emptyList()),
+            Case("120 Hz mixed 30 fps", repeatPattern(70, 25f, 41.7f), emptyList(), emptyList()),
+            Case("60 fps", repeatPattern(300, v), emptyList(), emptyList()),
+        )
+
+        for (c in cases) {
+            assertSimulation(c.name, c.frames, WelcomeLevel.FULL, c.fromFull)
+            assertSimulation(c.name, c.frames, WelcomeLevel.LEAN, c.fromLean)
+        }
+    }
+
+    @Test fun randomPx30LikeFlightsNeverStepDown() {
+        val rng = kotlin.random.Random(1)
+        repeat(2_000) { flight ->
+            val frames = FloatArray(230) {
+                val p = rng.nextFloat()
+                when {
+                    p < 0.93f -> 15.9f
+                    p < 0.98f -> 31.9f
+                    else -> 47.7f
                 }
             }
-            assertTrue("gave up at $frameMs ms/frame", gaveUp)
-            assertTrue("worst case at $frameMs ms/frame took $total ms (> 2050 ms)", total <= 2_050f)
-        }
-    }
-
-    @Test fun px30RealFlightStaysOnLeanIncludingClusteredBurst() {
-        // Mirrors real PX30 flights (215..249 frames, median 15.93 ms, p95 31.9..47.7 ms, worst 48..143 ms,
-        // 5..13 frames > 34 ms, 35..61 frames > 20 ms), with slow frames clustered tightly around the burst.
-        val flight = mutableListOf<Float>()
-        // Calm opening (80 frames, mostly 16 ms with occasional 32 ms).
-        repeat(80) { i -> flight += if (i % 7 == 0) 31.9f else 15.93f }
-        // Burst peak: 6x 48 ms + 1x 143 ms + 32 ms + 16 ms sitting close together around the burst.
-        flight += listOf(
-            15.93f, 31.9f, 15.93f, 47.7f, 15.93f, 31.9f, 47.7f, 47.7f, 143f,
-            47.7f, 15.93f, 31.9f, 47.7f, 15.93f, 15.93f, 31.9f, 47.7f, 15.93f, 31.9f, 15.93f,
-        )
-        // Rest of flight (130 frames, mostly 16 ms with remaining 32 ms and 6 scattered 48 ms frames -> 13 over 34 ms).
-        repeat(130) { i ->
-            flight += when {
-                i % 22 == 5 -> 47.7f
-                i % 5 == 0 -> 31.9f
-                else -> 15.93f
-            }
-        }
-        assertTrue("frame count in PX30 range: ${flight.size}", flight.size in 215..249)
-        assertTrue("over 34 ms in PX30 range", flight.count { it > 34f } in 5..13)
-        assertTrue("over 20 ms in PX30 range", flight.count { it > 20f } in 35..61)
-
-        val w = WelcomeChoice.Watch(WelcomeLevel.LEAN)
-        for ((index, ms) in flight.withIndex()) {
-            assertEquals("PX30 flight frame $index ($ms ms)", WelcomeChoice.Action.Keep, w.onFrame(ms))
-        }
-        assertEquals(WelcomeLevel.LEAN, w.level)
-    }
-
-    @Test fun mixedVsyncIntervalsUnder30FpsStepDownAt60_90_120Hz() {
-        val patterns = listOf(
-            "60Hz 33/50 (24 fps)" to floatArrayOf(33f, 50f),
-            "60Hz 5x50+1x33 (21 fps)" to floatArrayOf(50f, 50f, 50f, 50f, 50f, 33f),
-            "60Hz 3x33.33+1x50 (26.7 fps)" to floatArrayOf(33.33f, 33.33f, 33.33f, 50f),
-            "90Hz 33.33/44.44 (25.7 fps)" to floatArrayOf(33.33f, 44.44f),
-            "120Hz 33.33/41.67 (26.7 fps)" to floatArrayOf(33.33f, 41.67f),
-            "120Hz 25/41.67/41.67 (27.7 fps)" to floatArrayOf(25f, 41.67f, 41.67f),
-        )
-        for ((name, pattern) in patterns) {
-            val w = WelcomeChoice.Watch(WelcomeLevel.GOOD)
-            var elapsed = 0f
-            var stepped: WelcomeChoice.Action? = null
-            for (i in 0 until 40) {
-                val ms = pattern[i % pattern.size]
-                elapsed += ms
-                val a = w.onFrame(ms)
-                if (a != WelcomeChoice.Action.Keep) {
-                    stepped = a
-                    break
-                }
-            }
-            assertEquals("$name should step down", WelcomeChoice.Action.Down(WelcomeLevel.LEAN), stepped)
-            assertTrue("$name took $elapsed ms", elapsed in 480f..650f)
-        }
-    }
-
-    @Test fun holding30FpsAt60_90_120HzNeverStepsDown() {
-        val patterns = listOf(
-            "60Hz steady 30 fps" to floatArrayOf(33.33f),
-            "60Hz mixed 16.67/50 (30 fps)" to floatArrayOf(16.67f, 50f),
-            "90Hz steady 30 fps" to floatArrayOf(33.33f),
-            "90Hz mixed 22.22/44.44 (30 fps)" to floatArrayOf(22.22f, 44.44f),
-            "90Hz mixed 33.33/33.33/22.22/44.44 (30 fps)" to floatArrayOf(33.33f, 33.33f, 22.22f, 44.44f),
-            "120Hz steady 30 fps" to floatArrayOf(33.33f),
-            "120Hz mixed 25/41.67 (30 fps)" to floatArrayOf(25f, 41.67f),
-            "120Hz mixed 25/25/50 (30 fps)" to floatArrayOf(25f, 25f, 50f),
-        )
-        for ((name, pattern) in patterns) {
+            frames[rng.nextInt(frames.size)] = 48f + rng.nextFloat() * (143f - 48f)
             val w = WelcomeChoice.Watch(WelcomeLevel.LEAN)
-            repeat(200) { i ->
-                assertEquals("$name frame $i", WelcomeChoice.Action.Keep, w.onFrame(pattern[i % pattern.size]))
+            for (ms in frames) {
+                assertEquals("random PX30 flight $flight", WelcomeChoice.Action.Keep, w.onFrame(ms))
             }
-            assertEquals(name, WelcomeLevel.LEAN, w.level)
         }
-    }
-
-    @Test fun oneLongFrameOrShortHiccupNeverCausesAStep() {
-        // Single long GC/driver stall during 60 fps or 30 fps never steps down.
-        for (base in listOf(16.67f, 33.33f)) {
-            val w = WelcomeChoice.Watch(WelcomeLevel.LEAN)
-            repeat(15) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(base)) }
-            assertEquals(WelcomeChoice.Action.Keep, w.onFrame(450f))
-            repeat(30) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(base)) }
-            assertEquals(WelcomeLevel.LEAN, w.level)
-        }
-
-        // Short 2-frame and 3-frame hiccups surrounded by 60 fps never step down.
-        val hiccup = WelcomeChoice.Watch(WelcomeLevel.LEAN)
-        repeat(20) { assertEquals(WelcomeChoice.Action.Keep, hiccup.onFrame(16.67f)) }
-        repeat(2) { assertEquals(WelcomeChoice.Action.Keep, hiccup.onFrame(140f)) }
-        repeat(30) { assertEquals(WelcomeChoice.Action.Keep, hiccup.onFrame(16.67f)) }
-        repeat(3) { assertEquals(WelcomeChoice.Action.Keep, hiccup.onFrame(80f)) }
-        repeat(30) { assertEquals(WelcomeChoice.Action.Keep, hiccup.onFrame(16.67f)) }
-        assertEquals(WelcomeLevel.LEAN, hiccup.level)
-
-        // One huge spike during a barely-slow 36 ms stream still steps down by 1 (not a false 2-level skip).
-        val spiked = WelcomeChoice.Watch(WelcomeLevel.FULL)
-        repeat(13) { assertEquals(WelcomeChoice.Action.Keep, spiked.onFrame(36f)) }
-        assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.GOOD), spiked.onFrame(400f))
     }
 
     @Test fun watchClearsHistoryOnResetAndLevelChange() {
         val w = WelcomeChoice.Watch(WelcomeLevel.GOOD)
-        repeat(9) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
-        // Pause/resume clears history so one slow frame afterward cannot finish the old window.
+        // 12 frames of 50 ms keep (sum - longest = 550 < 600); 13th would step down.
+        repeat(12) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
+        // Pause/resume clears the ring so one slow frame afterward cannot finish the old window.
         w.reset()
         assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f))
         assertEquals(WelcomeLevel.GOOD, w.level)
 
-        // Stepping down clears history so the new level starts with a fresh window.
-        repeat(8) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
+        // 11 more frames keep, 13th since reset steps down to LEAN and clears the ring.
+        repeat(11) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
         assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.LEAN), w.onFrame(50f))
-        repeat(9) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
+        repeat(12) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
         assertEquals(WelcomeChoice.Action.Down(WelcomeLevel.BARE), w.onFrame(50f))
+        repeat(12) { assertEquals(WelcomeChoice.Action.Keep, w.onFrame(50f)) }
+        assertEquals(WelcomeChoice.Action.GiveUp, w.onFrame(50f))
     }
 }

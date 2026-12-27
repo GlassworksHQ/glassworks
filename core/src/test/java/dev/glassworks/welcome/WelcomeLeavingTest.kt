@@ -81,7 +81,7 @@ class WelcomeLeavingTest {
         var completions = 0
 
         // Trigger GiveUp on the glass thread while still in Stage.GLASS; onTooSlow is queued on the paused main looper.
-        repeat(6) { assertTrue(glass.watchForTest(WelcomeLevel.BARE, 80f)) }
+        repeat(8) { assertTrue(glass.watchForTest(WelcomeLevel.BARE, 80f)) }
         assertFalse(glass.watchForTest(WelcomeLevel.BARE, 80f))
 
         // Before the posted onTooSlow runs, the user taps "Get started" and enters Stage.LEAVING.
@@ -106,7 +106,7 @@ class WelcomeLeavingTest {
         var completions = 0
 
         // GiveUp fires and runs in Stage.GLASS, starting the crossfade to the plain finished picture.
-        repeat(6) { assertTrue(glass.watchForTest(WelcomeLevel.BARE, 80f)) }
+        repeat(8) { assertTrue(glass.watchForTest(WelcomeLevel.BARE, 80f)) }
         assertFalse(glass.watchForTest(WelcomeLevel.BARE, 80f))
         after(16)
         assertFalse(scene.drawsAll)

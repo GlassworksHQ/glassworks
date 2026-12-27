@@ -68,11 +68,13 @@ internal class StageClock {
 
     fun clear(tag: Int) { later.removeAll { it.tag == tag } }
 
-    /** Stops every move and drops everything waiting, without firing callbacks. */
+    /** Stops every move, drops everything waiting without firing callbacks, and rewinds the clock. */
     fun clear() {
         moving.forEach { it.moves = false; it.end = null }
         moving.clear()
         later.clear()
+        time = 0f
+        still = false
     }
 
     /** [ms] go by. What's due on the way happens at its own time, so a long frame changes nothing but how often it's drawn. */

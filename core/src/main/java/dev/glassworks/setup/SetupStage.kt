@@ -735,23 +735,36 @@ class SetupStage(context: Context) : View(context) {
         settle()
     }
 
-    /** No scene and nothing moving: ready for a fresh welcome or setup run. */
+    /** No scene and nothing moving: restores every animation Num and scene field so the next run starts fresh. */
     fun reset() {
         frames.cancel()
+        lastFrame = 0L
         removeCallbacks(ends)
         clock.clear()
-        opening = false
-        real = null
-        night = null
-        held = null
-        folding = false
-        goesDown = false
-        scene = null
+        rests = false
+        // Camera
+        clock.set(camX, 0f); clock.set(camY, 0f); clock.set(camU, 1f); clock.set(gap, GAP); clock.set(camA, 1f)
+        settledUnit = camU.now
+        landingUnit = camU.now
+        // Plates and scene effects
+        plates.forEach { p -> clock.set(p.lit, 0f); clock.set(p.drop, 0f); clock.set(p.flash, 0f); clock.set(p.sweep, -1f); clock.set(p.label, 0f); p.name = "" }
+        clock.set(glow, 0f); clock.set(seeking, 0f); clock.set(labels, 1f); clock.set(floats, 0f); clock.set(sparks, 0f)
+        // Lamp
+        clock.set(level, 0f); clock.set(lampOn, 1f); clock.set(lampX, 0f); clock.set(lampY, 0f); clock.set(lampLong, 0f); clock.set(lampShows, 1f); clock.set(lampFlat, 1f)
         lampCame = false
+        // Held plate and unfold
+        held = null; from = 1; before = null; folding = false; goesDown = false; shaft = null
+        opening = false; real = null; night = null
+        clock.set(up, 0f); clock.set(upA, 0f); clock.set(picture, 0f); clock.set(cone, 0f); clock.set(lum, .25f)
+        clock.set(opened, 0f); clock.set(turn, 1f); clock.set(upFlash, 0f); clock.set(upSweep, -1f); clock.set(full, 0f)
+        // Collections, scene, and any in-flight color turn (new stays: the host owns the active SetupLight)
         rings.clear()
+        chips = emptyList()
         devices = emptyList()
-        clock.set(full, 0f); clock.set(lampOn, 1f); clock.set(seeking, 0f); clock.set(floats, 0f); clock.set(sparks, 0f); clock.set(turned, 1f)
-        lamp?.turn(1f)
+        scene = null
+        old = new; turning = false; between.fill(null, 0, STEPS); clock.set(turned, 1f)
+        // Stays untouched: host config (can, shape, lamp, welcomeLimit, namesFit, inPlace), view lifecycle (awake, windowShows), painter cache (dropped by letGo), scratch draw objects.
+        lamp?.let { it.level(0f); light(it); it.turn(1f) }
         invalidate()
     }
 
