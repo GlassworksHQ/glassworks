@@ -41,9 +41,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     private val stepsMargin = ctx.px(10f)
     private val pending = HashMap<HaControlSelectMenu, Pick>()
     private var released = false
-    private var pickedOn: EntityState? = null
-    private val ownCopies = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<EntityState, Boolean>())
-    private var lastRemote: EntityState? = null
+    private var pickedVersion = -1L
+    private var unsubEqual: (() -> Unit)? = null
 
     init {
         orientation = VERTICAL
@@ -87,26 +86,16 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         }
     }
 
-    /** Tells a fresh state from Home Assistant apart from our own optimistic dial copies. */
-    private fun noteState(state: EntityState?) {
-        if (state != null && state in ownCopies) return
-        if (state !== lastRemote) {
-            ownCopies.clear()
-            lastRemote = state
-        }
-        if (state !== pickedOn) clearPicks()
-    }
-
-    /** Writes an optimistic dial change without clearing unrelated in-flight menu choices. */
-    protected fun callOptimistic(next: EntityState?, domain: String, service: String, data: JSONObject) {
-        if (next != null) ownCopies.add(next)
-        ctx.callOptimistic(next, domain, service, data)
-        bind(ctx.store[entityId])
+    /** Clears pending menu picks once Home Assistant has delivered a newer state than when they were made. */
+    private fun syncPicks(): Boolean {
+        if (pending.isEmpty() || ctx.store.deliveredVersion(entityId) == pickedVersion) return false
+        clearPicks()
+        return true
     }
 
     override fun bind(state: EntityState?) {
         if (released) return
-        noteState(state)
+        if (state == null) clearPicks() else syncPicks()
         val nextUnit = ThermostatCardView.temperatureUnit(ctx)
         if (unit != nextUnit) {
             unit = nextUnit
@@ -136,22 +125,18 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         return state
     }
 
-    override fun onReconnected() {
-        if (released) return
-        bind(ctx.store[entityId])
-    }
-
     private fun clearPicks() {
         pending.values.forEach { ctx.main.removeCallbacks(it) }
         pending.clear()
-        pickedOn = null
+        pickedVersion = -1L
+        unsubEqual?.invoke()
+        unsubEqual = null
     }
 
     override fun release() {
         if (released) return
         frames.forEach { (_, dial) -> dial.finishEdits() }
         released = true
-        ownCopies.clear()
         clearPicks()
     }
 
@@ -171,6 +156,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         override fun run() {
             if (pending[menu] !== this) return
             pending.remove(menu)
+            if (pending.isEmpty()) clearPicks()
             bind(ctx.store[entityId])
         }
     }
@@ -187,12 +173,20 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         menu.onPick = choose@{ value ->
             if (released) return@choose
             val s = ctx.store[entityId] ?: return@choose
-            noteState(s)
-            if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) return@choose
+            val fresh = syncPicks()
+            if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) {
+                if (fresh) bind(s)
+                return@choose
+            }
             val data = JSONObject().put("entity_id", entityId)
             val service = command(value, data)
             val request = Pick(menu, value)
-            pickedOn = lastRemote
+            pickedVersion = ctx.store.deliveredVersion(entityId)
+            if (unsubEqual == null) {
+                unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) { st ->
+                    ctx.main.post { if (!released) bind(st) }
+                }
+            }
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
             bind(s)
             ctx.callServiceThen(s.domain, service, data, null, request::answered)

@@ -89,7 +89,8 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
                 bindTemperatureDial(s)
                 return@commit
             }
-            callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
+            ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
+            bind(ctx.store[entityId])
         }
         temperature.onRangeCommit = commit@{ handle, low, high ->
             val s = live(temperature) ?: return@commit
@@ -101,7 +102,8 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
                 return@commit
             }
             ClimateTargets.rangeToSend(handle, low, high, s.temperatureControl())?.let { (lo, hi) ->
-                callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
+                ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
+                bind(ctx.store[entityId])
             }
         }
         temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
@@ -114,8 +116,9 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
                 return@commit
             }
             val value: Number = if (target % 1.0 == 0.0) target.toInt() else target
-            callOptimistic(s.copy(attributes = s.attributes + ("humidity" to value)), "climate", "set_humidity",
+            ctx.callOptimistic(s.copy(attributes = s.attributes + ("humidity" to value)), "climate", "set_humidity",
                 JSONObject().put("entity_id", entityId).put("humidity", value))
+            bind(ctx.store[entityId])
         }
         toggle.onPick = { picked ->
             control = picked

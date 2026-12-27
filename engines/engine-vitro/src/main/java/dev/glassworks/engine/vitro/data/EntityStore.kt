@@ -300,6 +300,9 @@ class EntityStore {
      * never touches it. References only: no entity is copied.
      */
     private val delivered = ConcurrentHashMap<String, EntityState>()
+    private val deliveredVersions = ConcurrentHashMap<String, Long>()
+    private var deliveredSeq = 0L
+    private val equalSnapshotListeners = ConcurrentHashMap<String, CopyOnWriteArrayList<(EntityState?) -> Unit>>()
 
     /** Told after every [markSnapshot] that lands: HA has answered for more entities ([isAnswered]). */
     private val snapshotListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -325,6 +328,10 @@ class EntityStore {
 
     /** The state HA last delivered for [entityId], whatever is shown in front of it ([putLocal]); null if none. */
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
+    internal fun deliveredVersion(entityId: String): Long = deliveredVersions[entityId] ?: 0L
+    /** Notifies [listener] on equal snapshots that [subscribe] elides for [entityId], without redrawing cards. */
+    internal fun subscribeEqualSnapshot(entityId: String, listener: (EntityState?) -> Unit): () -> Unit =
+        equalSnapshotListeners.getOrPut(entityId) { CopyOnWriteArrayList() }.let { l -> l += listener; { l -= listener } }
 
     private fun invalidateOrder() { cachedOrder = null; orderVersion++ }
 
@@ -333,12 +340,14 @@ class EntityStore {
         val prev = states.put(id, entity)
         if (prev == null) { arrival[id] = ++arrivals; invalidateOrder() }
         delivered[id] = entity
+        deliveredVersions[id] = ++deliveredSeq
         prev
     }
 
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
     private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
+        deliveredVersions[id] = ++deliveredSeq
         states.remove(id)?.also { arrival.remove(id); invalidateOrder() }
     }
 
@@ -544,6 +553,7 @@ class EntityStore {
      */
     fun applyCompressedEvent(ev: JSONObject, snapshotScope: Set<String>? = null): Set<String> {
         val changed = LinkedHashSet<String>()
+        var equal: ArrayList<String>? = null
 
         ev.optJSONObject("a")?.let { added ->
             val keys = added.keys()
@@ -565,6 +575,7 @@ class EntityStore {
                 // Both references, even when it equals what is shown: the fresh one confirms a matching proposal.
                 val prev = putDelivered(id, entity)
                 if (prev != entity) changed += id
+                else if (equalSnapshotListeners[id]?.isNotEmpty() == true) (equal ?: ArrayList<String>().also { equal = it }) += id
             }
             if (snapshotScope != null) {
                 // Copied through toArray: toList() of a one-entry key set throws when that entry goes between its size
@@ -633,6 +644,7 @@ class EntityStore {
         }
 
         if (changed.isNotEmpty()) dispatch(changed)
+        equal?.forEach { id -> val st = states[id]; equalSnapshotListeners[id]?.forEach { notify(it, st) } }
         if (tap != null) tapped?.forEach { (id, ctx) -> tap.delivered(id, ctx) }
         return changed
     }
@@ -659,7 +671,7 @@ class EntityStore {
             if (snapshot.compareAndSet(current, Snapshot(current.owner, null))) break
         }
         // Delivered first: a revertLocal in between finds nothing to go back to, so nothing comes back.
-        orderLock.locked { delivered.clear() }
+        orderLock.locked { delivered.clear(); deliveredVersions.clear() }
         val gone = LinkedHashSet(states.keys)
         orderLock.locked {
             states.clear()

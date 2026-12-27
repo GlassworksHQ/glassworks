@@ -688,8 +688,6 @@ class MoreInfoClimateTest {
             ShadowLooper.idleMainLooper()
             val mode = menus(sheet).single()
             val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
-            var dashboardRedraws = 0
-            liveStore.subscribe(AC) { dashboardRedraws++ }
 
             fun reconnectBeforeSnapshot(nextCount: Int) {
                 server.holdEntitySnapshot = true
@@ -717,21 +715,21 @@ class MoreInfoClimateTest {
             pickAutoAndAccept()
             reconnectBeforeSnapshot(2)
             assertEquals("Auto", texts(mode).last())
-            val redraws1 = dashboardRedraws
+            val updates1 = liveStore.updatesReceived.get()
             pushSnapshotAndWait(server.initialEntities)
-            assertEquals("equal snapshot must not redraw ordinary cards", redraws1, dashboardRedraws)
+            assertEquals("equal snapshot must not dispatch to ordinary cards", updates1, liveStore.updatesReceived.get())
             // Before the posted bind runs, tapping Cool must never swallow the tap and leave Auto stuck.
             mode.onPick!!("cool")
             assertEquals("Cool", texts(mode).last())
             ShadowLooper.idleMainLooper()
 
-            // 2. Equal snapshot clears a pending pick on its own once posted, still with zero ordinary card redraws.
+            // 2. Equal snapshot clears a pending pick on its own once posted, still with zero ordinary card dispatches.
             pickAutoAndAccept()
             reconnectBeforeSnapshot(3)
-            val redraws2 = dashboardRedraws
+            val updates2 = liveStore.updatesReceived.get()
             pushSnapshotAndWait(server.initialEntities)
             ShadowLooper.idleMainLooper()
-            assertEquals("equal snapshot must not redraw ordinary cards", redraws2, dashboardRedraws)
+            assertEquals("equal snapshot must not dispatch to ordinary cards", updates2, liveStore.updatesReceived.get())
             assertEquals("Cool", texts(mode).last())
 
             // 3. Mode -> reconnect (before snapshot) -> undo: undo is sent and wins.
