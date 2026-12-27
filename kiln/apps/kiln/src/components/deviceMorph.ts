@@ -17,6 +17,8 @@ export interface ButtonSpec {
   width: number;
   /** Corner radius in stage px. */
   radius: number;
+  /** Per-button opacity (0..1) so differing button counts crossfade smoothly without jumping. */
+  opacity: number;
   /** Indicator pinhole positions as fractions [xFrac, yFrac] inside the button. */
   dots: readonly (readonly [number, number])[];
 }
@@ -147,6 +149,7 @@ export function poseFromModel(id: string, model: FrameModel, bounds: StageBounds
     heightFrac: clamp(b.height / hMm, 0, 1),
     width: round2(b.width * g),
     radius: round2((b.radius ?? 0) * g),
+    opacity: 1,
     dots: (b.dots ?? []).map(([dx, dy]) => [clamp(dx / b.width, 0, 1), clamp(dy / b.height, 0, 1)] as const),
   }));
 
@@ -246,18 +249,35 @@ const ALL_KEYS: readonly NumericKey[] = [...GEOM_KEYS, ...MAT_KEYS];
 
 function interpolateButtons(a: readonly ButtonSpec[], b: readonly ButtonSpec[], t: number): readonly ButtonSpec[] {
   if (b.length === 0) return a;
-  if (a.length === 0 || a.length !== b.length) return b;
-  return b.map((end, i) => {
-    const start = a[i]!;
-    return {
-      right: round2(start.right + (end.right - start.right) * t),
-      topFrac: start.topFrac + (end.topFrac - start.topFrac) * t,
-      heightFrac: start.heightFrac + (end.heightFrac - start.heightFrac) * t,
-      width: round2(start.width + (end.width - start.width) * t),
-      radius: round2(start.radius + (end.radius - start.radius) * t),
-      dots: end.dots,
-    };
-  });
+  if (a.length === 0) return b;
+  const count = Math.max(a.length, b.length);
+  const out: ButtonSpec[] = [];
+  for (let i = 0; i < count; i++) {
+    const start = a[i];
+    const end = b[i];
+    if (start && end) {
+      out.push({
+        right: round2(start.right + (end.right - start.right) * t),
+        topFrac: start.topFrac + (end.topFrac - start.topFrac) * t,
+        heightFrac: start.heightFrac + (end.heightFrac - start.heightFrac) * t,
+        width: round2(start.width + (end.width - start.width) * t),
+        radius: round2(start.radius + (end.radius - start.radius) * t),
+        opacity: round2(start.opacity + (end.opacity - start.opacity) * t),
+        dots: t < 0.5 ? start.dots : end.dots,
+      });
+    } else if (start) {
+      out.push({
+        ...start,
+        opacity: round2(start.opacity * (1 - t)),
+      });
+    } else if (end) {
+      out.push({
+        ...end,
+        opacity: round2(end.opacity * t),
+      });
+    }
+  }
+  return out;
 }
 
 export class DeviceMorphEngine {
@@ -271,6 +291,7 @@ export class DeviceMorphEngine {
   private heat = 0;
   private peakHeat = 0;
   private oldScreenStart = 0;
+  private newScreenStart = 0;
   private oldScreenOpacity = 0;
   private newScreenOpacity = 1;
   private reducedMotion = false;
@@ -283,6 +304,13 @@ export class DeviceMorphEngine {
     this.channels = Object.fromEntries(
       ALL_KEYS.map((k) => [k, { x: initial[k], v: 0, target: initial[k] }]),
     ) as Record<NumericKey, SpringChannel>;
+  }
+
+  private currentButtons(): readonly ButtonSpec[] {
+    if (this.settled) return this.target.buttons;
+    if (this.channels.buttonPresence.x < 0.02) return [];
+    const live = interpolateButtons(this.fromButtons, this.target.buttons, smoothstep(0, WAKE_START_MS, this.elapsedMs));
+    return live.filter((b) => b.opacity >= 0.01);
   }
 
   /** Jump immediately to a pose (used when viewport bounds resize without changing device). */
@@ -299,6 +327,7 @@ export class DeviceMorphEngine {
     this.heat = 0;
     this.peakHeat = 0;
     this.oldScreenStart = 0;
+    this.newScreenStart = 0;
     this.oldScreenOpacity = 0;
     this.newScreenOpacity = 1;
     this.settled = true;
@@ -311,7 +340,10 @@ export class DeviceMorphEngine {
       return this.snap(next);
     }
     const prevId = this.activeId;
+    const prevOutgoing = this.outgoingId;
+    const prevOldVisible = this.oldScreenOpacity;
     const prevScreenVisible = this.newScreenOpacity;
+    const liveButtons = this.currentButtons();
     this.reducedMotion = reducedMotion;
 
     if (reducedMotion) {
@@ -324,14 +356,33 @@ export class DeviceMorphEngine {
       this.heat = 0;
       this.peakHeat = 0;
       if (prevId !== next.id) {
-        this.outgoingId = prevId;
-        this.oldScreenStart = Math.max(prevScreenVisible, this.oldScreenOpacity);
-        this.oldScreenOpacity = this.oldScreenStart;
-        this.newScreenOpacity = 0;
+        if (prevOutgoing === next.id && prevOldVisible > 0.01) {
+          // Reversing back to the screen that is still on screen: continue from its current opacity.
+          this.outgoingId = prevScreenVisible > 0.01 ? prevId : null;
+          this.oldScreenStart = prevScreenVisible > 0.01 ? prevScreenVisible : 0;
+          this.oldScreenOpacity = this.oldScreenStart;
+          this.newScreenStart = prevOldVisible;
+          this.newScreenOpacity = prevOldVisible;
+        } else if (prevOutgoing && prevOldVisible > prevScreenVisible) {
+          // Keep the screen that is actually dominant on screen right now rather than swapping in a dim intermediate.
+          this.outgoingId = prevOutgoing;
+          this.oldScreenStart = prevOldVisible;
+          this.oldScreenOpacity = prevOldVisible;
+          this.newScreenStart = 0;
+          this.newScreenOpacity = 0;
+        } else {
+          this.outgoingId = prevScreenVisible > 0.01 ? prevId : null;
+          this.oldScreenStart = prevScreenVisible > 0.01 ? prevScreenVisible : 0;
+          this.oldScreenOpacity = this.oldScreenStart;
+          this.newScreenStart = 0;
+          this.newScreenOpacity = 0;
+        }
         this.elapsedMs = 0;
         this.settled = false;
       } else {
         this.outgoingId = null;
+        this.oldScreenStart = 0;
+        this.newScreenStart = 0;
         this.oldScreenOpacity = 0;
         this.newScreenOpacity = 1;
         this.settled = true;
@@ -347,11 +398,11 @@ export class DeviceMorphEngine {
       Math.abs(next.bezelRight - this.channels.bezelRight.x) * 2;
     this.peakHeat = clamp(0.55 + deltaShape / 260, 0.55, 1);
 
-    // Keep showing the buttons currently on screen so they can retract or morph smoothly.
-    if (this.target.buttons.length > 0 && next.buttons.length === 0) {
-      this.fromButtons = this.target.buttons;
-    } else if (this.target.buttons.length > 0 && next.buttons.length > 0) {
-      this.fromButtons = this.target.buttons;
+    // Always start from the buttons currently visible on screen so neither rapid retargeting nor count changes jump.
+    if (next.buttons.length === 0) {
+      this.fromButtons = liveButtons;
+    } else if (liveButtons.length > 0) {
+      this.fromButtons = liveButtons;
     } else {
       this.fromButtons = next.buttons;
     }
@@ -362,12 +413,20 @@ export class DeviceMorphEngine {
     }
 
     if (prevId !== next.id) {
-      // Only show outgoing screen if it was meaningfully visible; during rapid scrubbing stay dark cleanly.
-      if (prevScreenVisible > 0.08) {
+      // Keep fading out whichever screen is actually visible on screen; stay dark cleanly during rapid scrubbing.
+      if (prevScreenVisible > 0.08 && prevScreenVisible >= prevOldVisible) {
         this.outgoingId = prevId;
         this.oldScreenStart = prevScreenVisible;
         this.oldScreenOpacity = prevScreenVisible;
-      } else if (this.oldScreenOpacity <= 0.05) {
+      } else if (prevOutgoing && prevOldVisible > 0.05 && prevOutgoing !== next.id) {
+        this.outgoingId = prevOutgoing;
+        this.oldScreenStart = prevOldVisible;
+        this.oldScreenOpacity = prevOldVisible;
+      } else if (prevScreenVisible > 0.05) {
+        this.outgoingId = prevId;
+        this.oldScreenStart = prevScreenVisible;
+        this.oldScreenOpacity = prevScreenVisible;
+      } else {
         this.outgoingId = null;
         this.oldScreenStart = 0;
         this.oldScreenOpacity = 0;
@@ -375,6 +434,7 @@ export class DeviceMorphEngine {
       // Brief edge-softening beat only when starting from rest; mid-flight retargeting flows immediately.
       this.leadMs = this.settled ? SOFTEN_LEAD_MS : 0;
       this.activeId = next.id;
+      this.newScreenStart = 0;
       this.newScreenOpacity = 0;
       this.elapsedMs = 0;
       this.settled = false;
@@ -393,9 +453,11 @@ export class DeviceMorphEngine {
       const u = clamp(this.elapsedMs / REDUCED_FADE_MS, 0, 1);
       const eased = 1 - (1 - u) * (1 - u);
       this.oldScreenOpacity = this.oldScreenStart * (1 - eased);
-      this.newScreenOpacity = eased;
+      this.newScreenOpacity = this.newScreenStart + (1 - this.newScreenStart) * eased;
       if (u >= 1) {
         this.outgoingId = null;
+        this.oldScreenStart = 0;
+        this.newScreenStart = 0;
         this.oldScreenOpacity = 0;
         this.newScreenOpacity = 1;
         this.settled = true;

@@ -18,6 +18,10 @@ function prefersReducedMotion(): boolean {
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+function supportsImageDecode(): boolean {
+  return typeof HTMLImageElement !== 'undefined' && typeof HTMLImageElement.prototype.decode === 'function';
+}
+
 export interface DeviceMorphStageProps {
   /** Currently selected device (when undefined, the lamp turns off and the last silhouette dims). */
   design?: FrameDesign;
@@ -64,6 +68,20 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
   const newImgRef = useRef<HTMLImageElement | null>(null);
   const btnRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const rafRef = useRef<number>(0);
+  const imgStateRef = useRef<Map<string, 'ready' | 'failed'>>(new Map());
+  const targetPoseRef = useRef(targetPose);
+  targetPoseRef.current = targetPose;
+  const activeScreenRef = useRef<string | undefined>(shown ? RENDERS[shown.id] : undefined);
+  activeScreenRef.current = shown ? RENDERS[shown.id] : undefined;
+
+  const isScreenReady = (src: string | undefined): boolean => {
+    if (!src) return false;
+    const status = imgStateRef.current.get(src);
+    if (status === 'failed') return false;
+    if (status === 'ready') return true;
+    // In browsers supporting decode(), wait for decode before waking so slow images never pop mid-paint.
+    return !supportsImageDecode();
+  };
 
   const applyFrame = (f: MorphFrame) => {
     const body = bodyRef.current;
@@ -92,12 +110,20 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     }
 
     const oldImg = oldImgRef.current;
-    if (oldImg) oldImg.style.opacity = String(f.oldScreenOpacity);
+    if (oldImg) {
+      const oldFailed = imgStateRef.current.get(oldImg.getAttribute('src') ?? '') === 'failed';
+      oldImg.style.opacity = oldFailed ? '0' : String(f.oldScreenOpacity);
+      oldImg.style.visibility = oldFailed ? 'hidden' : '';
+    }
 
     const newImg = newImgRef.current;
     if (newImg) {
+      const src = activeScreenRef.current;
+      const failed = src ? imgStateRef.current.get(src) === 'failed' : false;
+      const ready = isScreenReady(src);
       const silveredDim = f.silvered > 0.5 ? 0.92 : 1;
-      newImg.style.opacity = String(f.newScreenOpacity * silveredDim);
+      newImg.style.visibility = failed ? 'hidden' : '';
+      newImg.style.opacity = ready ? String(f.newScreenOpacity * silveredDim) : '0';
     }
 
     const lamp = lampRef.current;
@@ -119,7 +145,7 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
       el.style.height = `${b.heightFrac * f.height}px`;
       el.style.width = `${w}px`;
       el.style.borderRadius = `${b.radius}px`;
-      const vis = w > 2 ? Math.max(0, Math.min(1, (f.buttonPresence - 0.12) / 0.8)) : 0;
+      const vis = w > 2 ? Math.max(0, Math.min(1, (f.buttonPresence - 0.12) / 0.8)) * b.opacity : 0;
       el.style.opacity = String(vis);
     });
   };
@@ -180,6 +206,64 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     const engine = engineRef.current;
     if (engine) applyFrame(engine.snapshot());
   }, [renderButtons, outgoingId]);
+
+  // If the user turns reduced motion on mid-morph, settle the hardware immediately.
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => {
+      if (!mq.matches) return;
+      const engine = engineRef.current;
+      const pose = targetPoseRef.current;
+      if (!engine || !pose) return;
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+      const snapped = engine.snap(pose);
+      setOutgoingId(null);
+      setRenderButtons(snapped.buttons);
+      applyFrame(snapped);
+    };
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  // Decode the incoming screen render before waking it; keep dark glass calm if decoding/loading fails.
+  const activeScreenSrc = shown ? RENDERS[shown.id] : undefined;
+  useEffect(() => {
+    if (!activeScreenSrc) return;
+    if (imgStateRef.current.get(activeScreenSrc) === 'ready') return;
+    const img = newImgRef.current;
+    if (!img) return;
+    let cancelled = false;
+    const markReady = () => {
+      if (cancelled) return;
+      imgStateRef.current.set(activeScreenSrc, 'ready');
+      const engine = engineRef.current;
+      if (engine && activeScreenRef.current === activeScreenSrc) {
+        applyFrame(engine.snapshot());
+      }
+    };
+    const markFailed = () => {
+      if (cancelled) return;
+      imgStateRef.current.set(activeScreenSrc, 'failed');
+      const engine = engineRef.current;
+      if (engine && activeScreenRef.current === activeScreenSrc) {
+        applyFrame(engine.snapshot());
+      }
+    };
+    if (img.complete && img.naturalWidth > 0) {
+      if (typeof img.decode === 'function') {
+        void img.decode().then(markReady, markReady);
+      } else {
+        markReady();
+      }
+    } else if (typeof img.decode === 'function') {
+      void img.decode().then(markReady, () => {
+        if (img.complete && img.naturalWidth === 0) markFailed();
+      });
+    }
+    return () => { cancelled = true; };
+  }, [activeScreenSrc]);
 
   useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
 
@@ -246,9 +330,30 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
               alt=""
               loading="eager"
               fetchPriority="high"
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                const finish = () => {
+                  imgStateRef.current.set(activeScreen, 'ready');
+                  const engine = engineRef.current;
+                  if (engine && activeScreenRef.current === activeScreen) applyFrame(engine.snapshot());
+                };
+                if (typeof img.decode === 'function') {
+                  void img.decode().then(finish, finish);
+                } else {
+                  finish();
+                }
+              }}
+              onError={() => {
+                imgStateRef.current.set(activeScreen, 'failed');
+                const engine = engineRef.current;
+                if (engine && activeScreenRef.current === activeScreen) applyFrame(engine.snapshot());
+              }}
               style={{
-                opacity: (initialFrame?.newScreenOpacity ?? 1)
-                  * ((initialFrame?.silvered ?? targetPose.silvered) > 0.5 ? 0.92 : 1),
+                opacity: isScreenReady(activeScreen)
+                  ? (initialFrame?.newScreenOpacity ?? 1)
+                    * ((initialFrame?.silvered ?? targetPose.silvered) > 0.5 ? 0.92 : 1)
+                  : 0,
+                visibility: imgStateRef.current.get(activeScreen) === 'failed' ? 'hidden' : undefined,
               }}
             />
           )}

@@ -29,12 +29,9 @@ import { Mark } from './Mark';
 import p from './Picker.module.css';
 import { useBrowserChip } from './Shell';
 
-const INSTALLABLE = FRAMES.filter((f) => ships(f.status) && kilnRoute(f));
-const SOON = FRAMES.filter((f) => !INSTALLABLE.includes(f));
 /** The first installer page's old links (/#/wifi, …) belong to the frame it was for (installer.json `legacy.hashLinks`). */
 const OLD_LINKS_FRAME = Object.values(INSTALLERS).find((i) => i.legacy?.hashLinks)?.route;
 const APP_INSTALLER = Object.values(INSTALLERS).find((i) => i.onDevice);
-const GENERIC_BASE = INSTALLABLE.find((f) => f.kind === 'device' && !f.display);
 
 const NONE: readonly never[] = [];
 /** `href` is a route of the frame at `base`, its query string included (`<base>?apk=local`). */
@@ -49,12 +46,13 @@ function stripBrand(f: Pick<FrameDesign, 'name' | 'brand'>): string {
 }
 
 /**
- * Short row label derived strictly from frame data: uses the frame's own `installer.json` short name
- * (`words.short` or `device.short`) when it is a model suffix of `stripBrand(f)`, otherwise `stripBrand(f)`.
+ * Short row label derived strictly from frame data: uses `installer.json` `picker.label` when provided,
+ * otherwise `words.short` / `device.short` when it is a model suffix of `stripBrand(f)`, else `stripBrand(f)`.
  */
 function shortModelName(f: Pick<FrameDesign, 'id' | 'name' | 'brand'>): string {
-  const withoutBrand = stripBrand(f);
   const inst = INSTALLERS[f.id];
+  if (inst?.picker?.label) return inst.picker.label;
+  const withoutBrand = stripBrand(f);
   const short = inst?.words?.short ?? inst?.device?.short;
   if (short && short.length < withoutBrand.length && withoutBrand.endsWith(short)) {
     return short;
@@ -72,7 +70,7 @@ export interface BrandRow {
  * Dedicated brands with full frames appear first, then other dedicated display frames, and display-less
  * generic bases with their tested devices sit together in the last row.
  */
-function groupByBrand(frames: readonly FrameDesign[]): BrandRow[] {
+function groupByBrand(frames: readonly FrameDesign[], catalog: readonly FrameDesign[]): BrandRow[] {
   const genericBases = frames.filter((f) => f.kind === 'device' && !f.display);
   const testedByBase = new Map<string, FrameDesign[]>();
   const dedicatedByBrand = new Map<string, { hasFull: boolean; firstFullIdx: number; firstIdx: number; items: FrameDesign[] }>();
@@ -119,7 +117,7 @@ function groupByBrand(frames: readonly FrameDesign[]): BrandRow[] {
   }
   for (const [baseId, tested] of testedByBase.entries()) {
     if (coveredBases.has(baseId)) continue;
-    const base = FRAMES.find((x) => x.id === baseId);
+    const base = catalog.find((x) => x.id === baseId);
     rows.push({ brand: base ? stripBrand(base) : tested[0]?.brand ?? '', items: tested });
   }
 
@@ -132,16 +130,23 @@ function clarityShortLabel(t: ReturnType<typeof useKilnT>, c: FrameClarity, vitr
   return c.state === 'not-comparable' ? t('picker.clarity.notComparable', { name }) : t('picker.clarity.remeasure', { name });
 }
 
-function matchesSearch(t: ReturnType<typeof useKilnT>, f: FrameDesign, q: string): boolean {
+function matchesSearch(
+  t: ReturnType<typeof useKilnT>,
+  f: FrameDesign,
+  q: string,
+  catalog: readonly FrameDesign[],
+): boolean {
   if (!q) return true;
   const words = q.split(/\s+/).filter(Boolean);
   const c = CLARITY[f.id];
   const v = VITRO_CLARITY[f.id];
-  const base = f.kind === 'tested' && f.base ? FRAMES.find((x) => x.id === f.base) : undefined;
+  const isGenericBase = f.kind === 'device' && !f.display;
+  const base = f.kind === 'tested' && f.base ? catalog.find((x) => x.id === f.base) : undefined;
   const hay = [
     f.name,
     f.brand ?? '',
     shortModelName(f),
+    isGenericBase ? t('picker.anyDevice') : '',
     base ? stripBrand(base) : '',
     f.aka ?? '',
     f.summary,
@@ -214,7 +219,10 @@ function DevicePill({ f, isGenericBase }: { f: FrameDesign; isGenericBase: boole
   const stage = f.status === 'stable' ? '' : `, ${STAGE_TEXT[f.status]}`;
   const tags = cardTags(f.ratings).map((x) => x.text);
   const tested = f.tested && testedText(f.tested);
+  const inst = INSTALLERS[f.id];
   const pillLabel = isGenericBase ? t('picker.anyDevice') : shortModelName(f);
+  const hasDistinctShort = isGenericBase || Boolean(inst?.picker?.label) || !f.name.toLowerCase().includes(pillLabel.toLowerCase());
+  const accessibleName = hasDistinctShort ? `${pillLabel}, ${f.name}` : f.name;
 
   return (
     <>
@@ -222,20 +230,21 @@ function DevicePill({ f, isGenericBase }: { f: FrameDesign; isGenericBase: boole
         value={f.id}
         disabled={!installable}
         className={p.pillBtn}
-        aria-label={`${f.name}${stage}${installable ? '' : t('picker.notInstallable')}`}
+        aria-label={`${accessibleName}${stage}${installable ? '' : t('picker.notInstallable')}`}
         aria-describedby={id}
       >
         <span>{pillLabel}</span>
         {f.status !== 'stable' && <small className={p.stageTag} aria-hidden="true">{STAGE_TEXT[f.status]}</small>}
       </RadioGroup.Item>
-      <span id={id} className="visually-hidden">
+      {/* hidden keeps the description out of browse-mode text traversal while aria-describedby still reads it once */}
+      <span id={id} hidden>
         {[f.summary, tested, f.legacy, ...tags].filter(Boolean).join(' ')}
       </span>
     </>
   );
 }
 
-export function Picker() {
+export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] }) {
   const t = useKilnT();
   useBench('Choose a device', 'Ready');
   const chip = useBrowserChip();
@@ -247,6 +256,12 @@ export function Picker() {
   const [showNeed, setShowNeed] = useState(false);
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const needBtnRef = useRef<HTMLButtonElement | null>(null);
+  const wasNeedOpenRef = useRef(false);
+
+  const installable = useMemo(() => frames.filter((f) => ships(f.status) && kilnRoute(f)), [frames]);
+  const soon = useMemo(() => frames.filter((f) => !installable.includes(f)), [frames, installable]);
+  const genericBase = useMemo(() => installable.find((f) => f.kind === 'device' && !f.display), [installable]);
 
   useEffect(() => {
     const old = fromHash(location.hash);
@@ -267,9 +282,9 @@ export function Picker() {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const visible = useMemo(() => INSTALLABLE.filter((f) => matchesSearch(t, f, q)), [q, t]);
-  const rows = useMemo(() => groupByBrand(visible), [visible]);
-  const soonRows = useMemo(() => (SOON.length > 0 ? groupByBrand(SOON) : []), []);
+  const visible = useMemo(() => installable.filter((f) => matchesSearch(t, f, q, frames)), [installable, frames, q, t]);
+  const rows = useMemo(() => groupByBrand(visible, frames), [visible, frames]);
+  const soonRows = useMemo(() => (soon.length > 0 ? groupByBrand(soon, frames) : []), [soon, frames]);
 
   // Reconcile selection against filtered catalog; never changes device if current pick still matches.
   const firstVisible = rows[0]?.items[0];
@@ -278,6 +293,28 @@ export function Picker() {
   const data = useInstaller(design ? installsAs(design) : '');
   const undo = data?.wayBack?.how === 'restore-backup'
     || Object.values(data?.flows ?? {}).some((x) => (x as { wayBack?: { how?: string } }).wayBack?.how === 'restore-blocks');
+
+  // Clear compact details view whenever leaving compact mode or losing selection so the list/search never disappear.
+  const needOpen = compact && showNeed && Boolean(design);
+  useEffect(() => {
+    if ((!compact || !design) && showNeed) {
+      setShowNeed(false);
+    }
+  }, [compact, design, showNeed]);
+
+  // Keep focus predictable when closing phone details or resizing out of compact mode.
+  useEffect(() => {
+    if (wasNeedOpenRef.current && !needOpen) {
+      if (compact && needBtnRef.current?.isConnected) {
+        needBtnRef.current.focus();
+      } else {
+        const target = catalogRef.current?.querySelector<HTMLElement>('[role="radio"][data-state="checked"]')
+          ?? searchRef.current;
+        target?.focus();
+      }
+    }
+    wasNeedOpenRef.current = needOpen;
+  }, [needOpen, compact]);
 
   const clarity = design ? CLARITY[design.id] : undefined;
   const vitroClarity = design ? VITRO_CLARITY[design.id] : undefined;
@@ -362,7 +399,7 @@ export function Picker() {
         <LastRun />
 
         <section
-          className={`${p.picker} ${showNeed && compact ? p.needOpen : ''}`}
+          className={`${p.picker} ${needOpen ? p.needOpen : ''}`}
           aria-labelledby="pick"
         >
           <div className={p.head}>
@@ -400,13 +437,13 @@ export function Picker() {
                 <b>{t('picker.noMatch')}</b>
                 <p>{t('picker.noMatchHint')}</p>
                 <div className={p.emptyActions}>
-                  {GENERIC_BASE && (
+                  {genericBase && (
                     <button
                       type="button"
                       className={p.emptyBtn}
                       onClick={() => {
                         setQuery('');
-                        setPicked(GENERIC_BASE.id);
+                        setPicked(genericBase.id);
                       }}
                     >
                       {t('picker.anyDevice')}
@@ -436,8 +473,8 @@ export function Picker() {
             )}
           </div>
 
-          {compact && APP_INSTALLER?.onDevice && (
-            <div className={p.apkPhone}>
+          {APP_INSTALLER?.onDevice && (
+            <div className={p.apkBar}>
               <ApkDownload
                 lines={APP_INSTALLER.onDevice.lines}
                 primary={false}
@@ -462,12 +499,13 @@ export function Picker() {
                       {design.status !== 'stable' && <small className={p.stageTag}>{STAGE_TEXT[design.status]}</small>}
                     </h2>
                     <button
+                      ref={needBtnRef}
                       type="button"
                       className={`${p.quietLink} ${p.needToggle}`}
-                      aria-expanded={showNeed}
+                      aria-expanded={needOpen}
                       onClick={() => setShowNeed((v) => !v)}
                     >
-                      {showNeed ? t('picker.backToList') : t('picker.needs')}
+                      {needOpen ? t('picker.backToList') : t('picker.needs')}
                     </button>
                   </div>
 
@@ -476,6 +514,7 @@ export function Picker() {
                     {design.tested && <p className={p.metaNote}>{testedText(design.tested)}</p>}
                     {design.legacy && <p className={p.metaNote}>{design.legacy}</p>}
                     {credit && <p className={p.metaNote}>{credit}</p>}
+                    {compact && timeSentence && <p className={p.phoneTime}>{timeSentence}</p>}
 
                     {data?.picker && (
                       <div className={p.two} role="group" aria-labelledby="needs">
@@ -513,38 +552,40 @@ export function Picker() {
             </div>
           </aside>
 
-          <div className={p.footLeft}>
-            {frame && (
-              <>
-                <Link className={p.quietLink} href={`${frame}${ROUTES['set-up']}`}>
-                  {t('picker.finishSetUp')}
-                </Link>
-                {undo && (
-                  <Link className={p.quietLink} href={`${frame}${ROUTES.undo}`}>
-                    {t('usb.find.undo')}
+          <div className={p.footBar}>
+            <div className={p.footLeft}>
+              {frame && (
+                <>
+                  <Link className={p.quietLink} href={`${frame}${ROUTES['set-up']}`}>
+                    {t('picker.finishSetUp')}
                   </Link>
-                )}
-              </>
-            )}
-          </div>
+                  {undo && (
+                    <Link className={p.quietLink} href={`${frame}${ROUTES.undo}`}>
+                      {t('usb.find.undo')}
+                    </Link>
+                  )}
+                </>
+              )}
+            </div>
 
-          <div className={p.footRight}>
-            <span className={p.timeLine}>{timeSentence}</span>
-            <button
-              type="button"
-              className={`btn ember ${p.cta}`}
-              disabled={!frame}
-              onClick={goContinue}
-            >
-              {t('common.continue')}
-            </button>
+            <div className={p.footRight}>
+              {!compact && <span className={p.timeLine}>{timeSentence}</span>}
+              <button
+                type="button"
+                className={`btn ember ${p.cta}`}
+                disabled={!frame}
+                onClick={goContinue}
+              >
+                {t('common.continue')}
+              </button>
+            </div>
+
+            <div className={p.utilityFoot}>
+              <ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} />
+              <AdbKeyControl />
+            </div>
           </div>
         </section>
-
-        <div className={p.utilityFoot}>
-          <ReportProblem where={() => t('picker.choose')} browser={() => browserLine()} />
-          <AdbKeyControl />
-        </div>
       </main>
     </div>
   );

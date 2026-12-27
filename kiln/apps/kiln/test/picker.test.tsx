@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The Uplight picker: brand rows, morphing hardware stage, s1.edm.sh's old #/ links, the running install's
-// way back, LastRun, Clarity links, phone layout, and search keeping selection steady when it still matches.
+// way back, LastRun, Clarity links, phone layout, APK download at every width, and search keeping selection steady.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,21 +9,54 @@ const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
 
-import { ships } from '@glassworks/frame-card';
+import { ships, type FrameDesign } from '@glassworks/frame-card';
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { Picker } from '../src/components/Picker';
+import { DeviceMorphStage } from '../src/components/DeviceMorphStage';
+import { DESKTOP_STAGE, poseFromModel } from '../src/components/deviceMorph';
 import { CLARITY, FRAMES, VITRO_CLARITY, installsAs, kilnRoute } from '../src/frames/catalog';
+import { I18nProvider } from '../src/i18n/I18n';
+import deKiln from '../src/i18n/catalogs/kiln/de.json';
+import { loadKiln } from '../src/i18n/kiln';
 import { registry } from '../src/wizard/registry';
 import { Store } from '../src/wizard/session';
 import { initial } from '../src/wizard/state';
 
+/** Controllable matchMedia mock so tests can cross the 860 px breakpoint live. */
+function makeMediaController(initialCompact = false) {
+  let compact = initialCompact;
+  const listeners = new Set<() => void>();
+  const matchMedia = (q: string) => {
+    const isCompactQuery = q.includes('860px');
+    return {
+      get matches() { return isCompactQuery ? compact : false; },
+      media: q,
+      addEventListener(_ev: string, fn: () => void) { if (isCompactQuery) listeners.add(fn); },
+      removeEventListener(_ev: string, fn: () => void) { if (isCompactQuery) listeners.delete(fn); },
+    };
+  };
+  return {
+    matchMedia: matchMedia as unknown as typeof window.matchMedia,
+    setCompact(next: boolean) {
+      compact = next;
+      act(() => { for (const fn of listeners) fn(); });
+    },
+  };
+}
+
+let media = makeMediaController(false);
+
 beforeAll(() => {
   Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
   Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
-  window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })) as never;
   globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
 });
-beforeEach(() => { router.replace.mockClear(); router.push.mockClear(); });
+beforeEach(() => {
+  media = makeMediaController(false);
+  window.matchMedia = media.matchMedia;
+  router.replace.mockClear();
+  router.push.mockClear();
+});
 afterEach(() => { cleanup(); registry.clear(); history.replaceState(null, '', '/'); });
 
 function installing() {
@@ -45,14 +78,15 @@ describe('the picker', () => {
 
   it('shows every installable frame by brand, and Continue goes to the picked one\'s start', () => {
     render(<Picker />);
-    // stable: no stage in its name and no pill, and every frame can be picked
     expect(screen.getByRole('radio', { name: 'Aqara S1 Plus' })).toHaveProperty('dataset.state', 'checked');
     expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: /^lululemon Studio Mirror 1\.1/ })).toHaveProperty('disabled', false);
-    expect(screen.getByRole('radio', { name: 'Generic Android' })).toHaveProperty('disabled', false);
+    expect(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' })).toHaveProperty('disabled', false);
     expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toHaveProperty('disabled', false);
     const pills = (name: string) => screen.getByRole('radio', { name }).textContent ?? '';
-    for (const name of ['Aqara S1 Plus', 'lululemon Studio Mirror', 'Generic Android']) expect(pills(name), name).not.toMatch(/Stable|Beta/);
+    for (const name of ['Aqara S1 Plus', 'lululemon Studio Mirror', 'Any tablet or phone, Generic Android']) {
+      expect(pills(name), name).not.toMatch(/Stable|Beta/);
+    }
     expect(screen.queryByText(/still working/)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
@@ -62,17 +96,19 @@ describe('the picker', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(router.push).toHaveBeenLastCalledWith('/lululemon-mirror');
 
-    fireEvent.click(screen.getByRole('radio', { name: 'Generic Android' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' }));
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(router.push).toHaveBeenLastCalledWith('/android');
     expect(screen.getByRole('link', { name: 'Finish setting up' }).getAttribute('href')).toBe('/android/set-up');
     expect(screen.getAllByText(INSTALLERS['generic-android']!.picker!.needs[0]!).length).toBeGreaterThan(0);
 
-    // the summary and install tags reach screen readers as the pill's description
+    // Description is wired via aria-describedby to a hidden element so browse mode reads it once, not twice.
     const s1 = screen.getByRole('radio', { name: 'Aqara S1 Plus' });
-    const described = (s1.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
-    expect(described).toContain(FRAMES.find((f) => f.id === 'aqara-s1-plus')!.summary);
-    expect(described).toMatch(/Medium install.*Reversible.*Modifies Android/);
+    const descId = s1.getAttribute('aria-describedby') ?? '';
+    const descEl = document.getElementById(descId)!;
+    expect(descEl.hidden).toBe(true);
+    expect(descEl.textContent).toContain(FRAMES.find((f) => f.id === 'aqara-s1-plus')!.summary);
+    expect(descEl.textContent).toMatch(/Medium install.*Reversible.*Modifies Android/);
   });
 
   it('a tested device says who tested it and on what, to screen readers too (#700)', () => {
@@ -117,15 +153,17 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
   const brandGroup = (brand: string) => screen.getByRole('group', { name: brand });
   const radioNames = (brand: string) => [...brandGroup(brand).querySelectorAll('[role=radio]')].map((r) => r.getAttribute('aria-label'));
 
-  const soon = FRAMES.filter((f) => !(ships(f.status) && kilnRoute(f)));
-
-  it('groups frames by brand from frame data, keeps Android + tested tablets together, and disables Coming soon', () => {
+  it('keeps the exact brand group order, uses short frame-data labels, and keeps visible words first in accessible names', () => {
     render(<Picker />);
+    const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
+    const groupOrder = [...ready.querySelectorAll('[role="group"]')].map((g) => g.getAttribute('aria-label'));
+    expect(groupOrder).toEqual(['Aqara', 'Shelly', 'SONOFF', 'lululemon', 'Apolosign', 'Android']);
+
     expect(radioNames('Aqara')).toEqual(['Aqara S1 Plus']);
     expect(radioNames('Shelly')).toEqual([
-      'Shelly Wall Display X1i',
-      'Shelly Wall Display X2i, Alpha',
-      'Shelly Wall Display XL',
+      'X1i, Shelly Wall Display X1i',
+      'X2i, Shelly Wall Display X2i, Alpha',
+      'XL, Shelly Wall Display XL',
     ]);
     expect(radioNames('SONOFF')).toEqual([
       'SONOFF NSPanel Pro (Gen 2), Beta',
@@ -135,27 +173,62 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       'lululemon Studio Mirror',
       'lululemon Studio Mirror 1.1, Alpha',
     ]);
-    // Short names from installer.json appear visibly in the row while full names stay in aria-label
-    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
-    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');
-    // Selection is announced once by the radio group; the stage and info area do not use aria-live
-    expect(screen.getByRole('complementary', { name: 'Selected panel' }).querySelector('[aria-live]')).toBeNull();
     expect(radioNames('Apolosign')).toEqual(['Apolosign Digital Calendar, Beta']);
     expect(radioNames('Android')).toEqual([
-      'Generic Android',
+      'Any tablet or phone, Generic Android',
       'Google Pixel Tablet',
       'Samsung Galaxy Tab A 10.1 (2016)',
       'Samsung Galaxy Tab A 10.1 (2019)',
     ]);
 
-    const ready = screen.getByRole('radiogroup', { name: 'Ready to install' });
-    const allInstallable = [...ready.querySelectorAll('[role=radio]')].map((r) => r.getAttribute('aria-label'));
-    expect(allInstallable.every((n) => !/not installable/.test(n ?? ''))).toBe(true);
-    if (soon.length === 0) {
-      expect(screen.queryByRole('heading', { name: 'Coming soon' })).toBeNull();
-      return;
-    }
+    // Visible row pills match short frame-data labels (X1i/X2i/XL, Mirror/Mirror 1.1, Any tablet or phone)
+    expect(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }).textContent).toBe('X1i');
+    expect(screen.getByRole('radio', { name: 'X2i, Shelly Wall Display X2i, Alpha' }).textContent).toBe('X2iAlpha');
+    expect(screen.getByRole('radio', { name: 'XL, Shelly Wall Display XL' }).textContent).toBe('XL');
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror' }).textContent).toBe('Mirror');
+    expect(screen.getByRole('radio', { name: 'lululemon Studio Mirror 1.1, Alpha' }).textContent).toBe('Mirror 1.1Alpha');
+    expect(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' }).textContent).toBe('Any tablet or phone');
+
+    // Selection is announced once by the radio group; the stage and info area do not use aria-live
+    expect(screen.getByRole('complementary', { name: 'Selected panel' }).querySelector('[aria-live]')).toBeNull();
+  });
+
+  it('lists coming-soon frames in their own disabled radio group with expected count and not-installable label', () => {
+    const sample = FRAMES[0]!;
+    const fakeSoon: FrameDesign = {
+      ...sample,
+      id: 'acme-wall-prototype',
+      name: 'Acme Wall Prototype',
+      brand: 'Acme',
+      status: 'planned',
+      kiln: undefined,
+    };
+    render(<Picker frames={[...FRAMES, fakeSoon]} />);
     expect(screen.getByRole('heading', { name: 'Coming soon' })).toBeTruthy();
+    const soonGroup = screen.getByRole('radiogroup', { name: 'Coming soon' });
+    const soonRadios = within(soonGroup).getAllByRole('radio');
+    expect(soonRadios).toHaveLength(1);
+    expect(soonRadios[0]).toHaveProperty('disabled', true);
+    expect(soonRadios[0]!.getAttribute('aria-label')).toContain('not installable from Kiln yet');
+  });
+
+  it('mounts the APK selector, download, and detection link on desktop and on browsers without WebUSB without a second ember button', () => {
+    const origUsb = Object.getOwnPropertyDescriptor(navigator, 'usb');
+    try {
+      render(<Picker />);
+      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+
+      cleanup();
+      Object.defineProperty(navigator, 'usb', { configurable: true, value: undefined });
+      render(<Picker />);
+      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+    } finally {
+      if (origUsb) Object.defineProperty(navigator, 'usb', origUsb);
+    }
   });
 
   it('keeps What you\'ll need, The way back, Clarity and the single Ember Continue action in the right-hand stage', () => {
@@ -196,7 +269,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(within(stage).getByText('Clarity · not measured yet')).toBeTruthy();
   });
 
-  it('search changes the device only when the selection really changes, and restores cleanly when cleared', () => {
+  it('matches visible short labels and localized generic labels in search, supports multi-result tablet selection, and restores cleanly', async () => {
     render(<Picker />);
     const stage = screen.getByRole('complementary', { name: 'Selected panel' });
     const search = screen.getByRole('searchbox', { name: 'Search devices' });
@@ -205,12 +278,23 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     fireEvent.change(search, { target: { value: 'Aqara' } });
     expect(stage.querySelector('[data-morph-device]')?.getAttribute('data-morph-device')).toBe('aqara-s1-plus');
 
-    // Typing a query that excludes the current selection switches smoothly to the first match.
-    fireEvent.change(search, { target: { value: 'Pixel' } });
-    expect(screen.getByRole('radio', { name: 'Google Pixel Tablet' })).toBeTruthy();
-    expect(screen.queryByRole('radio', { name: 'Aqara S1 Plus' })).toBeNull();
-    expect(within(stage).getByRole('heading', { name: 'Google Pixel Tablet' })).toBeTruthy();
-    expect(stage.querySelector('[data-morph-device]')?.getAttribute('data-morph-device')).toBe('google-pixel-tablet');
+    // Visible generic label ("Any tablet or phone") matches search.
+    fireEvent.change(search, { target: { value: 'any tablet' } });
+    expect(screen.getByRole('radio', { name: 'Any tablet or phone, Generic Android' })).toBeTruthy();
+
+    // Short Shelly label ("X1i") AND full name ("Wall Display") both match search.
+    fireEvent.change(search, { target: { value: 'x1i' } });
+    expect(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' })).toBeTruthy();
+
+    // Multi-result tablet search lets the user switch between matching tested tablets.
+    fireEvent.change(search, { target: { value: 'Galaxy' } });
+    const tab2016 = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2016)' });
+    const tab2019 = screen.getByRole('radio', { name: 'Samsung Galaxy Tab A 10.1 (2019)' });
+    expect(tab2016).toBeTruthy();
+    expect(tab2019).toBeTruthy();
+    fireEvent.click(tab2019);
+    expect(within(stage).getByRole('heading', { name: 'Samsung Galaxy Tab A 10.1 (2019)' })).toBeTruthy();
+    expect(stage.querySelector('[data-morph-device]')?.getAttribute('data-morph-device')).toBe('samsung-galaxy-tab-a-10-1-2019');
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(router.push).toHaveBeenLastCalledWith('/android');
 
@@ -219,36 +303,74 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(screen.getByText(/No devices match your search/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', true);
 
-    // Clearing search restores the default selection.
+    // Clearing search restores the previously picked device and re-enables Continue.
     fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
-    expect(within(stage).getByRole('heading', { name: 'Aqara S1 Plus' })).toBeTruthy();
+    expect(within(stage).getByRole('heading', { name: 'Samsung Galaxy Tab A 10.1 (2019)' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' })).toHaveProperty('disabled', false);
+
+    // Localized generic label in German also matches search and appears first in its accessible name.
+    cleanup();
+    render(
+      <I18nProvider loaders={{ kiln: loadKiln }} initial={{ lang: 'de', catalogs: { kiln: deKiln } }}>
+        <Picker />
+      </I18nProvider>,
+    );
+    const deRadio = await screen.findByRole('radio', { name: 'Beliebiges Tablet oder Smartphone, Generic Android' });
+    expect(deRadio).toBeTruthy();
+    const deSearch = screen.getByRole('searchbox');
+    fireEvent.change(deSearch, { target: { value: 'Beliebiges Tablet' } });
+    expect(screen.getByRole('radio', { name: 'Beliebiges Tablet oder Smartphone, Generic Android' })).toBeTruthy();
   });
 
-  it('on phones: shows the morph stage, inline What you\'ll need toggle, APK download and single ember Continue', () => {
-    const prev = window.matchMedia;
-    window.matchMedia = ((q: string) => ({
-      matches: q.includes('860px'),
-      media: q,
-      addEventListener() {},
-      removeEventListener() {},
-    })) as never;
-    try {
-      render(<Picker />);
-      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
-      expect(screen.getByRole('button', { name: 'Continue' }).className).toMatch(/\bember\b/);
-      expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
+  it('on phones: handles pointer vs keyboard activation, shows install time in details, restores focus on close/resize, and clears details across breakpoints', () => {
+    media = makeMediaController(true);
+    window.matchMedia = media.matchMedia;
 
-      const toggle = screen.getByRole('button', { name: "What you'll need" });
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-      fireEvent.click(toggle);
-      expect(toggle.getAttribute('aria-expanded')).toBe('true');
-      expect(toggle.textContent).toBe('Back to the list');
-      fireEvent.click(toggle);
-      expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    } finally {
-      window.matchMedia = prev;
-    }
+    render(<Picker />);
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Continue' }).className).toMatch(/\bember\b/);
+    expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
+
+    // Pointer click on a pill selects it without opening What you'll need; keyboard ArrowDown from search focuses radio.
+    const toggle = screen.getByRole('button', { name: "What you'll need" });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    const search = screen.getByRole('searchbox', { name: 'Search devices' });
+    search.focus();
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aqara S1 Plus' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    // Pointer click on another device changes selection without hijacking into details view.
+    fireEvent.click(screen.getByRole('radio', { name: 'X1i, Shelly Wall Display X1i' }));
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(screen.getByRole('radio', { name: 'Aqara S1 Plus' }));
+
+    // Opening details shows install time inside the details panel; closing returns focus to the toggle button.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.textContent).toBe('Back to the list');
+    const stage = screen.getByRole('complementary', { name: 'Selected panel' });
+    expect(within(stage).getByText('Usually about 10 minutes')).toBeTruthy();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(toggle);
+
+    // Breakpoint case (B1): open details on phone -> widen past 860 px -> search with 0 matches -> narrow back.
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    media.setCompact(false);
+    // Focus moved safely to the checked radio after leaving compact details.
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: 'Aqara S1 Plus' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search devices' }), { target: { value: 'no-such-device-zzz' } });
+    expect(screen.getByText(/No devices match your search/)).toBeTruthy();
+    media.setCompact(true);
+    // Details stays closed (no stuck needOpen hiding search/catalog/download).
+    const pickerSection = document.querySelector('section[aria-labelledby="pick"]')!;
+    expect(pickerSection.className).not.toContain('needOpen');
+    expect(screen.getByRole('searchbox', { name: 'Search devices' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Clear search' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
   });
 
   it('says what the picked frame needs, from its data, its way back, and its install time', () => {
@@ -280,5 +402,38 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(d?.needs.length, f.id).toBeGreaterThan(0);
       expect(d?.wayBack, f.id).toMatch(/\.$/);
     }
+  });
+});
+
+describe('DeviceMorphStage reduced-motion and image error resilience', () => {
+  it('finishes an active morph immediately when reduced motion turns on mid-flight, and keeps failed images hidden', () => {
+    let reduced = false;
+    const listeners = new Set<() => void>();
+    window.matchMedia = ((q: string) => ({
+      get matches() { return q.includes('reduce') ? reduced : false; },
+      media: q,
+      addEventListener(_ev: string, fn: () => void) { if (q.includes('reduce')) listeners.add(fn); },
+      removeEventListener(_ev: string, fn: () => void) { if (q.includes('reduce')) listeners.delete(fn); },
+    })) as never;
+
+    const s1 = FRAMES.find((f) => f.id === 'aqara-s1-plus')!;
+    const mirror = FRAMES.find((f) => f.id === 'lululemon-mirror')!;
+    const mirrorPose = poseFromModel(mirror.id, mirror.model, DESKTOP_STAGE);
+
+    const { rerender, container } = render(<DeviceMorphStage design={s1} />);
+    rerender(<DeviceMorphStage design={mirror} />);
+
+    // Mid-flight, body has not yet reached mirrorPose.height; enabling reduced motion snaps it at once.
+    reduced = true;
+    act(() => { for (const fn of listeners) fn(); });
+    const body = container.querySelector<HTMLElement>('[data-morph-device] > div:last-child')!;
+    expect(body.style.width).toBe(`${mirrorPose.width}px`);
+    expect(body.style.height).toBe(`${mirrorPose.height}px`);
+
+    // If the screen render fails to load, hide it cleanly (calm dark glass, no broken image).
+    const img = container.querySelector('img')!;
+    fireEvent.error(img);
+    expect(img.style.opacity).toBe('0');
+    expect(img.style.visibility).toBe('hidden');
   });
 });

@@ -114,6 +114,7 @@
     }
   },
   "picker": {
+    "label": "X1i",
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
       "Nothing to open: detach from the power base and hold the rear pinhole button"

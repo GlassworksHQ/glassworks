@@ -13,7 +13,6 @@
   --turn-ink: var(--work-ink);
   --on-ember: color-mix(in srgb, var(--ember-b) 12%, var(--night));
   --well: color-mix(in srgb, var(--fg) 4%, transparent);
-  --heat: color-mix(in srgb, var(--ember-b) 10%, transparent);
   /* progress and "now" are ink, never ember (ember is the one action) and never rose (rose is a problem) */
   --ink: var(--fg);
   --track: color-mix(in srgb, var(--fg) 14%, transparent);
@@ -21,11 +20,11 @@
   --turn-wash: color-mix(in srgb, var(--amber) 12%, transparent);
   --bad-wash: color-mix(in srgb, var(--rose) 10%, transparent);
   --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px; --s-6: 32px;
-  /* Kiln's Uplight lamp: warm ember orange by default; sky-to-violet (.cool) only where Glassworks wakes up */
-  --lamp-a: color-mix(in srgb, var(--ember-a) 84%, var(--ember-b));
-  --lamp-b: color-mix(in srgb, var(--ember-a) 52%, var(--ember-b));
-  --lamp-pa: color-mix(in srgb, var(--ember-a) 68%, var(--s-fg));
-  --lamp-pb: color-mix(in srgb, var(--lamp-b) 44%, var(--s-fg));
+  /* Kiln's Uplight lamp: deep ember orange-red by default; sky-to-violet (.cool) only where Glassworks wakes up */
+  --lamp-a: color-mix(in srgb, var(--ember-a) 82%, var(--ember-b));
+  --lamp-b: color-mix(in srgb, var(--ember-a) 32%, var(--ember-b));
+  --lamp-pa: color-mix(in srgb, var(--ember-a) 72%, var(--s-fg));
+  --lamp-pb: color-mix(in srgb, var(--lamp-b) 52%, var(--s-fg));
   --lamp-core: color-mix(in srgb, var(--s-fg) 95%, var(--ember-a));
   --lamp-ease: cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -35,6 +34,7 @@ html { -webkit-text-size-adjust: 100%; overflow-x: clip; }
 body {
   margin: 0;
   min-height: 100dvh;
+  overflow-x: clip;
   background: var(--bg);
   color: var(--fg);
   font: 15px/1.55 var(--f-sans);
@@ -138,33 +138,39 @@ code { font: 500 0.82em var(--f-mono); background: var(--well); padding: 2px 6px
     opacity: calc(0.3 + 0.7 * var(--h));
     /* Every ellipse's center + radius stays strictly <= 96% inside the box and reaches 0% by 92% so there is never a hard edge. */
     background:
-      radial-gradient(16% 24% at 50% calc(100% - var(--u)),
+      radial-gradient(12% 20% at 50% calc(100% - var(--u)),
         color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-core) 58%, transparent) 12%,
-        color-mix(in srgb, var(--lamp-core) 46%, transparent) 26%,
-        color-mix(in srgb, var(--lamp-core) 30%, transparent) 42%,
-        color-mix(in srgb, var(--lamp-core) 16%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-core) 6%, transparent) 74%,
-        color-mix(in srgb, var(--lamp-core) 1.5%, transparent) 86%,
-        transparent 96%),
-      radial-gradient(36% 58% at 48% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-core) 60%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-core) 49%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-core) 36%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-core) 22%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-core) 12%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-core) 5.5%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-core) 1.8%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-core) 0.4%, transparent) 92%,
+        transparent 98%),
+      radial-gradient(33% 56% at 47.5% calc(100% - var(--u)),
         color-mix(in srgb, var(--lamp-a) 72%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-a) 66%, transparent) 12%,
-        color-mix(in srgb, var(--lamp-a) 52%, transparent) 26%,
-        color-mix(in srgb, var(--lamp-a) 34%, transparent) 42%,
-        color-mix(in srgb, var(--lamp-a) 18%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-a) 7%, transparent) 74%,
-        color-mix(in srgb, var(--lamp-a) 1.6%, transparent) 86%,
-        transparent 96%),
-      radial-gradient(43% 84% at 51% calc(100% - var(--u)),
-        color-mix(in srgb, var(--lamp-b) 32%, transparent) 0%,
-        color-mix(in srgb, var(--lamp-b) 28%, transparent) 12%,
-        color-mix(in srgb, var(--lamp-b) 21%, transparent) 26%,
-        color-mix(in srgb, var(--lamp-b) 13%, transparent) 42%,
-        color-mix(in srgb, var(--lamp-b) 6.5%, transparent) 58%,
-        color-mix(in srgb, var(--lamp-b) 2.2%, transparent) 74%,
-        color-mix(in srgb, var(--lamp-b) 0.5%, transparent) 86%,
-        transparent 94%);
+        color-mix(in srgb, var(--lamp-a) 68%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-a) 56%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-a) 41%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-a) 27%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-a) 15%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-a) 7.2%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-a) 2.5%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-a) 0.6%, transparent) 92%,
+        transparent 98%),
+      radial-gradient(43% 90% at 53% calc(100% - var(--u)),
+        color-mix(in srgb, var(--lamp-b) 42%, transparent) 0%,
+        color-mix(in srgb, var(--lamp-b) 39%, transparent) 10%,
+        color-mix(in srgb, var(--lamp-b) 33%, transparent) 22%,
+        color-mix(in srgb, var(--lamp-b) 24%, transparent) 34%,
+        color-mix(in srgb, var(--lamp-b) 15.5%, transparent) 46%,
+        color-mix(in srgb, var(--lamp-b) 8.8%, transparent) 58%,
+        color-mix(in srgb, var(--lamp-b) 4.2%, transparent) 70%,
+        color-mix(in srgb, var(--lamp-b) 1.5%, transparent) 82%,
+        color-mix(in srgb, var(--lamp-b) 0.3%, transparent) 92%,
+        transparent 96%);
   }
   .uplight-lamp::after {
     top: -2px;
@@ -264,7 +270,6 @@ html[data-i18n-pending] body { visibility: hidden; }
 }
 
 /* ---- device picker ---- */
-.picker { display: grid; gap: 20px; }
 .running { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 16px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--turn) 40%, transparent); background: color-mix(in srgb, var(--turn) 7%, transparent); }
 
 /* ---- the card ---- */

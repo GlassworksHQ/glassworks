@@ -209,6 +209,93 @@ describe('device morph engine', () => {
     expect(end.outgoingId).toBeNull();
   });
 
+  it('preserves fading buttons when retargeting XL -> Mirror -> S1 with 64 ms in between', () => {
+    const engine = new DeviceMorphEngine(xl);
+    expect(xl.buttons).toHaveLength(2);
+    engine.retarget(mirror);
+
+    // Step 64 ms: buttons are still largely present (~90% presence) while retracting.
+    let at64!: MorphFrame;
+    for (let i = 0; i < 4; i++) at64 = engine.step(16);
+    expect(at64.buttonPresence).toBeGreaterThan(0.8);
+    expect(at64.buttons).toHaveLength(2);
+
+    // Retarget to S1 (also 0 buttons): XL's two buttons must NOT vanish instantaneously!
+    const retargeted = engine.retarget(s1);
+    expect(retargeted.buttonPresence).toBeCloseTo(at64.buttonPresence, 2);
+    expect(retargeted.buttons).toHaveLength(2);
+
+    const { frames } = runToSettle(engine, 16);
+    const end = frames.at(-1)!;
+    expect(end.settled).toBe(true);
+    expect(end.buttonPresence).toBe(0);
+    expect(end.buttons).toHaveLength(0);
+  });
+
+  it('interpolates smoothly between differing nonzero button counts without jumping', () => {
+    const oneButton = { ...xl, id: 'one-btn', buttons: [xl.buttons[0]!] };
+    const threeButtons = {
+      ...xl,
+      id: 'three-btn',
+      buttons: [
+        xl.buttons[0]!,
+        xl.buttons[1]!,
+        { ...xl.buttons[1]!, topFrac: 0.72, heightFrac: 0.14 },
+      ],
+    };
+
+    // 2 -> 1: second button fades out smoothly instead of popping away at t=0.
+    const down = new DeviceMorphEngine(xl);
+    const startDown = down.retarget(oneButton);
+    expect(startDown.buttons).toHaveLength(2);
+    expect(startDown.buttons[1]!.opacity).toBeCloseTo(1, 2);
+    let midDown!: MorphFrame;
+    for (let i = 0; i < 10; i++) midDown = down.step(16);
+    expect(midDown.buttons).toHaveLength(2);
+    expect(midDown.buttons[1]!.opacity).toBeGreaterThan(0.1);
+    expect(midDown.buttons[1]!.opacity).toBeLessThan(0.9);
+    const endDown = runToSettle(down, 16).frames.at(-1)!;
+    expect(endDown.buttons).toEqual(oneButton.buttons);
+
+    // 1 -> 3: two extra buttons fade in from 0 instead of popping in at full opacity.
+    const up = new DeviceMorphEngine(oneButton);
+    const startUp = up.retarget(threeButtons);
+    expect(startUp.buttons).toHaveLength(3);
+    expect(startUp.buttons[0]!.opacity).toBe(1);
+    expect(startUp.buttons[1]!.opacity).toBe(0);
+    expect(startUp.buttons[2]!.opacity).toBe(0);
+    let midUp!: MorphFrame;
+    for (let i = 0; i < 10; i++) midUp = up.step(16);
+    expect(midUp.buttons[1]!.opacity).toBeGreaterThan(0.1);
+    expect(midUp.buttons[1]!.opacity).toBeLessThan(0.9);
+    const endUp = runToSettle(up, 16).frames.at(-1)!;
+    expect(endUp.buttons).toEqual(threeButtons.buttons);
+  });
+
+  it('reduced motion retarget after 16 ms keeps the screen actually on screen rather than swapping in a dim intermediate', () => {
+    const engine = new DeviceMorphEngine(s1);
+    engine.retarget(mirror, true);
+    const after16 = engine.step(16);
+    // At 16 ms, S1 is ~81% visible and Mirror is ~19% visible.
+    expect(after16.outgoingId).toBe(s1.id);
+    expect(after16.oldScreenOpacity).toBeGreaterThan(0.75);
+    expect(after16.newScreenOpacity).toBeLessThan(0.25);
+
+    // Retarget to square: outgoing must stay S1 at ~81%, NOT pop Mirror in at 81%!
+    const retargeted = engine.retarget(square, true);
+    expect(retargeted.outgoingId).toBe(s1.id);
+    expect(retargeted.oldScreenOpacity).toBeCloseTo(after16.oldScreenOpacity, 2);
+    expect(retargeted.newScreenOpacity).toBe(0);
+
+    // Reversing back to the outgoing screen continues smoothly from its current opacity.
+    const reversed = engine.retarget(s1, true);
+    expect(reversed.newScreenOpacity).toBeCloseTo(retargeted.oldScreenOpacity, 2);
+    const end = runToSettle(engine, 16).frames.at(-1)!;
+    expect(end.settled).toBe(true);
+    expect(end.activeId).toBe(s1.id);
+    expect(end.newScreenOpacity).toBe(1);
+  });
+
   it('produces valid compact and desktop poses for every frame in the catalog', () => {
     for (const bounds of [DESKTOP_STAGE, COMPACT_STAGE]) {
       for (const f of FRAMES) {
