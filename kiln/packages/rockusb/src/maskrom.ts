@@ -21,21 +21,23 @@ export function rkRc4(input: Uint8Array): Uint8Array {
   for (let i = 0; i < 256; i++) s[i] = i;
   let j = 0;
   for (let i = 0; i < 256; i++) {
-    j = (j + s[i]! + RK_RC4_KEY[i & 15]!) & 0xff;
-    const tmp = s[i]!;
-    s[i] = s[j]!;
-    s[j] = tmp;
+    const si = s[i] ?? 0;
+    const ki = RK_RC4_KEY[i & 15] ?? 0;
+    j = (j + si + ki) & 0xff;
+    s[i] = s[j] ?? 0;
+    s[j] = si;
   }
   const out = new Uint8Array(input.length);
   let i = 0;
   j = 0;
   for (let x = 0; x < input.length; x++) {
     i = (i + 1) & 0xff;
-    j = (j + s[i]!) & 0xff;
-    const tmp = s[i]!;
-    s[i] = s[j]!;
-    s[j] = tmp;
-    out[x] = input[x]! ^ s[(s[i]! + s[j]!) & 0xff]!;
+    const si = s[i] ?? 0;
+    j = (j + si) & 0xff;
+    const sj = s[j] ?? 0;
+    s[i] = sj;
+    s[j] = si;
+    out[x] = (input[x] ?? 0) ^ (s[(si + sj) & 0xff] ?? 0);
   }
   return out;
 }
@@ -44,7 +46,7 @@ export function rkRc4(input: Uint8Array): Uint8Array {
 export function rkCrcCcitt(data: Uint8Array): number {
   let crc = 0xffff;
   for (let i = 0; i < data.length; i++) {
-    crc ^= data[i]! << 8;
+    crc ^= (data[i] ?? 0) << 8;
     for (let bit = 0; bit < 8; bit++) {
       crc = (crc & 0x8000) !== 0 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
     }

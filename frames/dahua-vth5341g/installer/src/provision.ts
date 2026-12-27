@@ -108,7 +108,7 @@ export async function unprovision(
     r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
   }
   if (options.rebootToLoader) {
-    await r.try('su -c "sync; (nohup sh -c \'sleep 1; svc power reboot loader || reboot loader\' >/dev/null 2>&1 </dev/null &)"');
+    await r.try('su -c "sync; (nohup sh -c \'sleep 1; svc power reboot loader || reboot loader\' >/dev/null 2>&1 < /dev/null &)"');
     r.step('Restart into recovery mode');
     r.detail('queued graceful shutdown into stock U-Boot RockUSB Loader');
     return {

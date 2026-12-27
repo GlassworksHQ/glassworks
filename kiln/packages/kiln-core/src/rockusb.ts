@@ -398,7 +398,7 @@ export class RockUsbMaskromLoader implements LoaderDevice {
       onProgress(0);
       await downloadMaskromBoot(this.transport, ddr, usbplug, {
         sleep: this.sleep,
-        onProgress: (p) => onProgress(0.8 * p),
+        onProgress: (p) => { onProgress(0.8 * p); },
       });
       this.log('DDR and usbplug downloaded to RAM');
       await this.sleep(1_500);
