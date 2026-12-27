@@ -20,6 +20,9 @@ interface NotificationScreen {
     /** Wake the screen and keep it on at the day's brightness, past night dimming. */
     fun hold()
     fun release()
+
+    /** Lift a dim screen while an alert is visible, without keeping it awake ([dev.glassworks.screen.ScreenPolicy.stayReadable]). */
+    fun stayReadable(on: Boolean)
 }
 
 /**
@@ -70,6 +73,7 @@ class NotificationsPane(
     private val lock = Any()
     private var center: NotificationCenter? = null
     private var holding = false
+    private var readable = false
     /** The open view that holds the screen, so a view that waited in the queue takes the hold when it opens. */
     private var heldView: Long? = null
     private var holdTimer: Future<*>? = null
@@ -116,6 +120,7 @@ class NotificationsPane(
                 if (urgentView != null && urgentView != heldView) holdScreen()
                 heldView = urgentView
                 if (!urgent) releaseScreen()
+                setReadable(urgent)
                 !critical && stopAlert()
             }
             // The alert was cut short: its end never comes, so let the music back now.
@@ -192,6 +197,7 @@ class NotificationsPane(
             criticalUp = false
             stopAlert()
             releaseScreen()
+            setReadable(false)
             heldView = null // ids restart with the next center: a stale one must not skip a hold (#429 verifier)
         }
         releaseSpeaker()
@@ -217,6 +223,12 @@ class NotificationsPane(
         holdTimer?.cancel(false)
         holdTimer = null
         if (holding) { holding = false; screen.release() }
+    }
+
+    private fun setReadable(on: Boolean) {
+        if (readable == on) return
+        readable = on
+        screen.stayReadable(on)
     }
 
     private fun startAlert(s: Sound) {

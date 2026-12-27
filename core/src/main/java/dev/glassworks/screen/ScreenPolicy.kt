@@ -682,7 +682,7 @@ class ScreenPolicy(
     }
 
     /** Lift a dim screen while a message is visible. Only [keepOn] pauses the idle timeout. */
-    internal fun stayReadable(reason: String, on: Boolean, keepOn: Boolean = true) {
+    fun stayReadable(reason: String, on: Boolean, keepOn: Boolean = true) {
         stayOn(reason, on && keepOn)
         if (visibleFloor == null) return
         val changed = if (on) readable.add(reason) else readable.remove(reason)

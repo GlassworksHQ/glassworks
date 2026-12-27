@@ -312,6 +312,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                     override fun wake() = ui { screen.wake("notification") }
                     override fun hold() = ui { screen.hold("notification") }
                     override fun release() = ui { screen.release("notification") }
+                    override fun stayReadable(on: Boolean) = ui { screen.stayReadable("notification", on, keepOn = false) }
                 },
                 play = { sound, done ->
                     val pcm = NotificationSounds.pcm(sound)
