@@ -39,7 +39,7 @@ import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
-import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, batchSlots, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
 import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
@@ -512,14 +512,7 @@ async function main() {
     return s ? s.stop().catch(() => null) : null;
   };
   /** Sets the slots screen [b] plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to. */
-  const expectations = (b) => {
-    const c0 = byId.get(b.cases[0]);
-    const widthCount = b.onlyWidth ? 1 : WIDTHS.length;
-    const expect = b.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
-    b.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
-    b.expectBefore = b.transition ? (c0.view_config ? -1 : b.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
-    return b;
-  };
+  const expectations = (b) => Object.assign(b, batchSlots(b, byId.get(b.cases[0]), (id) => refOf(id)?.slots?.length ?? 1, slotsBefore));
   /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
   const webKeyOf = (b, globalHash = webGlobalHash) => webScreenKey({
     batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash, emulatorImage,

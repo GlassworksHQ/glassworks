@@ -203,6 +203,28 @@ class IslandBackdropTest {
     }
 
     @Test
+    fun aPageThatReconnectsWhilePausedGetsTheSamePlaceOnWake() = reconnect(waiting = false)
+
+    @Test
+    fun aWaitingPageGetsItsPlaceOnceTheScriptArrives() = reconnect(waiting = true)
+
+    private fun reconnect(waiting: Boolean) {
+        val ctx = context(viewBackground = "linear-gradient(red, blue)")
+        val island = WebIslandCardView(ctx, lockCard())
+        show(island)
+        val first = connect().last { it.optString("type") == "backdrop" }
+        if (waiting) island.showWaitingError("late") else island.setShown(false)
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        slot().onConnected { sent += it }
+        idle()
+        island.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue(sent.none { it.optString("type") == "backdrop" })
+        if (waiting) island.scriptArrived() else island.setShown(true)
+        repeat(2) { island.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals(first.toString(), sent.single { it.optString("type") == "backdrop" }.toString())
+    }
+
+    @Test
     fun thePlaceIsInCssPixels() {
         val m = WebIslandCardView.placeMessage(30, 45, 1620, 900, 1.5f)
         assertEquals("backdrop", m.getString("type"))

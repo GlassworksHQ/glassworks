@@ -145,6 +145,9 @@ object HaFrontend {
         }
     }
 
+    /** Run after the queued language fetch, even if it failed or installed the same table. */
+    internal fun afterRead(ready: () -> Unit) = executor.execute(ready)
+
     /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
         val key = origin to language
@@ -357,12 +360,12 @@ object HaFrontend {
 
     private const val MAX_BYTES = 4 * 1024 * 1024
 
-    /** v4 adds the recorder panels, v5 the words to move an item up and down. */
-    private const val STRINGS = "strings-v5"
-    private val OLDER_STRINGS = listOf("strings-v4", "strings-v3", "strings-v2", "strings")
+    /** v4 adds the recorder panels, v5 the words to move an item up and down, v6 the Energy panel. */
+    private const val STRINGS = "strings-v6"
+    private val OLDER_STRINGS = listOf("strings-v5", "strings-v4", "strings-v3", "strings-v2", "strings")
 
     /** The host generator checks this same fragment order. */
-    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook")
+    private val FRAGMENTS = listOf("lovelace", "config", "history", "logbook", "energy")
 
     /** Only the Sources pane's words gate wide History and Activity. */
     val CONFIG_KEYS = listOf("ui.panel.config.integrations.caption")

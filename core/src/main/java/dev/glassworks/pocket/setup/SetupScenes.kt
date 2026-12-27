@@ -27,6 +27,7 @@ import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.Home
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
@@ -124,7 +125,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         setText(typed)
         minHeight = ui.px(52f)
         setPadding(ui.px(16f), ui.px(8f), ui.px(16f), ui.px(8f))
-        background = ui.surface(16f, OverlayLook.withAlpha(Color.WHITE, 0.06f), OverlayLook.withAlpha(Color.WHITE, 0.16f))
+        background = ui.surface(16f, BACKING, OverlayLook.withAlpha(Color.WHITE, 0.16f))
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         setSingleLine()
@@ -149,7 +150,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
 
     private fun card(radius: Float) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = ui.surface(radius, OverlayLook.withAlpha(Color.WHITE, 0.06f), OverlayLook.withAlpha(Color.WHITE, 0.1f))
+        background = ui.surface(radius, BACKING, OverlayLook.withAlpha(Color.WHITE, 0.1f))
     }
 
     private fun LinearLayout.press(radius: Float, tap: () -> Unit) {
@@ -175,6 +176,8 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
     companion object {
         private const val SEMIBOLD = 650
         private const val EXAMPLE = "https://home.example.com"
+        // Still 6% white over night. Let only 40% of the lamp through behind the hint and the smaller words.
+        private val BACKING = OverlayLook.withAlpha(Themes.mix(Glass.BG, Color.WHITE, .1f), .6f)
         private val PRESS = OverlayLook.withAlpha(Color.WHITE, 0.14f)
     }
 }

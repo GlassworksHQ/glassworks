@@ -104,7 +104,6 @@ function ScrollPreview({ smooth }: { smooth: boolean }) {
   const lagCurtainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
 
     let rafId = 0;
@@ -182,7 +181,6 @@ function RestartPreview({ isVitro, replayKey }: { isVitro: boolean; replayKey: n
   const [elapsedSec, setElapsedSec] = useState(0);
 
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const reduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
     let rafId = 0;
 

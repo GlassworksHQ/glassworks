@@ -71,8 +71,6 @@ const ROW_Y = [10, 56];
 export const cellAt = (i) => [COL_X[i % 3], ROW_Y[Math.floor(i / 3)]];
 const CELLS = [0, 1, 2, 3, 4, 5].map(cellAt);
 
-/** Page width of a plate's drawing, and the x of its back corner from its left edge. */
-export const plateWidth = (s) => C * (PLATE_W + PLATE_D) * s;
 export const plateHeight = (s) => S * (PLATE_W + PLATE_D) * s;
 export const backCorner = (s) => C * PLATE_D * s;
 

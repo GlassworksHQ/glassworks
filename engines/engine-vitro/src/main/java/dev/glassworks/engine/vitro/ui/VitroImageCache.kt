@@ -23,6 +23,8 @@ internal object VitroImageCache {
     private const val MAX_SIZES = 64
     /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
     private const val BOX = "\u0000box"
+    /** Like [BOX], but a thumbnail lives in the bounded cache with the other small pictures. */
+    private const val PNG = "\u0000png"
     /**
      * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
      * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
@@ -44,20 +46,21 @@ internal object VitroImageCache {
         override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
     }
 
-    /** Intrinsic CSS/file pixel dimensions (packed `w << 32 | h`) per decoded bitmap, freed when the bitmap is GC'd. */
-    private val naturalSizes = java.util.WeakHashMap<Bitmap, Long>()
+    /** Intrinsic CSS/file dimensions, and whether a smaller box can get its own filtered PNG. */
+    private class Shape(val width: Int, val height: Int, val plan: Boolean, val deferred: Boolean)
+    private val naturalSizes = java.util.WeakHashMap<Bitmap, Shape>()
 
-    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int) {
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false, deferred: Boolean = false) {
         if (width <= 0 || height <= 0) return
         synchronized(naturalSizes) {
-            naturalSizes[bitmap] = (width.toLong() shl 32) or (height.toLong() and 0xFFFFFFFFL)
+            naturalSizes[bitmap] = Shape(width, height, plan, deferred)
         }
     }
 
-    fun naturalSize(bitmap: Bitmap): Pair<Int, Int>? = synchronized(naturalSizes) {
-        val packed = naturalSizes[bitmap] ?: return@synchronized null
-        (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
-    }
+    private fun shapeOf(bitmap: Bitmap) = synchronized(naturalSizes) { naturalSizes[bitmap] }
+    fun naturalSize(bitmap: Bitmap) = shapeOf(bitmap)?.let { it.width to it.height }
+    fun isPlan(bitmap: Bitmap) = shapeOf(bitmap)?.plan == true
+    fun deferred(bitmap: Bitmap) = shapeOf(bitmap)?.deferred == true
 
     /** The bitmaps drawn from an SVG, and how many times as wide as high each SVG is. */
     private val drawn = java.util.WeakHashMap<Bitmap, Float>()
@@ -92,9 +95,9 @@ internal object VitroImageCache {
         return if (part == ImageBody.sampleOf(side, usual)) "" else "#1/$part"
     }
 
-    /** Own sizes (`w << 32 | h`), by address, of the last [MAX_SIZES] pictures loaded for a box. */
-    private val shapes = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > MAX_SIZES
+    /** Own sizes, by address, of the last [MAX_SIZES] pictures loaded for a box. */
+    private val shapes = object : LinkedHashMap<String, Shape>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shape>?) = size > MAX_SIZES
     }
 
     /** The SVGs' among them, by [drawnRatio]. */
@@ -110,7 +113,7 @@ internal object VitroImageCache {
     fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
         if (box == null && loaded == null) return ""
         val ratio: Float?
-        val shape: Long?
+        val shape: Shape?
         synchronized(shapes) {
             // One address can change from an SVG to a photo or back, even on a load without a box.
             if (loaded != null) {
@@ -120,7 +123,7 @@ internal object VitroImageCache {
                     if (box != null) ratios[url] = svg
                 } else {
                     ratios.remove(url)
-                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+                    if (box != null) shapeOf(loaded)?.let { shapes[url] = it }
                 }
             }
             ratio = ratios[url]
@@ -133,7 +136,12 @@ internal object VitroImageCache {
             return if (max(w, h) <= VitroCardContext.MAX_IMAGE_DIM) "#${w}x$h" else "$BOX${w}x$h"
         }
         if (shape == null) return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
-        val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
+        val w = shape.width
+        val h = shape.height
+        // Keep the fallback under its ordinary key. After a trim, look for the filtered size again.
+        if (shape.plan && (!shape.deferred || loaded == null && !PlanPng.cooling)) {
+            PlanPng.size(box, w, h)?.let { (x, y) -> return "$PNG${x}x$y" }
+        }
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)
@@ -260,6 +268,7 @@ internal object VitroImageCache {
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) PlanPng.lowMemory()
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
                 trimEpoch++

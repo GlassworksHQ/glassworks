@@ -64,19 +64,20 @@ test('a host fixture cannot supply a label only found in an unrelated panel frag
   const dir = mkdtempSync(join(tmpdir(), 'vitro-words-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const base = join(dir, 'static/translations');
-  for (const part of ['', 'lovelace', 'config', 'history', 'logbook', 'map']) {
+  for (const part of ['', 'lovelace', 'config', 'history', 'logbook', 'energy', 'map']) {
     mkdirSync(join(base, part), { recursive: true });
     for (const lang of TEST_LANGUAGES) {
       const file = join(base, part, lang + '-' + 'a'.repeat(32) + '.json');
       writeFileSync(file, JSON.stringify({ ui: { common: { cancel: part || 'core' }, panel: { [part]: { title: part } } } }));
     }
   }
-  const keys = ['ui.common.cancel', 'ui.panel.history.title', 'ui.panel.logbook.title', 'ui.panel.map.title'];
+  const keys = ['ui.common.cancel', 'ui.panel.history.title', 'ui.panel.logbook.title', 'ui.panel.energy.title', 'ui.panel.map.title'];
   const { files, missing } = testStrings(dir, keys);
   assert.deepEqual(missing, ['ui.panel.map.title']);
   for (const text of Object.values(files)) {
     assert.deepEqual(JSON.parse(text), {
-      'ui.common.cancel': 'logbook',
+      'ui.common.cancel': 'energy',
+      'ui.panel.energy.title': 'energy',
       'ui.panel.history.title': 'history',
       'ui.panel.logbook.title': 'logbook',
     });

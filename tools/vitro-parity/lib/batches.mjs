@@ -631,7 +631,8 @@ export function planBatches(cases, {
     const load = islandLoad(c);
     if (c.panel) {
       for (const vp of caseViewports(c)) {
-        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0,
+          transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
       }
       continue;
     }
@@ -728,6 +729,15 @@ export function planBatches(cases, {
       ...(vp || zoom ? { canvas: canvasFor(vp, zoom) } : {}), ...(zoom ? { zoom } : {}),
       ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
+}
+
+/** A panel is one slot on both draws. Cards count each width and a whole view supplies its own count. */
+export function batchSlots(batch, first, slots, slotsBefore) {
+  const widths = batch.onlyWidth ? 1 : WIDTHS.length;
+  const count = (read) => first.view_config ? -1 : batch.cases.filter((id) => read(id) > 0).length * widths;
+  const expectSlots = first.panel || first.chrome || first.toast || first.popup ? 1 : count(slots);
+  const expectBefore = batch.transition ? (first.panel ? 1 : count(slotsBefore)) : null;
+  return { expectSlots, expectBefore };
 }
 
 /**
@@ -866,6 +876,8 @@ function needsClearSides(c) {
  *   title and sub-buttons on one non-wrapping row that spills onto the next section; when that neighbour is a
  *   transparent island (`x-census-button-card-js-custom-field-html`), HA shows the spill through it while Vitro's
  *   later island surface cannot replay an earlier island (`IslandSpill.hasSurface`).
+ * - at 150 and 324 px, a tile's timer presets as buttons (`timer-presets`) stand on one line, and a timer has as many as
+ *   Home Assistant offers: nine of them ran onto the card after them, which then wasn't judged.
  */
 export function spillsRight(c, width) {
   const [narrow, single, full] = WIDTHS.map((w) => w.css);
@@ -877,6 +889,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }
   };

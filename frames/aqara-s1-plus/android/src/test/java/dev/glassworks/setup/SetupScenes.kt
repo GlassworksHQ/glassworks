@@ -129,6 +129,21 @@ internal class SetupScenes(val w: Int, val h: Int, frame: (Context) -> Frame, pr
         show("03f-find-which", at(SetupFlow.SIGNIN).copy(homes = homes))
     }
 
+    fun approval() {
+        // Use the same home and the same point in the instructions as the original 07-add capture.
+        s.render(at(SetupFlow.SIGNIN).copy(homeChosen = true))
+        s.greet("Alex Rivera", light)
+        val steps = at(SetupFlow.HA)
+        s.render(steps)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_800))
+        Mockup.layout(s, w, h)
+        Mockup.idle()
+        save("steps")
+        show("different", steps.copy(differentEntry = "Garden light"))
+        show("working", steps.copy(adding = true))
+        show("added", at(SetupFlow.PANES))
+    }
+
     fun all() {
         show("01-wifi", at(SetupFlow.WIFI, wifi = offline, haUrl = null))
         show("02-wifi-joining", at(SetupFlow.WIFI, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTING, "Maple Street"), haUrl = null))

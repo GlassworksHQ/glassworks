@@ -169,7 +169,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = headerTheme()
-    val panel = drawnDashboard() in StrategyPanels.ALL
+    val panel = drawnDashboard() in StrategyPanels.SINGLE
     val color = theme.headerText(panel)
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])

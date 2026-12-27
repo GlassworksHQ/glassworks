@@ -1210,6 +1210,17 @@ test("a native header tap invokes HA's matching overflow action once and waits f
   assert.equal(closes().length, 1);
 });
 
+test("an Energy header tap reaches the generated dashboard", () => {
+  const key = "ui.panel.lovelace.menu.search_home_assistant";
+  const p = page({ hui: true, panel: "ha-panel-energy", pathname: "/energy/electricity", hass: { localize: () => "Search" } });
+  const hits = [];
+  const item = { wrappedJSObject: { value: key, data: { overflowAction: () => hits.push(key) } } };
+  p.huiRoot.querySelectorAll = (sel) => sel.includes("ha-dropdown-item") ? [item] : [];
+  p.send({ type: "headerAction", key });
+  p.frame();
+  assert.deepEqual(hits, [key]);
+});
+
 test("wide dashboard buttons use HA's own translated label, only in the top document", () => {
   for (const frame of [false, true]) {
     const p = page({ hui: true, frame, hass: { localize: () => "Rechercher" } });

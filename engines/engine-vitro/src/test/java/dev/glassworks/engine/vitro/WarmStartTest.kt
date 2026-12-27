@@ -752,6 +752,24 @@ class WarmStartTest {
         }
     }
 
+    @Test fun openingElectricityLeavesOnlyTheOriginalSavedHomeOnDisk() {
+        server.haConfig.put("version", "2026.12.2").put("components", JSONArray().put("energy"))
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
+        saveHome()
+        fun saved() = warmDir.walkTopDown().filter { it.isFile && it.extension == "cfg" }.single()
+        val home = saved()
+        val before = home.readBytes()
+        assertTrue(home.readText().contains("light.lounge_lamp"))
+        server.release("frontend/get_system_data")
+        dashboardUrl = "$base/energy?historyBack=1&backPath=/home"
+        val page = open(engine())
+        page.load(dashboardUrl)
+        awaitMain("native Electricity") { vitroView(page).dashboard?.views?.singleOrNull()?.path == "electricity" }
+        flushCache()
+        assertEquals(home, saved())
+        assertTrue("Energy must not replace the saved Home", before.contentEquals(home.readBytes()))
+    }
+
     @Test fun savedHomeKeepsOnlyDisplayConfigAndGoesOnSignOutAndReset() {
         server.initialEntities.put("person.reader", JSONObject("""{"s":"Private place","a":{"latitude":12.34567,"friendly_name":"Private name"}}"""))
         server.haConfig.put("components", JSONArray().put("usage_prediction").put("energy"))

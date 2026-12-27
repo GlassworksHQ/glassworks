@@ -9,15 +9,21 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.testing.FreshFrames
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.PlateStack
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.Uplight
 import java.time.Duration
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -206,7 +212,7 @@ class SetupStageTest {
     @Test fun theSameTilesAgainDrawNothing() {
         pass(50)
         stage.show(SetupStage.Scene(plates = 2))
-        stage.tiles(listOf(dev.glassworks.ui.LineIcon.MIC, dev.glassworks.ui.LineIcon.MUSIC))
+        stage.tiles(listOf(LineIcon.MIC, LineIcon.MUSIC))
         stage.turnOn(booleanArrayOf(true, false))
         pass(1_900)
         assertFalse(stage.busyWith(), stage.running)
@@ -296,6 +302,146 @@ class SetupStageTest {
         SetupLight.of("#fbbf6b", "#2dd4bf")!!.let { stage.previewTurn(it) }
         val most = step(150)
         assertTrue("one frame changes the stack by $most of 255", most in .01f..6f)
+    }
+
+    /** Android 8 keeps its mask only while the path generation stays the same. */
+    private class Paths(private val hardware: Boolean = false) : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
+        val drawn = mutableMapOf<Int, RectF>()
+        val roundRects = mutableListOf<Paint.Style>()
+
+        override fun isHardwareAccelerated() = hardware
+
+        override fun drawPath(path: Path, paint: Paint) {
+            drawn[path.generationId] = RectF().also { path.computeBounds(it, false) }
+            super.drawPath(path, paint)
+        }
+
+        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) {
+            roundRects.add(paint.style)
+            super.drawRoundRect(left, top, right, bottom, rx, ry, paint)
+        }
+    }
+
+    @Test fun theStackAndItsTilesKeepTheirPathsWhenTheyMoveAndFade() {
+        val canvas = Paths()
+        stage.preview(SetupStage.Scene(plates = 2))
+        stage.tiles(listOf(LineIcon.MUSIC, LineIcon.HOME))
+        stage.turnOn(booleanArrayOf(true, true))
+        stage.previewAfter(800f)
+        val home = stage.box
+        val start = PlateStack.Place(home.left + 83.25f, home.top + 15.5f, home.unit)
+        fun paths(t: Float): Set<Int> {
+            canvas.drawn.clear()
+            stage.alongWelcome(t, start)
+            stage.draw(canvas)
+            return canvas.drawn.keys.toSet()
+        }
+        val here = paths(.4f)
+        val landing = canvas.drawn.values.toList()
+        // Three plates and two tiles, each with a face and an underside, plus the icons.
+        assertTrue("all five pieces drew", here.size >= 10)
+        assertEquals(here, paths(.6f))
+        assertEquals(here, paths(1f))
+        assertEquals(here, paths(1f))
+        stage.letGo()
+        assertTrue("setup released both masks of every piece", (here - paths(1f)).size >= 10)
+        assertEquals("the same outlines as a first draw at rest", landing, canvas.drawn.values.toList())
+    }
+
+    @Test fun aTileFirstSeenInTheAirKeepsItsMaskAtTheLandingPosition() {
+        val canvas = Paths()
+        val paint = StagePaint()
+        val tile = StagePaint.Pose()
+        for (lift in listOf(12.75f, 4.25f, 0f)) {
+            tile.lie(220f, 150f, 1f, 16f, .24f)
+            tile.slide(0f, -lift)
+            paint.mark(canvas, tile, 1f, 1f)
+        }
+        assertEquals(150f, canvas.drawn.values.single().centerY(), .001f)
+    }
+
+    @Test fun aNewerWindowKeepsTheExactEdgeBetweenPixels() {
+        val canvas = Paths(hardware = true)
+        val paint = StagePaint()
+        val tile = StagePaint.Pose()
+        fun at(y: Float) {
+            tile.lie(220f, 150f, 1f, 16f, .24f)
+            tile.slide(0f, y - 150f)
+            paint.mark(canvas, tile, 1f, 1f)
+        }
+        at(150f)
+        at(149f)
+        assertEquals("a whole pixel uses the same mask", 1, canvas.drawn.size)
+        at(148.75f)
+        at(148.75f)
+        assertEquals(2, canvas.drawn.size)
+        assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
+    }
+
+    /** The two edges and corner radii from SetupStage.bits, at a fixed place on the canvas. */
+    private fun StagePaint.Pose.orbit(angle: Float, z: Float) {
+        val c = z * cos(angle); val s = z * sin(angle)
+        floatArrayOf(2f * c, 1.2f * s, -1.4f * s, 1.3f * c, 60.5f, 420.5f, .25f, .25f).copyInto(v)
+    }
+
+    @Test fun theOrbitingGlassTurnsWithoutNewPaths() {
+        val paint = StagePaint()
+        val canvas = Paths(hardware = true)
+        for ((i, piece) in paint.sparks.withIndex()) {
+            val z = 2.7f + 2.2f * ((i * 37 % 10) / 10f)
+            for (seconds in listOf(0f, 1f, 3f)) {
+                piece.orbit(seconds * (.4f + i * .09f) + i, z)
+                canvas.roundRects.clear()
+                paint.bit(canvas, piece, .8f, Color.BLUE, 1f)
+                assertEquals("piece $i at $seconds s", listOf(Paint.Style.FILL, Paint.Style.STROKE), canvas.roundRects)
+            }
+        }
+        assertTrue(canvas.drawn.isEmpty())
+    }
+
+    @Test fun aTiltedPieceKeepsItsColorFadeAndWhiteRim() {
+        val paint = StagePaint()
+        val piece = paint.sparks.first()
+        // At the tightest turn the edges meet at 73.48 degrees. Enlarge the piece to see the rim's width.
+        piece.orbit(-.894f, 384f)
+        val image = Bitmap.createBitmap(1024, 800, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        val tones = paint.Tones(SetupLight.BRAND)
+        fun check(a: Float, color: Int, face: Int, rim: Int) {
+            // Leave a gradient on both the fill and the stroke, as a plate drawn just before the piece would.
+            paint.glass(canvas, piece, StagePaint.Glass(), 1f, tones)
+            image.eraseColor(Color.TRANSPARENT)
+            paint.bit(canvas, piece, a, color, 80f)
+            assertEquals("face", face, image.getPixel(510, 397))
+            assertEquals("rounded corner", Color.TRANSPARENT, image.getPixel(60, 420))
+            // At 80 px/dp the rim extends 48 px from each edge. Raw edge lengths give only 46 px.
+            // Sample 47 px out from each edge, then just beyond the rim.
+            assertEquals("upper rim", rim, image.getPixel(272, 203))
+            assertEquals("lower rim", rim, image.getPixel(240, 613))
+            assertEquals(Color.TRANSPARENT, image.getPixel(272, 200))
+            assertEquals(Color.TRANSPARENT, image.getPixel(240, 616))
+        }
+        check(.8f, Color.RED, Color.argb(126, 255, 0, 0), Color.argb(153, 255, 255, 255))
+        check(.4f, Color.BLUE, Color.argb(63, 0, 0, 255), Color.argb(77, 255, 255, 255))
+        check(0f, Color.BLUE, Color.TRANSPARENT, Color.TRANSPARENT)
+    }
+
+    @Test fun theMaskKeepsUpWithThePlateSizeAndCorners() {
+        val canvas = Paths()
+        val paint = StagePaint()
+        val pose = StagePaint.Pose()
+        fun mark(width: Float, radius: Float): Int {
+            canvas.drawn.clear()
+            paint.mark(canvas, pose.stand(240f, 200f, width, 120f, radius), 1f, 1f)
+            val (id, bounds) = canvas.drawn.entries.single()
+            assertEquals("mask already at drawing size", width, bounds.width(), .001f)
+            assertEquals(120f, bounds.height(), .001f)
+            return id
+        }
+        val small = mark(100f, 8f)
+        val big = mark(200f, 8f)
+        assertTrue(small != big)
+        assertTrue("only the corner radius changed", big != mark(200f, 20f))
     }
 
     @Test fun turningBackHalfwayStartsFromTheColorInFlight() {

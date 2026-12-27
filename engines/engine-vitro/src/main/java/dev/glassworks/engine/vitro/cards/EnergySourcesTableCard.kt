@@ -63,6 +63,7 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
             column.addView(cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = title
+                setCssLetterSpacing(HEADER_SPACING)
                 lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

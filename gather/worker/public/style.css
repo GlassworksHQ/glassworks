@@ -1099,10 +1099,6 @@ main {
   width: 17px;
   height: 17px;
 }
-.avatar.system {
-  background: var(--surface-2);
-  color: var(--muted);
-}
 #agentPanel {
   display: grid;
   gap: 8px;

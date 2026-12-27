@@ -127,7 +127,7 @@ def check_entry(entry, root, keys):
         raise ValueError(f"{where}: unknown field {unknown[0]!r}")
     if missing:
         raise ValueError(f"{where}: no {missing[0]!r}")
-    if not ID.match(sid):
+    if not isinstance(sid, str) or not ID.match(sid):
         raise ValueError(f"{where}: id must be 2 to 32 lowercase letters and digits, starting with a letter")
     for k in ("name", "description", "publisher", "license", "key", "source"):
         if not isinstance(entry[k], str) or not entry[k].strip():

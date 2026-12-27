@@ -141,6 +141,8 @@ class SetupOverlay(
         val phone: SetupSignals.PhoneSignIn? = null,
         /** What the sign-in code has at its end ([SetupSignals.code]). */
         val signinCode: String = "",
+        val adding: Boolean = false,
+        val differentEntry: String? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
@@ -177,6 +179,7 @@ class SetupOverlay(
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
+    internal var onApprovalStep: ((ApprovalStep) -> Unit)? = null
 
     /**
      * Whether the screen takes a tap ([Frame.input]). Without ([Input.NONE]) every step shows where to set the panel up
@@ -720,6 +723,7 @@ class SetupOverlay(
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         removeCallbacks(welcomeEnds)
         afterWelcome = null
         // Nor does it end setup, or start the app anew, once it's gone.
@@ -947,6 +951,7 @@ class SetupOverlay(
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
         val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        onApprovalStep?.invoke(ApprovalStep.END)
         cancelFinish()
         restarts = restart
         viewing = null
@@ -1120,6 +1125,7 @@ class SetupOverlay(
     }
 
     fun hide() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
         cancelFinish()
@@ -1153,6 +1159,7 @@ class SetupOverlay(
 
     /** Off the screen: the dashboard is there. */
     private fun gone() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         stopMoves()
         code = null
@@ -1267,6 +1274,16 @@ class SetupOverlay(
         // Never a password: a picture of it would outlive its field.
         if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
         draw(m, stepChanged)
+        // Keep the QR attempt through the greeting. The phone can offer the action once the steps are visible.
+        if (moment != Moment.HELLO || m.preview) {
+            onApprovalStep?.invoke(when {
+                m.preview || m.step == SetupFlow.DONE || SetupFlow.HA in m.done -> ApprovalStep.END
+                shown() != m.step -> ApprovalStep.AWAY
+                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> ApprovalStep.CODE
+                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> ApprovalStep.STEPS
+                else -> ApprovalStep.AWAY
+            })
+        }
         // Discovery can change the scene without changing the step or the address field.
         if (keyboardHere && (!isShowing || stepChanged || editor?.isShown == false)) hideKeyboard()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
@@ -1704,13 +1721,22 @@ class SetupOverlay(
         cardTitle.put(T("onboarding.ha.steps.title"))
         cardBody.put(T("onboarding.ha.steps.body"))
         steps.rows(listOf(T("onboarding.ha.step.settings"), T("onboarding.ha.step.devices"), T("onboarding.ha.step.add", "name" to haName)))
-        waitingText.put(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        waitingText.put(when {
+            m.adding -> addText("auth.add.working")
+            m.haChecking -> HA_CHECKING
+            else -> T("onboarding.ha.waiting")
+        })
+        val different = m.differentEntry
+        if (different != null) showStatus(addText("auth.add.remove", "entry" to different), ROSE)
+        else status.visibility = View.GONE
         // Shared with the hotspot's card, so it may be there still.
         if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
         showPhone(steps)
         spare = cardBody
         return addSteps
     }
+
+    private val addText = dev.glassworks.i18n.Catalog("auth")
 
     /** Behind More: what to do when Home Assistant doesn't show the panel. */
     private fun byHand(m: Model, again: Boolean) = scenes.more(T("onboarding.ha.more.title"), listOfNotNull(
