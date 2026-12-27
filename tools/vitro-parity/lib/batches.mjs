@@ -889,6 +889,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width === narrow && o.type === 'custom:horizon-card' && o.language) spills = true;
       if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }
