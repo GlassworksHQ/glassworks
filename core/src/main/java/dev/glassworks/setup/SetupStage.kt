@@ -80,7 +80,9 @@ class SetupStage(context: Context) : View(context) {
     )
 
     private val clock = StageClock()
-    private val paint = StagePaint()
+    // SetupOverlay stays in the activity even when setup is never shown. Only a drawing needs these pictures.
+    private var painter: StagePaint? = null
+    private val paint get() = painter ?: StagePaint().also { painter = it }
     private val dp = resources.displayMetrics.density
 
     /** What this panel can hold of its movement. */
@@ -151,16 +153,24 @@ class SetupStage(context: Context) : View(context) {
 
     // ---- the light: each plate turns to a new one a little after the one under it
 
-    private var old = StagePaint.Tones(SetupLight.BRAND)
+    private var old = SetupLight.BRAND
     private var new = old
     private val turned = Num(1f)
+    private var turning = false
     private val between = arrayOfNulls<StagePaint.Tones>(STEPS + 1)
 
+    /** Sets of gradients still held by the stage (tests). */
+    internal val toneSets: Int get() = between.count { it != null }
+
     fun turnTo(light: SetupLight, ms: Float = 0f) {
-        if (light == new.light) return
-        old = tones(0)
-        new = StagePaint.Tones(light)
+        if (light == new) return
+        val from = toneIndex(0)
+        val start = between[from]
+        old = lightAt(from)
+        new = light
+        turning = true
         between.fill(null)
+        between[0] = start
         clock.set(turned, 0f)
         move { clock.to(turned, 1f, ms, SMOOTH, TURN_AFTER.takeIf { ms > 0f } ?: 0f) }
         run()
@@ -169,16 +179,28 @@ class SetupStage(context: Context) : View(context) {
     /** For the tests: [turnTo] as it runs on a screen, to be played with [previewAfter]. */
     fun previewTurn(light: SetupLight) { turnTo(light); clock.set(turned, 0f); clock.to(turned, 1f, TURN_MS, SMOOTH, TURN_AFTER) }
 
-    /** The light plate [i] is in. */
-    private fun tones(i: Int): StagePaint.Tones {
-        if (turned.now >= 1f) return new
+    private fun toneIndex(i: Int): Int {
+        if (turned.now >= 1f) return STEPS
         val t = smooth((turned.now * 1.5f - i * .22f - .30f) / .42f)
-        val k = (t * STEPS + .5f).toInt()
-        if (k == 0) return old
-        if (k == STEPS) return new
-        return between[k] ?: k.toFloat().div(STEPS).let { f ->
-            StagePaint.Tones(SetupLight.between(old.light, new.light, f))
-        }.also { between[k] = it }
+        return (t * STEPS + .5f).toInt()
+    }
+
+    private fun lightAt(k: Int) = when (k) {
+        0 -> old
+        STEPS -> new
+        else -> SetupLight.between(old, new, k.toFloat() / STEPS)
+    }
+
+    /** The light plate [i] is in. Keep intermediate gradients only during the turn. */
+    private fun tones(i: Int): StagePaint.Tones {
+        // Reversing before the first plate moves can leave both ends the same color.
+        if (turning && turned.now >= 1f) {
+            between.fill(null, 0, STEPS)
+            old = new
+            turning = false
+        }
+        val k = toneIndex(i)
+        return between[k] ?: paint.Tones(lightAt(k)).also { between[k] = it }
     }
 
     // ---- the scenes
@@ -679,6 +701,8 @@ class SetupStage(context: Context) : View(context) {
 
     /** Setup is over: none of its pictures stays in memory. */
     fun letGo() {
+        painter = null
+        between.fill(null)
         held = null
         before = null
         real = null

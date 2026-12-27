@@ -7,6 +7,7 @@ package dev.glassworks.ui
 import dev.glassworks.theme.Themes
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 /**
@@ -26,10 +27,9 @@ data class UplightThrow(
     /** How much sooner the light falls away below a hanging line than above it. */
     val fallBelow: Float = 4.6f,
 ) {
-    /** Premultiplied RGBA. */
-    fun bake(w: Int, h: Int): ByteArray {
+    /** Premultiplied RGBA. An [even] one has no noise ([Grain]). */
+    fun bake(w: Int, h: Int, even: Boolean = false): ByteArray {
         val px = ByteArray(w * h * 4)
-        val d = Dither()
         val a = light.paleA(PALE)
         val core = light.paleA(CORE_PALE)
         val fall = UplightMath.falloffTable
@@ -50,11 +50,13 @@ data class UplightThrow(
                 val ka = (1 - c1) * a1
                 val kb = (1 - c1) * (1 - a1) * b1
                 val sum = (c1 + ka + kb) * ends
-                val alpha = d.quantize(sum * 255f)
+                // It lies on the room's light, which has the first four places in the noise and most of what both need.
+                fun step(v: Float, n: Int) = (v + if (even) 0f else .5f * Grain.at(i, j, 4 + n)).roundToInt().coerceIn(0, 255)
+                val alpha = step(sum * 255f, 3)
                 for (n in 0..2) {
                     val s = 16 - 8 * n
                     val v = ((core shr s and 255) * c1 + (a shr s and 255) * ka + (light.b shr s and 255) * kb) * ends
-                    px[o + n] = min(d.quantize(v), alpha).toByte()
+                    px[o + n] = min(step(v, n), alpha).toByte()
                 }
                 px[o + 3] = alpha.toByte()
             }
