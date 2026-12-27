@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
-import dev.glassworks.engine.vitro.IslandSurfaces
 
 /**
  * The host decides whether the dashboard, tab and card are showing. Within a shown tab, pause only
@@ -54,26 +53,8 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
         }
     }
 
-    private var waitingSurfaces: IslandSurfaces? = null
-    private val waiting get() = waitingSurfaces != null
-
     /** Gecko can activate a surface independently of the host's last request. */
-    val pausedByCard: Boolean get() = waiting || hostShown && !nearby
-
-    /** The script reports its definition over the bridge without a frame. Keep the page and its size until then. */
-    fun setWaiting(page: View?, wait: Boolean) {
-        if (wait) {
-            waitingSurfaces = IslandSurfaces().also { if (page != null) it.hide(page) }
-            page?.visibility = View.GONE
-        } else {
-            page?.visibility = View.VISIBLE
-            waitingSurfaces?.show()
-            forgetPage()
-        }
-        setShown(hostShown)
-    }
-
-    fun forgetPage() { waitingSurfaces = null }
+    val pausedByScroll: Boolean get() = hostShown && !nearby
 
     fun attach() {
         card.viewTreeObserver.addOnScrollChangedListener(scroll)
@@ -106,7 +87,7 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
 
     fun setShown(shown: Boolean) {
         hostShown = shown
-        if (shown && !waiting) {
+        if (shown) {
             nearby = shouldDraw(waitForSlide = true)
         } else {
             cancelPause()
@@ -114,11 +95,11 @@ internal class IslandViewport(private val card: View, dp: Float, private val act
             asleep = asleep || paintingSince != null
             stopPainting()
         }
-        activate(shown && !waiting && nearby)
+        activate(shown && nearby)
     }
 
     private fun checkPosition(waitForSlide: Boolean = true) {
-        if (!hostShown || waiting || !card.isShown) return
+        if (!hostShown || !card.isShown) return
         val next = shouldDraw(waitForSlide)
         if (next == nearby) return
         nearby = next

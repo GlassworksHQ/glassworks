@@ -857,7 +857,7 @@ class IslandSessionsTest {
     }
 
     @Config(sdk = [30])
-    @Test fun aWaitingIslandPausesAndRecoversBeforeTheErrorHasALayout() {
+    @Test fun aWaitingIslandKeepsOnePixelAndRecoversBeforeTheErrorHasALayout() {
         fallback = RecordingEngine(surfaces = true)
         server.dashboardConfig = JSONObject(twoViews)
         val p = page()
@@ -869,8 +869,9 @@ class IslandSessionsTest {
         val height = page.view.layoutParams.height
         card.showWaitingError("late")
         card.setShown(true)
-        assertFalse(page.active)
-        assertEquals(View.INVISIBLE, surface.visibility)
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(1, page.view.layoutParams.height)
         card.scriptArrived()
         assertTrue(page.active)
         assertEquals(View.VISIBLE, surface.visibility)
@@ -880,7 +881,7 @@ class IslandSessionsTest {
         card.showWaitingError("late")
         visibility(card, hidden = false)
         idle()
-        assertFalse(page.active)
+        assertTrue(page.active)
         val errorHeight = card.getChildAt(card.childCount - 1).height
         assertTrue(errorHeight > 0)
         card.scriptArrived()
@@ -890,7 +891,7 @@ class IslandSessionsTest {
         assertEquals(Math.round(123 * card.pageDp), page.view.layoutParams.height)
     }
 
-    @Test fun aWaitingIslandAndTheFallbackCanHideTheSameSurfaceInEitherOrder() {
+    @Test fun aWaitingIslandLosesItsSurfaceOnlyWhileTheFallbackIsInFront() {
         fallback = RecordingEngine(surfaces = true)
         server.dashboardConfig = JSONObject(twoViews)
         val p = page()
@@ -916,8 +917,9 @@ class IslandSessionsTest {
         visit("$base/energy")
         card.showWaitingError("late")
         visit("$base/wall-test/a")
-        assertFalse(page.active)
-        assertEquals(View.INVISIBLE, surface.visibility)
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(1, page.view.layoutParams.height)
         card.scriptArrived()
         assertTrue(page.active)
         assertEquals(View.VISIBLE, surface.visibility)

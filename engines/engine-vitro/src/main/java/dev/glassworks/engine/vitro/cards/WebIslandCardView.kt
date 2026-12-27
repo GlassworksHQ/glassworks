@@ -231,6 +231,7 @@ class WebIslandCardView(
      * thread.
      */
     private var waitingError: android.view.View? = null
+    private var heightBeforeWaiting = 0
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
     private var waitingMessage = ""
     /** The wait for a late script ends: the card is HA's error card for good and its page closes. */
@@ -474,7 +475,7 @@ class WebIslandCardView(
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
                     ctx.main.post {
-                        if (viewport.pausedByCard) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
+                        if (viewport.pausedByScroll) islandPage?.setActive(false) else showPageAgain(ShowAsk.CONNECTED)
                     }
                 }
 
@@ -665,8 +666,8 @@ class WebIslandCardView(
                     if (!hidden) {
                         showRetries = 0
                         ctx.main.removeCallbacks(showCheck)
-                        // Gecko can show a page still waiting for its script or scrolled away.
-                        if (viewport.pausedByCard) islandPage?.setActive(false)
+                        // A new Gecko surface can show a page that is still scrolled away.
+                        if (viewport.pausedByScroll) islandPage?.setActive(false)
                     } else {
                         showPageAgain(ShowAsk.HIDDEN)
                     }
@@ -826,7 +827,6 @@ class WebIslandCardView(
         clearSenders()
         slotId?.let { ctx.islandServer?.unregisterSlot(it) }
         slotId = null
-        viewport.forgetPage()
         islandPage?.close()
         islandPage = null
         // No page, nothing that runs past the slot: an error tile fills it. One handed on ([handOff]) keeps what it had.
@@ -853,7 +853,11 @@ class WebIslandCardView(
         waitingMessage = message
         val error = filledErrorCard(ctx)
         waitingError = error
-        viewport.setWaiting(islandPage?.view, true)
+        // With no surface GeckoView 144 can miss the late definition. Keep the bridge on a one-pixel page.
+        if (!fillViewport) islandPage?.view?.let {
+            heightBeforeWaiting = pageHeight(it)
+            it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx)
+        }
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
@@ -866,11 +870,10 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(giveUpWaiting)
         waitingError = null
         // Until the card reports its size, the page holds the error card's: no jump in the column.
-        val h = error.height.takeIf { it > 0 }
+        val h = error.height.takeIf { it > 0 } ?: heightBeforeWaiting
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
-        if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
-        viewport.setWaiting(islandPage?.view, false)
+        if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
         // The page says how far its card runs past only when that changes: what it said before counts again.
         tellRunsPast()
     }

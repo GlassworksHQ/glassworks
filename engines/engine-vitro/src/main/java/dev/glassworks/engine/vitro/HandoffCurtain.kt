@@ -18,6 +18,8 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -487,34 +489,45 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
 }
 
 /**
- * Android 6 and 11 can keep a SurfaceView alive under a hidden parent. Hide the surface itself. A card waiting for its
- * script and the dashboard under HA's page can each hide it, in either order. Only the last one back can show it.
+ * Android 6 and 11 can keep a SurfaceView alive under a hidden parent. Hide the surface itself while
+ * the other page is in front. Leave surfaces that were already hidden alone.
  */
 internal class IslandSurfaces {
-    private val hidden = LinkedHashSet<android.view.SurfaceView>()
+    private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
 
     fun hide(root: View) {
-        if (root is android.view.SurfaceView) {
-            val holds = root.getTag(R.id.vitro_surface_holds) as? Int ?: 0
-            if (holds == 0 && root.visibility != View.VISIBLE) return
-            if (hidden.add(root)) root.setTag(R.id.vitro_surface_holds, holds + 1)
+        if (root is SurfaceView && root.visibility == View.VISIBLE) {
+            hidden.getOrPut(root) { watch(root) }
             root.visibility = View.INVISIBLE
         } else if (root is android.view.ViewGroup) {
             for (i in 0 until root.childCount) hide(root.getChildAt(i))
         }
     }
 
-    fun show() {
-        for (v in hidden) {
-            val holds = v.getTag(R.id.vitro_surface_holds) as Int
-            v.setTag(R.id.vitro_surface_holds, if (holds == 1) null else holds - 1)
-            if (holds == 1 && v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+    // GeckoView.requestNewSurface posts a visibility toggle after a failed compositor resume. It can run
+    // after hide(). Wait for the replacement surface's callbacks to finish before hiding it again.
+    private fun watch(view: SurfaceView) = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            view.post {
+                if (hidden[view] === this && view.visibility == View.VISIBLE) view.visibility = View.INVISIBLE
+            }
+        }
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+    }.also { view.holder.addCallback(it) }
+
+    fun show() = release(restore = true)
+
+    /** Another server's surfaces, or a page that's gone. */
+    fun forget() = release(restore = false)
+
+    private fun release(restore: Boolean) {
+        for ((view, callback) in hidden) {
+            view.holder.removeCallback(callback)
+            if (restore && view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
         }
         hidden.clear()
     }
-
-    /** Forgets them: another server's, or a page that's gone. */
-    fun forget() = hidden.clear()
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size
