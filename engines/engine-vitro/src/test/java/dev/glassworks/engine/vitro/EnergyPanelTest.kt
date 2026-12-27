@@ -79,6 +79,18 @@ class EnergyPanelTest {
         }
     }
 
+    @Test fun unavailableOrEmptyDisplaySettingsUseTheDefaultCardsJustAsInHa() {
+        val hidden = result(JSONObject("""{"value":{"hidden_cards":["electricity.energy-distribution"]}}"""))
+        fun firstCard(settings: JSONObject): String {
+            val view = EnergyPanelRead.generate(result(prefs()), settings)!!.getJSONArray("views").getJSONObject(0)
+            return view.getJSONObject("sidebar").getJSONArray("sections").getJSONObject(0).getJSONArray("cards").getJSONObject(0).getString("type")
+        }
+        assertEquals("grid", firstCard(hidden))
+        for (settings in listOf(refused, result(JSONObject()), result(JSONObject().put("value", JSONObject.NULL)), result(JSONObject().put("value", JSONObject())))) {
+            assertEquals("energy-distribution", firstCard(settings))
+        }
+    }
+
     @Test fun customizationsRemoveBothCopiesOfASidebarCard() {
         val settings = result(JSONObject("""{"value":{"hidden_cards":["electricity.energy-distribution","electricity.energy-carbon-consumed-gauge"]}}"""))
         val view = EnergyPanelRead.generate(result(prefs()), settings)!!.getJSONArray("views").getJSONObject(0)
