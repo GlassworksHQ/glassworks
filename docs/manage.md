@@ -271,7 +271,7 @@ Each panel has these on its own row, most of them under **···**. The buttons 
 
 Each panel's own things (its Home Assistant address, its dashboard, its relays) and sign-ins stay on its own Manage page.
 
-**The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, checks it, and restarts its app to start it. A shard from a file or a link stays on each panel's own **Shards** page (not exposed over the fleet API).
+**The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, verifies it against Glassworks' hardcoded signing key and SHA-256 (from the bundled catalog or the cached `glassworks.dev` official index), and restarts its app to start it. A shard from a file or a link stays on each panel's own **Shards** page (not exposed over the fleet API).
 
 **Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 

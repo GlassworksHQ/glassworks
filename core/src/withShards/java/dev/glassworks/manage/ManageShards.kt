@@ -39,10 +39,15 @@ class ManageShards(
     private val now: () -> Long = System::currentTimeMillis,
     /** Whether a key is one of Glassworks' own ([dev.glassworks.shards.OfficialShards]); a test passes its own. */
     private val official: (dev.glassworks.shard.format.ShardKey) -> Boolean = dev.glassworks.shards.OfficialShards::isOfficial,
+    /** Runs alongside [ShardUpdates.check] when Manage opens `/` or `/shards` (e.g., to refresh the hosted catalog). */
+    private val onCheck: () -> Unit = {},
 ) : ManageExtensions {
     override val uploadPath = UPLOAD
     override val actions = setOf(LINK, UPDATE, INSTALL, CANCEL)
-    override fun checkUpdates() { updates.check() }
+    override fun checkUpdates() {
+        updates.check()
+        onCheck()
+    }
 
     override fun content(session: String, viewer: ManagePages.Viewer): ManageExtensions.Content {
         val waiting = waitingFor(session)

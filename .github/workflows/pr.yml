@@ -1589,7 +1589,11 @@ jobs:
       - name: Release scripts and the publish steps' beta path (#605)
         run: python3 -m unittest discover -s tools/release/test -v
       - name: The official shard catalog against the repo (#2483)
-        run: python3 tools/release/check_shard_catalog.py
+        run: |
+          python3 tools/release/check_shard_catalog.py
+          if git diff --name-only origin/${{ github.base_ref }}...HEAD -- shards/catalog.json | grep -q .; then
+            python3 tools/release/check_shard_catalog.py --release
+          fi
       # The marketplace's checks, and the SDK reference against the KDoc it's made from (#941).
       - name: Shard tools, and the SDK reference is current
         run: python3 -m unittest discover -s tools/shards/test -v && python3 tools/shards/sdk_reference.py --check
