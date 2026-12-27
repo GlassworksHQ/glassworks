@@ -1925,19 +1925,27 @@ check "...and the next check removes the rules, then says off" gone
 # The helper itself dies (killed, as init does on a restart) while the hotspot is up: the loop that outlives it
 # takes the rules away, and tries again when a table can't be read the first time.
 ap_up; hostapd_on; portal; : > "$T/setprop.log"
-LOOPS=100000 helper GWA_PROC_NET="$T/net" GWA_PORTAL_SLEEP=0.2 GWA_SLEEP=0.1 &
+LOOPS=100000 helper GWA_PROC_NET="$T/net" GWA_PORTAL_SLEEP=0.23 GWA_SLEEP=0.1 &
 H=$!; first_check; P=$(pgrep -P "$H" -f glassworks_agent.sh | head -1)   # the helper itself, not its loops
-# its two loops (time zone, portal) are its sh children; wait until both are there, then pause them
-i=0; until [ "$(pgrep -P "$P" -f glassworks_agent.sh | wc -l)" -ge 2 ] || [ $i -ge 600 ]; do sleep 0.1; i=$((i + 1)); done
-L=$(pgrep -P "$P" -f glassworks_agent.sh | tr '\n' ' ')
-check "(the helper's loops are up)" test "$(echo $L | wc -w)" -ge 2
-kill -STOP $L; kill -9 "$P"
+# Pick the portal loop itself by its unique sleep interval (0.23), not by counting sh children
+# (first_check returns before portal_start forks, and transient subshells share the agent's cmdline).
+i=0; L=""
+until [ -n "$L" ] || [ $i -ge 600 ]; do
+  L=$(ps -eo pid=,ppid=,args= | awk -v p="$P" '
+    $2 == p { ch[$1] = 1 }
+    /sleep 0\.23($| )/ { sl[$2] = 1 }
+    END { for (pid in sl) if (pid in ch) { print pid; exit } }
+  ')
+  [ -n "$L" ] || { sleep 0.1; i=$((i + 1)); }
+done
+check "(the helper's portal loop is up)" test -n "$L"
+kill -STOP "$L"; kill -9 "$P"
 i=0; while kill -0 "$P" 2>/dev/null && [ $i -lt 100 ]; do sleep 0.1; i=$((i + 1)); done   # until its parent reaps it
 check "(the helper is killed)" sh -c "! kill -0 $P 2>/dev/null"
-: > /t/ipt-nat-fails; touch /t/ipt-nat-unreadable; kill -CONT $L
+: > /t/ipt-nat-fails; touch /t/ipt-nat-unreadable; kill -CONT "$L"
 # Unreadable until the leftover loop has failed 8 reads (several cleanup tries) or has ended: a loop that tried
 # once and gave up is gone by then, with the rules still there.
-i=0; until [ "$(wc -l < /t/ipt-nat-fails)" -ge 8 ] || [ -z "$(pgrep -f glassworks_agent.sh)" ] || [ $i -ge 600 ]; do
+i=0; until [ "$(wc -l < /t/ipt-nat-fails)" -ge 8 ] || ! kill -0 "$L" 2>/dev/null || [ $i -ge 600 ]; do
   sleep 0.1; i=$((i + 1)); done
 check "(the leftover loop's cleanup reads fail)" test -s /t/ipt-nat-fails
 rm -f /t/ipt-nat-unreadable
