@@ -176,6 +176,9 @@ interface Page {
      */
     fun setActive(active: Boolean) {}
 
+    /** Clear to this opaque color, or null for the original background. Never cover painted content. Main thread. */
+    fun setSurfaceColor(color: Int?) {}
+
     /**
      * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page
      * ([covered] true), or is about to go (false, before it does). An engine may stop drawing what nobody can see meanwhile, and has it up to date by the
@@ -289,6 +292,9 @@ interface PageHost {
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
+
+    /** The compositor produced a frame after starting or restoring its surface. Main thread. */
+    fun onFirstComposite() {}
     fun onLocationChange(url: String?)
 
     /** A top-level load in the page's own window. Return a URL to load instead, or null to let it load. */

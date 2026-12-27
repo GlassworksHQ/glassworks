@@ -41,9 +41,9 @@
       "**Débranche le panneau** pour l’éteindre.",
       "**Retire les 9 vis** du cache arrière.",
       "**Retire le cache arrière.**",
-      "**Repère le bouton de récupération** sur la carte, à droite de l’encoche du blindage métallique, sous la fenêtre ronde du capteur. Ne le confonds pas avec le bouton de réinitialisation du boîtier.",
+      "**Repère le bouton de récupération** à droite de l’encoche du blindage, juste sous la fenêtre ronde du capteur. Pas le bouton de réinitialisation du boîtier.",
       "**Maintiens le bouton enfoncé et branche le câble USB-C** relié à cet ordinateur.",
-      "**Relâche le bouton après environ 2 secondes.** L’écran reste noir, c’est normal."
+      "**Relâche après 2 secondes.** Un écran sombre est normal."
     ],
     "drivers": {
       "win": "Clique d’abord sur Se connecter et cherche USB Device (1f3a:efe8). S’il est absent ou ne s’ouvre pas, installe le pilote WinUSB avec Zadig, puis débranche et rebranche le panneau.",

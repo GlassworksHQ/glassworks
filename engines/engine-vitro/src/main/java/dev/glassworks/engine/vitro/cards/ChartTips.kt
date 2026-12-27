@@ -166,6 +166,7 @@ internal object ChartTips {
             return over(open)
         }
         val window = PopupWindow(FrameLayout(ctx.context).apply { addView(shadowed) }, wide, high, false).apply {
+            contentView?.let(dev.glassworks.platform.Platform::guardAutofill)
             isTouchable = false
             isOutsideTouchable = true
             isClippingEnabled = false

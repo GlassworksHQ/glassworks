@@ -55,10 +55,10 @@ describe('the switch', () => {
     render(<DevicePage frame={mirrorFrame} demo={mirrorEntry} base={MIRROR_BASE} />);
     await screen.findByText('Choose what to install on the Mirror');
     expect(screen.queryByText('Test only')).toBeNull(); // stable (frame.json): open to everyone, not a test page
-    expect(embers()).toEqual(['Continue with Glassworks on the stock software']);
-    fireEvent.click(screen.getByRole('radio', { name: 'Glassworks' }));
-    expect(embers()).toEqual(['Continue with Glassworks']);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue with Glassworks' }));
+    expect(embers()).toEqual(['Continue']);
+    fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' }));
+    expect(embers()).toEqual(['Continue']);
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByText('Install Glassworks on the Mirror');
     expect(embers()).toEqual(['Download the system image']);
   });

@@ -91,6 +91,16 @@ class PlayNatives(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "has no armeabi-v7a"):
             c.check(bundle(full()), ["arm64-v8a", "armeabi-v7a"], {"abi_max_bytes": {"arm64-v8a": 10**9}})
 
+    def test_unused_bouncycastle_resources_fail(self):
+        for path in (
+            "base/root/org/bouncycastle/pqc/crypto/picnic/lowmcL5.bin.properties",
+            "base/root/org/bouncycastle/x509/CertPathReviewerMessages.properties",
+            "base/root/org/bouncycastle/x509/CertPathReviewerMessages_de.properties",
+        ):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(ValueError, "unused Bouncy Castle resource"):
+                    c.check(bundle(full(), {path: b"x"}), ["arm64-v8a", "armeabi-v7a"], None)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,7 +47,7 @@ def make_apk(path, extra=(), dex=20_000, xul=500_000, arm64=False):
         z.writestr(f"lib/{abi}/libown.so", b"o" * 1_000)
         z.writestr("assets/omni.ja", b"j" * 100_000)
         z.writestr("assets/extension/content.js", b"c" * 2_000)
-        z.writestr("org/bouncycastle/x509/CertPathReviewerMessages.properties", b"b" * 3_000)
+        z.writestr("org/bouncycastle/example.properties", b"b" * 3_000)
         z.writestr("resources.arsc", b"r" * 4_000)
         for name, data in extra:
             z.writestr(name, data)
@@ -120,6 +120,18 @@ class Owners(unittest.TestCase):
         self.assertEqual(A.owner_of_file("dev/glassworks/i18n/timers/de.json", PARTS, []), (("pane", "timers"), "other"))
         self.assertEqual(A.owner_of_file("dev/glassworks/i18n/languages.json", PARTS, []), (("core", None), "other"))
         self.assertEqual(A.owner_of_file("dev/glassworks/i18n/core/en.json", PARTS, []), (("core", None), "other"))
+
+    def test_unused_bouncycastle_resources_trigger_lint(self):
+        for path in (
+            "org/bouncycastle/pqc/crypto/picnic/lowmcL5.bin.properties",
+            "org/bouncycastle/x509/CertPathReviewerMessages.properties",
+            "org/bouncycastle/x509/CertPathReviewerMessages_de.properties",
+        ):
+            with self.subTest(path=path):
+                lint = []
+                A.owner_of_file(path, PARTS, lint)
+                self.assertEqual(len(lint), 1)
+                self.assertIn("unused Bouncy Castle resource", lint[0])
 
     def test_vitro_carries_libwebrtc(self):
         """Vitro's WebRTC cameras (libs/ha-webrtc, engines/engine-vitro-webrtc): libwebrtc's classes, the library's and
@@ -208,6 +220,13 @@ class Owners(unittest.TestCase):
             self.assertEqual(len(homes), 1, (pane, homes))
             own = re.fullmatch(r"frames/([^/]+)/android", homes[0])  # in the app itself, not a module of its own
             built = {own.group(1)} if own else {f for f, named in apps.items() if modules[homes[0]] in named}
+            # A shared pane id (e.g. relay) can also have a frame-local implementation in frames/<id>/android.
+            for extra in entry["dex"][1:]:
+                extra_pkg = extra.replace(".", "/")
+                for m in modules:
+                    m_own = re.fullmatch(r"frames/([^/]+)/android", m)
+                    if m_own and glob.glob(os.path.join(ROOT, m, "src/main/java", extra_pkg + "*")):
+                        built.add(m_own.group(1))
             # A pane without `frames` is in every app.
             self.assertEqual(sorted(built), entry.get("frames", sorted(apps)), pane)
 

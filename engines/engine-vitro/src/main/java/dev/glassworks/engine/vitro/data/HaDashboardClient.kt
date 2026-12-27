@@ -296,7 +296,7 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
-    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last one's record. */
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last confirmed record. */
     val knownUserId: String? get() = metadata.knownUserId
 
     /**
@@ -647,7 +647,15 @@ class HaDashboardClient(
     fun watchRegistries(onChange: (JSONObject) -> Unit): () -> Unit = metadata.watchRegistries(onChange)
 
     /** Subscribes to HA's server-side Jinja2 `render_template` (for markdown & mushroom-template-card). */
-    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit {
+    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit =
+        subscribeTemplate(template, onRendered) {}
+
+    /** Like [subscribeTemplate], calling [onError] once if Home Assistant refuses the template. */
+    internal fun subscribeTemplate(
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ): () -> Unit {
         val msg = JSONObject()
             .put("type", "render_template")
             .put("template", template)
@@ -655,7 +663,7 @@ class HaDashboardClient(
         return hold({ JSONObject(msg.toString()) }, { ev, _ ->
             val rendered = ev.opt("result")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
             onRendered(rendered)
-        }, {})
+        }, onError)
     }
 
     /**

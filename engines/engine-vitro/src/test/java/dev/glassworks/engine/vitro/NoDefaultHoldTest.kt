@@ -27,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -44,14 +45,17 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NoDefaultHoldTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val events = ArrayList<String>()
     private val looper get() = shadowOf(Looper.getMainLooper())
 
+    // These tests press the card with its entity on or locked. No picture needs to load.
     private val cards = listOf(
-        """"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"""",
-        """"type": "picture-glance", "entity": "light.a", "image": "/local/a.png", "entities": []""",
+        """"type": "picture-entity", "entity": "light.a", "state_image": {"off": "/local/a.png"}""",
+        """"type": "picture-glance", "entity": "light.a", "state_image": {"off": "/local/a.png"}, "entities": []""",
         """"type": "gauge", "entity": "sensor.a"""",
         """"type": "weather-forecast", "entity": "weather.a"""",
         """"type": "entity", "entity": "sensor.a"""",
@@ -283,7 +287,7 @@ class NoDefaultHoldTest {
     fun aPictureGlancesBarTakesItsTouches() {
         // `.box` lies beside the image that has the actions, not in it.
         store.putLocal(EntityState("lock.front", "locked", emptyMap()))
-        val glance = """"type": "picture-glance", "title": "Front", "entity": "lock.front", "image": "/local/a.png", "entities": []"""
+        val glance = """"type": "picture-glance", "title": "Front", "entity": "lock.front", "state_image": {"off": "/local/a.png"}, "entities": []"""
         for (ms in listOf(40L, long)) {
             press(shown(glance, """, "tap_action": {"action": "toggle"}"""), ms, x = 30f, y = 285f)
             assertEquals("the title after $ms ms", emptyList<String>(), events)
@@ -326,7 +330,7 @@ class NoDefaultHoldTest {
         store.putLocal(EntityState("image.a", "2026-12-22T00:00:00+00:00", emptyMap()))
         val bare = listOf(
             """"type": "picture-glance", "camera_image": "camera.a", "entities": []""" to "camera.a",
-            """"type": "picture", "image_entity": "image.a", "image": "/local/a.png"""" to "image.a",
+            """"type": "picture", "image_entity": "image.a", "image": "about:a.png"""" to "image.a",
         )
         for ((card, id) in bare) {
             press(shown(card, """, "tap_action": {"action": "toggle"}"""), 40)

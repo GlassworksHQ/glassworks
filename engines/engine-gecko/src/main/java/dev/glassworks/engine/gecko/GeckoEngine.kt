@@ -250,6 +250,7 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
+        private var surfaceColor: Int? = null
         override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
             .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
@@ -310,6 +311,7 @@ class GeckoEngine(
             s.setActive(false)
             view.setSession(s)
             view.coverUntilFirstPaint(background)
+            surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
         }
 
@@ -404,6 +406,12 @@ class GeckoEngine(
 
         override fun setActive(active: Boolean) { session?.setActive(active) }
 
+        override fun setSurfaceColor(color: Int?) {
+            if (closed || surfaceColor == color) return
+            surfaceColor = color
+            session?.compositorController?.setClearColor(color ?: background)
+        }
+
         override fun close() {
             if (closed) return
             closed = true
@@ -483,7 +491,12 @@ class GeckoEngine(
         }
 
         private val contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onFirstContentfulPaint(session: GeckoSession) = host.onFirstPaint()
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                if (session === this@GeckoPage.session) host.onFirstPaint()
+            }
+            override fun onFirstComposite(session: GeckoSession) {
+                if (session === this@GeckoPage.session) host.onFirstComposite()
+            }
             override fun onCrash(session: GeckoSession) = host.onContentGone(killed = false)
             override fun onKill(session: GeckoSession) = host.onContentGone(killed = true)
 

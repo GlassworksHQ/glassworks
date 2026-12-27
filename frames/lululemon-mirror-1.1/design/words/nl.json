@@ -48,12 +48,12 @@
     "undo": {
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
-        "detail": "Zet je opgeslagen boot_b terug en wist de U-Boot-omgeving van 4 KiB op 0x400000, zodat de originele U-Boot weer de onaangeroerde boot_a start. (Om de fabrieks-userdata van vóór de installatie terug te zetten, zet je je volledige eMMC-back-up terug via ums 0 mmc 2.)",
+        "detail": "Zet de opstartsoftware uit je back-up terug zodat de Mirror weer op zijn eigen systeem opstart. Je app-gegevens blijven staan tenzij je handmatig een volledige eMMC-back-up terugzet.",
         "restored": "Je Mirror start opnieuw op in het originele Mirror OS via de onaangeroerde boot_a."
       },
       "keep": {
         "title": "Mirror-apps weer inschakelen en boot terugzetten",
-        "detail": "Schakelt alle 8 originele Mirror-apps weer in, verwijdert Glassworks, zet boot_b terug en wist de U-Boot-omgeving van 4 KiB op 0x400000.",
+        "detail": "Zet de eigen apps van de Mirror weer aan, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug.",
         "restored": "Je Mirror start opnieuw op in het originele Mirror OS met zijn originele apps ingeschakeld."
       },
       "giveBack": {

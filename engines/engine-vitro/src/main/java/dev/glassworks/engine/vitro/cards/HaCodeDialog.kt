@@ -182,7 +182,7 @@ internal class EnterCodeView(
 
     /** `ha-adaptive-dialog`'s dialog mode: not `(max-width: 870px), (max-height: 500px)`. */
     val wide = screen.displayWidthDp > SHEET_MAX_WIDTH && screen.displayHeightDp > SHEET_MAX_HEIGHT
-    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
+    private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) else null
 
     /** `dialog-enter-code`'s `_narrow`: `(max-width: 450px), (max-height: 500px)`, where the field isn't focused. */
     val autofocus = !(screen.displayWidthDp <= 450 || screen.displayHeightDp <= 500)
@@ -245,7 +245,7 @@ internal class EnterCodeView(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 cornerRadii = if (wide) FloatArray(8) { radius } else floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
             clipToOutline = true
@@ -356,13 +356,18 @@ internal class EnterCodeView(
 
     /** Empties the field: the dialog was answered or closed, and the code lives only until then. */
     fun forgetCode() {
-        codeInput.text?.clear()
+        if (showing) {
+            showing = false
+            codeInput.inputType = codeInputType()
+            paintEye(eye.parent as View)
+        }
+        codeInput.setText("")
     }
 
     /** The keypad's digit: `_numberClick`, appended to what's in the field. */
     fun press(value: String) {
         when (value) {
-            "clear" -> codeInput.setText("")
+            "clear" -> forgetCode()
             "submit" -> onSubmit(code)
             else -> codeInput.append(value)
         }
@@ -407,7 +412,9 @@ internal class EnterCodeView(
             includeFontPadding = false
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSaveEnabled = false
+            Platform.noAutofill(this)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or IME_FLAG_NO_PERSONALIZED_LEARNING
             contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
@@ -589,6 +596,8 @@ internal class EnterCodeView(
     }
 
     private companion object {
+        // EditorInfo names this flag from API 26. Earlier keyboards ignore it.
+        const val IME_FLAG_NO_PERSONALIZED_LEARNING = 0x1000000
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
 

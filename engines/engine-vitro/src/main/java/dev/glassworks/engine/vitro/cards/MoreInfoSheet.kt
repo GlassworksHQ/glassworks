@@ -284,8 +284,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // Unsubscribing cannot retract updates already posted by an earlier opening.
         val generation = ++stateGeneration
         unsub = ctx.store.subscribe(entityId) { s ->
+            val seen = ctx.store.deliveredVersion(entityId)
             ctx.main.post {
-                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, s) }
+                if (!dismissed && generation == stateGeneration) guarded("update") {
+                    val (live, liveVersion) = ctx.store.stateWithVersion(entityId)
+                    if (s !== live) binding?.onSuperseded(s, seen, liveVersion)
+                    onState(entityId, live)
+                }
             }
         }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true
@@ -517,7 +522,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 

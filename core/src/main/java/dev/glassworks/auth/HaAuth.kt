@@ -265,9 +265,14 @@ object HaAuth {
         )
     }
 
+    /** Posts to the main looper; replaceable in tests to verify workers never post while holding [homeLock]. */
+    @Volatile internal var postMain: (() -> Unit) -> Unit = { main.post(it) }
+
     private fun notifyChanged() {
-        val v = signedIn
-        main.post { listeners.forEach { runCatching { it(v) } } }
+        postMain {
+            val v = signedIn
+            listeners.forEach { runCatching { it(v) } }
+        }
     }
 
     /**
@@ -445,7 +450,7 @@ object HaAuth {
         // Another account's dashboards don't stay on the panel; an installer's handover of the same sign-in keeps them.
         signInNow(runCatching { prefs.auth }.getOrNull())
         cache.clear()
-        notRefused()
+        if (synchronized(homeLock) { clearRefusedLocked() }) sayRefused()
         dashboardsFetchedFor.set(null)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
         notifyChanged()
@@ -655,10 +660,21 @@ object HaAuth {
      * Its sign-in goes along, or [signIn] takes its place, which someone made there, [on] that network. As with [openHome], close the page first
      * when it's open. False when it couldn't be saved.
      */
-    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null): Boolean = synchronized(homeLock) {
-        val homes = prefs.homes ?: return false
-        homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain).also { if (it && home() == id) homeChanged() }
-            .also { if (it) { if (signIn != null) signedInAt(id, url, on) else addressKept(id, url) } }
+    fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null): Boolean {
+        var changed = false
+        var wasRefused = false
+        val moved = synchronized(homeLock) {
+            val homes = prefs.homes ?: return false
+            val ok = homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain)
+            if (ok && home() == id) {
+                changed = true
+                wasRefused = homeChangedLocked()
+            }
+            ok
+        }
+        if (changed) afterHomeChanged(wasRefused)
+        if (moved) { if (signIn != null) signedInAt(id, url, on) else addressKept(id, url) }
+        return moved
     }
 
     /**
@@ -667,9 +683,16 @@ object HaAuth {
      * main thread, and close the last home's page first: a page is one home's. False when there's no such home, or it
      * couldn't be saved. A home added when there's no other is current at once, and still has to be opened.
      */
-    fun openHome(id: String): Boolean = synchronized(homeLock) {
-        val homes = prefs.homes ?: return false
-        homes.open(id).also { if (it) homeChanged() }
+    fun openHome(id: String): Boolean {
+        var wasRefused = false
+        val opened = synchronized(homeLock) {
+            val homes = prefs.homes ?: return false
+            val ok = homes.open(id)
+            if (ok) wasRefused = homeChangedLocked()
+            ok
+        }
+        if (opened) afterHomeChanged(wasRefused)
+        return opened
     }
 
     /**
@@ -677,15 +700,21 @@ object HaAuth {
      * open, another one is then, if there is one: as with [openHome], close its page first. False when it couldn't be saved.
      */
     fun removeHome(id: String): Boolean {
+        var changed = false
+        var wasRefused = false
         val ended = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             val home = homes.get(id) ?: return true
             val (auth, base) = toRevoke(homes, home)
             val open = homes.current?.id == id
             if (!homes.remove(id)) return false
-            if (open) homeChanged()
+            if (open) {
+                changed = true
+                wasRefused = homeChangedLocked()
+            }
             auth?.let { Triple(it, base, home) }
         }
+        if (changed) afterHomeChanged(wasRefused)
         ended?.let { (auth, base, home) -> revokeApart(auth, base, home, "home-removed") }
         return true
     }
@@ -717,14 +746,14 @@ object HaAuth {
         if (changed) sayRefused()
     }
 
-    /** The sign-in that was refused is over, or another one is open. */
-    private fun notRefused() {
+    /** The sign-in that was refused is over, or another one is open. Under [homeLock]; caller calls [sayRefused] outside it. */
+    private fun clearRefusedLocked(): Boolean {
         val was = refused != null
         refused = null
-        if (was) sayRefused()
+        return was
     }
 
-    private fun sayRefused() { main.post { refusedListeners.forEach { runCatching { it(homeRefused) } } } }
+    private fun sayRefused() { postMain { refusedListeners.forEach { runCatching { it(homeRefused) } } } }
 
     /** Someone is looking at the app again, maybe in the right house: the next token request asks at once. */
     fun lookAgain() = synchronized(homeLock) { if (refused != null) refused = clock() - REFUSED_WAIT_MS }
@@ -743,19 +772,25 @@ object HaAuth {
         }
     }
 
-    /** Under [homeLock]: another home is open, and nothing here is about the last one any more. */
-    private fun homeChanged() {
-        notRefused()
+    /** Under [homeLock]: another home is open, and nothing here is about the last one any more. Caller runs [afterHomeChanged] outside [homeLock]. */
+    private fun homeChangedLocked(): Boolean {
+        val wasRefused = clearRefusedLocked()
         HomeReach.reset()
         cache.clear()
         HaPageData.space = prefs.homes?.current?.space.orEmpty()
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
-        DashboardCompatibility.clear()
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
         exec.shutdown()
         exec = authThread()
+        return wasRefused
+    }
+
+    /** Outside [homeLock]: clears compatibility cache and posts any refused-state change. */
+    private fun afterHomeChanged(wasRefused: Boolean) {
+        DashboardCompatibility.clear()
+        if (wasRefused) sayRefused()
     }
 
     /** [home]'s sign-in, and the address to end it at: null where it may not go now ([HomeReach]), and then nobody is told. */
@@ -826,14 +861,14 @@ object HaAuth {
                 AuthLog.w("fetching Lovelace dashboards failed: ${e.message?.takeIf { !inPocket } ?: e.javaClass.simpleName}") // its words may name the host
                 null
             } ?: return@Thread
-            fun keep(): Boolean {
-                if (!::prefs.isInitialized || prefs.auth != auth) return false
+            val kept = synchronized(homeLock) {
+                if (!::prefs.isInitialized || prefs.auth != auth || !stillHome(home)) return@synchronized false
                 prefs.dashboardsJson = DashboardOptions.toJson(list)
-                Dashboards.report(list)
-                return true
+                Dashboards.setLatest(list)
+                true
             }
-            // In Pocket no other home opens between the check and the write.
-            if (!(if (home() == null) keep() else synchronized(homeLock) { keep() })) return@Thread
+            if (!kept) return@Thread
+            Dashboards.notifyIfCurrent(list)
             AuthLog.i("Fetched ${list.size} Lovelace dashboard(s)${if (inPocket) "" else " from ${auth.haBase}"}")
         }, "ha-dashboards").apply { isDaemon = true; start() }
         if (waitMs > 0L) runCatching { t.join(waitMs) }
@@ -1047,14 +1082,21 @@ object HaAuth {
      * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes with all that
      * was read with it, as on a panel ([clearLocal]); another home's alone, and no screen hears of it.
      */
-    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false): Boolean = synchronized(homeLock) {
-        val homes = prefs.homes ?: return false
-        if (homes.signIn(home)?.refreshToken != ended.refreshToken) return homes.signInsReadable // at whichever of its addresses
-        if (homes.current?.id == home) {
-            if (asked) leftHome = home
-            return clearLocal()
+    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false): Boolean {
+        var postClear: Pair<Boolean, Boolean>? = null
+        val cleared = synchronized(homeLock) {
+            val homes = prefs.homes ?: return false
+            if (homes.signIn(home)?.refreshToken != ended.refreshToken) return homes.signInsReadable // at whichever of its addresses
+            if (homes.current?.id == home) {
+                if (asked) leftHome = home
+                val (ok, had, wasRefused) = clearLocalLocked()
+                postClear = had to wasRefused
+                return@synchronized ok
+            }
+            try { homes.keepSignIn(home, null); true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
         }
-        try { homes.keepSignIn(home, null); true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
+        postClear?.let { (had, wasRefused) -> afterClearLocal(had, wasRefused) }
+        return cleared
     }
 
     /** The home someone signed out of, until [takeLeftHome]: they're done there, unlike one whose Home Assistant ended the sign-in. */
@@ -1065,17 +1107,29 @@ object HaAuth {
 
     /** Deletes the stored sign-in; false when it couldn't be (the key store is down, so the sealed token stays). */
     private fun clearLocal(): Boolean {
+        val (cleared, had, wasRefused) = synchronized(homeLock) { clearLocalLocked() }
+        afterClearLocal(had, wasRefused)
+        return cleared
+    }
+
+    /** Under [homeLock]: clears credentials and in-memory state. Caller runs [afterClearLocal] outside [homeLock]. */
+    private fun clearLocalLocked(): Triple<Boolean, Boolean, Boolean> {
         val had = prefs.hasAuth
-        notRefused()
+        val wasRefused = clearRefusedLocked()
         val cleared = try { prefs.auth = null; true } catch (e: SignInNotStored) { AuthLog.w("${e.message}; it stays until the key store is back"); false }
         cache.clear()
         dashboardsFetchedFor.set(null)
         Dashboards.clear()
+        knownRefreshToken = null
+        return Triple(cleared, had, wasRefused)
+    }
+
+    /** Outside [homeLock]: clears compatibility cache, warm start, and posts notifications. */
+    private fun afterClearLocal(had: Boolean, wasRefused: Boolean) {
         DashboardCompatibility.clear()
         // What Vitro kept of this sign-in's dashboards and themes for a faster start goes with it.
-        knownRefreshToken = null
         app?.cacheDir?.let(HaPageData::forgetWarmStart)
+        if (wasRefused) sayRefused()
         if (had) notifyChanged()
-        return cleared
     }
 }

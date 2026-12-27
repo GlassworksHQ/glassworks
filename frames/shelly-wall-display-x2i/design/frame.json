@@ -130,13 +130,13 @@
     }
   },
   "install": {
-    "compatibility": "Alpha: verified on shipping Shelly 2.7.4 via adb reboot loader (later versions through 2.8.5 with USB debugging are reported/untested). Cold recovery without ADB via a ~240 kΩ resistor between the rear connector's DOWN and GND pins is disassembly-verified but untested on hardware.",
-    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via Kiln's ADB restart (pre-2.8.6) or a 240 kΩ resistor across DOWN and GND, and Kiln backs up your stock software first and installs Glassworks. Note: cold-boot recovery from a non-booting image (via the rear DOWN resistor) is disassembly-verified but not yet bench-tested."
+    "compatibility": "Alpha: verified on a real X2i via both adb reboot loader (shipping Shelly 2.7.4; 2.8.4–2.8.5 with USB debugging also supported) and cold-boot RockUSB Loader with a 220 kΩ resistor (220–270 kΩ) between DOWN and GND on the rear 12-pin connector (works on any firmware version including 2.8.6+).",
+    "how": "Browser install in Chrome or Edge over USB without opening the case. Detach the display from the power base, connect a USB-C to USB-A cable, enter RockUSB Loader via Kiln's ADB restart (pre-2.8.6) or a 220 kΩ resistor (220–270 kΩ) across DOWN and GND, and Kiln backs up your stock software first and installs Glassworks."
   },
   "ratings": {
     "difficulty": {
       "value": "easy",
-      "detail": "Browser install over USB on shipping 2.7.4 via adb reboot loader (cold ~240 kΩ DOWN-pin recovery is untested)"
+      "detail": "Browser install over USB (ADB restart on pre-2.8.6, or a 220 kΩ resistor across DOWN and GND on any firmware)"
     },
     "reversible": {
       "value": "yes",
@@ -169,7 +169,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Alpha: 2 GB RAM (+ 1 GB zram) on Android 11 runs the full web dashboard comfortably, with Vitro (beta) available in Settings → Labs. Unlike X1i and XL, pinhole G is hardware reset rather than a Loader button: enter Loader via adb reboot loader (out of the box 2.7.4 through 2.8.5) or the rear connector's DOWN pin (~240 kΩ to GND).",
+  "ratingsNote": "Alpha: 2 GB RAM (+ 1 GB zram) on Android 11 runs the full web dashboard comfortably, with Vitro (beta) available in Settings → Labs. Unlike X1i and XL, pinhole G is hardware reset rather than a Loader button: enter Loader via adb reboot loader (pre-2.8.6) or a 220 kΩ resistor (220–270 kΩ) between the rear connector's DOWN and GND pins (verified on hardware).",
   "credits": [
     {
       "id": "magisk",
