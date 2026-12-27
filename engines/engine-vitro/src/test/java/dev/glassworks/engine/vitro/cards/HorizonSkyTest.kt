@@ -6,8 +6,12 @@ package dev.glassworks.engine.vitro.cards
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Calendar
+import java.util.TimeZone
 
 class HorizonSkyTest {
     // Invented points. No inputs or outputs came from a home.
@@ -34,7 +38,7 @@ class HorizonSkyTest {
             val sky = places[values[0].toInt()]
             val now = values[1].toLong()
             val day = sky.day(now)
-            val track = HorizonTrack(day, sky.flip, sky.zone)
+            val track = HorizonTrack(day, sky.flip, sky.winterDarkness(now))
             val sun = track.sun(now)
             val pos = sky.position(now)
             val moon = track.moon(pos, sky.flip)
@@ -51,5 +55,50 @@ class HorizonSkyTest {
                 assertEquals("row $i field $column", values[column + 2], value?.toDouble() ?: -1.0, tolerance)
             }
         }
+    }
+
+    @Test fun dstSpringForwardRecomputesPreviousDayOnCachedSky() {
+        val loc = location(52, -79, 111, "America/New_York")
+        val cached = requireNotNull(HorizonSky.from(loc))
+        val fresh = requireNotNull(HorizonSky.from(loc))
+        // 2026-03-08 is US DST spring-forward (23 h day).
+        // 2026-03-09 00:30 EDT = 04:30Z (now - 24h is Mar 7 23:30 EST).
+        // 2026-03-09 01:10 EDT = 05:10Z (now - 24h is Mar 8 00:10 EST; solar noon on Mar 8 is 13:28 EDT so < 12h after).
+        // 2026-03-09 01:35 EDT = 05:35Z (> 12h after Mar 8 solar noon -> advances to Mar 9).
+        fun utc(year: Int, month: Int, day: Int, hour: Int, min: Int): Long =
+            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(year, month - 1, day, hour, min, 0)
+            }.timeInMillis
+        val t0030 = utc(2026, 3, 9, 4, 30)
+        val t0110 = utc(2026, 3, 9, 5, 10)
+        val t0135 = utc(2026, 3, 9, 5, 35)
+
+        cached.day(t0030)
+        val at0110Cached = cached.day(t0110)
+        val at0110Fresh = fresh.day(t0110)
+        assertEquals("cached sky must match fresh sky after DST spring-forward", at0110Fresh.noon, at0110Cached.noon)
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("America/New_York")).apply { timeInMillis = at0110Cached.noon }
+        assertEquals("still on March 8 solar day at 01:10 EDT", 8, cal.get(Calendar.DAY_OF_MONTH))
+
+        val at0135Cached = cached.day(t0135)
+        cal.timeInMillis = at0135Cached.noon
+        assertEquals("advances to March 9 solar day at 01:35 EDT", 9, cal.get(Calendar.DAY_OF_MONTH))
+    }
+
+    @Test fun polarSeasonUsesCurrentInstantNotSelectedSolarNoon() {
+        val sky = requireNotNull(HorizonSky.from(location(89, 0, 0, "UTC")))
+        val mar1 = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, Calendar.MARCH, 1, 0, 5, 0)
+        }.timeInMillis
+        val day = sky.day(mar1)
+        val noonCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day.noon }
+        assertEquals("selected solar noon is still Feb 28", 28, noonCal.get(Calendar.DAY_OF_MONTH))
+        assertNull(day.rise)
+        assertFalse("March 1 is northern spring, not winter darkness", sky.winterDarkness(mar1))
+        val track = HorizonTrack(day, sky.flip, sky.winterDarkness(mar1))
+        assertEquals("polar-day curve puts horizon at bottom of curve (146 * scale)", 146.0 * track.scale, track.horizon, 0.2)
+        assertTrue(sky.winterDarkness(mar1 - 600_000L)) // Feb 28 23:55 UTC is still winter
     }
 }

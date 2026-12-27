@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaIntl
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -27,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
+import java.util.TimeZone
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -34,7 +36,10 @@ internal object HorizonCardSpec : CardSpec(
     type = "custom:horizon-card",
     build = {
         val sky = HorizonSky.from(ctx.haConfig())
-        if (sky == null) island() else OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String))
+        val themeOverrides = ctx.theme.vars.keys.any { it.startsWith("hc-") } ||
+            ctx.theme.cardMod.customProperties.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") }
+        if (sky == null || themeOverrides) island()
+        else OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String))
     },
     masonry = MasonrySize.Static { 6 },
     gridMinimums = { HaGridSize(6, null) },
@@ -42,13 +47,14 @@ internal object HorizonCardSpec : CardSpec(
 
 internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSky, language: String?) : CardSurface(ctx), ExactHeight {
     private val locale = HaLocale.current.let { it.copy(language = language ?: it.language) }
-    private val displayZone = if (locale.timeZone == "local") HaLocale.timeZone(locale) else sky.zone
     private val em = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp
     private val labels = words.optJSONArray(locale.language) ?: words.optJSONArray(locale.language.substringBefore('-')) ?: words.getJSONArray("en")
     private val header = Fields(ctx, em * 1.2f, listOf(labels.getString(0), labels.getString(1)), sky.flip)
     private val footer = Fields(ctx, em, (2..4).map { labels.getString(it) }, sky.flip)
     internal val graphView = HorizonGraph(ctx.context, ctx.theme.dark, sky.flip)
     private var track: HorizonTrack? = null
+    private var formattedDay: SolarDay? = null
+    private var formattedZoneKey: String? = null
     private var attached = false
     internal var timerPending = false
         private set
@@ -68,14 +74,35 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 
     private fun onScreen(): Boolean = attached && !paused && isShown && windowVisibility == VISIBLE && failure == null
 
+    /** Upstream I18N.ts:73-88: for `language`/`system`, 12-hour only when the formatted string contains ASCII AM/PM. */
+    private fun use12h(): Boolean = when (locale.timeFormat) {
+        "language", "system" -> {
+            val tag = if (locale.timeFormat == "system") HaFormat.systemTag() else locale.language
+            val data = HaIntl.of(tag)
+            if (!data.amPm) false else {
+                val sample = data.dateFormat("miniGraphTime.h12")?.format(0L, TimeZone.getTimeZone("UTC")).orEmpty()
+                "AM" in sample || "PM" in sample
+            }
+        }
+        else -> locale.timeFormat == "12"
+    }
+
     internal fun update(): Boolean {
         val now = ctx.now()
         val day = sky.day(now)
-        val path = track?.takeIf { it.day === day } ?: HorizonTrack(day, sky.flip, sky.zone).also {
-            track = it
+        val winter = sky.winterDarkness(now)
+        val path = track?.takeIf { it.day === day && (day.rise != null || it.winterDarkness == winter) }
+            ?: HorizonTrack(day, sky.flip, winter).also { track = it }
+        val zone = if (locale.timeZone == "local") HaLocale.deviceTimeZone() else sky.zone
+        val zoneKey = "${zone.id}:${zone.getOffset(now)}"
+        if (formattedDay !== day || formattedZoneKey != zoneKey) {
+            formattedDay = day
+            formattedZoneKey = zoneKey
+            val fmtKey = if (use12h()) "miniGraphTime.h12" else "miniGraphTime.h23"
+            val template = HaIntl.of(locale.language).dateFormat(fmtKey) ?: HaIntl.of("en").dateFormat(fmtKey)
             fun time(ms: Long?): String {
                 if (ms == null) return "-"
-                val formatted = HaFormat.formatTime(ms, locale, tz = displayZone)
+                val formatted = template?.format(ms, zone).orEmpty()
                 return if (locale.language == "bg") formatted.replace(" ч.", "") else formatted
             }
             header.times(listOf(time(day.rise), time(day.set)))
@@ -147,8 +174,10 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
         graphView.measure(graphSpan, MeasureSpec.makeMeasureSpec(chart.roundToInt(), MeasureSpec.EXACTLY))
         // Half-em padding and 1em margins. The header and footer rows each reclaim .3em.
         // <svg> is inline inside .horizon-card-graph, so standards-mode line layout adds a 1em baseline strut below it.
+        header.originY = paddingTop + 1.5f * em
         graphTop = paddingTop + 2.2f * em + header.exact
         footerTop = graphTop + chart + footer.inlineStrut + em
+        footer.originY = footerTop
         exactHeightPx = footerTop + footer.exact + 1.2f * em + paddingBottom
         setMeasuredDimension(width, resolveSize(exactHeightPx.roundToInt(), heightMeasureSpec))
     }
@@ -180,6 +209,7 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
     private val minimum = IntArray(labels.size)
     private val spill = CardSpill(this)
     var insetPx = 0
+    var originY = 0f
     var exact = 0f
         private set
 
@@ -197,7 +227,7 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
             cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.NORMAL), size / ctx.dp)
             setTextColor(color)
             includeFontPadding = false
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
         }
         for (s in labels) {
             val name = label(em, ctx.theme.secondaryTextColor)
@@ -283,9 +313,9 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
             val time = getChildAt(i * 2 + 1) as TextView
             val w = MeasureSpec.makeMeasureSpec(columns[i], MeasureSpec.EXACTLY)
             name.measure(w, free)
-            name.gravity = if (name.lineCount > 1) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
+            name.gravity = if (name.lineCount > 1) Gravity.START or Gravity.TOP else Gravity.CENTER_HORIZONTAL or Gravity.TOP
             val height = nameHeight * name.lineCount
-            name.measure(w, MeasureSpec.makeMeasureSpec(height.roundToInt(), MeasureSpec.EXACTLY))
+            name.measure(w, free)
             // A 0.7em AM/PM span inherits the parent's 1.1em line-height length, expanding the line box below the baseline.
             val secondaryExtra = if (time.text is Spanned) {
                 time.paint.fontMetrics.let { fm -> (-0.15f * (fm.ascent + fm.descent)).coerceAtLeast(0f) }
@@ -294,8 +324,6 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
             time.setLineSpacing(timeLineH - time.paint.fontSpacing, 1f)
             time.measure(w, free)
             val lines = time.lineCount.coerceAtLeast(1)
-            val drawnTimeH = timeHeight + (lines - 1) * timeLineH
-            time.measure(w, MeasureSpec.makeMeasureSpec(drawnTimeH.roundToInt(), MeasureSpec.EXACTLY))
             exact = maxOf(exact, height + timeLineH * lines)
         }
         setMeasuredDimension(totalWidth, exact.roundToInt())
@@ -313,12 +341,19 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
         }
         for (i in columns.indices) {
             val j = if (flip != rtl) columns.lastIndex - i else i
-            val name = getChildAt(2 * j)
-            val time = getChildAt(2 * j + 1)
+            val name = getChildAt(2 * j) as TextView
+            val time = getChildAt(2 * j + 1) as TextView
             val left = x.roundToInt()
             val right = left + columns[j]
-            name.layout(left, 0, right, name.measuredHeight)
-            time.layout(left, name.bottom, right, name.bottom + time.measuredHeight)
+            // Snap each first-line baseline to Gecko's exact CSS line-box baseline (handles negative half-leading at 1.1em).
+            val nfm = name.paint.fontMetrics
+            val nameAbove = CssLineBoxSpan.geckoAbove(-nfm.ascent, nfm.descent, name.textSize, nameHeight, name.typeface)
+            val nameTop = (originY + nameAbove).roundToInt() - top - name.baseline
+            name.layout(left, nameTop, right, nameTop + name.measuredHeight)
+            val tfm = time.paint.fontMetrics
+            val timeAbove = CssLineBoxSpan.geckoAbove(-tfm.ascent, tfm.descent, time.textSize, timeHeight, time.typeface)
+            val timeTop = (originY + nameHeight * name.lineCount + timeAbove).roundToInt() - top - time.baseline
+            time.layout(left, timeTop, right, timeTop + time.measuredHeight)
             x += columns[j] + space
         }
     }

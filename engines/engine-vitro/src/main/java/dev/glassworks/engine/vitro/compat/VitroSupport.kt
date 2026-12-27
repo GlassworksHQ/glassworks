@@ -98,6 +98,7 @@ object VitroSupport {
             type == "custom:mini-graph-card" -> setOf("mini-graph-card-bundle.js", "mini-graph-card.js")
             type == "custom:mini-media-player" -> setOf("mini-media-player-bundle.js", "mini-media-player.js")
             type == "custom:weather-card" -> setOf("weather-card.js")
+            type == "custom:horizon-card" -> setOf("lovelace-horizon-card.js")
             type == "custom:mod-card" -> setOf("card-mod.js")
             type == "custom:gap-card" || type == "custom:layout-break" -> setOf("layout-card.js")
             else -> setOf(type.removePrefix("custom:") + ".js")

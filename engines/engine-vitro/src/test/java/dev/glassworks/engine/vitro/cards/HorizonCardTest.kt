@@ -15,15 +15,20 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroClock
+import dev.glassworks.engine.vitro.compat.CardCompat
+import dev.glassworks.engine.vitro.compat.CardRoute
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.testContext
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.testTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.useTestSession
@@ -41,8 +46,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.util.Calendar
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -322,14 +329,185 @@ class HorizonCardTest {
     }
 
     @Test fun routesOnlyDefaultAndValidLanguageToNative() {
-        fun tier(json: String) = CardRouter.tier(LovelaceParser.parseCard(JSONObject(json)))
+        fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
+        fun tier(json: String) = CardRouter.tier(card(json))
         assertEquals(CardTier.NATIVE_HACS, tier("""{"type":"custom:horizon-card"}"""))
         assertEquals(CardTier.NATIVE_HACS, tier("""{"type":"custom:horizon-card","language":"sv"}"""))
+        assertEquals(CardTier.NATIVE_HACS, tier("""{"type":"custom:horizon-card","language":null}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","language":"zz"}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","fields":false}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","time_zone":"UTC"}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","graph":false}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","refresh_period":1}"""))
         assertEquals(CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","tap_action":{"action":"more-info"}}"""))
+        // Null values that change defaults or throw upstream must fall back to the web island.
+        for (key in listOf("moon", "now", "title", "latitude", "longitude", "time_zone")) {
+            assertEquals("$key: null falls back", CardTier.WEB_ISLAND, tier("""{"type":"custom:horizon-card","$key":null}"""))
+        }
+
+        // Real HACS script name (hacs.json -> lovelace-horizon-card.js) vs missing or mismatched script.
+        val realScripts = IslandScripts.of(listOf(LovelaceResource("/hacsfiles/lovelace-horizon-card/lovelace-horizon-card.js?hacstag=1", "module")))
+        val wrongScripts = IslandScripts.of(listOf(LovelaceResource("/hacsfiles/horizon-card/horizon-card.js", "module")))
+        val noScripts = IslandScripts.of(emptyList())
+        for (unsupported in listOf(
+            """{"type":"custom:horizon-card","graph":false}""",
+            """{"type":"custom:horizon-card","title":"Test"}""",
+            """{"type":"custom:horizon-card","fields":false}""",
+            """{"type":"custom:horizon-card","unknown_option":1}""",
+        )) {
+            val verdict = CardCompat.check(card(unsupported))
+            assertEquals(CardRoute.ISLAND, verdict.route)
+            assertTrue("real HACS script routes to island: $unsupported", verdict.inIsland(realScripts))
+            assertFalse("wrong filename does not match HACS script: $unsupported", verdict.inIsland(wrongScripts))
+            assertFalse("missing script keeps native fallback: $unsupported", verdict.inIsland(noScripts))
+        }
+    }
+
+    @Test fun fallsBackToIslandOnHcCardModAndThemeVars() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        VitroClock.freeze(1_782_059_400_000L)
+        val modCard = LovelaceParser.parseCard(JSONObject("""{"type":"custom:horizon-card","card_mod":{"style":"ha-card { --hc-card-padding: 0; --hc-day-color: red; }"}}"""))
+        val verdict = CardCompat.check(modCard)
+        assertEquals("--hc-* in card_mod falls back to island", CardRoute.ISLAND, verdict.route)
+        val withBoth = IslandScripts.of(listOf(
+            LovelaceResource("/hacsfiles/lovelace-horizon-card/lovelace-horizon-card.js", "module"),
+            LovelaceResource("/hacsfiles/lovelace-card-mod/card-mod.js", "module"),
+        ))
+        assertTrue(verdict.inIsland(withBoth))
+
+        fun collect(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { collect(g.getChildAt(it)) } } ?: emptyList())
+        val goodLoc = config(52.0, -79.0, 111.0, "America/New_York")
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"custom:horizon-card"}]}]}"""))
+        val catalog = ThemeCatalog(
+            defaultTheme = "HorizonThemed",
+            defaultDarkTheme = "HorizonThemed",
+            themes = mapOf("HorizonThemed" to ThemeCatalog.ThemeDefinition(base = mapOf("hc-day-color" to "red"))),
+        )
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val view = VitroView(activity, EntityStore(), 0).apply {
+                holdFirstBuildForStatesMs = 0
+                useTestSession(haConfig = { goodLoc })
+                setThemes(catalog)
+            }
+            view.setDashboard(dash, null)
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            val all = collect(view)
+            assertFalse("theme --hc-* override must not build native HorizonCardView", all.any { it is HorizonCardView })
+            assertTrue("theme --hc-* override falls back to WebIslandCardView", all.any { it is WebIslandCardView })
+        }
+    }
+
+    @Test fun matchesUpstreamClockCycleForKoreanGreekTraditionalChineseAndJapanese() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        val loc = config(52.0, -79.0, 111.0, "America/New_York")
+        VitroClock.freeze(1_782_059_400_000L) // 2026-06-21 12:30 EDT; noon ~13:18 EDT, sunset ~21:44 EDT
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            // Upstream I18N.ts:73-88 uses 12h for `language` only when formatted text contains ASCII AM/PM.
+            HaLocale.set(FrontendLocale(language = "en", timeFormat = "language", timeZone = "server"), notify = false)
+            for (lang in listOf("ko", "el", "zh-Hant")) {
+                val card = HorizonCardView(ctx(activity, dark = false, loc), requireNotNull(HorizonSky.from(loc)), lang)
+                layoutAt(card, 486)
+                val sunset = textsOf(card)[3]
+                val noon = textsOf(card)[7]
+                assertTrue("$lang uses 24h sunset (got $sunset)", sunset.startsWith("21:"))
+                assertTrue("$lang uses 24h noon (got $noon)", noon.startsWith("13:"))
+            }
+            // English `language` keeps AM/PM.
+            val enCard = HorizonCardView(ctx(activity, dark = false, loc), requireNotNull(HorizonSky.from(loc)), "en")
+            layoutAt(enCard, 486)
+            assertTrue("en uses 12h sunset (got ${textsOf(enCard)[3]})", textsOf(enCard)[3].contains("PM"))
+
+            // Explicit Japanese 12h uses h11 (0:xx at noon/midnight, not 12:xx).
+            // At lon=0 UTC, June 21 solar noon is ~12:01 UTC -> 午後0:01 in ja h11.
+            val utcLoc = config(52.0, 0.0, 0.0, "UTC")
+            HaLocale.set(FrontendLocale(language = "ja", timeFormat = "12", timeZone = "server"), notify = false)
+            val jaCard = HorizonCardView(ctx(activity, dark = false, utcLoc), requireNotNull(HorizonSky.from(utcLoc)), "ja")
+            layoutAt(jaCard, 486)
+            val jaNoon = textsOf(jaCard)[7]
+            assertTrue("ja explicit 12h noon uses h11 午後0:xx (got $jaNoon)", jaNoon.startsWith("午後0:"))
+        }
+    }
+
+    @Test fun updatesTimesWhenDeviceTimeZoneChangesInLocalMode() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        val loc = config(52.0, -79.0, 111.0, "America/New_York")
+        VitroClock.freeze(1_782_059_400_000L) // 2026-06-21; sunrise is 08:53 UTC = 10:53 CEST (Europe/Stockholm)
+        try {
+            HaLocale.deviceZoneChanged("UTC")
+            HaLocale.set(FrontendLocale(language = "en", timeFormat = "24", timeZone = "local"), notify = false)
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                val card = HorizonCardView(ctx(activity, dark = false, loc), requireNotNull(HorizonSky.from(loc)), "en")
+                layoutAt(card, 486)
+                assertTrue("initial local UTC sunrise (got ${textsOf(card)[1]})", textsOf(card)[1].startsWith("08:"))
+                HaLocale.deviceZoneChanged("Europe/Stockholm")
+                card.update()
+                assertTrue("updated local Stockholm sunrise (got ${textsOf(card)[1]})", textsOf(card)[1].startsWith("10:"))
+            }
+        } finally {
+            HaLocale.deviceZoneChanged(null)
+        }
+    }
+
+    @Test fun polarMonthBoundaryUpdatesCurveOnExistingCard() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        val polar = config(89.0, 0.0, 0.0, "UTC")
+        val feb28 = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+            clear()
+            set(2026, Calendar.FEBRUARY, 28, 23, 55, 0)
+        }.timeInMillis
+        val mar1 = feb28 + 600_000L
+        VitroClock.freeze(feb28)
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val card = HorizonCardView(ctx(activity, dark = true, polar), requireNotNull(HorizonSky.from(polar)), "en")
+            activity.setContentView(card)
+            layoutAt(card, 486)
+            val before = drawIntoBitmap(card.graphView)
+            VitroClock.freeze(mar1)
+            assertTrue("crossing into March 1 invalidates polar graph", card.update())
+            val after = drawIntoBitmap(card.graphView)
+            assertFalse("polar-day curve differs from winter darkness curve", before.sameAs(after))
+            before.recycle()
+            after.recycle()
+        }
+    }
+
+    @Test fun headerAndFooterBaselinesMatchGeckoAcrossFiveDensities() {
+        val loc = config(52.0, -79.0, 111.0, "America/New_York")
+        VitroClock.freeze(1_782_059_400_000L)
+        HaLocale.set(FrontendLocale(language = "en", timeFormat = "12", timeZone = "server"), notify = false)
+        for ((dpi, dp) in listOf(160 to 1f, 213 to 213f / 160f, 240 to 1.5f, 320 to 2f, 420 to 2.625f)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                val c = ctx(activity, dark = true, loc)
+                val card = HorizonCardView(c, requireNotNull(HorizonSky.from(loc)), "en")
+                layoutAt(card, (324 * dp).roundToInt())
+                val em = c.scaledSp(c.pageSize(PageSize.M)) * c.dp
+                for ((rowIdx, rowEm) in listOf(0 to em * 1.2f, 2 to em)) {
+                    val row = card.getChildAt(rowIdx) as ViewGroup
+                    val name = row.getChildAt(0) as TextView
+                    val time = row.getChildAt(1) as TextView
+                    val nameH = (c.cssVarLine("ha-line-height-normal", rowEm / c.dp) ?: (rowEm / c.dp * 1.6f)) * c.dp
+                    val timeH = rowEm * 1.2f * 1.1f
+                    val nfm = name.paint.fontMetrics
+                    val tfm = time.paint.fontMetrics
+                    val expectedGap = (CssLineBoxSpan.geckoAbove(-tfm.ascent, tfm.descent, time.textSize, timeH, time.typeface) + nameH) -
+                        CssLineBoxSpan.geckoAbove(-nfm.ascent, nfm.descent, name.textSize, nameH, name.typeface)
+                    val actualGap = (time.top + time.baseline) - (name.top + name.baseline)
+                    assertTrue("dpi=$dpi row=$rowIdx name->time gap actual=$actualGap expected=$expectedGap",
+                        kotlin.math.abs(actualGap - expectedGap) <= 1f)
+                    // Verify time baseline sits above the clamped Android Gravity.CENTER baseline when 1.1em < fontHeight.
+                    val clampedTimeBaseline = nameH.roundToInt() + time.baseline
+                    val actualTimeBaselineInRow = time.top + time.baseline
+                    assertTrue("dpi=$dpi row=$rowIdx applies negative half-leading (actual=$actualTimeBaselineInRow vs clamped=$clampedTimeBaseline)",
+                        actualTimeBaselineInRow < clampedTimeBaseline)
+                }
+            }
+        }
     }
 }

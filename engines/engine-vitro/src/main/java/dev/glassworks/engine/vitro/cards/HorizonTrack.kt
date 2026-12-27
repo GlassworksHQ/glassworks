@@ -5,8 +5,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import java.util.Calendar
-import java.util.TimeZone
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -14,7 +12,7 @@ import kotlin.math.sign
 
 /** The release calls getPointAtLength on its SVG before and after scaling the two cubic curves.
  * Tabulate one symmetric half once per solar day. 128 chords keep the error below 0.02 viewBox units. */
-internal class HorizonTrack(val day: SolarDay, flip: Boolean, zone: TimeZone) {
+internal class HorizonTrack(val day: SolarDay, flip: Boolean, val winterDarkness: Boolean) {
     private class Curve(val scale: Double) {
         private val lengths = DoubleArray(129)
         private fun x(t: Double) = 5 + t * (295.002 + t * (-75.006 + 50.004 * t))
@@ -41,10 +39,7 @@ internal class HorizonTrack(val day: SolarDay, flip: Boolean, zone: TimeZone) {
 
     class Point(val x: Double, val y: Double)
 
-    private val sunrise = day.rise?.let { it - day.noon } ?: run {
-        val month = Calendar.getInstance(zone).apply { timeInMillis = day.noon }.get(Calendar.MONTH)
-        if ((month in 2..8) == flip) 0L else -43_200_000L
-    }
+    private val sunrise = day.rise?.let { it - day.noon } ?: if (winterDarkness) 0L else -43_200_000L
     val scale = 63 / (63 + abs(original.point(sunrise).y - 83))
     private val curve = Curve(scale)
     val horizon = curve.point(sunrise).y

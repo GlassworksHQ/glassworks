@@ -11876,7 +11876,15 @@
         }
       },
       "custom:horizon-card": {
-        "note": "Horizon Card v1.5.3, default sun and moon graph and five solar events. Requires Home Assistant’s location and time zone at runtime. Other options keep the card in its web island.",
+        "note": "Horizon Card v1.5.3, default sun and moon graph and five solar events. Requires Home Assistant’s location and time zone at runtime. Other options, null values that alter defaults, and --hc-* custom properties keep the card in its web island.",
+        "notNull": [
+          "moon",
+          "now",
+          "title",
+          "latitude",
+          "longitude",
+          "time_zone"
+        ],
         "keys": {
           "language": {
             "values": [

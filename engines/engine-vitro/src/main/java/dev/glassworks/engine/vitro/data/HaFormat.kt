@@ -341,8 +341,7 @@ object HaFormat {
     }
 
     /** `formatTime`: "9:07 AM" or "09:07", by `useAmPm`. */
-    fun formatTime(ms: Long, locale: FrontendLocale = HaLocale.current, tz: TimeZone = HaLocale.timeZone(locale)) =
-        fmt("time.${hc(locale)}", ms, locale, tz = tz)
+    fun formatTime(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("time.${hc(locale)}", ms, locale)
     /** `formatTimeWithSeconds`. */
     fun formatTimeWithSeconds(ms: Long, locale: FrontendLocale = HaLocale.current) = fmt("timeSeconds.${hc(locale)}", ms, locale)
     /** `formatTimeWithMilliseconds`: "9:15:24.123 PM", "21:15:24,123". */

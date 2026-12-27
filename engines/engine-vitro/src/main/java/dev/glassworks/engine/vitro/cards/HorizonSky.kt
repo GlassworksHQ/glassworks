@@ -8,6 +8,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import org.json.JSONObject
+import java.util.Calendar
 import java.util.TimeZone
 import kotlin.math.PI
 import kotlin.math.acos
@@ -44,7 +45,8 @@ internal class HorizonSky private constructor(
     val flip = latitude < 0
     private val phi = latitude * RAD
     private val west = -longitude * RAD
-    private var reference = Long.MIN_VALUE
+    private var todayRef = Long.MIN_VALUE
+    private var yesterdayRef = Long.MIN_VALUE
     private var today: SolarDay? = null
     private var yesterday: SolarDay? = null
 
@@ -69,13 +71,24 @@ internal class HorizonSky private constructor(
 
     fun day(now: Long): SolarDay {
         val ref = localNoon(now)
-        if (reference != ref) {
-            reference = ref
-            yesterday = events(localNoon(now - DAY))
-            today = events(ref)
+        val prevRef = localNoon(now - DAY)
+        if (yesterdayRef != prevRef) {
+            yesterdayRef = prevRef
+            yesterday = events(prevRef)
         }
         val previous = checkNotNull(yesterday)
-        return if (now < previous.noon + DAY / 2) previous else checkNotNull(today)
+        if (now < previous.noon + DAY / 2) return previous
+        if (todayRef != ref) {
+            todayRef = ref
+            today = events(ref)
+        }
+        return checkNotNull(today)
+    }
+
+    /** Upstream `isWinterDarkness`: uses the current instant's month, not the selected solar noon's. */
+    fun winterDarkness(now: Long): Boolean {
+        val month = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.MONTH)
+        return (month in 2..8) == flip
     }
 
     private fun events(ms: Long): SolarDay {
