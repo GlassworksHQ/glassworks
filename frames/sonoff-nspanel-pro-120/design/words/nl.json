@@ -50,6 +50,7 @@
     ],
     "drivers": {
       "win": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), geef het dan eenmalig met Zadig het WinUSB-stuurprogramma en koppel het los en weer aan. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
+      "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver), en koppel het los en weer aan. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
       "linux": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), voeg dan eenmalig een udev-regel toe voor 2207:330d en koppel het los en weer aan."
     },
     "undo": {

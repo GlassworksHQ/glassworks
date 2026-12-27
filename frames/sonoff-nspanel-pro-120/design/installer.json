@@ -155,6 +155,10 @@
       "title": "Keep mains power disconnected",
       "body": "Leave the rear power box disconnected while the case is open. Power the panel only through the internal micro-USB cable from this computer."
     },
+    "recoveryHelp": {
+      "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
+      "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. Unplug USB, try another micro-USB data cable or computer port, and repeat the bridge."
+    },
     "recoverySteps": [
       "**Disconnect all power**, including USB.",
       "**Remove the four screws** from the back cover.",
@@ -167,13 +171,14 @@
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
       "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#troubleshooting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
       "undoCli": "rkdeveloptool wl 139264 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md"
     },
     "undo": {

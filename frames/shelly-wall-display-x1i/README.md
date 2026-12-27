@@ -82,6 +82,57 @@ The relays and the wired wall switch are verified on a powered wall base. The ap
 1-output base, ignore the second one. Still to verify: the readings the 2-output and dimmer bases send over
 `/dev/ttyS5`.
 
+## Install
+
+Open **[kiln.glassworks.dev/shelly-wall-display-x1i](https://kiln.glassworks.dev/shelly-wall-display-x1i)** in Google
+Chrome or Microsoft Edge (Firefox and Safari do not support WebUSB) with a **USB-C to USB-A data cable**.
+
+### One-time setup for your computer
+
+In RockUSB Loader mode, the panel's screen stays dark and Chrome lists it as `Rockchip Loader (2207:330d)`. On a Mac
+there is nothing extra to set up. Windows and Linux need a one-time setup before Chrome or Edge can open it:
+
+| Operating system | One-time preparation |
+|---|---|
+| **macOS** | None. If you have `adb` installed, run `adb kill-server` first so nothing else holds the USB connection. |
+| **Windows** | Follow the [Zadig steps below](#windows-winusb-driver-with-zadig) once the panel is in RockUSB Loader (screen dark). |
+| **Linux** | Save the udev rules below to `/etc/udev/rules.d/51-shelly-x1i.rules`, run `sudo udevadm control --reload`, then unplug the panel and reconnect it. Stop `adb` if it is running (`adb kill-server`). |
+
+```
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="330d", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="0006", MODE="0660", TAG+="uaccess"
+```
+
+#### Windows: WinUSB driver with Zadig
+
+Chrome and Edge on Windows can only talk to RockUSB Loader through Microsoft's **WinUSB** driver. Before opening Zadig,
+make sure the panel is actually in RockUSB Loader (**screen completely dark**)—if you see the Shelly logo or an
+Android robot ("No command"), see [Troubleshooting](#troubleshooting) first, because Zadig will not list `2207:330d`
+in that mode.
+
+1. Download and open **[Zadig](https://zadig.akeo.ie/)**.
+2. In the top menu, click **Options** and check **List All Devices**.
+3. Open the large device dropdown at the top and select the panel. Look at the **USB ID** boxes right below the
+   dropdown to confirm you picked the right device: it must read **`2207`** and **`330D`** (the device name in the
+   dropdown varies depending on existing drivers—for example `Rockusb Device`, `Class for rockusb devices`, or
+   `Unknown Device`).
+4. To the right of the green arrow, make sure the target driver is set to **WinUSB** (use the up/down arrows next to
+   the box if another driver is selected).
+5. Click **Install Driver** (or **Replace Driver** if a Rockchip driver is already installed) and wait for Zadig to
+   finish.
+6. Close Zadig, unplug the USB-C cable from the panel, hold the rear pinhole button while plugging it back in, let go
+   after about 2 seconds, and click **Connect** in Kiln.
+
+If you previously installed Rockchip's driver for `RKDevTool`, switching `2207:330d` to WinUSB stops `RKDevTool` from
+seeing the panel until you roll the driver back in Device Manager.
+
+### Troubleshooting
+
+| Symptom | What to try |
+|---|---|
+| **The screen shows the Shelly logo and then an Android robot ("No command") instead of staying dark** | Holding the rear pinhole button worked, so the bootloader saw your button press—but when the panel does not detect a USB **data** connection from your computer, it boots Android Recovery ("No command") instead of RockUSB Loader. Unplug USB-C and detach the panel from its power base, switch to a **USB-C to USB-A data cable** plugged into a data USB-A port on your computer (USB-C to USB-C and charge-only cables will not work), then hold the rear pinhole button while plugging the cable in and let go after about 2 seconds. While the "No command" screen is showing, Kiln and Zadig will not list `2207:330d`. |
+| **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark (not normal Android or "No command") and that you are using a USB-C to USB-A data cable. On Windows, complete the [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D`, then unplug and reconnect. On Linux, add the [udev rules](#one-time-setup-for-your-computer) and reconnect. Close any other Kiln tab or `adb` (`adb kill-server`). |
+
 ## Hardware
 
 | Specification | Details |

@@ -54,6 +54,10 @@
       "title": "Use a USB-C to USB-A data cable (and do not use pinhole G)",
       "body": "USB-C to USB-C cables will not enumerate this panel, and the bottom pinhole is hardware reset only. During Undo, Kiln restarts into Loader over ADB automatically."
     },
+    "recoveryHelp": {
+      "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",
+      "body": "The panel didn't see a USB data connection from this computer. Unplug it, detach it from its power base, and try another USB-C to USB-A data cable or computer port."
+    },
     "recoveryMethods": [
       {
         "id": "adb",
@@ -90,13 +94,14 @@
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
       "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
       "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
     },
     "help": {
-      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#troubleshooting",
       "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
       "undoCli": "rkdeveloptool wl 51200 boot.img && rkdeveloptool wl 16384 uboot_a.img (from the backup, in Loader)",
-      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#status",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md#one-time-setup-for-your-computer",
       "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x2i/README.md"
     },
     "undo": {

@@ -55,6 +55,7 @@
     ],
     "drivers": {
       "win": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise ihm einmalig mit Zadig den WinUSB-Treiber zu und steck es dann aus und wieder ein. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Steck das Panel danach aus und wieder ein. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
       "linux": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:330d hinzu und steck es dann aus und wieder ein."
     },
     "undo": {

@@ -56,6 +56,7 @@
     ],
     "drivers": {
       "win": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), use o Zadig uma vez para dar a ele o driver WinUSB e depois desconecte e conecte de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
+      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 330D, escolha WinUSB e clique em Install Driver (ou Replace Driver), e depois desconecte e conecte de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
       "linux": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), adicione uma vez uma regra udev para 2207:330d e depois desconecte e conecte de novo."
     },
     "undo": {
