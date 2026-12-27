@@ -72,6 +72,15 @@ class DashboardThemesTest {
         assertEquals(0xff000000.toInt(), DashboardThemes(themes, true, "Bad").profile.primaryTextColor)
     }
 
+    @Test fun theViewChangesTheVariableButItsHostStillInheritsThePageText() {
+        val themes = ThemeCatalog.parse(JSONObject("""{"themes":{"Middle":{"primary-text-color":"#ddaa88"},
+            "Bad":{"primary-text-color":"banana"}}}"""))
+        val cache = DashboardThemes(themes, true, null)
+        val view = cache.view("Middle")
+        assertEquals(0xffddaa88.toInt(), view.primaryTextColor)
+        assertEquals(cache.profile.primaryTextColor, cache.card(view, "Bad").primaryTextColor)
+    }
+
     @Test fun bubbleRoutingReusesTheRenderedViewsBackgroundAndImageInTheEightViewCache() {
         for (background in listOf("#123456", JSONObject().put("image", "/local/sky.png"))) {
             val cache = DashboardThemes(catalog, false, "Page")
