@@ -15,11 +15,12 @@ import org.json.JSONObject
  *   `integration`, as HA's `hassConnected` sends it, so a domain the dashboard doesn't follow (an update's More Info)
  *   has its state words before anything shows it (#1749). On HA 2026.12 that's at most 57 components, 824 keys, about
  *   63 KB in English for an install that loaded them all. While it's out, the per-domain path doesn't ask for words
- *   again: the domains it would have asked wait for its answer, and those it lacked (or all of them, if HA refused it)
- *   are asked for then, one by one.
+ *   again: the domains it would have asked wait for its answer. Once it succeeds, every loaded component is answered
+ *   (domains with no `entity_component` keys are not asked a second time); only if HA refused it are the deferred
+ *   domains asked for per domain. Components loaded later arrive via `component_loaded` ([componentLoaded]).
  * - **Per domain and integration** ([load]): the icons (HA loads those lazily, per domain), and the words of an
- *   integration's entities (once the user's language is known) or a domain the connect request didn't cover. Each is
- *   asked once per connection.
+ *   integration's entities (once the user's language is known) or a domain when the connect request hasn't run or was
+ *   refused. Each is asked once per connection.
  *
  * - **The components HA loads later** ([componentLoaded]): their words again, once HA's burst of `component_loaded`
  *   events pauses, as HA's frontend refetches (`translations-mixin.ts`, 500 ms), but only theirs.
@@ -159,9 +160,8 @@ internal class DisplayRequests(
             if (gen != transport.generation) return@request
             // Words in a language the user has left since: that language's request is on its way.
             val result = if (res.optBoolean("success", false) && language == HaLocale.current.language) res.optJSONObject("result") else null
-            result?.let { r -> apply { HaDisplay.applyTranslations(r, true, domainsOf(r)) } }
-            // What it lacked is asked for (and counted) before the waiting sheets are told: an answer that was the last
-            // one out isn't any more, so they're told now, not after those words' round trip (#1826).
+            result?.let { r -> apply { HaDisplay.applyAllComponentTranslations(r) } }
+            // If HA refused the unfiltered request, ask for the deferred domains before telling waiting sheets (#1826).
             componentWordsIn(gen, seq)
             if (result != null) wordsIn(gen)
             settle(gen)
@@ -290,19 +290,6 @@ internal class DisplayRequests(
         // that came first, as HA sends them, has had them asked for already (#1824).
         val keyed = displayCount.reserve(gen, HaDisplay.keyedPlatforms().let { k -> names.filter { it in k } }.map { "pw:$it" }).map { it.substring(3) }
         ask(gen, "frontend/get_translations", "entity", keyed) { HaDisplay.applyTranslations(it, false, keyed) }
-    }
-
-    /** The domains whose `entity_component` words [result] holds (`component.<domain>.entity_component.…`). */
-    private fun domainsOf(result: JSONObject): Set<String> {
-        val out = HashSet<String>()
-        val keys = (result.optJSONObject("resources") ?: return out).keys()
-        while (keys.hasNext()) {
-            val k = keys.next()
-            if (!k.startsWith("component.")) continue
-            val d = k.substring(10).substringBefore('.')
-            if (k.startsWith("component.$d.entity_component.")) out += d
-        }
-        return out
     }
 }
 

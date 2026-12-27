@@ -270,8 +270,23 @@ internal class HaEntitySync(
                     when {
                         stale > cover.size - stale -> replaceEntitySubs()
                         added.isNotEmpty() -> {
-                            val id = subscribeEntityPart(added, entityOwner, live.gen)
-                            entitySubs = if (id > 0) EntitySubs(live.gen, live.ids + id, cover + added) else null
+                            // If a caller prioritizes part of the added set (e.g. tapping another view while the
+                            // rest of the dashboard was deferred), ask for its entities first so its build doesn't wait.
+                            val head = priorityEntities.filterTo(LinkedHashSet()) { it in added }
+                            val parts = if (head.isEmpty() || head.size == added.size) listOf(added)
+                            else listOf(head, added.filterTo(LinkedHashSet()) { it !in head })
+                            val ids = ArrayList(live.ids)
+                            var covered = cover
+                            for (part in parts) {
+                                val id = subscribeEntityPart(part, entityOwner, live.gen)
+                                if (id <= 0) {
+                                    entitySubs = null
+                                    return
+                                }
+                                ids += id
+                                covered = covered + part
+                            }
+                            entitySubs = EntitySubs(live.gen, ids, covered)
                         }
                     }
                 }

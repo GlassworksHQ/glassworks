@@ -76,7 +76,9 @@ class DashboardSubscriptionTest {
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
     private fun awaitMain(message: String, cond: () -> Boolean) = awaitCondition(message, tick = { idle() }, cond = cond)
+    private fun settleOtherViews() = advance(DashboardEntities.USABLE_SETTLE_MS + 50L)
 
     private fun readyPage(view: String = "living"): Page {
         val engine = VitroEngine(
@@ -109,16 +111,28 @@ class DashboardSubscriptionTest {
 
     @Test
     fun theDashboardIsSubscribedOnceWithTheViewOnScreenFirst() {
-        readyPage()
-        awaitMain("both parts") { subs().size == 2 }
+        val page = readyPage()
+        val vv = vitroView(page)
+        var readyCount = 0
+        vv.scheduler.onOtherViewsStatesReady = { readyCount++ }
+        // Before usable settle: only the active view's entities are subscribed, and other views' states are pending.
+        idle()
+        assertEquals(1, subs().size)
         assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
+        assertTrue(vv.scheduler.awaitingOtherViewsStates)
+        // Once the active view settles, the remaining views' entities go out in one second subscribe.
+        settleOtherViews()
+        awaitMain("both parts") { subs().size == 2 }
         assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door"), ids(subs()[1]))
+        awaitMain("second snapshot clears awaitingOtherViewsStates") { !vv.scheduler.awaitingOtherViewsStates }
+        assertEquals(1, readyCount)
     }
 
     @Test
     fun aViewSwitchSendsNoSubscribeAndWaitsForNoSnapshot() {
         val page = readyPage()
         val store = store(page)
+        settleOtherViews()
         awaitMain("every state of the dashboard") { subs().size == 2 && union.all { store[it] != null } }
         // From now on a subscription would never be answered: a view that waited for one would never build.
         server.holdEntitySnapshot = true
@@ -156,6 +170,7 @@ class DashboardSubscriptionTest {
     @Test
     fun aConfigChangeSubscribesOnlyItsNewIds() {
         val page = readyPage()
+        settleOtherViews()
         awaitMain("both parts") { subs().size == 2 }
         val updated = JSONObject(dashboard)
         updated.getJSONArray("views").getJSONObject(1).getJSONArray("cards")
@@ -177,6 +192,7 @@ class DashboardSubscriptionTest {
         server.dashboardConfig = bad
         val page = readyPage()
         val store = store(page)
+        settleOtherViews()
         awaitMain("every valid state") { union.all { store[it] != null } }
         assertTrue("never sent", subs().none { "not-an-id" in ids(it) })
         assertTrue("HA's frontend shows it as not found", store.isMissing("not-an-id"))
@@ -188,6 +204,7 @@ class DashboardSubscriptionTest {
     @Test
     fun aViewThatFollowsEveryEntityDoesSoOnlyWhileItShows() {
         val page = readyPage()
+        settleOtherViews()
         awaitMain("both parts") { subs().size == 2 }
         page.load("$base/wall-test/list")
         awaitMain("every entity") { subs().size == 3 }
@@ -202,6 +219,7 @@ class DashboardSubscriptionTest {
     @Test
     fun anIslandsRuntimeReadAddsOnlyThatEntity() {
         val page = readyPage()
+        settleOtherViews()
         awaitMain("both parts") { subs().size == 2 }
         val watch = page.javaClass.getDeclaredMethod("watchRuntimeEntity", String::class.java).apply { isAccessible = true }
         // A person tile's zone (#935): asked for on its own, never every entity.
@@ -241,5 +259,192 @@ class DashboardSubscriptionTest {
         val second = ids(subs()[1])
         assertEquals(big / 2 + 1, second.size)
         assertTrue("sensor.kitchen_temp" in second && "light.lounge_lamp" !in second)
+    }
+
+    @Test
+    fun activeViewFirstSubscribeIncludesBadgesVisibilityPopUpsTemplatesSidebarAndGuests() {
+        server.dashboardConfig = JSONObject("""{"title": "Rich", "views": [
+            {"title": "Living", "path": "living",
+             "badges": [{"type": "entity", "entity": "sensor.badge_temp"}],
+             "cards": [
+                {"type": "tile", "entity": "light.lounge_lamp",
+                 "visibility": [{"condition": "state", "entity": "binary_sensor.vis_flag", "state": "on"}]},
+                {"type": "vertical-stack", "cards": [
+                    {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#lights"},
+                    {"type": "tile", "entity": "light.popup_lamp"}
+                ]},
+                {"type": "custom:mushroom-template-card", "primary": "{{ states('sensor.tpl_val') }}"}
+             ]},
+            {"title": "Kitchen", "path": "kitchen",
+             "cards": [{"type": "entities", "entities": ["sensor.kitchen_temp"]}]}
+        ]}""")
+        server.initialEntities = JSONObject(FakeHaServer.ENTITIES_JSON)
+            .put("sensor.badge_temp", JSONObject("""{"s":"20","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+            .put("binary_sensor.vis_flag", JSONObject("""{"s":"on","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+            .put("light.popup_lamp", JSONObject("""{"s":"off","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+            .put("sensor.tpl_val", JSONObject("""{"s":"ok","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+            .put("update.sidebar_fw", JSONObject("""{"s":"off","a":{},"lc":1700000000.0,"lu":1700000000.0}"""))
+        val engine = VitroEngine(
+            fallback = RecordingEngine(),
+            settings = { settings },
+            enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+        ).also { engines += it }
+        val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
+        val vv = vitroView(page)
+        vv.sidebar.follow(setOf("update.sidebar_fw"))
+        page.load("$base/wall-test/living")
+        awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+        idle()
+
+        assertEquals("only the first subscribe before usable settle", 1, subs().size)
+        val first = ids(subs()[0])
+        assertEquals(
+            setOf(
+                "light.lounge_lamp",
+                "sensor.badge_temp",
+                "binary_sensor.vis_flag",
+                "light.popup_lamp",
+                "sensor.tpl_val",
+                "update.sidebar_fw",
+            ),
+            first,
+        )
+        assertFalse("other view's entity is deferred", "sensor.kitchen_temp" in first)
+
+        // IdleBlock / notifications follow entities via followWhile: even an entity in the deferred second subscribe
+        // must be subscribed immediately as a guest instead of being skipped as already followed.
+        val releaseGuest = vv.session!!.followWhile(setOf("sensor.kitchen_temp"))
+        awaitMain("guest subscribes deferred entity immediately") {
+            subs().size == 2 && "sensor.kitchen_temp" in ids(subs()[1])
+        }
+        releaseGuest()
+    }
+
+    @Test
+    fun tappingAnotherViewBeforeUsableAsksImmediatelyWithTappedViewFirst() {
+        val page = readyPage()
+        idle()
+        assertEquals(1, subs().size)
+        assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
+
+        // Tap Kitchen before USABLE_SETTLE_MS elapses: Kitchen's entities go out at once, prioritized ahead of Hall.
+        page.load("$base/wall-test/kitchen")
+        awaitMain("tapped view and remaining view subscribed immediately") { subs().size == 3 }
+        assertEquals(setOf("sensor.kitchen_temp"), ids(subs()[1]))
+        assertEquals(setOf("binary_sensor.front_door"), ids(subs()[2]))
+        // Active view's original subscription stays intact (additive).
+        assertTrue(server.commands("unsubscribe_events").none { u -> u.optInt("subscription") == subs()[0].getInt("id") })
+        awaitMain("states settled") { !vitroView(page).scheduler.awaitingOtherViewsStates }
+    }
+
+    @Test
+    fun hardLimitReleasesSecondSubscribeWhenActiveViewNeverBecomesUsable() {
+        // Hold lovelace/resources so the active view never finishes building or calls onMetrics.
+        server.holdTypes += "lovelace/resources"
+        val engine = VitroEngine(
+            fallback = RecordingEngine(),
+            settings = { settings },
+            enabled = { true },
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            socketFactory = server::connect,
+            testDashboard = { null },
+        ).also { engines += it }
+        val page = engine.open(activity, host, Color.BLACK).also { opened += it; idle() }
+        page.load("$base/wall-test/living")
+        awaitMain("first view subscribed") { subs().size == 1 }
+        assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
+
+        advance(DashboardEntities.HARD_LIMIT_MS - 200L)
+        assertEquals("still deferred before hard limit", 1, subs().size)
+
+        advance(300L)
+        awaitMain("second subscribe released by hard limit") { subs().size == 2 }
+        assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door"), ids(subs()[1]))
+        server.release("lovelace/resources")
+    }
+
+    @Test
+    fun reconnectWhileDeferredDoesNotLoseOrDoubleSubscriptions() {
+        val page = readyPage()
+        val vv = vitroView(page)
+        idle()
+        assertEquals(1, subs().size)
+        assertEquals(setOf("light.lounge_lamp"), ids(subs()[0]))
+        assertTrue(vv.scheduler.awaitingOtherViewsStates)
+
+        // Drop and reconnect before USABLE_SETTLE_MS: reconnect re-subscribes ONLY the active view's entities (no double).
+        server.dropConnection()
+        awaitMain("reconnected with active view subscription") {
+            server.sockets.size >= 2 &&
+                server.sockets.last().received.any { it.optString("type") == "subscribe_entities" }
+        }
+        val onSecondSocket = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        assertEquals("reconnect while deferred sends only the active view's subscribe", 1, onSecondSocket.size)
+        assertEquals(setOf("light.lounge_lamp"), ids(onSecondSocket[0]))
+
+        // Now settle: the second subscribe goes out once on the new connection.
+        settleOtherViews()
+        awaitMain("second subscribe on new connection") {
+            server.sockets.last().received.count { it.optString("type") == "subscribe_entities" } == 2
+        }
+        val afterSettle = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door"), ids(afterSettle[1]))
+        awaitMain("awaiting cleared after second snapshot") { !vv.scheduler.awaitingOtherViewsStates }
+    }
+
+    @Test
+    fun offlineDisconnectDuringDeferralDeliversFullScopeOnReconnectAfterRelease() {
+        val page = readyPage()
+        idle()
+        assertEquals(1, subs().size)
+
+        // Go offline while deferred, let settle release the rest into the client's scope, then come back online.
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("disconnected") { server.sockets.size == 1 }
+        settleOtherViews()
+        idle()
+        assertEquals("nothing sent while offline", 1, subs().size)
+
+        server.refuseConnections = false
+        val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
+        client.networkAvailable()
+        awaitMain("reconnected with active view first and other views second") {
+            server.sockets.size >= 2 &&
+                server.sockets.last().received.count { it.optString("type") == "subscribe_entities" } == 2
+        }
+        val onNew = server.sockets.last().received.filter { it.optString("type") == "subscribe_entities" }
+        assertEquals(setOf("light.lounge_lamp"), ids(onNew[0]))
+        assertEquals(setOf("sensor.kitchen_temp", "binary_sensor.front_door"), ids(onNew[1]))
+    }
+
+    @Test
+    fun awaitingOtherViewsStatesWaitsForSecondSnapshotBeforeSignallingReady() {
+        val page = readyPage()
+        val vv = vitroView(page)
+        var readySignals = 0
+        vv.scheduler.onOtherViewsStatesReady = { readySignals++ }
+        awaitMain("first view state in store") { store(page)["light.lounge_lamp"] != null }
+        assertTrue(vv.scheduler.awaitingOtherViewsStates)
+
+        // Hold the second subscribe's snapshot: even after the second subscribe is sent, idle prep must wait.
+        server.holdEntitySnapshot = true
+        settleOtherViews()
+        awaitMain("second subscribe sent") { subs().size == 2 }
+        idle()
+        assertTrue("still awaiting until second snapshot lands", vv.scheduler.awaitingOtherViewsStates)
+        assertEquals(0, readySignals)
+
+        // Deliver the second snapshot: now awaitingOtherViewsStates clears and signals ready once.
+        val secondId = subs()[1].getInt("id")
+        val snap = JSONObject().put("a", JSONObject()
+            .put("sensor.kitchen_temp", JSONObject(FakeHaServer.ENTITIES_JSON).getJSONObject("sensor.kitchen_temp"))
+            .put("binary_sensor.front_door", JSONObject(FakeHaServer.ENTITIES_JSON).getJSONObject("binary_sensor.front_door")))
+        server.pushEvent(secondId, snap)
+        awaitMain("second snapshot clears gate") { !vv.scheduler.awaitingOtherViewsStates }
+        assertEquals(1, readySignals)
     }
 }
