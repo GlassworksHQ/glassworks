@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONArray
@@ -102,7 +103,10 @@ class DialogDensityTest {
             val labels = texts(view.panel)
             // ha-row-item, the two value rows, the heading and the two frames. Only borders are whole device pixels.
             val twoLines = 41.6f * scale
-            val firstList = 24f + twoLines + maxOf(40f, 16f + 22.4f * scale) + 16f + twoLines
+            val date = HaFormat.formatDateTimeWithSeconds((entry.whenSec * 1000).toLong())
+            val dateLines = labels.single { it.text.toString() == date }.lineCount
+            val firstList = 24f + twoLines + maxOf(40f, 16f + 22.4f * scale) +
+                16f + (22.4f * dateLines + 19.2f) * scale
             val start = 68f + firstList + 16f + 22.4f * scale + 4f + 8f
             val borders = 5 * CardSurface.borderPx(1f, dp)
             for ((index, name) in names.withIndex()) {
@@ -139,9 +143,16 @@ class DialogDensityTest {
             place(view)
             val rows = view.rows.values.toList()
             assertEquals(4, rows.size)
-            for (row in rows) {
+            for ((index, row) in rows.withIndex()) {
+                assertEquals(index < 3, row.place.visibility == View.VISIBLE)
+                val switch = row.switch
+                val y = GeckoSnap.topIn(switch, view.panel)
+                val textTop = GeckoSnap.topIn(row.name, view.panel)
+                val last = if (index < 3) row.place else row.name
+                val textBottom = GeckoSnap.topIn(last, view.panel) + last.height
+                assertEquals("Speaker $index at $dp × $scale", (textTop + textBottom) / 2.0, y + switch.height / 2.0, 1.0)
                 fits(row.name, view.panel)
-                if (row.place.visibility == View.VISIBLE) fits(row.place, view.panel)
+                if (index < 3) fits(row.place, view.panel)
             }
             if (dp == 2.4f && scale == 1f) {
                 // API 29 GeckoView dialog-speakers-dark. Top and bottom of each switch track from the dialog top.
