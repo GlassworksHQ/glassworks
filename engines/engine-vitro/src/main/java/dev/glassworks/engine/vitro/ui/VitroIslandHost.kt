@@ -97,9 +97,10 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         for (card in around) {
             val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
             if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
-            val mod = if (cardModReaches(card, parent?.type == "custom:mod-card")) {
-                val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
-                ThemeResolver.cardStyleForLayout(card.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+            val built = card.asRefused() ?: card
+            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
             } else null
             if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
             theme = next

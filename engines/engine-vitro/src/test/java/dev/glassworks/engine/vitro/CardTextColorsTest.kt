@@ -780,4 +780,19 @@ class CardTextColorsTest {
         assertEquals("unsupported stack var triggers icon fallback", "entities",
             decision(""""card_mod":{"style":":host { --brand: oklch(0.7 0.1 150); }"},""", """"theme":"Card",""")?.cardType)
     }
+
+    @Test fun refusedCardIgnoresItsOwnCardModInIconThemeDecision() {
+        // Empty theme catalog: a refused entities card renders as HA's error card and ignores its own card_mod.
+        val refusedView = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
+            {"type":"entities",
+             "card_mod":{"style":"ha-card { --amber-color: oklch(0.7 0.1 150); }"},
+             "entities":[{"entity":"switch.a","color":"amber"},{}]}]}]}""")).views.single()
+        assertEquals("refused card stays native", null, view.fallbackDecision(refusedView))
+
+        val validView = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
+            {"type":"entities",
+             "card_mod":{"style":"ha-card { --amber-color: oklch(0.7 0.1 150); }"},
+             "entities":[{"entity":"switch.a","color":"amber"}]}]}]}""")).views.single()
+        assertEquals("same card without invalid row falls back", "entities", view.fallbackDecision(validView)?.cardType)
+    }
 }

@@ -74,7 +74,11 @@ function delta(base, next) {
 
 const browser = await launch();
 try {
-  const newest = python(pin, '--default');
+  const newest = execFileSync('python3', [pin, '--default'], {
+    cwd: root,
+    encoding: 'utf8',
+    env: { ...process.env, GW_VITRO_PARITY_HA: '' },
+  }).trim();
   assert.equal(newest, '2026.12', `Update ha-element-vars.mjs for new default release ${newest}`);
   const base = await capture(browser, newest);
   const table = { _comment: 'HA frontend element declarations (Apache-2.0, Copyright Home Assistant contributors). Run tools/vitro-parity/ha-element-vars.mjs to update.',
