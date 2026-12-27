@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
+import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridSize
@@ -177,6 +178,7 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
     private val timeHeight = em * 1.2f * 1.1f
     private val columns = IntArray(labels.size)
     private val minimum = IntArray(labels.size)
+    private val spill = CardSpill(this)
     var insetPx = 0
     var exact = 0f
         private set
@@ -273,6 +275,7 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
                 }
             }
         }
+        if (columns.sum() > totalWidth - insetPx) spill.spill() else spill.unspill()
         exact = 0f
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for (i in columns.indices) {

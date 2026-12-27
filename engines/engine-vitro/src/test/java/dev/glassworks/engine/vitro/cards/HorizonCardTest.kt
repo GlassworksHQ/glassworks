@@ -133,7 +133,11 @@ class HorizonCardTest {
             VitroClock.freeze(1_782_043_200_000L) // 2026-06-21T12:00:00Z
             val seLoc = config(59.33, 18.07, 28.0, "Europe/Stockholm")
             val seCard = HorizonCardView(ctx(activity, dark = false, seLoc), requireNotNull(HorizonSky.from(seLoc)), "sv")
+            activity.setContentView(seCard)
+            layoutAt(seCard, 225) // 150 CSS px: long Swedish header words overflow ha-card like GeckoView
+            assertFalse("overflowing Swedish row spills past card bounds", seCard.clipChildren)
             layoutAt(seCard, 486)
+            assertTrue("wide Swedish row restores card clipping", seCard.clipChildren)
             val seTexts = textsOf(seCard)
             assertEquals("Soluppgång", seTexts[0])
             assertEquals("Solnedgång", seTexts[2])
