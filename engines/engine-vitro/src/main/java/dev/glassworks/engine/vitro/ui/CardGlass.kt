@@ -57,8 +57,9 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
     private var fixedFresh: (() -> Drawable)? = null
     private var under = 0
     private var fill = 0
-    private var lastScrollX = 0
-    private var lastScrollY = 0
+    private var lastFixedX = 0
+    private var lastFixedY = 0
+    private val fixedPos = IntArray(2)
 
     /** The view whose background the pieces are drawn in, over [Pane.picture]. */
     private var space: View? = null
@@ -180,12 +181,10 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         if (seen != IslandSpill.epoch) find(into)
         var changed = false
         if (pane.glass?.fixed != null) {
-            val scroller = into.parent as? View
-            val sx = scroller?.scrollX ?: 0
-            val sy = scroller?.scrollY ?: 0
-            if (sx != lastScrollX || sy != lastScrollY) {
-                lastScrollX = sx
-                lastScrollY = sy
+            fixedOffset(into, fixedPos)
+            if (fixedPos[0] != lastFixedX || fixedPos[1] != lastFixedY) {
+                lastFixedX = fixedPos[0]
+                lastFixedY = fixedPos[1]
                 changed = true
             }
         }
@@ -194,10 +193,25 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         return true
     }
 
+    /** Visual top-left of [into] inside [host.shell] (same bounds as [host.backdrop]): toolbar, sidebar, subview bar, and scroll. */
+    private fun fixedOffset(into: View, out: IntArray) {
+        var ox = 0
+        var oy = 0
+        var v: View = into
+        while (v !== host.shell) {
+            val parent = v.parent as? ViewGroup ?: break
+            ox += v.left - parent.scrollX
+            oy += v.top - parent.scrollY
+            v = parent
+        }
+        out[0] = ox
+        out[1] = oy
+    }
+
     /** What the picture of [into]'s background is made of now, or null without glass. */
     private fun key(into: View): Key? {
-        val fw = if (fixedFresh != null) host.width else 0
-        val fh = if (fixedFresh != null) host.height else 0
+        val fw = if (fixedFresh != null) host.shell.width else 0
+        val fh = if (fixedFresh != null) host.shell.height else 0
         return Key(of ?: return null, into.width, into.height, (filter ?: return null).blurPx * host.dp, fill, fw, fh)
     }
 
@@ -396,6 +410,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         private val fixedPaint = Paint(plain)
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val fixedMatrix = Matrix()
+        private val drawPos = IntArray(2)
         private var fixedShader: BitmapShader? = null
         private val fills = HashMap<Int, ColorFilter?>()
 
@@ -421,12 +436,11 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             val glass = glass ?: return
             val fixed = glass.fixed
             if (fixed != null) {
-                val scroller = space?.parent as? View
-                val sx = (scroller?.scrollX ?: 0).toFloat()
-                val sy = (scroller?.scrollY ?: 0).toFloat()
+                val into = space
+                if (into != null) fixedOffset(into, drawPos) else { drawPos[0] = 0; drawPos[1] = 0 }
                 val step = fixed.step.toFloat()
                 fixedMatrix.setScale(step, step)
-                fixedMatrix.postTranslate(sx, sy)
+                fixedMatrix.postTranslate(-drawPos[0].toFloat(), -drawPos[1].toFloat())
                 fixedShader?.setLocalMatrix(fixedMatrix)
             }
             for (p in pieces) {

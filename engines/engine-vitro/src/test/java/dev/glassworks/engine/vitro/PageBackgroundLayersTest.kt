@@ -253,8 +253,11 @@ class PageBackgroundLayersTest {
         // Global theme (HA 20261125.5 hui-view-background.ts:86-114): standalone "fixed" locks all layers.
         val globalBg = ThemeResolver.resolve(cat, dark = true).background as ThemeBackground.Layers
         assertTrue("global theme standalone fixed locks all layers", globalBg.css.allFixed)
+        // Profile-selected theme (overrideTheme with viewTheme = false): also global, so standalone "fixed" locks all layers.
+        val profileBg = ThemeResolver.resolve(cat, dark = true, overrideTheme = "T").background as ThemeBackground.Layers
+        assertTrue("profile theme standalone fixed locks all layers", profileBg.css.allFixed)
         // View-level theme override: hui-view-background doesn't re-run on view.theme change (verified in GeckoView 20261125.5).
-        val viewThemeBg = ThemeResolver.resolve(cat, dark = true, overrideTheme = "T").background as ThemeBackground.Layers
+        val viewThemeBg = ThemeResolver.resolve(cat, dark = true, overrideTheme = "T", viewTheme = true).background as ThemeBackground.Layers
         assertTrue("view theme keeps layer 1 scrolling", !viewThemeBg.css.layers[0].fixed)
         assertTrue("view theme keeps layer 2 fixed", viewThemeBg.css.layers[1].fixed)
         // Global theme with trailing comma after fixed (`fixed,`): split(" ") has "fixed,", so per-layer stays split.
@@ -652,6 +655,238 @@ class PageBackgroundLayersTest {
             Thread.sleep(150)
             shadowOf(Looper.getMainLooper()).idle()
             assertEquals("after failure keeps explicit trailing color", 0xFF00FF00.toInt(), (vv.background as? ColorDrawable)?.color)
+        }
+    }
+
+    @Test
+    fun threeAndFourValueEdgeOffsetPositionsRouteParseAndDraw() {
+        val imgBg = "url('/local/a.png') right 20px bottom 20px no-repeat"
+        val gradBg = "linear-gradient(#ff0000, #ff0000) right 20px bottom 20px no-repeat, #0000ff"
+        for (bg in listOf(imgBg, gradBg)) {
+            val viewCfg = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"Pos","background":"$bg","cards":[{"type":"markdown","content":"Hi"}]}]}"""),
+            ).views.single()
+            assertNull("edge-offset `$bg` must route natively", WebFallback.viewReason(viewCfg))
+        }
+
+        // 3- and 4-value CSS edge+offset parsing.
+        val fourPx = ViewImageBackground.parseCss(imgBg, 0)!!
+        assertEquals(ViewImageBackground.Align.EndPx(20f), fourPx.alignX)
+        assertEquals(ViewImageBackground.Align.EndPx(20f), fourPx.alignY)
+
+        val swappedPct = ViewImageBackground.parseCss("url('/local/a.png') bottom 10px right 30% no-repeat", 0)!!
+        assertEquals(ViewImageBackground.Align.Fraction(0.7f), swappedPct.alignX)
+        assertEquals(ViewImageBackground.Align.EndPx(10f), swappedPct.alignY)
+
+        val threeCenter = ViewImageBackground.parseCss("url('/local/a.png') center bottom 20px no-repeat", 0)!!
+        assertEquals(ViewImageBackground.Align.Fraction(0.5f), threeCenter.alignX)
+        assertEquals(ViewImageBackground.Align.EndPx(20f), threeCenter.alignY)
+
+        val threeEdge = ViewImageBackground.parseCss("url('/local/a.png') right 20px bottom no-repeat", 0)!!
+        assertEquals(ViewImageBackground.Align.EndPx(20f), threeEdge.alignX)
+        assertEquals(ViewImageBackground.Align.Fraction(1f), threeEdge.alignY)
+
+        // Invalid 3- and 4-value positions stay rejected.
+        for (bad in listOf("center 20px bottom", "left 10px right", "left 10px 20px", "right 20px left 10px")) {
+            assertNull("invalid position `$bad` must be rejected", ViewImageBackground.parseCss("url('/local/a.png') $bad no-repeat", 0))
+        }
+
+        // Drawing with ViewBackgroundDrawable: 20x20 red square at right 20px bottom 20px in 200x100 -> [160, 60, 180, 80].
+        val redBmp = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
+        val imgOut = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        val drawable = dev.glassworks.engine.vitro.ui.ViewBackgroundDrawable(
+            redBmp,
+            fourPx.copy(fallbackColor = Color.BLUE),
+            dp = 1f,
+            naturalWidth = 20,
+            naturalHeight = 20,
+        )
+        drawable.setBounds(0, 0, 200, 100)
+        drawable.draw(Canvas(imgOut))
+        assertEquals(160f, drawable.drawnRectForTests.left, 0.01f)
+        assertEquals(60f, drawable.drawnRectForTests.top, 0.01f)
+        assertEquals(180f, drawable.drawnRectForTests.right, 0.01f)
+        assertEquals(80f, drawable.drawnRectForTests.bottom, 0.01f)
+        assertEquals(Color.RED, imgOut.getPixel(170, 70))
+        assertEquals(Color.BLUE, imgOut.getPixel(190, 90))
+
+        // Drawing with CssBackgroundDrawable (gradient with right 20px bottom 20px and no explicit size).
+        val parsedGrad = CssBackground.parse(gradBg, allowImages = true)!!
+        val gradOut = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        CssBackgroundDrawable(parsedGrad, 1f).apply {
+            setBounds(0, 0, 200, 100)
+            draw(Canvas(gradOut))
+        }
+        assertTrue("top-left area is red", Color.red(gradOut.getPixel(10, 10)) > 240)
+        assertTrue("right 20px strip exposes blue", Color.blue(gradOut.getPixel(190, 50)) > 240)
+        assertTrue("bottom 20px strip exposes blue", Color.blue(gradOut.getPixel(100, 90)) > 240)
+    }
+
+    @Test
+    fun profileThemeAndDefaultThemeModesFollowHaFixedRuleWhileViewThemeDoesNot() {
+        val themesJson = """{
+            "default_theme":"LightOnlyFixed",
+            "default_dark_theme":"LightOnlyFixed",
+            "themes":{
+                "LightOnlyFixed":{"lovelace-background":"linear-gradient(red, transparent), linear-gradient(blue, black) fixed"},
+                "ProfileFixed":{"lovelace-background":"linear-gradient(red, transparent), linear-gradient(blue, black) fixed"}
+            }
+        }"""
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            // One-mode default theme (light-only) when dark mode is preferred: VitroView sets userThemeName = "LightOnlyFixed"
+            // internally because preferred != nextDark. Must still count as global theme, NOT a view theme.
+            val vv = VitroView(controller.get(), EntityStore(), Color.BLACK).apply {
+                useTestSession(haBase = "http://192.0.2.1:8123")
+                holdFirstBuildForStatesMs = 0
+                darkMode = true
+            }
+            vv.setThemes(ThemeCatalog.parse(JSONObject(themesJson)))
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"One","path":"one","cards":[{"type":"markdown","content":"Hi"}]}]}"""),
+            )
+            vv.setDashboard(dash, "one")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 400, 300)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals("one-mode default theme sets userThemeName when mode differs", "LightOnlyFixed", vv.userThemeName)
+            val defaultContent = (vv.viewCache[0] as ScrollView).getChildAt(0)
+            assertNull("one-mode default theme locks all layers off scroll content", defaultContent.background)
+            assertEquals(View.VISIBLE, vv.backdrop.visibility)
+
+            // User profile theme set via setUserTheme (not view.theme): standalone fixed locks all layers.
+            vv.setUserTheme("ProfileFixed", true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val profileContent = (vv.viewCache[0] as ScrollView).getChildAt(0)
+            assertNull("profile theme locks all layers off scroll content", profileContent.background)
+            assertEquals(View.VISIBLE, vv.backdrop.visibility)
+
+            // View-level `theme: ProfileFixed`: hui-view-background keeps per-layer attachment (scroll top + fixed bottom).
+            val viewDash = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"V","path":"v","theme":"ProfileFixed","cards":[{"type":"markdown","content":"Hi"}]}]}"""),
+            )
+            vv.setUserTheme(null, true)
+            vv.setDashboard(viewDash, "v")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 400, 300)
+            shadowOf(Looper.getMainLooper()).idle()
+            val viewThemeContent = (vv.viewCache[0] as ScrollView).getChildAt(0)
+            assertTrue("view theme keeps top layer scrolling", viewThemeContent.background is CssBackgroundDrawable)
+            assertTrue("view theme keeps bottom layer fixed on backdrop", vv.backdrop.background is CssBackgroundDrawable)
+            assertEquals(View.VISIBLE, vv.backdrop.visibility)
+        }
+    }
+
+    @Test
+    fun fixedBlurBehindGlassAlignsWithBackdropWithToolbarAndScroll() {
+        CardGlass.worker = Executor { it.run() }
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val tallLines = (1..40).joinToString("\\n\\n") { "." }
+            val vv = VitroView(controller.get(), EntityStore(), Color.BLACK).apply {
+                useTestSession(haBase = "http://192.0.2.1:8123")
+                holdFirstBuildForStatesMs = 0
+                hideHeader = false
+            }
+            vv.setThemes(
+                ThemeCatalog.parse(
+                    JSONObject(
+                        """{"default_theme":"GlassBar","default_dark_theme":"GlassBar","themes":{"GlassBar":{
+                            "lovelace-background":"linear-gradient(transparent, transparent), linear-gradient(180deg, #ff0000 0%, #ff0000 50%, #0000ff 50%, #0000ff 100%) fixed, #000000",
+                            "ha-card-background":"rgba(0,0,0,0.01)",
+                            "ha-card-backdrop-filter":"blur(2px)",
+                            "ha-card-border-width":"0px"
+                        }}}""",
+                    ),
+                ),
+            )
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"One","path":"one","cards":[{"type":"markdown","content":"$tallLines"}]},{"title":"Two","path":"two","cards":[{"type":"markdown","content":"2"}]}]}"""),
+            )
+            vv.setDashboard(dash, "one")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 400, 400)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            assertTrue("toolbar must be visible with non-zero height (${vv.header.height})", vv.header.height >= 40)
+            assertEquals("contentHost starts below toolbar", vv.header.height, vv.contentHost.top)
+            val scroll = vv.viewCache[0] as ScrollView
+            scroll.scrollTo(0, 120)
+            // First pre-draw builds the glass pictures and posts arrived(); second pre-draw finds and follows the card pieces.
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNotNull(vv.backdropController.glass.fixedPicture)
+            val piece = vv.backdropController.glass.shownPieces.single()
+
+            val fullShot = drawView(vv)
+            val backdropShot = Bitmap.createBitmap(vv.backdrop.width, vv.backdrop.height, Bitmap.Config.ARGB_8888)
+            vv.backdrop.draw(Canvas(backdropShot))
+
+            // Horizon is at y = 200 in host/backdrop coords (red above, blue below).
+            // With toolbar height >= 40, a missing toolbar offset would shift y = 225 into the red half (y < 185).
+            val aboveY = 175
+            val belowY = 225
+            val sampleX = 300
+            val offsetY = vv.contentHost.top - scroll.scrollY
+            assertTrue("aboveY must fall inside glass card piece", piece.contains(sampleX.toFloat(), (aboveY - offsetY).toFloat()))
+            assertTrue("belowY must fall inside glass card piece", piece.contains(sampleX.toFloat(), (belowY - offsetY).toFloat()))
+            val bgAbove = backdropShot.getPixel(sampleX, aboveY)
+            val viewAbove = fullShot.getPixel(sampleX, aboveY)
+            val bgBelow = backdropShot.getPixel(sampleX, belowY)
+            val viewBelow = fullShot.getPixel(sampleX, belowY)
+            assertTrue("backdrop above horizon is red (${Integer.toHexString(bgAbove)})", Color.red(bgAbove) > 220 && Color.blue(bgAbove) < 30)
+            assertTrue("glass above horizon matches red backdrop (${Integer.toHexString(viewAbove)})", Color.red(viewAbove) > 200 && Color.blue(viewAbove) < 50)
+            assertTrue("backdrop below horizon is blue (${Integer.toHexString(bgBelow)})", Color.blue(bgBelow) > 220 && Color.red(bgBelow) < 30)
+            assertTrue("glass below horizon matches blue backdrop (${Integer.toHexString(viewBelow)})", Color.blue(viewBelow) > 200 && Color.red(viewBelow) < 50)
+        }
+    }
+
+    @Test
+    fun nativeOptionsBackgroundRegexMatchesAndRejects40LayersQuickly() {
+        val stream = javaClass.getResourceAsStream("/dev/glassworks/engine/vitro/compat/native-options.json")!!
+        val root = JSONObject(stream.bufferedReader().use { it.readText() })
+        val pattern = root.getJSONObject("view")
+            .getJSONObject("keys")
+            .getJSONObject("background")
+            .getJSONArray("anyOf")
+            .getJSONObject(1)
+            .getString("pattern")
+        val regex = Regex(pattern)
+        val valid40 = List(40) { "url('/local/a.png') right 20px bottom 20px / 50px 50px no-repeat" }.joinToString(", ")
+        val invalid40 = List(40) { "url('/local/a.png') 0 0 / 50px 50px no-repeat" }.joinToString(", ") + " bogus"
+        val startNs = System.nanoTime()
+        assertTrue("40 valid layers must match", regex.matches(valid40))
+        assertTrue("40 invalid layers must reject", !regex.matches(invalid40))
+        val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNs)
+        assertTrue("40-layer regex evaluation must be linear, took ${elapsedMs}ms", elapsedMs < 500L)
+    }
+
+    @Test
+    fun scrollingGradientsSkipRedundantFallbackFillWhenRootPaintsIt() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val vv = setupView(
+                controller.get(),
+                "http://192.0.2.1:8123",
+                """{"default_theme":"S1","default_dark_theme":"S1","themes":{
+                    "S1":{"primary-background-color":"#0000ff","lovelace-background":"linear-gradient(180deg, rgba(255,0,0,0.5), rgba(255,0,0,0.5))"},
+                    "S2":{"primary-background-color":"#0000ff","lovelace-background":"linear-gradient(180deg, rgba(255,0,0,0.5), rgba(255,0,0,0.5)), radial-gradient(transparent, transparent)"}
+                }}""",
+                """[{"type":"markdown","content":"Hi"}]""",
+                w = 300,
+                h = 200,
+            )
+            val d1 = (vv.viewCache[0] as ScrollView).getChildAt(0).background as CssBackgroundDrawable
+            assertEquals("single scrolling gradient omits duplicate fallback fill", 0, d1.fallbackColorForTests)
+            assertEquals("root paints base background color", 0xFF0000FF.toInt(), (vv.background as? ColorDrawable)?.color)
+            val px1 = drawView(vv).getPixel(4, 100)
+            assertTrue("50% red scrolling gradient composites over blue root (${Integer.toHexString(px1)})", Color.red(px1) in 115..140 && Color.blue(px1) in 115..140)
+
+            vv.setUserTheme("S2", true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val d2 = (vv.viewCache[0] as ScrollView).getChildAt(0).background as CssBackgroundDrawable
+            assertEquals("all-scroll layered gradient omits duplicate fallback fill", 0, d2.fallbackColorForTests)
+            assertEquals("root paints base background color for layers", 0xFF0000FF.toInt(), (vv.background as? ColorDrawable)?.color)
         }
     }
 }

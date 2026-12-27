@@ -277,8 +277,7 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
                 }
             }
             val m = FN.matchEntire(image)?.takeIf { it.groupValues[1].isEmpty() } ?: return null
-            val hasOffset = (rest.alignX as? ViewImageBackground.Align.Px)?.cssPx.let { it != null && it != 0f } ||
-                (rest.alignY as? ViewImageBackground.Align.Px)?.cssPx.let { it != null && it != 0f }
+            val hasOffset = rest.alignX.hasGradientOffset || rest.alignY.hasGradientOffset
             val tileSize = (rest.size as? ViewImageBackground.Size.Explicit) ?: if (hasOffset) {
                 ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Percent(1f), ViewImageBackground.Length.Percent(1f))
             } else {

@@ -245,8 +245,8 @@ internal class ViewBackdropController(private val host: VitroView) {
                     setFixedPicture(CssBackgroundDrawable(css, dp))
                     glass.follow(theme, bg, page) { CssBackgroundDrawable(css, dp) }
                 } else {
-                    val d = CssBackgroundDrawable(css, dp, emptyMap(), page)
-                    setScrollDrawable(theme, scrollTarget, d, bg, page, { CssBackgroundDrawable(css, dp, emptyMap(), page) })
+                    val d = CssBackgroundDrawable(css, dp, emptyMap(), 0)
+                    setScrollDrawable(theme, scrollTarget, d, bg, page, { CssBackgroundDrawable(css, dp, emptyMap(), 0) })
                 }
             }
             is ThemeBackground.RadialGradient -> {
@@ -347,8 +347,8 @@ internal class ViewBackdropController(private val host: VitroView) {
                     glass.follow(theme, glassKey, page) { CssBackgroundDrawable(target, dp, snap, bg.fallbackColor) }
                 }
                 fixedBg == null -> {
-                    val d = CssBackgroundDrawable(scrollBg, dp, snap, bg.fallbackColor)
-                    setScrollDrawable(theme, scrollTarget, d, glassKey, bg.fallbackColor, { CssBackgroundDrawable(scrollBg, dp, snap, bg.fallbackColor) })
+                    val d = CssBackgroundDrawable(scrollBg, dp, snap, 0)
+                    setScrollDrawable(theme, scrollTarget, d, glassKey, bg.fallbackColor, { CssBackgroundDrawable(scrollBg, dp, snap, 0) })
                 }
                 else -> {
                     // Scrolling top layers over fixed bottom layers: hardware backdrop + scrolling content, zero per-scroll matrix.

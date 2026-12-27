@@ -247,6 +247,7 @@ class CssBackgroundDrawable(
     }
 
     internal val cornerRadiusForTests: Float get() = cornerRadiusPx
+    internal val fallbackColorForTests: Int get() = fallbackColor
 
     /** A rounded outline, so a card clipping to it keeps its corners. */
     override fun getOutline(outline: android.graphics.Outline) {
