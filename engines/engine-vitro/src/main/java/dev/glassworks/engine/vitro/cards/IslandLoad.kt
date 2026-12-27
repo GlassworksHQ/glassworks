@@ -9,10 +9,12 @@ import android.graphics.Rect
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.SurfaceHolder
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.IslandSurfaces
 import dev.glassworks.engine.vitro.LoadWhenSized
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
@@ -46,13 +48,24 @@ internal interface IslandCoverHost {
     val coverSurfaceColor: Int? get() = null
     val coverFillColor: Int get() = 0
     val drawsCoverFill: Boolean get() = false
+    val requestsFrame: Boolean get() = false
     val coverHostView: ViewGroup
     fun invalidateCover() = coverHostView.invalidate()
     fun cancelPageGesture(cancel: MotionEvent)
+    fun requestFrame(id: Int, height: Int): Boolean = false
 }
 
-/** Cold paint belongs to the page, including while it is parked between two builds. Main thread. */
-internal class IslandLoad private constructor(private val page: Page, private val attempt: Int, cold: Boolean) {
+/**
+ * Paint and surface state follow the page across builds and trips to Home Assistant. A card shows
+ * its live page only when painted, framed for the current surface generation, and Home Assistant's
+ * fallback surface is hidden (or this card's own five-second limit expired). Main thread.
+ */
+internal class IslandLoad private constructor(
+    private val page: Page,
+    private val attempt: Int,
+    cold: Boolean,
+    private val surfaces: IslandSurfaces?,
+) {
     private var awaitingLocation: String? = null
     private val view get() = page.view
     private val owner: IslandCoverHost? get() {
@@ -64,18 +77,56 @@ internal class IslandLoad private constructor(private val page: Page, private va
         return null
     }
     private var painted = !cold
-    private var handoffCovered = false
-    private var awaitingComposite = false
+    internal var surfaceGen = 0
+        private set
+    private var framedGen = 0
+    private var requestedGen = 0
+    private var targetHeight = 0
+    private var growing = false
+    private var growthFromHeight = 0
+    private var recoverUntil = 0L
+    private var deferred = false
     private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
+    private var surfaceWaiting = false
+    private var timedOut = false
     private var remaining = STALLED_MS
     private var started = 0L
     private val stalled = Runnable { timeout() }
+    private val grow = Runnable {
+        deferred = false
+        if (owner == null) return@Runnable
+        if (growing && view.layoutParams?.height?.let { it in 1..growthFromHeight } == true) {
+            finishGrowth()
+            return@Runnable
+        }
+        view.requestLayout()
+    }
+    private var blockedHost: IslandCoverHost? = null
     private var accessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     private var focusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var blockedGesture = false
     private var downTime: Long? = null
     private val blockedKeys = mutableSetOf<Int>()
     private val focusable = mutableListOf<Pair<View, Boolean>>()
+
+    // Ignore composites queued before Android finished destroying and recreating the SurfaceView.
+    private val surfaceCallback: SurfaceHolder.Callback? = LoadWhenSized.surfaceIn(view)?.let { sv ->
+        object : SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: SurfaceHolder) = Unit
+            override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (!surfaceWaiting) return
+                surfaceWaiting = false
+                maybeRequestFrame()
+            }
+            override fun surfaceDestroyed(holder: SurfaceHolder) {
+                surfaceWaiting = true
+            }
+        }.also { sv.holder.addCallback(it) }
+    }
+
+    init {
+        surfaces?.track(this)
+    }
 
     var covered = false
         private set
@@ -84,7 +135,8 @@ internal class IslandLoad private constructor(private val page: Page, private va
     var tile: View? = null
         private set
     val blocksInput get() = covered || tile != null
-    private val needsCover get() = !painted || handoffCovered || awaitingComposite
+    private val fallbackVisible get() = surfaces?.fallbackVisible == true
+    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || fallbackVisible)
 
     fun surface() {
         val host = owner ?: return
@@ -96,41 +148,39 @@ internal class IslandLoad private constructor(private val page: Page, private va
         visibility()
     }
 
+    fun fallbackChanged() {
+        if (fallbackVisible) resetBudget()
+        visibility()
+    }
+
     fun visibility() {
-        val host = owner ?: return
-        if (!needsCover || tile != null || !surfaceShown || !host.pageShown) {
-            uncover(host)
-        } else if (!covered && remaining > 0) {
-            started = SystemClock.uptimeMillis()
-            host.coverHostView.postDelayed(stalled, remaining)
-            covered = true
-            fill = if (host.drawsCoverFill) IslandFill(host.coverFillColor) else null
-            block(host)
-            host.invalidateCover()
+        val host = owner
+        if (host == null || !needsCover || tile != null || !surfaceShown || !host.pageShown) {
+            uncover()
+        } else {
+            if (!covered && remaining > 0) {
+                started = SystemClock.uptimeMillis()
+                host.coverHostView.postDelayed(stalled, remaining)
+                covered = true
+                fill = if (host.drawsCoverFill) IslandFill(host.coverFillColor) else null
+                block(host)
+                host.invalidateCover()
+            }
+            maybeRequestFrame()
         }
     }
 
-    /** Hold the native cover while Home Assistant's surface overlaps or is still visible behind this card. */
-    fun coverForHandoff() {
-        if (handoffCovered) return
-        val hadCover = needsCover
-        handoffCovered = true
-        if (!hadCover) remaining = STALLED_MS
-        visibility()
+    fun bridgeConnected() {
+        requestedGen = 0
+        maybeRequestFrame()
     }
 
-    /** Home Assistant's surface is hidden again; keep the cover only if another gate still waits. */
-    fun uncoverHandoff() {
-        if (!handoffCovered) return
-        handoffCovered = false
-        visibility()
-    }
-
-    /** The restored surface produced its first frame; ignore composites that arrived while hidden. */
-    fun composited() {
-        if (!surfaceShown || !awaitingComposite) return
-        awaitingComposite = false
-        visibility()
+    private fun maybeRequestFrame() {
+        val host = owner ?: return
+        if (!host.requestsFrame || !painted || framedGen >= surfaceGen) return
+        if (tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
+        if (requestedGen == surfaceGen) return
+        if (host.requestFrame(surfaceGen, targetHeight)) requestedGen = surfaceGen
     }
 
     /** A second load of a parked slot can race the first document's paint. Give the replacement
@@ -154,25 +204,69 @@ internal class IslandLoad private constructor(private val page: Page, private va
         if (surfaceShown) visibility()
     }
 
-    private fun timeout() {
-        painted = true
-        handoffCovered = false
-        awaitingComposite = false
-        remaining = 0L
-        owner?.let(::uncover)
+    /** For JS-bridged islands this is only a hint; iframes have no bridge and rely on it after surfaceChanged. */
+    fun composited() {
+        if (!surfaceShown || surfaceWaiting || framedGen >= surfaceGen) return
+        val host = owner ?: return
+        if (host.requestsFrame) {
+            maybeRequestFrame()
+            return
+        }
+        framedGen = surfaceGen
+        visibility()
     }
 
-    private fun uncover(host: IslandCoverHost) {
+    /** The island bridge drew two animation frames on the visible page at the requested surface generation. */
+    fun frame(id: Int) {
+        if (id != surfaceGen || framedGen >= surfaceGen) return
+        if (growing && targetHeight > 0 && targetHeight != view.height) return
+        growing = false
+        targetHeight = 0
+        framedGen = surfaceGen
+        visibility()
+    }
+
+    private fun resetBudget() {
+        timedOut = false
+        remaining = STALLED_MS
+        if (!covered) return
+        val host = blockedHost ?: owner ?: return
+        started = SystemClock.uptimeMillis()
+        host.coverHostView.removeCallbacks(stalled)
+        host.coverHostView.postDelayed(stalled, remaining)
+    }
+
+    private fun timeout() {
+        timedOut = true
+        remaining = 0L
+        painted = true
+        framedGen = surfaceGen
+        growing = false
+        targetHeight = 0
+        if (deferred) {
+            deferred = false
+            (blockedHost ?: owner)?.coverHostView?.removeCallbacks(grow)
+            view.requestLayout()
+        }
+        uncover()
+    }
+
+    private fun uncover() {
         if (!covered) return
         remaining = (remaining - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L)
-        host.coverHostView.removeCallbacks(stalled)
+        val host = blockedHost ?: owner
+        host?.coverHostView?.removeCallbacks(stalled)
         covered = false
         fill = null
-        unblock(host)
-        host.invalidateCover()
+        requestedGen = 0
+        if (tile == null) unblock()
+        host?.invalidateCover()
     }
 
     private fun block(host: IslandCoverHost) {
+        if (blockedHost === host) return
+        unblock()
+        blockedHost = host
         downTime?.let { down ->
             downTime = null
             blockedGesture = true
@@ -197,7 +291,9 @@ internal class IslandLoad private constructor(private val page: Page, private va
         if (child is ViewGroup) for (i in 0 until child.childCount) blockFocus(child.getChildAt(i))
     }
 
-    private fun unblock(host: IslandCoverHost) {
+    private fun unblock() {
+        val host = blockedHost ?: return
+        blockedHost = null
         for ((child, inTouchMode) in focusable) {
             if (inTouchMode) child.isFocusableInTouchMode = true else child.isFocusable = true
         }
@@ -243,8 +339,12 @@ internal class IslandLoad private constructor(private val page: Page, private va
     fun waitForScript(error: View, height: Int, small: FrameLayout.LayoutParams?) {
         val host = owner ?: return
         painted = true
-        awaitingComposite = false
-        uncover(host)
+        growing = false
+        targetHeight = 0
+        recoverUntil = 0L
+        deferred = false
+        host.coverHostView.removeCallbacks(grow)
+        uncover()
         tile = error
         block(host)
         before = height
@@ -265,29 +365,79 @@ internal class IslandLoad private constructor(private val page: Page, private va
         }
     }
 
-    fun laidOut() {
-        val next = shrink ?: return
-        if (shrinkPosted) return
-        val host = owner ?: return
-        shrinkPosted = true
-        host.coverHostView.postOnAnimation(next)
+    /** A tiny first report can precede async rendering. Only real growth consumes recovery. */
+    fun beforeLayout(): Boolean {
+        val host = owner ?: return true
+        if (deferred) return false
+        if (tile != null || recoverUntil == 0L || view.measuredHeight <= view.height || SystemClock.uptimeMillis() >= recoverUntil) return true
+        val wasVisible = view.height > 1 && !covered && host.pageShown
+        if (view.height > 1) recoverUntil = 0L
+        growthFromHeight = view.height
+        growing = true
+        targetHeight = 0
+        surfaceGen++
+        requestedGen = 0
+        resetBudget()
+        visibility()
+        // Resizing a live surface can discard the old buffer before the window displays the fill.
+        if (wasVisible) {
+            deferred = true
+            host.coverHostView.postOnAnimation(grow)
+        }
+        return !deferred
     }
 
-    fun resume(): Int {
+    fun afterLayout() {
+        shrink?.let { next ->
+            if (!shrinkPosted) {
+                owner?.let { host ->
+                    shrinkPosted = true
+                    host.coverHostView.postOnAnimation(next)
+                }
+            }
+        }
+        if (!growing) {
+            maybeRequestFrame()
+            return
+        }
+        if (view.height <= 0) return
+        if (view.height <= growthFromHeight) {
+            finishGrowth()
+            return
+        }
+        if (targetHeight != view.height) {
+            if (targetHeight != 0) surfaceGen++
+            targetHeight = view.height
+            requestedGen = 0
+        }
+        maybeRequestFrame()
+    }
+
+    private fun finishGrowth() {
+        growing = false
+        targetHeight = 0
+        framedGen = surfaceGen
+        visibility()
+    }
+
+    fun resume(inline: Boolean = false): Int {
         val height = tile?.height?.takeIf { it > 0 } ?: before
-        endWaiting()
+        endWaiting(unblockNow = false)
+        if (inline) recoverUntil = SystemClock.uptimeMillis() + STALLED_MS
+        visibility()
+        if (!covered) unblock()
         return height
     }
 
-    private fun endWaiting() {
+    private fun endWaiting(unblockNow: Boolean = true) {
         if (tile == null) return
-        val host = owner
+        val host = blockedHost ?: owner
         shrink?.let { host?.coverHostView?.removeCallbacks(it) }
         shrink = null
         shrinkPosted = false
         view.clipBounds = null
-        host?.let(::unblock)
         tile = null
+        if (unblockNow && !covered) unblock()
     }
 
     private fun resetInput() {
@@ -298,24 +448,46 @@ internal class IslandLoad private constructor(private val page: Page, private va
 
     fun detach() {
         resetInput()
-        val host = owner ?: return
-        uncover(host)
+        val host = blockedHost ?: owner
+        if (deferred) {
+            deferred = false
+            host?.coverHostView?.removeCallbacks(grow)
+        }
+        uncover()
         shrink?.let {
-            host.coverHostView.removeCallbacks(it)
+            host?.coverHostView?.removeCallbacks(it)
             it.run()
         }
         view.clipBounds = null
     }
 
     fun leave(release: Boolean = false) {
-        owner?.let(::uncover)
-        endWaiting()
-        resetInput()
-        awaitingComposite = false
-        if (release) {
-            handoffCovered = false
-            view.setTag(R.id.vitro_island_load, null)
+        val host = blockedHost ?: owner
+        if (deferred) {
+            deferred = false
+            host?.coverHostView?.removeCallbacks(grow)
         }
+        recoverUntil = 0L
+        uncover()
+        endWaiting()
+        unblock()
+        resetInput()
+        requestedGen = 0
+        if (growing) {
+            growing = false
+            targetHeight = 0
+            surfaceGen++
+        }
+        if (release) {
+            detachPage(clearSurfaces = true)
+        }
+    }
+
+    private fun detachPage(clearSurfaces: Boolean) {
+        surfaceCallback?.let { LoadWhenSized.surfaceIn(view)?.holder?.removeCallback(it) }
+        surfaces?.untrack(this)
+        view.setTag(R.id.vitro_island_load, null)
+        if (clearSurfaces) view.setTag(R.id.vitro_island_surfaces, null)
     }
 
     companion object {
@@ -326,19 +498,29 @@ internal class IslandLoad private constructor(private val page: Page, private va
         fun bind(page: Page, reload: Boolean, cold: Boolean = true): IslandLoad {
             val previous = of(page.view)
             if (!reload && previous != null) return previous
-            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold).also { page.view.setTag(R.id.vitro_island_load, it) }
+            val surfaces = page.view.getTag(R.id.vitro_island_surfaces) as? IslandSurfaces
+            previous?.let {
+                it.leave(release = false)
+                it.detachPage(clearSurfaces = false)
+            }
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces).also {
+                page.view.setTag(R.id.vitro_island_load, it)
+            }
         }
 
-        /** IslandSurfaces can hide a page before its card exists, or while the page is parked. */
+        /** IslandSurfaces can hide a page before its card exists, or while the page is parked or cached. */
         fun surfaceShown(surface: View, shown: Boolean) {
             var ancestor: View? = surface
             while (ancestor != null) {
                 of(ancestor)?.let { load ->
                     val wasShown = load.surfaceShown
                     load.surfaceShown = shown
-                    if (shown && !wasShown && load.painted && load.tile == null && load.owner?.pageShown == true) {
-                        load.awaitingComposite = true
-                        load.remaining = STALLED_MS
+                    if (shown && !wasShown) {
+                        load.surfaceGen++
+                        load.growing = false
+                        load.targetHeight = 0
+                        load.requestedGen = 0
+                        load.resetBudget()
                     }
                     load.visibility()
                     return

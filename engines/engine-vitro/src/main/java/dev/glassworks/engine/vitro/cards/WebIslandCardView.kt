@@ -228,6 +228,7 @@ class WebIslandCardView(
     override val coverSurfaceColor get() = surfaceColor
     override val coverFillColor get() = coldColor
     override val drawsCoverFill get() = true
+    override val requestsFrame get() = true
     override val coverHostView get() = this
     private val waitingError get() = loading?.tile
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
@@ -467,7 +468,7 @@ class WebIslandCardView(
                         }
                         // What earlier cards spill onto the island, drawn now for this page, under its card
                         // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
-                        ctx.main.post { spill.pageConnected() }
+                        ctx.main.post { spill.pageConnected(); loading?.bridgeConnected() }
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
@@ -657,6 +658,7 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> report { scriptArrived() }
+            "frame" -> report { loading?.frame(msg.optInt("id")) }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
             "visibility" -> {
@@ -848,7 +850,7 @@ class WebIslandCardView(
         val error = waitingError ?: return
         ctx.main.removeCallbacks(giveUpWaiting)
         // Until the card reports its size, the page holds the error card's: no jump in the column.
-        val h = loading?.resume() ?: return
+        val h = loading?.resume(inline = !fillViewport) ?: return
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
@@ -918,9 +920,15 @@ class WebIslandCardView(
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
 
+    override fun requestFrame(id: Int, height: Int): Boolean {
+        val msg = JSONObject().put("type", "frame").put("id", id).put("height", height)
+        return synchronized(seedLock) { if (senders.isEmpty()) false else { senders.forEach { it(msg) }; true } }
+    }
+
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (loading?.beforeLayout() == false) return
         super.layoutCard(changed, left, top, right, bottom)
-        loading?.laidOut()
+        loading?.afterLayout()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

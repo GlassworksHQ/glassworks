@@ -297,6 +297,8 @@ class IframeCardView(
         page = null
     }
 
+    override fun onCardFailed() = release()
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val r = ratio
         if (r != null && MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {

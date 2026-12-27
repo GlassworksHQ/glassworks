@@ -27,9 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
-import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandLoad
-import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -85,6 +83,7 @@ internal class HandoffCurtain(
 
     /** True while the native view still covers HA's page on its way out: the page is loading behind it. */
     val covering: Boolean get() = step == Step.OPENING || step == Step.REVEALING
+    val returning: Boolean get() = step == Step.RETURNING
 
     /** The veil, while one is up (tests and mockups). */
     internal var veil: HandoffVeil? = null
@@ -497,33 +496,28 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
  */
 internal class IslandSurfaces {
     private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
-    private val covered = LinkedHashSet<IslandLoad>()
+    private val loads = LinkedHashSet<IslandLoad>()
 
-    /**
-     * Both browser surfaces sit below the window. Cover visible island and iframe slots through
-     * [IslandLoad] while Home Assistant's surface is visible behind the dashboard, leaving cameras
-     * and native cards untouched.
-     */
-    fun cover(root: View) {
-        if (root.visibility != View.VISIBLE) return
-        when (root) {
-            is WebIslandCardView -> root.islandPageView?.let(::coverPage)
-            is IframeCardView -> root.islandPageView?.let(::coverPage)
-            is android.view.ViewGroup -> for (i in 0 until root.childCount) cover(root.getChildAt(i))
-        }
+    /** True from right before Home Assistant's fallback page shows until its view is actually hidden. */
+    var fallbackVisible: Boolean = false
+        private set
+
+    fun prepare(page: View) = page.setTag(R.id.vitro_island_surfaces, this)
+    fun track(load: IslandLoad) { loads += load }
+    fun untrack(load: IslandLoad) { loads -= load }
+
+    fun fallbackShowing() {
+        if (fallbackVisible) return
+        fallbackVisible = true
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
     }
 
-    private fun coverPage(page: View) {
-        val load = IslandLoad.of(page) ?: return
-        covered += load
-        load.coverForHandoff()
-    }
-
-    fun uncover() {
-        if (covered.isEmpty()) return
-        val list = covered.toList()
-        covered.clear()
-        list.forEach { it.uncoverHandoff() }
+    fun fallbackHidden() {
+        if (!fallbackVisible) return
+        fallbackVisible = false
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
     }
 
     fun hide(root: View) {
@@ -551,8 +545,8 @@ internal class IslandSurfaces {
     fun show() = release(restore = true)
 
     /** Another server's surfaces, or a page that's gone. */
-    fun forget() {
-        uncover()
+    fun forget(clearFallback: Boolean = false) {
+        if (clearFallback) fallbackHidden()
         release(restore = false)
     }
 
@@ -569,4 +563,6 @@ internal class IslandSurfaces {
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size
+    /** How many live island loads are tracked (tests). */
+    internal val trackedCount: Int get() = loads.size
 }

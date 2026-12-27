@@ -1081,6 +1081,8 @@ function connectBridge() {
         if (changed && cardEl) feedCard();
         const waiter = typeof m.rid === 'number' ? tokenWaiters.get(m.rid) : undefined;
         if (waiter) { tokenWaiters.delete(m.rid); waiter(); }
+      } else if (m.type === 'frame') {
+        vitroWaitForFrame(m);
       } else if (m.type === 'conn') {
         // The panel's connection to HA went down or is back (its subscriptions start again on the panel's side).
         const up = !!m.connected;
@@ -1688,6 +1690,32 @@ function vitroAfterUpdate() {
     vitroReportCover();
     if (cardUpdate !== seen) vitroAfterUpdate();
   }));
+}
+// Acknowledge a restored surface or late-script growth only after the visible document draws two frames at its size.
+let cancelFrameWait;
+function vitroWaitForFrame(m) {
+  if (cancelFrameWait) cancelFrameWait();
+  const dpr = window.devicePixelRatio || 1;
+  const tol = Math.max(1, dpr) + 0.01;
+  const matches = () => document.visibilityState !== 'hidden' && (!m.height || Math.abs(window.innerHeight * dpr - m.height) <= tol);
+  const check = () => {
+    if (!matches()) return;
+    vitroNextFrame(() => vitroNextFrame(() => {
+      if (cancelFrameWait !== cancel || !matches()) return;
+      cancel();
+      sendIfOpen({ type: 'frame', id: m.id });
+    }));
+  };
+  const cancel = cancelFrameWait = () => {
+    clearTimeout(timer);
+    window.removeEventListener('resize', check);
+    document.removeEventListener('visibilitychange', check);
+    cancelFrameWait = null;
+  };
+  const timer = setTimeout(cancel, 5000);
+  window.addEventListener('resize', check);
+  document.addEventListener('visibilitychange', check);
+  check();
 }
 function vitroNextFrame(fn) {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());

@@ -461,11 +461,20 @@ class IslandSessionsTest {
         assertTrue("iframe covered while fallback is still visible", iframeLoad.covered)
         assertTrue("recorder.leave requested", seqs.size > beforeLeave)
 
-        // Composite arrives before recorder.leave completes: stay covered until fp.view hides.
+        // Composite alone does not uncover the JS-bridged island; frame + recorder.leave does.
         hostOf(island).onFirstComposite()
         hostOf(iframe).onFirstComposite()
         assertTrue("stays covered until fp.view hides", islandLoad.covered)
         assertTrue("iframe stays covered until fp.view hides", iframeLoad.covered)
+        islandLoad.frame(islandLoad.surfaceGen)
+        assertTrue("frame before fp.view hides stays covered", islandLoad.covered)
+
+        // Second native navigation while recorder.leave is pending must NOT uncover before fp.view hides (Astra #1).
+        p.load("$base/wall-test/a")
+        idle()
+        assertEquals("fallback still visible during pending recorder.leave", View.VISIBLE, ha.view.visibility)
+        assertTrue("second nav must not drop cover while fp.view is visible", islandLoad.covered)
+        assertTrue("second nav must not drop iframe cover while fp.view is visible", iframeLoad.covered)
 
         // recorder.leave completes -> fp.view hides -> both uncover immediately.
         haHost.onPortMessage(recorderPort, JSONObject().put("type", "recorder").put("seq", seqs.last()))
@@ -474,23 +483,145 @@ class IslandSessionsTest {
         assertFalse(islandLoad.covered)
         assertFalse(iframeLoad.covered)
 
-        // Reverse order: recorder.leave finishes synchronously (no port), cover holds until composite.
+        // Reverse order: recorder.leave finishes synchronously (no port), cover holds until frame / composite.
         p.load(energy)
         idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
         haHost.readyPage(energy)
         settleHandoff()
+        // Interrupt the 250 ms return fade with a second native nav while recorder.leave is pending (Astra #1).
+        haHost.onConnect(recorderPort)
+        haHost.onPortMessage(recorderPort, JSONObject().put("type", "recorder").put("seq", seqs.last()))
         p.goBack()
-        idleFor(HandoffCurtain.FADE_MS + 50)
+        idleFor(HandoffCurtain.FADE_MS / 2)
+        p.load("$base/wall-test/a")
+        idle()
+        assertEquals(View.VISIBLE, ha.view.visibility)
+        assertTrue("mid-fade second nav keeps island covered until fp.view hides", islandLoad.covered)
+        assertTrue("mid-fade second nav keeps iframe covered until fp.view hides", iframeLoad.covered)
+        haHost.onPortMessage(recorderPort, JSONObject().put("type", "recorder").put("seq", seqs.last()))
+        idle()
         assertEquals(View.GONE, ha.view.visibility)
-        assertTrue("awaits composite after fp.view hides", islandLoad.covered)
+        assertTrue("awaits frame after fp.view hides", islandLoad.covered)
         assertTrue("iframe awaits composite after fp.view hides", iframeLoad.covered)
         hostOf(island).onFirstComposite()
+        assertTrue("onFirstComposite alone does not uncover JS island", islandLoad.covered)
+        islandLoad.frame(islandLoad.surfaceGen)
         hostOf(iframe).onFirstComposite()
         assertFalse(islandLoad.covered)
         assertFalse(iframeLoad.covered)
         assertEquals(0, island.captures)
         assertEquals(0, iframe.captures)
         assertEquals(0, ha.captures)
+    }
+
+    @Test fun handoffCoversSidePathsOtherViewKillRebuildAndIndependentStalledIsland() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [
+            {"path": "a", "cards": [
+                {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"},
+                {"type": "custom:acme-b-card", "entity": "light.lounge_lamp"}]},
+            {"path": "b", "cards": [
+                {"type": "iframe", "url": "https://example.org/", "title": "Other"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 2 }
+        val (first, second) = islandPages()
+        // Connect the island bridges so documentRan=true (live islands adopt without reloading on theme change).
+        val sentFrames = mutableListOf<JSONObject>()
+        slots(engines.single().islandServer).values.forEach { slot ->
+            slot.onConnected { msg -> if (msg.optString("type") == "frame") sentFrames += msg }
+        }
+        idle()
+        hostOf(first).onFirstPaint()
+        hostOf(second).onFirstPaint()
+        val firstLoad = IslandLoad.of(first.view)!!
+        val secondLoad = IslandLoad.of(second.view)!!
+        assertFalse(firstLoad.covered)
+        assertFalse(secondLoad.covered)
+
+        // Two islands where only one delivers its frame: first uncovers, second waits for its own 5 s timeout.
+        val energy = "$base/energy"
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        val ha = webPages().single()
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        sentFrames.clear()
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertEquals(View.GONE, ha.view.visibility)
+        assertTrue(firstLoad.covered)
+        assertTrue(secondLoad.covered)
+        assertTrue("returning island asks bridge for its surface generation frame", sentFrames.any { it.optInt("id") == firstLoad.surfaceGen && it.optInt("height") == 0 })
+        firstLoad.frame(firstLoad.surfaceGen)
+        assertFalse("painted & framed island uncovers independently", firstLoad.covered)
+        assertTrue("stalled island stays covered until its own 5 s limit", secondLoad.covered)
+        idleFor(IslandLoad.STALLED_MS + 50)
+        assertFalse("stalled island uncovers at 5 s", secondLoad.covered)
+
+        // Astra #4: theme rebuild (handOff) while awaiting restored frame preserves the wait on the adopting card.
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertTrue(firstLoad.covered)
+        val oldCard = islandCards(p).first()
+        vitroView(p).setUserTheme("night", true)
+        idle()
+        assertNotSame(oldCard, islandCards(p).first())
+        assertTrue("live island keeps the same IslandLoad across handOff", firstLoad === IslandLoad.of(first.view))
+        assertTrue("adopted card keeps outstanding surface frame wait", firstLoad.covered)
+        firstLoad.frame(firstLoad.surfaceGen)
+        assertFalse(firstLoad.covered)
+        secondLoad.frame(secondLoad.surfaceGen)
+
+        // Astra #3: process killed while away behind HA -> replacement cold page needs BOTH onFirstPaint AND frame.
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        hostOf(second).onContentGone(killed = true)
+        idle()
+        val rebuilt = islandPages().last { !it.closed && it !== first }
+        val rebuiltLoad = IslandLoad.of(rebuilt.view)!!
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertTrue("rebuilt cold page covered on return", rebuiltLoad.covered)
+        hostOf(rebuilt).onFirstPaint()
+        assertTrue("rebuilt cold page still waits for restored surface frame after FCP", rebuiltLoad.covered)
+        rebuiltLoad.frame(rebuiltLoad.surfaceGen)
+        assertFalse(rebuiltLoad.covered)
+        firstLoad.frame(firstLoad.surfaceGen)
+
+        // Astra #2: return from HA to a DIFFERENT native view (new iframe built during fade, then cached on next trip).
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        p.load("$base/wall-test/b")
+        idle()
+        val otherIframe = islandPages().last { !it.closed && it !== first && it !== rebuilt }
+        val otherLoad = IslandLoad.of(otherIframe.view)!!
+        assertEquals("new iframe surface hidden during return fade", View.INVISIBLE, LoadWhenSized.surfaceIn(otherIframe.view)!!.visibility)
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertEquals(View.VISIBLE, LoadWhenSized.surfaceIn(otherIframe.view)!!.visibility)
+        assertTrue("new iframe on destination view awaits composite after restore", otherLoad.covered)
+        hostOf(otherIframe).onFirstComposite()
+        assertFalse(otherLoad.covered)
+
+        // Cached destination view (view a is GONE while on b, then return from HA to cached view a).
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        p.load("$base/wall-test/a")
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertTrue("cached view island covered when selected after return", firstLoad.covered)
+        firstLoad.frame(firstLoad.surfaceGen)
+        assertFalse(firstLoad.covered)
     }
 
     @Test fun aPageInTheFallbackPausesEveryIsland() {
@@ -1052,8 +1183,10 @@ class IslandSessionsTest {
         surfaces.hide(card)
         hostOf(page).onFirstPaint()
         surfaces.show()
-        assertTrue("restored surface stays covered until first composite", load.fill != null)
+        assertTrue("restored surface stays covered until JS frame reply", load.fill != null)
         hostOf(page).onFirstComposite()
+        assertTrue("onFirstComposite is only a hint for JS-bridged islands", load.fill != null)
+        load.frame(load.surfaceGen)
         assertEquals(null, load.fill)
     }
 

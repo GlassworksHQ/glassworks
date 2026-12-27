@@ -719,7 +719,7 @@ class VitroEngine(
             dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
             dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
-            islandSurfaces.forget()
+            islandSurfaces.forget(clearFallback = true)
             fallbackSurfaces.forget()
             signIn.cancel()
             retireClient()
@@ -818,9 +818,9 @@ class VitroEngine(
                 // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
                 val islandHost = islandPages.Host()
                 runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
-                    ?.also { islandHost.page = it }
-                    // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
-                    ?.also { if (fallbackInFront()) islandSurfaces.hide(it.view) }
+                    ?.also { islandHost.page = it; islandSurfaces.prepare(it.view) }
+                    // A view rebuilt behind the fallback or during a return fade: its islands stay hidden until show().
+                    ?.also { if (fallbackInFront() || curtain.returning) islandSurfaces.hide(it.view) }
             },
             touch = touchScreen,
             // The resources the card's view was built with: a report that lands after the dashboard changed is about those.
@@ -1372,7 +1372,7 @@ class VitroEngine(
             currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
             client?.close()
             cachedToken = null; cachedSession = null
-            islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
+            islandSurfaces.forget(clearFallback = fallbackPage?.view?.visibility != View.VISIBLE) // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             frontendDashboards.clear(); overviewHome = null; edited.forget()
@@ -1436,10 +1436,9 @@ class VitroEngine(
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
-            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show(); islandSurfaces.uncover() }
+            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show(); islandSurfaces.fallbackHidden() }
             LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             trip.back(left && fp.view.visibility == View.VISIBLE) {
-                if (left) islandSurfaces.cover(vitroView)
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
                 if (left) recorder.leave {
@@ -1448,9 +1447,9 @@ class VitroEngine(
                         fp.view.visibility = View.GONE
                         if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
-                        islandSurfaces.uncover()
+                        islandSurfaces.fallbackHidden()
                     }
-                } else islandSurfaces.uncover()
+                }
             }
         }
 
@@ -1480,15 +1479,15 @@ class VitroEngine(
             // The native view stays over the page until it's ready; then it goes. Its islands, cameras and cards stop as soon
             // as the veil hides them ([HandoffCurtain]), and Android 6 stops showing its islands' surfaces.
             val covering = curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown
-            if (covering) islandSurfaces.cover(vitroView)
             trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), covering,
                 cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) },
-                fadeCancelled = { if (vitroView.dashboardShown) { islandSurfaces.cover(vitroView); islandSurfaces.show() } },
+                fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
                 rest = { vitroView.dashboardShown = false; islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
             }
+            islandSurfaces.fallbackShowing()
             fp.view.visibility = View.VISIBLE
             fallbackSurfaces.show()
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.

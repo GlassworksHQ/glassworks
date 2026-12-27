@@ -340,6 +340,7 @@ class IslandBackdropTest {
     @Test fun aPageCreatedBehindHomeAssistantWaitsForItsFirstVisiblePaint() {
         val surfaces = IslandSurfaces()
         val ctx = context { page ->
+            surfaces.prepare(page.view)
             (page.view as ViewGroup).addView(android.view.SurfaceView(activity))
             surfaces.hide(page.view)
         }
@@ -349,19 +350,22 @@ class IslandBackdropTest {
         assertEquals(null, load.fill)
         load.painted()
         surfaces.show()
-        assertTrue("restored surface stays covered until first composite", load.fill != null)
+        assertTrue("restored surface stays covered until JS frame reply", load.fill != null)
         load.composited()
+        assertTrue("onFirstComposite is only a hint for JS-bridged islands", load.fill != null)
+        load.frame(load.surfaceGen)
         assertEquals(null, load.fill)
     }
 
     @Test
     @Config(sdk = [23, 27, 30, 34])
-    fun aRestoredSurfaceWaitsForBothFallbackHideAndCompositeAndTimesOutAtFiveSeconds() {
+    fun aRestoredSurfaceWaitsForBothFallbackHideAndFrameAndTimesOutAtFiveSeconds() {
         val surfaces = IslandSurfaces()
         val touches = mutableListOf<Int>()
         lateinit var page: RecordingPage
         val card = WebIslandCardView(context { p ->
             page = p
+            surfaces.prepare(p.view)
             (p.view as ViewGroup).addView(android.view.SurfaceView(activity))
             p.view.addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
             p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
@@ -372,34 +376,39 @@ class IslandBackdropTest {
         load.painted()
         assertFalse(load.covered)
 
-        // Composite first, then fallback hides: stays covered until both complete.
-        surfaces.cover(card)
+        // Frame first, then fallback hides: stays covered until both complete.
+        surfaces.fallbackShowing()
         assertTrue(load.covered)
         assertTrue(load.hides(page.view))
         assertEquals(null, card.foreground)
         assertEquals(null, page.view.foreground)
         assertTrue(baseBackground === card.background)
         surfaces.hide(card)
-        // Stale composite while surface is hidden must be ignored.
+        // Stale composite/frame while hidden must be ignored.
         load.composited()
+        load.frame(load.surfaceGen)
         surfaces.show()
         assertTrue(load.covered)
+        // Stale older surface generation and lone onFirstComposite do not uncover.
+        load.frame(load.surfaceGen - 1)
         load.composited()
+        assertTrue("wrong generation or composite alone does not uncover", load.covered)
+        load.frame(load.surfaceGen)
         assertTrue("still waiting for fallback to hide", load.covered)
-        surfaces.uncover()
+        surfaces.fallbackHidden()
         assertFalse(load.covered)
 
-        // Fallback hides first, then composite arrives: stays covered until composite.
-        surfaces.cover(card)
+        // Fallback hides first, then frame arrives: stays covered until frame.
+        surfaces.fallbackShowing()
         surfaces.hide(card)
         surfaces.show()
-        surfaces.uncover()
-        assertTrue("still waiting for restored surface composite", load.covered)
-        load.composited()
+        surfaces.fallbackHidden()
+        assertTrue("still waiting for restored surface frame", load.covered)
+        load.frame(load.surfaceGen)
         assertFalse(load.covered)
 
-        // Stalled leave or missing composite: 5 s timeout uncovers and restores touch.
-        surfaces.cover(card)
+        // Stalled leave or missing frame: 5 s timeout uncovers and restores touch.
+        surfaces.fallbackShowing()
         surfaces.hide(card)
         surfaces.show()
         val at = android.os.SystemClock.uptimeMillis()
@@ -420,26 +429,32 @@ class IslandBackdropTest {
         assertFalse("timeout does not flash fill again on next show", load.covered)
         assertEquals(0, page.captures)
         assertTrue(dev.glassworks.engine.ShowsPrivate.on(card))
+        card.release()
+        assertEquals("released load is untracked immediately", 0, surfaces.trackedCount)
     }
 
     @Test
     @Config(sdk = [23, 27, 30, 34])
-    fun anIframeCardCoversItsFrameWithoutMutatingBackgroundOrForeground() {
+    fun anIframeCardCoversItsFrameRejectsPreSurfaceCompositeAndUnblocksOnError() {
         val surfaces = IslandSurfaces()
         val touches = mutableListOf<Int>()
         lateinit var page: RecordingPage
+        lateinit var sv: android.view.SurfaceView
         val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.org/","title":"Weather"}"""))
         val card = IframeCardView(context { p ->
             page = p
-            (p.view as ViewGroup).addView(android.view.SurfaceView(activity))
+            surfaces.prepare(p.view)
+            sv = android.view.SurfaceView(activity)
+            (p.view as ViewGroup).addView(sv)
             p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
         }, cfg)
         val baseBackground = card.background
         show(card)
         val load = IslandLoad.of(page.view)!!
         assertFalse(load.covered)
+        assertEquals(1, surfaces.trackedCount)
 
-        surfaces.cover(card)
+        surfaces.fallbackShowing()
         assertTrue(load.covered)
         assertEquals(null, load.fill)
         assertTrue(load.hides(page.view))
@@ -451,15 +466,28 @@ class IslandBackdropTest {
         try { card.dispatchTouchEvent(down) } finally { down.recycle() }
         assertTrue(touches.isEmpty())
 
+        // Stale onFirstComposite between surfaceDestroyed and surfaceChanged is rejected (Astra #7).
         surfaces.hide(card)
+        val holder = shadowOf(sv).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
         surfaces.show()
-        surfaces.uncover()
-        assertTrue("iframe awaits composite after surface restore", load.covered)
+        surfaces.fallbackHidden()
+        load.composited()
+        assertTrue("pre-surfaceChanged composite must be rejected", load.covered)
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 200, 120) }
         load.composited()
         assertFalse(load.covered)
         assertFalse(load.hides(page.view))
         assertEquals(0, page.captures)
-        card.release()
+
+        // Failing while covered must release, unblock focus/input, and untrack (Astra #6).
+        surfaces.fallbackShowing()
+        assertTrue(load.covered)
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, card.descendantFocusability)
+        card.showErrorTile()
+        assertFalse(load.covered)
+        assertNotEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS, card.descendantFocusability)
+        assertEquals(0, surfaces.trackedCount)
     }
 
     @Test fun quickCancelLeavesNativeCardsAndScrolledOffIslandsUncovered() {
@@ -469,8 +497,8 @@ class IslandBackdropTest {
         val baseNativeBg = nativeCard.background
         lateinit var visiblePage: RecordingPage
         lateinit var offscreenPage: RecordingPage
-        val visible = WebIslandCardView(context { visiblePage = it }, lockCard())
-        val offscreen = WebIslandCardView(context { offscreenPage = it }, lockCard())
+        val visible = WebIslandCardView(context { visiblePage = it; surfaces.prepare(it.view) }, lockCard())
+        val offscreen = WebIslandCardView(context { offscreenPage = it; surfaces.prepare(it.view) }, lockCard())
         root.addView(nativeCard, 320, 160)
         root.addView(visible, 320, 160)
         root.addView(offscreen, 320, 160)
@@ -480,17 +508,78 @@ class IslandBackdropTest {
         IslandLoad.of(offscreenPage.view)!!.painted()
         offscreen.setShown(false)
 
-        surfaces.cover(root)
+        surfaces.fallbackShowing()
         assertTrue("visible island covered while fallback overlaps", IslandLoad.of(visiblePage.view)!!.covered)
         assertFalse("off-screen island not covered", IslandLoad.of(offscreenPage.view)!!.covered)
         assertTrue(baseNativeBg === nativeCard.background)
         assertEquals(null, nativeCard.foreground)
 
         // Quick cancel before hide(): uncovers immediately and scrolling back never flashes.
-        surfaces.uncover()
+        surfaces.fallbackHidden()
         assertFalse(IslandLoad.of(visiblePage.view)!!.covered)
         offscreen.setShown(true)
         assertFalse(IslandLoad.of(offscreenPage.view)!!.covered)
+    }
+
+    @Test fun lateScriptGrowthDefersOnceHandlesShrinkBackSetActiveAndFallbackOverlap() {
+        val surfaces = IslandSurfaces()
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context { page = it; surfaces.prepare(it.view) }, lockCard())
+        show(card)
+        val load = IslandLoad.of(page.view)!!
+        load.painted()
+        assertFalse(load.covered)
+
+        // 1. Late script arriving while HA fallback is still visible stays covered (Astra #5).
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(80, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 80)
+        surfaces.fallbackShowing()
+        card.scriptArrived()
+        assertTrue("late script during pending fallback hide stays covered", load.covered)
+        surfaces.fallbackHidden()
+        assertFalse(load.covered)
+
+        // 2. Grow from small 56 px -> 176 px: defers layout 1 frame, then shrinks back to 56 px before grow runs -> uncovers immediately (PR 3 fault #2).
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.scriptArrived()
+        // First resize 1 -> 56 lays out immediately and waits for frame.
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        assertTrue(load.covered)
+        load.frame(load.surfaceGen)
+        assertFalse(load.covered)
+        // Second resize 56 -> 176 covers and defers 1 frame; shrink back to 56 before grow runs uncovers immediately.
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        assertTrue(load.covered)
+        assertEquals("deferred growth keeps 56 px height on cover frame", 56, page.view.height)
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        assertFalse("shrinking back before grow ran must uncover immediately", load.covered)
+
+        // 3. Growth laid out while paused (setShown(false)) then resumed via setShown(true) without resize uncovers via JS frame (PR 3 fault #4).
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.scriptArrived()
+        card.setShown(false)
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        card.setShown(true)
+        assertTrue(load.covered)
+        load.frame(load.surfaceGen)
+        assertFalse("JS frame uncovers after setActive(true) without needing resize", load.covered)
     }
 
     @Test
