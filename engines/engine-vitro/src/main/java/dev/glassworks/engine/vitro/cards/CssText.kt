@@ -89,14 +89,17 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
  * ascent and descent are each rounded up to a px, as GeckoView's are, where Android rounds them: a "▸" at 21 px is 23 over the
  * baseline and 7 under it, not 22 and 6.
  */
-internal fun normalLineBox(tv: TextView, exact: Boolean = false) {
-    val (line, above) = normalLineOf(tv, exact)
+internal fun normalLineBox(tv: TextView, exact: Boolean = false): Float {
+    val (height, above) = normalLineMetrics(tv, exact)
+    val line = height.roundToInt()
     if (tv.minHeight != line) tv.minHeight = line
     // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
     tv.gravity = (tv.gravity and Gravity.VERTICAL_GRAVITY_MASK.inv()) or Gravity.CENTER_VERTICAL
-    if (tv !is GeckoCutText) return
-    tv.pageParagraph = true
-    tv.setNormalLineBox(line, above.roundToInt())
+    if (tv is GeckoCutText) {
+        tv.pageParagraph = true
+        tv.setNormalLineBox(line, above.roundToInt())
+    }
+    return height
 }
 
 /**
@@ -104,11 +107,16 @@ internal fun normalLineBox(tv: TextView, exact: Boolean = false) {
  * baseline. [exact]: as [normalLineBox]'s.
  */
 internal fun normalLineOf(tv: TextView, exact: Boolean = false): Pair<Int, Float> {
+    val (height, above) = normalLineMetrics(tv, exact)
+    return height.roundToInt() to above
+}
+
+private fun normalLineMetrics(tv: TextView, exact: Boolean): Pair<Float, Float> {
     val fm = tv.paint.fontMetrics
     val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
     val fonts = listOfNotNull(hebrewLine(tv.text, tv.textSize), HaControlSelectMenu.fallbackLine(tv.paint, tv.text), if (exact) otherFontsLine(tv) else null)
     val above = fonts.maxOf { it[0].toFloat() }.coerceAtLeast(ownAbove)
-    return (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)).roundToInt() to above
+    return (above + fonts.maxOf { it[1].toFloat() }.coerceAtLeast(own - ownAbove)) to above
 }
 
 /** How far the fonts of [tv]'s text reach over and under its baseline, px, when one of them isn't its own; else null. */

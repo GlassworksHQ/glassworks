@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.VacuumAreas
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.OpenWindows
@@ -94,7 +95,16 @@ internal object GroupSpeakersDialog {
 
         /** Half of the 16 px between two rows, which is theirs: their switches' touch targets reach that far. */
         private val gap = ctx.span(0f, 8f)
-        private val list = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        private val list = FractionalColumn(ctx.context).apply {
+            originOffset = {
+                // The first half-gap starts 84 px below the panel top, plus the header's divider.
+                // In a centered dialog the equal space below the list leaves half a pixel either way.
+                val inset = 84f * ctx.dp
+                val free = this@Speakers.height - 2 * inset - CardSurface.borderPx(1f, ctx.dp) - exactHeight
+                val center = if (panel.height == this@Speakers.height || error.visibility == VISIBLE || free < 80f * ctx.dp) 0f else free / 2
+                inset - (ctx.span(0f, 92f) - gap) + (center - Math.round(center))
+            }
+        }
         val rows = LinkedHashMap<String, SpeakerRow>()
 
         private val members = ((ctx.store[entityId]?.attributes?.get("group_members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()).filter { it != entityId }
@@ -162,8 +172,7 @@ internal object GroupSpeakersDialog {
                 list.removeAllViews()
                 for ((index, id) in ids.withIndex()) {
                     val row = had[id] ?: SpeakerRow(id)
-                    // The two halves of each gap belong to the switches' touch targets. The names
-                    // take whole normal lines, so only the 16 px gaps carry fractions down the list.
+                    // The two halves of each gap belong to the switches' touch targets.
                     val y = 92f + index * 16f
                     val above = if (index == 0) gap else ctx.span(y - 8f, y)
                     val below = if (index == ids.lastIndex) gap else ctx.span(y, y + 8f)
@@ -209,7 +218,8 @@ internal object GroupSpeakersDialog {
         }
 
         /** `ha-media-player-toggle`: its icon, its name over where it is, and the switch, 16 px apart. Empty while it has no state. */
-        inner class SpeakerRow(private val id: String) : Row() {
+        inner class SpeakerRow(private val id: String) : Row(), FractionalHeight {
+            private var placeHeight = 0f
             val icon = MdiIconView(ctx.context)
             val name = line("")
             val place = cssText(ctx, 14f, theme.secondaryTextColor, Inter.REGULAR).apply {
@@ -237,6 +247,27 @@ internal object GroupSpeakersDialog {
                 if (id != entityId) switch.setGuardedClickListener { toggle(id) }
             }
 
+            // A fallback glyph such as ▸ can raise the ascent while the primary font retains
+            // its half-pixel leading below the baseline. Keep that fraction for the next row.
+            private fun labelHeight() = name.measuredHeight + if (place.visibility == VISIBLE) placeHeight else 0f
+
+            override fun fractionalHeight(): Float {
+                val content = if (switch.visibility == GONE) 0f else maxOf(labelHeight(), 24f * ctx.dp)
+                return content + 16f * ctx.dp
+            }
+
+            override fun placeAt(exactTop: Float, top: Int) {
+                if (switch.visibility == GONE) return
+                val center = exactTop - top + fractionalHeight() / 2
+                val label = parts[1]
+                label.offsetTopAndBottom(Math.round(center - labelHeight() / 2) - label.top)
+                val half = 12f * ctx.dp
+                val y = Math.round(center - half)
+                icon.offsetTopAndBottom(y - icon.top)
+                switch.layout(switch.left, y, switch.right, Math.round(center + half))
+                switch.placedAt(0f, center - y - switch.height / 2f)
+            }
+
             fun bind(state: EntityState?, on: Boolean) {
                 parts.forEach { it.visibility = if (state == null) GONE else VISIBLE }
                 switch.setOn(on)
@@ -251,7 +282,7 @@ internal object GroupSpeakersDialog {
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
                     place.text = secondary
-                    normalLineBox(place, exact = true)
+                    placeHeight = normalLineBox(place, exact = true)
                 }
                 switch.contentDescription = primary
             }

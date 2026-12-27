@@ -238,8 +238,9 @@ internal class LogbookDetailView(
     private fun row(entityId: String?, minHeight: Float, padBlock: Float, fill: LinearLayout.() -> Unit): LinearLayout = MirrorLinearLayout(ctx.context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = ctx.px(minHeight)
-        setPadding(ctx.px(12f), ctx.px(padBlock), ctx.px(12f), ctx.px(padBlock))
+        minimumHeight = ctx.span(0f, minHeight)
+        // Round the pair together so the measured row still agrees with its fractional height.
+        setPadding(ctx.px(12f), ctx.span(0f, padBlock), ctx.px(12f), ctx.span(padBlock, 2 * padBlock))
         fill()
         if (entityId == null) return@apply
         addView(icon(nextChevron(this), theme.secondaryTextColor), LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { leftMargin = ctx.px(12f) })

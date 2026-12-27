@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
 import kotlin.math.max
 
@@ -85,8 +86,8 @@ internal interface GroupedRows {
         }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = ctx.px(40f)
-            setPadding(ctx.px(12f), ctx.px(8f), ctx.px(12f), ctx.px(8f))
+            minimumHeight = ctx.span(0f, 40f)
+            setPadding(ctx.px(12f), ctx.span(0f, 8f), ctx.px(12f), ctx.span(8f, 16f))
             addView(text(14f, ctx.theme.secondaryTextColor, Inter.REGULAR, label), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { rightMargin = ctx.px(if (icon == null) 16f else 12f) })
             addView(value, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
             icon?.let { addView(it, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { leftMargin = ctx.px(12f) }) }
@@ -99,10 +100,10 @@ internal interface GroupedRows {
     fun FractionalColumn.heading(words: String, on: View, top: Float, normal: Boolean = false) {
         val tv = text(14f, ctx.theme.secondaryTextColor, Inter.MEDIUM, words)
         val lp = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            topMargin = ctx.px(top)
+            topMargin = ctx.span(0f, top)
             // `margin-inline-start`: from the page's own side.
             if (pageRtl(on)) rightMargin = ctx.px(13f) else leftMargin = ctx.px(13f)
-            bottomMargin = ctx.px(4f)
+            bottomMargin = ctx.span(top, top + 4f)
         }
         if (!normal) return line(14f, tv, lp)
         tv.text = words

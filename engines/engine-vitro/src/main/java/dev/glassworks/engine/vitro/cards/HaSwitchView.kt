@@ -159,7 +159,8 @@ internal class HaSwitchView(
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = minOf(height, ctx.px(heightCss)).toFloat()
+        // A full switch has no oversized thumb. Its row may have snapped the two edges independently.
+        val h = if (full) height.toFloat() else minOf(height, ctx.px(heightCss)).toFloat()
         val trackTop = floor((height - h) / 2f)
         val p = progress
         val c = colors()
