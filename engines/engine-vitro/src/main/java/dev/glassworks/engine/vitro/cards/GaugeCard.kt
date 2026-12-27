@@ -371,10 +371,8 @@ internal class GaugeCanvasView(
     }
     // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
     // out to device pixels before fitting the box to the dial.
-    private val valueBox = textPaint.run {
-        textSize = 16f * dp
-        CssLineBoxSpan.normalLine(-ascent(), descent(), textSize)
-    }
+    private val valueDescent = kotlin.math.ceil(ROBOTO_DESCENT * 16f * dp)
+    private val valueHeight = kotlin.math.ceil(ROBOTO_ASCENT * 16f * dp) + valueDescent
     private val oval = RectF()
 
     /**
@@ -508,10 +506,9 @@ internal class GaugeCanvasView(
         }
         val w16 = measured16
         if (w16 <= 0f) return
-        val h16 = valueBox[0]
-        val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
+        val k = minOf(0.5f * gw / w16, 0.4f * h / valueHeight)
         textPaint.textSize = 16f * dp * k
-        canvas.drawText(text, width / 2f, 0.9f * h - (h16 - valueBox[1]) * k, textPaint)
+        canvas.drawText(text, width / 2f, 0.9f * h - valueDescent * k, textPaint)
     }
 
     private companion object {

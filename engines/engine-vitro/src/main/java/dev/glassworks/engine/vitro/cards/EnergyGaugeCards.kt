@@ -20,7 +20,10 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.MeasuresFromOriginY
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -37,7 +40,7 @@ import kotlin.math.min
  * can't work one out it says so in the gauge's place, and a home that doesn't have what a gauge measures gets no card.
  */
 class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: CardConfig, private val kind: Kind) :
-    EnergyCardView(ctx, config, if (kind == Kind.CARBON) setOf(EnergyPart.FOSSIL) else emptySet()) {
+    EnergyCardView(ctx, config, if (kind == Kind.CARBON) setOf(EnergyPart.FOSSIL) else emptySet()), ExactHeight, MeasuresFromOriginY {
     internal enum class Kind(val words: String) {
         NEUTRALITY("grid_neutrality_gauge"),
         SUFFICIENCY("self_sufficiency_gauge"),
@@ -102,12 +105,18 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         EnergyTip.closeFrom(this)
     }
 
+    override var exactHeightPx = Float.NaN
+        private set
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.measureCard(widthMeasureSpec, if (nothing && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else heightMeasureSpec)
+        exactHeightPx = if (nothing) 0f else Float.NaN
         if (nothing || dial.visibility != View.VISIBLE || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
-        // Keep room for the whole inline SVG line when the card sizes its own grid row.
-        val line = gaugeLineHeightPx(dial.measuredWidth / ctx.dp, ctx.dp)
-        val height = measuredHeight - dial.measuredHeight + kotlin.math.ceil(line).toInt()
+        // Snap the bottom from this row's exact top. A later section with charts needs the whole height too.
+        val width = ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()
+        val available = (width - measuredWidth + dial.measuredWidth).coerceAtLeast(0f)
+        exactHeightPx = measuredHeight - dial.measuredHeight + gaugeLineHeightPx(available / ctx.dp, ctx.dp)
+        val height = ExactOrigin.snap(ExactOrigin.ofY(this), exactHeightPx.toDouble())
         setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
     }
 

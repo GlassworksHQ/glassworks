@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPart
 import dev.glassworks.engine.vitro.energy.EnergySums
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoWrapText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -37,7 +38,7 @@ import org.json.JSONObject
  * never under 210 px wide.
  */
 class EnergyDistributionCardView(ctx: VitroCardContext, private val config: CardConfig) :
-    EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)) {
+    EnergyCardView(ctx, config, setOf(EnergyPart.GAS, EnergyPart.WATER, EnergyPart.FOSSIL)), ExactHeight {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val flow = EnergyFlowView(ctx) { paused || ctx.scope.lookOnly }
     private val column = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
@@ -72,6 +73,15 @@ class EnergyDistributionCardView(ctx: VitroCardContext, private val config: Card
         // Through the card's queue: a card that waits catches up once, and a burst of reports draws once.
         observeAny(concerns = { it in sensors }) { showCharge() }
     }
+
+    // The flow uses whole CSS pixels. Carry the title's 28.8 px lines into the next section.
+    override val exactHeightPx: Float
+        get() {
+            if (column.visibility != VISIBLE || link != null || column.childCount != 2) return Float.NaN
+            val title = column.getChildAt(0) as? TextView ?: return Float.NaN
+            val lines = title.lineCount * ctx.titleSize() * 1.2f * ctx.dp * ctx.theme.fontScale
+            return measuredHeight - title.measuredHeight + title.paddingTop + title.paddingBottom + lines
+        }
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // `ha-card { min-width: 210px }`: in a narrower slot the card runs on past it.

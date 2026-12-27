@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -43,11 +44,14 @@ import kotlin.math.max
  * HA's grid balance (hui-energy-grid-balance-card.ts, frontend 20261125.5): what came from the grid less what went back,
  * and a bar of the two from its middle out, the larger one full, with the difference in full color on its side.
  */
-class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
+class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config), ExactHeight {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = CssColumn(ctx.context)
     private val equation = Wrapping()
     private val bar = Bar()
+
+    override val exactHeightPx: Float
+        get() = if (column.visibility == VISIBLE) measuredHeight + equation.remainder else Float.NaN
 
     init {
         val pad = ctx.px(12f)
@@ -168,10 +172,17 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             return if (childCount == 0) 0 else n + 1
         }
 
+        /** The fraction lost when the title and the equation are measured as whole lines. */
+        var remainder = 0f
+            private set
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            setMeasuredDimension(w, lineTop(place(w) { _, _, _ -> }))
+            val lines = place(w) { _, _, _ -> }
+            val height = above + lines * line
+            remainder = if (height > ctx.px(36f)) height - Math.round(height) else 0f
+            setMeasuredDimension(w, lineTop(lines))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
