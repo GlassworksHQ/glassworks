@@ -12,9 +12,13 @@ import android.graphics.Color
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.BarCardView
+import dev.glassworks.engine.vitro.cards.BubbleColors
+import dev.glassworks.engine.vitro.cards.ChipStyle
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.StateLabelView
@@ -519,5 +523,34 @@ class CardTextColorsTest {
         assertEquals(Color.CYAN, root.text("Inside"))
         answer("wrap", "")
         assertEquals(Color.RED, root.text("Inside"))
+    }
+
+    @Test fun aStaticModCardPassesItsColorToAChildWithAnInvalidThemeColor() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Bad":{"primary-text-color":"banana"}}}""")))
+        val root = card("""{"type":"custom:mod-card","card_mod":{"style":"ha-card { color: #123456; }"},
+            "card":{"type":"entities","title":"Inside","theme":"Bad","entities":[]}}""")
+        assertEquals(0xff123456.toInt(), root.text("Inside"))
+    }
+
+    @Test fun aMaskedBubbleColorUsesTheNextBackground() {
+        ctx.cardVars = mapOf("bubble-button-main-background-color" to "initial", "bubble-main-background-color" to "red")
+        assertEquals(Color.RED, BubbleColors(ctx).mainBackground())
+    }
+
+    @Test fun aMaskedBarColorUsesItsFallback() {
+        ctx.cardVars = mapOf("brand" to "initial")
+        val bar = card("""{"type":"custom:bar-card","entity":"sensor.a"}""").all<BarCardView>().single()
+        assertEquals(Color.RED, bar.barColor("var(--brand, red)"))
+    }
+
+    @Test fun aMaskedChipHeightUsesTheMushroomVariable() {
+        ctx.cardVars = mapOf("chip-height" to "initial", "mush-chip-height" to "56px")
+        assertEquals(56f, ChipStyle.resolve(ctx, emptyMap()).height)
+    }
+
+    @Test fun aMaskedHeadingHeightUsesItsFallback() {
+        ctx.cardVars = mapOf("tall" to "initial")
+        val root = card("""{"type":"heading","heading":"Desk","card_mod":{"style":"ha-card { height: var(--tall, 48px); }"}}""")
+        assertEquals(48, root.all<HeadingCardView>().single().minimumHeight)
     }
 }

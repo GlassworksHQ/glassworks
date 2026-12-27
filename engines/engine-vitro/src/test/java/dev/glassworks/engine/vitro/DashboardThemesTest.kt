@@ -11,8 +11,10 @@ import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ElementThemes
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ProfileTheme
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardGlass
 import dev.glassworks.engine.vitro.ui.DashboardThemes
 import dev.glassworks.engine.vitro.ui.ThemedBubbles
 import org.json.JSONObject
@@ -236,5 +238,33 @@ class DashboardThemesTest {
             val current = ThemeResolver.parseCardMod("ha-card { --shade: currentColor; $property: var(--shade); }")
             assertNull(current.backgroundColor)
         }
+    }
+
+    @Test fun aColorFunctionOrImageOutsideTheParserDoesNotClearTheCardsFill() {
+        for (value in listOf("oklch(0.7 0.15 200)", "light-dark(red,blue)", "rgb(from red r g b)", "url('/local/a.png')")) {
+            val mod = ThemeResolver.parseCardMod("ha-card { --shade: $value; background: var(--shade); }")
+            assertNull(value, mod.backgroundColor)
+        }
+    }
+
+    @Test fun themeSheetsKeepTheSameParserWhenTheyUseVariables() {
+        fun sheet(css: String): ResolvedTheme {
+            val vars = mapOf("card-mod-theme" to "Page", "card-mod-card" to css, "brand" to "#ff0000",
+                "f" to "none", "ha-card-backdrop-filter" to "blur(10px)")
+            return DashboardThemes(ThemeCatalog(themes = mapOf("Page" to ThemeCatalog.ThemeDefinition(vars))), true, "Page").profile
+        }
+        fun check(css: String, expected: Int) {
+            val theme = sheet(css)
+            assertEquals(css, expected, theme.cardBackgroundColor)
+            val surface = ThemeResolver.cardStyleForLayout(JSONObject().put("type", "entities"), theme.vars, theme)
+            assertEquals(css, expected, surface.backgroundColor ?: theme.cardBackgroundColor)
+        }
+        val red = 0xffff0000.toInt()
+        check("ha-card { background: rgb(from var(--brand) r g b / 0.5); }", 0x80ff0000.toInt())
+        check("ha-card { background: var(--brand); } @supports (display: grid) { ha-card { background: blue; } }", 0xff0000ff.toInt())
+        check("ha-card { background: var(--brand); isolation: isolate; } ha-card::before { background: blue; content: ''; position: absolute; inset: 0; z-index: -1; }", 0xff0000ff.toInt())
+        check("ha-card { background: var(--brand); &:hover { opacity: .5; background: blue; } }", red)
+        check("background: var(--brand);", red)
+        assertNull(CardGlass.valueOf(sheet("ha-card { backdrop-filter: var(--f); }")))
     }
 }
