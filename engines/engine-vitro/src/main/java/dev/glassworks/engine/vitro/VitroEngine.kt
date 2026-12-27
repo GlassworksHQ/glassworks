@@ -1313,7 +1313,7 @@ class VitroEngine(
             fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
             vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
             closeDialogs()
-            if (base != null) dropClient(base) else { follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null }
+            if (base != null) dropClient(base) else { follows.settle(); entities.reset(); retireClient(); registryFeed.detach(); client?.close(); client = null }
             forgetServer(); displayedDashboard = null; currentOrigin = null
         }
 
@@ -1329,7 +1329,7 @@ class VitroEngine(
         /** Periodic check saw SignedOut while connected (#4789): clear everything and hand off to sign-in. */
         private fun signedOut(base: String) {
             if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) {
-                follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null
+                follows.settle(); entities.reset(); retireClient(); registryFeed.detach(); client?.close(); client = null
                 return
             }
             clearForSignOut(base); host.onLocationChange("$base/auth/authorize")

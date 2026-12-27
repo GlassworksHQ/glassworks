@@ -42,6 +42,8 @@ method HaDashboardClient.callServiceWithOutcome(java.lang.String, java.lang.Stri
 method HaDashboardClient.callWs(org.json.JSONObject, kotlin.jvm.functions.Function3<? super java.lang.Boolean, java.lang.Object, ? super org.json.JSONObject, kotlin.Unit>): void
 method HaDashboardClient.claimDashboard(java.lang.String): void
 method HaDashboardClient.close(): void
+method HaDashboardClient.coversAny(java.util.Set<java.lang.String>): boolean
+method HaDashboardClient.coversEntity(java.lang.String): boolean
 method HaDashboardClient.dashboardShown(): void
 method HaDashboardClient.fetchDashboard(java.lang.String): void
 method HaDashboardClient.fetchHistory(java.util.List<java.lang.String>, int, kotlin.jvm.functions.Function1<? super java.util.Map<java.lang.String, ? extends java.util.List<dev.glassworks.engine.vitro.data.HistoryPoint>>, kotlin.Unit>): void
@@ -58,7 +60,9 @@ method HaDashboardClient.getEveryEntityTooLarge(): boolean
 method HaDashboardClient.getHaConfig(): org.json.JSONObject
 method HaDashboardClient.getHaVersion(): java.lang.String
 method HaDashboardClient.getKnownUserId(): java.lang.String
+method HaDashboardClient.getOnEntitySnapshotsSettled(): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.getSignIn(): java.lang.Long
+method HaDashboardClient.hasPendingEntitySnapshots(): boolean
 method HaDashboardClient.heldCount(): int
 method HaDashboardClient.isPanel(java.lang.String): boolean
 method HaDashboardClient.loadDisplayFor(java.util.Collection<java.lang.String>): boolean
@@ -68,6 +72,7 @@ method HaDashboardClient.panels(): dev.glassworks.engine.vitro.data.HaPanels
 method HaDashboardClient.pendingCount(): int
 method HaDashboardClient.refreshToken(boolean, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): void
 method HaDashboardClient.releaseDashboard(): void
+method HaDashboardClient.setOnEntitySnapshotsSettled(kotlin.jvm.functions.Function0<kotlin.Unit>): void
 method HaDashboardClient.start(java.lang.String): void
 method HaDashboardClient.subscribeForecast(java.lang.String, java.lang.String, kotlin.jvm.functions.Function1<? super java.util.List<dev.glassworks.engine.vitro.data.ForecastDay>, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
 method HaDashboardClient.subscribeTemplate(java.lang.String, kotlin.jvm.functions.Function1<? super java.lang.String, kotlin.Unit>): kotlin.jvm.functions.Function0<kotlin.Unit>
