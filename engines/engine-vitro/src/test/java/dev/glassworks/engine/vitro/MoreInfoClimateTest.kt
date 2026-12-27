@@ -15,12 +15,16 @@ import dev.glassworks.engine.vitro.cards.HaIconToggleGroup
 import dev.glassworks.engine.vitro.cards.MoreInfoClimateView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.SelectFlow
+import dev.glassworks.engine.vitro.cards.ThermostatCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
@@ -42,9 +46,12 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class MoreInfoClimateTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val services = ArrayList<String>()
+
+    private fun report(state: EntityState) = store.applyStatesArray(org.json.JSONArray().put(state.toHassJson()))
 
     @After fun tearDown() {
         HaDisplay.reset()
@@ -68,7 +75,7 @@ class MoreInfoClimateTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun open(vararg attrs: Pair<String, Any?>, state: String = "cool"): MoreInfoSheet {
-        store.putLocal(EntityState(AC, state, mapOf("friendly_name" to "Living Room AC", "min_temp" to 16.0, "max_temp" to 30.0,
+        report(EntityState(AC, state, mapOf("friendly_name" to "Living Room AC", "min_temp" to 16.0, "max_temp" to 30.0,
             "temperature" to 23.0, "current_temperature" to 25.5, "hvac_modes" to listOf("off", "cool", "heat_cool", "auto", "dry", "fan_only")) + attrs))
         val sheet = MoreInfoSheet(ctx()) {}
         activity.setContentView(sheet)
@@ -413,7 +420,7 @@ class MoreInfoClimateTest {
         // Picked, then HA's new state: the state's value, whatever was picked.
         fan.onPick!!.invoke("high")
         val now = store[AC]!!
-        store.putLocal(now.copy(attributes = now.attributes + ("current_temperature" to 25.0)))
+        report(now.copy(attributes = now.attributes + ("current_temperature" to 25.0)))
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("Fan mode", "low"), texts(fan))
     }
@@ -507,7 +514,7 @@ class MoreInfoClimateTest {
         val sheet = open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
         val (mode, fan) = menus(sheet)
         mode.onPick!!("auto")
-        store.putLocal(store[AC]!!.copy(state = "dry"))
+        report(store[AC]!!.copy(state = "dry"))
         fan.onPick!!("high")
         assertEquals("Dry", texts(mode).last())
     }
@@ -630,76 +637,189 @@ class MoreInfoClimateTest {
         val sheet = open("supported_features" to 1)
         val mode = menus(sheet).single()
         mode.onPick!!("auto")
-        store.putLocal(store[AC]!!.copy(state = "dry"))
+        report(store[AC]!!.copy(state = "dry"))
         all(sheet).filterIsInstance<ThermostatDialView>().first().refresh()
         assertEquals("Dry", texts(mode).last())
     }
 
-    @Test fun aStepSurvivesReconnectAndSendsOnce() {
-        val sheet = open("supported_features" to 1)
-        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
-        dial.nudge(1)
-        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
-        sheet.reconnected()
-        assertTrue("23.5" in dial.contentDescription.toString())
-        assertTrue(services.isEmpty())
-        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals(listOf(23.5), services.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
-        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertEquals(1, services.size)
+    @Test fun reconnectThroughClientRunsCallbackBeforeEqualAndNarrowedSnapshots() {
+        val server = FakeHaServer()
+        fun climateJson(temp: Double = 22.0, maxTemp: Double = 30.0) = JSONObject().put(
+            AC,
+            JSONObject().put("s", "cool").put(
+                "a",
+                JSONObject().put("friendly_name", "Living Room AC").put("min_temp", 16.0).put("max_temp", maxTemp)
+                    .put("temperature", temp).put("current_temperature", 25.5).put("supported_features", 1)
+                    .put("hvac_modes", org.json.JSONArray(listOf("off", "cool", "heat_cool", "auto", "dry", "fan_only"))),
+            ),
+        )
+        server.initialEntities = climateJson()
+        val liveStore = EntityStore()
+        val connected = java.util.concurrent.atomic.AtomicInteger(0)
+        var sheet: MoreInfoSheet? = null
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = liveStore,
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onConnected(haVersion: String) {
+                    connected.incrementAndGet()
+                    android.os.Handler(android.os.Looper.getMainLooper()).post { sheet?.reconnected() }
+                }
+            },
+        )
+        try {
+            client.start(null)
+            server.awaitReconnect("initial connect") { connected.get() == 1 }
+            client.followEntities(setOf(AC))
+            server.awaitReconnect("initial entity") { liveStore[AC] != null }
+            val session = testSession(
+                liveStore,
+                haConfig = { server.haConfig },
+                accessToken = { FakeHaServer.TOKEN },
+                callService = { d, s, data, target -> client.callService(d, s, data, target) },
+                callServiceThen = { d, s, data, target, done -> client.callService(d, s, data, target, done) },
+            )
+            val cardContext = testContext(activity, theme = ThemeResolver.resolve(ThemeCatalog(), true), session = session)
+            sheet = MoreInfoSheet(cardContext) {}
+            activity.setContentView(sheet)
+            sheet.show(AC)
+            ShadowLooper.idleMainLooper()
+            val mode = menus(sheet).single()
+            val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+            var dashboardRedraws = 0
+            liveStore.subscribe(AC) { dashboardRedraws++ }
+
+            fun reconnectBeforeSnapshot(nextCount: Int) {
+                server.holdEntitySnapshot = true
+                server.dropConnection()
+                server.awaitReconnect("reconnect #$nextCount") { connected.get() >= nextCount && server.sockets.size >= nextCount && server.lastId("subscribe_entities") != null }
+                ShadowLooper.idleMainLooper()
+            }
+
+            fun pushSnapshotAndWait(payload: JSONObject) {
+                val before = liveStore.delivered(AC)
+                server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("a", payload))
+                server.awaitReconnect("snapshot applied") { liveStore.delivered(AC) !== before }
+            }
+
+            fun pickAutoAndAccept() {
+                val n = server.commands("call_service").size
+                mode.onPick!!("auto")
+                assertEquals("Auto", texts(mode).last())
+                server.awaitReconnect("auto accepted") { server.commands("call_service").size > n }
+                ShadowLooper.idleMainLooper()
+                assertEquals("Auto", texts(mode).last())
+            }
+
+            // 1. Reconnect callback runs before an equal snapshot; tapping undo while old pick still shows restores Cool immediately.
+            pickAutoAndAccept()
+            reconnectBeforeSnapshot(2)
+            assertEquals("Auto", texts(mode).last())
+            val redraws1 = dashboardRedraws
+            pushSnapshotAndWait(server.initialEntities)
+            assertEquals("equal snapshot must not redraw ordinary cards", redraws1, dashboardRedraws)
+            // Before the posted bind runs, tapping Cool must never swallow the tap and leave Auto stuck.
+            mode.onPick!!("cool")
+            assertEquals("Cool", texts(mode).last())
+            ShadowLooper.idleMainLooper()
+
+            // 2. Equal snapshot clears a pending pick on its own once posted, still with zero ordinary card redraws.
+            pickAutoAndAccept()
+            reconnectBeforeSnapshot(3)
+            val redraws2 = dashboardRedraws
+            pushSnapshotAndWait(server.initialEntities)
+            ShadowLooper.idleMainLooper()
+            assertEquals("equal snapshot must not redraw ordinary cards", redraws2, dashboardRedraws)
+            assertEquals("Cool", texts(mode).last())
+
+            // 3. Mode -> reconnect (before snapshot) -> undo: undo is sent and wins.
+            pickAutoAndAccept()
+            reconnectBeforeSnapshot(4)
+            val beforeUndo = server.commands("call_service").size
+            mode.onPick!!("cool")
+            server.awaitReconnect("undo sent") {
+                server.commands("call_service").drop(beforeUndo).any {
+                    it.optString("service") == "set_hvac_mode" && it.optJSONObject("service_data")?.optString("hvac_mode") == "cool"
+                }
+            }
+            pushSnapshotAndWait(server.initialEntities)
+            ShadowLooper.idleMainLooper()
+
+            // 4. Step -> reconnect within 1 s -> sent once.
+            server.holdEntitySnapshot = false
+            val beforeStep = server.commands("call_service").size
+            dial.nudge(1)
+            ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+            server.dropConnection()
+            server.awaitReconnect("reconnect #5") { connected.get() >= 5 }
+            ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+            server.awaitReconnect("step sent") {
+                server.commands("call_service").drop(beforeStep).any {
+                    it.optString("service") == "set_temperature" && it.optJSONObject("service_data")?.optDouble("temperature") == 22.5
+                }
+            }
+            ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(1, server.commands("call_service").drop(beforeStep).count { it.optString("service") == "set_temperature" })
+            // Restore clean 22.0 state from HA.
+            server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("c", JSONObject().put(AC, JSONObject().put("+", JSONObject().put("a", JSONObject().put("temperature", 22.0))))))
+            server.awaitReconnect("back to 22") { (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble() == 22.0 }
+            ShadowLooper.idleMainLooper()
+
+            // 5. Step -> reconnect with narrowed limits -> visibly dropped and not sent.
+            val beforeNarrow = server.commands("call_service").size
+            repeat(3) { dial.nudge(1) }
+            assertTrue("23.5" in dial.contentDescription.toString())
+            server.initialEntities = climateJson(temp = 22.0, maxTemp = 23.0)
+            server.dropConnection()
+            server.awaitReconnect("narrowed snapshot") { (liveStore[AC]?.attributes?.get("max_temp") as? Number)?.toDouble() == 23.0 }
+            ShadowLooper.idleMainLooper()
+            assertTrue("expected 22.0, got ${dial.contentDescription}", "22.0" in dial.contentDescription.toString())
+            ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(0, server.commands("call_service").drop(beforeNarrow).count { it.optString("service") == "set_temperature" })
+
+            // 6. Step sent before narrowed limits arrive: HA refuses out-of-range temperature, dial reverts to real value.
+            server.initialEntities = climateJson(temp = 22.0, maxTemp = 30.0)
+            server.dropConnection()
+            server.awaitReconnect("wide snapshot") { (liveStore[AC]?.attributes?.get("max_temp") as? Number)?.toDouble() == 30.0 }
+            ShadowLooper.idleMainLooper()
+            server.callServiceError = JSONObject().put("code", "service_validation_error").put("message", "Temperature out of range")
+            repeat(3) { dial.nudge(1) }
+            ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS)
+            server.awaitReconnect("refused revert") { (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble() == 22.0 }
+            ShadowLooper.idleMainLooper()
+            assertTrue("expected 22.0 after refusal, got ${dial.contentDescription}", "22.0" in dial.contentDescription.toString())
+        } finally {
+            client.close()
+            server.shutdown()
+        }
     }
 
-    @Test fun narrowedLimitsOnReconnectDropAQueuedStepVisibly() {
-        val sheet = open("supported_features" to 1, "temperature" to 22.0, "max_temp" to 30.0)
-        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
-        repeat(3) { dial.nudge(1) }
-        assertTrue("23.5" in dial.contentDescription.toString())
-        sheet.reconnected()
-        assertTrue("23.5" in dial.contentDescription.toString())
-        val s = store[AC]!!
-        store.putLocal(s.copy(attributes = s.attributes + ("max_temp" to 23.0)))
-        sheet.reconnected()
-        assertTrue("expected 22.0, got ${dial.contentDescription}", "22.0" in dial.contentDescription.toString())
-        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
-        assertTrue(services.isEmpty())
-    }
-
-    @Test fun aModeUndoWinsAcrossReconnectAndFreshSnapshotClearsIt() {
+    @Test fun aThermostatCardOptimisticWriteDoesNotClearTheDialogsInFlightMenuPick() {
         autoAnswer = false
-        val attrs = JSONObject().put("friendly_name", "Living Room AC").put("min_temp", 16.0).put("max_temp", 30.0)
-            .put("temperature", 23.0).put("current_temperature", 25.5).put("supported_features", 1)
-            .put("hvac_modes", org.json.JSONArray(listOf("off", "cool", "heat_cool", "auto", "dry", "fan_only")))
-        val snapshot = JSONObject().put("a", JSONObject().put(AC, JSONObject().put("s", "cool").put("a", attrs)))
-        store.applyCompressedEvent(snapshot, emptySet())
-        val sheet = MoreInfoSheet(ctx()) {}
-        activity.setContentView(sheet)
+        report(EntityState(AC, "cool", mapOf("friendly_name" to "Living Room AC", "min_temp" to 16.0, "max_temp" to 30.0,
+            "temperature" to 23.0, "current_temperature" to 25.5, "supported_features" to 1,
+            "hvac_modes" to listOf("off", "cool", "heat_cool", "auto", "dry", "fan_only"))))
+        val cardCtx = ctx()
+        val card = ThermostatCardView(cardCtx, CardConfig("thermostat", JSONObject().put("type", "thermostat").put("entity", AC)))
+        val sheet = MoreInfoSheet(cardCtx) {}
+        activity.setContentView(android.widget.FrameLayout(activity).apply {
+            addView(card)
+            addView(sheet)
+        })
         sheet.show(AC)
         ShadowLooper.idleMainLooper()
+        val cardDial = all(card).filterIsInstance<ThermostatDialView>().single()
         val mode = menus(sheet).single()
-        mode.onPick!!("auto")
-        sheet.reconnected()
-        assertEquals("Auto", texts(mode).last())
-        mode.onPick!!("cool")
-        assertEquals(listOf("auto", "cool"), services.map { JSONObject(it.substringAfter(' ')).getString("hvac_mode") })
-        // A fresh equal snapshot from HA is not dispatched by the store, so onReconnected must clear the stale pick.
+        // Press + on the card, open/use the dialog to pick Auto, then let the card's 1 s optimistic write fire.
+        cardDial.nudge(1)
         mode.onPick!!("auto")
         assertEquals("Auto", texts(mode).last())
-        store.applyCompressedEvent(snapshot, emptySet())
-        sheet.reconnected()
-        assertEquals("Cool", texts(mode).last())
-    }
-
-    @Test fun anOptimisticDialCommitDoesNotClearAnInFlightMenuPick() {
-        autoAnswer = false
-        val sheet = open("supported_features" to 1)
-        val mode = menus(sheet).single()
-        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
-        mode.onPick!!("auto")
-        dial.onCommit(24.0)
-        ShadowLooper.idleMainLooper()
-        assertEquals("Auto", texts(mode).last())
-        // Reverting the dial's failed local copy back to the same HA state still keeps the unrelated menu pick.
-        answers[1](false)
+        ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("card optimistic copy must not clear dialog pick", "Auto", texts(mode).last())
+        // Refusing the card's write reverts to HA's state; dialog pick still stands and undo sends Cool.
+        answers.last()(false)
         ShadowLooper.idleMainLooper()
         assertEquals("Auto", texts(mode).last())
         mode.onPick!!("cool")
@@ -707,6 +827,29 @@ class MoreInfoClimateTest {
             listOf("auto", "cool"),
             services.filter { it.startsWith("climate.set_hvac_mode ") }.map { JSONObject(it.substringAfter(' ')).getString("hvac_mode") },
         )
+    }
+
+    @Test fun fiftyRefusedCommitsDoNotGrowDialogState() {
+        autoAnswer = false
+        val sheet = open("supported_features" to 1)
+        val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        val mode = menus(sheet).single()
+        val dial = all(column).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        mode.onPick!!("auto")
+        repeat(50) {
+            dial.onCommit(24.0)
+            answers.last()(false)
+            ShadowLooper.idleMainLooper()
+        }
+        assertTrue("23.0" in dial.contentDescription.toString())
+        assertEquals("Auto", texts(mode).last())
+        val base = column.javaClass.superclass!!
+        for (f in base.declaredFields) {
+            f.isAccessible = true
+            val v = f.get(column)
+            if (v is Collection<*>) assertTrue("${f.name} grew to ${v.size}", v.size <= 2)
+            if (v is Map<*, *>) assertTrue("${f.name} grew to ${v.size}", v.size <= 2)
+        }
     }
 
     @Test fun aCommitAfterEntityRemovalClosesMenusAndHidesTheColumn() {
