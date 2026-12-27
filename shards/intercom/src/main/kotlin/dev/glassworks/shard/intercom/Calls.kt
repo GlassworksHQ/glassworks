@@ -2,6 +2,7 @@
 
 package dev.glassworks.shard.intercom
 
+import android.os.SystemClock
 import android.view.Surface
 import dev.glassworks.shard.Claim
 import java.util.concurrent.Callable
@@ -11,7 +12,7 @@ import java.util.concurrent.TimeUnit
 /** What the intercom shows: the call overlay ([OverlayCallScreen]), or a fake in tests. Called on the calls' thread. */
 interface CallScreen {
     /** Someone's calling: who, with Answer and Decline. [camera]: answering here shows them this panel's camera. */
-    fun incoming(caller: String, camera: Boolean)
+    fun incoming(caller: String, camera: Boolean, action: CallAction? = null)
 
     /** The panel is calling [target]. [camera]: they'll see this panel's camera once they answer. */
     fun calling(target: String, camera: Boolean)
@@ -20,7 +21,7 @@ interface CallScreen {
      * A call is on with [peer] since [sinceMs] (the [Calls] clock's): a timer, the volume, Mute mic and Hang up, the
      * other side's picture ([video]), and this panel's [camera] when the other side would take it.
      */
-    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null, camera: CameraButton? = null)
+    fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo? = null, camera: CameraButton? = null, action: CallAction? = null)
 
     fun videoSize(video: CallVideo, width: Int, height: Int) {}
 
@@ -86,6 +87,10 @@ class Calls(
     /** This panel's camera, for the other side to see. */
     private val camera: CallCamera = CallCamera.None,
     private val clock: () -> Long = System::currentTimeMillis,
+    /** The optional button for this SIP address, and the event a person can request on its card. */
+    private val actionConfig: (String) -> CallAction.Config? = { null },
+    private val actionPressed: () -> Unit = {},
+    private val elapsedMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
     /** Where the call is. [word] is the state Home Assistant sees. */
     sealed class State(val word: String) {
@@ -112,6 +117,7 @@ class Calls(
     private var offered = false
     /** The camera is open and its pictures go out. */
     private var filming = false
+    private var action: CallAction? = null
 
     init {
         sip.listener = { e -> post { on(e) } }
@@ -189,10 +195,26 @@ class Calls(
         }
         val seen = camera.ready && e.media.canSend
         state = State.Ringing(e.id, caller, panel, seen)
+        // A display name can be anything. Match the SIP user, only on the accepted incoming server call.
+        action = if (e.panel == null) actionFor(e.peer) else null
         ringer.start()
-        screen.incoming(caller, seen)
+        screen.incoming(caller, seen, visibleAction())
         changed()
     }
+
+    /** Each call gets its own button, even if the caller or the SIP Call-ID repeats. Never replay a late press. */
+    private fun actionFor(peer: String): CallAction? {
+        val config = actionConfig(peer) ?: return null
+        return CallAction(config, elapsedMs) { button ->
+            val at = elapsedMs()
+            post {
+                if (visibleAction() !== button || elapsedMs() - at !in 0..ACTION_MAX_AGE_MS || actionConfig(peer) != config) return@post
+                actionPressed()
+            }
+        }
+    }
+
+    private fun visibleAction() = action?.takeIf { it.config.visibleIn(state) }
 
     /** A panel this one called answered: on only if the answer proves it's that panel. */
     private fun answeredByPanel(s: State.Calling, e: SipEvent.Established) {
@@ -226,7 +248,7 @@ class Calls(
 
     private fun show(s: State.InCall) {
         state = s
-        screen.inCall(s.peer, s.sinceMs, s.muted, s.video, s.camera)
+        screen.inCall(s.peer, s.sinceMs, s.muted, s.video, s.camera, visibleAction())
     }
 
     /** Either side started or stopped its camera. */
@@ -283,6 +305,7 @@ class Calls(
 
     /** The call ended: its audio first, then the claims, so voice gets a microphone nobody holds. */
     private fun ended(reason: String) {
+        action = null
         stopFilming()
         offered = false
         ringer.stop()
@@ -401,16 +424,9 @@ class Calls(
 
     /** Declines a ringing call, or hangs up the one that's on. */
     fun hangUp(): Problem? = await {
-        when (val s = state) {
-            is State.Ringing -> { if (sip.decline(s.id) != 0) ended(""); null }
-            is State.InCall -> { if (sip.hangUp(s.id) != 0) ended(""); null }
-            is State.Calling -> {
-                if (s.id == null) state = s.copy(hangUpWhenKnown = true)
-                else if (sip.hangUp(s.id) != 0) ended("")
-                null
-            }
-            State.Idle -> NO_CALL
-        }
+        if (state == State.Idle) return@await NO_CALL
+        hangUpNow()
+        null
     }
 
     /** Mutes or unmutes the panel's microphone in the call that's on. */
@@ -443,6 +459,7 @@ class Calls(
     }
 
     private fun hangUpNow() {
+        action = null
         when (val s = state) {
             is State.Ringing -> if (sip.decline(s.id) != 0) ended("")
             is State.InCall -> if (sip.hangUp(s.id) != 0) ended("")
@@ -460,6 +477,7 @@ class Calls(
     }
 
     companion object {
+        private const val ACTION_MAX_AGE_MS = 2_000L
         val BUSY = Problem("busy")
         val MICROPHONE_BUSY = Problem("microphone_busy")
         val SPEAKER_BUSY = Problem("speaker_busy")

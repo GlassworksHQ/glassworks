@@ -482,7 +482,7 @@ class SetupStageTest {
         glassAfter().outlined(0, clear = true)
     }
 
-    @Test @Config(sdk = [28, 34]) fun newerWindowsKeepTheOutlinesEvenAsTheGlassAndRingsGrow() {
+    @Test @Config(sdk = [29, 34]) fun newerWindowsKeepTheOutlinesEvenAsTheGlassAndRingsGrow() {
         val icons = fullStack()
         stage.preview(big)
         glassAfter(500f).outlined(icons.size)

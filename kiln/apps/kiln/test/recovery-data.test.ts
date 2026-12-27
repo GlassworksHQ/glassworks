@@ -132,8 +132,9 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
   it('keeps "keep holding" up for a hold over 2 s, in real time, before it says let go', () => {
     const tl = timeline(f);
     const seconds = f.ready?.seconds ?? 0;
-    const powered = tl.flip ?? tl.plug; // the move that powers it on
+    const powered = [tl.flip, tl.cordIn, tl.plug].filter((s): s is NonNullable<typeof s> => Boolean(s)).sort((a, b) => a.end - b.end).at(-1);
     if (!tl.ready || !powered || !tl.hold || seconds <= 2) return;
+    expect(tl.hold.end).toBeGreaterThan(tl.hold.start);
     expect(tl.ready.start - powered.end).toBeGreaterThanOrEqual(seconds - 1e-9);
     expect(tl.hold.end).toBe(tl.ready.start);
   });
@@ -148,6 +149,16 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     expect(svg.innerHTML).not.toMatch(/NaN|Infinity|undefined/);
     expect(Math.max(...beats), 'every step plays').toBe(f.steps.length - 1);
   }, 15_000);
+});
+
+it('Dahua VTH5341G-W: plug USB first, bridge TP1-TP2, then apply PoE cord power before Ready', () => {
+  const f = data('dahua-vth5341g');
+  expect(f.steps).toEqual(['screws', 'cover', 'plug', 'hold', 'cord']);
+  const tl = timeline(f);
+  expect(tl.hold!.start).toBeGreaterThan(tl.plug!.end);
+  expect(tl.cordIn!.start).toBeGreaterThan(tl.hold!.start);
+  expect(tl.ready!.start).toBeGreaterThanOrEqual(tl.cordIn!.end + f.ready!.seconds - 1e-9);
+  expect(tl.hold!.end).toBe(tl.ready!.start);
 });
 
 it('the NSPanel Pro 120: remove four screws, unclip the cover, then bridge just the outer pads through USB insertion', () => {

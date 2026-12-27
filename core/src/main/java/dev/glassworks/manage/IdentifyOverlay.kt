@@ -63,7 +63,7 @@ class IdentifyOverlay(
             PixelFormat.OPAQUE,
         )
         screen.wake(REASON)
-        runCatching { wm.addView(v, lp) }.onFailure {
+        runCatching { OverlayWindow.add(wm, v, lp) }.onFailure {
             Log.w(AppManage.TAG, "can't show which panel this is", it)
             return
         }
