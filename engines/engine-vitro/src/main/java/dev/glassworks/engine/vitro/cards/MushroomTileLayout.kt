@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -191,11 +192,20 @@ internal fun TileCardView.buildMushroomTemplate() {
         (primary as? GeckoCutText)?.centreExactly = true
         (secondary as? GeckoCutText)?.centreExactly = true
     }
-    // Where lines set the card's height, add their fractional heights before rounding, even in a
-    // horizontal row whose theme makes the lines taller than its 56 px minimum.
+    fun labelTop(): Float {
+        if (vertical) return if (avatarFrame.visibility == GONE) 10 * dp else 56 * dp
+        // A wrapped block starts below the 10 px padding. How much room is left to center a
+        // short one is known only after wrapping, so leave that part to the layout pass.
+        if (multiline) return 10 * dp
+        // A template can hide either line on any update. Center just the lines still on screen.
+        val lines = (if (primary.visibility == GONE) 0f else primaryHeight) +
+            (if (secondary.visibility == GONE) 0f else secondaryHeight)
+        return maxOf(0f, (56 - lines) / 2) * dp
+    }
+    fun exactTop() = (containerMarginPx + labelTop()).toDouble()
     val labels = (if ((vertical || stackLines) && !fixedInfo) CssLinesColumn(ctx.context).apply {
-        // The content starts over the card's border, which the browser draws a whole px wide.
-        if (stackLines) originPx = { containerMarginPx }
+        // placeInBorder and the row already place the whole pixels. Only the fraction enters the line boxes.
+        if (stackLines) originPx = { ExactOrigin.fraction(exactTop()) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
     } else LinearLayout(ctx.context)).apply {
@@ -261,6 +271,16 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(row, LayoutParams(MATCH_PARENT, if (fillRow) MATCH_PARENT else WRAP_CONTENT, if (fillRow) Gravity.TOP else Gravity.CENTER_VERTICAL))
     }
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
+    if (stackLines && !fixedInfo) mushroom?.placeLabels = {
+        // The row has already moved by the whole margin. Keep the extra space of a stretched row.
+        val start = ExactOrigin.roundHalfUp(exactTop()) - Math.round(containerMarginPx)
+        val extra = when {
+            vertical -> 0
+            multiline -> row.height - labels.height - 2 * linesPad
+            else -> row.height - maxOf(row.minimumHeight, labels.height)
+        }
+        labels.offsetTopAndBottom(start + maxOf(0, extra) / 2 - labels.top)
+    }
     if (interactiveIcon) {
         avatar.isClickable = true
         avatar.setGuardedClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
@@ -511,6 +531,7 @@ internal class MushroomTemplateViews(
     val primary: TextView,
     val secondary: TextView,
 ) {
+    var placeLabels: (() -> Unit)? = null
     var iconColor: Int = 0
     var badgeColor: Int = 0
 }

@@ -36,10 +36,11 @@ internal fun TileCardView.mushroomExactHeightPx(): Float {
 
 /**
  * How much taller its exact height makes a Mushroom card, as that rounds, than the whole px it has just measured: its paddings,
- * icon and lines each lost a part of one. 0 where they lose nothing, as at 1.5x with Mushroom's own sizes, and for HA's tile.
+ * icon and lines each lost a part of one. For HA's tile only tall labels need this correction.
  */
-internal fun TileCardView.mushroomLostPx(): Int {
-    val exact = if (isTile) Float.NaN else exactHeightPx
+internal fun TileCardView.infoLostPx(): Int {
+    if (isTile && (fixedInfoTitle || cardContext.scaledSp(infoStyle.primary.line + infoStyle.secondary.line) <= 56f)) return 0
+    val exact = exactHeightPx
     if (exact.isNaN()) return 0
     val by = ExactOrigin.roundHalfUp(exact.toDouble()) - measuredHeight
     // More than its sizes can lose: something in it has a height this doesn't know, and the card keeps its own.

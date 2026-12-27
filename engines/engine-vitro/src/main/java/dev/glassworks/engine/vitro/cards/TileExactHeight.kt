@@ -233,20 +233,21 @@ internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle): Pair<Float
     ctx.scaledSp(style.primary.line) * ctx.dp to ctx.scaledSp(style.secondary.line) * ctx.dp
 
 /**
- * The secondary line's box, whole px. [underPrimary], in a vertical tile at its own height, it ends where the two lines do
+ * The secondary line's box, whole px. Under a primary, when the lines set the tile's height, it ends where they do
  * together: 33.6 and 21.6 px at 1.5x are 55.2, 55 and not 34 + 22. The tile over them is 153.2 px in a stack, where 154
  * put both lines a px low (#3502). In a fixed info height each line is centred in a box of its own.
  */
-internal fun tileSecondaryBoxPx(ctx: VitroCardContext, style: TileInfoStyle, underPrimary: Boolean): Int {
-    val (first, second) = tileLinePx(ctx, style)
-    return if (underPrimary) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
+internal fun TileCardView.tileSecondaryBoxPx(underPrimary: Boolean): Int {
+    val (first, second) = tileLinePx(cardContext, infoStyle)
+    val together = underPrimary && isTile && (verticalInfo || first + second > 56 * cardContext.dp)
+    return if (together) (first + second).roundToInt() - first.roundToInt() else second.roundToInt()
 }
 
-/** A vertical tile's state line as tall as its name leaves it ([tileSecondaryBoxPx]): an empty name takes no line. */
+/** A tile's state line as tall as its name leaves it ([tileSecondaryBoxPx]): an empty name takes no line. */
 internal fun TileCardView.fitStateLine() {
-    if (!isTile || !verticalInfo || fixedInfoTitle) return
+    if (!isTile || fixedInfoTitle) return
     val lp = stateView.layoutParams ?: return
-    val px = tileSecondaryBoxPx(cardContext, infoStyle, underPrimary = titleView.visibility != View.GONE)
+    val px = tileSecondaryBoxPx(underPrimary = titleView.visibility != View.GONE)
     if (lp.height == px) return
     lp.height = px
     stateView.layoutParams = lp

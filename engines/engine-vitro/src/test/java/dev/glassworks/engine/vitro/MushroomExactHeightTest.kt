@@ -38,7 +38,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
-import kotlin.math.ceil
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import kotlin.math.floor
 
 /**
@@ -117,26 +118,85 @@ class MushroomExactHeightTest {
         }
     }
 
-    private fun largeText() = at(240, mapOf(
+    private fun largeText(dpi: Int = 240) = at(dpi, mapOf(
         "ha-font-size-m" to "18px", "ha-font-size-s" to "15px",
         "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "600",
         "ha-line-height-normal" to "1.8", "ha-line-height-condensed" to "1.6",
     ))
 
-    @Test fun tallTemplateLinesShareTheFractionOfTheFirstLine() {
-        val ctx = largeText()
-        fun middle(v: TextView): Float {
-            val fm = v.paint.fontMetrics
-            return v.top + v.baseline + (ceil(fm.descent) - ceil(-fm.ascent)) / 2f
+    private fun checkLabels(card: TileCardView, first: Float, second: Float, border: Int, vertical: Boolean, wrapped: Boolean) {
+        val dp = card.resources.displayMetrics.density
+        card.lay((324 * dp).toInt())
+        val info = requireNotNull(card.mushroom)
+        val a = if (info.primary.visibility == View.GONE) 0f else first * dp
+        val b = if (info.secondary.visibility == View.GONE) 0f else second * dp
+        val lines = a + b * info.secondary.lineCount
+        val inset = floor(border * dp) - dp
+        val row = when {
+            vertical -> 66 * dp + lines
+            wrapped -> maxOf(56 * dp, 20 * dp + lines)
+            else -> maxOf(56 * dp, lines)
         }
-        for (vertical in listOf(false, true)) {
-            val card = build(ctx, template(""""primary":"Attic","secondary":"21.5 °C","icon":"mdi:thermometer","vertical":$vertical""")) as TileCardView
-            activity.setContentView(card)
-            ShadowLooper.idleMainLooper()
-            card.lay(486)
-            val info = requireNotNull(card.mushroom)
-            // The distance between the two text centers is half of each CSS line box, rounded at each baseline.
-            assertEquals("vertical=$vertical", (18 * 1.8f + 15 * 1.6f) * ctx.dp / 2, middle(info.secondary) - middle(info.primary), 1f)
+        val id = "dp=$dp border=$border vertical=$vertical wrapped=$wrapped first=$a second=$b"
+        val top = inset + if (vertical) 56 * dp else (row - lines) / 2
+        fun checkLine(tv: TextView, origin: Float, height: Float) {
+            if (height == 0f) return
+            val fm = tv.paint.fontMetrics
+            val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, tv.textSize, height, tv.typeface)
+            for (i in 0 until tv.lineCount) {
+                val expected = ExactOrigin.roundHalfUp((origin + i * height + above).toDouble())
+                val actual = GeckoSnap.topIn(tv, card) + tv.baseline + tv.layout.getLineBaseline(i) - tv.layout.getLineBaseline(0)
+                assertEquals("$id ${tv.text} baseline $i", expected, actual)
+            }
+        }
+        checkLine(info.primary, top, a)
+        checkLine(info.secondary, top + a, b)
+        assertEquals(id, (row + 2 * inset).toDouble(), ExactHeight.of(card, card.measuredHeight), 0.01)
+    }
+
+    private fun borderStyle(width: Int) = """"card_mod":{"style":"ha-card { border-width: ${width}px; }"}"""
+
+    @Test fun tallTemplateLinesSnapFromTheCardEvenWhenAReplyHidesOne() {
+        for (dpi in DENSITIES) {
+            val ctx = largeText(dpi)
+            for (border in listOf(1, 0, 4)) for (vertical in listOf(false, true)) {
+                val card = build(ctx, template(""""primary":"Attic","secondary":"{{ text }}","icon":"mdi:desk","vertical":$vertical,${borderStyle(border)}""")) as TileCardView
+                activity.setContentView(card)
+                for (text in listOf("On", "", "Off")) {
+                    answer!!(text)
+                    ShadowLooper.idleMainLooper()
+                    checkLabels(card, 32.4f, 24f, border, vertical, false)
+                }
+                val state = build(ctx, template(""""secondary":"On","icon":"mdi:desk","vertical":$vertical,${borderStyle(border)}""")) as TileCardView
+                activity.setContentView(state)
+                checkLabels(state, 32.4f, 24f, border, vertical, false)
+            }
+        }
+    }
+
+    @Test fun wrappedTemplateLinesCountTheBorderOnlyOnce() {
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi)
+            for (border in listOf(4, 0, 1)) for (vertical in listOf(false, true)) {
+                val card = build(ctx, template(""""primary":"Desk","secondary":"On\nDim","multiline_secondary":true,"icon":"mdi:desk","vertical":$vertical,${borderStyle(border)}""")) as TileCardView
+                activity.setContentView(card)
+                checkLabels(card, 22.4f, 14.4f, border, vertical, true)
+                assertEquals(2, card.mushroom!!.secondary.lineCount)
+            }
+        }
+    }
+
+    @Test fun twoTallLinesRoundTogetherInTheTile() {
+        for (dpi in DENSITIES) {
+            val ctx = at(dpi, mapOf("ha-font-size-m" to "26px", "ha-line-height-normal" to "1.4", "ha-font-size-s" to "17px"))
+            val dp = ctx.dp
+            for (border in listOf(1, 0, 4)) for (vertical in listOf(false, true)) {
+                val card = build(ctx, """{"type":"tile","entity":"light.desk","vertical":$vertical,${borderStyle(border)}}""") as TileCardView
+                activity.setContentView(card)
+                card.lay((324 * dp).toInt())
+                val height = (56.8f + if (vertical) 66 else 0) * dp + 2 * (floor(border * dp) - dp)
+                assertEquals("dpi=$dpi border=$border vertical=$vertical", height.toDouble(), ExactHeight.of(card, card.measuredHeight), 0.01)
+            }
         }
     }
 
