@@ -282,13 +282,22 @@ internal class HaGridLayout(
      * cells run leftwards (CSS grid's inline axis under `direction: rtl`, which HA sets in a right-to-left language).
      */
     private fun cellStart(col: Int, span: Int): Double =
-        sectionStart + if (rtl) contentPx - (col + span) * (trackPx + gap) + gap else col * (trackPx + gap)
+        sectionStart + if (rtl) contentPx - inlineEnd(col + span) else col * (trackPx + gap)
+
+    // A rounded track can overshoot the section by a fraction. Keep the last Android
+    // edge inside its parent, including the left edge in RTL. The CSS width remains
+    // the sum of the tracks, which charts and other readers use before pixel snapping.
+    private fun inlineEnd(end: Int): Double {
+        val edge = end * (trackPx + gap) - gap
+        return if (end == columns && !sectionWidth.isNaN()) min(edge, contentPx) else edge
+    }
 
     /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
     private fun cellWidth(col: Int, span: Int, origin: Double): Int {
         val start = cellStart(col, span)
         val left = ExactOrigin.roundHalfUp(origin + start)
-        val right = ExactOrigin.roundHalfUp(origin + start + span * (trackPx + gap) - gap)
+        val end = if (rtl) contentPx - col * (trackPx + gap) else inlineEnd(col + span)
+        val right = ExactOrigin.roundHalfUp(origin + sectionStart + end)
         return (right - left).coerceAtLeast(0)
     }
 
@@ -369,9 +378,9 @@ internal class HaGridLayout(
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
         // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density
-        // When the outer view supplies the exact section edges, divide that same span here.
-        // Rounding a 320.5 px track to app units at 420 dpi moves its RTL half-pixel tie.
-        val trackCss = if (sectionWidth.isNaN()) {
+        // The outer grid shares the view width with the sidebar. Inside each section,
+        // Gecko rounds the 12 tracks per column (36 × 6.05 + 35 × 8 = 497.8 CSS px).
+        val trackCss = if (stretch || sectionWidth.isNaN()) {
             floor(colWidth / density * 60.0 + 0.5) / 60.0
         } else {
             colWidth / density

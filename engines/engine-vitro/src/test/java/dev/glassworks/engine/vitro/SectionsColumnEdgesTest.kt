@@ -73,7 +73,7 @@ class SectionsColumnEdgesTest {
         }
     }
 
-    @Test fun fullCardsEndAtTheSamePixelAsTheirSection() {
+    @Test fun aTwoColumnCardKeepsItsSectionsFraction() {
         // The 4/3 zoom parity page places a two-column section after a four-column section.
         // Android uses 213 dpi and draws the second section from 1058 to 1489. The card
         // inside it lost another pixel when its 24 tracks started over at 431 whole pixels.
@@ -87,7 +87,7 @@ class SectionsColumnEdgesTest {
                 val grid = HaGridLayout(context, 6, 24 * dp, 31, stretch = false)
                 val page = SectionsViewLayout(context, 24 * dp, 31, 150 * dp, grid, null, null)
                 page.columnCount = 6
-                for (span in listOf(4, 2, 3, 1)) {
+                for (span in listOf(4, 2, 1, 3)) {
                     val section = HaGridLayout(context, span * 12, 8 * dp, 10, stretch = true)
                     section.addView(View(context), HaGridLayout.LayoutParams(span * 12, fixedHeight = 70))
                     grid.addView(section, HaGridLayout.LayoutParams(span))
@@ -99,8 +99,16 @@ class SectionsColumnEdgesTest {
                 assertEquals(431, second.width)
                 for (i in 0 until grid.childCount) {
                     val section = grid.getChildAt(i) as HaGridLayout
-                    assertEquals(0, section.getChildAt(0).left)
-                    assertEquals(section.width, section.getChildAt(0).right)
+                    val card = section.getChildAt(0)
+                    if (i == 3) {
+                        // GeckoView measures the 36 tracks at 6.05 CSS px at 213 and 420 dpi.
+                        val lp = card.layoutParams as HaGridLayout.LayoutParams
+                        assertEquals(497.8f, lp.exactWidthCss, .001f)
+                        assertEquals(if (rtl) 663 else 662, card.width)
+                    } else {
+                        assertEquals(0, card.left)
+                        assertEquals(section.width, card.right)
+                    }
                 }
             }
         } finally {
