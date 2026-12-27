@@ -1,0 +1,237 @@
+{
+  "id": "dahua-vth5341g",
+  "kind": "full",
+  "name": "Dahua VTH5341G-W",
+  "brand": "Dahua",
+  "aka": ["DHI-VTH5341G-W"],
+  "status": "alpha",
+  "summary": "A 10-inch 1024×600 PoE and Wi-Fi intercom wall panel with 2 GB RAM, 64-bit Android 8.1, 8 wired alarm inputs, and 2 wired GPIO outputs. Installs in Chrome or Edge over USB via MaskROM without touching U-Boot.",
+  "tagline": "10-inch PoE panel, 2 GB RAM, 8 alarm inputs.",
+  "kiln": "/dahua-vth5341g",
+  "model": {
+    "body": {
+      "shape": "rect",
+      "width": 260,
+      "height": 170,
+      "depth": 15,
+      "radius": 4
+    },
+    "bezel": 18,
+    "screen": {
+      "width": 222,
+      "height": 130,
+      "left": 19,
+      "top": 20,
+      "radius": 1
+    },
+    "sides": {
+      "dark": "#23272e",
+      "light": "#4e5560"
+    },
+    "finish": "glass",
+    "mount": "wall",
+    "dark": {
+      "sides": {
+        "dark": "#14161a",
+        "light": "#363b43"
+      }
+    }
+  },
+  "render": "render.webp",
+  "recovery": "recovery.json",
+  "display": {
+    "width": 1024,
+    "height": 600
+  },
+  "boot": {
+    "androidApi": 27,
+    "fps": 15,
+    "splash": "rockchip-rsce-rgb8"
+  },
+  "app": {
+    "id": "dev.glassworks.dahua_vth5341g",
+    "activity": "dev.glassworks.MainActivity",
+    "home": "dev.glassworks.dahuavth.Launcher",
+    "admin": "dev.glassworks.AdminReceiver"
+  },
+  "abis": ["arm64-v8a"],
+  "engines": [
+    { "id": "web", "default": true },
+    { "id": "vitro", "maturity": "beta", "published": false }
+  ],
+  "specs": [
+    {
+      "label": "SoC",
+      "value": "Rockchip PX30 (4× Cortex-A35, Mali-G31), 2 GB RAM, 8 GB eMMC"
+    },
+    {
+      "label": "Android",
+      "value": "8.1 (shipping Dahua V4.400.0000003.0.R verified on hardware)"
+    },
+    {
+      "label": "Size",
+      "value": "260 × 170 × 15 mm, wall-mounted landscape"
+    },
+    {
+      "label": "Screen",
+      "value": "10-inch capacitive, 1024 × 600 RGB24 (FocalTech touch, PWM backlight)"
+    },
+    {
+      "label": "Radio",
+      "value": "100 Mbps Ethernet (802.3af PoE) and 2.4 GHz Wi-Fi (RTL8189ES). No Bluetooth, Zigbee, or Thread radio"
+    },
+    {
+      "label": "Presence",
+      "value": "None built in; tap to wake or use a room sensor in Home Assistant"
+    },
+    {
+      "label": "Audio",
+      "value": "Built-in speaker and microphone (Rockchip RK809 codec)"
+    },
+    {
+      "label": "Extras",
+      "value": "8 wired dry-contact alarm inputs, 2 wired outputs (alarm out / aux), tamper switch, microSD slot"
+    }
+  ],
+  "provides": ["microphone", "speaker", "relay"],
+  "agent": {
+    "capabilities": ["app-updates", "time-zone", "hotspot-portal", "frame-bundle"]
+  },
+  "panes": {
+    "assist": {
+      "support": "stable"
+    },
+    "timers": {
+      "support": "stable"
+    },
+    "sendspin": {
+      "support": "stable"
+    },
+    "notifications": {
+      "support": "stable"
+    },
+    "video": {
+      "support": "stable"
+    },
+    "diagnostics": {
+      "support": "stable"
+    },
+    "relay": {
+      "support": "alpha",
+      "note": "Exposes the two wired outputs (GPIO 13 and GPIO 17), 8 wired alarm inputs (GPIO 99–111), and SARADC tamper switch."
+    },
+    "bluetooth-proxy": {
+      "support": "no",
+      "note": "Bluetooth is disabled in the board device tree."
+    },
+    "radio": {
+      "support": "no",
+      "note": "No Zigbee or Thread radio."
+    },
+    "wall-base": {
+      "support": "no",
+      "note": "S1 only."
+    }
+  },
+  "install": {
+    "compatibility": "Alpha: verified on shipping DHI-VTH5341G-W firmware V4.400.0000003.0.R.20210721 (BootROM secure boot off, unsigned boot.img and uboot.img).",
+    "how": "Browser install in Chrome or Edge over Micro-USB. Remove the back cover, bridge TP1 and TP2 during PoE power-on for 2 seconds to enter PX30 MaskROM, and Kiln boots Rockchip's unmodified RAM loader straight into stock U-Boot Loader, backs up your stock software, and installs Glassworks without touching U-Boot or /system."
+  },
+  "ratings": {
+    "difficulty": {
+      "value": "medium",
+      "detail": "First install opens the back cover to briefly bridge TP1 and TP2 during PoE boot; later updates and Undo need no tools"
+    },
+    "reversible": {
+      "value": "yes",
+      "detail": "Kiln Undo removes Glassworks, removes the Magisk debloat module, re-enables Dahua's apps, reboots into stock U-Boot Loader over ADB, and restores stock boot.img"
+    },
+    "modifiesAndroid": {
+      "value": "yes",
+      "detail": "Kiln patches only the boot partition; /system, /vendor, and U-Boot stay untouched on flash"
+    },
+    "root": {
+      "value": "required",
+      "detail": "Added automatically via Magisk during the browser install for wired GPIO access, debloating persistent Dahua apps in RAM, and silent updates"
+    },
+    "opensDevice": {
+      "value": "yes",
+      "detail": "Remove the rear plastic shell (4 screws) to reach the internal Micro-USB port and TP1/TP2 pads"
+    },
+    "vendorApps": {
+      "value": "disabled",
+      "detail": "All 22 stock Dahua/VTH/Lamy apps are masked in RAM via a reversible Magisk module and stopped cleanly; /system stays untouched for Undo"
+    },
+    "wipes": {
+      "value": "no"
+    },
+    "backup": {
+      "value": "automatic",
+      "detail": "Kiln backs up gpt, uboot, misc, resource, boot, and recovery before writing anything"
+    },
+    "updates": {
+      "value": "ha"
+    }
+  },
+  "ratingsNote": "Alpha: 64-bit Android 8.1 with 2 GB RAM and native PoE Ethernet runs dashboards smoothly once the 25 stock Dahua background processes (~1.1 GB RAM) are masked in RAM via Magisk.",
+  "credits": [
+    {
+      "id": "magisk",
+      "who": {
+        "name": "topjohnwu",
+        "href": "https://github.com/topjohnwu"
+      },
+      "what": "Root",
+      "project": {
+        "name": "Magisk",
+        "href": "https://github.com/topjohnwu/Magisk"
+      },
+      "licence": "GPL-3.0",
+      "uses": "The root that the boot patch adds, including in-RAM masking of persistent stock Dahua apps. Kiln downloads it from Magisk's own release and checks its hash; Glassworks never ships it.",
+      "quote": {
+        "text": "The Magic Mask for Android",
+        "href": "https://github.com/topjohnwu/Magisk"
+      }
+    },
+    {
+      "id": "rkbin",
+      "who": {
+        "name": "Rockchip Electronics",
+        "href": "https://github.com/rockchip-linux"
+      },
+      "what": "PX30 MaskROM RAM loader",
+      "project": {
+        "name": "rkbin",
+        "href": "https://github.com/rockchip-linux/rkbin"
+      },
+      "licence": "Rockchip binary license",
+      "uses": "Unmodified px30_ddr_333MHz_v2.12.bin and px30_usbplug_v1.42.bin fetched directly by SHA-256 hash in the browser to hand off from PX30 MaskROM into stock U-Boot Loader without writing flash."
+    }
+  ],
+  "release": {
+    "lines": {
+      "dahua-vth5341g": {
+        "title": "Glassworks for the Dahua VTH5341G-W",
+        "tag": "dahua-vth5341g-v{version}",
+        "changelog": "frames/dahua-vth5341g/CHANGELOG.md",
+        "build": "gradle",
+        "task": ":dahua-vth5341g:assembleRelease",
+        "apk": "frames/dahua-vth5341g/android/build/outputs/apk/release/dahua-vth5341g-release.apk",
+        "package": "dev.glassworks.dahua_vth5341g",
+        "minSdk": 26,
+        "writeSettings": false,
+        "assets": { "*": "glassworks-dahua-vth5341g-{abi}-{version}.apk" }
+      }
+    },
+    "app": ["dahua-vth5341g"],
+    "frame": {
+      "bundle": "signed",
+      "title": "Dahua VTH5341G-W frame",
+      "changelog": "frames/dahua-vth5341g/FRAME-CHANGELOG.md",
+      "script": "frames/dahua-vth5341g/tools/root/frame-bundle.sh",
+      "keyring": "frame-agent/glassworks_bundle.keys",
+      "assets": ["frame-bundle-dahua-vth5341g-{version}.zip"],
+      "note": "Panels installed with Kiln install this zip from Home Assistant's Frame update card and restart once."
+    }
+  }
+}

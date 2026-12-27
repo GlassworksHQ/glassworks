@@ -4,6 +4,7 @@ export {
   ROCKCHIP_VID,
   ROCKUSB_PIDS,
   WebUsbRockUsb,
+  isMaskromDevice,
   isRockchip,
   openWebUsbRockUsb,
   rockUsbFilters,
@@ -68,3 +69,16 @@ export {
   type PatchResult,
   type UbootFitInfo,
 } from './fit.ts';
+export {
+  MASKROM_ALIGN,
+  MASKROM_CHUNK_BYTES,
+  MASKROM_REQ_DDR,
+  MASKROM_REQ_USBPLUG,
+  MASKROM_VENDOR_REQUEST,
+  alignMaskromPayload,
+  downloadMaskromBoot,
+  encodeMaskromStage,
+  rkCrcCcitt,
+  rkRc4,
+  type DownloadMaskromOptions,
+} from './maskrom.ts';

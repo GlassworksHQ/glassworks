@@ -8,6 +8,7 @@
     {"sha256": "71bc131e22cd4e81afb2d9019135392310963b43f07b016788f5df591af7af56", "name": "Glassworks stack", "since": "2026-12-15"},
     {"sha256": "76fe57c4c41546df295c32c5ffdb76b24f54cff803e35ba023bd94bed5ef166b", "name": "Glassworks stack", "since": "2026-12-20"},
     {"sha256": "7e0d866409f53262d7f4532238a70a392723490a46c84b13d877bd575fdae3f6", "name": "Glassworks stack", "since": "2026-12-21"},
-    {"sha256": "3d4ee2ae76213aa23d798fa3c58c7e3565cf50a37ed0386ea2272b44f6c547a9", "name": "Glassworks stack", "since": "2026-12-25"}
+    {"sha256": "3d4ee2ae76213aa23d798fa3c58c7e3565cf50a37ed0386ea2272b44f6c547a9", "name": "Glassworks stack", "since": "2026-12-25"},
+    {"sha256": "6fc4cfb9535a044dc16fcd5e5908c299da5f8578ea3521d07c62634e9fec22a6", "name": "Glassworks stack", "since": "2026-12-27"}
   ]
 }

@@ -11,6 +11,7 @@
  "engines/engine-vitro/test-app": 0,
  "frames/aqara-s1-plus/android": 67,
  "frames/aqara-s1-plus/panes/wall-base": 58,
+ "frames/dahua-vth5341g/android": 31,
  "frames/generic-android/android": 2,
  "frames/shelly-wall-display-x1i/android": 14,
  "frames/shelly-wall-display-x2i/android": 14,

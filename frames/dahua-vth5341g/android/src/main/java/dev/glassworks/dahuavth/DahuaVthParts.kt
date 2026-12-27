@@ -1,0 +1,45 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.dahuavth
+
+import android.content.Context
+import android.content.SharedPreferences
+import dev.glassworks.dahuavth.frame.DahuaVthFrame
+import dev.glassworks.manage.AgentAdbComputers
+import dev.glassworks.manage.AppManage
+import dev.glassworks.manage.LogSource
+import dev.glassworks.panel.PanelParts
+import java.io.File
+
+class DahuaVthParts : PanelParts(VTH_MANAGE) {
+    override fun paneFile(context: Context, namespace: String): SharedPreferences =
+        if (namespace == RELAY) DahuaVthFrame.relayFile(context) else super.paneFile(context, namespace)
+
+    companion object {
+        const val LAUNCHER = "dev.glassworks.dahuavth.Launcher"
+        const val RELAY = "relay"
+        val PANES = PanelParts.PANES + RELAY
+
+        internal val VTH_MANAGE = AppManage.Own(
+            diagnostics = {
+                appendLine()
+                appendLine("Root side:")
+                for (k in listOf(
+                    "ro.glassworks.frame.id", "ro.glassworks.frame.version",
+                    "ro.lamy.hwid", "ro.product.lamy.version",
+                    "sys.glassworks.agent.version", "sys.glassworks.agent.source",
+                    "sys.glassworks.adb.status", "sys.glassworks.adb.auth", "sys.glassworks.adb.network",
+                    "ro.adb.secure", "service.adb.tcp.port",
+                    "sys.glassworks.portal.status", "sys.glassworks.timezone.status",
+                    "sys.glassworks.update.version",
+                )) appendLine("  $k = ${AppManage.prop(k)}")
+            },
+            logSource = { tag -> if (tag == "Glassworks.Relay") LogSource.RELAY else null },
+            usb = { context, dir, event ->
+                AgentAdbComputers(File(AgentAdbComputers.PUB), File(context.filesDir, AgentAdbComputers.REQUEST), File(dir, "adb-notes.json"), event)
+            },
+        )
+    }
+}

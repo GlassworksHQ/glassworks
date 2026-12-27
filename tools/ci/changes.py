@@ -218,7 +218,7 @@ RULES = {
     'nspanel_radio': Rule('nspanel-radio', when=(
         'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
         'kiln/assets.lock.json')),
-    'root': Rule('root', when=NPM_ROOT + ('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-x2i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
+    'root': Rule('root', when=NPM_ROOT + ('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/dahua-vth5341g/tools/root', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-x2i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
                          # the suites run from Kiln's assembled boot overlay
                          'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
                          'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
@@ -237,6 +237,7 @@ RULES = {
         'tools/release/check_jni_names.py')),
     'branding': Rule('branding', when=(
         'branding/boot', 'branding/glass-tile', 'branding/lululemon-mirror', 'branding/bootlogos.json',
+        'branding/dahua-vth5341g', 'frames/dahua-vth5341g/design/frame.json',
         'branding/shelly-wall-display-x1i', 'frames/shelly-wall-display-x1i/design/frame.json',
         'branding/shelly-wall-display-x2i', 'frames/shelly-wall-display-x2i/design/frame.json',
         'branding/sonoff-nspanel-pro-120', 'frames/sonoff-nspanel-pro-120/design/frame.json',
