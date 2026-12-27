@@ -75,21 +75,21 @@ class SidebarLabelOriginTest {
             dock.measure(MeasureSpec.makeMeasureSpec(192, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY))
             dock.layout(0, 0, 192, 1080)
             val labels = all(dock).filterIsInstance<TextView>().associateBy { it.text.toString() }
-            // Compare the actual ink with the same paint at the page's baseline, including any draw-time shift.
-            fun firstInk(v: TextView, draw: (Canvas) -> Unit): Int {
-                val pixels = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-                draw(Canvas(pixels))
-                return (0 until v.height).first { y -> (0 until v.width).any { x -> pixels.getPixel(x, y) != 0 } }
+            // Record the translation from the label and TextView to its one-line Layout, including any
+            // shift applied at draw time. Neither this nor the avatar's background moves the view.
+            class Recording(t: TextView) : Canvas(Bitmap.createBitmap(t.width, t.height, Bitmap.Config.ARGB_8888)) {
+                var y = 0f
+                override fun translate(dx: Float, dy: Float) { y += dy; super.translate(dx, dy) }
             }
             // 14 CSS px Roboto at 0.75 has a 10 px ascent and 3 px descent. The baseline in a 30 px
             // row is 18.5, snapped to 19. The avatar's 24 px circle puts it at 15.5, snapped to 16.
             val baselines = mapOf("Overview" to 19, "Settings" to 19, "Notifications" to 19, "Sam" to 19, "S" to 16, "Home Assistant" to 26)
-            val shifts = baselines.mapValues { (name, baseline) ->
+            assertEquals(baselines, baselines.mapValues { (name, _) ->
                 val t = labels.getValue(name)
-                t.background = null
-                firstInk(t, t::draw) - firstInk(t) { it.drawText(name, 0f, baseline.toFloat(), t.paint) }
-            }
-            assertEquals(baselines.mapValues { 0 }, shifts)
+                val canvas = Recording(t)
+                t.draw(canvas)
+                t.layout.getLineBaseline(0) + canvas.y.toInt()
+            })
         }
     }
 
