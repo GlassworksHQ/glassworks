@@ -20,8 +20,8 @@ import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -332,6 +332,17 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       dispatch({ type: 'start', flow: 'install', now: Date.now() - 8_000 });
       progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
       return;
+    case 'install-backup':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 18_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.07, 'backup', t('wizard.firing.backUp'), '');
+      return;
+    case 'error-loader':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 18_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.07, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'fail', failure: explain(new Error('transfer error'), 2, 'maybe') });
+      return;
     case 'install':
     case 'install-saved':
       install();
@@ -497,6 +508,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
 /** The failures explain.ts tells apart, as the engine raises them: each its own ?demo=error-…, for the error screen. */
 const ERRORS: Partial<Record<Demo, { error: unknown; at: number; written?: Written; installed?: boolean; earlier?: Changed }>> = {
   'error-no-recovery': { error: new DOMException('No device selected.', 'NotFoundError'), at: 1 },
+  'error-denied': { error: new Error('access denied'), at: 1 },
+  'error-denied-written': { error: new Error('access denied'), at: 1, earlier: 'written' },
   'error-secure-boot': { error: new Error('secure boot is enabled on this chip (SID+0xa0 = 0x00000001): its boot ROM only runs signed code'), at: 1 },
   'error-not-this-panel': { error: new Error('this does not look like the expected device (product sunxi, boot 0, super 0). Nothing was changed.'), at: 2 },
   'error-usb-unreliable': { error: new Error('the two reads of boot differ'), at: 2 },

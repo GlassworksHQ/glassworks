@@ -25,6 +25,9 @@ afterEach(() => { cleanup(); for (const s of open.splice(0)) s.close(); });
 /** Each error demo and the title explain.ts gives its failure. */
 const TITLES: [Demo, string][] = [
   ['error-no-recovery', 'No panel in recovery mode'],
+  ['error-denied', 'This computer didn\'t let Kiln open the panel'],
+  ['error-denied-written', 'This computer didn\'t let Kiln open the panel'],
+  ['error-loader', 'The panel disconnected'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'This isn\'t a panel Kiln recognizes'],
   ['error-usb-unreliable', 'The USB connection isn\'t steady'],

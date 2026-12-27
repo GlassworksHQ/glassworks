@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Kontrollera att 1,8 V USB-TTL-adaptern och USB-datakabeln är kopplade direkt till den här datorn, inte via en hubb.",
   "failure.notPicked.step3.uartOther": "Fortfarande inte i listan? Stäng eventuella serieterminaler som använder adaptern, prova en annan USB-port direkt i datorn och kontrollera adapterns anslutning.",
   "failure.notPicked.step3.other": "Fortfarande inte i listan? Prova en annan USB-datakabel eller port direkt i den här datorn och stäng andra flikar eller program som använder USB.",
-  "explain.denied.fixNoDriver": "Kontrollera att inget annat program eller webbläsarbehörighet blockerar USB-åtkomsten, koppla sedan ur panelen, koppla in den igen och försök igen."
+  "explain.denied.fixNoDriver": "Kontrollera att inget annat program eller webbläsarbehörighet blockerar USB-åtkomsten, koppla sedan ur panelen, koppla in den igen och försök igen.",
+  "wizard.log.backingUp": "Säkerhetskopierar och kontrollerar kopian",
+  "firing.note.loaderBackup": "Kiln har startat det tillfälliga installationsprogrammet och sparar nu din fullständiga säkerhetskopia innan systemet ändras.",
+  "firing.note.loaderBackupCheckpoint": "Kiln har kontrollerat säkerhetskopian av loadern och sparar nu din fullständiga säkerhetskopia innan systemet ändras.",
+  "done.backup.savedNeutral": "Din säkerhetskopia är sparad. Förvara en kopia på en säker plats ifall du vill gå tillbaka.",
+  "explain.fix.retryNoBackup": "Sätt panelen i återställningsläge igen och klicka på Försök igen. Ingen fullständig säkerhetskopia sparades från detta försök — använd Ångra bara om du har en säkerhetskopia från en tidigare installation.",
+  "explain.tips.written.recoveryRetry.body": "Även om panelen inte startar normalt kan du alltid sätta den i återställningsläge igen och försöka på nytt.",
+  "explain.tips.written.noBackup.title": "Ingen säkerhetskopia från detta försök ännu.",
+  "explain.tips.written.noBackup.body": "Kiln stannade innan den fullständiga säkerhetskopian blev klar. Sätt panelen i återställningsläge igen och försök på nytt, eller använd en ZIP-kopia från en tidigare installation.",
+  "explain.denied.fixSerial": "Stäng eventuella serieterminaler eller andra webbläsarflikar som använder USB-TTL-adaptern, kontrollera att den här webbläsaren får öppna serieporten, koppla ur adaptern, koppla in den igen och försök igen.",
+  "explain.tips.clean.serial.title": "Serieporten upptagen eller blockerad?",
+  "explain.tips.clean.serial.body": "Stäng eventuella serieterminaler (PuTTY, screen, minicom, Arduino IDE) som använder USB-TTL-adaptern och installera inte WinUSB på serieadaptern.",
+  "onDevice.tooOld.noVersion": "Den här enhetens Android-version är för gammal för Glassworks. Inget laddades ner."
 }

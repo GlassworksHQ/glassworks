@@ -1356,5 +1356,17 @@
   "failure.notPicked.step1.uart": "Check that the 1.8 V USB-TTL adapter and the USB data cable are plugged straight into this computer, not through a hub.",
   "failure.notPicked.step3.uartOther": "Still not listed? Close any serial terminal using the adapter, try another USB port directly on this computer, and check the adapter’s connection.",
   "failure.notPicked.step3.other": "Still not listed? Try a different USB data cable or port directly on this computer, and close any other tab or program using USB.",
-  "explain.denied.fixNoDriver": "Check that no other program or browser permission is blocking USB access, then unplug the panel, plug it back in, and try again."
+  "explain.denied.fixNoDriver": "Check that no other program or browser permission is blocking USB access, then unplug the panel, plug it back in, and try again.",
+  "wizard.log.backingUp": "Backing up and verifying the copy",
+  "firing.note.loaderBackup": "Kiln started the temporary installer and is saving your full backup before changing the system.",
+  "firing.note.loaderBackupCheckpoint": "Kiln verified the loader backup and is saving your full backup before changing the system.",
+  "done.backup.savedNeutral": "Your backup is saved. Keep a copy somewhere safe in case you want to go back.",
+  "explain.fix.retryNoBackup": "Put the panel back into recovery mode and click Try again. No full backup was saved from this attempt — use Undo only if you have a backup from an earlier install.",
+  "explain.tips.written.recoveryRetry.body": "Even if the panel doesn’t start normally, you can always put it back into recovery mode and try again.",
+  "explain.tips.written.noBackup.title": "No backup from this attempt yet.",
+  "explain.tips.written.noBackup.body": "Kiln stopped before the full backup finished. Put the panel back into recovery mode and try again, or use a backup ZIP from an earlier install.",
+  "explain.denied.fixSerial": "Close any serial terminal or other browser tab using the USB-TTL adapter, check that this browser has permission to open the serial port, then unplug the adapter, plug it back in, and try again.",
+  "explain.tips.clean.serial.title": "Serial port busy or blocked?",
+  "explain.tips.clean.serial.body": "Close any serial terminal (PuTTY, screen, minicom, Arduino IDE) using the USB-TTL adapter, and do not install WinUSB on the serial adapter.",
+  "onDevice.tooOld.noVersion": "This device’s Android version is too old for Glassworks. Nothing was downloaded."
 }

@@ -164,6 +164,31 @@
   text-align: center;
 }
 
+.tooOldBox {
+  width: 100%;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  border-radius: 18px;
+  padding: 18px 20px;
+  display: grid;
+  gap: 6px;
+  text-align: center;
+}
+
+.tooOldBox b {
+  font-weight: 500;
+  font-size: 16px;
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+.tooOldBox p {
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
 .buildRow {
   display: flex;
   align-items: center;

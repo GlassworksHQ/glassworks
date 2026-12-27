@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Verifique se o adaptador USB-TTL de 1,8 V e o cabo de dados USB estão ligados direto neste computador, sem passar por um hub.",
   "failure.notPicked.step3.uartOther": "Ainda não aparece? Feche qualquer terminal serial usando o adaptador, tente outra porta USB direta neste computador e verifique a conexão do adaptador.",
   "failure.notPicked.step3.other": "Ainda não aparece? Tente outro cabo de dados USB ou porta direta neste computador e feche outras abas ou programas usando USB.",
-  "explain.denied.fixNoDriver": "Verifique se nenhum outro programa ou permissão do navegador está bloqueando o acesso USB, depois desconecte o painel, conecte novamente e tente de novo."
+  "explain.denied.fixNoDriver": "Verifique se nenhum outro programa ou permissão do navegador está bloqueando o acesso USB, depois desconecte o painel, conecte novamente e tente de novo.",
+  "wizard.log.backingUp": "Fazendo e verificando o backup",
+  "firing.note.loaderBackup": "O Kiln iniciou o instalador temporário e está salvando seu backup completo antes de alterar o sistema.",
+  "firing.note.loaderBackupCheckpoint": "O Kiln verificou o backup do loader e está salvando seu backup completo antes de alterar o sistema.",
+  "done.backup.savedNeutral": "Seu backup está salvo. Guarde uma cópia em local seguro caso queira voltar atrás.",
+  "explain.fix.retryNoBackup": "Coloque o painel novamente em modo de recuperação e clique em Tentar novamente. Nenhum backup completo foi salvo nesta tentativa — use Desfazer somente se você tiver um backup de uma instalação anterior.",
+  "explain.tips.written.recoveryRetry.body": "Mesmo se o painel não iniciar normalmente, você sempre pode colocá-lo novamente em modo de recuperação e tentar de novo.",
+  "explain.tips.written.noBackup.title": "Ainda não há backup desta tentativa.",
+  "explain.tips.written.noBackup.body": "O Kiln parou antes de concluir o backup completo. Coloque o painel novamente em modo de recuperação e tente de novo, ou use um arquivo ZIP de uma instalação anterior.",
+  "explain.denied.fixSerial": "Feche qualquer terminal serial ou outra aba do navegador usando o adaptador USB-TTL, verifique se este navegador tem permissão para abrir a porta serial, depois desconecte o adaptador, conecte novamente e tente de novo.",
+  "explain.tips.clean.serial.title": "Porta serial ocupada ou bloqueada?",
+  "explain.tips.clean.serial.body": "Feche qualquer terminal serial (PuTTY, screen, minicom, Arduino IDE) usando o adaptador USB-TTL e não instale o WinUSB no adaptador serial.",
+  "onDevice.tooOld.noVersion": "A versão do Android neste dispositivo é antiga demais para o Glassworks. Nada foi baixado."
 }

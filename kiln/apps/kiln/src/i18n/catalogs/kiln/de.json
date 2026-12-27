@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Prüfe, ob der 1,8-V-USB-TTL-Adapter und das USB-Datenkabel direkt an diesem Computer angeschlossen sind, nicht über einen Hub.",
   "failure.notPicked.step3.uartOther": "Immer noch nicht in der Liste? Schließe jedes serielle Terminal, das den Adapter nutzt, probiere einen anderen USB-Anschluss direkt an diesem Computer und prüfe die Verbindung des Adapters.",
   "failure.notPicked.step3.other": "Immer noch nicht in der Liste? Probiere ein anderes USB-Datenkabel oder einen anderen Anschluss direkt an diesem Computer und schließe andere Tabs oder Programme, die USB nutzen.",
-  "explain.denied.fixNoDriver": "Prüfe, dass kein anderes Programm und keine Browser-Berechtigung den USB-Zugriff blockiert, zieh das Panel dann ab, steck es wieder ein und versuche es erneut."
+  "explain.denied.fixNoDriver": "Prüfe, dass kein anderes Programm und keine Browser-Berechtigung den USB-Zugriff blockiert, zieh das Panel dann ab, steck es wieder ein und versuche es erneut.",
+  "wizard.log.backingUp": "Kopie wird gesichert und geprüft",
+  "firing.note.loaderBackup": "Kiln hat den temporären Installer gestartet und speichert jetzt dein vollständiges Backup, bevor das System geändert wird.",
+  "firing.note.loaderBackupCheckpoint": "Kiln hat das Loader-Backup geprüft und speichert jetzt dein vollständiges Backup, bevor das System geändert wird.",
+  "done.backup.savedNeutral": "Dein Backup ist gespeichert. Bewahre eine Kopie an einem sicheren Ort auf, falls du zurückkehren möchtest.",
+  "explain.fix.retryNoBackup": "Versetze das Panel wieder in den Wiederherstellungsmodus und klicke auf „Erneut versuchen“. Von diesem Versuch wurde noch kein vollständiges Backup gespeichert – nutze „Rückgängig machen“ nur, wenn du ein Backup von einer früheren Installation hast.",
+  "explain.tips.written.recoveryRetry.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und es erneut versuchen.",
+  "explain.tips.written.noBackup.title": "Noch kein Backup aus diesem Versuch.",
+  "explain.tips.written.noBackup.body": "Kiln hat angehalten, bevor das vollständige Backup abgeschlossen war. Versetze das Panel wieder in den Wiederherstellungsmodus und versuche es erneut, oder nutze eine Backup-ZIP aus einer früheren Installation.",
+  "explain.denied.fixSerial": "Schließe jedes serielle Terminal und jeden anderen Browser-Tab, der den USB-TTL-Adapter nutzt, prüfe die Berechtigung dieses Browsers für serielle Ports, zieh den Adapter dann ab, steck ihn wieder ein und versuche es erneut.",
+  "explain.tips.clean.serial.title": "Serieller Port belegt oder blockiert?",
+  "explain.tips.clean.serial.body": "Schließe jedes serielle Terminal (PuTTY, screen, minicom, Arduino IDE), das den USB-TTL-Adapter nutzt, und installiere kein WinUSB auf dem seriellen Adapter.",
+  "onDevice.tooOld.noVersion": "Die Android-Version dieses Geräts ist zu alt für Glassworks. Es wurde nichts heruntergeladen."
 }

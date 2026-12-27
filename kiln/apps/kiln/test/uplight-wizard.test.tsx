@@ -243,6 +243,32 @@ describe('Uplight wizard Connect states', () => {
     expect(liveMac).not.toMatch(/Windows|Linux/);
     cleanup();
 
+    // NSPanel Pro 120 cancelled picker says pads bridged (never 2 seconds)
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-no-recovery', { frame: ns120Frame, sim: ns120Sim }, ns120Frame, '/sonoff-nspanel-pro-120');
+    expect(document.body.textContent).toContain('recovery pads bridged');
+    expect(document.body.textContent).not.toContain('2 seconds');
+    cleanup();
+
+    // Mirror 1.1 Windows SecurityError uses serial advice in fix and More help, with no WinUSB driver note
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-denied', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('serial terminal');
+    expect(document.body.textContent).not.toContain('One-time USB setup on Windows');
+    expect(document.body.textContent).not.toContain('USB download gadget');
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('Serial port busy or blocked?');
+    expect(document.body.textContent).toContain('do not install WinUSB');
+    cleanup();
+
+    // macOS SecurityError after an earlier write preserves recovery guidance in Failure and live announcement
+    setUa('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0');
+    await show('error-denied-written');
+    expect(document.body.textContent).toContain('earlier try did');
+    expect(document.body.textContent).toContain('Put the panel back into recovery mode and use Undo');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain('Put the panel back into recovery mode and use Undo');
+    cleanup();
+
     // Empty-message SecurityError is NEVER misclassified as Nothing was picked
     const emptySec = await show('connect');
     await act(async () => {
@@ -373,7 +399,23 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(document.body.textContent).not.toContain('loader backup');
     cleanup();
 
-    // Mirror 1.1 restores boot_b/uboot_env rather than boot -> stage says "Your backup", never "Your original"
+    // XL at 7% (temporary loader written, first backup partition reading):
+    // loader-aware safety line and live announcement never claim "Backed up and verified" or "before it writes anything"
+    await show('install-backup', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect(document.body.textContent).toContain('Kiln started the temporary installer and is saving your full backup');
+    expect(document.body.textContent).not.toContain('before it writes anything');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Backing up and verifying the copy.');
+    cleanup();
+
+    // XL failure at 7% (after loader write, before full backup): leads with Try again and says no full backup from this attempt
+    await show('error-loader', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect([...document.querySelectorAll('.btn.ember')].map((b) => b.textContent)).toEqual(['Try again']);
+    expect(document.body.textContent).toContain('No full backup was saved from this attempt');
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('No backup from this attempt yet.');
+    cleanup();
+
+    // Mirror 1.1 restores boot_b/uboot_env rather than boot -> stage says "Your backup", and BackupDownload never says "original" on Installing, Done, or Failure
     const m = await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     await act(async () => {
       m.store.dispatch({ type: 'backup', backup: { id: 'mirror-1', created: '', bootWasPatched: false, files: [{ part: 'boot_b', size: 1024, sha256: 'm' }] } });
@@ -381,6 +423,18 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     const mirrorStage = document.querySelector('aside')?.textContent ?? '';
     expect(mirrorStage).toContain('Your backup');
     expect(mirrorStage).not.toContain('Your original');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toContain('Your original software is backed up');
+    cleanup();
+
+    await show('done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toMatch(/Original software, backed up|Your original software is backed up/i);
+    cleanup();
+
+    await show('error-written', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toMatch(/Original software, backed up|Your original software is backed up/i);
   });
 
   it('Undo with refused backup shows no copy beside the stack: there is one, but it can’t be used', async () => {
@@ -436,10 +490,28 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(document.body.textContent).toContain('Connected to New Net');
   });
 
-  it('Undo Firing keeps keep-plugged-in warning and shows calculated remaining time', async () => {
-    await show('restore');
+  it('Undo Firing keeps keep-plugged-in warning, shows remaining time, and shows Checking every part only while verifying', async () => {
+    const s = await show('restore');
     expect(document.body.textContent).toContain('Keep the panel plugged in and leave this tab open.');
     expect(document.body.textContent).toContain('under a minute left');
+    cleanup();
+
+    // Starting loader (boot) or reconnect prompt never says "Checking every part"; verify phase does
+    const u = await show('undo-connect');
+    await act(async () => {
+      u.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      u.store.dispatch({ type: 'progress', p: { overall: 0.03, phase: 'boot', phasePct: 0.5, title: 'Starting', sub: '' } });
+    });
+    expect(document.body.textContent).not.toContain('Checking every part');
+    await act(async () => {
+      u.store.dispatch({ type: 'progress', p: { overall: 0.7, phase: 'verify', phasePct: 0.5, title: 'Verifying', sub: '' } });
+    });
+    expect(document.body.textContent).toContain('Checking every part');
+    await act(async () => {
+      u.store.dispatch({ type: 'ask', kind: 'fastboot' });
+    });
+    expect(document.body.textContent).not.toContain('Checking every part');
+    void s;
   });
 
   it('Foot flattens fragments so compact Uplight footer puts ember button first (Undo Remove)', () => {
@@ -479,8 +551,14 @@ describe('On Android phone landing page', () => {
     assets: ['glassworks-arm64-v8a-1.0.0.apk', 'glassworks-armeabi-v7a-1.0.0.apk'],
   });
 
-  it('selects 32-bit APK for Galaxy Tab A 2016 Samsung Browser and Fire Silk, keeps selector after Get, and routes Continue to ?step=setup', async () => {
-    for (const fixture of [BROWSERS.GALAXY_TAB_A_2016_SAMSUNG, BROWSERS.FIRE_SILK]) {
+  it('selects 32-bit APK for Galaxy Tab A 2016 Samsung Browser, Fire Silk, and armv7l UA-only; blocks Android 5', async () => {
+    const uaOnlyArmv7: BrowserFacts = {
+      userAgent: 'Mozilla/5.0 (Linux; Android 11; armv7l) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+      platform: '',
+      maxTouchPoints: 5,
+      screen: { width: 412, height: 915, dpr: 2 },
+    };
+    for (const fixture of [BROWSERS.GALAXY_TAB_A_2016_SAMSUNG, BROWSERS.FIRE_SILK, uaOnlyArmv7]) {
       const browse = vi.fn();
       render(
         <AndroidLanding
@@ -491,14 +569,12 @@ describe('On Android phone landing page', () => {
       );
       const getLink = await screen.findByRole('link', { name: 'Get Glassworks' });
       expect(getLink.getAttribute('download')).toBe('glassworks-armeabi-v7a-1.0.0.apk');
-      // Restored Android landing actions
       expect(screen.getByRole('link', { name: 'Android 6 or 7?' }).getAttribute('href')).toBe('/android/tablet');
       expect(screen.getByText('Setting up a wall panel or display?')).toBeTruthy();
       expect(screen.getByRole('button', { name: 'Send the link to my computer' })).toBeTruthy();
       fireEvent.click(screen.getByRole('button', { name: 'Browse all devices' }));
       expect(browse).toHaveBeenCalledTimes(1);
 
-      // Clicking Get keeps build selector reachable and links Continue directly to ?step=setup
       fireEvent.click(getLink);
       const cont = screen.getByRole('link', { name: 'Continue setup steps' });
       expect(cont.getAttribute('href')).toBe('/android/tablet?step=setup');
@@ -506,6 +582,22 @@ describe('On Android phone landing page', () => {
       expect(screen.getByLabelText('Android APK build')).toBeTruthy();
       cleanup();
     }
+
+    // Android 5.1 (LOLLIPOP): too old, offers no download, keeps Browse all devices reachable
+    const browseOld = vi.fn();
+    render(
+      <AndroidLanding
+        onBrowseAll={browseOld}
+        load={dualRelease}
+        read={async () => BROWSERS.LOLLIPOP}
+      />,
+    );
+    expect(await screen.findByText('Glassworks needs Android 6 or newer')).toBeTruthy();
+    expect(document.body.textContent).toContain('Android 5.1.1');
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    expect(screen.queryByLabelText('Android APK build')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse all devices' }));
+    expect(browseOld).toHaveBeenCalledTimes(1);
   });
 
   it('waits for detection before enabling download and preserves manual selection against late detection', async () => {
@@ -539,11 +631,26 @@ describe('On Android phone landing page', () => {
     expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
   });
 
-  it('surfaces active running AND setup sessions on Android landing page', async () => {
-    const s = demoSession(s1Demo, 'wifi');
-    open.push(s);
-    await act(() => enterDemo(s, s1Demo, 'wifi'));
-    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: s });
+  it('surfaces active running install AND setup sessions on Android landing page', async () => {
+    const running = demoSession(s1Demo, 'install');
+    open.push(running);
+    await act(() => enterDemo(running, s1Demo, 'install'));
+    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: running });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={async () => BROWSERS.FIRE_SILK}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Return to install' }).getAttribute('href')).toBe('/aqara-s1-plus/install');
+    cleanup();
+    registry.clear();
+
+    const setupSess = demoSession(s1Demo, 'wifi');
+    open.push(setupSess);
+    await act(() => enterDemo(setupSess, s1Demo, 'wifi'));
+    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: setupSess });
     render(
       <AndroidLanding
         onBrowseAll={() => {}}

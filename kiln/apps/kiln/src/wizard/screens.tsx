@@ -5,7 +5,7 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
-import { INSTALLERS, type DetectedFrame } from '@glassworks/frames/catalog';
+import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
@@ -25,87 +25,29 @@ import { Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
-import { kilnText, useKilnT } from '../i18n/kiln';
+import { useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
+import {
+  backupHint,
+  canProveOriginal,
+  detectClientOs,
+  failureAdvice,
+  firingSafetyNote,
+  hasUniqueLoaderPick,
+  isConnectNotFound,
+  isIdentifying,
+  notFoundStepTexts,
+  type ClientOs,
+  type TruthFrame,
+} from './truth';
+
+export { detectClientOs, hasUniqueLoaderPick, isConnectNotFound, isIdentifying, notFoundStepTexts, type ClientOs };
 
 type P = { s: WizardState; session: Session; frame: KilnFrame };
 /** The standard flow's screens (every frame's steps after its install): any frame's session, the frame as the flow reads it. */
 type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
-
-export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
-
-export function detectClientOs(): ClientOs {
-  if (typeof navigator === 'undefined') return 'other';
-  const ua = navigator.userAgent;
-  if (/Android/.test(ua)) return 'other';
-  if (/CrOS/.test(ua)) return 'cros';
-  if (/Windows/.test(ua)) return 'win';
-  if (/Linux/.test(ua)) return 'linux';
-  if (/Macintosh|Mac OS X/.test(ua)) return 'mac';
-  return 'other';
-}
-
-/** True when Failure represents a cancelled / empty recovery chooser (NotFoundError), never an empty-message SecurityError or USB refusal. */
-export function isConnectNotFound(f: WizardState['failure']): boolean {
-  return Boolean(f && f.connectHelp && f.at === 1 && !f.wrote && !f.raw && f.title === kilnText('explain.notFound.title'));
-}
-
-/** True while Kiln is still identifying / catching the panel over USB or UART before chip/prompt verification passes (install & Undo). */
-export function isIdentifying(s: WizardState): boolean {
-  return s.screen === 'firing' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01;
-}
-
-/** True when `felPick` uniquely identifies a single Kiln frame across the catalog (rather than a shared loader VID:PID). */
-export function hasUniqueLoaderPick(felPick: string): boolean {
-  let count = 0;
-  for (const inst of Object.values(INSTALLERS)) {
-    const pick = (inst.words as { felPick?: string } | undefined)?.felPick;
-    if (pick === felPick) count++;
-  }
-  return count === 1;
-}
-
-/** Frame- and OS-specific step texts for Nothing found, shared by the visible list and live screen-reader announcement. */
-export function notFoundStepTexts(
-  t: ReturnType<typeof useKilnT>,
-  os: ClientOs,
-  frame?: Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>,
-): { step1: string; step2: string; step3: string; showGuide: boolean } {
-  const isUart = Boolean(frame?.recovery.uart);
-  const step1 = isUart ? t('failure.notPicked.step1.uart') : t('failure.notPicked.step1');
-  const step2 = isUart
-    ? t('failure.notPicked.step2.uart')
-    : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
-      ? t('failure.notPicked.step2.adb')
-      : frame?.recovery.button?.bridge
-        ? t('failure.notPicked.step2.bridge')
-        : t('failure.notPicked.step2.button');
-  if (isUart) {
-    if (os === 'win' && frame?.drivers.win) return { step1, step2, step3: frame.drivers.win, showGuide: true };
-    if (os === 'linux' && frame?.drivers.linux) return { step1, step2, step3: frame.drivers.linux, showGuide: true };
-    return { step1, step2, step3: t('failure.notPicked.step3.uartOther'), showGuide: false };
-  }
-  if (os === 'win') {
-    return {
-      step1,
-      step2,
-      step3: frame?.drivers.winHelp ?? t('failure.notPicked.step3.win'),
-      showGuide: true,
-    };
-  }
-  if (os === 'linux') {
-    return { step1, step2, step3: t('failure.notPicked.step3.linux'), showGuide: true };
-  }
-  if (os === 'cros') {
-    return { step1, step2, step3: t('failure.notPicked.step3.cros'), showGuide: false };
-  }
-  if (os === 'mac') {
-    return { step1, step2, step3: t('failure.notPicked.step3.mac'), showGuide: false };
-  }
-  return { step1, step2, step3: t('failure.notPicked.step3.other'), showGuide: false };
-}
 
 /** Calculated remaining time from progress data alone (never splitting a translated string on punctuation). */
 function remainingTimeText(t: ReturnType<typeof useKilnT>, s: WizardState, now: number): string {
@@ -552,18 +494,10 @@ export function Firing({ s, session, frame }: P) {
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
-  const hasFullBackup = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
-  const inLoader = !undo && s.progress.overall <= 0.05;
+  const safety = firingSafetyNote(s, frame, t);
   const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
-  const showUndoChecking = undo && !identifying && !end && s.progress.overall >= 0.01 && s.progress.overall < 0.98;
+  const showUndoChecking = safety.truth.undoVerifying;
   const waitingForUartPower = Boolean(uartPowerStep && identifying);
-  const safetyNote = undo
-    ? t('firing.note.undo')
-    : hasFullBackup
-      ? t('firing.note.saved')
-      : inLoader && writesLoader
-        ? (frame.recipe.fel.checkpoint ? t('firing.note.checkpoint') : t('firing.note.loader'))
-        : t('firing.note.backup', { short: frame.short });
 
   return (
     <section className="card" aria-labelledby="h">
@@ -604,15 +538,15 @@ export function Firing({ s, session, frame }: P) {
         <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : tx(eta(s, now))} />
       </div>
 
-      {/* what keeps the person safe while it writes (issue 672): never claim backup saved before a full backup is confirmed */}
+      {/* what keeps the person safe while it writes (issue 672): derived from shared truth.ts */}
       <p className={x.safetyLine}>
-        <i className={`${x.dot} ${!undo && !hasFullBackup ? x.dotWarn : ''}`} aria-hidden="true" />
-        <span>{safetyNote}</span>
+        <i className={`${x.dot} ${safety.warn ? x.dotWarn : ''}`} aria-hidden="true" />
+        <span>{safety.text}</span>
       </p>
 
-      {!undo && s.backupSavedThisRun && s.backup && !s.backup.checkpoint && (
+      {!undo && safety.truth.hasFullBackup && s.backup && (
         <div className={x.step} role="group" aria-label={t('firing.savedBackup')}>
-          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped />
+          <BackupDownload backup={describeBackup(s.backup)} session={session} stopped proveOriginal={safety.truth.canProveOriginal} />
         </div>
       )}
 
@@ -783,10 +717,11 @@ export function ManagePageRow({ href, the }: { href: string; the: string }) {
   );
 }
 
-function BackupDownload({ backup, session, stopped = false }: {
+function BackupDownload({ backup, session, stopped = false, proveOriginal = true }: {
   backup: NonNullable<DoneState['backup']>;
   session: StandardSession;
   stopped?: boolean;
+  proveOriginal?: boolean;
 }) {
   const t = useKilnT();
   const tx = useText();
@@ -821,7 +756,7 @@ function BackupDownload({ backup, session, stopped = false }: {
           {preparing ? t('backup.preparing') : backup.diagnostic ? t('backup.downloadDiagnostic') : stopped ? t('backup.download') : t('backup.downloadZip')}
         </button>
       </div>
-      <p className="small">{tx(backup.hint)}{!stopped && !backup.diagnostic && <> {rich(t, 'backup.restore', { undo: <b>{t('backup.undo')}</b>, choose: <b>{t('backup.choose')}</b> })}</>}</p>
+      <p className="small">{backupHint(backup, proveOriginal, t, tx)}{!stopped && !backup.diagnostic && <> {rich(t, 'backup.restore', { undo: <b>{t('backup.undo')}</b>, choose: <b>{t('backup.choose')}</b> })}</>}</p>
       {error && <p role="alert" className="status err">{backup.diagnostic ? t('backup.failedDiagnostic') : t('backup.failed')}</p>}
       {preview && <p role="status" className="small">{t('backup.demo')}</p>}
       {backup.error && <p className="status err" role="alert">{tx(backup.error)}</p>}
@@ -833,7 +768,7 @@ function BackupDownload({ backup, session, stopped = false }: {
  * 7 · Done: calm Uplight completion with cool sky-to-violet light on the panel stage.
  * Backup download remains the single ember action when present; otherwise Back to Kiln leads.
  */
-export function Done({ s, session, frame, children }: SP & { children?: ReactNode }) {
+export function Done({ s, session, frame, children, proveOriginal = true }: SP & { children?: ReactNode; proveOriginal?: boolean }) {
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
@@ -848,7 +783,7 @@ export function Done({ s, session, frame, children }: SP & { children?: ReactNod
       {d.backup ? <>
         <div className={x.step} role="group" aria-labelledby="backup-h">
           <h3 id="backup-h">{t('done.backup.title')}</h3>
-          <BackupDownload backup={d.backup} session={session} />
+          <BackupDownload backup={d.backup} session={session} proveOriginal={proveOriginal} />
         </div>
         <div className={x.step} role="group" aria-labelledby="next-h">
           <h3 id="next-h">{t('done.next.title')}</h3>
@@ -1007,7 +942,7 @@ export function UndoRemove({ s, session, frame }: P) {
 }
 
 /** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
-export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods'> }) {
+export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Partial<TruthFrame> }) {
   const t = useKilnT();
   const st = useSetupT();
   const tx = useText();
@@ -1015,28 +950,22 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const [open, setOpen] = useState(false);
   const [os, setOs] = useState<ClientOs>('other');
   useEffect(() => { setOs(detectClientOs()); }, []);
-  const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
-  const driver = f.connectHelp && frame && driverOs !== 'other'
-    ? (driverOs === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
-    : undefined;
+  const advice = failureAdvice(s, os, frame, t, tx, session.canUndo);
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
   };
-  const connectNotFound = isConnectNotFound(f);
-  const driverGuide = frame?.help.drivers ?? help?.drivers;
-  const steps = notFoundStepTexts(t, os, frame);
-  const deniedWithoutDriver = !driver && f.title === kilnText('explain.denied.title');
-  const fixText = deniedWithoutDriver ? t('explain.denied.fixNoDriver') : tx(f.fix ?? '');
+  const driverGuide = frame?.help?.drivers ?? help?.drivers;
+  const proveOriginal = canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined);
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
-        {connectNotFound ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
+        {advice.connectNotFound ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
       </p>
       <h2 id="h">{tx(f.title)}</h2>
-      {connectNotFound && f.happened ? (
+      {advice.connectNotFound && f.happened ? (
         <>
           <p className="lede" role="status">{tx(f.happened)}</p>
           <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
@@ -1044,17 +973,17 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             <ol className={x.stepList}>
               <li>
                 <span className={x.stepNum} aria-hidden="true">1</span>
-                <span>{steps.step1}</span>
+                <span>{advice.notFoundSteps.step1}</span>
               </li>
               <li>
                 <span className={x.stepNum} aria-hidden="true">2</span>
-                <span>{steps.step2}</span>
+                <span>{advice.notFoundSteps.step2}</span>
               </li>
               <li>
                 <span className={x.stepNum} aria-hidden="true">3</span>
                 <span>
-                  {steps.step3}
-                  {steps.showGuide && driverGuide && (
+                  {advice.notFoundSteps.step3}
+                  {advice.notFoundSteps.showGuide && driverGuide && (
                     <>
                       {' '}
                       <a className="link" href={driverGuide} target="_blank" rel="noopener">
@@ -1067,7 +996,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
             </ol>
           </div>
         </>
-      ) : f.happened && f.fix ? (
+      ) : f.happened && advice.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
           {f.wrote ? (
@@ -1079,7 +1008,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           )}
           <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.fix')}</b>
-            <span>{fixText}</span>
+            <span>{advice.fix}</span>
           </div>
         </>
       ) : (
@@ -1088,14 +1017,14 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       {recoveryHelp && (
         <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
       )}
-      {!connectNotFound && <DriverNote os={driverOs} line={driver} guide={driverGuide} />}
+      {!advice.connectNotFound && <DriverNote os={advice.driverOs} line={advice.driver} guide={driverGuide} />}
       {f.backup && (
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
-          <BackupDownload backup={f.backup} session={session} stopped />
+          <BackupDownload backup={f.backup} session={session} stopped proveOriginal={proveOriginal} />
         </div>
       )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-        {connectNotFound ? (
+        {advice.connectNotFound ? (
           <div className={x.notPickedActs}>
             <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
             <Collapsible.Trigger className={x.quietLink}>{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
@@ -1106,15 +1035,16 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
             </span>
             <span className={x.recoveryActions}>
-              {f.wrote
+              {advice.primaryAction === 'undo'
                 ? <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
                 : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
-              {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+              {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+              {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             </span>
           </Foot>
         )}
         <Collapsible.Content className="more">
-          <ol className="tips">{f.tips.map(([b, tip]) => <li key={b}><b>{tx(b)}</b> {tx(tip)}</li>)}</ol>
+          <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && session.canUndo && (
             <button type="button" className="link" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>

@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Verifica che l’adattatore USB-TTL da 1,8 V e il cavo dati USB siano collegati direttamente a questo computer, non tramite un hub.",
   "failure.notPicked.step3.uartOther": "Ancora assente? Chiudi eventuali terminali seriali che usano l’adattatore, prova un’altra porta USB diretta su questo computer e controlla il collegamento dell’adattatore.",
   "failure.notPicked.step3.other": "Ancora assente? Prova un altro cavo dati USB o una porta diretta su questo computer e chiudi altre schede o programmi che usano USB.",
-  "explain.denied.fixNoDriver": "Verifica che nessun altro programma o permesso del browser blocchi l’accesso USB, poi scollega il pannello, ricollegalo e riprova."
+  "explain.denied.fixNoDriver": "Verifica che nessun altro programma o permesso del browser blocchi l’accesso USB, poi scollega il pannello, ricollegalo e riprova.",
+  "wizard.log.backingUp": "Backup e verifica della copia in corso",
+  "firing.note.loaderBackup": "Kiln ha avviato l’installer temporaneo e sta salvando il backup completo prima di modificare il sistema.",
+  "firing.note.loaderBackupCheckpoint": "Kiln ha verificato il backup del loader e sta salvando il backup completo prima di modificare il sistema.",
+  "done.backup.savedNeutral": "Il tuo backup è salvato. Conservane una copia al sicuro nel caso voglia tornare indietro.",
+  "explain.fix.retryNoBackup": "Rimetti il pannello in modalità di ripristino e fai clic su Riprova. Non è stato salvato alcun backup completo in questo tentativo: usa Annulla solo se hai un backup di un’installazione precedente.",
+  "explain.tips.written.recoveryRetry.body": "Anche se il pannello non si avvia normalmente, puoi sempre rimetterlo in modalità di ripristino e riprovare.",
+  "explain.tips.written.noBackup.title": "Nessun backup da questo tentativo.",
+  "explain.tips.written.noBackup.body": "Kiln si è fermato prima di completare il backup. Rimetti il pannello in modalità di ripristino e riprova, oppure usa un file ZIP di un’installazione precedente.",
+  "explain.denied.fixSerial": "Chiudi qualsiasi terminale seriale o altra scheda del browser che usa l’adattatore USB-TTL, verifica che questo browser possa aprire la porta seriale, poi scollega l’adattatore, ricollegalo e riprova.",
+  "explain.tips.clean.serial.title": "Porta seriale occupata o bloccata?",
+  "explain.tips.clean.serial.body": "Chiudi qualsiasi terminale seriale (PuTTY, screen, minicom, Arduino IDE) che usa l’adattatore USB-TTL e non installare WinUSB sull’adattatore seriale.",
+  "onDevice.tooOld.noVersion": "La versione di Android di questo dispositivo è troppo vecchia per Glassworks. Non è stato scaricato nulla."
 }

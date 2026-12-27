@@ -10,9 +10,9 @@ import { Shell, useBrowserChip } from '../components/Shell';
 import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../components/UplightStage';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
-import { kilnText, useKilnT } from '../i18n/kiln';
-import { hostOs } from './explain';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, detectClientOs, isConnectNotFound, isFoundState, isIdentifying, notFoundStepTexts } from './screens';
+import { useKilnT } from '../i18n/kiln';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { backupTruth, canProveOriginal, detectClientOs, failureAdvice, isIdentifying, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -36,7 +36,7 @@ export function announce(
   ask?: { title: string; pick: string },
   milestone?: { text: string; done: boolean },
   silent?: Record<string, SilentWords>,
-  frame?: Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>,
+  frame?: Partial<TruthFrame>,
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
@@ -45,20 +45,8 @@ export function announce(
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
   if (s.screen === 'error') {
-    if (isConnectNotFound(s.failure)) {
-      const os = detectClientOs();
-      const steps = notFoundStepTexts(t, os, frame);
-      const happened = tx(s.failure?.happened ?? '');
-      const body = `${happened} ${steps.step1} ${steps.step2} ${steps.step3}`.trim();
-      return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body });
-    }
-    const os = hostOs();
-    const hasDriver = os === 'win' ? Boolean(frame?.drivers.win) : os === 'linux' ? Boolean(frame?.drivers.linux) : false;
-    if (!hasDriver && s.failure?.title === kilnText('explain.denied.title')) {
-      const body = `${tx(s.failure.happened)} ${t('explain.denied.fixNoDriver')}`.trim();
-      return t('wizard.announce.error', { title: tx(s.failure.title), body });
-    }
-    return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: tx(s.failure?.body ?? '') });
+    const advice = failureAdvice(s, detectClientOs(), frame, t, tx);
+    return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: advice.announceBody });
   }
   if (s.screen === 'done') {
     if (!s.done) return '';
@@ -113,8 +101,8 @@ function wizardStage(
       />
     );
   }
-  const canProveOriginal = frame.recipe.backup.restore.includes('boot');
-  const backupPlateLabel = canProveOriginal ? t('stage.yourOriginal') : t('stage.yourBackup');
+  const proveOrig = canProveOriginal(frame);
+  const backupPlateLabel = proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup');
 
   if (s.screen === 'firing') {
     const writesLoader = Boolean(frame.recipe.fel.writes);
@@ -136,16 +124,14 @@ function wizardStage(
       );
     }
     const cool = overall >= 0.996;
-    // Show a backup plate only once a full non-checkpoint backup is confirmed in this run; say "Your original" only when metadata proves it.
-    const confirmedFull = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
-    const provedOriginal = confirmedFull && canProveOriginal && !s.backup?.bootWasPatched;
+    const bTruth = backupTruth(s, frame);
     return (
       <StackStage
         lamp={{ height: 0.42 + 0.58 * overall, cool }}
         ember={[1, overall >= 0.6 || s.wrote ? 1 : 0, 0]}
         coolTop={cool}
-        aside={confirmedFull ? 'kept' : 'none'}
-        asideLabel={provedOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
+        aside={bTruth.hasFullBackup ? 'kept' : 'none'}
+        asideLabel={bTruth.isProvedOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
   }
@@ -176,7 +162,7 @@ function wizardStage(
         ember={[0, 0, 0]}
         coolTop
         aside={showKept ? 'kept' : undoRefused ? 'none' : 'missing'}
-        asideLabel={undoPassedCheck && canProveOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
+        asideLabel={undoPassedCheck && proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
   }
@@ -193,7 +179,7 @@ function wizardStage(
     s.backup &&
     !s.backup.checkpoint,
   );
-  const errorProvedOriginal = hasConfirmedErrorBackup && canProveOriginal && !s.backup?.bootWasPatched;
+  const errorProvedOriginal = hasConfirmedErrorBackup && proveOrig && !s.backup?.bootWasPatched;
   return (
     <StackStage
       lamp={{ off: true }}
@@ -258,7 +244,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
-        : s.screen === 'done' ? <Done {...sp} />
+        : s.screen === 'done' ? <Done {...sp} proveOriginal={canProveOriginal(frame)} />
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}

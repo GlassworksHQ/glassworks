@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Controleer of de 1,8 V USB-TTL-adapter en de USB-datakabel rechtstreeks op deze computer zijn aangesloten, niet via een hub.",
   "failure.notPicked.step3.uartOther": "Nog steeds niet in de lijst? Sluit elke seriële terminal die de adapter gebruikt, probeer een andere USB-poort rechtstreeks op deze computer en controleer de verbinding van de adapter.",
   "failure.notPicked.step3.other": "Nog steeds niet in de lijst? Probeer een andere USB-datakabel of een poort rechtstreeks op deze computer en sluit andere tabbladen of programma’s die USB gebruiken.",
-  "explain.denied.fixNoDriver": "Controleer of geen ander programma of browsermachtiging de USB-toegang blokkeert, haal het paneel daarna los, sluit het opnieuw aan en probeer het opnieuw."
+  "explain.denied.fixNoDriver": "Controleer of geen ander programma of browsermachtiging de USB-toegang blokkeert, haal het paneel daarna los, sluit het opnieuw aan en probeer het opnieuw.",
+  "wizard.log.backingUp": "Back-up maken en kopie controleren",
+  "firing.note.loaderBackup": "Kiln heeft het tijdelijke installatieprogramma gestart en slaat nu je volledige back-up op voordat het systeem wordt gewijzigd.",
+  "firing.note.loaderBackupCheckpoint": "Kiln heeft de loader-back-up gecontroleerd en slaat nu je volledige back-up op voordat het systeem wordt gewijzigd.",
+  "done.backup.savedNeutral": "Je back-up is opgeslagen. Bewaar een kopie op een veilige plek voor het geval je terug wilt.",
+  "explain.fix.retryNoBackup": "Zet het paneel opnieuw in herstelmodus en klik op Opnieuw proberen. Er is bij deze poging geen volledige back-up opgeslagen — gebruik Ongedaan maken alleen als je een back-up van een eerdere installatie hebt.",
+  "explain.tips.written.recoveryRetry.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in herstelmodus zetten en het opnieuw proberen.",
+  "explain.tips.written.noBackup.title": "Nog geen back-up van deze poging.",
+  "explain.tips.written.noBackup.body": "Kiln stopte voordat de volledige back-up klaar was. Zet het paneel opnieuw in herstelmodus en probeer het opnieuw, of gebruik een back-up-ZIP van een eerdere installatie.",
+  "explain.denied.fixSerial": "Sluit elke seriële terminal of ander browsertabblad dat de USB-TTL-adapter gebruikt, controleer of deze browser de seriële poort mag openen, haal de adapter los, sluit opnieuw aan en probeer het opnieuw.",
+  "explain.tips.clean.serial.title": "Seriële poort bezet of geblokkeerd?",
+  "explain.tips.clean.serial.body": "Sluit elke seriële terminal (PuTTY, screen, minicom, Arduino IDE) die de USB-TTL-adapter gebruikt en installeer geen WinUSB op de seriële adapter.",
+  "onDevice.tooOld.noVersion": "De Android-versie op dit apparaat is te oud voor Glassworks. Er is niets gedownload."
 }

@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Vérifie que l’adaptateur USB-TTL 1,8 V et le câble de données USB sont branchés directement sur cet ordinateur, sans hub.",
   "failure.notPicked.step3.uartOther": "Toujours absent ? Ferme tout terminal série utilisant l’adaptateur, essaie un autre port USB directement sur cet ordinateur et vérifie le branchement de l’adaptateur.",
   "failure.notPicked.step3.other": "Toujours absent ? Essaie un autre câble de données USB ou un port direct sur cet ordinateur et ferme les autres onglets ou programmes utilisant l’USB.",
-  "explain.denied.fixNoDriver": "Vérifie qu’aucun autre programme ni aucune autorisation du navigateur ne bloque l’accès USB, puis débranche le panneau, rebranche-le et réessaie."
+  "explain.denied.fixNoDriver": "Vérifie qu’aucun autre programme ni aucune autorisation du navigateur ne bloque l’accès USB, puis débranche le panneau, rebranche-le et réessaie.",
+  "wizard.log.backingUp": "Sauvegarde et vérification de la copie en cours",
+  "firing.note.loaderBackup": "Kiln a démarré l’installateur temporaire et enregistre ta sauvegarde complète avant de modifier le système.",
+  "firing.note.loaderBackupCheckpoint": "Kiln a vérifié la sauvegarde du loader et enregistre ta sauvegarde complète avant de modifier le système.",
+  "done.backup.savedNeutral": "Ta sauvegarde est enregistrée. Garde une copie en lieu sûr au cas où tu voudrais revenir en arrière.",
+  "explain.fix.retryNoBackup": "Remets le panneau en mode de récupération et clique sur Réessayer. Aucune sauvegarde complète n’a été enregistrée lors de cette tentative : utilise Annuler uniquement si tu as une sauvegarde d’une installation précédente.",
+  "explain.tips.written.recoveryRetry.body": "Même si le panneau ne démarre pas normalement, tu peux toujours le remettre en mode de récupération et réessayer.",
+  "explain.tips.written.noBackup.title": "Pas encore de sauvegarde de cette tentative.",
+  "explain.tips.written.noBackup.body": "Kiln s’est arrêté avant la fin de la sauvegarde complète. Remets le panneau en mode de récupération et réessaie, ou utilise le fichier ZIP d’une installation précédente.",
+  "explain.denied.fixSerial": "Ferme tout terminal série ou autre onglet utilisant l’adaptateur USB-TTL, vérifie que ce navigateur est autorisé à ouvrir le port série, puis débranche l’adaptateur, rebranche-le et réessaie.",
+  "explain.tips.clean.serial.title": "Port série occupé ou bloqué ?",
+  "explain.tips.clean.serial.body": "Ferme tout terminal série (PuTTY, screen, minicom, Arduino IDE) qui utilise l’adaptateur USB-TTL, et n’installe pas WinUSB sur l’adaptateur série.",
+  "onDevice.tooOld.noVersion": "La version d’Android de cet appareil est trop ancienne pour Glassworks. Rien n’a été téléchargé."
 }

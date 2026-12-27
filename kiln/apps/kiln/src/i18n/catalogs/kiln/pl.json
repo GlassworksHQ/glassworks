@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Sprawdź, czy adapter 1,8 V USB-TTL oraz kabel danych USB są podłączone bezpośrednio do tego komputera, nie przez hub.",
   "failure.notPicked.step3.uartOther": "Nadal brak na liście? Zamknij każdy terminal szeregowy używający adaptera, spróbuj innego portu USB bezpośrednio w tym komputerze i sprawdź połączenie adaptera.",
   "failure.notPicked.step3.other": "Nadal brak na liście? Spróbuj innego kabla danych USB lub portu bezpośrednio w tym komputerze i zamknij inne karty lub programy używające USB.",
-  "explain.denied.fixNoDriver": "Sprawdź, czy żaden inny program ani uprawnienie przeglądarki nie blokuje dostępu USB, potem odłącz panel, podłącz go ponownie i spróbuj jeszcze raz."
+  "explain.denied.fixNoDriver": "Sprawdź, czy żaden inny program ani uprawnienie przeglądarki nie blokuje dostępu USB, potem odłącz panel, podłącz go ponownie i spróbuj jeszcze raz.",
+  "wizard.log.backingUp": "Tworzenie i weryfikacja kopii zapasowej",
+  "firing.note.loaderBackup": "Kiln uruchomił tymczasowy instalator i zapisuje teraz pełną kopię zapasową przed zmianą systemu.",
+  "firing.note.loaderBackupCheckpoint": "Kiln zweryfikował kopię loadera i zapisuje teraz pełną kopię zapasową przed zmianą systemu.",
+  "done.backup.savedNeutral": "Twoja kopia zapasowa jest zapisana. Zachowaj ją w bezpiecznym miejscu na wypadek powrotu.",
+  "explain.fix.retryNoBackup": "Przełącz panel z powrotem w tryb odzyskiwania i kliknij Spróbuj ponownie. Z tej próby nie zapisano pełnej kopii zapasowej — użyj Cofnij tylko wtedy, gdy masz kopię z wcześniejszej instalacji.",
+  "explain.tips.written.recoveryRetry.body": "Nawet jeśli panel nie uruchamia się normalnie, zawsze możesz przełączyć go w tryb odzyskiwania i spróbować ponownie.",
+  "explain.tips.written.noBackup.title": "Brak kopii z tej próby.",
+  "explain.tips.written.noBackup.body": "Kiln zatrzymał się przed ukończeniem pełnej kopii zapasowej. Przełącz panel w tryb odzyskiwania i spróbuj ponownie, lub użyj pliku ZIP z wcześniejszej instalacji.",
+  "explain.denied.fixSerial": "Zamknij każdy terminal szeregowy i inne karty przeglądarki używające adaptera USB-TTL, sprawdź uprawnienie tej przeglądarki do portu szeregowego, potem odłącz adapter, podłącz ponownie i spróbuj jeszcze raz.",
+  "explain.tips.clean.serial.title": "Port szeregowy zajęty lub zablokowany?",
+  "explain.tips.clean.serial.body": "Zamknij każdy terminal szeregowy (PuTTY, screen, minicom, Arduino IDE) używający adaptera USB-TTL i nie instaluj WinUSB dla adaptera szeregowego.",
+  "onDevice.tooOld.noVersion": "Wersja Androida na tym urządzeniu jest zbyt stara dla Glassworks. Nic nie pobrano."
 }

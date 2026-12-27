@@ -402,6 +402,7 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
   // knows flash was touched, but visually it is still the loader step, not the final write step.
   const at = overall <= 0.05 ? 0 : ORDER.indexOf(phase);
   const restarting = overall >= 0.98;
+  const backupSaved = at >= 2 || Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
   const rows: [string, boolean, boolean, string?][] = s.flow === 'undo'
     ? [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
@@ -412,7 +413,7 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
     : [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [writesLoader ? t('wizard.log.startedTemporary') : t('wizard.log.started'), overall >= 0.01, at >= 1],
-        [t('wizard.log.backedUp'), at >= 1, at >= 2],
+        [backupSaved ? t('wizard.log.backedUp') : t('wizard.log.backingUp'), at >= 1, backupSaved],
         [t('wizard.log.prepared'), at >= 2, at >= 3],
         [t('wizard.log.writing'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],

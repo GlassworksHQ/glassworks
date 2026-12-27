@@ -24,8 +24,16 @@ const demo32BitRead = async (): Promise<BrowserFacts> => ({
   screen: { width: 1280, height: 800, dpr: 1.5 },
 });
 
+const demoOldAndroidRead = async (): Promise<BrowserFacts> => ({
+  userAgent: '',
+  platform: '',
+  hints: { platform: `${String.fromCharCode(65)}ndroid`, platformVersion: '5.1.1', bitness: '32' },
+  maxTouchPoints: 5,
+  screen: { width: 1280, height: 800, dpr: 1 },
+});
+
 export function HomeGate() {
-  const [mode, setMode] = useState<'picker' | 'android' | 'android-demo' | 'android-got' | 'android-32bit'>('picker');
+  const [mode, setMode] = useState<'picker' | 'android' | 'android-demo' | 'android-got' | 'android-32bit' | 'android-old'>('picker');
   const focusPickerRef = useRef(false);
 
   useEffect(() => {
@@ -41,6 +49,10 @@ export function HomeGate() {
     }
     if (demo === 'android-32bit') {
       setMode('android-32bit');
+      return;
+    }
+    if (demo === 'android-old') {
+      setMode('android-old');
       return;
     }
     if (params.get('picker') === '1') return;
@@ -59,7 +71,8 @@ export function HomeGate() {
   }, [mode]);
 
   if (mode === 'picker') return <Picker />;
-  const isDemo = mode === 'android-demo' || mode === 'android-got' || mode === 'android-32bit';
+  const isDemo = mode === 'android-demo' || mode === 'android-got' || mode === 'android-32bit' || mode === 'android-old';
+  const readOverride = mode === 'android-32bit' ? demo32BitRead : mode === 'android-old' ? demoOldAndroidRead : undefined;
   return (
     <AndroidLanding
       onBrowseAll={() => {
@@ -68,7 +81,7 @@ export function HomeGate() {
       }}
       initialGot={mode === 'android-got'}
       load={isDemo ? demoLoad : undefined}
-      read={mode === 'android-32bit' ? demo32BitRead : undefined}
+      read={readOverride}
     />
   );
 }

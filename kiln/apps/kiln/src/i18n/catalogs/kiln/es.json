@@ -1342,5 +1342,17 @@
   "failure.notPicked.step1.uart": "Comprueba que el adaptador USB-TTL de 1,8 V y el cable de datos USB estén conectados directamente a este equipo, sin un hub.",
   "failure.notPicked.step3.uartOther": "¿Sigue sin aparecer? Cierra cualquier terminal serie que use el adaptador, prueba otro puerto USB directo en este equipo y revisa la conexión del adaptador.",
   "failure.notPicked.step3.other": "¿Sigue sin aparecer? Prueba otro cable de datos USB o puerto directo en este equipo y cierra cualquier otra pestaña o programa que use USB.",
-  "explain.denied.fixNoDriver": "Comprueba que ningún otro programa ni permiso del navegador bloquee el acceso USB; luego desenchufa el panel, vuelve a conectarlo e inténtalo de nuevo."
+  "explain.denied.fixNoDriver": "Comprueba que ningún otro programa ni permiso del navegador bloquee el acceso USB; luego desenchufa el panel, vuelve a conectarlo e inténtalo de nuevo.",
+  "wizard.log.backingUp": "Creando y comprobando la copia de seguridad",
+  "firing.note.loaderBackup": "Kiln inició el instalador temporal y está guardando tu copia de seguridad completa antes de modificar el sistema.",
+  "firing.note.loaderBackupCheckpoint": "Kiln verificó la copia del loader y está guardando tu copia de seguridad completa antes de modificar el sistema.",
+  "done.backup.savedNeutral": "Tu copia de seguridad está guardada. Conserva una copia en un lugar seguro por si quieres volver atrás.",
+  "explain.fix.retryNoBackup": "Vuelve a poner el panel en modo de recuperación y haz clic en Reintentar. No se guardó ninguna copia completa en este intento: usa Deshacer solo si tienes una copia de una instalación anterior.",
+  "explain.tips.written.recoveryRetry.body": "Aunque el panel no arranque con normalidad, siempre puedes volver a ponerlo en modo de recuperación e intentarlo de nuevo.",
+  "explain.tips.written.noBackup.title": "Aún no hay copia de este intento.",
+  "explain.tips.written.noBackup.body": "Kiln se detuvo antes de completar la copia de seguridad. Vuelve a poner el panel en modo de recuperación e inténtalo de nuevo, o usa un archivo ZIP de una instalación anterior.",
+  "explain.denied.fixSerial": "Cierra cualquier terminal serie u otra pestaña del navegador que use el adaptador USB-TTL, comprueba que este navegador tiene permiso para abrir el puerto serie, desenchufa el adaptador, vuelve a conectarlo e inténtalo de nuevo.",
+  "explain.tips.clean.serial.title": "¿Puerto serie ocupado o bloqueado?",
+  "explain.tips.clean.serial.body": "Cierra cualquier terminal serie (PuTTY, screen, minicom, Arduino IDE) que use el adaptador USB-TTL y no instales WinUSB en el adaptador serie.",
+  "onDevice.tooOld.noVersion": "La versión de Android de este dispositivo es demasiado antigua para Glassworks. No se descargó nada."
 }
