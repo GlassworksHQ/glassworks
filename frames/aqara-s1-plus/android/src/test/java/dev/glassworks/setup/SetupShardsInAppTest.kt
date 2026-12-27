@@ -7,6 +7,7 @@ import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.ui.Uplight
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,7 +53,8 @@ class SetupShardsInAppTest {
     }
     private fun GeckoPinHarness.tap(text: String) { SetupEyes.button(overlay(), text).performClick(); advance(700) }
 
-    private fun setUpPanel(opening: Boolean) = GeckoPinHarness(prefs = { p ->
+    private fun setUpPanel(opening: Boolean, stuckLamp: Boolean = false) = GeckoPinHarness(prefs = { p ->
+        if (stuckLamp) Uplight.bakeOn = {}
         online()
         p.urlSetting = "$base/lovelace/0"
         p.haSeen = true
@@ -76,7 +78,33 @@ class SetupShardsInAppTest {
         h.progress.onPageStart(h.session, "$base/lovelace/0")
         assertFalse("nor while the page loads", h.loading.isShowing)
         h.dashboard()
+        assertFalse(h.loading.isShowing)
         assertEquals(0, h.count("restart deferred"))
+    }
+
+    @Test fun thePlateTimesOutOntoConnectingUntilThePageIsReady() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        h.advance(29_000)
+        assertTrue(h.overlay().isShowing)
+        assertFalse(h.loading.isShowing)
+        h.advance(2_000)
+        assertFalse(h.overlay().isShowing)
+        assertTrue(h.loading.isShowing)
+        h.dashboard()
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test fun leavingBeforePageStartHasTheInitialConnectingScreen() = setUpPanel(true).use { h ->
+        h.overlay().hideNow()
+        assertTrue(h.loading.isShowing)
+    }
+
+    @Test fun aLampThatNeverBakesCannotHoldTheFirstFrameForever() = setUpPanel(true, stuckLamp = true).use { h ->
+        val observer = h.activity.window.decorView.viewTreeObserver
+        assertTrue("the handoff picture stays up", observer.dispatchOnPreDraw())
+        h.advance(4_100)
+        assertFalse("the plate draws even without its lamp", observer.dispatchOnPreDraw())
+        assertTrue(h.overlay().isShowing)
     }
 
     @Test fun anOrdinaryStartStillShowsTheBootScreen() = setUpPanel(false).use { h ->

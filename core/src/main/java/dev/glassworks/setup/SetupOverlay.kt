@@ -202,9 +202,14 @@ class SetupOverlay(
      */
     val settingUp: Boolean get() = isShowing && (needsHomeAssistant || model?.step != SetupFlow.WIFI)
 
-    /** True while visible (including the Done fade-out). */
+    internal var onLeaving: (() -> Unit)? = null
+
+    /** Put the next screen underneath before either the fade or a direct removal. */
     var isShowing = false
-        private set
+        private set(value) {
+            if (field && !value) onLeaving?.invoke()
+            field = value
+        }
 
     var model: Model? = null
         private set
@@ -969,25 +974,12 @@ class SetupOverlay(
         see(1f)
     }
 
-    /** Only this overlay's settled Done scene, never the window or the page under it. Kept in memory
-     * for the short handoff. Bound both the temporary picture (1 MiB) and the activity extra (64 KiB). */
+    /** Only this overlay's settled Done scene, never the window or the page under it. */
     internal fun lastPlate(): ByteArray? {
         if (!screenOn || !isShown || shown() != SetupFlow.DONE || moment != null || unfolding || width <= 0 || height <= 0) return null
         words.forget()
         words.settle()
-        val scale = minOf(1f, kotlin.math.sqrt(262_144f / width / height))
-        return try {
-            val still = Bitmap.createBitmap((width * scale).toInt(), (height * scale).toInt(), Bitmap.Config.ARGB_8888)
-            try {
-                draw(android.graphics.Canvas(still).apply { scale(scale, scale) })
-                val bytes = java.io.ByteArrayOutputStream()
-                if (still.compress(Bitmap.CompressFormat.JPEG, 94, bytes) && bytes.size() <= 65_536) bytes.toByteArray() else null
-            } finally {
-                still.recycle()
-            }
-        } catch (_: OutOfMemoryError) {
-            null
-        }
+        return OpeningPlate.encode(width, height, ::draw)
     }
 
     internal val waitingForLamp get() = screenOn && isShowing && lamp.preparing

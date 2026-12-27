@@ -344,6 +344,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private var handedOver = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val lampDeadline = SystemClock.uptimeMillis() + 4_000L
         OpeningTime.mark("activity")
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
@@ -448,6 +449,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
             page = ::dashboardState
+            onLeaving = {
+                behindPlate?.let(loadingOverlay::show)
+                behindPlate = null
+            }
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
             boot = { loadingOverlay.bootLook() }
             onWelcomed = { loadingOverlay.release() }
@@ -495,13 +500,12 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
+        val connecting = if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
+            else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false)
         if (opening == null) {
-            showLoadingScreen(
-                if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
-                else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
-            )
+            showLoadingScreen(connecting)
             if (welcomeDue) loadingOverlay.hold()
-        }
+        } else behindPlate = connecting
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
         if (opening != null) {
             // A scene transition keeps Android's starting window away. Its default enter fade
@@ -552,7 +556,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 // Leave the handoff picture up while the lamp bakes. Never hold a ready page for it.
-                if (openingAfterRestart != null && !pageShown && setupOverlay.waitingForLamp) return false
+                if (openingAfterRestart != null && !pageShown && setupOverlay.waitingForLamp && SystemClock.uptimeMillis() < lampDeadline) return false
                 root.viewTreeObserver.removeOnPreDrawListener(this)
                 OpeningTime.mark(if (openingAfterRestart != null) "plate" else "firstFrame")
                 return true
@@ -967,6 +971,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** This process goes on with the end of setup, after the restart that end needed. */
     private var openingAfterRestart: SetupPrefs.Opening? = null
+    /** The latest connecting screen to put up before setup leaves, if the page still needs cover. */
+    private var behindPlate: LoadingOverlay.State.Connecting? = null
     private var restartingFromPlate = false
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
@@ -1184,6 +1190,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Hides the connecting screen, and says why in the log (one line per reason, for panel runs). */
     private fun hideConnecting(reason: String) {
+        behindPlate = null
         glassworks.afterFirstFrame.reached("connecting screen hidden: $reason")
         hideLoadingBar(reason)
         dropHold(fade = true)
@@ -1215,8 +1222,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showLoadingScreen(s: LoadingOverlay.State) {
         pageShown = false
         hideLoadingBar(null)
-        // Page start also asks for Connecting. A failed connection still needs its own screen.
-        if (openingAfterRestart == null || !setupOverlay.isShowing || s !is LoadingOverlay.State.Connecting) loadingOverlay.show(s)
+        // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
+        behindPlate = if (openingAfterRestart != null && setupOverlay.isShowing && !loadingOverlay.isShowing &&
+            s is LoadingOverlay.State.Connecting) s else null
+        if (behindPlate == null) loadingOverlay.show(s)
         dropHold(fade = false) // under the screen now
     }
 
@@ -1354,7 +1363,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
-        if (!offlineShown || !loadingOverlay.isShowing) return
+        if (!offlineShown || (!loadingOverlay.isShowing && behindPlate == null)) return
         if (hasNetwork()) {
             offlineShown = false
             handler.removeCallbacks(retryLoad)
