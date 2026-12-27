@@ -28,6 +28,8 @@ import dev.glassworks.engine.vitro.energy.StatisticValue
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -85,9 +87,12 @@ class EnergyGaugeDensityTest {
 
     private val scales = (densities + listOf(280, 360, 480, 520, 560).map { it / 160f }).distinct()
 
-    @Test fun titlePaddingFlowAndBalanceUseUnroundedCssSizes() {
+    private val themed by lazy {
         val custom = ThemeCatalog.ThemeDefinition(base = mapOf("ha-card-header-font-size" to "21.25px", "ha-font-size-m" to "16px"))
-        val themed = testTheme(catalog = ThemeCatalog(themes = mapOf("large" to custom)), name = "large")
+        testTheme(catalog = ThemeCatalog(themes = mapOf("large" to custom)), name = "large")
+    }
+
+    @Test fun titlePaddingFlowAndBalanceUseUnroundedCssSizes() {
         for (dp in scales) for (theme in listOf(testTheme(), themed)) {
             val ctx = testContext(at(dp), theme = theme)
             val label = "density=$dp fontScale=${theme.fontScale}"
@@ -112,8 +117,8 @@ class EnergyGaugeDensityTest {
             for (language in listOf("en", "he")) {
                 HaLocale.set(original.copy(language = language), notify = false)
                 val counts = mutableSetOf<Int>()
-                for (dp in scales) for (css in listOf(228, 165, 130)) {
-                    val ctx = testContext(at(dp))
+                for (dp in scales) for (css in listOf(228, 165, 130, 118)) {
+                    val ctx = testContext(at(dp), theme = if (css == 130) themed else testTheme())
                     val width = (css * dp).roundToInt()
                     val label = "$language ${css}px at $dp"
                     val card = EnergyGaugeCardView(ctx, config("energy-solar-consumed-gauge"), EnergyGaugeCardView.Kind.SOLAR)
@@ -126,6 +131,17 @@ class EnergyGaugeDensityTest {
                         val leading = (22.4f * dp - ascent - descent) / 2
                         (32 + 8 + svg) * dp + leading + descent + name.layout.height
                     }
+                    // The shorter label stretches to share its row with the wrapped name.
+                    val other = EnergyGaugeCardView(ctx, config("energy-self-sufficiency-gauge"), EnergyGaugeCardView.Kind.SUFFICIENCY)
+                    other.show(home)
+                    val gap = (8 * dp).roundToInt()
+                    val pair = HaGridLayout(ctx.context, 2, gap, gap, stretch = true)
+                    pair.addView(card, HaGridLayout.LayoutParams(1))
+                    pair.addView(other, HaGridLayout.LayoutParams(1))
+                    pair.size(2 * width + gap)
+                    assertEquals(label, language == "he", pageRtl(pair))
+                    assertEquals(label, language == "he", card.left > other.left)
+                    assertEquals(label, card.height, other.height)
                     val dial = card.children().filterIsInstance<GaugeCanvasView>().single()
                     val name = card.children().filterIsInstance<TextView>().single()
                     counts += name.lineCount
