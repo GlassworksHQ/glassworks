@@ -29,6 +29,9 @@ sealed class HaToken {
     /** The panel isn't signed in: the sign-in was revoked at Home Assistant or deleted. */
     data class SignedOut(val reason: String, val signIn: Long? = null) : HaToken()
 
+    /** Home Assistant answered 403 `access_denied`: keep the sign-in, end the session on screen, retry later. */
+    data class Denied(val reason: String, val signIn: Long? = null) : HaToken()
+
     /**
      * The panel's token isn't for this server (a dashboard on another origin than the panel's Home Assistant). That
      * isn't a sign-out: the connection goes ahead with no token, and the server decides. One that lets it in runs; one
@@ -40,7 +43,11 @@ sealed class HaToken {
         /** [HaAuth]'s answer: a sign-in it deleted (Home Assistant refused the refresh token) is [SignedOut]. */
         fun of(access: HaAuth.Access): HaToken = when (access) {
             is HaAuth.Access.Ok -> Ok(access.accessToken, access.signIn)
-            is HaAuth.Access.Failed -> if (access.signedOut) SignedOut(access.reason, access.signIn) else Transient(access.reason, access.signIn)
+            is HaAuth.Access.Failed -> when {
+                access.signedOut -> SignedOut(access.reason, access.signIn)
+                access.deniedReason != null -> Denied(access.deniedReason.orEmpty(), access.signIn)
+                else -> Transient(access.reason, access.signIn)
+            }
         }
 
         /** The panel's own sign-in ([HaAuth]), for a [dev.glassworks.engine.vitro.VitroEngine]'s token provider. */

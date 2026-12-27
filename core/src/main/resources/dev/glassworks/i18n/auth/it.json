@@ -99,5 +99,9 @@
   "auth.store.cant_store": "Il pannello non può salvare l’accesso in questo momento",
   "auth.store.cant_remove": "L’accesso non può essere rimosso adesso",
   "auth.store.cant_store_pending": "I tentativi di accesso in sospeso non possono essere salvati adesso",
-  "auth.thread.no_address": "L’indirizzo di Home Assistant non è ancora noto"
+  "auth.thread.no_address": "L’indirizzo di Home Assistant non è ancora noto",
+  "auth.denied.title": "Non consentito",
+  "auth.denied.body": "Home Assistant non consente questo account al momento.",
+  "auth.denied.reason": "Home Assistant non consente questo account: {reason}",
+  "auth.denied.retry": "Riprova"
 }

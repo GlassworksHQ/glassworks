@@ -173,8 +173,12 @@ class OAuthTest {
         assertFalse(code.isRevoked)
         val revoked = TokenResult.parse(400, """{"error":"invalid_grant"}""") as TokenResult.Error
         assertTrue(revoked.isRevoked)
+        assertFalse(revoked.isDenied)
+        val non400 = TokenResult.parse(500, """{"error":"invalid_grant"}""") as TokenResult.Error
+        assertFalse(non400.isRevoked)
         val denied = TokenResult.parse(403, """{"error":"access_denied","error_description":"User is not active"}""") as TokenResult.Error
-        assertTrue(denied.isRevoked)
+        assertFalse(denied.isRevoked)
+        assertTrue(denied.isDenied)
         val net = TokenResult.parse(-1, "connect timed out") as TokenResult.Error
         assertEquals("network_error", net.code)
         assertEquals("http_502", (TokenResult.parse(502, "<html>") as TokenResult.Error).code)

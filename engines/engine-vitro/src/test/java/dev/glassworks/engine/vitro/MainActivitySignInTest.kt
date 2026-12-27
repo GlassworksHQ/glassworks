@@ -257,4 +257,46 @@ class MainActivitySignInTest {
         assertEquals("saved dashboard list cleared on sign-out", "", prefs.dashboardsJson)
         assertFalse("panel is signed out", HaAuth.signedIn)
     }
+
+    @Test fun accessDeniedShowsNotAllowedOverlayWithoutDeletingSignInAndRecoversOnRetry() {
+        val authA = StoredAuth(base, "http://192.0.2.20:8099/", "refresh-A")
+        val deny = java.util.concurrent.atomic.AtomicBoolean(false)
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> = when {
+                url.endsWith("/auth/revoke") -> 200 to ""
+                deny.get() -> 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+                else -> 200 to """{"access_token":"tok-A","expires_in":1800,"token_type":"Bearer"}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-A")
+        prefs.auth = authA
+        HaAuth.signInStored("initial")
+
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+        val p = pageOf(activity)
+        val vv = vitroViewOf(p)
+        val deniedField = MainActivity::class.java.getDeclaredField("deniedShown").apply { isAccessible = true }
+        awaitMain("dashboard ready") { vv.dashboard != null && vv.contentHost.childCount > 0 }
+
+        // HA responds 403 access_denied: clears dashboard, keeps sign-in, shows "Not allowed" overlay (no /auth/authorize).
+        deny.set(true)
+        val deniedDone = CountDownLatch(1)
+        HaAuth.accessToken(force = true) { deniedDone.countDown() }
+        assertTrue(deniedDone.await(5, TimeUnit.SECONDS))
+        awaitMain("dashboard cleared and denied overlay shown") {
+            vv.dashboard == null && HaAuth.accessDenied == "User is not active" && deniedField.getBoolean(activity)
+        }
+        assertTrue("stored sign-in kept on 403", HaAuth.signedIn)
+        assertTrue("no /auth/authorize opened in fallback", fallback.pages.none { page -> page.loads.any { "/auth/authorize" in it } })
+
+        // Account re-enabled + network change / retry: overlay clears and dashboard reloads.
+        deny.set(false)
+        HaAuth.onNetworkChanged()
+        val probeMethod = MainActivity::class.java.getDeclaredMethod("probeDenied").apply { isAccessible = true }
+        probeMethod.invoke(activity)
+        awaitMain("dashboard restored after recovery") {
+            HaAuth.accessDenied == null && !deniedField.getBoolean(activity) && vv.dashboard != null && vv.contentHost.childCount > 0
+        }
+    }
 }

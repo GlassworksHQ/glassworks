@@ -99,5 +99,9 @@
   "auth.store.cant_store": "The panel can't store the sign-in right now",
   "auth.store.cant_remove": "The sign-in can't be removed right now",
   "auth.store.cant_store_pending": "The pending sign-ins can't be stored right now",
-  "auth.thread.no_address": "Home Assistant's address isn't known yet"
+  "auth.thread.no_address": "Home Assistant's address isn't known yet",
+  "auth.denied.title": "Not allowed",
+  "auth.denied.body": "Home Assistant isn’t allowing this account right now.",
+  "auth.denied.reason": "Home Assistant isn’t allowing this account: {reason}",
+  "auth.denied.retry": "Try again"
 }

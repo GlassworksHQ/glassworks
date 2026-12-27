@@ -99,5 +99,9 @@
   "auth.store.cant_store": "Panelen kan inte spara inloggningen just nu",
   "auth.store.cant_remove": "Inloggningen kan inte tas bort just nu",
   "auth.store.cant_store_pending": "De väntande inloggningarna kan inte sparas just nu",
-  "auth.thread.no_address": "Home Assistants adress är inte känd än"
+  "auth.thread.no_address": "Home Assistants adress är inte känd än",
+  "auth.denied.title": "Inte tillåtet",
+  "auth.denied.body": "Home Assistant tillåter inte det här kontot just nu.",
+  "auth.denied.reason": "Home Assistant tillåter inte det här kontot: {reason}",
+  "auth.denied.retry": "Försök igen"
 }

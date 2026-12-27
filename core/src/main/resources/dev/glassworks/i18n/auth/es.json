@@ -99,5 +99,9 @@
   "auth.store.cant_store": "Ahora mismo el panel no puede guardar la sesión",
   "auth.store.cant_remove": "Ahora mismo no se puede eliminar la sesión",
   "auth.store.cant_store_pending": "Ahora mismo no se pueden guardar los inicios de sesión pendientes",
-  "auth.thread.no_address": "La dirección de Home Assistant aún no se conoce"
+  "auth.thread.no_address": "La dirección de Home Assistant aún no se conoce",
+  "auth.denied.title": "No permitido",
+  "auth.denied.body": "Home Assistant no permite esta cuenta ahora mismo.",
+  "auth.denied.reason": "Home Assistant no permite esta cuenta: {reason}",
+  "auth.denied.retry": "Reintentar"
 }

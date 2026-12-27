@@ -209,6 +209,69 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
+    private var deniedShown = false
+    private var deniedNetCallback: android.net.ConnectivityManager.NetworkCallback? = null
+    private val deniedRetry = Runnable { probeDenied() }
+
+    private val deniedListener: (String?) -> Unit = { reason ->
+        if (!isDestroyed) {
+            if (reason != null) showAccessDenied(reason) else clearAccessDenied()
+        }
+    }
+
+    private fun showAccessDenied(reason: String) {
+        deniedShown = true
+        offlineShown = false
+        handler.removeCallbacks(retryLoad)
+        handler.removeCallbacks(deniedRetry)
+        if (glassworks.screen.testDashboard == null) page?.onSignedOut()
+        showLoadingScreen(LoadingOverlay.State.Offline(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry()))
+        watchDeniedNetwork()
+        handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
+    }
+
+    private fun clearAccessDenied() {
+        val was = deniedShown
+        deniedShown = false
+        handler.removeCallbacks(deniedRetry)
+        unwatchDeniedNetwork()
+        if (was && HaAuth.signedIn && glassworks.screen.testDashboard == null) loadDashboard()
+    }
+
+    private fun probeDenied() {
+        if (!deniedShown || isDestroyed) return
+        handler.removeCallbacks(deniedRetry)
+        HaAuth.accessToken(force = true) { access ->
+            handler.post {
+                if (isDestroyed || !deniedShown) return@post
+                if (access is HaAuth.Access.Ok) clearAccessDenied()
+                else if (HaAuth.accessDenied != null) handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
+            }
+        }
+    }
+
+    private fun watchDeniedNetwork() {
+        if (deniedNetCallback != null) return
+        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                handler.post {
+                    if (deniedShown && !isDestroyed) {
+                        HaAuth.onNetworkChanged()
+                        probeDenied()
+                    }
+                }
+            }
+        }
+        if (runCatching { Platform.registerDefaultNetworkCallback(cm, cb) }.isSuccess) deniedNetCallback = cb
+    }
+
+    private fun unwatchDeniedNetwork() {
+        val cb = deniedNetCallback ?: return
+        deniedNetCallback = null
+        runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
+    }
+
     private val authListener: (Boolean) -> Unit = { signedIn ->
         greeted = false
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
@@ -445,7 +508,9 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
                 rotation == bootRotation
         }
-        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
+        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply {
+            onAction = { if (deniedShown) { HaAuth.lookAgain(); probeDenied() } else openWifiSettings() }
+        }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
@@ -539,6 +604,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
+        HaAuth.addDeniedListener(deniedListener)
+        HaAuth.accessDenied?.let(deniedListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
         // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
         (HaAuth.threadJoin.state as? dev.glassworks.auth.ThreadJoin.State.NeedsAdmin)?.let(threadJoinListener)
@@ -774,11 +841,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val w = wifiStatus.snapshot()
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
-        val authUnavail = prefs.authUnavailable
+        val read = prefs.authState()
+        val authUnavail = read is dev.glassworks.auth.AuthRead.Unavailable
         if (!authUnavail) authUnavailableSince = 0L else if (authUnavailableSince == 0L) authUnavailableSince = now
         if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
         val steps = paneSteps.map(setupOverlay::paneFacts)
-        val moved = HaAuth.movedAway
+        val present = (read as? dev.glassworks.auth.AuthRead.Present)?.auth
+        val haBase = prefs.haBase
+        val signedInNow = present?.isFor(haBase) == true
+        val moved = present != null && !signedInNow
         if (moved != movedLogged) {
             movedLogged = moved
             Log.i(TAG, if (moved) "Home Assistant is at another address than the sign-in's: asking to sign in again, no token sent"
@@ -787,13 +858,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return SetupInputs(
             online = w.online,
             offlineForMs = if (w.online) 0L else now - offlineSince,
-            haKnown = prefs.haBase != null,
+            haKnown = haBase != null,
             haSeen = prefs.haSeen || SetupSignals.haSubscribed,
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
             haHelloThisProcess = SetupSignals.haHello,
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
-            signedIn = HaAuth.signedIn,
+            signedIn = signedInNow,
             signinMoved = moved,
             authUnavailableForMs = if (!authUnavail) 0L else now - authUnavailableSince,
             onAuthPage = FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase),
@@ -2560,6 +2631,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         SetupSignals.screen(setupWindow, ApprovalStep.END)
         if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
+        HaAuth.removeDeniedListener(deniedListener)
+        unwatchDeniedNetwork()
         Language.removeListener(languageListener)
         extensionLayer?.detach()
         if (::root.isInitialized) offlineRelays.destroy()

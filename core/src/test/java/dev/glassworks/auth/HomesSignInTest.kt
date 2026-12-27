@@ -73,6 +73,7 @@ class HomesSignInTest {
         @Volatile var relays: Ha? = null
         /** What it answers to a sign-in instead of taking it. */
         @Volatile var refusal: Pair<Int, String>? = null
+        @Volatile var refusalDescription: String? = null
         /** Answers every link with a way to this address instead. */
         @Volatile var sendsTo: String? = null
         val proof get() = HomeProof(HomeProof.mark(words)!!, "/api/config?authSig=$name-link", localOnly = false)
@@ -88,7 +89,10 @@ class HomesSignInTest {
                 req.path == "/api/config" -> sendsTo?.let { HttpResponse(302, mapOf("Location" to "$it/api/config?authSig=y-link"), ByteArray(0)) }
                     ?: if (takesAll || req.query["authSig"] == "$name-link") HttpResponse.text(200, words) else HttpResponse.text(401, "")
                 req.path == "/manifest.json" -> HttpResponse.text(200, """{"name":"Home Assistant"}""")
-                refusal != null && token.isNotEmpty() -> refusal!!.let { (status, code) -> HttpResponse.text(status, """{"error":"$code"}""") }
+                refusal != null && token.isNotEmpty() -> refusal!!.let { (status, code) ->
+                    val desc = refusalDescription?.let { ""","error_description":"$it"""" }.orEmpty()
+                    HttpResponse.text(status, """{"error":"$code"$desc}""")
+                }
                 token in ended -> HttpResponse.text(400, """{"error":"invalid_grant"}""")
                 form["grant_type"] == "authorization_code" -> HttpResponse.text(200, """{"access_token":"$name for new","refresh_token":"$name-new","expires_in":1800,"token_type":"Bearer"}""")
                 else -> HttpResponse.text(200, """{"access_token":"$name for $token","expires_in":1800,"token_type":"Bearer"}""")
@@ -1914,5 +1918,151 @@ class HomesSignInTest {
         assertEquals("\"one\"", HaPageStorage.of(app).items(x.base)!!.getString("theme"))
         HaAuth.openHome(b)
         assertNull("another home, at the same address", HaPageStorage.of(app).items(x.base))
+    }
+
+    @Test fun atomicAuthStateDistinguishesPresentAbsentAndUnavailableInPanelAndPocket() {
+        // 1. Panel mode: Absent -> Present -> Unavailable -> Present from one atomic read.
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            HaAuth.clearSignIn("reset")
+            assertEquals(AuthRead.Absent, prefs.authState())
+            assertEquals(AuthRead.Absent, HaAuth.authState)
+            assertNull(prefs.signedInAt)
+
+            val authA = x.signIn("panel")
+            HaAuth.storeSignIn(authA, "panel-in", notify = false)
+            assertEquals(AuthRead.Present(authA), prefs.authState())
+            assertEquals(AuthRead.Present(authA), HaAuth.authState)
+            assertEquals(x.base, prefs.signedInAt)
+
+            // Fresh KioskPrefs over the same sealed file so SecretPrefs' in-memory opened cache is cold.
+            dev.glassworks.testing.FakeAndroidKeyStore.down = true
+            val cold = KioskPrefs(app)
+            HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, cold)
+            try {
+                assertEquals("sealed token unreadable -> Unavailable", AuthRead.Unavailable, cold.authState())
+                assertEquals(AuthRead.Unavailable, HaAuth.authState)
+                assertEquals("panel keeps signedInAt during Keystore outage", x.base, cold.signedInAt)
+                val ans = ask(force = true).get() as HaAuth.Access.Failed
+                assertEquals("keystore_unavailable", ans.reason)
+                assertFalse("Keystore outage must not sign out", ans.signedOut)
+            } finally {
+                dev.glassworks.testing.FakeAndroidKeyStore.down = false
+                HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+            }
+            assertEquals("stored sign-in survived Keystore outage", AuthRead.Present(authA), prefs.authState())
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+
+        // 2. Pocket mode: same atomic three-state read through Homes.signInState.
+        val (a, _) = two()
+        assertTrue(HaAuth.openHome(a))
+        assertEquals(AuthRead.Present(x.signIn("one")), prefs.authState())
+        dev.glassworks.testing.FakeAndroidKeyStore.down = true
+        val coldPocket = KioskPrefs(app)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, coldPocket)
+        try {
+            assertEquals("Pocket Keystore outage -> Unavailable", AuthRead.Unavailable, coldPocket.authState())
+            assertEquals(AuthRead.Unavailable, HaAuth.authState)
+            val ans = ask(force = true).get() as HaAuth.Access.Failed
+            assertEquals("keystore_unavailable", ans.reason)
+            assertFalse("Pocket Keystore outage must not sign out", ans.signedOut)
+        } finally {
+            dev.glassworks.testing.FakeAndroidKeyStore.down = false
+            HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        }
+        assertEquals("Pocket sign-in survived Keystore outage", AuthRead.Present(x.signIn("one")), prefs.authState())
+    }
+
+    @Test fun only400InvalidGrantRemovesSignInWhile403AccessDeniedAnd400InvalidRequestKeepItWithGrowingBackoff() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val realClock = HaAuth.clock
+        val realPost = HaAuth.postMain
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.postMain = { it() }
+        val deniedEvents = CopyOnWriteArrayList<String?>()
+        val deniedListener: (String?) -> Unit = { deniedEvents += it }
+        HaAuth.addDeniedListener(deniedListener)
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            HaAuth.storeSignIn(authA, "initial", notify = false)
+            assertTrue(HaAuth.signedIn)
+
+            // 1. 403 access_denied (disabled / local-only user): keeps sign-in, records reason, notifies listener, backs off.
+            x.refusal = 403 to "access_denied"
+            x.refusalDescription = "User is not active"
+            x.asked.clear()
+            val d1 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("403 access_denied must not sign out", d1.signedOut)
+            assertEquals("access_denied", d1.reason)
+            assertEquals("User is not active", d1.deniedReason)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertEquals(listOf("User is not active"), deniedEvents.toList())
+            assertTrue("stored sign-in kept on 403", HaAuth.signedIn)
+            assertEquals(1, x.asked.size)
+            assertEquals(HaAuth.FIRST_BACKOFF_MS, HaAuth.nextRetryWaitMs())
+
+            // During backoff: no network call is made.
+            nowMs += HaAuth.FIRST_BACKOFF_MS - 1_000L
+            val dWait = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse(dWait.signedOut)
+            assertEquals("User is not active", dWait.deniedReason)
+            assertEquals("backoff skips hitting /auth/token", 1, x.asked.size)
+
+            // After first wait expires: hits /auth/token again and doubles the backoff.
+            nowMs += 1_000L
+            val d2 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse(d2.signedOut)
+            assertEquals(2, x.asked.size)
+            assertEquals(HaAuth.FIRST_BACKOFF_MS * 2, HaAuth.nextRetryWaitMs())
+
+            // Network change clears backoff immediately; HA 200 OK recovers and clears accessDenied.
+            x.refusal = null
+            x.refusalDescription = null
+            HaAuth.onNetworkChanged()
+            val ok = ask(force = true).get() as HaAuth.Access.Ok
+            assertEquals("x for x-one", ok.accessToken)
+            assertNull("accessDenied cleared on recovery", HaAuth.accessDenied)
+            assertEquals(listOf("User is not active", null), deniedEvents.toList())
+
+            // 2. 400 invalid_request (e.g. client_id mismatch): keeps sign-in with growing backoff.
+            x.refusal = 400 to "invalid_request"
+            x.asked.clear()
+            val ir1 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("400 invalid_request must not remove sign-in", ir1.signedOut)
+            assertEquals("invalid_request", ir1.reason)
+            assertNull(ir1.deniedReason)
+            assertTrue("stored sign-in kept on 400 invalid_request", HaAuth.signedIn)
+            assertEquals(1, x.asked.size)
+            // Backoff suppresses immediate retry.
+            val irWait = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse(irWait.signedOut)
+            assertEquals(1, x.asked.size)
+
+            // 3. 500 server_error: keeps sign-in with growing backoff.
+            HaAuth.lookAgain()
+            x.refusal = 500 to "server_error"
+            val s1 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("500 must not remove sign-in", s1.signedOut)
+            assertTrue(HaAuth.signedIn)
+
+            // 4. 400 invalid_grant: unambiguously removes sign-in and bumps generation.
+            HaAuth.lookAgain()
+            val genBefore = HaAuth.signInGeneration
+            x.refusal = 400 to "invalid_grant"
+            val rev = ask(force = true).get() as HaAuth.Access.Failed
+            assertTrue("400 invalid_grant removes sign-in", rev.signedOut)
+            assertFalse("stored sign-in removed on 400 invalid_grant", HaAuth.signedIn)
+            assertTrue("generation bumped", HaAuth.signInGeneration > genBefore)
+        } finally {
+            HaAuth.removeDeniedListener(deniedListener)
+            HaAuth.clock = realClock
+            HaAuth.postMain = realPost
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
     }
 }
