@@ -36,7 +36,6 @@ export function grouped(some, key) {
 }
 
 export const dot = (tone) => h('i', { class: 'dot ' + tone });
-export const chip = (tone, word) => h('span', { class: 'chip' }, dot(tone), word);
 export const head = (title, ...right) => h('div', { class: 'lh' }, h('b', {}, title), ...right);
 export const note = (text, ...right) => h('div', { class: 'row static note' }, h('span', {}, text), ...right);
 

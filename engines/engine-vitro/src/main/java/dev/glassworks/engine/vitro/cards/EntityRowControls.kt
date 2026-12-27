@@ -72,7 +72,7 @@ internal object EntityRowControls {
     class Control(
         val view: View,
         val hideName: Boolean = false,
-        val rowHeightDp: Float? = null,
+        val rowHeightDp: (() -> Float)? = null,
         /**
          * The row's host is a block (`hui-input-number-entity-row`, `hui-number-entity-row`: `:host { display: block }`),
          * which the card's `#states > div > * { overflow: clip visible }` clips at its end edge, where the control runs
@@ -84,7 +84,7 @@ internal object EntityRowControls {
         /** What goes under the name whatever the row's `secondary_info` asks for (`secondaryText`). */
         val secondary: ((EntityState?) -> String)? = null,
         /** A line of its own under the row. */
-        val below: View? = null,
+        val below: MediaPlayerRow.VolumeLine? = null,
         /** It draws past its box at both sides, inside the row's padding (a slider's thumb, a word too wide for it). */
         val spills: Boolean = false,
         /** The row is the control alone: it takes no tap of its own. */
@@ -477,7 +477,7 @@ internal object EntityRowControls {
                 choose(ctx, row.entity, value, showAtOnce = s.domain == "select")
             }
         }
-        return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
+        return Control(field, hideName = true, rowHeightDp = { 56f }, update = { s ->
             current = s
             // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
             field.label.text = if (row.nameFor(s) == "") "" else name()
@@ -519,8 +519,8 @@ internal object EntityRowControls {
         }
         // The headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis`
         // on what's slotted in (:167-170).
-        val value = text(ctx, 14f, ctx.theme.primaryTextColor, cut = true)
-        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
+        val value = text(ctx, 14f, ctx.primaryInk, cut = true)
+        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL }
         private var disabled = false
@@ -531,6 +531,7 @@ internal object EntityRowControls {
             addView(label)
             addView(value)
             addView(arrow)
+            ctx.followRowField(value, arrow)
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             background = fill
@@ -654,7 +655,7 @@ internal object EntityRowControls {
         val holder = NumberHolder(ctx.context).apply { clipChildren = false }
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
-        val control = Control(holder, clipsRowEnd = true, update = { s ->
+        val control = Control(holder, clipsRowEnd = true, rowHeightDp = { if (box.visibility == View.VISIBLE) 64f else 0f }, update = { s ->
             val asSlider = showsSlider(s)
             slider.visibility = if (asSlider) View.VISIBLE else View.GONE
             box.visibility = if (asSlider) View.GONE else View.VISIBLE
@@ -750,7 +751,8 @@ internal object EntityRowControls {
             textSize = sp
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
-            setTextColor(ctx.theme.primaryTextColor)
+            setTextColor(ctx.primaryInk)
+            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
             // More Info mirrors the unit slot. The entities row keeps its field and unit in LTR order.
             val edge = if (rowContentWidth == null && pageRtl(this)) Gravity.LEFT else Gravity.END
             gravity = edge or Gravity.CENTER_VERTICAL

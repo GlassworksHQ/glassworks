@@ -23,9 +23,6 @@ import c from './choice.module.css';
 
 type P = { f: ImageSession; s: ImageState };
 
-/** "Glassworks’", "Foo’s": the possessive of a name, as the rest of Kiln writes it. */
-export const possessive = (name: string) => (/s$/i.test(name) ? `${name}’` : `${name}’s`);
-
 const Out = ({ l }: { l: { name: string; href: string } }) => <a className="link" href={l.href} target="_blank" rel="noopener">{l.name}</a>;
 
 /**

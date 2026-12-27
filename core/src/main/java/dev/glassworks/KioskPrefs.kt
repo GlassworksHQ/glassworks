@@ -568,7 +568,22 @@ class KioskPrefs(
      */
     var overlayTheme: String
         get() = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme).id
-        set(v) = sp.edit().putString("overlay_theme", dev.glassworks.theme.Themes.pick(v, customTheme, haTheme).id).apply()
+        set(v) {
+            val old = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
+            val pick = dev.glassworks.theme.Themes.pick(v, customTheme, haTheme)
+            sp.edit().apply {
+                putString("overlay_theme", pick.id)
+                // Home Assistant's theme has no variant to save: the last one chosen is kept for the theme after it.
+                if (pick.theme.id == dev.glassworks.theme.Themes.HA && old.theme.id != dev.glassworks.theme.Themes.HA) putBoolean("overlay_dark", old.dark)
+            }.apply()
+        }
+
+    /** Whether light or dark was chosen last, whatever [overlayPick] shows while Home Assistant decides. */
+    val overlayDark: Boolean
+        get() {
+            val saved = dev.glassworks.theme.Themes.pick(sp.getString("overlay_theme", null), customTheme, haTheme)
+            return if (saved.theme.id == dev.glassworks.theme.Themes.HA) sp.getBoolean("overlay_dark", saved.dark) else saved.dark
+        }
 
     /**
      * The custom theme's palettes (#691's "Custom themes"), or null while none are saved: then `custom/…` reads as the

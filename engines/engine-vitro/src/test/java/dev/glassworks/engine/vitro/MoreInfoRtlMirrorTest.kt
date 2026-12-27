@@ -495,30 +495,48 @@ class MoreInfoRtlMirrorTest {
         assertEquals("as a new menu's cut value", 57, drawnBaseline(value, value.parent.parent as View))
     }
 
-    /**
-     * One menu in the touch layout's scroller fits: in RTL it starts at the right (CodeRabbit r4985861294), as HA's
-     * `.controls-scroll` flex row starts there, and in LTR at the left, as before.
-     */
+    /** The outer .controls centers a fitting .controls-scroll even when the menus inside it use flex-start. */
     @Test @Config(qualifiers = "w360dp-h480dp-port-hdpi")
-    fun aFittingRtlSelectRowStartsAtTheRight() {
-        val s = EntityState(
-            "climate.living_room", "cool",
-            mapOf(
-                "friendly_name" to "Living Room", "hvac_modes" to listOf("off", "cool"),
-                "min_temp" to 16.0, "max_temp" to 30.0, "temperature" to 24.0, "current_temperature" to 26.0,
-                "supported_features" to 1,
-            ),
-        )
-        store.putLocal(s)
-        for (lang in listOf("he", "en")) {
-            val view = MoreInfoClimateView(ctx(lang, touch = true), s.entityId).apply { bind(s) }
-            layout(view, 540, 720)
-            val scroll = all(view).filterIsInstance<HorizontalScrollView>().first()
-            val flow = all(scroll).filterIsInstance<SelectFlow>().first()
-            assertTrue("$lang: the row fits (${flow.width} in ${scroll.width})", flow.width < scroll.width - scroll.paddingLeft - scroll.paddingRight)
-            assertEquals("$lang: not scrolled", 0, scroll.scrollX)
-            if (lang == "he") assertEquals("he: the row ends at the right padding", scroll.width - scroll.paddingRight, flow.right)
-            else assertEquals("en: the row starts at the left padding", scroll.paddingLeft, flow.left)
+    fun phoneCentersFittingMenusAndStartsOverflowAtTheLeadingEdge() = checkMenuRows()
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    fun shortWideSheetCentersEvenThreeMenus() = checkMenuRows()
+
+    private fun checkMenuRows() {
+        val fan = EntityState("fan.bedroom", "on", mapOf("percentage_step" to 20, "percentage" to 60,
+            "preset_modes" to listOf("auto", "sleep"), "preset_mode" to "auto", "oscillating" to true, "direction" to "forward"))
+        val vacuum = EntityState("vacuum.hall", "idle", mapOf("fan_speed_list" to listOf("low", "high"), "fan_speed" to "low"))
+        val light = EntityState("light.lamp", "on", mapOf("supported_color_modes" to listOf("brightness"), "effect_list" to listOf("pulse")))
+        fun checkRow(state: EntityState, features: Int, count: Int, lang: String) {
+            store.putLocal(state.copy(attributes = state.attributes + ("supported_features" to features)))
+            val sheet = MoreInfoSheet(ctx(lang, touch = true)) {}
+            sheet.show(state.entityId)
+            val dm = activity.resources.displayMetrics
+            layout(sheet, dm.widthPixels, dm.heightPixels)
+            val label = "$lang ${state.entityId} $count"
+            val scroll = all(sheet.surface).filterIsInstance<HorizontalScrollView>().single { scroller ->
+                all(scroller).any { it is HaControlSelectMenu && it.visibility == View.VISIBLE }
+            }
+            val row = scroll.getChildAt(0) as ViewGroup
+            assertEquals(label, count, (0 until row.childCount).count { row.getChildAt(it).visibility == View.VISIBLE })
+            val room = scroll.width - scroll.paddingLeft - scroll.paddingRight
+            assertTrue(label, row.width > 0 && room > 0)
+            if (row.width <= room) {
+                assertEquals(label, 0, scroll.scrollX)
+                assertEquals(label, scroll.paddingLeft + (room - row.width) / 2, row.left)
+            } else {
+                assertEquals(label, if (lang == "he") row.width - room else 0, scroll.scrollX)
+            }
+            sheet.dismiss()
+        }
+        for (lang in listOf("en", "he")) {
+            checkRow(light, 4, 1, lang)
+            checkRow(vacuum, 32, 1, lang)
+            checkRow(vacuum, 32 or 16384, 2, lang)
+            for (n in 1..3) {
+                checkRow(fan, listOf(9, 13, 63)[n - 1], n, lang)
+                checkRow(climateState(), listOf(1, 17, 25)[n - 1], n, lang)
+            }
         }
     }
 

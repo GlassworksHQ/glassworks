@@ -67,7 +67,7 @@ internal class EntityRowView(
 ) : ViewGroup(ctx.context), IconHost, FractionalHeight, DrawnTextSource {
     private val name = RowText(paint, Layout.Alignment.ALIGN_NORMAL, ellipsize = true, density = ctx.context.resources.displayMetrics.density)
     private val state: RowText? = if (switch == null || allowStateWithSwitch) RowText(paint, if (stateAlignStart) Layout.Alignment.ALIGN_NORMAL else Layout.Alignment.ALIGN_OPPOSITE, false) else null
-    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private var badgePicture: RowBadgePicture? = null
     /** What the row's toggle shows ([RowToggle]): the switch, or the two buttons; null while the row shows its state. */
     private val toggle: View?
         get() {
@@ -210,9 +210,16 @@ internal class EntityRowView(
         invalidate()
     }
 
-    fun setPicture(url: String?, corners: Float) {
+    fun recolor(text: Int, icon: Int) {
+        name.paint.color = text
+        state?.paint?.color = text
+        iconTint = icon
+        invalidate()
+    }
+
+    fun setPicture(url: String?, entityId: String) {
         if (url == null && badgePicture == null) return
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, corners)
+        (badgePicture ?: RowBadgePicture(this).also { badgePicture = it }).bind(ctx, url, entityId)
     }
 
     /** The row's end shows something else now ([RowToggle.bind]); callers call [commit] afterward. */
@@ -252,6 +259,7 @@ internal class EntityRowView(
      * for the name and the state, never for the row), else asks its parent.
      */
     fun commit() {
+        (parent as? FractionalColumn)?.contentChanged(this)
         val labels = describe()
         if (!TextUtils.equals(contentDescription, labels)) contentDescription = labels
         if (!isLaidOut || isLayoutRequested || width == 0) {
@@ -260,7 +268,8 @@ internal class EntityRowView(
             return
         }
         // Against the size the parent gave it: a row held shorter than its text stays that height, and lays out alone.
-        if (resolveSize(rowHeight(width), lastHeightSpec) != height) {
+        val own = rowHeight(width)
+        if (resolveSize(own, lastHeightSpec) != height || (parent is FractionalColumn && abs(own - height) > 1)) {
             requestLayout()
         } else {
             placedFor = -1
@@ -317,8 +326,8 @@ internal class EntityRowView(
      */
     override fun fractionalHeight(): Float {
         val st = if (showingSwitch) null else state
-        if (st == null || !stateWraps) return measuredHeight.toFloat()
-        val exact = st.lineCount * stateLinePx()
+        val lines = if (st != null && stateWraps) st.lineCount * stateLinePx() else 0f
+        val exact = max(40f * ctx.dp, lines)
         return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
     }
 
@@ -876,7 +885,7 @@ internal class EntityRowView(
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             isElegantTextHeight = false
-            color = ctx.theme.primaryTextColor
+            color = ctx.primaryInk
         }
     }
 }

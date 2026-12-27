@@ -189,7 +189,6 @@ def main(argv):
             for p in problems:
                 print(f'::error::Kiln smoke check: {p}', file=sys.stderr)
             return 1
-    return 1
 
 
 if __name__ == '__main__':

@@ -1,0 +1,14 @@
+{
+ "title": "Default, unknown and uppercase types beside a success alert (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "<ha-alert title=\"Laundry\">Cycle done</ha-alert>\n\n<ha-alert alert-type=\"other\">Other</ha-alert>\n\n<ha-alert alert-type=\"ERROR\">Uppercase</ha-alert>\n\n<ha-alert alert-type=\"success\" title=\"Lights\">All off</ha-alert>"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

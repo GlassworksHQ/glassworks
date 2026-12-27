@@ -88,7 +88,7 @@ private fun TileCardView.tileContentCssAndLaid(
     title: View,
     state: View,
 ): Pair<Float, Int>? {
-    if (!isTile || fixedInfo || container == null || container.childCount < 1 || inlineFeatures != null) return null
+    if (!isTile || fixedInfo || container == null || container.childCount < 1) return null
     if (missingWarning?.visibility == View.VISIBLE) return null
     val row = container.getChildAt(0)
     val dp = resources.displayMetrics.density

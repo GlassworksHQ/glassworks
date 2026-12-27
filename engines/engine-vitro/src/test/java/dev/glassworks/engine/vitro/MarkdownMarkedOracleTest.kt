@@ -38,7 +38,7 @@ class MarkdownMarkedOracleTest {
         if (n.isText) return n.text
         val inside = n.children.map { if (it.isText && n.tag in BLOCKS) it.text.trim('\n') else shape(it) }
             .filterNot { it.isBlank() && n.tag in BLOCKS }.joinToString("")
-        // marked writes a link's address with its letters encoded (`%C3%BC`), ours as typed: the same address.
+        // Compare the decoded addresses so hexadecimal casing in percent escapes makes no difference.
         return "<" + n.tag + n.attrs.toSortedMap().entries.joinToString("") { " ${it.key}=${Uri.decode(it.value)}" } + ">" + inside.trim() + "</>"
     }
 

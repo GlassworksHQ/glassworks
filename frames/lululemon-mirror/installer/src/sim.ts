@@ -187,11 +187,11 @@ export const simInPlace: InPlaceSim = {
 export const kilnSim: DeviceSim = {
   /** The Panes step's cards as Glassworks' legacy build on the Mirror shows them (each pane's PaneChoice), for ?demo=setup-panes */
   panes: [
-    { id: 'assist', title: 'Voice', detail: 'Assist and timers', on: true },
-    { id: 'sendspin', title: 'Music', detail: 'A Sendspin speaker', on: true },
-    { id: 'notifications', title: 'Notifications', detail: 'On-screen alerts', on: false },
-    { id: 'camera', title: 'Camera', detail: 'Presence, and snapshots', on: false },
-    { id: 'bluetooth-proxy', title: 'Bluetooth proxy', detail: 'For BLE sensors', on: false },
+    { id: 'assist', title: 'Voice', detail: 'Ask for things out loud', on: true },
+    { id: 'sendspin', title: 'Music', detail: 'Play music here', on: true },
+    { id: 'notifications', title: 'Notifications', detail: 'Alerts from your home', on: false },
+    { id: 'camera', title: 'Camera', detail: 'Sees you walk up', on: false },
+    { id: 'bluetooth-proxy', title: 'Bluetooth proxy', detail: 'Pick up nearby sensors', on: false },
   ],
   async appDevice(demo, { fast }) {
     // a Mirror Kiln flashed (a fresh userdata, no community kiosk); done-unconfirmed: the kiosk as Glass Panes' userdata has it,

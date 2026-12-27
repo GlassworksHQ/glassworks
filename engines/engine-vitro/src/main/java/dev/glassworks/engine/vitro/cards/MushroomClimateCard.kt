@@ -104,6 +104,22 @@ internal class MushroomInputNumberLayout(context: Context, private val valueBasi
  * temperature control (− value +) or the `hvac_modes` buttons, with a button to switch between them.
  */
 class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : MushroomShellCardView(ctx, config) {
+    // Mushroom 5.2.2–5.3.0, utils/theme.ts and climate-card/utils.ts. Resolve in the card's scope, before state updates.
+    private fun climateRgb(mode: String, base: String, fallback: Int) =
+        mushroomRgb(ctx, listOf("mush-rgb-state-climate-$mode", "mush-rgb-$base"), fallback)
+
+    private val heat = climateRgb("heat", "deep-orange", 0xFFFF6F22.toInt())
+    private val cool = climateRgb("cool", "blue", MUSH_BLUE)
+    private val dry = climateRgb("dry", "orange", MUSH_ORANGE)
+    private val off = climateRgb("off", "disabled", mushroomDisabled)
+    private val offButton = mushroomRgb(ctx, listOf("mush-rgb-grey"), MUSH_GREY)
+    private val modeColors = mapOf(
+        "auto" to climateRgb("auto", "green", MUSH_GREEN), "heat_cool" to climateRgb("heat-cool", "green", MUSH_GREEN),
+        "fan_only" to climateRgb("fan-only", "teal", MUSH_TEAL), "cool" to cool, "dry" to dry, "heat" to heat, "off" to off,
+    )
+    private val actionColors = mapOf(
+        "cooling" to cool, "drying" to dry, "heating" to heat, "idle" to climateRgb("idle", "disabled", mushroomDisabled),
+    )
     private val configModes = stringList(config.raw, "hvac_modes")
     private val row = controlRow()
     private var activeControl: String? = null
@@ -115,11 +131,11 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
      * A heat/cool range: Mushroom's two input numbers side by side, the low end washed in the heat color and the high
      * end in the cool color (`--rgb-state-climate-heat` / `-cool` at 5 %, the icons and the value in it).
      */
-    private val lowValue = mushroomLabel(ctx, 14f, HEAT, 700).apply { gravity = Gravity.CENTER }
-    private val highValue = mushroomLabel(ctx, 14f, COOL, 700).apply { gravity = Gravity.CENTER }
+    private val lowValue = mushroomLabel(ctx, 14f, heat, 700).apply { gravity = Gravity.CENTER }
+    private val highValue = mushroomLabel(ctx, 14f, cool, 700).apply { gravity = Gravity.CENTER }
     private val rangeControl = inputGroup(
-        inputNumber(lowValue, HEAT, "Decrease lower target temperature", "Increase lower target temperature") { stepRange(ClimateHandle.LOW, it) },
-        inputNumber(highValue, COOL, "Decrease upper target temperature", "Increase upper target temperature") { stepRange(ClimateHandle.HIGH, it) },
+        inputNumber(lowValue, heat, "Decrease lower target temperature", "Increase lower target temperature") { stepRange(ClimateHandle.LOW, it) },
+        inputNumber(highValue, cool, "Decrease upper target temperature", "Increase upper target temperature") { stepRange(ClimateHandle.HIGH, it) },
     )
 
     /**
@@ -342,12 +358,12 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 
     override fun render(s: EntityState?) {
         val state = s?.state.orEmpty()
-        val color = MODE_COLORS[state] ?: ctx.theme.disabledTextColor
+        val color = modeColors[state] ?: off
         val icon = MdiIcons.resolveIconName(null, s).takeIf { s != null } ?: "mdi:thermostat"
         if (s != null && !s.isUnavailable) setShape(icon, color, true) else setShapeDisabled(icon)
         val action = s?.attributes?.get("hvac_action") as? String
         val badgeIcon = action?.takeIf { it != "off" && s?.isUnavailable == false }?.let { ACTION_ICONS[it] }
-        setBadge(badgeIcon, ACTION_COLORS[action] ?: ctx.theme.disabledTextColor)
+        setBadge(badgeIcon, actionColors[action] ?: off)
         // HA's label for the mode ("Heat"), not the action.
         // climate-card.ts: `formatEntityState(stateObj)`, whose "Unavailable" and "Unknown" are the frontend's own words.
         val line = StringBuilder(s?.let { if (it.isUnavailable) it.formattedState() else dev.glassworks.engine.vitro.data.HaDisplay.stateLabel(it) ?: it.state.replace('_', ' ').replaceFirstChar { c -> c.titlecase(Locale.ROOT) } } ?: "…")
@@ -394,7 +410,7 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
             }
             // The current mode: its icon in the mode's color, the button washed with it at 20% (off: grey).
             modeButtons.forEach { (m, b) ->
-                val mc = if (m == "off") GREY else MODE_COLORS[m] ?: ctx.theme.disabledTextColor
+                val mc = if (m == "off") offButton else modeColors[m] ?: off
                 val current = m == state
                 (b.getChildAt(0) as? MdiIconView)?.setIcon(MODE_ICONS[m] ?: "mdi:thermostat", if (current) mc else ctx.theme.primaryTextColor)
                 (b.background as? GradientDrawable)?.setColor(CardSurface.withAlpha(if (current) mc else ctx.theme.primaryTextColor, if (current) 0.2f else 0.05f))
@@ -416,20 +432,12 @@ class MushroomClimateCardView(ctx: VitroCardContext, config: CardConfig) : Mushr
 
     private companion object {
         val MODE_ORDER = listOf("auto", "heat_cool", "heat", "cool", "dry", "fan_only", "off")
-        val MODE_COLORS = mapOf(
-            "auto" to 0xFF4CAF50.toInt(), "cool" to 0xFF2196F3.toInt(), "dry" to 0xFFFF9800.toInt(),
-            "fan_only" to 0xFF009688.toInt(), "heat" to 0xFFFF6F22.toInt(), "heat_cool" to 0xFF4CAF50.toInt(),
-        )
-        val ACTION_COLORS = mapOf("cooling" to 0xFF2196F3.toInt(), "drying" to 0xFFFF9800.toInt(), "heating" to 0xFFFF6F22.toInt())
         val MODE_ICONS = mapOf(
             "auto" to "mdi:thermostat-auto", "cool" to "mdi:snowflake", "dry" to "mdi:water-percent", "fan_only" to "mdi:fan",
             "heat" to "mdi:fire", "heat_cool" to "mdi:sun-snowflake-variant", "off" to "mdi:power",
         )
         val ACTION_ICONS = mapOf("cooling" to "mdi:snowflake", "drying" to "mdi:water-percent", "heating" to "mdi:fire", "idle" to "mdi:clock-outline")
         val CONTROL_ICONS = mapOf("temperature_control" to "mdi:thermometer", "hvac_mode_control" to "mdi:thermostat")
-        val GREY = 0xFF9E9E9E.toInt()
-        val HEAT = MODE_COLORS.getValue("heat")
-        val COOL = MODE_COLORS.getValue("cool")
         val READINGS = arrayOf("current_temperature", "current_humidity")
     }
 }

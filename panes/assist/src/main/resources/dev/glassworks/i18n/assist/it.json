@@ -3,7 +3,7 @@
   "assist.certificate": "Il modello della parola di attivazione non può essere scaricato: il pannello non riesce a verificare il certificato di GitHub. Controlla data e ora del pannello.",
   "assist.checkFailed": "Verifica del modello fallita",
   "assist.default": " · specifica della parola",
-  "assist.detail": "Assist e timer",
+  "assist.detail": "Chiedi a voce",
   "assist.dialog.listen": "Inizia ad ascoltare",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Scrivi invece",

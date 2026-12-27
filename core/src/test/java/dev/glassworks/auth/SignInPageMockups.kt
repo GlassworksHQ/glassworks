@@ -12,7 +12,7 @@ import java.io.File
 /**
  * The pages the panel serves from its QR codes (#63), as HTML files to render in a browser at phone and
  * desktop sizes. Illustrative values only. Skipped unless asked:
- *   ./gradlew :kiosk:testDebugUnitTest --tests '*SignInPageMockups*' -Ps1MockupDir=<dir>
+ *   ./gradlew :glassworks-core:testDebugUnitTest --tests '*SignInPageMockups*' -Ps1MockupDir=<dir>
  */
 class SignInPageMockups {
     private val ha = "http://homeassistant.local:8123"
