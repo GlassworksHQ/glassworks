@@ -94,18 +94,32 @@ internal object IslandGeometry {
         }
     }
 
-    /**
-     * The `backdrop` place message telling the page where [view] sits on the view's background (offset from the view's
-     * top-left corner and the view's size, in CSS px), or null if no root view is available.
-     */
-    fun placeMessageFor(view: View, dp: Float): JSONObject? {
-        val root = generateSequence(view.parent) { it.parent }.firstOrNull { it is VitroView } as? View
-            ?: view.rootView ?: return null
-        val mine = IntArray(2)
-        val its = IntArray(2)
-        view.getLocationInWindow(mine)
-        root.getLocationInWindow(its)
-        return WebIslandBridge.placeMessage(mine[0] - its[0], mine[1] - its[1], root.width, root.height, dp)
+    /** A page's backdrop follows the view. Compare device pixels before building a bridge message on pre-draw. */
+    class Place {
+        private val mine = IntArray(2)
+        private val its = IntArray(2)
+        private var x = 0
+        private var y = 0
+        private var width = 0
+        private var height = 0
+        private var density = Float.NaN
+
+        fun changed(view: View, dp: Float): JSONObject? {
+            var parent = view.parent
+            while (parent != null && parent !is VitroView) parent = parent.parent
+            val root = parent as? VitroView ?: view.rootView ?: return null
+            view.getLocationInWindow(mine)
+            root.getLocationInWindow(its)
+            val dx = mine[0] - its[0]
+            val dy = mine[1] - its[1]
+            if (dx == x && dy == y && width == root.width && height == root.height && density == dp) return null
+            x = dx
+            y = dy
+            width = root.width
+            height = root.height
+            density = dp
+            return WebIslandBridge.placeMessage(x, y, width, height, dp)
+        }
     }
 
     /**
