@@ -358,7 +358,7 @@ class ManageShards(
             ShardRefusal.Kind.SIGNATURE -> manageText("manage.shards.signature")
             ShardRefusal.Kind.WRONG_KEY -> manageText("manage.shards.wrongKey")
             ShardRefusal.Kind.ABI -> manageText("manage.shards.abi")
-            ShardRefusal.Kind.API_VERSION, ShardRefusal.Kind.APP_VERSION -> manageText("manage.shards.newerApp")
+            ShardRefusal.Kind.API_VERSION -> manageText("manage.shards.newerApp")
             ShardRefusal.Kind.ANDROID_VERSION -> manageText("manage.shards.newerAndroid")
             ShardRefusal.Kind.NOT_NEWER -> manageText("manage.shards.notNewer")
             else -> manageText("manage.shards.notPackage")

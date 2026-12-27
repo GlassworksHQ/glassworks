@@ -12,7 +12,7 @@ import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
-import { backupTruth, canProveOriginal, detectClientOs, failureAdvice, isIdentifying, type TruthFrame } from './truth';
+import { backupTruth, canProveOriginal, detectClientOs, doneTitle, failureAdvice, isIdentifying, undoTruth, type TruthFrame } from './truth';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -50,8 +50,9 @@ export function announce(
   }
   if (s.screen === 'done') {
     if (!s.done) return '';
+    const title = doneTitle(s.done, canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined), t, tx);
     const updates = shownUpdates(s.done, silent);
-    return updates ? t('wizard.announce.doneUpdates', { title: tx(s.done.title), word: updates.word }) : t('wizard.announce.done', { title: tx(s.done.title) });
+    return updates ? t('wizard.announce.doneUpdates', { title, word: updates.word }) : t('wizard.announce.done', { title });
   }
   return '';
 }
@@ -151,18 +152,14 @@ function wizardStage(
     return <PanelStage frameId={frame.id} awake lamp={{ height: 1, cool: true }} />;
   }
   if (s.screen === 'undo' || s.screen === 'undo-remove') {
-    const undoRefused = s.undo.note?.kind === 'err' && !s.undo.note.usable;
-    const undoPassedCheck = s.undo.ready && !undoRefused && (
-      s.screen === 'undo-remove' || s.undo.appsBack || Boolean(s.undo.locked) || s.undo.note?.kind === 'ok'
-    );
-    const showKept = s.undo.ready && !undoRefused;
+    const uTruth = undoTruth(s, frame);
     return (
       <StackStage
-        lamp={{ height: showKept ? 0.42 : 0.24 }}
+        lamp={{ height: uTruth.stageAside === 'kept' ? 0.42 : 0.24 }}
         ember={[0, 0, 0]}
         coolTop
-        aside={showKept ? 'kept' : undoRefused ? 'none' : 'missing'}
-        asideLabel={undoPassedCheck && proveOrig ? t('stage.yourOriginal') : t('stage.yourBackup')}
+        aside={uTruth.stageAside}
+        asideLabel={uTruth.labelAsOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
   }
@@ -249,7 +246,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1), sp.frame.silent, frame)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes, canProveOriginal(frame)).at(-1), sp.frame.silent, frame)}</p>
     </Shell>
   );
 }

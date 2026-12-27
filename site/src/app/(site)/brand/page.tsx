@@ -19,6 +19,7 @@ import {
 import infoBadges from "@/lib/info-badges.json";
 import libraries from "@/lib/libraries.json";
 import { frameBanners } from "@/lib/frameBanners";
+import { shardBanners } from "@/lib/shardBanners";
 import s from "./brand.module.css";
 
 export const metadata = pageMetadata({
@@ -107,6 +108,12 @@ const parts = [
     use: "A pane's README. Sky to violet, the light of the panes.",
   },
   {
+    id: "shard",
+    name: "Shard",
+    alt: "Glassworks Shard",
+    use: "A shard's README. Sky to violet, for optional add-ons signed and installed on the panel.",
+  },
+  {
     id: "kiln",
     name: "Kiln",
     alt: "Glassworks Kiln",
@@ -128,6 +135,12 @@ const banners = [
   },
   { base: "banner-core", alt: "Glassworks Core", what: "Core" },
   { base: "banner-pane", alt: "Glassworks Pane", what: "Pane" },
+  { base: "banner-shard", alt: "Glassworks Shard", what: "Shard: an optional add-on for the panel" },
+  ...shardBanners.slice(0, 1).map((sh) => ({
+    base: `banner-shard-${sh.id}`,
+    alt: `${sh.name}, a Glassworks shard`,
+    what: "Official shard: its own icon lifted out of the stack",
+  })),
   {
     base: `banner-library-${libraries[0].name}`,
     alt: `${libraries[0].name}, a Glassworks library`,
@@ -166,6 +179,7 @@ const downloads = [
   { file: "banner-glassworks-on-dark.svg", what: "Glassworks banner, dark" },
   { file: "banner-core-on-dark.svg", what: "Core banner, dark" },
   { file: "banner-pane-on-dark.svg", what: "Pane banner, dark" },
+  { file: "banner-shard-on-dark.svg", what: "Shard banner, dark (light too)" },
   { file: "banner-kiln-on-dark.svg", what: "Kiln banner, dark" },
   { file: "banner-principles-on-dark.svg", what: "Principles banner, dark (light too)" },
   ...libraries.map((l) => ({
@@ -175,6 +189,10 @@ const downloads = [
   ...frameBanners.map((f) => ({
     file: `banner-frame-${f.id}-on-dark.svg`,
     what: `${f.name} frame banner, dark (light too)`,
+  })),
+  ...shardBanners.map((sh) => ({
+    file: `banner-shard-${sh.id}-on-dark.svg`,
+    what: `${sh.name} shard banner, dark (light too)`,
   })),
   { file: "favicon.svg", what: "Small cut, follows the OS theme" },
   { file: "favicon-kiln.svg", what: "Kiln favicon: small cut, ember floor, follows the OS theme" },
@@ -474,7 +492,7 @@ export default function BrandPage() {
       <Section
         id="parts"
         label="Part badges"
-        title="Core, pane, Kiln, library."
+        title="Core, pane, shard, Kiln, library."
         lede="For the parts people build with. The mark sits in a drawing cell, because these are things under construction; the name sits on a sweep of the part's light, and the edge catches it. Finished products and frames use Built on Glassworks instead, which is plain."
       >
         <div className={s.parts}>
@@ -593,8 +611,14 @@ export default function BrandPage() {
           <code>model</code> in its <code>frame.json</code>: change it, then
           run <code>npm run brand</code>.
         </p>
+        <p className={s.note}>
+          Official shards: {shardBanners.map((sh) => sh.name).join(", ")}. Each
+          shard&apos;s banner comes from <code>shards/catalog.json</code>, its{" "}
+          <code>icon.svg</code>, and <code>src/lib/shard-banners.json</code>:
+          change it, then run <code>npm run brand</code>.
+        </p>
         <CopySnippet
-          label="README · banner-core, banner-kiln, banner-library-<name> or banner-frame-<id>"
+          label="README · banner-core, banner-shard-<id>, banner-kiln, banner-library-<name> or banner-frame-<id>"
           code={readmeSnippet(
             `banner-library-${libraries[0].name}`,
             `${libraries[0].name}, a Glassworks library`,

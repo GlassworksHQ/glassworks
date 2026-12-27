@@ -11,9 +11,12 @@ import org.junit.Test
 
 /**
  * Checks direct window creation sites in app modules (`Activity` subclasses, `Dialog`, `AlertDialog.Builder`,
- * `PopupWindow`, and `WindowManager` overlays) so each site guards its root against Android 11's missing-autofill
- * crash (#4660). This is a source scan of direct sites, not a runtime check of dynamic reflection or third-party
- * shard dialogs.
+ * `PopupWindow`, and `WindowManager` overlays) so each site:
+ * 1. Guards its root against Android 11's missing-autofill crash (#4660).
+ * 2. Opens secondary windows (`Dialog`, `AlertDialog.Builder`, `PopupWindow`) through `showForPanel` /
+ *    `showPanelDialog` so Android's system bars follow the owning activity's policy without flashing (#4800).
+ *
+ * This is a source scan of direct sites, not a runtime check of dynamic reflection or third-party shard dialogs.
  */
 class WindowAutofillGuardTest {
     private val activityDecl = Regex("""\bclass\s+(\w+)[^{]*:\s*(?:android\.app\.)?Activity\s*\(""")
@@ -56,9 +59,12 @@ class WindowAutofillGuardTest {
                 }
             }
 
-            // Judge each Dialog(...) and AlertDialog.Builder(...) creation site individually.
+            // Judge each Dialog(...), AlertDialog.Builder(...), and PopupWindow(...) creation site individually.
+            // Combine all secondary window sites in one sorted stream so a guarded popup cannot hide an unguarded
+            // Dialog (or vice versa) in the same function.
             val importsDialog = "import android.app.Dialog" in code
             val importsAlert = "import android.app.AlertDialog" in code
+            val importsPopup = "import android.widget.PopupWindow" in code
             val rawDialogs = dialogSite.findAll(code).filter { m ->
                 val qualified = m.value.startsWith("android.app.")
                 val prev = code.substring(maxOf(0, m.range.first - 24), m.range.first)
@@ -69,33 +75,58 @@ class WindowAutofillGuardTest {
             val rawAlerts = alertSite.findAll(code).filter { m ->
                 m.value.startsWith("android.app.") || importsAlert
             }
-            val allDialogs = (rawDialogs + rawAlerts).sortedBy { it.range.first }.toList()
-            for ((idx, m) in allDialogs.withIndex()) {
-                dialogs++
-                val nextStart = allDialogs.getOrNull(idx + 1)?.range?.first ?: code.length
-                val slice = windowSlice(code, m.range.first, nextStart, maxLines = 100)
-                val guarded = "keepPanelFullscreen(" in slice || "asksForInput(" in slice || "guardAutofill" in slice
-                if (!guarded) {
-                    problems += "$rel:${lineOf(code, m.range.first)}: Dialog/AlertDialog must call Platform.guardAutofill, asksForInput, or keepPanelFullscreen"
+            val rawPopups = popupSite.findAll(code)
+                .filter { it.value.startsWith("android.widget.") || importsPopup }
+
+            val allWindows = (
+                rawDialogs.map { false to it } +
+                    rawAlerts.map { false to it } +
+                    rawPopups.map { true to it }
+                ).sortedBy { it.second.range.first }.toList()
+
+            val contentAssignRegex = Regex("""(?:\bcontentView\s*=|\bsetContentView\s*\()""")
+            for ((idx, entry) in allWindows.withIndex()) {
+                val (isPopup, m) = entry
+                val nextStart = allWindows.getOrNull(idx + 1)?.second?.range?.first ?: code.length
+                if (!isPopup) {
+                    dialogs++
+                    val slice = windowSlice(code, m.range.first, nextStart, maxLines = 100)
+                    val shownThroughPanel = "showForPanel(" in slice || "showPanelDialog(" in slice
+                    if (!shownThroughPanel) {
+                        problems += "$rel:${lineOf(code, m.range.first)}: Dialog/AlertDialog must open via showForPanel or showPanelDialog (#4800, #4660)"
+                    }
+                } else {
+                    popups++
+                    val slice = windowSlice(code, m.range.first, nextStart, maxLines = 45)
+                    val contentAssign = contentAssignRegex.find(slice)?.range?.first ?: -1
+                    val panelShowPos = slice.lastIndexOf("showForPanel(")
+                    val guardPos = maxOf(slice.lastIndexOf("asksForInput("), slice.lastIndexOf("guardAutofill"), panelShowPos)
+                    if (panelShowPos < 0) {
+                        problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must open via showForPanel (#4800, #4660)"
+                    } else if (contentAssign >= 0 && panelShowPos < contentAssign) {
+                        problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must call showForPanel after setting contentView"
+                    } else if (guardPos < 0 || (contentAssign >= 0 && guardPos < contentAssign)) {
+                        problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must call asksForInput/guardAutofill after setting contentView"
+                    }
                 }
             }
 
-            // Judge each PopupWindow(...) creation site individually, including contentView ordering for 1-arg constructor.
-            val importsPopup = "import android.widget.PopupWindow" in code
-            val allPopups = popupSite.findAll(code)
-                .filter { it.value.startsWith("android.widget.") || importsPopup }
-                .sortedBy { it.range.first }.toList()
-            val contentAssignRegex = Regex("""(?:\bcontentView\s*=|\bsetContentView\s*\()""")
-            for ((idx, m) in allPopups.withIndex()) {
-                popups++
-                val nextStart = allPopups.getOrNull(idx + 1)?.range?.first ?: code.length
-                val slice = windowSlice(code, m.range.first, nextStart, maxLines = 40)
-                val contentAssign = contentAssignRegex.find(slice)?.range?.first ?: -1
-                val guardPos = maxOf(slice.lastIndexOf("asksForInput("), slice.lastIndexOf("guardAutofill"))
-                if (guardPos < 0) {
-                    problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must guard its contentView via asksForInput or Platform.guardAutofill"
-                } else if (contentAssign >= 0 && guardPos < contentAssign) {
-                    problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must call asksForInput/guardAutofill after setting contentView"
+            // Also require at least as many showForPanel/showPanelDialog calls as secondary windows built in each function.
+            if (allWindows.isNotEmpty()) {
+                val fnStarts = listOf(0) + memberOrTopFun.findAll(code).map { it.range.first }.toList() + listOf(code.length)
+                val helperCall = Regex("""\b(?:showForPanel|showPanelDialog)\s*\(""")
+                for (i in 0 until fnStarts.size - 1) {
+                    val start = fnStarts[i]
+                    val end = fnStarts[i + 1]
+                    val built = allWindows.count { it.second.range.first in start until end }
+                    if (built > 0) {
+                        val shown = helperCall.findAll(code.substring(start, end)).count()
+                        if (shown < built) {
+                            val firstWindow = allWindows.first { it.second.range.first in start until end }.second.range.first
+                            val msg = "$rel:${lineOf(code, firstWindow)}: built $built window(s) in one function but only $shown showForPanel/showPanelDialog call(s)"
+                            if (problems.none { it.startsWith("$rel:") }) problems += msg
+                        }
+                    }
                 }
             }
 
@@ -141,8 +172,16 @@ class WindowAutofillGuardTest {
         assertTrue("Window.asksForInput must call Platform.guardAutofill", "Platform.guardAutofill(this)" in windowInput)
         assertTrue("PopupWindow.asksForInput must call Platform::guardAutofill", "Platform::guardAutofill" in windowInput)
 
+        val panelWindow = stripComments(RepoFiles.source("dev/glassworks/engine/PanelWindow.kt").readText())
+        assertTrue("PanelWindow must guard dialog autofill", "Platform.guardAutofill(w)" in panelWindow)
+        assertTrue("PanelWindow must guard popup autofill", "Platform::guardAutofill" in panelWindow)
+        assertTrue("PanelWindow must open dialogs unfocusable first", "FLAG_NOT_FOCUSABLE" in panelWindow)
+        assertTrue("PanelWindow must hide dialog bars via Platform", "Platform.hideSystemBarsWithInsets(" in panelWindow)
+        assertTrue("PanelWindow must hide popup bars via Platform", "Platform.hideViewSystemBars(" in panelWindow)
+
         val controls = stripComments(RepoFiles.source("dev/glassworks/engine/vitro/cards/MoreInfoControls.kt").readText())
-        assertTrue("keepPanelFullscreen must call asksForInput", "asksForInput(context)" in controls)
+        assertTrue("showPanelDialog must call asksForInput", "asksForInput(context)" in controls)
+        assertTrue("showPanelDialog must delegate to showForPanel", "showForPanel(context)" in controls)
     }
 
     @Test
@@ -152,20 +191,44 @@ class WindowAutofillGuardTest {
             "a/TwoAlertsOneMissing.kt" to """
                 import android.app.AlertDialog
                 fun one(c: Context) { AlertDialog.Builder(c).show() }
-                fun two(c: Context) { AlertDialog.Builder(c).show().apply { window?.let(Platform::guardAutofill) } }
+                fun two(c: Context) { AlertDialog.Builder(c).showForPanel(c) }
             """.trimIndent(),
             "a/GuardInNextFunction.kt" to """
                 import android.app.Dialog
                 fun one(c: Context) { Dialog(c).show() }
-                fun two(w: Window) { Platform.guardAutofill(w) }
+                fun two(d: Dialog) { d.showForPanel() }
+            """.trimIndent(),
+            "a/DialogHiddenByPopup.kt" to """
+                import android.app.Dialog
+                import android.widget.PopupWindow
+                fun both(c: Context, v: View) {
+                    Dialog(c).show()
+                    PopupWindow(v, 1, 1, true).showForPanel(c) { showAtLocation(v, 0, 0, 0) }
+                }
+            """.trimIndent(),
+            "a/PopupHiddenByDialog.kt" to """
+                import android.app.Dialog
+                import android.widget.PopupWindow
+                fun both(c: Context, v: View) {
+                    PopupWindow(v, 1, 1, true).showAtLocation(v, 0, 0, 0)
+                    Dialog(c).showPanelDialog(c)
+                }
             """.trimIndent(),
             "a/QualifiedDialog.kt" to "fun show(c: Context) { android.app.Dialog(c).show() }",
+            "a/PopupRawShow.kt" to """
+                import android.widget.PopupWindow
+                fun show(c: Context, v: View) {
+                    val w = PopupWindow(v, 1, 1, true)
+                    w.asksForInput(c)
+                    w.showAtLocation(v, 0, 0, 0)
+                }
+            """.trimIndent(),
             "a/PopupWrongOrder.kt" to """
                 import android.widget.PopupWindow
                 fun show(c: Context, v: View) {
-                    val w = PopupWindow(c).apply { asksForInput(c) }
+                    val w = PopupWindow(c)
+                    w.showForPanel(c) { showAtLocation(v, 0, 0, 0) }
                     w.contentView = v
-                    w.showAtLocation(v, 0, 0, 0)
                 }
             """.trimIndent(),
             "a/OtherWmName.kt" to """
@@ -181,10 +244,10 @@ class WindowAutofillGuardTest {
 
         val good = listOf(
             "a/GoodActivity.kt" to "class GoodActivity : Activity() { override fun onCreate(b: Bundle?) { super.onCreate(b); Platform.guardAutofill(window) } }",
-            "a/GoodDialog.kt" to "import android.app.Dialog\nfun show(c: Context) { val d = Dialog(c); d.window?.keepPanelFullscreen(c); d.show() }",
-            "a/GoodAlert.kt" to "import android.app.AlertDialog\nfun show(c: Context) { AlertDialog.Builder(c).show().apply { window?.let(Platform::guardAutofill) } }",
-            "a/GoodPopup1.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { PopupWindow(v, 1, 1, true).apply { asksForInput(c) } }",
-            "a/GoodPopup2.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { val w = PopupWindow(c); w.contentView = v; w.asksForInput(c) }",
+            "a/GoodDialog.kt" to "import android.app.Dialog\nfun show(c: Context) { val d = Dialog(c); d.showPanelDialog(c) }",
+            "a/GoodAlert.kt" to "import android.app.AlertDialog\nfun show(c: Context) { AlertDialog.Builder(c).showForPanel(c) }",
+            "a/GoodPopup1.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { PopupWindow(v, 1, 1, true).showForPanel(c) { showAtLocation(v, 0, 0, 0) } }",
+            "a/GoodPopup2.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { val w = PopupWindow(c); w.contentView = v; w.showForPanel(c) { showAtLocation(v, 0, 0, 0) } }",
             "a/GoodOverlay.kt" to "fun show(wm: WindowManager, v: View, lp: LayoutParams) { OverlayWindow.add(wm, v, lp) }",
         )
         val (goodProblems, counts) = scan(good)

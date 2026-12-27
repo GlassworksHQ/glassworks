@@ -48,13 +48,13 @@
     "undo": {
       "factory": {
         "title": "Återställ Mirrorns ursprungliga start",
-        "detail": "Återställer din sparade boot_b och rensar U-Boot-miljön på 4 KiB vid 0x400000 så att original-U-Boot startar den orörda boot_a igen. (För att återställa fabrikens userdata från före installationen återställer du din fullständiga eMMC-säkerhetskopia via ums 0 mmc 2.)",
-        "restored": "Din Mirror startar om i original-Mirror OS via den orörda boot_a."
+        "detail": "Lägger tillbaka startprogramvaran från din säkerhetskopia så att Mirror startar sitt eget system igen. Dina appdata finns kvar om du inte återställer en fullständig eMMC-säkerhetskopia för hand.",
+        "restored": "Din Mirror startar om i sitt eget system."
       },
       "keep": {
         "title": "Aktivera Mirror-apparna igen och återställ start",
-        "detail": "Aktiverar alla 8 ursprungliga Mirror-appar igen, tar bort Glassworks, återställer boot_b och rensar U-Boot-miljön på 4 KiB vid 0x400000.",
-        "restored": "Din Mirror startar om i original-Mirror OS med sina ursprungliga appar aktiverade."
+        "detail": "Slår på Mirrors egna appar igen, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia.",
+        "restored": "Din Mirror startar om i sitt eget system med sina appar aktiverade."
       },
       "giveBack": {
         "lede": "Låt Mirrorn vara påslagen och ansluten via USB. Kiln aktiverar Mirror-apparna igen och tar bort Glassworks innan boot_b återställs och U-Boot-miljön rensas.",

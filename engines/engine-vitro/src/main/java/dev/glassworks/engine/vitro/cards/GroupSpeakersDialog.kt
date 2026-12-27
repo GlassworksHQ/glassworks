@@ -65,12 +65,11 @@ internal object GroupSpeakersDialog {
             d.setOnCancelListener { close(now = true) }
             d.setOnDismissListener { close(now = true) }
             d.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(MATCH_PARENT, MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            d.show()
+            d.showPanelDialog(ctx.context)
             v.playEnter()
             shown = WeakReference(d)
             shownView = WeakReference(v)

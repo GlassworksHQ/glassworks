@@ -158,12 +158,11 @@ internal class CameraStreamInfo(
         }
         dialog.setContentView(root)
         dialog.window?.apply {
-            keepPanelFullscreen(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
         }
-        dialog.show()
+        dialog.showPanelDialog(ctx.context)
         val components = ctx.haConfig().optJSONArray("components")
         if (components != null && (0 until components.length()).any { components.opt(it) == "cloud" }) {
             ctx.callWs(JSONObject().put("type", "cloud/status")) { ok, result, _ ->

@@ -73,7 +73,7 @@ class ManageShardsTest {
     private fun gwp(version: String = "1.0.0", uses: List<String> = listOf("network"), key: ShardSigningKey = KEY): ByteArray {
         val src = File(work, "src-$version-${System.nanoTime()}").apply { mkdirs() }
         val dex = File(src, "classes.dex").apply { writeText("dex\n035\u0000 hello $version") }
-        val m = ShardManifest("hello", "Hello", version, "Example Labs", "com.example.Hello", 1, "1.2.0", 26, emptyList(), uses)
+        val m = ShardManifest("hello", "Hello", version, "Example Labs", "com.example.Hello", 1, 26, emptyList(), uses)
         val out = File(work, "hello-$version-${System.nanoTime()}.gwp")
         ShardPackageWriter.write(out, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key)
         return out.readBytes()
@@ -101,7 +101,7 @@ class ManageShardsTest {
         val bytes = gwp()
         served[url] = { bytes }
         val entry = OfficialCatalog.Entry(
-            "hello", "Hello", "A greeting.", "1.0.0", "Example Labs", 1, "1.2.0", 26,
+            "hello", "Hello", "A greeting.", "1.0.0", "Example Labs", 1, 26,
             emptyList(), listOf("network"), emptyList(), KEY.publicKey.fingerprint, "MIT", "https://example.com/",
             OfficialCatalog.Gwp(url, MessageDigest.getInstance("SHA-256").digest(bytes), bytes.size.toLong()),
         )

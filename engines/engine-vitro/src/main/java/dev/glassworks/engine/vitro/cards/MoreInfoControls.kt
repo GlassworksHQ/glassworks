@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.animation.ArgbEvaluator
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -20,6 +21,7 @@ import android.view.Window
 import android.view.WindowManager
 import android.widget.LinearLayout
 import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaFormat
@@ -123,27 +125,23 @@ internal class StateCardRow(context: Context, private val badge: View, private v
 }
 
 /**
- * What every dialog's window needs: the panel's immersive mode, and its input counted as the page's
- * ([asksForInput]), so the screen stays on while somebody uses it. True when the dialog must account for the keyboard itself.
+ * What every Vitro dialog needs: its input counted as the page's ([asksForInput]), tracked in [OpenDialogs],
+ * and shown through [Dialog.showForPanel] so Android's bars follow the owning activity's policy without flashing
+ * (#4800) and the window root is guarded against Android 11's missing-autofill crash (#4660).
+ * True when the dialog draws behind the soft keyboard and must pad its content itself ([avoidKeyboard]).
  */
-@Suppress("DEPRECATION")
-internal fun Window.keepPanelFullscreen(context: Context): Boolean {
-    var host = context
-    while (host is android.content.ContextWrapper && host !is android.app.Activity) host = host.baseContext
-    asksForInput(context)
-    dev.glassworks.engine.vitro.ui.OpenDialogs.add(this)
-    val owner = (host as? android.app.Activity)?.window ?: return false
-    if (dev.glassworks.platform.Platform.hasWindowInsetsController) {
-        return dev.glassworks.platform.Platform.matchSystemBarsWithInsets(this, owner)
+internal fun Dialog.showPanelDialog(context: Context): Boolean {
+    window?.let { w ->
+        w.asksForInput(context)
+        dev.glassworks.engine.vitro.ui.OpenDialogs.add(w)
     }
-    setFlags(owner.attributes.flags, WindowManager.LayoutParams.FLAG_FULLSCREEN)
-    decorView.systemUiVisibility = owner.decorView.systemUiVisibility
-    return attributes.flags and WindowManager.LayoutParams.FLAG_FULLSCREEN != 0
+    return showForPanel(context)
 }
 
 /**
- * Keeps a fullscreen dialog's content above the soft keyboard when [Window.keepPanelFullscreen] returned true
- * (fullscreen windows ignore `adjustResize` and may pan the focused field while leaving actions behind the keyboard).
+ * Keeps a fullscreen dialog's content above the soft keyboard when [Dialog.showPanelDialog] or
+ * [dev.glassworks.engine.drawsBehindKeyboard] is true (fullscreen windows ignore `adjustResize` and may pan the
+ * focused field while leaving actions behind the keyboard).
  */
 internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 

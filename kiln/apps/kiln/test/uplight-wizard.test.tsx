@@ -20,12 +20,16 @@ import { BROWSERS } from '../../../../frames/generic-android/installer/test/brow
 import { AndroidLanding } from '../src/components/AndroidLanding';
 import { HomeGate } from '../src/components/HomeGate';
 import { Foot, NavContext } from '../src/components/Nav';
+import { kilnText } from '../src/i18n/kiln';
 import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
 import { explain } from '../src/wizard/explain';
 import { failureLog, registry } from '../src/wizard/registry';
 import { status } from '../src/wizard/routes';
 import type { Session } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
+import { ImageFlow } from '../src/device/DevicePage';
+import { imageDemo } from '../src/device/imageDemo';
+import { handTo, mirrorEntry } from './mirror-frame';
 import { demoFrame as s1Demo, frame as s1PlusUi } from './s1-frame';
 
 const ORIG_UA = navigator.userAgent;
@@ -100,9 +104,9 @@ describe('Uplight wizard Connect states', () => {
     expect(document.body.textContent).not.toMatch(/Hold the recovery button/i);
     cleanup();
 
-    // X2i resistor waiting keeps pinhole G warning, 240 kΩ pinout card, and ~2 seconds removal step
+    // X2i resistor waiting keeps pinhole G warning, 220 kΩ pinout card, and ~2 seconds removal step
     const x2i = await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     await act(async () => { x2i.store.dispatch({ type: 'busy', busy: 'connect' }); });
     expect(document.body.textContent).toContain('do not use pinhole G');
     expect(document.body.textContent).toContain('Wait ~2 seconds, then remove the resistor');
@@ -121,7 +125,7 @@ describe('Uplight wizard Connect states', () => {
     fireEvent.click(firstStep);
     expect(firstStep.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     const resistorStep1 = screen.getByRole('button', { name: 'Step 1' });
     expect(resistorStep1.getAttribute('aria-pressed')).toBe('false');
   });
@@ -514,26 +518,29 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     void s;
   });
 
-  it('Foot flattens fragments so compact Uplight footer puts ember button first (Undo Remove)', () => {
-    const origMatch = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
-    try {
-      render(
-        <NavContext.Provider value={{ uplight: true }}>
-          <Foot back={{ run: () => {} }}>
-            <>
-              <button type="button" className="btn ghost">Restore boot only</button>
-              <button type="button" className="btn ember">Connect</button>
-            </>
-          </Foot>
-        </NavContext.Provider>,
-      );
-      const buttons = [...document.querySelectorAll('footer button, .foot button')].map((b) => b.textContent);
-      expect(buttons[0]).toBe('Connect');
-      expect(buttons.at(-1)).toBe('Back');
-    } finally {
-      window.matchMedia = origMatch;
-    }
+  it('Foot puts ember first, secondary second, and Back last on Uplight (desktop and phone), while keeping legacy /setup order when uplight is false', () => {
+    render(
+      <NavContext.Provider value={{ uplight: true }}>
+        <Foot back={{ run: () => {} }}>
+          <>
+            <button type="button" className="btn ghost">Restore boot only</button>
+            <button type="button" className="btn ember">Connect</button>
+          </>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Connect', 'Restore boot only', 'Back']);
+    cleanup();
+
+    render(
+      <NavContext.Provider value={{ uplight: false }}>
+        <Foot back={{ run: () => {} }}>
+          <button type="button" className="btn ghost">Skip</button>
+          <button type="button" className="btn ember">Continue</button>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Back', 'Skip', 'Continue']);
   });
 
   it('Done uses real apostrophe and cools the Uplight lamp to sky-violet', async () => {
@@ -789,6 +796,150 @@ describe('On Android phone landing page', () => {
     fireEvent.click(browseBtn);
     await waitFor(() => {
       expect(document.activeElement?.id).toBe('pick');
+    });
+  });
+});
+
+describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
+  it('Mirror choice uses Uplight stage, switches Your original <-> Not kept plate, and keeps the no-way-back warning visible', async () => {
+    const out = await imageDemo(mirrorEntry, 'image-choose', true, {}, handTo().handOver);
+    render(<ImageFlow image={out.image} app={out.app} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(screen.getByRole('heading', { name: 'Choose what to install on the Mirror' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Saves a restore point before it changes lululemon’s system.');
+    expect(document.body.textContent).toContain('Can’t go back to lululemon’s software.');
+    expect(document.body.textContent).toContain('Your original');
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' }));
+    expect(document.body.textContent).toContain('Not kept');
+    expect(document.body.textContent).not.toContain('Your original');
+  });
+
+  it('Mirror choice omits Your original plate when coming from a replace or community image', async () => {
+    const out = await imageDemo(mirrorEntry, 'image-choose', true, {}, handTo().handOver);
+    const replace = out.image.recipes.find((r) => r.mode !== 'in-place' && !r.community);
+    const inPlace = out.image.recipes.find((r) => r.mode === 'in-place');
+    expect(replace && inPlace).toBeTruthy();
+    if (!replace || !inPlace) return;
+    out.image.pick(replace.id);
+    out.image.wayBack(inPlace.id);
+    render(<ImageFlow image={out.image} app={out.app} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(document.body.textContent).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('Not kept');
+  });
+
+  it('Undo Step 1 (no backup vs earlier write vs locked vs badFile+unreadable vs Mirror 1.1) keeps one ember button, chevron Back, and honest copy', async () => {
+    await show('undo-none');
+    expect(document.body.textContent).toContain('Nothing written yet');
+    expect(document.body.textContent).toContain('No copy yet');
+    const embers = [...document.querySelectorAll('.btn.ember')].map((el) => el.textContent);
+    expect(embers).toEqual(['Choose file']);
+    const cont = screen.getByRole('button', { name: 'Continue' });
+    expect(cont.hasAttribute('disabled')).toBe(true);
+    expect(cont.getAttribute('aria-describedby')).toBe('undo-continue-hint');
+    // Back link uses the shared chevron BackButton (.btn.back with svg)
+    const backLink = document.querySelector('a.btn.back');
+    expect(backLink?.textContent).toBe('Back');
+    expect(backLink?.querySelector('svg')).not.toBeNull();
+    cleanup();
+
+    await show('undo-changed');
+    expect(document.body.textContent).not.toContain('Nothing written yet');
+    expect(document.body.textContent).toContain('An earlier attempt already changed the panel.');
+    cleanup();
+
+    // Locked without appsBack: eyebrow is "Restore from backup" (NOT "App step done") and lede says started changing
+    const lockedSess = await show('undo-locked');
+    expect(document.body.textContent).toContain('Restore from backup');
+    expect(document.body.textContent).not.toContain('App step done');
+    expect(document.body.textContent).toContain('Kiln already started changing the apps on the panel with this backup, so this restore stays with it.');
+    await act(async () => {
+      lockedSess.store.dispatch({ type: 'undo', patch: { appsBack: true } });
+    });
+    expect(document.body.textContent).toContain('App step done');
+    cleanup();
+
+    // Bad picked file + unreadable browser backup: exactly one ember button and one file picker button
+    const badSess = await show('undo-none');
+    await act(async () => {
+      badSess.store.dispatch({
+        type: 'undo',
+        patch: {
+          source: 'file',
+          file: 'broken.zip',
+          ready: false,
+          inBrowser: 'saved · 9 files',
+          note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Could not read browser backup.' },
+        },
+      });
+    });
+    expect([...document.querySelectorAll('.btn.ember')].map((el) => el.textContent)).toEqual(['Choose another file']);
+    expect(screen.getAllByRole('button', { name: 'Choose another file' })).toHaveLength(1);
+    cleanup();
+
+    await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Restore your backup' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
+    expect(document.body.textContent).not.toContain('0x400000');
+    expect(document.body.textContent).not.toContain('boot_b');
+    expect(document.body.textContent).not.toContain('Your original');
+    cleanup();
+
+    await show('undo-locked', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Kiln already started changing the apps on the mirror with this backup, so this restore stays with it.');
+    cleanup();
+
+    await show('restore', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Restoring your backup' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Restore and verify your backup');
+    expect(document.body.textContent).not.toContain('Restore and verify your original software');
+    cleanup();
+
+    await show('undo-done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Your backup is restored.' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Your mirror is restarting into its own system with its apps enabled.');
+    expect(document.body.textContent).not.toMatch(/stock Mirror OS|boot_a/i);
+    expect(document.body.textContent).toContain('Every part verified');
+    expect(document.body.textContent).not.toContain('Original software is restored.');
+  });
+
+  it('Part 2b: Mirror ImageFlow, Fastboot RecoveryStage, WrongFrameScreen chevron Back, and Connect chevron Back work cleanly on Uplight', async () => {
+    // Fastboot by hand mounts RecoveryStage once in the stage column (not duplicated inside the left column)
+    const fb = await imageDemo(mirrorEntry, 'place-fastboot', true, {}, handTo().handOver);
+    render(<ImageFlow image={fb.image} app={fb.app} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelectorAll('.howto-art')).toHaveLength(1);
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+    cleanup();
+
+    // Connect renders a visible chevron Back button
+    await show('connect');
+    const connectBack = document.querySelector('a.btn.back');
+    expect(connectBack?.textContent).toBe('Back');
+    expect(connectBack?.querySelector('svg')).not.toBeNull();
+    cleanup();
+
+    // WrongFrameScreen Choose another device uses a real Link with chevron Back and runs onHome
+    await show('wrong-device');
+    const wrongBack = document.querySelector('a.btn.back');
+    expect(wrongBack?.textContent).toBe('Choose another device');
+    expect(wrongBack?.querySelector('svg')).not.toBeNull();
+  });
+
+  it('Undo Done on S1 Plus shows updated heading, verification card, and Install Glassworks again route', async () => {
+    const s = await show('undo-done');
+    expect(screen.getByRole('heading', { name: 'Original software is restored.' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Every part verified');
+    const embers = [...document.querySelectorAll('.btn.ember')].map((el) => el.textContent);
+    expect(embers).toEqual(['Back to Kiln']);
+    fireEvent.click(screen.getByRole('button', { name: 'Install Glassworks again' }));
+    await waitFor(() => {
+      expect(s.store.state.screen).toBe('connect');
+      expect(s.store.state.flow).toBe('install');
     });
   });
 });

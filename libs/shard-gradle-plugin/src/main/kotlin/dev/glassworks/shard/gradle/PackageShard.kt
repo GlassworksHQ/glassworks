@@ -84,9 +84,6 @@ public abstract class PackageShard : DefaultTask() {
     /** manifest.json's `apiVersion`. */
     @get:Input public abstract val apiVersion: Property<Int>
 
-    /** manifest.json's `minApp`. */
-    @get:Input public abstract val minApp: Property<String>
-
     /** manifest.json's `minSdk`, and D8's `--min-api`. */
     @get:Input public abstract val minSdk: Property<Int>
 
@@ -137,7 +134,7 @@ public abstract class PackageShard : DefaultTask() {
         val manifest = try {
             ShardManifest(
                 id = shardId.get(), name = shardName.get(), version = shardVersion.get(), publisher = publisher.get(),
-                main = mainClass.get(), apiVersion = apiVersion.get(), minApp = minApp.get(), minSdk = minSdk.get(),
+                main = mainClass.get(), apiVersion = apiVersion.get(), minSdk = minSdk.get(),
                 abis = emptyList(), uses = uses.get(),
             )
         } catch (e: ShardRefusal) {
@@ -201,7 +198,7 @@ public abstract class PackageShard : DefaultTask() {
         val abis = natives.keys.map { it.split('/')[1] }.distinct().sorted()
         val full = ShardManifest(
             manifest.id, manifest.name, manifest.version, manifest.publisher, manifest.main, manifest.apiVersion,
-            manifest.minApp, manifest.minSdk, abis, manifest.uses,
+            manifest.minSdk, abis, manifest.uses,
         )
         val out = output.get().asFile
         val written = try {

@@ -55,13 +55,13 @@
     "undo": {
       "factory": {
         "title": "Ripristina l’avvio originale del Mirror",
-        "detail": "Ripristina il boot_b salvato e cancella l’ambiente U-Boot da 4 KiB a 0x400000, così l’U-Boot originale torna ad avviare boot_a intatto. (Per ripristinare gli userdata di fabbrica precedenti all’installazione, ripristina il backup completo della eMMC con ums 0 mmc 2.)",
-        "restored": "Il tuo Mirror si sta riavviando nel Mirror OS originale tramite boot_a intatto."
+        "detail": "Rimette al suo posto il software di avvio dal tuo backup così il Mirror riavvia il proprio sistema. I dati delle app restano invariati a meno che tu non ripristini a mano un backup completo della eMMC.",
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema."
       },
       "keep": {
         "title": "Riattiva le app Mirror e ripristina l’avvio",
-        "detail": "Riattiva tutte le 8 app Mirror originali, rimuove Glassworks, ripristina boot_b e cancella l’ambiente U-Boot da 4 KiB a 0x400000.",
-        "restored": "Il tuo Mirror si sta riavviando nel Mirror OS originale con le app originali attive."
+        "detail": "Riattiva le app proprie del Mirror, rimuove Glassworks e rimette al suo posto il software di avvio dal tuo backup.",
+        "restored": "Il tuo Mirror si sta riavviando sul proprio sistema con le sue app attivate."
       },
       "giveBack": {
         "lede": "Lascia il Mirror acceso e collegato via USB. Kiln riattiva le app Mirror e rimuove Glassworks prima di ripristinare boot_b e cancellare l’ambiente U-Boot.",

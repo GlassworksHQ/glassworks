@@ -157,7 +157,7 @@ class CatalogInstaller(
         fun refusal(e: ShardRefusal): String = when (e.kind) {
             ShardRefusal.Kind.WRONG_KEY -> T("shards.add.otherKeyDetail")
             ShardRefusal.Kind.NOT_NEWER -> T("shards.add.notNewer")
-            ShardRefusal.Kind.API_VERSION, ShardRefusal.Kind.APP_VERSION -> T("shards.add.newerApp")
+            ShardRefusal.Kind.API_VERSION -> T("shards.add.newerApp")
             ShardRefusal.Kind.ANDROID_VERSION -> T("shards.add.newerAndroid")
             ShardRefusal.Kind.ABI -> T("shards.add.abi")
             else -> T("shards.add.mismatch")

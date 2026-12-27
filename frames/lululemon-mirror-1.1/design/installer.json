@@ -71,13 +71,13 @@
     "undo": {
       "factory": {
         "title": "Restore original Mirror boot",
-        "detail": "Restores your backed-up boot_b and clears the 4 KiB U-Boot environment at 0x400000 so stock U-Boot boots untouched boot_a again. (To restore pre-install factory userdata, restore your full eMMC backup via ums 0 mmc 2.)",
-        "restored": "Your mirror is restarting into stock Mirror OS via untouched boot_a."
+        "detail": "Puts the start-up software from your backup back so the Mirror starts its own system again. Your app data stays unless you restore a full eMMC backup by hand.",
+        "restored": "Your mirror is restarting into its own system."
       },
       "keep": {
         "title": "Re-enable Mirror apps and restore boot",
-        "detail": "Re-enables all 8 stock Mirror apps, removes Glassworks, restores boot_b, and clears the 4 KiB U-Boot environment at 0x400000.",
-        "restored": "Your mirror is restarting into stock Mirror OS with its original apps enabled."
+        "detail": "Turns the Mirror's own apps back on, removes Glassworks, and puts the start-up software from your backup back.",
+        "restored": "Your mirror is restarting into its own system with its apps enabled."
       },
       "giveBack": {
         "lede": "Leave the mirror powered on and plugged in over USB. Kiln re-enables Mirror's apps and removes Glassworks before restoring boot_b and clearing the U-Boot environment.",

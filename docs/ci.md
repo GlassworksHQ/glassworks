@@ -408,9 +408,13 @@ tries it out.
 ## Reruns
 
 A checkout can hang: GitHub takes the request and never answers. On 2026-12-26 that was 5 of 693 within two hours, in four different jobs,
-where the slowest other one took 39 seconds. Git waits without a limit, so `pr.yml` and `size-comment.yml` set one
-(`GIT_HTTP_LOW_SPEED_TIME`): after a minute with next to no data it fails, and `actions/checkout` tries again, three times in
-all. When the third fails too, the job is red.
+where the slowest other one took 39 seconds; on 2026-12-27 (`#4808`, run `52110057385`), `git fetch` still hung for 5 minutes in
+`vitro-parity-select` and over 30 minutes in `size-generic` without tripping `GIT_HTTP_LOW_SPEED_TIME`. So `pr.yml` and
+`size-comment.yml` combine `GIT_HTTP_LOW_SPEED_TIME: 30` with a 2-minute step limit on `actions/checkout` and one automatic retry
+(2 minutes). Short jobs with a checkout (`changes`, `vitro-parity-select`, `vitro-parity-go`, `vitro-parity-kept`) have an 8-minute job
+limit so a successful retry still finishes. If `vitro-parity-select` still fails on a pull request without the `device-full` label, it
+stays red and skips the device draw so it can be rerun instead of launching a 48-shard fallback; nightly, branch push, manual and
+`device-full` runs keep the full-corpus fallback.
 
 A download that fails on one runner tends to keep failing there. On #631's runs (2026-11-19) the plugin portal and
 Maven Central both answered "not found" (HTTP 404) for files they have, three times in a row, 45 seconds apart, so a
