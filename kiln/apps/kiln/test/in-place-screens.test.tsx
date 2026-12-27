@@ -59,7 +59,7 @@ describe('ReceiveScreen', () => {
     expect(button('Continue')).toBeTruthy();
     cleanup();
     receive({ stage: 'ready', network: 'Example-Setup', bluetoothAvailable: true, onByHand });
-    expect(screen.queryByRole('button', { name: 'Download it by hand instead' })).toBeNull(); // Bluetooth is the other way there
+    expect(screen.queryByRole('button', { name: 'Download by hand' })).toBeNull(); // Bluetooth is the other way there
   });
 
   it('a frame\'s title and boot hint replace the defaults', () => {

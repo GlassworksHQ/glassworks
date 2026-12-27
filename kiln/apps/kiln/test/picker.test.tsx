@@ -222,7 +222,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     try {
       render(<Picker />);
       // Closed by default for S1 Plus: no heavy card or release selector mounted yet.
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       const trigger = screen.getByRole('button', { name: 'Download APK' });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
@@ -237,7 +237,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       // Escape closes the popover and returns focus to the trigger.
       fireEvent.keyDown(document, { key: 'Escape' });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       expect(document.activeElement).toBe(trigger);
 
       // Moving focus outside the link and popover (e.g. Shift+Tab) closes the popover (#4).
@@ -246,7 +246,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       const undoLink = screen.getByRole('link', { name: 'Undo install' });
       act(() => { undoLink.focus(); });
       expect(trigger.getAttribute('aria-expanded')).toBe('false');
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
 
       // Choosing a build in the popover preserves the build and moves focus to the inline control on shrink, and preserves on Pixel Tablet (#2).
       fireEvent.click(trigger);
@@ -277,7 +277,7 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       fireEvent.pointerDown(s1Radio);
       act(() => { s1Radio.focus(); });
       fireEvent.click(s1Radio);
-      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.queryByRole('combobox', { name: 'Choose Android build' })).toBeNull();
       expect(screen.getByRole('button', { name: 'Download APK' }).getAttribute('aria-expanded')).toBe('false');
       expect(document.activeElement).toBe(s1Radio);
 
