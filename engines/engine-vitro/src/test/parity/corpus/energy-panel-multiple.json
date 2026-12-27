@@ -4,7 +4,6 @@
  "device_viewports": ["wide-tall"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
- "storage": {"energy-combine-sources-_energy_dashboard": "false"},
  "transition": {
   "states": {
    "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
