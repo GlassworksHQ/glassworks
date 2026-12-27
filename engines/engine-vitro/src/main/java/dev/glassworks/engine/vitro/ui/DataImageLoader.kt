@@ -23,6 +23,9 @@ internal object DataImageLoader {
     /** The longest `data:` image read, the strict rule's `dataImage.maxChars` (DataImagesTest). */
     const val MAX_DATA_IMAGE_CHARS = 2 shl 20
 
+    /** Rasterization entrypoint, swappable in tests to simulate a sized-draw failure falling back to [maxDim]. */
+    internal var rasterizer: (MdSvg, Context, Int, IntArray?, PictureBox?) -> Bitmap? = ::rasterize
+
     /** Decodes [uri] on [pool] and delivers the bitmap on [main], or null when it doesn't decode. */
     fun load(
         uri: String,
@@ -55,8 +58,9 @@ internal object DataImageLoader {
                     return@post
                 }
                 SvgPicture.drawInline({
-                    val sized = box?.let { runCatching { rasterize(decoded, context, maxDim, box = it) }.getOrNull() }
-                    sized ?: rasterize(decoded, context, maxDim)
+                    val fallbackBox = box?.takeIf { it.maxPixels > 0 }?.copy(width = 0, height = 0)
+                    val sized = box?.takeIf { it.width > 0 }?.let { runCatching { rasterizer(decoded, context, maxDim, null, it) }.getOrNull() }
+                    sized ?: rasterizer(decoded, context, maxDim, null, fallbackBox)
                 }, refused = { reason ->
                     main.post { needsFrontend(key, reason) }
                 }) { bitmap ->
@@ -104,11 +108,9 @@ internal object DataImageLoader {
         val w0 = iw ?: ih?.let { it * svg.ratio } ?: svg.viewBox.width()
         val h0 = ih ?: iw?.let { it / svg.ratio } ?: svg.viewBox.height()
         if (!(w0 > 0f && h0 > 0f && w0.isFinite() && h0.isFinite())) return null
-        val scale = maxDim / max(w0, h0)
-        val at = box?.drawn(w0 / h0)
-        val w = at?.first ?: Math.round(w0 * scale).coerceIn(1, maxDim)
-        val h = at?.second ?: Math.round(h0 * scale).coerceIn(1, maxDim)
-        val port = if (at == null) h.toFloat() else w * h0 / w0
+        val ratio = w0 / h0
+        val (w, h) = SvgPicture.targetSize(ratio, maxDim, box)
+        val port = if (box?.drawn(ratio) == null) h.toFloat() else w / ratio
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         svg.draw(Canvas(bmp).apply { scale(1f, h / port) }, w.toFloat(), port, context)
         // CSS Images 3 §5.3.1: explicit width/height attributes give the intrinsic size; viewBox-only defaults to 300px wide.

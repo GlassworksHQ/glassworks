@@ -26,15 +26,20 @@ internal object VitroImageCache {
     /** Like [BOX], but a thumbnail lives in the bounded cache with the other small pictures. */
     private const val PNG = "\u0000png"
     /**
-     * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
-     * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
-     * and scales down automatically to 1-2 entries on larger displays.
+     * Bounded LRU for decoded view backgrounds (#3360, #4153): full-color ARGB_8888 wallpapers stay free of
+     * 16-bit dithering patterns on dark/soft gradients (~3.9-4.7 MiB on 1280x800 and 1440x720 panels), capped
+     * by [MAX_BACKDROPS] / [MAX_BACKDROP_BYTES].
      */
     internal const val MAX_BACKDROPS = 3
     internal const val MAX_BACKDROP_BYTES = 12 * 1024 * 1024
+    internal const val LARGE_BACKDROP_BYTES = 15 * 1024 * 1024
 
-    /** Cache key for decoded view backgrounds: always raw config/media-source id, never a signed URL. */
-    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int)
+    /** Backdrop cache budget: 12 MiB on 1 GB panels, 15 MiB where [ImageBody.largestRead] indicates >= 2 GB RAM (#4153). */
+    internal fun maxBackdropBytes(): Int =
+        if (ImageBody.largestRead > MAX_BACKDROP_BYTES) LARGE_BACKDROP_BYTES else MAX_BACKDROP_BYTES
+
+    /** Cache key for decoded view backgrounds: always raw config/media-source id (never a signed URL) and stepped decode long side. */
+    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int, val decodeLong: Int = 0)
 
     private class CachedBackdrop(
         val decoded: MediaSourceResolver.DecodedBitmap,
@@ -70,6 +75,11 @@ internal object VitroImageCache {
 
     /** [recordDrawn]'s ratio; null for a photo. */
     fun drawnRatio(bitmap: Bitmap): Float? = synchronized(drawn) { drawn[bitmap] }
+
+    /** Backdrop target accepted for a reduced fallback bitmap (e.g. inline SVG sized-draw failure, #4153). */
+    private val fallbackTargets = java.util.WeakHashMap<Bitmap, Any>()
+    fun recordFallbackTarget(bitmap: Bitmap, target: Any) = synchronized(fallbackTargets) { fallbackTargets[bitmap] = target }
+    fun fallbackTarget(bitmap: Bitmap): Any? = synchronized(fallbackTargets) { fallbackTargets[bitmap] }
 
     /** How many times as wide as high the picture in [bitmap] is, by its own size where that's known, and not the px it was read at. */
     fun ratioOf(bitmap: Bitmap): Float = drawnRatio(bitmap) ?: (naturalSize(bitmap) ?: (bitmap.width to bitmap.height)).let { (w, h) -> w.toFloat() / h }
@@ -197,15 +207,40 @@ internal object VitroImageCache {
         if (gen == generation && trim == trimEpoch) synchronized(svgs) { svgs[url] = svg }
     }
 
-    /** Returns a cached decoded view background for [key] when its [entityStamp] still matches, else null. */
-    fun getBackdrop(key: BackdropKey, entityStamp: Int? = null): MediaSourceResolver.DecodedBitmap? = synchronized(bitmaps) {
-        val entry = backdrops[key] ?: return@synchronized null
-        if (entry.entityStamp != entityStamp || entry.decoded.bitmap.isRecycled) {
-            backdrops.remove(key)
-            backdropBytes = (backdropBytes - entry.bytes).coerceAtLeast(0)
-            return@synchronized null
+    /**
+     * Returns a cached decoded view background for [key] when its [entityStamp] still matches, or another cached entry
+     * for the same `(haBase, rawImage)` accepted by [accept] (for example, an already-sharp copy decoded before layout
+     * or at a larger surface size), else null.
+     */
+    fun getBackdrop(
+        key: BackdropKey,
+        entityStamp: Int? = null,
+        accept: ((MediaSourceResolver.DecodedBitmap) -> Boolean)? = null,
+    ): MediaSourceResolver.DecodedBitmap? = synchronized(bitmaps) {
+        val exact = backdrops[key]
+        if (exact != null) {
+            if (exact.entityStamp != entityStamp || exact.decoded.bitmap.isRecycled) {
+                backdrops.remove(key)
+                backdropBytes = (backdropBytes - exact.bytes).coerceAtLeast(0)
+            } else if (accept == null || accept(exact.decoded)) {
+                return@synchronized exact.decoded
+            }
         }
-        entry.decoded
+        if (accept == null) return@synchronized null
+        val stale = ArrayList<BackdropKey>()
+        var hitKey: BackdropKey? = null
+        for ((k, entry) in backdrops) {
+            if (k.haBase != key.haBase || k.rawImage != key.rawImage) continue
+            if (entry.entityStamp != entityStamp || entry.decoded.bitmap.isRecycled) {
+                stale += k
+            } else if (hitKey == null && accept(entry.decoded)) {
+                hitKey = k
+            }
+        }
+        for (k in stale) {
+            backdrops.remove(k)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+        }
+        hitKey?.let { backdrops[it]?.decoded }
     }
 
     /** Stores a decoded view background in the bounded LRU (at most [MAX_BACKDROPS] / [MAX_BACKDROP_BYTES]). */
@@ -218,12 +253,13 @@ internal object VitroImageCache {
     ) = synchronized(bitmaps) {
         if (gen != generation || trim != trimEpoch || decoded.bitmap.isRecycled) return@synchronized
         backdrops.remove(key)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+        val limit = maxBackdropBytes()
         val bytes = max(1, decoded.bitmap.allocationByteCount)
-        if (bytes > MAX_BACKDROP_BYTES) return@synchronized
+        if (bytes > limit) return@synchronized
         backdrops[key] = CachedBackdrop(decoded, entityStamp, bytes)
         backdropBytes += bytes
         val it = backdrops.entries.iterator()
-        while (it.hasNext() && (backdrops.size > MAX_BACKDROPS || backdropBytes > MAX_BACKDROP_BYTES)) {
+        while (it.hasNext() && (backdrops.size > MAX_BACKDROPS || backdropBytes > limit)) {
             val eldest = it.next()
             it.remove()
             backdropBytes = (backdropBytes - eldest.value.bytes).coerceAtLeast(0)
