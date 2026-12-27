@@ -25,7 +25,7 @@ internal object DeviceTextRuns {
                 box = box, size = t.optDouble("size", 0.0), weight = t.optInt("weight", 400),
                 color = textColor(t.optString("color")), weighBox = crop,
                 inner = t.optString("inner").takeIf { t.has("inner") }, outer = t.optString("outer").takeIf { t.has("outer") },
-                faded = t.optBoolean("faded"), shared = SharedEdge.of(dump, i, crop ?: box),
+                faded = t.optBoolean("faded"), shared = SharedEdge.of(dump, i, crop ?: box), cut = t.optBoolean("cut"),
             )
         }
         return out
