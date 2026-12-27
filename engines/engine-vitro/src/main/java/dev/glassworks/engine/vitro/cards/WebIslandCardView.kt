@@ -986,9 +986,9 @@ class WebIslandCardView(
 
     /**
      * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
-     * page is active and connected. A view-sized island is the view, and nothing lies under it. Main thread.
+     * card is defined, active and connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
-    internal fun spillWanted(): Boolean = pageActive && !fillViewport && islandPage != null && senders.isNotEmpty()
+    internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()
 
     /**
      * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
@@ -1081,7 +1081,7 @@ class WebIslandCardView(
      */
     private fun sendPlace(force: Boolean = false) {
         if (force) placeSent = null // A new socket needs a place even if it connects while paused.
-        if (!pageActive || fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
+        if (!pageActive || waitingForScript || fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
         val place = placeSent ?: IslandGeometry.Place().also { placeSent = it }
         val msg = place.changed(this, ctx.dp) ?: return
         senders.forEach { it(msg) }
