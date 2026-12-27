@@ -1124,7 +1124,7 @@ class VitroClarity internal constructor(
     private fun cameraPlan(nav: Double): CamPlan? {
         val expected = ClarityCameras.expectedCount(c, v.tier)
         if (expected == 0 || !ClarityCameras.wired) return null
-        val path = ClarityCameras.pathFor(c, v.tier)
+        val path = ClarityCameras.cameraPath(c, v.tier)
         val kind = ClarityCameras.kindOf(path) ?: return null
         val list = onMain { ClarityCameras.entitiesOf(currentCards().values) }
         val end = nav + CAMERA_FIND_MS

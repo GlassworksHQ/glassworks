@@ -338,7 +338,7 @@ internal class ClarityCameras(private val now: () -> Double) {
         }
 
         /** harness.js pathOf: the path cameras are graded on (`CAMERA.path`, WebRTC; HLS on a fallback copy). */
-        fun pathFor(c: JSONObject, tier: String): String =
+        fun cameraPath(c: JSONObject, tier: String): String =
             if (c.optJSONObject("FALLBACK")?.has(tier) == true) "hls" else c.getJSONObject("CAMERA").getString("path")
 
         /** Where a Vitro stream's frames shown come from: the pictures its player drew, one call each. */
