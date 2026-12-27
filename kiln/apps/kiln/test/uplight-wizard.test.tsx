@@ -100,9 +100,9 @@ describe('Uplight wizard Connect states', () => {
     expect(document.body.textContent).not.toMatch(/Hold the recovery button/i);
     cleanup();
 
-    // X2i resistor waiting keeps pinhole G warning, 240 kΩ pinout card, and ~2 seconds removal step
+    // X2i resistor waiting keeps pinhole G warning, 220 kΩ pinout card, and ~2 seconds removal step
     const x2i = await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     await act(async () => { x2i.store.dispatch({ type: 'busy', busy: 'connect' }); });
     expect(document.body.textContent).toContain('do not use pinhole G');
     expect(document.body.textContent).toContain('Wait ~2 seconds, then remove the resistor');
@@ -121,7 +121,7 @@ describe('Uplight wizard Connect states', () => {
     fireEvent.click(firstStep);
     expect(firstStep.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     const resistorStep1 = screen.getByRole('button', { name: 'Step 1' });
     expect(resistorStep1.getAttribute('aria-pressed')).toBe('false');
   });
