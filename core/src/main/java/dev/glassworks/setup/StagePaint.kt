@@ -133,7 +133,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
         val rimStanding = down(intArrayOf(fade(Color.WHITE, .42f), fade(nearWhite, .30f), fade(nearWhite, .62f)))
         val foot = down(intArrayOf(fade(pale, 0f), fade(pale, 0f), pale))
         val side = down(intArrayOf(fade(pale, 0f), pale))
-        val ring = down(intArrayOf(fade(SetupLight.mix(light.b, Color.WHITE, .2f), .16f), fade(pale, .34f), pale))
+        val ring = ramps.line(0f, 0f, 1f, 1f, intArrayOf(fade(SetupLight.mix(light.b, Color.WHITE, .2f), .16f), fade(pale, .34f), pale))
         val glow = round(intArrayOf(fade(light.middle, .75f), fade(light.middle, .36f), fade(light.middle, .09f), fade(light.middle, 0f)), floatArrayOf(0f, .35f, .7f, 1f))
         val sideDark = SetupLight.mix(light.middle, 0xFF12131A.toInt(), .30f)
 
@@ -156,7 +156,6 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     val plates = Array(3) { Pose() }
     val raised = Pose()
     val tiles = Array(SetupStage.MOST_TILES) { Pose() }
-    val rings = Array(SetupStage.MOST_RINGS) { Pose() }
     val sparks = Array(6) { Pose() }
     private val m = Matrix()
     private val scratch = FloatArray(9)
@@ -315,11 +314,25 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     /** A ring over the floor. A slow panel draws one line of it ([plain]), else it has two soft ones under it. */
     fun ring(c: Canvas, at: Pose, a: Float, u: Float, t: Tones, plain: Boolean) {
         if (a <= .004f) return
-        outline(c, at) {
-            val ink = down(t.ring, p.top, p.bottom)
-            if (!plain) { c.stroke(path, ink, a * .09f, 5.76f * u); c.stroke(path, ink, a * .17f, 2.45f * u) }
-            c.stroke(path, ink, a * .90f, .83f * u)
+        // In a lying plate the horizontal span of one edge is also the distance to the opposite
+        // edge. A square of that size keeps the stroke width and puts its diagonal straight down.
+        val side = at.v[0]
+        val r = side * at.v[6]
+        at.into(m, scratch, side, side)
+        val save = c.save()
+        c.concat(m)
+        m.setScale(side, side)
+        line.shader = t.ring.at(m)
+        line.color = Color.WHITE
+        fun stroke(alpha: Float, width: Float) {
+            if (alpha <= .003f) return
+            line.alpha = part(alpha)
+            line.strokeWidth = width
+            c.drawRoundRect(0f, 0f, side, side, r, r, line)
         }
+        if (!plain) { stroke(a * .09f, 5.76f * u); stroke(a * .17f, 2.45f * u) }
+        stroke(a * .90f, .83f * u)
+        c.restoreToCount(save)
     }
 
     /** Light around a point, added to what's there. */

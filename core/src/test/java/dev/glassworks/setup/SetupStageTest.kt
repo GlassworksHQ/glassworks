@@ -378,6 +378,49 @@ class SetupStageTest {
         assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
     }
 
+    @Test fun expandingRingsNeedNoNewPathMasks() {
+        val paint = StagePaint()
+        val tones = paint.Tones(SetupLight.BRAND)
+        val ring = StagePaint.Pose()
+        val paths = Paths(hardware = true)
+        for (scale in listOf(1f, 1.4f, 1.95f)) {
+            ring.lie(220f, 160f, 2f).grow(scale)
+            paint.ring(paths, ring, .8f, 2f, tones, plain = false)
+        }
+        assertEquals(List(9) { Paint.Style.STROKE }, paths.roundRects)
+        paths.roundRects.clear()
+        paint.ring(paths, ring, .8f, 2f, tones, plain = true)
+        assertEquals(listOf(Paint.Style.STROKE), paths.roundRects)
+        assertTrue(paths.drawn.isEmpty())
+    }
+
+    @Test fun theRingKeepsItsSoftEdgesAndTakesItsLightFromBelow() {
+        checkRing(StagePaint(Ramp.Factory(pictures = false)))
+        checkRing(StagePaint(Ramp.Factory(pictures = true)))
+    }
+
+    private fun checkRing(paint: StagePaint) {
+        val tones = paint.Tones(SetupLight.BRAND)
+        val ring = StagePaint.Pose().lie(220.5f, 160.5f, 4f)
+        val image = Bitmap.createBitmap(440, 320, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        fun alpha(x: Int, y: Int) = Color.alpha(image.getPixel(x, y))
+        paint.ring(canvas, ring, 1f, 4f, tones, plain = false)
+        assertEquals("empty center", 0, alpha(220, 160))
+        assertTrue("light increases toward the bottom", alpha(324, 220) > 2 * alpha(324, 100))
+        assertEquals("level across the ring", alpha(116, 220), alpha(324, 220))
+        assertTrue("the two softer strokes", alpha(324, 224) > alpha(324, 228) && alpha(324, 228) > 0)
+        assertEquals(0, alpha(324, 235))
+        image.eraseColor(Color.TRANSPARENT)
+        paint.ring(canvas, ring, 1f, 4f, tones, plain = true)
+        assertEquals("the point is rounded off", 0, alpha(220, 40))
+        assertTrue("the top of the curve", alpha(220, 51) > 0)
+        assertTrue(alpha(324, 220) > 0)
+        // Two pixels down is just past the edge of the .83-unit stroke at this tilt.
+        assertTrue("partly covered edge", alpha(324, 222).toFloat() / alpha(324, 220) in 0.26f..0.55f)
+        assertEquals("only the fine line", 0, alpha(324, 224))
+    }
+
     /** The two edges and corner radii from SetupStage.bits, at a fixed place on the canvas. */
     private fun StagePaint.Pose.orbit(angle: Float, z: Float) {
         val c = z * cos(angle); val s = z * sin(angle)

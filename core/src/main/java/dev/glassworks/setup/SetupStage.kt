@@ -843,7 +843,7 @@ class SetupStage(context: Context) : View(context) {
         if (a > 0f) {
             val sum = plates.sumOf { it.lit.now.toDouble() }.toFloat()
             if (SetupMove.GLOW in can) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
-            rings.forEachIndexed { i, r -> ring(canvas, paint.rings[i], r, t, u, a) }
+            rings.forEach { ring(canvas, it, t, u, a) }
             links(canvas)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = true)
             // When the welcome's mark travels here at this same size, land on the exact resting pixels.
@@ -859,13 +859,13 @@ class SetupStage(context: Context) : View(context) {
         held?.let { held(canvas, it, u) }
     }
 
-    private fun ring(c: Canvas, pose: StagePaint.Pose, r: Ring, now: Float, u: Float, a: Float) {
+    private fun ring(c: Canvas, r: Ring, now: Float, u: Float, a: Float) {
         val t = (now - r.born) / r.ms
         if (t !in 0f..1f) return
         val gone = 1f - ((now - r.kill) / 260f).coerceIn(0f, 1f)
         val k = if (r.back) mix(2.35f, 1f, SMOOTH(t)) else mix(1f, r.far, OUT3(t))
         val alpha = (if (r.back) smooth(t * 2.5f) * .95f else .80f * (1 - t).pow(1.5f) * smooth(t * 6f)) * gone * a
-        pose.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
+        val pose = lying.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
         paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
     }
 
@@ -1111,7 +1111,7 @@ class SetupStage(context: Context) : View(context) {
         private const val SPARE_MS = 1_500L
         private const val SPACE = 4f
         internal const val MOST_TILES = 16
-        internal const val MOST_RINGS = 6
+        private const val MOST_RINGS = 6
         private val NOTHING: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
         /** Around the stack: beside the words, and over them. */
