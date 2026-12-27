@@ -144,8 +144,6 @@ object HaDisplay {
     // Sets over a ConcurrentHashMap through Collections, which API 23 has (the map's own key-set view is API 24).
     private val translatedDomains = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val translatedPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
-    /** True once the unfiltered `entity_component` connect request succeeded in the current language. */
-    @Volatile private var allComponentWords = false
     private val iconDomains = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val iconPlatforms = Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     /** Words (`t`) and icons (`i`) of domains (`d:`) and integrations (`p:`) HA refused this connection: not waited for. */
@@ -171,7 +169,6 @@ object HaDisplay {
             this.origin = here
             return@locked
         }
-        allComponentWords = false
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
     }
 
@@ -186,7 +183,6 @@ object HaDisplay {
         floorEntries = emptyMap()
         componentIcons.clear(); platformIcons.clear(); stateLabels.clear()
         labelRevision++
-        allComponentWords = false
         translatedDomains.clear(); translatedPlatforms.clear(); iconDomains.clear(); iconPlatforms.clear(); refused.clear()
     }
 
@@ -196,7 +192,6 @@ object HaDisplay {
      * so every label is replaced).
      */
     fun forgetTranslations() {
-        allComponentWords = false
         translatedDomains.clear(); translatedPlatforms.clear(); refused.removeAll { it.startsWith("t") }
     }
 
@@ -384,7 +379,7 @@ object HaDisplay {
         val platforms = HashSet<String>()
         for (id in entityIds) {
             val d = id.substringBefore('.', "")
-            if (d.isNotEmpty() && (!hasWords(d) || (d !in iconDomains && "id:$d" !in refused))) domains += d
+            if (d.isNotEmpty() && ((d !in translatedDomains && "td:$d" !in refused) || (d !in iconDomains && "id:$d" !in refused))) domains += d
             registry[id]?.takeIf { it.translationKey != null }?.platform?.let { p ->
                 if ((p !in translatedPlatforms && "tp:$p" !in refused) || (p !in iconPlatforms && "ip:$p" !in refused)) platforms += p
             }
@@ -393,7 +388,7 @@ object HaDisplay {
     }
 
     /** Whether [domain]'s `entity_component` words are in, or HA refused them: nothing more of them to wait for. */
-    fun hasWords(domain: String): Boolean = allComponentWords || domain in translatedDomains || "td:$domain" in refused
+    fun hasWords(domain: String): Boolean = domain in translatedDomains || "td:$domain" in refused
 
     /** Whether [platform]'s `entity` words are in, or HA refused them: nothing more of them to wait for. */
     fun hasPlatformWords(platform: String): Boolean = platform in translatedPlatforms || "tp:$platform" in refused
@@ -440,16 +435,6 @@ object HaDisplay {
             }
         }
         if (component) translatedDomains += requested else translatedPlatforms += requested
-    }
-
-    /**
-     * Unfiltered `frontend/get_translations` for `entity_component` (all loaded components): records every label HA
-     * returned and marks all loaded components answered so per-domain loads don't ask HA a second time for domains
-     * that have no `entity_component` keys. Components loaded after this are still fetched on `component_loaded`.
-     */
-    fun applyAllComponentTranslations(result: JSONObject) {
-        applyTranslations(result, component = true, requested = emptyList())
-        allComponentWords = true
     }
 
     /** HA's `entityIcon` after the card's and the state's own icon: the registry's, the integration's, the domain's. */
@@ -566,7 +551,7 @@ object HaDisplay {
         ownWords(entry, domain)?.let { own -> stateLabels["$own.state.${s.state}"] }?.let { return it }
         s.deviceClass?.let { dc -> stateLabels["component.$domain.entity_component.$dc.state.${s.state}"]?.let { return it } }
         stateLabels["component.$domain.entity_component._.state.${s.state}"]?.let { return it }
-        return if (allComponentWords || domain in translatedDomains) s.state else null
+        return if (domain in translatedDomains) s.state else null
     }
 
     /**

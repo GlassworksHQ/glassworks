@@ -642,11 +642,15 @@ internal class HaBootstrapMetadata(
      */
     fun loadDisplayFor(entityIds: Collection<String>): Unit = displayBatch { gen -> requests.load(gen, entityIds) }
 
+    /** Connection generation and `components` array from its initial `get_config`. */
+    @Volatile private var initialComponents: Pair<Int, JSONArray>? = null
+
     /** The display requests ([DisplayRequests]): every component's words at connect, the rest per domain. */
-    private val requests = DisplayRequests(transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay) { gen ->
-        // Not for the last answer out: its settle tells every listener, the waiting sheets' too, once (#1808 review).
-        if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn()
-    }
+    private val requests = DisplayRequests(
+        transport, displayCount, { write -> applyDisplay(write) }, ::settleDisplay,
+        wordsIn = { gen -> if (!closed.get() && !displayCount.isLast(gen)) store.renotifyWordsIn() },
+        loadedComponents = { gen -> initialComponents?.takeIf { it.first == gen }?.second },
+    )
 
     /**
      * Applies a locale update and, when the language changed, asks again for every translation in the new one (the
@@ -748,8 +752,11 @@ internal class HaBootstrapMetadata(
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
         // Core config and updates. A refusal also settles a generated panel waiting on this connection.
+        val configGen = transport.generation
+        initialComponents = null
         core.follow(transport) { config ->
             if (config != null) {
+                if (initialComponents?.first != configGen) config.optJSONArray("components")?.let { initialComponents = configGen to it }
                 applyLocale { HaLocale.applyConfig(config) }
                 listener.onConfig(config)
             }

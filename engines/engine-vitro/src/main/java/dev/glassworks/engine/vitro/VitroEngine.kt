@@ -587,7 +587,6 @@ class VitroEngine(
 
         private val entities = DashboardEntities(
             main = main,
-            store = store,
             client = { client },
             disposed = { disposed },
             sidebarEntities = { vitroView.sidebar.entityIds },
@@ -1103,6 +1102,9 @@ class VitroEngine(
                 configRetryMs = configRetryMs,
             )
             listener.ownClient = wsClient
+            wsClient.onEntitySnapshotsSettled = {
+                main.post { if (generation == clientGeneration && !disposed) entities.onSnapshotsSettled() }
+            }
             client = wsClient
             follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
@@ -1364,10 +1366,10 @@ class VitroEngine(
          * The page left the native dashboards for the fallback: a dashboard answer still on its way no longer owns
          * the page (it would render, report its location and signal ready behind the fallback).
          */
-        private fun leaveNativeDashboard() {
+        private fun leaveNativeDashboard(releaseRest: Boolean = true) {
             assist.close()
             clarity.stop()
-            entities.cancel()
+            entities.onLeaveDashboard(releaseRest)
             nativeActive = false
             readyOnBuild = null
             currentDashboardPath = NO_DASHBOARD
@@ -1568,6 +1570,7 @@ class VitroEngine(
                     edited.reconnected(failed)
                     vitroView.setConnectionBanner(null)
                     vitroView.connectionRestored()
+                    entities.onConnected(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                 }
             }
 
@@ -1653,7 +1656,7 @@ class VitroEngine(
                         val url = fallbackUrl(urlPath)
                         // Like a dashboard with no config: HA's frontend draws it, so it's no way back to Vitro.
                         frontendDashboards.keep(currentOrigin to urlPath, reason)
-                        leaveNativeDashboard()
+                        leaveNativeDashboard(releaseRest = false)
                         forgetDisplayed(urlPath)
                         url?.let { openInFallback(it, wholeDashboard(reason)) }
                         return@post
@@ -1700,6 +1703,7 @@ class VitroEngine(
                 ) {
                     vitroView.setConnectionBanner(null)
                     client?.dashboardShown()
+                    entities.onUnchangedConfigShown(vitroView.currentViewIndex, vitroView.currentViewBuilt)
                     // Only while the native view owns the page (a view HA's frontend draws signalled ready itself).
                     if (nativeActive) readyWhenBuilt("vitro")
                     return
@@ -1747,7 +1751,7 @@ class VitroEngine(
                     // if it's a dashboard Vitro draws. It's no way back to Vitro, as a dashboard with no config isn't.
                     val url = fallbackUrl(urlPath)
                     frontendDashboards.keep(currentOrigin to urlPath, VitroDrawing.ADMIN_ONLY)
-                    leaveNativeDashboard()
+                    leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(VitroDrawing.ADMIN_ONLY)) }
                 }
@@ -1768,7 +1772,7 @@ class VitroEngine(
                     val why = if (code == HaDashboardClient.CONFIG_NOT_FOUND) VitroDrawing.NO_CONFIG else VitroDrawing.configFailed(code)
                     if (code == HaDashboardClient.CONFIG_NOT_FOUND) frontendDashboards.keep(currentOrigin to urlPath, why)
                     else frontendDashboards.fail(currentOrigin to urlPath, why)
-                    leaveNativeDashboard()
+                    leaveNativeDashboard(releaseRest = false)
                     forgetDisplayed(urlPath)
                     url?.let { openInFallback(it, wholeDashboard(why)) }
                 }

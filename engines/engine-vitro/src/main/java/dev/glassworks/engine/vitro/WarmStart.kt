@@ -252,8 +252,7 @@ internal fun HaDashboardClient.followFirstView(
     val all = CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)
     val rest = all?.count { it !in first } ?: 0
     if (followEntitiesIfUnscoped(first, first)) {
-        val tail = if (rest > 0) " ($rest more after usable)" else ""
-        Log.i(logTag, "Config in: following ${first.size} entities for the first view$tail")
+        Log.i(logTag, "Config in: following ${first.size} entities for the first view${if (rest > 0) " ($rest more after usable)" else ""}")
         if (rest > 0 && all != null) onDeferred(index, all, first)
     }
 }

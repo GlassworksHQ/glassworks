@@ -491,40 +491,78 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1749 + cold-start dedup: while the unfiltered connect request is out, the per-domain path doesn't ask for
-     * words again; once it succeeds, every loaded component is answered (including domains with no `entity_component`
-     * keys), so no duplicate per-domain `frontend/get_translations` is sent — not for deferred domains, nor for
-     * later snapshots or More Info lookups.
+     * #1749: while the connect request is out, the per-domain path doesn't ask for words again; the domains it lacked
+     * (when `get_config` didn't list them as loaded) are asked for one by one once it's answered.
      */
     @Test
-    fun successfulConnectRequestCoversAllLoadedComponentsWithNoPerDomainFollowUp() {
+    fun wordsWaitForTheConnectRequestAndWhatItLackedIsAskedFor() {
         server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
         server.holdTypes += "frontend/get_translations"
-        val c = connected()
+        connected()
         awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
         awaitCondition("the dashboard's icons asked for") { server.commands("frontend/get_icons").isNotEmpty() }
         assertTrue("no words asked for one by one meanwhile", componentWordsAsks().all { !it.has("integration") })
         server.release("frontend/get_translations")
-        awaitCondition("the connect request answered") { HaDisplay.hasWords("light") && HaDisplay.hasWords("sensor") }
-        assertFalse("More Info for another domain does not wait", c.loadDisplayFor(listOf("climate.hall")))
+        awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+        val after = componentWordsAsks().filter { it.has("integration") }.flatMap { it.integrations() }
+        assertFalse("not light's, which it brought", "light" in after)
+    }
+
+    /**
+     * Cold-start dedup: when `get_config` reports loaded components (as real HA and Clarity's fakeha do), a
+     * successful unfiltered connect request marks those loaded components answered even when they have no
+     * `entity_component` keys, so no duplicate per-domain `frontend/get_translations` is sent.
+     */
+    @Test
+    fun loadedComponentsInGetConfigAreNotAskedAgainAfterUnfilteredConnectRequest() {
+        server.haConfig = JSONObject(server.haConfig.toString())
+            .put("state", "RUNNING")
+            .put("components", org.json.JSONArray(listOf("light", "sensor", "switch", "camera", "binary_sensor", "climate")))
+        server.componentTranslations = JSONObject() // e.g. Clarity fakeha or domains with no entity_component keys
+        val c = connected()
+        awaitCondition("loaded components marked answered") { HaDisplay.hasWords("light") && HaDisplay.hasWords("sensor") }
+        assertFalse("More Info for a loaded keyless domain does not wait", c.loadDisplayFor(listOf("climate.hall")))
         c.roundTrip()
         assertEquals("only the single unfiltered connect request", 1, componentWordsAsks().size)
         assertFalse("no integration filter on that single request", componentWordsAsks().single().has("integration"))
     }
 
     /**
-     * When the unfiltered connect request succeeds with empty resources (e.g. a server/install where none of the
-     * active domains have `entity_component` keys), per-domain loads still do not send a duplicate request.
+     * Panel and HA boot together: a domain NOT yet in `get_config.components` when the unfiltered connect request goes
+     * out must NOT be marked translated (which would make `stateLabel` show raw `on`/`off` instead of Vitro's fallback
+     * like `Open`/`Closed`). Once HA loads the component (`component_loaded`), its real translations arrive and show.
      */
     @Test
-    fun emptySuccessfulConnectRequestDoesNotTriggerDuplicatePerDomainAsks() {
-        server.componentTranslations = JSONObject()
-        val c = connected()
-        awaitCondition("the connect request answered") { HaDisplay.hasWords("light") }
-        c.loadDisplayFor(listOf("sensor.kitchen_temp", "camera.front", "climate.hall"))
+    fun domainLoadingAfterUnfilteredAnswerKeepsFallbackUntilComponentLoaded() {
+        server.haConfig = JSONObject(server.haConfig.toString())
+            .put("state", "NOT_RUNNING")
+            .put("components", org.json.JSONArray(listOf("light", "sensor")))
+        server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "Lit")
+        val clock = ManualClock()
+        val c = newClient(clock = clock)
+        c.followEntities(setOf("light.lounge_lamp", "sensor.kitchen_temp"))
+        c.start(null)
+        awaitCondition("unfiltered connect request answered") {
+            HaDisplay.hasWords("light") && HaDisplay.hasWords("sensor") && server.eventSubscriptionId("component_loaded") != null
+        }
         c.roundTrip()
-        assertEquals("still only the single unfiltered connect request", 1, componentWordsAsks().size)
-        assertFalse(componentWordsAsks().single().has("integration"))
+        assertEquals("loaded components are not asked a second time", 1, componentWordsAsks().size)
+
+        val door = dev.glassworks.engine.vitro.data.EntityState(
+            "binary_sensor.front_door", "on", mapOf("device_class" to "door"),
+        )
+        assertFalse("unloaded domain is not marked translated", HaDisplay.hasWords("binary_sensor"))
+        assertEquals("user sees fallback 'Open', not raw 'on'", "Open", door.formattedState())
+
+        // HA now finishes loading binary_sensor and emits component_loaded.
+        server.componentTranslations = JSONObject()
+            .put("component.light.entity_component._.state.on", "Lit")
+            .put("component.binary_sensor.entity_component.door.state.on", "Geöffnet")
+        componentLoaded("binary_sensor")
+        c.roundTrip()
+        clock.advance(COMPONENT_LOADED_DEBOUNCE_MS)
+        awaitCondition("binary_sensor translations fetched after component_loaded") { HaDisplay.hasWords("binary_sensor") }
+        assertEquals("real HA translation replaces fallback", "Geöffnet", door.formattedState())
     }
 
     /**
@@ -1231,13 +1269,18 @@ class HaDashboardClientTest {
     }
 
     /**
-     * #1826: when the unfiltered connect request is the last display request out and succeeds, the waiting sheet is
-     * told at once and no follow-up per-domain `entity_component` request is sent for domains without keys.
+     * #1826: the connect request's answer, the last display request out, brings a waiting sheet's words and leaves a
+     * domain it lacked to ask for: the sheet is told then, not once that domain's words are in a round trip later.
      */
     @Test
-    fun aSheetIsToldWhenTheLastAnswerOutBringsItsWords() {
+    fun aSheetIsToldWhenTheLastAnswerOutBringsItsWordsAndAsksForMore() {
         server.componentTranslations = JSONObject().put("component.light.entity_component._.state.on", "On")
         server.holdTypes += "frontend/get_translations"
+        // The domains it lacked: their words take long enough to tell a sheet told then from one told now.
+        server.answerDelayOf = { m ->
+            val lacked = m.optString("type") == "frontend/get_translations" && m.optString("category") == "entity_component" && m.has("integration")
+            if (lacked) 10_000L else 0L
+        }
         val c = connected()
         val lamp = "light.lounge_lamp"
         awaitCondition("the connect request out") { componentWordsAsks().any { !it.has("integration") } }
@@ -1248,10 +1291,9 @@ class HaDashboardClientTest {
         try {
             assertTrue("its words on their way", HaDisplay.wordsMissing(listOf(lamp)))
             server.release("frontend/get_translations")
-            awaitCondition("told at once", timeoutMs = 5_000) { told.contains(true) }
+            awaitCondition("the sensor domain's words asked for after it") { componentWordsAsks().any { "sensor" in it.integrations() } }
+            awaitCondition("told, the sensor domain's words still out", timeoutMs = 5_000) { told.contains(true) }
             assertFalse("not before its words were in", told.contains(false))
-            c.roundTrip()
-            assertEquals("no follow-up per-domain request", 1, componentWordsAsks().size)
         } finally {
             unwait()
         }

@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro
 
 import android.os.Handler
-import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
@@ -15,20 +14,26 @@ import dev.glassworks.engine.vitro.model.ViewConfig
  * Coordinates the dashboard's `subscribe_entities` scope on [VitroEngine]'s page.
  *
  * Every entity of the dashboard (up to [MAX_DASHBOARD_ENTITIES]) is still followed once per connection, so later view
- * switches ask HA for nothing and wait for no snapshot. On a cold dashboard open (or switching to another dashboard),
- * however, the active view's own entities (plus sidebar items and runtime lookups) go out first, and the remaining
- * views' `subscribe_entities` waits until:
- * - the active view finishes building, draws its final frame, and settles ([USABLE_SETTLE_MS]), OR
+ * switches ask HA for nothing and wait for no snapshot. On a cold dashboard open (or switching to a disjoint
+ * dashboard), however, the active view's own entities (plus sidebar items and runtime lookups) go out first, and the
+ * remaining views' `subscribe_entities` waits until:
+ * - the active view finishes building, draws its final frame, and settles ([USABLE_SETTLE_MS]) on an authenticated
+ *   connection, OR
  * - the user switches to another view (asks immediately, with the tapped view's entities prioritized first), OR
- * - [HARD_LIMIT_MS] passes since deferral started (covers errors, offline starts, or a view that never settles).
+ * - the page leaves the dashboard for History/Logbook/fallback while the client is live (releases immediately), OR
+ * - [HARD_LIMIT_MS] passes since authentication (or deferral when already authenticated).
  *
- * While other views' entities are deferred or waiting for their first snapshot, [setAwaitingOtherViews] is true so
- * idle view preparation (#4802 Part C) starts only after the second snapshot lands. Main thread except [armEarlyDeferral],
- * which posts onto [main].
+ * Deferral never shrinks a live subscription set: if the client already covers any entity of the remaining views
+ * (e.g. after the hard limit fired during a resource hold, after returning from HA's editor, or switching between
+ * dashboards with shared entities), deferral is skipped and the subscription stays live.
+ *
+ * While other views' entities are deferred or their `subscribe_entities` still awaits its first snapshot on the
+ * current connection (ignoring stale states in [EntityStore]), [setAwaitingOtherViews] stays true so idle view
+ * preparation (#4802 Part C) starts only after the second snapshot lands (or is refused). Main thread except
+ * [armEarlyDeferral], which posts onto [main].
  */
 internal class DashboardEntities(
     private val main: Handler,
-    private val store: EntityStore,
     private val client: () -> HaDashboardClient?,
     private val disposed: () -> Boolean,
     private val sidebarEntities: () -> Set<String>,
@@ -50,13 +55,13 @@ internal class DashboardEntities(
     private var dashboardEntitiesFor: DashboardConfig? = null
 
     /**
-     * Entities a web island of the shown dashboard looked up at runtime (`hass.states[id]`), beyond what its config
-     * names: subscribed with the selected view, so their changes reach the island. Bounded; cleared with the dashboard.
+     * Entities a web island or native panel looked up at runtime (`hass.states[id]`), beyond what the client already
+     * follows: subscribed additively. Bounded; cleared with the dashboard.
      */
     private val runtimeEntities = LinkedHashSet<String>()
     private var runtimeResubscribe = false
 
-    /** Whether the next [onViewSelected] with a new [DashboardConfig] should defer other views' entities. */
+    /** Whether the next [onViewSelected] with a new [DashboardConfig] may defer other views' entities. */
     private var deferNextConfig = true
 
     /** Dashboard whose non-active-view entities are currently deferred; null once released or when none exist. */
@@ -68,10 +73,11 @@ internal class DashboardEntities(
     private var deferredFallbackAll: Set<String>? = null
     private var deferredFallbackFirst: Set<String> = emptySet()
 
+    /** True when the initial view finished building from cache before the socket authenticated. */
+    private var builtBeforeAuth = false
+
     private var settleGeneration = 0
     private var hardLimitArmed = false
-    private var snapshotWatch: (() -> Unit)? = null
-    private var awaitingIds: Set<String> = emptySet()
 
     private val usableReleaseTask = Runnable { releaseRest() }
     private val hardLimitTask = Runnable {
@@ -89,8 +95,8 @@ internal class DashboardEntities(
 
     /**
      * Called from the socket/warm-cache thread after [followFirstView] subscribed only the initial view's entities:
-     * posts onto [main] to arm the hard limit before `showConfig` even runs (so a resource hold or error still
-     * releases within [hardLimitMs]).
+     * posts onto [main] to record deferral before `showConfig` even runs (so a resource hold or error still releases
+     * within [hardLimitMs] of authentication).
      */
     fun armEarlyDeferral(
         forClient: HaDashboardClient,
@@ -101,22 +107,58 @@ internal class DashboardEntities(
     ) {
         main.post {
             if (disposed() || client() !== forClient || dashboardEntitiesFor != null) return@post
+            val rest = all.filterTo(LinkedHashSet()) { it !in first }
+            if (rest.isEmpty() || forClient.coversAny(rest)) return@post
             deferredFor = config
             deferredViewIndex = viewIndex
             deferredClient = forClient
             deferredFallbackAll = all
             deferredFallbackFirst = first
+            builtBeforeAuth = false
             cancelSettle()
-            armHardLimit()
-            clearSnapshotWatch()
+            armHardLimitIfAuthenticated()
             setAwaitingOtherViews(true, false)
         }
+    }
+
+    /** Called on `main` when the current client authenticates (`WsListener.onConnected`). */
+    fun onConnected(currentViewIndex: Int, currentViewBuilt: Boolean) {
+        if (disposed()) return
+        val deferred = deferredFor ?: return syncAwaitingFromClient()
+        armHardLimitIfAuthenticated()
+        if (builtBeforeAuth || (dashboardEntitiesFor === deferred && currentViewIndex == deferredViewIndex && currentViewBuilt)) {
+            builtBeforeAuth = false
+            scheduleUsableRelease(deferred)
+        }
+    }
+
+    /** Called on `main` when every live `subscribe_entities` part on the current client has settled (snapshot or refusal). */
+    fun onSnapshotsSettled() {
+        if (disposed()) return
+        if (deferredFor == null) syncAwaitingFromClient()
     }
 
     /** Called in `showConfig` right before `vitroView.setDashboard` for a new [DashboardConfig]. */
     fun onDashboardConfig(anotherDashboard: Boolean) {
         runtimeEntities.clear()
         deferNextConfig = anotherDashboard || dashboardEntitiesFor == null || deferredFor != null
+    }
+
+    /**
+     * Called in `showConfig` when the config on screen is unchanged (`config.source == shown.source`, e.g. returning
+     * from HA's editor via `edited.newer` or a reconnect) so `onViewSelected` is skipped: if the rest was still
+     * waiting on a built view, make sure it settles or releases.
+     */
+    fun onUnchangedConfigShown(currentViewIndex: Int, currentViewBuilt: Boolean) {
+        if (disposed()) return
+        val deferred = deferredFor ?: return syncAwaitingFromClient()
+        if (deferred !== dashboardEntitiesFor) return
+        armHardLimitIfAuthenticated()
+        if (currentViewIndex != deferredViewIndex) {
+            releaseRest()
+        } else if (currentViewBuilt) {
+            onViewBuilt(currentViewIndex)
+        }
     }
 
     /** Called from `vitroView.onViewSelected` whenever a view is selected (or rebuilt). */
@@ -128,9 +170,14 @@ internal class DashboardEntities(
             dashboardEntitiesFor = dashboard
             dashboardEntities = dashboard?.let { CardRouter.dashboardEntities(it, MAX_DASHBOARD_ENTITIES) }
             val extra = extraEntities()
+            val first = if (extra.isEmpty()) selectedRefs else selectedRefs + extra
             val all = dashboardEntities
-            val hasRest = !selectedFollowsAll && all != null && all.any { it !in selectedRefs && it !in extra }
-            val shouldDefer = hasRest && (deferNextConfig || prevDeferred === dashboard)
+            val rest = all?.filterTo(LinkedHashSet()) { it !in first }.orEmpty()
+            // Never defer when the client's scope already covers any entity in the remaining views (e.g. hard limit
+            // already fired during a resource hold, return after an HA edit, or a dashboard sharing those entities):
+            // deferring there would shrink a live subscription set and trigger an unnecessary resubscribe.
+            val alreadyLive = rest.isNotEmpty() && client()?.coversAny(rest) == true
+            val shouldDefer = !selectedFollowsAll && rest.isNotEmpty() && !alreadyLive && (deferNextConfig || prevDeferred === dashboard)
             deferNextConfig = false
             if (shouldDefer && dashboard != null) {
                 if (prevDeferred !== dashboard) {
@@ -139,25 +186,26 @@ internal class DashboardEntities(
                     deferredClient = client()
                     deferredFallbackAll = null
                     deferredFallbackFirst = emptySet()
+                    builtBeforeAuth = false
                     cancelSettle()
-                    armHardLimit()
-                    clearSnapshotWatch()
+                    armHardLimitIfAuthenticated()
                     setAwaitingOtherViews(true, false)
                 } else {
                     deferredViewIndex = view.index
                     deferredFallbackAll = null
                     deferredFallbackFirst = emptySet()
                     cancelSettle()
+                    armHardLimitIfAuthenticated()
                 }
             } else {
                 cancelTimers()
                 deferredFor = null
                 deferredFallbackAll = null
                 deferredFallbackFirst = emptySet()
-                if (!selectedFollowsAll && all != null) watchSecondSnapshot(all)
-                else clearAwaiting(notify = true)
+                builtBeforeAuth = false
             }
             subscribeSelected()
+            if (deferredFor == null) syncAwaitingFromClient()
             return
         }
 
@@ -169,14 +217,18 @@ internal class DashboardEntities(
                 deferredFor = null
                 deferredFallbackAll = null
                 deferredFallbackFirst = emptySet()
-                clearAwaiting(notify = true)
+                builtBeforeAuth = false
+                subscribeSelected()
+                syncAwaitingFromClient()
+                return
             } else if (view.index != deferredViewIndex) {
                 cancelTimers()
                 deferredFor = null
                 deferredFallbackAll = null
                 deferredFallbackFirst = emptySet()
+                builtBeforeAuth = false
                 subscribeSelected()
-                dashboardEntities?.let(::watchSecondSnapshot) ?: clearAwaiting(notify = true)
+                syncAwaitingFromClient()
                 return
             } else {
                 // Rebuilding the initial view (e.g. resources arrived, state rebuild): wait for the rebuilt view's
@@ -192,11 +244,20 @@ internal class DashboardEntities(
         if (disposed()) return
         val deferred = deferredFor ?: return
         if (deferred !== dashboardEntitiesFor || viewIndex != deferredViewIndex) return
+        if (client()?.connection == null) {
+            // Cached config built before authentication: hold until onConnected() so slow connect keeps the deferral.
+            builtBeforeAuth = true
+            return
+        }
+        scheduleUsableRelease(deferred)
+    }
+
+    private fun scheduleUsableRelease(deferred: DashboardConfig) {
         val gen = ++settleGeneration
         main.removeCallbacks(usableReleaseTask)
         val afterFrame = Runnable {
             if (disposed() || gen != settleGeneration || deferredFor !== deferred) return@Runnable
-            main.postDelayed(usableReleaseTask, usableSettleMs)
+            if (usableSettleMs <= 0L) releaseRest() else main.postDelayed(usableReleaseTask, usableSettleMs)
         }
         if (isAttached()) {
             postOnAnimation(Runnable {
@@ -218,15 +279,16 @@ internal class DashboardEntities(
             deferredFor = null
             deferredFallbackAll = null
             deferredFallbackFirst = emptySet()
-            clearAwaiting(notify = true)
+            builtBeforeAuth = false
         }
         subscribeSelected()
+        syncAwaitingFromClient()
     }
 
-    /** Called when an island or card reads an entity at runtime (`hass.states[id]`). */
+    /** Called when an island or native panel reads an entity at runtime (`hass.states[id]`). */
     fun watchRuntime(id: String) {
         if (disposed() || selectedFollowsAll || id in selectedRefs ||
-            (!restDeferred && dashboardEntities?.contains(id) == true) ||
+            client()?.coversEntity(id) == true ||
             runtimeEntities.size >= MAX_RUNTIME_ENTITIES
         ) return
         if (!runtimeEntities.add(id) || runtimeResubscribe) return
@@ -237,6 +299,19 @@ internal class DashboardEntities(
     /** Called when `vitroView.sidebar.onEntitiesChanged` fires. */
     fun onSidebarEntitiesChanged() {
         subscribeSelected(replace = true)
+    }
+
+    /**
+     * Leaving the native dashboard (History, Logbook, editor, fallback link). When [releaseRest] is true and a live
+     * client exists, release any deferred entities immediately so panels like History/Logbook have entity states and
+     * returning with an unchanged config never leaves the rest unsubscribed. Refused/failed dashboards cancel silently.
+     */
+    fun onLeaveDashboard(releaseRest: Boolean) {
+        if (releaseRest && deferredFor != null && client() != null) {
+            releaseRest()
+        } else {
+            cancel()
+        }
     }
 
     /**
@@ -256,7 +331,7 @@ internal class DashboardEntities(
         }
     }
 
-    /** Page left the native dashboard or closed: cancel all timers and snapshot watchers without notifying. */
+    /** Page closed or abandoned without a native dashboard: cancel all timers silently without notifying. */
     fun cancel() {
         cancelTimers()
         main.removeCallbacks(runtimeResubscribeTask)
@@ -266,7 +341,8 @@ internal class DashboardEntities(
         deferredClient = null
         deferredFallbackAll = null
         deferredFallbackFirst = emptySet()
-        clearAwaiting(notify = false)
+        builtBeforeAuth = false
+        setAwaitingOtherViews(false, false)
     }
 
     /** New client or server: cancel pending work and drop the previous server's dashboard scope. */
@@ -291,52 +367,25 @@ internal class DashboardEntities(
         deferredClient = null
         deferredFallbackAll = null
         deferredFallbackFirst = emptySet()
+        builtBeforeAuth = false
 
         if (dashboardEntitiesFor === wasDeferred) {
             subscribeSelected(additive = true)
-            dashboardEntities?.let(::watchSecondSnapshot) ?: clearAwaiting(notify = true)
+            syncAwaitingFromClient()
         } else if (fallbackAll != null && fallbackClient != null && client() === fallbackClient) {
             val extra = extraEntities()
             val first = if (extra.isEmpty()) fallbackFirst else fallbackFirst + extra
             fallbackClient.followEntities(fallbackAll + extra, first = first, additive = true)
-            watchSecondSnapshot(fallbackAll)
+            syncAwaitingFromClient()
         } else {
-            clearAwaiting(notify = true)
+            syncAwaitingFromClient()
         }
     }
 
-    private fun watchSecondSnapshot(all: Set<String>) {
-        clearSnapshotWatch()
-        if (all.isEmpty() || allAnswered(all)) {
-            setAwaitingOtherViews(false, true)
-            return
-        }
-        awaitingIds = all
-        setAwaitingOtherViews(true, false)
-        var unsub: (() -> Unit)? = null
-        val check = Runnable {
-            val mine = unsub ?: return@Runnable
-            if (snapshotWatch !== mine) return@Runnable
-            if (disposed()) {
-                clearSnapshotWatch()
-                return@Runnable
-            }
-            if (allAnswered(awaitingIds)) {
-                clearSnapshotWatch()
-                setAwaitingOtherViews(false, true)
-            }
-        }
-        unsub = store.subscribeSnapshot { main.post(check) }
-        snapshotWatch = unsub
-        // Snapshot may have landed between followEntities() and subscribeSnapshot().
-        if (allAnswered(all)) {
-            clearSnapshotWatch()
-            setAwaitingOtherViews(false, true)
-        }
+    private fun syncAwaitingFromClient() {
+        val awaiting = deferredFor != null || client()?.hasPendingEntitySnapshots() == true
+        setAwaitingOtherViews(awaiting, !awaiting)
     }
-
-    private fun allAnswered(ids: Set<String>): Boolean =
-        ids.all { store[it] != null || store.isMissing(it) }
 
     private fun extraEntities(): Set<String> {
         val sidebar = sidebarEntities()
@@ -347,8 +396,8 @@ internal class DashboardEntities(
         }
     }
 
-    private fun armHardLimit() {
-        if (hardLimitArmed) return
+    private fun armHardLimitIfAuthenticated() {
+        if (hardLimitArmed || client()?.connection == null) return
         hardLimitArmed = true
         main.postDelayed(hardLimitTask, hardLimitMs)
     }
@@ -366,22 +415,11 @@ internal class DashboardEntities(
         }
     }
 
-    private fun clearSnapshotWatch() {
-        snapshotWatch?.invoke()
-        snapshotWatch = null
-        awaitingIds = emptySet()
-    }
-
-    private fun clearAwaiting(notify: Boolean) {
-        clearSnapshotWatch()
-        setAwaitingOtherViews(false, notify)
-    }
-
     companion object {
         /** Quiet settle after the active view's final draw frame (past Clarity's 500 ms free window). */
         internal const val USABLE_SETTLE_MS = 600L
 
-        /** Upper bound on deferring other views' entities if the active view errors, starts offline, or never settles. */
+        /** Upper bound on deferring other views' entities after authentication if the active view never settles. */
         internal const val HARD_LIMIT_MS = 5_000L
     }
 }

@@ -140,7 +140,9 @@ internal class BuildScheduler(private val view: VitroView) {
         VitroThreads.assertMain("BuildScheduler.setAwaitingOtherViewsStates")
         if (awaitingOtherViewsStates == awaiting) return
         awaitingOtherViewsStates = awaiting
-        if (!awaiting && notify) onOtherViewsStatesReady?.invoke()
+        if (!awaiting && notify) {
+            view.mainHandler.post { if (!awaitingOtherViewsStates) onOtherViewsStatesReady?.invoke() }
+        }
     }
 
     /** Views of this dashboard that have waited once: past the wait (states or not), they build. */

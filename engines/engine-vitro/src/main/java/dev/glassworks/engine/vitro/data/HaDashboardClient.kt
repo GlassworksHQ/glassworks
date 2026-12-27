@@ -272,6 +272,9 @@ class HaDashboardClient(
      * snapshots and diffs written to [store]. A first snapshot loads its entities' display data
      * ([HaBootstrapMetadata.loadDisplayFor]).
      */
+    /** Invoked on the reader thread (under no lock) once every live `subscribe_entities` part has settled. */
+    @Volatile internal var onEntitySnapshotsSettled: (() -> Unit)? = null
+
     private val entities: HaEntitySync = HaEntitySync(
         store = store,
         transport = transport,
@@ -279,6 +282,7 @@ class HaDashboardClient(
         storeWriteLock = storeWriteLock,
         onSnapshot = { ids -> metadata.loadDisplayFor(ids) },
         onEveryEntityTooLarge = { listener.onEveryEntityTooLarge() },
+        onSnapshotsSettled = { onEntitySnapshotsSettled?.invoke() },
     )
 
     /**
@@ -399,6 +403,15 @@ class HaDashboardClient(
      */
     fun followEntitiesIfUnscoped(entityIds: Set<String>?, first: Set<String>): Boolean =
         entities.followEntitiesIfUnscoped(entityIds, first)
+
+    /** True when the client's current entity scope already covers [id]. */
+    internal fun coversEntity(id: String): Boolean = entities.coversEntity(id)
+
+    /** True when the client's current entity scope already covers any entity in [ids]. */
+    internal fun coversAny(ids: Set<String>): Boolean = entities.coversAny(ids)
+
+    /** True while any live `subscribe_entities` part of the current scope still awaits its first snapshot. */
+    internal fun hasPendingEntitySnapshots(): Boolean = entities.hasPendingSnapshots()
 
     /**
      * The page shows [urlPath] again without asking: an answer still on its way for another path is dropped, and
