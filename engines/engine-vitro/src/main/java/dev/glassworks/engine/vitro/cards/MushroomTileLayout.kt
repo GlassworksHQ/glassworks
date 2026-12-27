@@ -534,4 +534,17 @@ internal class MushroomTemplateViews(
     var placeLabels: (() -> Unit)? = null
     var iconColor: Int = 0
     var badgeColor: Int = 0
+
+    fun layoutLabels(available: Int, paddingTop: Int, grownPx: Int) {
+        if (row.visibility == GONE) return
+        val lp = row.layoutParams as? LayoutParams
+        if (lp != null && lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL) {
+            val free = available - row.measuredHeight - lp.topMargin - lp.bottomMargin
+            // Pixels restored to the padding and lines at measure time are not free space.
+            val space = if (placeLabels == null) free else free - grownPx
+            val want = paddingTop + kotlin.math.floor(space / 2f + 0.5f).toInt() + lp.topMargin
+            if (want != row.top) row.offsetTopAndBottom(want - row.top)
+        }
+        placeLabels?.invoke()
+    }
 }

@@ -269,18 +269,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         tileContainer?.let { snapTileState(it) }
         featureTracks?.let { layoutFeatureTracks(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
-        val info = mushroom ?: return
-        val row = info.row
-        if (row.visibility == GONE) return
-        val lp = row.layoutParams as? FrameLayout.LayoutParams
-        if (lp != null && lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL) {
-            val free = (bottom - top) - paddingTop - paddingBottom - row.measuredHeight - lp.topMargin - lp.bottomMargin
-            // Pixels restored to the padding and lines at measure time are not free space.
-            val space = if (info.placeLabels == null) free else free - grownPx
-            val want = paddingTop + kotlin.math.floor(space / 2f + 0.5f).toInt() + lp.topMargin
-            if (want != row.top) row.offsetTopAndBottom(want - row.top)
-        }
-        info.placeLabels?.invoke()
+        mushroom?.layoutLabels(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
     }
 
     // Outside fixed grid rows, center both lines together before rounding the negative border margins.
