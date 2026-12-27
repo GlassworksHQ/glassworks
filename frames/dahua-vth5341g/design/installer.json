@@ -31,12 +31,12 @@
     "asks": {
       "fastboot": {
         "title": "One click to continue",
-        "body": "The panel restarted into its stock Rockchip Loader.",
+        "body": "Your panel restarted into its stock Rockchip Loader.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
         "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "px30_evb (2207:0006)"
       },
       "connect": {
@@ -61,8 +61,8 @@
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip MaskROM / Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip MaskROM / Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+      "win": "Use Zadig to give Rockchip MaskROM / Loader (2207:330d) the WinUSB driver once, then unplug your panel and plug it back in.",
+      "linux": "Add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
@@ -83,7 +83,7 @@
         "restored": "Your panel is restarting with Dahua's original software and apps restored."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged into Micro-USB. Kiln removes Glassworks, restores Dahua's apps, and restarts straight into U-Boot Loader without needing TP1–TP2.",
+        "lede": "Keep your panel powered on and plugged into Micro-USB. Kiln removes Glassworks, turns Dahua's apps back on, and restarts straight into recovery mode without needing TP1–TP2.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and Dahua's apps are back on",
         "stillOn": "Dahua's apps are back on, but Glassworks is still active"
@@ -98,12 +98,12 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
@@ -112,7 +112,7 @@
       "A Micro-USB data cable and a small screwdriver to remove the rear cover",
       "Tweezers (or a jumper wire) to briefly bridge TP1–TP2 during PoE cold boot on first install"
     ],
-    "wayBack": "Kiln backs up your stock partitions before writing anything, never modifies U-Boot or /system, and Undo restarts into stock U-Boot Loader over ADB to restore stock boot.img.",
+    "wayBack": "Kiln saves a backup before writing anything, leaves the bootloader and system untouched, and Undo restarts into recovery mode automatically to restore Dahua's original software.",
     "why": "MaskROM handoff, stock U-Boot Loader without a 32 MiB read wall, Magisk v31.1 boot patch, and reversible in-RAM debloat were verified on real DHI-VTH5341G-W hardware."
   }
 }

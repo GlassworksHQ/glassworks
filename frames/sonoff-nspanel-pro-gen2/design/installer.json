@@ -107,12 +107,12 @@
     "asks": {
       "fastboot": {
         "title": "One click to continue",
-        "body": "The panel restarted into Kiln's temporary installer.",
+        "body": "Your panel restarted into Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
         "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "PX30_Android11 (2207:0006)"
       },
       "connect": {
@@ -142,9 +142,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in.",
+      "win": "Use Zadig to give Rockchip Loader (2207:330d) the WinUSB driver once, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then, with the rear relay base detached, unplug USB-C and hold UBOOT while plugging it back in.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in."
+      "linux": "Add a one-time udev rule for 2207:330d, then (with the rear relay base detached) unplug USB-C and hold UBOOT while plugging it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-gen2/README.md#troubleshooting",
@@ -165,7 +165,7 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen, and your Wi-Fi and settings were kept."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and hands the home screen back to eWeLink before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and eWeLink is back on",
         "stillOn": "eWeLink is back on, but Glassworks is still active"
@@ -180,12 +180,12 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
@@ -195,7 +195,7 @@
       "A small Phillips screwdriver to remove the 4 back-plate screws and loosen the 4 top board screws",
       "Mains disconnected: detach from the relay base and power over USB only"
     ],
-    "wayBack": "Kiln backs up the boot image, both U-Boot copies, and recovery before writing anything, and Undo restores them.",
+    "wayBack": "Kiln saves a backup of your panel's startup and system software before writing anything, and Undo restores it.",
     "why": "The picker's What you'll need bar, verified on a real NSPanel Pro (Gen 2) on 2026-12-21."
   }
 }

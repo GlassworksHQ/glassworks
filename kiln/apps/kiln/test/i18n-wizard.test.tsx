@@ -41,14 +41,14 @@ describe('the wizard in German', () => {
     s.close();
     cleanup();
     const en = wizard(false);
-    expect(screen.getByRole('heading', { name: 'Put the panel in recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Put your panel in recovery mode' })).toBeTruthy();
     en.close();
   });
 
   it('shows a failure the session explained in English in German', () => {
     const s = wizard(true);
     const failure = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none');
-    expect(failure.title).toBe('No panel in recovery mode');
+    expect(failure.title).toBe("Kiln can't see your panel");
     act(() => s.store.dispatch({ type: 'fail', failure }));
     expect(screen.getByRole('heading', { name: 'Kein Panel im Wiederherstellungsmodus' })).toBeTruthy();
     expect(screen.getByText('Es wurde nichts geschrieben.')).toBeTruthy();

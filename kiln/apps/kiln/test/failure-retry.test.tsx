@@ -26,21 +26,21 @@ describe('Try again after a failed write', () => {
     const s = demoSession(s1Demo, 'error-written'); // its Connect is a picker closed with nothing picked
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => enterDemo(s, s1Demo, 'error-written'));
-    expect(screen.getByRole('heading', { name: 'Something went wrong while writing' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'The install stopped partway through' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText(/An earlier attempt already changed the panel\./)).toBeTruthy(); // not "Nothing is written yet."
+    expect(await screen.findByText(/An earlier try already changed your panel\./)).toBeTruthy(); // not "Nothing is written yet."
     expect(screen.queryByText(/Nothing is written yet/)).toBeNull();
     // the way back is right there too, not only after another failed Connect
-    expect(screen.getByRole('button', { name: 'Undo with your backup' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Undo install' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
 
-    expect(await screen.findByRole('heading', { name: 'No panel in recovery mode' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Kiln can\'t see your panel' })).toBeTruthy();
     // what happened, then how to fix it in its own callout (#672)
-    expect(document.querySelector('main .note')?.textContent).toBe('This attempt wrote nothing; an earlier try did.');
-    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent)
-      .toBe('How to fix itUnplug it, repeat the recovery steps with a data cable, and check the one-time USB driver setup on Windows or Linux. Then use Undo with your backup.');
-    expect(screen.getAllByRole('button', { name: 'Undo with your backup' })[0]!.className).toMatch(/ember/);
+    expect(document.querySelector('main .note')?.textContent).toBe('This try wrote nothing, though an earlier try did write to your panel.');
+    expect(screen.getByRole('group', { name: 'What to try next' }).textContent)
+      .toBe('What to try nextUnplug your panel, repeat the recovery steps with a USB data cable, and check the one-time USB setup on Windows or Linux. Then use Undo with your backup.');
+    expect(screen.getAllByRole('button', { name: 'Undo install' })[0]!.className).toMatch(/ember/);
     expect(s.store.state.failure).toMatchObject({ at: 1, wrote: true });
     s.close();
   });

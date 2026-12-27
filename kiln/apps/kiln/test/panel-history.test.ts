@@ -29,7 +29,7 @@ describe('the panel\'s history', () => {
     registry.set(entry(two)); // what S1's renew does
     expect(two.store.state.changed).toBe('written');
     closedList(two);
-    expect(two.store.state.failure).toMatchObject({ wrote: true, body: expect.stringMatching(/^This attempt wrote nothing; an earlier try did\. /) });
+    expect(two.store.state.failure).toMatchObject({ wrote: true, body: expect.stringMatching(/^This try wrote nothing, though an earlier try did write to your panel\. /) });
   });
 
   it('carries across a reload of the tab', async () => {
@@ -55,7 +55,7 @@ describe('the panel\'s history', () => {
     registry.set(entry(two));
     expect(two.store.state.changed).toBeUndefined();
     closedList(two);
-    expect(two.store.state.failure).toMatchObject({ wrote: false, body: expect.stringMatching(/^Nothing was written\. /) });
+    expect(two.store.state.failure).toMatchObject({ wrote: false, body: expect.stringMatching(/^Your panel is safe\. Nothing was written\. /) });
   });
 
   it('keeps the frames apart', () => {
@@ -85,7 +85,7 @@ describe('with this tab\'s storage blocked', () => {
     again.registry.set(entry(two));
     expect(two.store.state.changed).toBe('unknown');
     closedList(two);
-    expect(two.store.state.failure!.body).toMatch(/^This attempt wrote nothing\. Kiln can't tell if an earlier try in this browser tab did\. /);
+    expect(two.store.state.failure!.body).toMatch(/^This try wrote nothing\. Kiln can't tell whether an earlier try in this browser tab changed your panel\. /);
     expect(two.store.state.failure!.body).not.toMatch(/Nothing was written/);
     const three = fresh(demo.demoSession);
     again.registry.set(entry(three)); // Back to Kiln and the frame again: still unknown

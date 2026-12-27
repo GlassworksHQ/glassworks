@@ -119,7 +119,7 @@ describe('Connect screen recovery methods (Shelly Wall Display X2i)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Restart into Loader' }));
     });
 
-    expect(document.body.textContent).toContain("Couldn't restart into recovery mode");
+    expect(document.body.textContent).toContain("Kiln couldn't restart your panel into recovery mode");
     expect(document.body.textContent).toContain('ADB refused reboot:loader');
     expect(embers()).toEqual(['Restart into Loader']);
   });

@@ -283,7 +283,7 @@ describe('Lemon Glass Panes', () => {
   it.each(['image-download-error', 'image-download-bad'] as const)('%s: Kiln\'s bug, Try again and Report this, nothing to pick by hand', async (d) => {
     const flash = await show(d);
     const alert = screen.getByRole('alert').textContent!;
-    expect(alert).toMatch(/Nothing was written to the Mirror — this is a problem on Kiln's side\./);
+    expect(alert).toMatch(/Nothing was written to the Mirror\. This is on Kiln's side, not yours\./);
     if (d === 'image-download-bad') expect(alert).toMatch(/This download doesn’t match the published release, so Kiln discarded it\./);
     else expect(alert).toMatch(/^Kiln couldn’t download this file\. /);
     expect(alert).not.toMatch(/proxy|Refract|SHA-256/); // the plumbing stays in the technical log (#672)
@@ -296,7 +296,7 @@ describe('Lemon Glass Panes', () => {
     fireEvent.click(summary);
     fireEvent.click(screen.getByText('Preview'));
     const preview = document.querySelector('.report-preview')?.textContent;
-    expect(preview).toContain(bad ? 'failed verification' : 'download failed');
+    expect(preview).toContain(bad ? "didn't pass its check" : 'download stopped');
     expect(preview).not.toMatch(/proxy|Refract|SHA-256/);
     fireEvent.click(screen.getByText('Edit report'));
     fireEvent.click(screen.getByText('Not now'));

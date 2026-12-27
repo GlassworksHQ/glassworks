@@ -26,7 +26,7 @@ function session() {
   return { s, fail, d, writtenRun, failure: () => s.store.state.failure! };
 }
 const closed = () => new DOMException('No device selected.', 'NotFoundError');
-const EARLIER = /^This attempt wrote nothing; an earlier try did\. /;
+const EARLIER = /^This try wrote nothing, though an earlier try did write to your panel\. /;
 
 describe('after a run that wrote', () => {
   it.each<Flow>(['install', 'undo'])('%s: a retry that fails before its own write keeps Undo', (flow) => {
@@ -36,8 +36,8 @@ describe('after a run that wrote', () => {
     d({ type: 'go', screen: 'connect' }); // Try again
     d({ type: 'start', flow, now: 1 });
     fail(2, new Error('transferIn: the device was disconnected'));
-    expect(failure()).toMatchObject({ title: 'The panel disconnected', wrote: true });
-    expect(failure().body).toBe('This attempt wrote nothing; an earlier try did. Put the panel back into recovery mode and use Undo with your saved backup (in this browser or your backup ZIP file).');
+    expect(failure()).toMatchObject({ title: 'Your panel disconnected', wrote: true });
+    expect(failure().body).toBe('This try wrote nothing, though an earlier try did write to your panel. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
   });
 
   it('a fastboot device list closed on the retry (step 2) keeps Undo', () => {
@@ -69,6 +69,6 @@ describe('after a run that wrote', () => {
     expect(s.store.state.changed).toBeUndefined();
     d({ type: 'go', screen: 'connect', flow: 'install' });
     fail(1, closed());
-    expect(failure()).toMatchObject({ wrote: false, body: expect.stringMatching(/^Nothing was written\./) });
+    expect(failure()).toMatchObject({ wrote: false, body: expect.stringMatching(/^Your panel is safe\. Nothing was written\./) });
   });
 });

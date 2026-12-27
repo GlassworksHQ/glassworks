@@ -34,7 +34,7 @@ describe('the calm moments', () => {
   it('while it writes: the backup is saved, and every write is read back', async () => {
     const s = await show('install');
     expect(s.store.state.screen).toBe('firing');
-    expect(screen.getByText(/Kiln reads every write back to check it\./)).toBeTruthy();
+    expect(screen.getByText(/Kiln reads back every part it writes to make sure it matches\./)).toBeTruthy();
   });
 
   it('Done: first the backup, then Home Assistant, in that order', async () => {
@@ -42,7 +42,7 @@ describe('the calm moments', () => {
     const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby'));
     expect(groups.indexOf('backup-h')).toBeLessThan(groups.indexOf('next-h'));
     const backup = within(screen.getByRole('group', { name: 'First, save your backup' }));
-    fireEvent.click(backup.getByRole('button', { name: 'Download ZIP' }));
+    fireEvent.click(backup.getByRole('button', { name: 'Download backup' }));
     expect(backup.getByRole('status').textContent).toContain('This demo has no device data');
     expect(within(screen.getByRole('group', { name: 'Then, in Home Assistant' })).getByText(/Home Assistant finds it by itself\./)).toBeTruthy();
   });
@@ -54,7 +54,7 @@ describe('the calm moments', () => {
     const pending = new Promise<void>((resolve) => { finish = resolve; });
     const save = vi.spyOn(session, 'downloadBackup').mockReturnValue(pending);
     expect(screen.getByText(session.store.state.done!.backup!.name)).toBeTruthy();
-    const button = screen.getByRole('button', { name: 'Download ZIP' });
+    const button = screen.getByRole('button', { name: 'Download backup' });
     fireEvent.click(button);
     expect(button).toHaveProperty('disabled', true);
     fireEvent.click(button);
@@ -72,7 +72,7 @@ describe('the calm moments', () => {
     expect(card.getByText(/This demo has no device data/)).toBeTruthy();
     fireEvent.click(card.getByRole('button', { name: 'More help' }));
     expect(card.queryByRole('link', { name: /Recovery and troubleshooting/ })).toBeNull();
-    expect(card.getAllByRole('button', { name: 'Undo with your backup' })).toHaveLength(1);
+    expect(card.getAllByRole('button', { name: 'Undo install' })).toHaveLength(1);
     fireEvent.click(card.getByRole('button', { name: 'Report a problem' }));
     expect(await screen.findByRole('heading', { name: 'Report a problem' })).toBeTruthy();
   });
@@ -80,7 +80,7 @@ describe('the calm moments', () => {
   it('an error: whether anything was written, first, then how to fix it in its own callout', async () => {
     await show('error');
     expect(screen.queryByRole('button', { name: 'Download backup' })).toBeNull();
-    expect(document.querySelector('main .note.ok')?.textContent).toBe('Nothing was written.');
-    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent).toMatch(/^How to fix itPlug the cable straight into this computer/);
+    expect(document.querySelector('main .note.ok')?.textContent).toBe('Your panel is safe. Nothing was written.');
+    expect(screen.getByRole('group', { name: 'What to try next' }).textContent).toMatch(/^What to try nextPlug the cable straight into this computer/);
   });
 });

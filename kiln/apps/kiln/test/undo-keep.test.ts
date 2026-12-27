@@ -61,7 +61,7 @@ describe('Undo, keeping the settings', () => {
     await session.undoContinue();
     expect(panel.run).not.toHaveBeenCalled();
     const note = session.store.state.undo.note!;
-    expect(note).toMatchObject({ kind: 'err', title: 'Couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
+    expect(note).toMatchObject({ kind: 'err', title: 'Kiln couldn\'t verify this backup', link: { href: s1PlusUi.help.undo } });
     expect(note.sub).toMatch(/not-backed-up.*Your panel is safe and nothing was changed\.$/);
     expect(note.title).not.toMatch(/adb/);
   });

@@ -131,7 +131,7 @@ describe('the test install', () => {
     const s = await appDemo(mirrorEntry, 'undo-pending', true);
     expect(s.state).toMatchObject({ screen: 'checks', report: { pendingHome: MIRROR_KIOSK } });
     render(<AppFlow session={s} />);
-    expect(screen.getByText('Give the home screen back')).toBeTruthy();
+    expect(screen.getByText('Restore home screen')).toBeTruthy();
   });
 
   it('Connect asks for the device inside the click, before anything is awaited', () => {
@@ -176,7 +176,7 @@ describe('the test install', () => {
     await s.undo();
     m.run = async () => { throw new Error('USB transfer failed'); };
     await s.again();
-    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/went away: USB transfer failed/) });
+    expect(s.state).toMatchObject({ screen: 'pick', flow: undefined, result: undefined, connectError: expect.stringMatching(/disconnected \(USB transfer failed\)/) });
   });
 
   it('reading the Mirror again twice reads it once, and never lands on a running install', async () => {
