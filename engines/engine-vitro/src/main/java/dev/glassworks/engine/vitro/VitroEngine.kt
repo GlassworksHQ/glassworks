@@ -806,8 +806,9 @@ class VitroEngine(
             subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
             subscribeWs = requests::subscribe,
             subscribeWsFresh = requests::subscribeFresh,
-            subscribeTemplate = { tpl, onRendered ->
-                client?.subscribeTemplate(tpl, onRendered) ?: {}
+            subscribeTemplate = { tpl, onRendered -> client?.subscribeTemplate(tpl, onRendered) ?: {} },
+            subscribeTemplateWithError = { tpl, onRendered, onError ->
+                client?.subscribeTemplate(tpl, onRendered, onError) ?: run { onError(null); {} }
             },
             subscribeWsStarted = requests::subscribeStarted,
             // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
