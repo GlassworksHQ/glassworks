@@ -281,7 +281,7 @@ class WelcomeChoiceTest {
         val hiccups = repeatPattern(20, 16.67f) + repeatPattern(2, 140f) + repeatPattern(30, 16.67f) + repeatPattern(3, 80f) + repeatPattern(70, 16.67f)
         assertEquals("two of 140 ms, then three of 80", emptyList<Any>(), simulate(hiccups, WelcomeLevel.LEAN))
         // Nor does a stall make a mildly slow panel skip a level.
-        val spiked = simulate(repeatPattern(30, 36.5f) + 400f, WelcomeLevel.FULL)
+        val spiked = simulate(repeatPattern(15, 36.5f) + 400f + repeatPattern(20, 36.5f), WelcomeLevel.FULL)
         assertEquals(listOf(WelcomeChoice.Action.Down(WelcomeLevel.GOOD)), spiked.map { it.second })
     }
 

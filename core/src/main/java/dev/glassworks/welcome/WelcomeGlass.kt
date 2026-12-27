@@ -178,8 +178,8 @@ object WelcomeChoice {
  *
  * Before it shows anything it draws its dearest moment out of sight and picks a starting [WelcomeLevel] ([WelcomeChoice]).
  * That needs no view yet, so [warm] can do it while the app still starts. [start] says when its first picture is on screen,
- * or that this device can't. During playback, [Frames] steps down on sustained slow frames and fires [onTooSlow] if even
- * the last level is clearly too slow. [free] gives back the context, its pictures and the thread at once. Main thread, but
+ * or that this device can't. During playback, [Frames] steps down on sustained slow frames and fires [onTooSlow] if it's
+ * clearly too slow with no level left to step down to. [free] gives back the context, its pictures and the thread at once. Main thread, but
  * for what runs on its own.
  */
 class WelcomeGlass(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
@@ -415,7 +415,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             motion.leanY += (y - motion.leanY) * k
         }
 
-        /** Steps down on sustained slow frames; gives up calmly if even BARE is clearly too slow. False: stopped. */
+        /** Steps down on sustained slow frames; gives up calmly if it's clearly too slow with no level left. False: stopped. */
         internal fun watch(ms: Float): Boolean {
             if (leaving || asked != null) return true
             val l = level ?: return false
