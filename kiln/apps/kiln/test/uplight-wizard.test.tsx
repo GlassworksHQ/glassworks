@@ -26,6 +26,9 @@ import { failureLog, registry } from '../src/wizard/registry';
 import { status } from '../src/wizard/routes';
 import type { Session } from '../src/wizard/session';
 import { Wizard } from '../src/wizard/Wizard';
+import { ImageFlow } from '../src/device/DevicePage';
+import { imageDemo } from '../src/device/imageDemo';
+import { handTo, mirrorEntry } from './mirror-frame';
 import { demoFrame as s1Demo, frame as s1PlusUi } from './s1-frame';
 
 const ORIG_UA = navigator.userAgent;
@@ -102,7 +105,7 @@ describe('Uplight wizard Connect states', () => {
 
     // X2i resistor waiting keeps pinhole G warning, 240 kΩ pinout card, and ~2 seconds removal step
     const x2i = await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     await act(async () => { x2i.store.dispatch({ type: 'busy', busy: 'connect' }); });
     expect(document.body.textContent).toContain('do not use pinhole G');
     expect(document.body.textContent).toContain('Wait ~2 seconds, then remove the resistor');
@@ -121,7 +124,7 @@ describe('Uplight wizard Connect states', () => {
     fireEvent.click(firstStep);
     expect(firstStep.getAttribute('aria-pressed')).toBe('true');
 
-    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    fireEvent.click(screen.getByRole('radio', { name: /220 kΩ resistor/i }));
     const resistorStep1 = screen.getByRole('button', { name: 'Step 1' });
     expect(resistorStep1.getAttribute('aria-pressed')).toBe('false');
   });
@@ -789,6 +792,70 @@ describe('On Android phone landing page', () => {
     fireEvent.click(browseBtn);
     await waitFor(() => {
       expect(document.activeElement?.id).toBe('pick');
+    });
+  });
+});
+
+describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
+  it('Mirror choice uses Uplight stage, switches Your original <-> Not kept plate, and keeps the no-way-back warning visible', async () => {
+    const out = await imageDemo(mirrorEntry, 'image-choose', true, {}, handTo().handOver);
+    render(<ImageFlow image={out.image} app={out.app} />);
+    await act(async () => { await Promise.resolve(); });
+
+    expect(screen.getByRole('heading', { name: 'Choose what to install on the Mirror' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Saves a restore point before it changes lululemon’s system.');
+    expect(document.body.textContent).toContain('Can’t go back to lululemon’s software.');
+    expect(document.body.textContent).toContain('Your original');
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+
+    fireEvent.click(screen.getByRole('radio', { name: 'A whole new system' }));
+    expect(document.body.textContent).toContain('Not kept');
+    expect(document.body.textContent).not.toContain('Your original');
+  });
+
+  it('Undo Step 1 (no backup vs earlier write vs Mirror 1.1) keeps one ember button and honest copy', async () => {
+    await show('undo-none');
+    expect(document.body.textContent).toContain('Nothing written yet');
+    expect(document.body.textContent).toContain('No copy yet');
+    const embers = [...document.querySelectorAll('.btn.ember')].map((el) => el.textContent);
+    expect(embers).toEqual(['Choose file']);
+    const cont = screen.getByRole('button', { name: 'Continue' });
+    expect(cont.hasAttribute('disabled')).toBe(true);
+    expect(cont.getAttribute('aria-describedby')).toBe('undo-continue-hint');
+    cleanup();
+
+    await show('undo-changed');
+    expect(document.body.textContent).not.toContain('Nothing written yet');
+    expect(document.body.textContent).toContain('An earlier attempt already changed the panel.');
+    cleanup();
+
+    await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Restore your backup' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Your original');
+    cleanup();
+
+    await show('restore', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Restoring your backup' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Restore and verify your backup');
+    expect(document.body.textContent).not.toContain('Restore and verify your original software');
+    cleanup();
+
+    await show('undo-done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Your backup is restored.' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Every part verified');
+    expect(document.body.textContent).not.toContain('Original software is restored.');
+  });
+
+  it('Undo Done on S1 Plus shows updated heading, verification card, and Install Glassworks again route', async () => {
+    const s = await show('undo-done');
+    expect(screen.getByRole('heading', { name: 'Original software is restored.' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Every part verified');
+    const embers = [...document.querySelectorAll('.btn.ember')].map((el) => el.textContent);
+    expect(embers).toEqual(['Back to Kiln']);
+    fireEvent.click(screen.getByRole('button', { name: 'Install Glassworks again' }));
+    await waitFor(() => {
+      expect(s.store.state.screen).toBe('connect');
+      expect(s.store.state.flow).toBe('install');
     });
   });
 });

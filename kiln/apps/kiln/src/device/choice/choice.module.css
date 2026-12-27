@@ -1,37 +1,331 @@
-/* What goes on the device (issue 579): the image cards and the owner line. Brand tokens only; the pick is an ink ring, as on the picker (ember is the action, docs/design/kiln/system.md). */
-.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.cards.one { grid-template-columns: minmax(0, 1fr); }
-.more { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.card {
-  position: relative; display: grid; gap: 10px; align-content: start; text-align: left; cursor: pointer;
-  padding: 16px; border-radius: 16px; border: 1px solid var(--edge); background: var(--well); color: inherit; font: inherit;
+/* Image choice on the Uplight: stacked glass cards, neutral selection ring, 8 px status dots, single ember Continue. */
+.cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
-.card:hover { border-color: color-mix(in srgb, var(--fg) 24%, transparent); }
-/* the radio covers the whole card; the project link sits above it */
-.pick { position: absolute; inset: 0; z-index: 0; border: 0; padding: 0; margin: 0; background: none; border-radius: inherit; cursor: pointer; }
-.pick:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
-.card > :not(.pick) { pointer-events: none; }
-.above { position: relative; z-index: 1; pointer-events: auto; }
-.card[data-state="checked"] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), 0 14px 40px -26px color-mix(in srgb, var(--night) 45%, transparent); background: var(--glass); }
-.card[data-state="checked"] :global(.rd) { border: 4.5px solid var(--ink); }
-.head { display: flex; align-items: center; gap: 10px; }
-.head :global(.pill) { margin-left: auto; }
-.name { font-weight: 500; font-size: 18px; letter-spacing: -0.01em; }
-.summary { color: var(--muted); font-size: 14px; }
-/* the frame's advice: the recommended way in ink (never a status color), and its trade in plain text */
-.rec { color: var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.trade { font-size: 14px; color: var(--fg); }
-.release { font-size: 13px; color: var(--muted); }
-.release code { font-size: 12px; }
-.facts { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0; font-size: 13px; color: var(--muted); }
-.facts > span:not(:last-child)::after { content: "·"; margin: 0 8px; color: var(--faint); }
-.facts :global(.link) { font-size: inherit; }
-.whose { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-.whose :global(.link) { font-size: inherit; }
-.fg { color: var(--fg); font-weight: 500; }
-.from { border-left: 2px solid var(--edge); padding-left: 10px; }
-.fileHead { display: flex; align-items: baseline; gap: 10px; }
-.progress { display: grid; gap: 6px; }
-@media (max-width: 760px) {
-  .cards { grid-template-columns: minmax(0, 1fr); }
+
+.card {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: 7px;
+  align-content: start;
+  text-align: left;
+  cursor: pointer;
+  padding: 15px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: inherit;
+  font: inherit;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.card:hover {
+  border-color: color-mix(in srgb, var(--fg) 26%, transparent);
+}
+
+/* The radio covers the whole card; links sit above it so they remain keyboard- and screen-reader-reachable. */
+.pick {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  background: none;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.pick:focus-visible {
+  outline: 2px solid var(--fg);
+  outline-offset: 2px;
+}
+
+/* Keep the full-card overlay radio transparent so UplightShell's generic radio highlight never veils card text. */
+[role="radiogroup"].cards .card button.pick[role="radio"][data-state="checked"][aria-checked="true"],
+[role="radiogroup"].cards .card button.pick[role="radio"][data-state="checked"][aria-checked="true"]:hover {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.card > :not(.pick) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.above {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+}
+
+.card[data-state="checked"] {
+  border-color: var(--fg);
+  background: color-mix(in srgb, var(--fg) 4%, var(--glass));
+}
+
+.card[data-state="checked"] :global(.rd) {
+  border-color: var(--fg);
+  background: radial-gradient(circle, var(--fg) 40%, transparent 45%);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.head :global(.rd) {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1.5px solid var(--track);
+}
+
+.head :global(.pill) {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+}
+
+.rec,
+.badge {
+  color: var(--muted);
+  border: 1px solid var(--edge);
+  background: transparent;
+}
+
+.name {
+  font-weight: 500;
+  font-size: 17px;
+  letter-spacing: -0.015em;
+  color: var(--fg);
+}
+
+.summary {
+  padding-left: 30px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.meta {
+  display: grid;
+  gap: 7px;
+  margin-top: 4px;
+  padding-top: 12px;
+  padding-left: 30px;
+  border-top: 1px solid var(--edge);
+}
+
+.meta :global(.usual) {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.trade {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.trade b {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--green);
+  transform: translateY(-1px);
+}
+
+.dotWarn {
+  background: var(--amber);
+}
+
+@media (prefers-color-scheme: dark) {
+  .dot {
+    box-shadow: 0 0 9px -1px var(--green);
+  }
+  .dotWarn {
+    box-shadow: 0 0 9px -1px var(--amber);
+  }
+}
+
+.metaFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding-left: 30px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.release {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.release code {
+  font-size: 12px;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.facts > span:not(:last-child)::after {
+  content: "·";
+  margin: 0 7px;
+  color: var(--faint);
+}
+
+.facts :global(.link) {
+  font-size: inherit;
+  color: var(--muted);
+}
+
+.acts {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin-top: 8px;
+}
+
+.quietLink {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  min-height: 36px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+.quietLink:hover {
+  color: var(--fg);
+  text-decoration-color: var(--fg);
+}
+
+.footRow :global(.foot) {
+  padding-top: 6px;
+}
+
+.footRow :global(.foot .btn.back) {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.footRow :global(.foot .btn.back:hover) {
+  color: var(--fg);
+}
+
+.whose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.whose :global(.link) {
+  font-size: inherit;
+}
+
+.fg {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.from {
+  border-left: 2px solid var(--edge);
+  padding-left: 10px;
+}
+
+.fileHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.progress {
+  display: grid;
+  gap: 6px;
+}
+
+@media (max-width: 860px) {
+  .summary,
+  .meta,
+  .metaFoot {
+    padding-left: 0;
+  }
+
+  .acts {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .acts :global(.btn.ember) {
+    width: 100%;
+  }
+
+  .quietLink {
+    align-self: center;
+  }
+}
+
+@media (max-width: 420px) {
+  .head {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+
+  .head :global(.pill) {
+    margin-left: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
 }

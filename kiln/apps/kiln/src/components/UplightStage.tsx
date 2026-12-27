@@ -95,7 +95,6 @@ export interface StackStageProps {
 export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalInStack, aside = 'none', asideLabel }: StackStageProps) {
   const t = useKilnT();
   const plates = [PLATE_BOTTOM, PLATE_MID, PLATE_TOP] as const;
-  const origD = originalInStack?.at === 'bottom' ? PLATE_BOTTOM : PLATE_MID;
   const showNewLabel = !originalInStack && !coolTop && ember[1] > 0;
   const showAppLabel = !originalInStack && (coolTop || ember[2] > 0);
 
@@ -135,7 +134,9 @@ export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalI
             })}
             <path d={PLATE_TOP} fill="url(#gw-lit)" fillOpacity={coolTop ? 1 : 0} />
             {originalInStack && (
-              <path d={origD} fill="url(#gw-keep)" fillOpacity={1} stroke="currentColor" strokeOpacity={0.32} strokeWidth="1" />
+              <g className={`${s.origPlate} ${originalInStack.at === 'bottom' ? s.origBottom : ''}`}>
+                <path d={PLATE_MID} fill="url(#gw-keep)" fillOpacity={1} stroke="currentColor" strokeOpacity={0.32} strokeWidth="1" />
+              </g>
             )}
           </svg>
           <div className={s.towerLabels}>
@@ -199,13 +200,16 @@ function panelAspect(design?: FrameDesign): 'wide' | 'square' | 'portrait' {
   return 'wide';
 }
 
-export function PanelStage({ frameId, awake = false, subtitle, lamp }: {
+export function PanelStage({ frameId, awake = false, subtitle, lamp, aside = 'none', asideLabel }: {
   frameId: string;
-  /** True on Done: shows the dashboard render and cools the lamp to sky-to-violet. */
+  /** True on Done / Choice: shows the dashboard render; lamp color stays controlled by `lamp`. */
   awake?: boolean;
   /** Optional status line on the panel's welcome screen (e.g. "Connected to Home Net"). */
   subtitle?: string;
   lamp?: LampSpec;
+  /** Optional floating backup/original plate beside the panel (e.g. image choice). */
+  aside?: 'kept' | 'missing' | 'none';
+  asideLabel?: string;
 }) {
   const t = useKilnT();
   const design = FRAMES.find((f) => f.id === frameId);
@@ -216,6 +220,21 @@ export function PanelStage({ frameId, awake = false, subtitle, lamp }: {
   return (
     <UplightStageFrame lamp={lamp ?? { height: 1, cool: awake }}>
       <div className={s.panelArea} aria-hidden="true">
+        {aside !== 'none' && (
+          <div className={`${s.aside} ${aside === 'missing' ? s.miss : ''}`}>
+            <svg viewBox="4 14 112 72" aria-hidden="true">
+              <path
+                d={PLATE_ASIDE}
+                fill={aside === 'missing' ? 'none' : 'url(#gw-keep)'}
+                stroke="currentColor"
+                strokeOpacity={aside === 'missing' ? 0.42 : 0.28}
+                strokeDasharray={aside === 'missing' ? '4 3' : undefined}
+                strokeWidth="1"
+              />
+            </svg>
+            <span>{asideLabel ?? (aside === 'missing' ? t('stage.notKept') : t('stage.yourOriginal'))}</span>
+          </div>
+        )}
         <div className={frameCls}>
           <div className={s.panelScreen}>
             <div className={s.panelWelcome} style={{ opacity: awake ? 0 : 1 }}>
