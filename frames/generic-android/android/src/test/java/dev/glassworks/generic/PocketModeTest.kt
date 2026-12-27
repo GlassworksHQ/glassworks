@@ -1641,7 +1641,7 @@ class PocketModeTest {
         assertEquals("$remote/lovelace/0?external_auth=1", loads().last())
         drawn(mayMove = true)
         awaitStill("sure") { KioskPrefs(app).homes!!.current!!.sure }
-        await("moved in: ${loads()}") { idle(); true.takeIf { loads().last().startsWith("$local/") } }
+        awaitStill("moved in: ${loads()}") { true.takeIf { loads().last().startsWith("$local/") } }
         assertTrue("not before it was sure: ${ha.sent}", ha.sent.all { it.startsWith(remote) })
         assertFalse("nobody was asked", texts(a).any { it.startsWith("Are you at") })
         assertEquals(HOME, KioskPrefs(app).homes!!.current!!.sure)
