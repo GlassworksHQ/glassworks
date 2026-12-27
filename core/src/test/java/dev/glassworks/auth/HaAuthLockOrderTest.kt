@@ -77,6 +77,8 @@ class HaAuthLockOrderTest {
         HomeNetwork.read = realNetwork
         DashboardCompatibility.planner = realPlanner
         Dashboards.clear()
+        dev.glassworks.web.HaPageData.space = ""
+        context.getSharedPreferences("kiosk", 0).edit().remove("pocket").commit()
     }
 
     @Test fun compatibilityChecksAndHomeSwitchOrSignOutNeverDeadlockInEitherOrder() {
