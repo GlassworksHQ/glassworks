@@ -819,9 +819,9 @@ class VitroEngine(
                 // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
                 val islandHost = islandPages.Host()
                 runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
-                    ?.also { islandHost.page = it; islandSurfaces.prepare(it.view) }
+                    ?.also { islandHost.page = it }
                     // A view rebuilt behind the fallback or during a return fade: its islands stay hidden until show().
-                    ?.also { if (fallbackInFront() || curtain.returning) islandSurfaces.hide(it.view) }
+                    ?.also { islandSurfaces.prepare(it.view, hide = fallbackInFront() || curtain.returning) }
             },
             touch = touchScreen,
             // The resources the card's view was built with: a report that lands after the dashboard changed is about those.
@@ -1486,10 +1486,8 @@ class VitroEngine(
             fallbackFront = true
             // The native view stays over the page until it's ready; then it goes. Its islands, cameras and cards stop as soon
             // as the veil hides them ([HandoffCurtain]), and Android 6 stops showing its islands' surfaces.
-            val covering = curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown
-            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), covering,
-                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) },
-                fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
+            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
+                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
                 rest = { vitroView.dashboardShown = false; islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false

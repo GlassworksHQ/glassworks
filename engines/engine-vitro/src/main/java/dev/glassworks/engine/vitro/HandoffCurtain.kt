@@ -502,7 +502,10 @@ internal class IslandSurfaces {
     var fallbackVisible: Boolean = false
         private set
 
-    fun prepare(page: View) = page.setTag(R.id.vitro_island_surfaces, this)
+    fun prepare(page: View, hide: Boolean = false) {
+        page.setTag(R.id.vitro_island_surfaces, this)
+        if (hide) hide(page)
+    }
     fun track(load: IslandLoad) { loads += load }
     fun untrack(load: IslandLoad) { loads -= load }
 
