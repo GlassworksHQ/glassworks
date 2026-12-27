@@ -283,9 +283,14 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // an entity its cards showed (#1701).
         // Unsubscribing cannot retract updates already posted by an earlier opening.
         val generation = ++stateGeneration
-        unsub = ctx.store.subscribe(entityId) { _ ->
+        unsub = ctx.store.subscribe(entityId) { s ->
+            val seen = ctx.store.deliveredVersion(entityId)
             ctx.main.post {
-                if (!dismissed && generation == stateGeneration) guarded("update") { onState(entityId, ctx.store[entityId]) }
+                if (!dismissed && generation == stateGeneration) guarded("update") {
+                    val (live, liveVersion) = ctx.store.stateWithVersion(entityId)
+                    if (s !== live) binding?.onSuperseded(s, seen, liveVersion)
+                    onState(entityId, live)
+                }
             }
         }
         routed = ctx.store[entityId]?.let { !it.isUnavailable } == true

@@ -396,6 +396,16 @@ internal class ThermostatDialView(
         info.unit = unit
     }
 
+    internal var currentVersion: () -> Long = { 0L }
+    private var editVersion = 0L
+
+    /** Drops queued +/- steps that predate a superseded canceling transition (e.g. off -> cool before main ran). */
+    fun cancelStepsBefore(seenVersion: Long, liveVersion: Long, removed: Boolean) {
+        if (!steps.waiting) return
+        val stale = if (removed) editVersion != liveVersion else seenVersion == 0L || editVersion < seenVersion
+        if (stale) steps.clear()
+    }
+
     /** A missing entity must not leave an edit behind for its replacement. */
     fun clearControl() {
         steps.clear()
@@ -442,6 +452,7 @@ internal class ThermostatDialView(
             low = lo
             high = hi
             steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi)
+            editVersion = currentVersion()
             if (dragging || keyPending) steps.hold() else showTargets()
             afterRangeMove()
             return
@@ -451,6 +462,7 @@ internal class ThermostatDialView(
         val next = ClimateTargets.plus(t, sign * step).coerceIn(min, max)
         if (next == t) return
         steps.press(null, next)
+        editVersion = currentVersion()
         if (dragging || keyPending) steps.hold()
         showTarget(next)
     }

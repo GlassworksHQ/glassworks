@@ -853,6 +853,21 @@ class MoreInfoClimateTest {
         }
     }
 
+    @Test fun aQuickOffThenCoolBeforeTheMainThreadRunsStillCancelsAPendingStep() {
+        val sheet = open("supported_features" to 1, "temperature" to 23.0, state = "cool")
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val base = store[AC]!!
+        dial.nudge(1)
+        assertTrue("23.5" in dial.contentDescription.toString())
+        // Both off and cool arrive in the store before the main looper drains either posted callback.
+        report(base.copy(state = "off"))
+        report(base.copy(state = "cool"))
+        ShadowLooper.idleMainLooper()
+        assertTrue("expected 23.0 after off->cool canceled pending step, got ${dial.contentDescription}", "23.0" in dial.contentDescription.toString())
+        ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue("off->cool must cancel the earlier pending step, sent $services", services.isEmpty())
+    }
+
     @Test fun aThermostatCardOptimisticWriteDoesNotClearTheDialogsInFlightMenuPick() {
         autoAnswer = false
         report(EntityState(AC, "cool", mapOf("friendly_name" to "Living Room AC", "min_temp" to 16.0, "max_temp" to 30.0,

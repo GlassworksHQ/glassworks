@@ -69,6 +69,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         dial.refresh = {
             bind(ctx.store[entityId])
         }
+        dial.currentVersion = { ctx.store.deliveredVersion(entityId) }
         frames += Triple(frame, dial, steps)
         controls.addView(frame, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         return frame
@@ -109,6 +110,13 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         } else {
             show(state)
             frames.forEach { (_, dial) -> dial.discardOutOfRangeSteps() }
+        }
+    }
+
+    override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {
+        if (released) return
+        if (state == null || state.state == "off" || state.state == "unavailable") {
+            frames.forEach { (_, dial) -> dial.cancelStepsBefore(seenVersion, liveVersion, removed = state == null) }
         }
     }
 
