@@ -16,7 +16,7 @@ internal fun shardCatalog(
     fields: (SettingsItem.Group, SettingsItem.Action) -> String,
 ): String {
     val cards = rows.cards.joinToString("") { card ->
-        val image = card.artwork()?.use { html.fill("art", "png" to Base64.getEncoder().encodeToString(it.readBytes())) }
+        val image = card.artwork()?.use { html.fill("art", "webp" to Base64.getEncoder().encodeToString(it.readBytes())) }
         val action = card.state as? SettingsItem.Action
         val restricted = action?.needsHomeAssistant == true && !homeAssistant
         val button = if (action == null || restricted) "" else html.fill("action",
