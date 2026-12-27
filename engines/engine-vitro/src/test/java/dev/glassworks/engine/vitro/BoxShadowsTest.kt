@@ -658,6 +658,67 @@ class BoxShadowsTest {
         }
     }
 
+    private val scales = listOf(1f, 1.33f, 1.5f, 2f, 2.625f)
+
+    /** GeckoView at 1×, 1.5× and 2× draws only the right and bottom at a half pixel, and nothing below it. */
+    @Test fun thinRingsFollowTheBrowserAtHalfAPixel() {
+        for (dp in scales) for (spread in listOf(0.25f, 0.3f, 0.5f)) {
+            val bitmap = Bitmap.createBitmap(120, 100, Bitmap.Config.ARGB_8888)
+            val shadows = BoxShadows(listOf(BoxShadow(0f, 0f, 0f, spread, Color.RED)), dp)
+            shadows.paint(Canvas(bitmap), RectF(10f, 10f, 110f, 90f), FloatArray(8) { 16f })
+            val first = if (spread * dp > 0.5f) Color.RED else Color.TRANSPARENT
+            val last = if (spread * dp >= 0.5f) Color.RED else Color.TRANSPARENT
+            assertEquals("$spread at $dp", listOf(first, first, last, last),
+                listOf(bitmap.getPixel(9, 50), bitmap.getPixel(60, 9), bitmap.getPixel(110, 50), bitmap.getPixel(60, 90)))
+        }
+    }
+
+    @Test fun aSharpRingRoundsTheFinalEdgeOfAFractionalBox() {
+        val box = RectF(20.5f, 24.25f, 180.75f, 105.5f)
+        for (dp in scales) {
+            val bitmap = Bitmap.createBitmap(210, 130, Bitmap.Config.ARGB_8888)
+            val shadows = BoxShadows(listOf(BoxShadow(0.25f, -0.5f, 0f, 3f, Color.RED)), dp)
+            shadows.paint(Canvas(bitmap), box, FloatArray(8) { 13f })
+            fun edge(at: Float, side: Int, pixel: (Int) -> Int) {
+                val start = kotlin.math.floor(at + 0.5f).toInt()
+                assertEquals("$dp outside $at", Color.TRANSPARENT, pixel(if (side < 0) start - 1 else start))
+                assertEquals("$dp inside $at", Color.RED, pixel(if (side < 0) start else start - 1))
+            }
+            edge(box.left - 2.75f * dp, -1) { bitmap.getPixel(it, 60) }
+            edge(box.right + 3.25f * dp, 1) { bitmap.getPixel(it, 60) }
+            edge(box.top - 3.5f * dp, -1) { bitmap.getPixel(100, it) }
+            edge(box.bottom + 2.5f * dp, 1) { bitmap.getPixel(100, it) }
+        }
+    }
+
+    @Test fun sharpRingsReuseTheirPathsUntilTheBoxOrCornersChange() {
+        for (dp in scales) {
+            val box = RectF(20f, 20f, 180f, 110f)
+            val radii = FloatArray(8) { 12f }
+            val shadows = BoxShadows(BoxShadows.parse("0 0 0 2px red, 4px 2px 0 1px blue", Color.BLACK)!!, dp)
+            val seen = ArrayList<Pair<Path, Int>>()
+            val canvas = object : Canvas(Bitmap.createBitmap(220, 140, Bitmap.Config.ARGB_8888)) {
+                override fun drawPath(path: Path, paint: Paint) {
+                    seen += path to path.generationId
+                    super.drawPath(path, paint)
+                }
+            }
+            fun draw(): List<Pair<Path, Int>> {
+                seen.clear()
+                shadows.paint(canvas, box, radii)
+                assertEquals(2, seen.size)
+                return seen.toList()
+            }
+            val first = draw()
+            assertEquals("same shape at $dp", first, draw())
+            box.right -= 12f
+            val resized = draw()
+            assertTrue(first != resized)
+            radii[0] = 20f
+            assertTrue(resized != draw())
+        }
+    }
+
     /** At 1.5x GeckoView rounds the outer bounds of a 3 CSS px ring to whole screen pixels. */
     @Test fun aSharpRingSnapsEachEdge() {
         val bmp = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
