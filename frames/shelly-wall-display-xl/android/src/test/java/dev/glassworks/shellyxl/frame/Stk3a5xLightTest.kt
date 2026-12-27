@@ -82,6 +82,22 @@ class Stk3a5xLightTest {
         assertFalse(worker.isAlive)
     }
 
+    // Hold the fake getevent until idleFor(350 ms) has returned, then join the worker without
+    // draining main so its posted result stays queued on the main looper.
+    private fun queueRead(raw: Int) {
+        val gate = CountDownLatch(1)
+        var released = false
+        getEvent = {
+            released = gate.await(5, TimeUnit.SECONDS)
+            sample(raw)
+        }
+        start()
+        val worker = beginRead()
+        gate.countDown()
+        finish(worker)
+        assertTrue(released)
+    }
+
     @After fun stop() = source.stop(app)
 
     @Test fun silentSensorReportsZeroOnceAndThenFollowsAndroid() {
@@ -157,9 +173,7 @@ class Stk3a5xLightTest {
         stop()
 
         // Queue another successful result, then restart before the main looper can deliver it.
-        getEvent = { sample(33) }
-        start()
-        finish(beginRead())
+        queueRead(33)
         stop()
         getEvent = { sample(44) }
         start()
@@ -221,9 +235,7 @@ class Stk3a5xLightTest {
     }
 
     @Test fun eventBeforeMainDrainsQueuedReadStillWins() {
-        getEvent = { sample(25) }
-        start()
-        finish(beginRead())
+        queueRead(25)
         // Worker has posted its result to main, but a live Android event arrives before main runs it.
         ambient.listener!!(9f)
         main.idle()
