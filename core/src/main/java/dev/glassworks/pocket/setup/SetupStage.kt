@@ -184,7 +184,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 plates.alpha = it
                 if (it > 0f) comes()
             }, next = {
-                sky.lights = 1f // under the glass, which covers it yet
+                sky.lights = 1f
                 if (over.drawsAll) comes() // else the welcome's own words are still going
             }) {
                 dropWelcome()

@@ -134,10 +134,16 @@ class SetupScreensTest {
     private fun walk(kind: String, launch: Boolean = false) {
         this.kind = kind
         assertTrue(FirstRun.open(app))
-        dev.glassworks.welcome.WelcomeSeen.seen(app)
         controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
         controller.get().setTheme(android.R.style.Theme_Material_NoActionBar) // the app's manifest has it
         activity = controller.setup().get()
+        pass(4_000)
+        val start = views(window).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Get started" }
+        val bounds = Rect()
+        assertTrue("$kind: Get started is in reach", start.getGlobalVisibleRect(bounds) &&
+            bounds.width() == start.width && bounds.height() == start.height && start.height / activity.resources.displayMetrics.density >= 47.5f)
+        save("0-welcome")
+        assertTrue(start.performClick())
         look("1-choose", "How will you use Glassworks?")
         FirstRun.pickPocket(app, true)
         go("FIND")
