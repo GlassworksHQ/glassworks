@@ -7,7 +7,6 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import committed from '../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json' with { type: 'json' };
 import { launch } from './lib/browser.mjs';
 import { startFake } from './lib/fake.mjs';
 
@@ -84,8 +83,12 @@ try {
   }
   const json = JSON.stringify(table, null, 2) + '\n';
   if (process.argv.includes('--check')) {
+    const { default: committed } = await import(
+      '../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json',
+      { with: { type: 'json' } },
+    );
     if (JSON.stringify(committed, null, 2) + '\n' !== json) {
-      throw new Error('Stale HA element variables. Run: node tools/vitro-parity/ha-element-vars.mjs > engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json');
+      throw new Error('Stale HA element variables. Run: node tools/vitro-parity/ha-element-vars.mjs > ha-element-vars.json.tmp && mv ha-element-vars.json.tmp engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json');
     }
   } else process.stdout.write(json);
 } finally { await browser.close(); }

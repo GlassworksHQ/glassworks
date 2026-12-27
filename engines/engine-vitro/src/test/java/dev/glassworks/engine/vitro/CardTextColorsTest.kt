@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.StateLabelView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.bubbleRowGap
 import dev.glassworks.engine.vitro.cards.bubbleRowHeight
 import dev.glassworks.engine.vitro.cards.mushroomDisabledColor
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -593,16 +594,19 @@ class CardTextColorsTest {
         view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{
             "brand":"#226633","markdown-link-color":"#226633","primary-color":"#112233",
             "mush-rgb-disabled":"10, 20, 30","row-height":"90px","ha-section-grid-row-height":"64px",
+            "row-gap":"24px","ha-section-grid-row-gap":"16px",
             "modes":{"light":{},"dark":{}}}}}""")))
         view.setUserTheme("Page", true)
         val themed = ctx.withTheme(view.themes().profile)
         themed.viewType = "sections"
         assertEquals(64f, bubbleRowHeight(themed))
+        assertEquals(16f, bubbleRowGap(themed))
         themed.cardVars = mapOf(
             "brand" to "initial",
             "markdown-link-color" to "initial",
             "mush-rgb-disabled" to "initial",
             "row-height" to "initial",
+            "row-gap" to "initial",
         )
         val button = CustomButtonCardView(themed, LovelaceParser.parseCard(JSONObject(
             """{"type":"custom:button-card","entity":"light.desk","styles":{"card":[{"background":"var(--brand, #445566)"}]}}""")))
@@ -611,6 +615,7 @@ class CardTextColorsTest {
         val mdCustom = MarkdownRenderer(themed).defaultRootStyle().custom
         assertEquals("#112233", MdCascade.resolveVars("var(--markdown-link-color, var(--primary-color))", mdCustom, themed.theme.vars))
         assertEquals(Color.rgb(111, 111, 111), mushroomDisabledColor(themed))
-        assertEquals(64f, bubbleRowHeight(themed))
+        assertEquals(56f, bubbleRowHeight(themed))
+        assertEquals(8f, bubbleRowGap(themed))
     }
 }

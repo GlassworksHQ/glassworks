@@ -144,7 +144,7 @@ class DashboardThemesTest {
     @Test fun elementDeclarationsAndTheDocumentUseTheSameFrontend() {
         val file = ElementThemes::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/theme/ha-element-vars.json")!!
         val table = file.bufferedReader().use { JSONObject(it.readText()) }
-        val hint = "run node tools/vitro-parity/ha-element-vars.mjs > engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json after moving the pin"
+        val hint = "run node tools/vitro-parity/ha-element-vars.mjs > ha-element-vars.json.tmp && mv ha-element-vars.json.tmp engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json after moving the pin"
         assertEquals(hint, HaRootVars.frontend, table.getString("frontend"))
         val pins = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/frontend_pin.py").readLines()
         val november = pins.single { it.trimStart().startsWith("\"2026.11\": (") }.split('"')[3]
