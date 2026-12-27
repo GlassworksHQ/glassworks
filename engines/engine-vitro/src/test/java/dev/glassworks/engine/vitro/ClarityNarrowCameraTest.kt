@@ -154,12 +154,13 @@ class ClarityNarrowCameraTest {
                         ClassParameter.from(planClass, plan),
                         ClassParameter.from(Function0::class.java, interact),
                     )
-                } catch (t: Throwable) {
-                    err.set(t)
                 } finally {
                     done.countDown()
                 }
-            }.apply { start() }
+            }.apply {
+                setUncaughtExceptionHandler { _, t -> err.set(t) }
+                start()
+            }
 
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
             while (!done.await(15, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
