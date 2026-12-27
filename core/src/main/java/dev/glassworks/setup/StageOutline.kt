@@ -1,0 +1,61 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.setup
+
+import android.graphics.Path
+import dev.glassworks.setup.StagePaint.Pose
+
+/**
+ * Android 8 can reuse a path's mask until the path changes. Keep the face and, when needed, the
+ * underside of one piece of glass at drawing size. Scaling a smaller mask would soften the edges.
+ */
+internal class StageOutline(at: Pose) {
+    val p = Pose().set(at)
+    val path = Path()
+    private var back: Path? = null
+    private var depth = Float.NaN
+
+    init { trace(path, 0f) }
+
+    /** Only the two edge vectors and the two corner radii matter. The canvas moves the origin (4, 5). */
+    fun fit(at: Pose) {
+        val a = p.v
+        val b = at.v
+        if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[6] == b[6] && a[7] == b[7]) return
+        p.set(at)
+        trace(path, 0f)
+        depth = Float.NaN
+    }
+
+    fun under(dy: Float): Path {
+        val side = back ?: Path().also { back = it }
+        if (depth != dy) {
+            trace(side, dy)
+            depth = dy
+        }
+        return side
+    }
+
+    private fun trace(path: Path, dy: Float) {
+        val v = p.v
+        val rx = v[6]; val ry = v[7]
+        val kx = rx * ROUND; val ky = ry * ROUND
+        fun x(s: Float, t: Float) = v[4] + s * v[0] + t * v[2]
+        fun y(s: Float, t: Float) = v[5] + dy + s * v[1] + t * v[3]
+        fun to(s: Float, t: Float) = path.lineTo(x(s, t), y(s, t))
+        fun curve(a: Float, b: Float, c: Float, d: Float, e: Float, f: Float) = path.cubicTo(x(a, b), y(a, b), x(c, d), y(c, d), x(e, f), y(e, f))
+        path.rewind()
+        path.moveTo(x(rx, 0f), y(rx, 0f))
+        to(1 - rx, 0f); curve(1 - kx, 0f, 1f, ky, 1f, ry)
+        to(1f, 1 - ry); curve(1f, 1 - ky, 1 - kx, 1f, 1 - rx, 1f)
+        to(rx, 1f); curve(kx, 1f, 0f, 1 - ky, 0f, 1 - ry)
+        to(0f, ry); curve(0f, ky, kx, 0f, rx, 0f)
+        path.close()
+    }
+
+    private companion object {
+        const val ROUND = .4477f
+    }
+}
