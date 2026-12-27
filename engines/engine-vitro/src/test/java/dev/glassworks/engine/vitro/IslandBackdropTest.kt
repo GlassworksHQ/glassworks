@@ -13,6 +13,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.Backdrop
+import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -348,7 +349,148 @@ class IslandBackdropTest {
         assertEquals(null, load.fill)
         load.painted()
         surfaces.show()
+        assertTrue("restored surface stays covered until first composite", load.fill != null)
+        load.composited()
         assertEquals(null, load.fill)
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun aRestoredSurfaceWaitsForBothFallbackHideAndCompositeAndTimesOutAtFiveSeconds() {
+        val surfaces = IslandSurfaces()
+        val touches = mutableListOf<Int>()
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context { p ->
+            page = p
+            (p.view as ViewGroup).addView(android.view.SurfaceView(activity))
+            p.view.addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
+            p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
+        }, lockCard())
+        val baseBackground = card.background
+        show(card)
+        val load = IslandLoad.of(page.view)!!
+        load.painted()
+        assertFalse(load.covered)
+
+        // Composite first, then fallback hides: stays covered until both complete.
+        surfaces.cover(card)
+        assertTrue(load.covered)
+        assertTrue(load.hides(page.view))
+        assertEquals(null, card.foreground)
+        assertEquals(null, page.view.foreground)
+        assertTrue(baseBackground === card.background)
+        surfaces.hide(card)
+        // Stale composite while surface is hidden must be ignored.
+        load.composited()
+        surfaces.show()
+        assertTrue(load.covered)
+        load.composited()
+        assertTrue("still waiting for fallback to hide", load.covered)
+        surfaces.uncover()
+        assertFalse(load.covered)
+
+        // Fallback hides first, then composite arrives: stays covered until composite.
+        surfaces.cover(card)
+        surfaces.hide(card)
+        surfaces.show()
+        surfaces.uncover()
+        assertTrue("still waiting for restored surface composite", load.covered)
+        load.composited()
+        assertFalse(load.covered)
+
+        // Stalled leave or missing composite: 5 s timeout uncovers and restores touch.
+        surfaces.cover(card)
+        surfaces.hide(card)
+        surfaces.show()
+        val at = android.os.SystemClock.uptimeMillis()
+        fun tap() {
+            for (a in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val ev = MotionEvent.obtain(at, at, a, 40f, 40f, 0)
+                try { card.dispatchTouchEvent(ev) } finally { ev.recycle() }
+            }
+        }
+        tap()
+        assertTrue("touch blocked while covered", touches.isEmpty())
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(IslandLoad.STALLED_MS + 1))
+        assertFalse(load.covered)
+        tap()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches)
+        card.setShown(false)
+        card.setShown(true)
+        assertFalse("timeout does not flash fill again on next show", load.covered)
+        assertEquals(0, page.captures)
+        assertTrue(dev.glassworks.engine.ShowsPrivate.on(card))
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun anIframeCardCoversItsFrameWithoutMutatingBackgroundOrForeground() {
+        val surfaces = IslandSurfaces()
+        val touches = mutableListOf<Int>()
+        lateinit var page: RecordingPage
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.org/","title":"Weather"}"""))
+        val card = IframeCardView(context { p ->
+            page = p
+            (p.view as ViewGroup).addView(android.view.SurfaceView(activity))
+            p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
+        }, cfg)
+        val baseBackground = card.background
+        show(card)
+        val load = IslandLoad.of(page.view)!!
+        assertFalse(load.covered)
+
+        surfaces.cover(card)
+        assertTrue(load.covered)
+        assertEquals(null, load.fill)
+        assertTrue(load.hides(page.view))
+        assertEquals(null, card.foreground)
+        assertEquals(null, page.view.foreground)
+        assertTrue(baseBackground === card.background)
+        val at = android.os.SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(at, at, MotionEvent.ACTION_DOWN, 40f, 40f, 0)
+        try { card.dispatchTouchEvent(down) } finally { down.recycle() }
+        assertTrue(touches.isEmpty())
+
+        surfaces.hide(card)
+        surfaces.show()
+        surfaces.uncover()
+        assertTrue("iframe awaits composite after surface restore", load.covered)
+        load.composited()
+        assertFalse(load.covered)
+        assertFalse(load.hides(page.view))
+        assertEquals(0, page.captures)
+        card.release()
+    }
+
+    @Test fun quickCancelLeavesNativeCardsAndScrolledOffIslandsUncovered() {
+        val surfaces = IslandSurfaces()
+        val root = FrameLayout(activity)
+        val nativeCard = dev.glassworks.engine.vitro.ui.CardSurface(context())
+        val baseNativeBg = nativeCard.background
+        lateinit var visiblePage: RecordingPage
+        lateinit var offscreenPage: RecordingPage
+        val visible = WebIslandCardView(context { visiblePage = it }, lockCard())
+        val offscreen = WebIslandCardView(context { offscreenPage = it }, lockCard())
+        root.addView(nativeCard, 320, 160)
+        root.addView(visible, 320, 160)
+        root.addView(offscreen, 320, 160)
+        activity.setContentView(root)
+        idle()
+        IslandLoad.of(visiblePage.view)!!.painted()
+        IslandLoad.of(offscreenPage.view)!!.painted()
+        offscreen.setShown(false)
+
+        surfaces.cover(root)
+        assertTrue("visible island covered while fallback overlaps", IslandLoad.of(visiblePage.view)!!.covered)
+        assertFalse("off-screen island not covered", IslandLoad.of(offscreenPage.view)!!.covered)
+        assertTrue(baseNativeBg === nativeCard.background)
+        assertEquals(null, nativeCard.foreground)
+
+        // Quick cancel before hide(): uncovers immediately and scrolling back never flashes.
+        surfaces.uncover()
+        assertFalse(IslandLoad.of(visiblePage.view)!!.covered)
+        offscreen.setShown(true)
+        assertFalse(IslandLoad.of(offscreenPage.view)!!.covered)
     }
 
     @Test

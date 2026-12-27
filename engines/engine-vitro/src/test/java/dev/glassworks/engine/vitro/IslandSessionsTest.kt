@@ -396,6 +396,103 @@ class IslandSessionsTest {
         assertOnePagePerIsland(p)
     }
 
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun handoffCoversIslandsAndIframesBeforeFallbackShowsAndUncoversAfterLeaveAndComposite() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"},
+            {"type": "iframe", "url": "https://example.org/", "title": "Frame"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 2 }
+        val (island, iframe) = islandPages()
+        hostOf(island).onFirstPaint()
+        (island.view as ViewGroup).addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
+        val islandLoad = IslandLoad.of(island.view)!!
+        val iframeLoad = IslandLoad.of(iframe.view)!!
+        assertFalse(islandLoad.covered)
+        assertFalse(iframeLoad.covered)
+
+        // Departure covers both slots before fallback shows; quick cancel uncovers immediately.
+        val energy = "$base/energy"
+        p.load(energy)
+        idle()
+        val ha = webPages().single()
+        assertEquals(View.VISIBLE, ha.view.visibility)
+        assertTrue(islandLoad.covered)
+        assertTrue(iframeLoad.covered)
+        assertEquals(null, island.view.foreground)
+        assertEquals(null, iframe.view.foreground)
+        p.load("$base/wall-test/a")
+        idle()
+        assertEquals(View.GONE, ha.view.visibility)
+        assertFalse("quick cancel drops cover immediately", islandLoad.covered)
+        assertFalse("quick cancel drops iframe cover immediately", iframeLoad.covered)
+
+        // Full trip with async recorder.leave: surfaces show immediately on return, cover stays
+        // until BOTH recorder.leave hides fp.view AND onFirstComposite arrives.
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        val haHost = hostOf(ha)
+        haHost.readyPage(energy)
+        settleHandoff()
+        val seqs = mutableListOf<Int>()
+        val recorderPort = object : dev.glassworks.engine.PagePort {
+            override val url = energy
+            override val topLevel = true
+            override fun post(message: JSONObject) {
+                if (message.optString("type") == "readRecorder") seqs += message.optInt("seq", -1)
+            }
+        }
+        haHost.onConnect(recorderPort)
+        // Acknowledge initial connect readback so recorder.leave issues its own refresh on Back.
+        haHost.onPortMessage(recorderPort, JSONObject().put("type", "recorder").put("seq", seqs.last()))
+        assertEquals(View.VISIBLE, ha.view.visibility)
+        assertEquals(View.INVISIBLE, LoadWhenSized.surfaceIn(island.view)!!.visibility)
+
+        val beforeLeave = seqs.size
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertEquals("surface restores immediately, not postponed", View.VISIBLE, LoadWhenSized.surfaceIn(island.view)!!.visibility)
+        assertEquals("fallback still visible during recorder.leave", View.VISIBLE, ha.view.visibility)
+        assertTrue("covered while fallback is still visible", islandLoad.covered)
+        assertTrue("iframe covered while fallback is still visible", iframeLoad.covered)
+        assertTrue("recorder.leave requested", seqs.size > beforeLeave)
+
+        // Composite arrives before recorder.leave completes: stay covered until fp.view hides.
+        hostOf(island).onFirstComposite()
+        hostOf(iframe).onFirstComposite()
+        assertTrue("stays covered until fp.view hides", islandLoad.covered)
+        assertTrue("iframe stays covered until fp.view hides", iframeLoad.covered)
+
+        // recorder.leave completes -> fp.view hides -> both uncover immediately.
+        haHost.onPortMessage(recorderPort, JSONObject().put("type", "recorder").put("seq", seqs.last()))
+        idle()
+        assertEquals(View.GONE, ha.view.visibility)
+        assertFalse(islandLoad.covered)
+        assertFalse(iframeLoad.covered)
+
+        // Reverse order: recorder.leave finishes synchronously (no port), cover holds until composite.
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        haHost.readyPage(energy)
+        settleHandoff()
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        assertEquals(View.GONE, ha.view.visibility)
+        assertTrue("awaits composite after fp.view hides", islandLoad.covered)
+        assertTrue("iframe awaits composite after fp.view hides", iframeLoad.covered)
+        hostOf(island).onFirstComposite()
+        hostOf(iframe).onFirstComposite()
+        assertFalse(islandLoad.covered)
+        assertFalse(iframeLoad.covered)
+        assertEquals(0, island.captures)
+        assertEquals(0, iframe.captures)
+        assertEquals(0, ha.captures)
+    }
+
     @Test fun aPageInTheFallbackPausesEveryIsland() {
         server.dashboardConfig = JSONObject(twoViews)
         val p = page()
@@ -955,6 +1052,8 @@ class IslandSessionsTest {
         surfaces.hide(card)
         hostOf(page).onFirstPaint()
         surfaces.show()
+        assertTrue("restored surface stays covered until first composite", load.fill != null)
+        hostOf(page).onFirstComposite()
         assertEquals(null, load.fill)
     }
 

@@ -1436,9 +1436,10 @@ class VitroEngine(
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
-            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show(); islandSurfaces.uncover() }
             LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             trip.back(left && fp.view.visibility == View.VISIBLE) {
+                if (left) islandSurfaces.cover(vitroView)
                 islandSurfaces.show()
                 // Ask while Gecko still has a surface. The native view already covers it.
                 if (left) recorder.leave {
@@ -1447,8 +1448,9 @@ class VitroEngine(
                         fp.view.visibility = View.GONE
                         if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
+                        islandSurfaces.uncover()
                     }
-                }
+                } else islandSurfaces.uncover()
             }
         }
 
@@ -1477,8 +1479,11 @@ class VitroEngine(
             fallbackFront = true
             // The native view stays over the page until it's ready; then it goes. Its islands, cameras and cards stop as soon
             // as the veil hides them ([HandoffCurtain]), and Android 6 stops showing its islands' surfaces.
-            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown,
-                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) }, fadeCancelled = { if (vitroView.dashboardShown) islandSurfaces.show() },
+            val covering = curtain.covering || vitroView.visibility == View.VISIBLE && vitroView.dashboardShown
+            if (covering) islandSurfaces.cover(vitroView)
+            trip.begin(url, title ?: client?.panels()?.takeIf { onPanelsHa(url) }?.nameOf(url), covering,
+                cancel = if (leadsBack()) ::goBack else null, beforeFade = { islandSurfaces.hide(vitroView) },
+                fadeCancelled = { if (vitroView.dashboardShown) { islandSurfaces.cover(vitroView); islandSurfaces.show() } },
                 rest = { vitroView.dashboardShown = false; islandSurfaces.hide(vitroView) }) {
                 vitroView.visibility = View.GONE
                 vitroView.dashboardShown = false

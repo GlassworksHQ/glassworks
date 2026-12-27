@@ -40,16 +40,36 @@ internal class IslandFill(val color: Int) {
     }
 }
 
+/** Card that owns a browser page and covers it without mutating its background or foreground. */
+internal interface IslandCoverHost {
+    val pageShown: Boolean
+    val coverSurfaceColor: Int? get() = null
+    val coverFillColor: Int get() = 0
+    val drawsCoverFill: Boolean get() = false
+    val coverHostView: ViewGroup
+    fun invalidateCover() = coverHostView.invalidate()
+    fun cancelPageGesture(cancel: MotionEvent)
+}
+
 /** Cold paint belongs to the page, including while it is parked between two builds. Main thread. */
-internal class IslandLoad private constructor(private val page: Page, private val attempt: Int) {
+internal class IslandLoad private constructor(private val page: Page, private val attempt: Int, cold: Boolean) {
     private var awaitingLocation: String? = null
     private val view get() = page.view
-    private val card get() = view.parent as? WebIslandCardView
-    private var painted = false
+    private val owner: IslandCoverHost? get() {
+        var parent = view.parent
+        while (parent is View) {
+            if (parent is IslandCoverHost) return parent
+            parent = parent.parent
+        }
+        return null
+    }
+    private var painted = !cold
+    private var handoffCovered = false
+    private var awaitingComposite = false
     private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
     private var remaining = STALLED_MS
     private var started = 0L
-    private val stalled = Runnable { finish() }
+    private val stalled = Runnable { timeout() }
     private var accessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     private var focusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var blockedGesture = false
@@ -57,33 +77,60 @@ internal class IslandLoad private constructor(private val page: Page, private va
     private val blockedKeys = mutableSetOf<Int>()
     private val focusable = mutableListOf<Pair<View, Boolean>>()
 
+    var covered = false
+        private set
     var fill: IslandFill? = null
         private set
     var tile: View? = null
         private set
-    val blocksInput get() = fill != null || tile != null
+    val blocksInput get() = covered || tile != null
+    private val needsCover get() = !painted || handoffCovered || awaitingComposite
 
     fun surface() {
-        val owner = card ?: return
-        page.setSurfaceColor(owner.surfaceColor)
-        if (fill != null) {
-            fill = IslandFill(owner.coldColor)
-            owner.invalidate()
+        val host = owner ?: return
+        if (host.drawsCoverFill) page.setSurfaceColor(host.coverSurfaceColor)
+        if (covered && host.drawsCoverFill) {
+            fill = IslandFill(host.coverFillColor)
+            host.invalidateCover()
         }
         visibility()
     }
 
     fun visibility() {
-        val owner = card ?: return
-        if (painted || tile != null || !surfaceShown || !owner.pageShown) {
-            uncover(owner)
-        } else if (fill == null && remaining > 0) {
+        val host = owner ?: return
+        if (!needsCover || tile != null || !surfaceShown || !host.pageShown) {
+            uncover(host)
+        } else if (!covered && remaining > 0) {
             started = SystemClock.uptimeMillis()
-            owner.postDelayed(stalled, remaining)
-            fill = IslandFill(owner.coldColor)
-            block(owner)
-            owner.invalidate()
+            host.coverHostView.postDelayed(stalled, remaining)
+            covered = true
+            fill = if (host.drawsCoverFill) IslandFill(host.coverFillColor) else null
+            block(host)
+            host.invalidateCover()
         }
+    }
+
+    /** Hold the native cover while Home Assistant's surface overlaps or is still visible behind this card. */
+    fun coverForHandoff() {
+        if (handoffCovered) return
+        val hadCover = needsCover
+        handoffCovered = true
+        if (!hadCover) remaining = STALLED_MS
+        visibility()
+    }
+
+    /** Home Assistant's surface is hidden again; keep the cover only if another gate still waits. */
+    fun uncoverHandoff() {
+        if (!handoffCovered) return
+        handoffCovered = false
+        visibility()
+    }
+
+    /** The restored surface produced its first frame; ignore composites that arrived while hidden. */
+    fun composited() {
+        if (!surfaceShown || !awaitingComposite) return
+        awaitingComposite = false
+        visibility()
     }
 
     /** A second load of a parked slot can race the first document's paint. Give the replacement
@@ -101,35 +148,41 @@ internal class IslandLoad private constructor(private val page: Page, private va
 
     fun painted() {
         if (awaitingLocation != null) return
-        finish()
-    }
-
-    private fun finish() {
         // Gecko may send its only content paint behind HA. Remember it for the next surface show.
         if (painted) return
         painted = true
-        if (surfaceShown) card?.let(::uncover)
+        if (surfaceShown) visibility()
     }
 
-    private fun uncover(owner: WebIslandCardView) {
-        if (fill == null) return
-        remaining -= SystemClock.uptimeMillis() - started
-        owner.removeCallbacks(stalled)
+    private fun timeout() {
+        painted = true
+        handoffCovered = false
+        awaitingComposite = false
+        remaining = 0L
+        owner?.let(::uncover)
+    }
+
+    private fun uncover(host: IslandCoverHost) {
+        if (!covered) return
+        remaining = (remaining - (SystemClock.uptimeMillis() - started)).coerceAtLeast(0L)
+        host.coverHostView.removeCallbacks(stalled)
+        covered = false
         fill = null
-        unblock(owner)
-        owner.invalidate()
+        unblock(host)
+        host.invalidateCover()
     }
 
-    private fun block(owner: WebIslandCardView) {
+    private fun block(host: IslandCoverHost) {
         downTime?.let { down ->
             downTime = null
             blockedGesture = true
             val cancel = MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
-            try { owner.cancelPageGesture(cancel) } finally { cancel.recycle() }
+            try { host.cancelPageGesture(cancel) } finally { cancel.recycle() }
         }
+        val group = host.coverHostView
         accessibility = view.importantForAccessibility
-        focusability = owner.descendantFocusability
-        owner.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        focusability = group.descendantFocusability
+        group.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         view.clearFocus()
         // Before FOCUSABLE_AUTO, direct requestFocus could bypass the ancestor's descendant policy.
         if (!Platform.hasFocusableAuto) blockFocus(view)
@@ -144,12 +197,12 @@ internal class IslandLoad private constructor(private val page: Page, private va
         if (child is ViewGroup) for (i in 0 until child.childCount) blockFocus(child.getChildAt(i))
     }
 
-    private fun unblock(owner: WebIslandCardView) {
+    private fun unblock(host: IslandCoverHost) {
         for ((child, inTouchMode) in focusable) {
             if (inTouchMode) child.isFocusableInTouchMode = true else child.isFocusable = true
         }
         focusable.clear()
-        owner.descendantFocusability = focusability
+        host.coverHostView.descendantFocusability = focusability
         view.importantForAccessibility = accessibility
     }
 
@@ -188,11 +241,12 @@ internal class IslandLoad private constructor(private val page: Page, private va
     private var shrinkPosted = false
 
     fun waitForScript(error: View, height: Int, small: FrameLayout.LayoutParams?) {
-        val owner = card ?: return
+        val host = owner ?: return
         painted = true
-        uncover(owner)
+        awaitingComposite = false
+        uncover(host)
         tile = error
-        block(owner)
+        block(host)
         before = height
         if (small == null) return
         if (!view.isAttachedToWindow || view.height <= 1) {
@@ -214,9 +268,9 @@ internal class IslandLoad private constructor(private val page: Page, private va
     fun laidOut() {
         val next = shrink ?: return
         if (shrinkPosted) return
-        val owner = card ?: return
+        val host = owner ?: return
         shrinkPosted = true
-        owner.postOnAnimation(next)
+        host.coverHostView.postOnAnimation(next)
     }
 
     fun resume(): Int {
@@ -227,11 +281,12 @@ internal class IslandLoad private constructor(private val page: Page, private va
 
     private fun endWaiting() {
         if (tile == null) return
-        shrink?.let { card?.removeCallbacks(it) }
+        val host = owner
+        shrink?.let { host?.coverHostView?.removeCallbacks(it) }
         shrink = null
         shrinkPosted = false
         view.clipBounds = null
-        card?.let(::unblock)
+        host?.let(::unblock)
         tile = null
     }
 
@@ -243,20 +298,24 @@ internal class IslandLoad private constructor(private val page: Page, private va
 
     fun detach() {
         resetInput()
-        val owner = card ?: return
-        uncover(owner)
+        val host = owner ?: return
+        uncover(host)
         shrink?.let {
-            owner.removeCallbacks(it)
+            host.coverHostView.removeCallbacks(it)
             it.run()
         }
         view.clipBounds = null
     }
 
     fun leave(release: Boolean = false) {
-        card?.let(::uncover)
+        owner?.let(::uncover)
         endWaiting()
         resetInput()
-        if (release) view.setTag(R.id.vitro_island_load, null)
+        awaitingComposite = false
+        if (release) {
+            handoffCovered = false
+            view.setTag(R.id.vitro_island_load, null)
+        }
     }
 
     companion object {
@@ -264,19 +323,24 @@ internal class IslandLoad private constructor(private val page: Page, private va
 
         fun of(view: View) = view.getTag(R.id.vitro_island_load) as? IslandLoad
 
-        fun bind(page: Page, reload: Boolean): IslandLoad {
+        fun bind(page: Page, reload: Boolean, cold: Boolean = true): IslandLoad {
             val previous = of(page.view)
             if (!reload && previous != null) return previous
-            return IslandLoad(page, (previous?.attempt ?: 0) + 1).also { page.view.setTag(R.id.vitro_island_load, it) }
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold).also { page.view.setTag(R.id.vitro_island_load, it) }
         }
 
         /** IslandSurfaces can hide a page before its card exists, or while the page is parked. */
         fun surfaceShown(surface: View, shown: Boolean) {
             var ancestor: View? = surface
             while (ancestor != null) {
-                of(ancestor)?.let {
-                    it.surfaceShown = shown
-                    it.visibility()
+                of(ancestor)?.let { load ->
+                    val wasShown = load.surfaceShown
+                    load.surfaceShown = shown
+                    if (shown && !wasShown && load.painted && load.tile == null && load.owner?.pageShown == true) {
+                        load.awaitingComposite = true
+                        load.remaining = STALLED_MS
+                    }
+                    load.visibility()
                     return
                 }
                 ancestor = ancestor.parent as? View

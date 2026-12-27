@@ -77,7 +77,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, FollowsViewport, RunsPastSlot {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, IslandCoverHost, CssMinContent, FollowsViewport, RunsPastSlot {
 
     override val islandConfig: CardConfig get() = config
 
@@ -150,6 +150,7 @@ class WebIslandCardView(
     /** The island's slot on the island server (the last part of its page's address); null without a page. */
     internal val islandSlotId: String? get() = slotId
     private var islandPage: Page? = null
+    internal val islandPageView get() = islandPage?.view
 
     /** The island's address on the island server, and whether its document ever ran there (a bridge connected). */
     private var islandUrl = ""
@@ -223,7 +224,11 @@ class WebIslandCardView(
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
     private var loading: IslandLoad? = null
-    internal val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    override val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    override val coverSurfaceColor get() = surfaceColor
+    override val coverFillColor get() = coldColor
+    override val drawsCoverFill get() = true
+    override val coverHostView get() = this
     private val waitingError get() = loading?.tile
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
     private var waitingMessage = ""
@@ -899,7 +904,7 @@ class WebIslandCardView(
         loading?.fill?.draw(canvas, this)
     }
 
-    internal fun cancelPageGesture(cancel: MotionEvent) {
+    override fun cancelPageGesture(cancel: MotionEvent) {
         gestureAxis = AXIS_NONE
         super.requestDisallowInterceptTouchEvent(false)
         super.dispatchTouchEvent(cancel)
@@ -908,12 +913,8 @@ class WebIslandCardView(
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         loading?.interceptKey(event) != true && super.dispatchKeyEvent(event)
 
-    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
-        loading?.blocksInput != true && super.dispatchHoverEvent(event)
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
-        loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
-
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = loading?.blocksInput != true && super.dispatchHoverEvent(event)
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean = loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
 
@@ -986,17 +987,9 @@ class WebIslandCardView(
     internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
     internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        loading?.visibility()
-    }
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        loading?.visibility()
-    }
-    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        if (isAttachedToWindow) loading?.surface()
-    }
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); loading?.visibility() }
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) { if (isAttachedToWindow) loading?.surface() }
 
     /** Only a connected, active inline card can show an earlier card's spill. */
     internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()

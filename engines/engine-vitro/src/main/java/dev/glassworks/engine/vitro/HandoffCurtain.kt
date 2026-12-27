@@ -27,7 +27,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandLoad
+import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -495,6 +497,34 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
  */
 internal class IslandSurfaces {
     private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
+    private val covered = LinkedHashSet<IslandLoad>()
+
+    /**
+     * Both browser surfaces sit below the window. Cover visible island and iframe slots through
+     * [IslandLoad] while Home Assistant's surface is visible behind the dashboard, leaving cameras
+     * and native cards untouched.
+     */
+    fun cover(root: View) {
+        if (root.visibility != View.VISIBLE) return
+        when (root) {
+            is WebIslandCardView -> root.islandPageView?.let(::coverPage)
+            is IframeCardView -> root.islandPageView?.let(::coverPage)
+            is android.view.ViewGroup -> for (i in 0 until root.childCount) cover(root.getChildAt(i))
+        }
+    }
+
+    private fun coverPage(page: View) {
+        val load = IslandLoad.of(page) ?: return
+        covered += load
+        load.coverForHandoff()
+    }
+
+    fun uncover() {
+        if (covered.isEmpty()) return
+        val list = covered.toList()
+        covered.clear()
+        list.forEach { it.uncoverHandoff() }
+    }
 
     fun hide(root: View) {
         if (root is SurfaceView && root.visibility == View.VISIBLE) {
@@ -521,7 +551,10 @@ internal class IslandSurfaces {
     fun show() = release(restore = true)
 
     /** Another server's surfaces, or a page that's gone. */
-    fun forget() = release(restore = false)
+    fun forget() {
+        uncover()
+        release(restore = false)
+    }
 
     private fun release(restore: Boolean) {
         for ((view, callback) in hidden) {
