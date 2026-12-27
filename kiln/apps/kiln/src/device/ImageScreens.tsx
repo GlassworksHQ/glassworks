@@ -334,7 +334,7 @@ export function ImageFastboot({ f, s, d = f.frame }: P) {
       <Foot busy={s.connecting}>
         {/* Glassworks goes through the keep step, which reads Home Assistant's key and then restarts the device (PR 603); an
             in-place reinstall restarts straight away, after the frame's check of whether the device's own Wi-Fi is gone */}
-        {!s.restarted && !again ? <button type="button" className="link foot-alt" disabled={s.connecting} onClick={() => (f.recipe.community || f.inPlace ? void f.restartToFastboot() : f.toKeep())}>{d.words['fastboot.overUsb']}</button> : <span />}
+        {!s.restarted && !again ? <button type="button" className="link foot-alt" disabled={s.connecting} onClick={() => { if (f.recipe.community || f.inPlace) void f.restartToFastboot(); else f.toKeep(); }}>{d.words['fastboot.overUsb']}</button> : <span />}
         <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>

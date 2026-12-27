@@ -69,7 +69,7 @@ function Connect({ f, s, d = f.frame }: P) {
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot busy={reading || s.connecting}>
-        <button type="button" className="link foot-alt" onClick={() => f.skipKeep()}>{t('keep.firstTime')}</button>
+        <button type="button" className="link foot-alt" onClick={() => { f.skipKeep(); }}>{t('keep.firstTime')}</button>
         <button type="button" className="btn ember" disabled={reading || s.connecting} onClick={() => void f.readKey()}>{reading ? t('keep.reading') : t('common.connect')}</button>
       </Foot>
     </section>
@@ -96,7 +96,7 @@ function Restarted({ f, s, d = f.frame }: P) {
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot busy={s.connecting}>
-        <button type="button" className="link foot-alt" onClick={() => f.skipKeep()}>{t('keep.stillGlassworks')}</button>
+        <button type="button" className="link foot-alt" onClick={() => { f.skipKeep(); }}>{t('keep.stillGlassworks')}</button>
         <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>
