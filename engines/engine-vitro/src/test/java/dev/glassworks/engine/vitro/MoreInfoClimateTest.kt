@@ -483,4 +483,40 @@ class MoreInfoClimateTest {
             }
         }
     }
+
+    @Test fun aReplacedTimerCannotResetANewerPickAndReleaseEndsTheWait() {
+        val sheet = open("supported_features" to 1)
+        val mode = menus(sheet).single()
+        mode.onPick!!("auto")
+        ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        mode.onPick!!("dry")
+        mode.onPick!!("auto")
+        ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Auto", texts(mode).last())
+        val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        column.release()
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Auto", texts(mode).last())
+        mode.onPick!!("cool")
+        assertEquals(3, services.size)
+    }
+
+    @Test fun anInterveningReportInvalidatesOtherPicksEvenBeforeThePostedBind() {
+        val sheet = open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
+        val (mode, fan) = menus(sheet)
+        mode.onPick!!("auto")
+        store.putLocal(store[AC]!!.copy(state = "dry"))
+        fan.onPick!!("high")
+        assertEquals("Dry", texts(mode).last())
+    }
+
+    @Test fun aSecondKeyCanUndoTheFirstBeforeThePostedBind() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        for (key in listOf(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_LEFT)) {
+            dial.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
+            dial.onKeyUp(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key))
+        }
+        assertEquals(listOf(23.5, 23.0), services.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
+    }
 }
