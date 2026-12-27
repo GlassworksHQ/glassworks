@@ -112,13 +112,15 @@ class SetupRestartRecreateTest {
             assertTrue(h.setupTexts().toString(), h.setupTexts().any { it.startsWith("Home Assistant didn't answer there.") })
             SetupEyes.views(h.setup()).filterIsInstance<android.widget.EditText>().first { it.isShown }.setText(THERE) // an example address is none of a home, so its http:// has to be typed
             SetupEyes.button(h.setup(), "Connect").performClick()
+            // Discovery saves the address on its own thread before posting the result to the screen.
+            fun signingIn() = h.setupTexts().any { it == "Connecting to Home Assistant" || it == "Scan to sign in" }
             val end = System.nanoTime() + 10_000_000_000L
-            while (dev.glassworks.KioskPrefs(h.app).haBase != THERE && System.nanoTime() < end) { Thread.sleep(10); h.advance(100) }
+            while (!signingIn() && System.nanoTime() < end) { Thread.sleep(10); h.advance(100) }
             val now = dev.glassworks.KioskPrefs(h.app)
             assertEquals("the panel means that one now: ${h.setupTexts()}", THERE, now.haBase)
             h.advance(2_000)
             assertEquals("and its code leads there: ${h.setupTexts()}", THERE, h.setup().model?.haUrl)
-            assertTrue(h.setupTexts().toString(), "Connecting to Home Assistant" in h.setupTexts() || "Scan to sign in" in h.setupTexts())
+            assertTrue(h.setupTexts().toString(), signingIn())
         } finally { d.stop(); h.app.glassworks.discovery = null }
     }
 
