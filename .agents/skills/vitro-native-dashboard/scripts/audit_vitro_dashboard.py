@@ -112,6 +112,7 @@ NATIVE_HACS_TYPES = {
     "custom:bubble-card",
     "custom:mini-graph-card",
     "custom:clock-weather-card",
+    "custom:horizon-card",
     "custom:modern-circular-gauge",
     "custom:bar-card",
     "custom:mushroom-media-player-card",

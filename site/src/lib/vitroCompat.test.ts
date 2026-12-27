@@ -86,7 +86,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)

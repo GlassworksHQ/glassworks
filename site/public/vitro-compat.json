@@ -91,6 +91,7 @@
     "custom:bubble-card",
     "custom:mini-graph-card",
     "custom:clock-weather-card",
+    "custom:horizon-card",
     "custom:modern-circular-gauge",
     "custom:bar-card",
     "custom:mushroom-media-player-card",
@@ -11872,6 +11873,55 @@
             "note": "mini-graph-card runs no hold action, whatever it says"
           },
           "double_tap_action": "@miniGraphAction"
+        }
+      },
+      "custom:horizon-card": {
+        "note": "Horizon Card v1.5.3, default sun and moon graph and five solar events. Requires Home Assistant’s location and time zone at runtime. Other options keep the card in its web island.",
+        "keys": {
+          "language": {
+            "values": [
+              "bg",
+              "ca",
+              "cs",
+              "da",
+              "de",
+              "el",
+              "en",
+              "es",
+              "et",
+              "fa",
+              "fi",
+              "fr",
+              "gl",
+              "he",
+              "hr",
+              "hu",
+              "is",
+              "it",
+              "ja",
+              "ko",
+              "lt",
+              "lv",
+              "ms",
+              "nb",
+              "nl",
+              "nn",
+              "pl",
+              "pt",
+              "pt-BR",
+              "ro",
+              "rs",
+              "ru",
+              "sk",
+              "sl",
+              "sv",
+              "tr",
+              "uk",
+              "ur",
+              "zh-Hans",
+              "zh-Hant"
+            ]
+          }
         }
       },
       "custom:clock-weather-card": {

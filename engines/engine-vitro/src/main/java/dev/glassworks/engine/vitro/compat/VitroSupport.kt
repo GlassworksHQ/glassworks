@@ -80,7 +80,7 @@ object VitroSupport {
         "custom:mushroom-entity-card", "custom:mushroom-light-card", "custom:mushroom-title-card",
         "custom:mushroom-chips-card", "custom:mushroom-template-card", "custom:mushroom-climate-card",
         "custom:mushroom-fan-card", "custom:mushroom-cover-card", "custom:mushroom-person-card", "custom:bubble-card",
-        "custom:mini-graph-card", "custom:clock-weather-card", "custom:modern-circular-gauge", "custom:bar-card",
+        "custom:mini-graph-card", "custom:clock-weather-card", "custom:horizon-card", "custom:modern-circular-gauge", "custom:bar-card",
         "custom:mushroom-media-player-card", "custom:mushroom-lock-card", "custom:mushroom-alarm-control-panel-card",
         "custom:mushroom-vacuum-card", "custom:mushroom-humidifier-card", "custom:mushroom-number-card",
         "custom:mushroom-select-card", "custom:mini-media-player", "custom:auto-entities", "custom:stack-in-card",

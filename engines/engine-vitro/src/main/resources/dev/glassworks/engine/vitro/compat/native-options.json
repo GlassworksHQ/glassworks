@@ -3627,6 +3627,12 @@
         "double_tap_action": "@miniGraphAction"
       }
     },
+    "custom:horizon-card": {
+      "note": "Horizon Card v1.5.3, default sun and moon graph and five solar events. Requires Home Assistant’s location and time zone at runtime. Other options keep the card in its web island.",
+      "keys": {
+        "language": {"values": ["bg", "ca", "cs", "da", "de", "el", "en", "es", "et", "fa", "fi", "fr", "gl", "he", "hr", "hu", "is", "it", "ja", "ko", "lt", "lv", "ms", "nb", "nl", "nn", "pl", "pt", "pt-BR", "ro", "rs", "ru", "sk", "sl", "sv", "tr", "uk", "ur", "zh-Hans", "zh-Hant"]}
+      }
+    },
     "custom:clock-weather-card": {
       "note": "clock-weather-card 3.1.0 (ClockWeatherCardView, cards/ClockWeatherCard.kt and cards/ClockWeatherCardModel.kt, ported from its source at the v3.1.0 tag): the header with its default rows (the weather icon, the temperature and condition, the clock and the date), the forecast strip with the precipitation chance and sunrise and sunset, and the forecast list's temperature bars, in the card's still Meteocons. Parity cases clock-weather-card*. Animated icons, custom header rows and segments, `additional_sensors`, the strip's other attributes, time patterns and font sizes, and the list's row height, bar thickness and other attributes go to the island. The v2 keys 3.x ignores (`forecast_rows`, `time_format`, …) are allowed",
       "required": ["entity"],
