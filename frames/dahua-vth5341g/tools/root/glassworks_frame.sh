@@ -14,8 +14,9 @@ FIRSTBOOT_REPLACE_MTP=1
 FIRSTBOOT_USB_BOUNCE=1
 
 DAHUA_DEBLOAT_MOD=${GW_DAHUA_DEBLOAT_MOD:-/data/adb/modules/glassworks_dahua_debloat}
-DAHUA_GPIO_ROOT=${GW_GPIO_ROOT:-/sys/class/gpio}
-DAHUA_IIO_TAMPER=${GW_IIO_TAMPER:-/sys/bus/iio/devices/iio:device0/in_voltage1_raw}
+DAHUA_SYS_ROOT=${GW_SYS_ROOT:-/sys}
+DAHUA_GPIO_ROOT=${GW_GPIO_ROOT:-$DAHUA_SYS_ROOT/class/gpio}
+DAHUA_IIO_TAMPER=${GW_IIO_TAMPER:-$DAHUA_SYS_ROOT/bus/iio/devices/iio:device0/in_voltage1_raw}
 DAHUA_APP_DIRS="DHPalBridge LamyDvrServer LamyExNetwork LamyProxyServer"
 DAHUA_PRIV_APP_DIRS="Alarm AndroidMonitor DHFactoryTest DHRpcServer HomeLauncher Infomation LamyAlarmServer LamyAudioServer LamyConfigManager LamyCoreServer LamyEncoderProxy LamyEthernet LamyLogServer LamyTalkServer LamyUserManagerService ProjectSettings VTHProvisionN VideoIntercom"
 DAHUA_OUTPUT_GPIOS="13 17"
@@ -40,6 +41,19 @@ EOF
       mkdir -p "$DAHUA_DEBLOAT_MOD/system/priv-app/$d" 2>/dev/null || true
       : > "$DAHUA_DEBLOAT_MOD/system/priv-app/$d/.replace" 2>/dev/null || true
     done
+  fi
+  if [ ! -f "$DAHUA_DEBLOAT_MOD/system.prop" ]; then
+    mkdir -p "$DAHUA_DEBLOAT_MOD" 2>/dev/null || return 0
+    # Stock Dahua sets tiny ART heap bounds (16m start / 512k minfree / 8m maxfree / 0.75 util); with ~1.1 GB freed
+    # by debloat on this 2 GB panel, sizing the heap appropriately halves cold-start GCs and trims scroll pauses.
+    cat <<'EOF' > "$DAHUA_DEBLOAT_MOD/system.prop"
+dalvik.vm.heapstartsize=32m
+dalvik.vm.heapminfree=8m
+dalvik.vm.heapmaxfree=32m
+dalvik.vm.heaptargetutilization=0.5
+dalvik.vm.heapgrowthlimit=256m
+EOF
+    chmod 0644 "$DAHUA_DEBLOAT_MOD/system.prop" 2>/dev/null || true
   fi
 }
 
@@ -106,6 +120,44 @@ dahua_export_gpios() {
   chmod 0444 "$DAHUA_IIO_TAMPER" 2>/dev/null || true
 }
 
+_dahua_sys_write() {
+  [ -w "$2" ] && printf '%s\n' "$1" > "$2" 2>/dev/null || true
+}
+
+dahua_tune_perf() {
+  # Mains-powered wall panel tuning verified on PX30 (idle ~51-52 C vs 53.8 C stock, 70 C passive trip):
+  # - Stock dmc_ondemand stays pinned at 528 MHz (0 transitions ever); performance unlocks 666 MHz (+26% DRAM BW).
+  # - Stock Mali-G31 sits at 200 MHz 98.6% of uptime with 100 ms polling; raise floor to 300 MHz, 20 ms poll, coarse_demand.
+  # - Tighten CPU interactive ramp + extend touch boostpulse (40 ms -> 500 ms) while still idling down to 600 MHz.
+  # - Disable 8189es Wi-Fi power-save sleep jitter on mains power.
+  _cpu="$DAHUA_SYS_ROOT/devices/system/cpu/cpu0/cpufreq"
+  _dahua_sys_write interactive "$_cpu/scaling_governor"
+  _dahua_sys_write 600000 "$_cpu/scaling_min_freq"
+  _dahua_sys_write 1512000 "$_cpu/scaling_max_freq"
+  _dahua_sys_write 65 "$_cpu/interactive/go_hispeed_load"
+  _dahua_sys_write 1512000 "$_cpu/interactive/hispeed_freq"
+  _dahua_sys_write 65 "$_cpu/interactive/target_loads"
+  _dahua_sys_write 10000 "$_cpu/interactive/timer_rate"
+  _dahua_sys_write 0 "$_cpu/interactive/above_hispeed_delay"
+  _dahua_sys_write 80000 "$_cpu/interactive/min_sample_time"
+  _dahua_sys_write 500000 "$_cpu/interactive/boostpulse_duration"
+  _dahua_sys_write 1 "$_cpu/interactive/io_is_busy"
+
+  _gpu="$DAHUA_SYS_ROOT/class/devfreq/ff400000.gpu"
+  _dahua_sys_write simple_ondemand "$_gpu/governor"
+  _dahua_sys_write 300000000 "$_gpu/min_freq"
+  _dahua_sys_write 480000000 "$_gpu/max_freq"
+  _dahua_sys_write 20 "$_gpu/polling_interval"
+  _dahua_sys_write coarse_demand "$DAHUA_SYS_ROOT/devices/platform/ff400000.gpu/power_policy"
+
+  _dahua_sys_write performance "$DAHUA_SYS_ROOT/class/devfreq/dmc/governor"
+
+  _wifi="$DAHUA_SYS_ROOT/module/8189es/parameters"
+  _dahua_sys_write 0 "$_wifi/rtw_power_mgnt"
+  _dahua_sys_write 0 "$_wifi/rtw_ips_mode"
+  _dahua_sys_write 0 "$_wifi/rtw_smart_ps"
+}
+
 frame_boot() {
   dahua_install_debloat_module
 }
@@ -113,6 +165,7 @@ frame_boot() {
 frame_boot_late() {
   dahua_install_debloat_module
   dahua_export_gpios
+  dahua_tune_perf
 }
 
 if [ "${1:-}" = "boot-late" ]; then

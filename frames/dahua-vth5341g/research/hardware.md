@@ -117,3 +117,16 @@ Stock firmware launches 8 native daemons (`lamysonia`, `lamy_base`, `dvrchannel`
   - Stock `/system/bin/adbd` supports `service.adb.tcp.port` and `ro.adb.secure=1` alongside `lamy.debug.adbshell.enable=1`.
   - Setting `net-on 1800` through `glassworks_agent` opens `:::5556` (`sys.glassworks.adb.network=on 5556 until ...`) while keeping `ro.adb.secure=1`. Authorized RSA keys authenticate over Ethernet (`uid=0`), and unknown RSA keys are rejected (`unauthorized`) and logged to `logcat -b system` under tag `UsbDebuggingManager` (`Received public key: ...`).
   - Verified in `/system/framework/arm64/boot-framework.oat` (`IUsbManager$Stub$Proxy.allowUsbDebugging`): Binder service `usb` transaction `17` (`const/16 v3, #+17`), matching Android 8.1 AOSP (`ADB_LOG_TAG=UsbDebuggingManager`, `ADB_SVC=usb`, `ADB_ALLOW_TX=17`, `ADB_HAS_TIMEOUT=0`). Port `5555` stays closed by `glassworks.rc`.
+
+### Performance, Clocks, Thermals & ART Heap (2026-12-27, verified)
+- **Stock residency bottlenecks (`verified`):**
+  - **DMC (`/sys/class/devfreq/dmc`):** `dmc_ondemand` supports `194 / 328 / 450 / 528 / 666 MHz`, but stayed pinned at `528 MHz` for 100% of uptime (`0` transitions across >4 hours).
+  - **GPU (`/sys/class/devfreq/ff400000.gpu`):** Mali-G31 (`200 / 300 / 400 / 480 MHz`) with `simple_ondemand` and `polling_interval=100` ms spent `98.6%` of uptime at `200 MHz`.
+  - **CPU (`/sys/devices/system/cpu/cpu0/cpufreq`):** 4× Cortex-A35 (`408–1512 MHz`), stock `interactive` (`go_hispeed_load=99`, `target_loads=90`, `timer_rate=20000`, `above_hispeed_delay=20000`, `min_sample_time=40000`, `boostpulse_duration=40000`, `io_is_busy=0`).
+  - **ART heap:** Stock `dalvik.vm.heapstartsize=16m`, `heapminfree=512k`, `heapmaxfree=8m`, `heaptargetutilization=0.75`, `heapgrowthlimit=192m`.
+  - **Wi-Fi (`8189es`):** Stock `rtw_power_mgnt=2`, `rtw_ips_mode=1`, `rtw_smart_ps=2` (all runtime-writable under `/sys/module/8189es/parameters/`).
+- **Thermal envelope (`verified`):** `soc-thermal` / `gpu-thermal` use `power_allocator` with passive throttle trips at `70 °C` and `85 °C` (critical `115 °C`).
+- **Tuned profile shipped in `glassworks_frame.sh` + Magisk `system.prop` (`verified` on `arm64-v8a` `speed-profile`):**
+  - DMC `performance` (`666 MHz`, +26% DRAM bandwidth), GPU `simple_ondemand` `300–480 MHz` + `polling_interval=20` ms + `power_policy=coarse_demand`, CPU `interactive` `600–1512 MHz` (`65 / 65 / 10ms / 0 / 80ms / 500ms boostpulse / io_is_busy=1`), Wi-Fi power-save `0/0/0`, and ART heap `32m / 8m / 32m / 0.5 / 256m` (removed automatically with `glassworks_dahua_debloat` on Undo).
+  - Measured gains vs. stock on the same `arm64-v8a` release APK: cold start `3,082–3,256 ms → 2,500–2,779 ms` (cold-start GCs halved from `3–5` to `1–2`), live dashboard scroll p50/p90/p99 `55.6 / 72.2 / 96.7 ms → 44.5 / 64.1 / 87.7 ms`, setup moves `52.1 → 57.3 fps` (`tile` `62.6 fps`, UI p50 `14.6 → 5.5 ms`).
+  - Steady-state idle thermals after 60 s soak: `51.2–52.1 °C` SoC / `50.8 °C` GPU vs. `53.8 °C` stock (~18 °C below the first passive trip point). Pinned `max_clocks` (`1512 / 480 always_on / 666`) was skipped because it scored slightly slower on dashboard scroll (`45.4` vs `44.5 ms`) while running ~2 °C warmer at idle.

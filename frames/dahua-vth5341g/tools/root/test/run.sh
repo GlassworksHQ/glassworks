@@ -40,13 +40,42 @@ for s in "$ROOT/glassworks_frame.sh" "$ROOT/glassworks_agent.sh"; do
   check "syntax $(basename "$s")" "$SH" -n "$s"
 done
 
-# 2. Verify frame_boot creates the reversible Magisk .replace module for all 22 stock Dahua APKs
+# 2. Verify frame_boot creates the reversible Magisk .replace module + B5 ART heap system.prop, GPIOs, and perf tuning
 MOD="$T/debloat"
-GPIO="$T/gpio"
+SYS="$T/sys"
+GPIO="$SYS/class/gpio"
 BIN="$T/bin"
-TAMPER="$T/in_voltage1_raw"
-mkdir -p "$GPIO" "$BIN"
+TAMPER="$SYS/bus/iio/devices/iio:device0/in_voltage1_raw"
+mkdir -p "$GPIO" "$BIN" "$(dirname "$TAMPER")" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive" \
+  "$SYS/class/devfreq/ff400000.gpu" \
+  "$SYS/devices/platform/ff400000.gpu" \
+  "$SYS/class/devfreq/dmc" \
+  "$SYS/module/8189es/parameters"
 echo "1023" > "$TAMPER"
+for f in \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_governor" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_min_freq" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_max_freq" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/go_hispeed_load" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/hispeed_freq" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/target_loads" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/timer_rate" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/above_hispeed_delay" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/min_sample_time" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/boostpulse_duration" \
+  "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/io_is_busy" \
+  "$SYS/class/devfreq/ff400000.gpu/governor" \
+  "$SYS/class/devfreq/ff400000.gpu/min_freq" \
+  "$SYS/class/devfreq/ff400000.gpu/max_freq" \
+  "$SYS/class/devfreq/ff400000.gpu/polling_interval" \
+  "$SYS/devices/platform/ff400000.gpu/power_policy" \
+  "$SYS/class/devfreq/dmc/governor" \
+  "$SYS/module/8189es/parameters/rtw_power_mgnt" \
+  "$SYS/module/8189es/parameters/rtw_ips_mode" \
+  "$SYS/module/8189es/parameters/rtw_smart_ps"; do
+  : > "$f"
+done
 for g in 13 17 99 101 103 104 105 108 110 111; do
   mkdir -p "$GPIO/gpio$g"
   : > "$GPIO/gpio$g/direction"
@@ -61,7 +90,7 @@ chmod +x "$BIN/rmmod"
 
 # shellcheck disable=SC2016
 MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
-  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" \
+  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_SYS_ROOT="$SYS" \
   "$SH" -c '
     . "$1"
     say() { :; }
@@ -72,6 +101,21 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
 
 assert_eq "$(cat "$T/out.txt")" "FRAME_ID=dahua-vth5341g PKG=dev.glassworks.dahua_vth5341g" "frame config loaded"
 check "debloat module.prop written" grep -q '^id=glassworks_dahua_debloat$' "$MOD/module.prop"
+check "debloat system.prop sets heapstartsize=32m" grep -qx 'dalvik.vm.heapstartsize=32m' "$MOD/system.prop"
+check "debloat system.prop sets heapminfree=8m" grep -qx 'dalvik.vm.heapminfree=8m' "$MOD/system.prop"
+check "debloat system.prop sets heapmaxfree=32m" grep -qx 'dalvik.vm.heapmaxfree=32m' "$MOD/system.prop"
+check "debloat system.prop sets heaptargetutilization=0.5" grep -qx 'dalvik.vm.heaptargetutilization=0.5' "$MOD/system.prop"
+check "debloat system.prop sets heapgrowthlimit=256m" grep -qx 'dalvik.vm.heapgrowthlimit=256m' "$MOD/system.prop"
+assert_eq "$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/scaling_min_freq")" "600000" "CPU min freq raised to 600 MHz"
+assert_eq "$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/go_hispeed_load")" "65" "CPU interactive go_hispeed_load=65"
+assert_eq "$(cat "$SYS/devices/system/cpu/cpu0/cpufreq/interactive/boostpulse_duration")" "500000" "CPU touch boostpulse extended to 500 ms"
+assert_eq "$(cat "$SYS/class/devfreq/ff400000.gpu/min_freq")" "300000000" "GPU min freq raised to 300 MHz"
+assert_eq "$(cat "$SYS/class/devfreq/ff400000.gpu/polling_interval")" "20" "GPU polling interval shortened to 20 ms"
+assert_eq "$(cat "$SYS/devices/platform/ff400000.gpu/power_policy")" "coarse_demand" "GPU power_policy set to coarse_demand"
+assert_eq "$(cat "$SYS/class/devfreq/dmc/governor")" "performance" "DMC governor set to performance (666 MHz)"
+assert_eq "$(cat "$SYS/module/8189es/parameters/rtw_power_mgnt")" "0" "Wi-Fi 8189es rtw_power_mgnt disabled"
+assert_eq "$(cat "$SYS/module/8189es/parameters/rtw_ips_mode")" "0" "Wi-Fi 8189es rtw_ips_mode disabled"
+assert_eq "$(cat "$SYS/module/8189es/parameters/rtw_smart_ps")" "0" "Wi-Fi 8189es rtw_smart_ps disabled"
 assert_eq "$(find "$MOD/system/app" -name .replace | wc -l | tr -d ' ')" "4" "4 /system/app .replace markers"
 assert_eq "$(find "$MOD/system/priv-app" -name .replace | wc -l | tr -d ' ')" "18" "18 /system/priv-app .replace markers"
 check "CustomerSettings kept unmasked" test ! -e "$MOD/system/priv-app/CustomerSettings"
