@@ -1360,14 +1360,15 @@
   "wizard.firing.backUpNeutral": "Software des Panels sichern und Kopie prüfen",
   "explain.backupRefused.fixLocked": "Die Apps des Panels wurden bereits mit diesem Backup wiederhergestellt, deshalb lässt es sich hier nicht austauschen. Stelle das Panel zum Abschluss von Hand mit dem Backup deiner ersten Installation wieder her.",
   "explain.backupRefused.fixInstallClean": "Versetze das Panel wieder in den Wiederherstellungsmodus und versuche es erneut.",
-  "explain.tips.written.recoveryRefused.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und mit dem Backup deiner ersten Installation oder nach der Anleitung zur manuellen Wiederherstellung wiederherstellen.",
+  "explain.tips.written.recoveryRefused.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und mit dem Backup deiner ersten Installation wiederherstellen.",
   "explain.tips.written.backupRefused.title": "Dieses Backup kann nicht wiederhergestellt werden.",
-  "explain.tips.written.backupRefused.body": "Wähle die Backup-ZIP-Datei deiner ersten Installation, falls du eine hast, oder folge der Anleitung zur manuellen Wiederherstellung.",
+  "explain.tips.written.backupRefused.body": "Wähle die Backup-ZIP-Datei deiner ersten Installation, falls du eine hast.",
   "failure.chooseAnotherBackup": "Anderes Backup wählen",
   "failure.chooseRestoreOption": "Wiederherstellungsoption wählen",
   "failure.undo.written": "Kiln hatte bereits begonnen, auf das Panel zu schreiben.",
   "failure.undo.maybe": "Kiln hat möglicherweise bereits begonnen, auf das Panel zu schreiben.",
   "failure.loaderCopy.title": "Kiln konnte den Loader des Panels nicht sichern",
-  "explain.fix.retryPatched": "Versetze das Panel wieder in den Wiederherstellungsmodus und klicke auf „Erneut versuchen“. Mit dem Backup dieses Versuchs lässt sich die Installation nicht rückgängig machen, weil das Panel vorher schon verändert war. Nutze „Rückgängig machen“ nur, wenn du das Backup deiner ersten Installation hast.",
-  "failure.byHand": "Von Hand wiederherstellen"
+  "explain.fix.retryPatched": "Versetze das Panel wieder in den Wiederherstellungsmodus und klicke auf „Erneut versuchen“. Mit dem neuesten Backup von Kiln lässt sich die Installation nicht rückgängig machen, weil es nach einer früheren Installation erstellt wurde. Nutze „Rückgängig machen“ nur, wenn du das Backup deiner ersten Installation hast.",
+  "failure.byHand": "Von Hand wiederherstellen",
+  "explain.backupRefused.fixUndo": "Wähle das Backup von deiner ersten Installation oder stelle das Panel von Hand wieder her."
 }

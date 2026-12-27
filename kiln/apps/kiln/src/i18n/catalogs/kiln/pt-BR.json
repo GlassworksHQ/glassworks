@@ -1360,14 +1360,15 @@
   "wizard.firing.backUpNeutral": "Fazer backup do software do painel e verificar a cópia",
   "explain.backupRefused.fixLocked": "Os aplicativos do painel já foram restaurados com este backup, então ele não pode ser trocado aqui. Para terminar, restaure o painel manualmente com o backup da sua primeira instalação.",
   "explain.backupRefused.fixInstallClean": "Coloque o painel de volta no modo de recuperação e tente novamente.",
-  "explain.tips.written.recoveryRefused.body": "Mesmo que o painel não inicie normalmente, você sempre pode colocá-lo de volta no modo de recuperação e restaurar com o backup da sua primeira instalação ou com o guia de restauração manual.",
+  "explain.tips.written.recoveryRefused.body": "Mesmo que o painel não inicie normalmente, você sempre pode colocá-lo de volta no modo de recuperação e restaurar com o backup da sua primeira instalação.",
   "explain.tips.written.backupRefused.title": "Este backup não pode ser usado para restaurar.",
-  "explain.tips.written.backupRefused.body": "Escolha o arquivo ZIP de backup da sua primeira instalação se você tiver um, ou siga o guia de restauração manual.",
+  "explain.tips.written.backupRefused.body": "Escolha o arquivo ZIP de backup da sua primeira instalação se você tiver um.",
   "failure.chooseAnotherBackup": "Escolher outro backup",
   "failure.chooseRestoreOption": "Escolher opção de restauração",
   "failure.undo.written": "O Kiln já tinha começado a gravar no painel.",
   "failure.undo.maybe": "O Kiln pode já ter começado a gravar no painel.",
   "failure.loaderCopy.title": "O Kiln não conseguiu salvar uma cópia do carregador do painel",
-  "explain.fix.retryPatched": "Coloque o painel de volta no modo de recuperação e clique em Tentar novamente. O backup desta tentativa não pode desfazer a instalação, porque o painel já tinha sido modificado. Use Desfazer apenas se tiver o backup da sua primeira instalação.",
-  "failure.byHand": "Restaurar manualmente"
+  "explain.fix.retryPatched": "Coloque o painel de volta no modo de recuperação e clique em Tentar novamente. O backup mais recente do Kiln não pode desfazer a instalação, porque foi feito depois de uma instalação anterior. Use Desfazer apenas se tiver o backup da sua primeira instalação.",
+  "failure.byHand": "Restaurar manualmente",
+  "explain.backupRefused.fixUndo": "Escolha o backup da sua primeira instalação ou restaure o painel manualmente."
 }

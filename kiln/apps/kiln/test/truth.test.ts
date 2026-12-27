@@ -1,6 +1,7 @@
 // Table-driven truth tests across every wizard frame kind: FEL, XL (loader without checkpoint),
 // RockUSB with checkpoint (X1i), X2i, NSPanel 120, Mirror 1.1 (UART), and USB/image frame (no flash frame).
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
@@ -280,9 +281,31 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     const engine = readFileSync(fileURLToPath(new URL('../../../packages/kiln-core/src/flow.ts', import.meta.url)), 'utf8');
     const [before, after] = engine.split('await this.recipe.fel.boot(');
     const said = (src: string) => [...src.matchAll(/new BackupRefused\((['"`])(.*?)\1\)/g)].map((m) => m[2]!);
-    expect(said(before!)).toEqual(LOADER_COPY_REASONS);
+    expect(said(before!)).toEqual(LOADER_COPY_REASONS.slice(0, 3));
     expect(said(after!).length).toBeGreaterThan(2);
-    for (const reason of said(after!)) expect(reason).not.toMatch(/Nothing was written\.$/);
+    for (const reason of said(after!)) expect(LOADER_COPY_REASONS).not.toContain(reason);
+    // The frames' own refusals: only a checkpoint's is about the copy, the others are about the backup somebody chose.
+    const frames = fileURLToPath(new URL('../../../../frames', import.meta.url));
+    const sentences = readdirSync(frames).flatMap((id) => {
+      const recipe = join(frames, id, 'installer', 'src', 'recipe.ts');
+      return existsSync(recipe) ? said(readFileSync(recipe, 'utf8')).filter((x) => x.endsWith('Nothing was written.')) : [];
+    });
+    expect([...new Set(sentences)].sort()).toEqual([LOADER_COPY_REASONS[3], CHOSEN_LOADER_REFUSED].sort());
+  });
+
+  it('a chosen backup whose loader the panel does not hold is refused as that backup, never retried', () => {
+    for (const locked of [false, true]) {
+      const s = run(
+        initial('undo'),
+        { type: 'undo', patch: { locked, ready: true } },
+        { type: 'start', flow: 'undo', now: 0 },
+        { type: 'fail', failure: explain(new BackupRefused(CHOSEN_LOADER_REFUSED), 3, 'none', false, undefined, 2) },
+      );
+      const adv = failureAdvice(s, 'win', xlFrame, t, tx, true);
+      expect(adv.title).toBe("This backup can't undo the install");
+      expect(adv.primaryAction).toBe(locked ? 'by-hand' : 'choose-backup');
+      expect(adv.secondaryRetry).toBe(false);
+    }
   });
 
   it('a backup taken after an earlier install never counts as the way back', () => {
@@ -362,13 +385,17 @@ const LOADER_COPY_REASONS = [
   'Cannot verify browser storage. Nothing was written.',
   'Empty loader backup. Nothing was written.',
   'The saved loader does not match the panel. Nothing was written.',
+  'Incomplete loader read. Nothing was written.',
 ];
+/** What a RockUSB recipe says when the loader in the chosen backup isn't the one this panel holds. */
+const CHOSEN_LOADER_REFUSED = 'that loader copy is not the stock loader this device holds in Copy B. Nothing was written.';
 
 describe('truth.ts: exhaustive rule table across every failure × flow × written × earlier × backup × frame × OS × 9 languages (twice)', () => {
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
+    { id: 'chosenLoader', error: () => new BackupRefused(CHOSEN_LOADER_REFUSED) },
     { id: 'loaderCopy', error: () => new BackupRefused('The saved loader does not match the panel. Nothing was written.') },
     { id: 'denied', error: () => new DOMException('Access denied.', 'SecurityError'), atPick: true },
     { id: 'claimed', error: () => new DOMException('Unable to claim interface.', 'NetworkError'), atPick: true },
@@ -412,7 +439,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
           const earlierOnly = (earlier === 'written' || earlier === 'apps') && written === 'none' && !fc.installed;
 
           for (const backupKind of BACKUPS) {
-            const undoVariants = fc.id === 'backupRefused' && flow === 'undo' ? [false, true] : [false];
+            const undoVariants = (fc.id === 'backupRefused' || fc.id === 'chosenLoader' || fc.id === 'loaderCopy') && flow === 'undo' ? [false, true] : [false];
             for (const locked of undoVariants) {
               const state: WizardState = {
                 ...initial(flow),
@@ -450,7 +477,7 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                   }
 
                   // Rule: refused backup or reset never leads back to the same choice
-                  if (fc.id === 'backupRefused') {
+                  if (fc.id === 'backupRefused' || fc.id === 'chosenLoader') {
                     if (flow === 'undo') {
                       const want = locked ? 'by-hand' : 'choose-backup';
                       if (enFirst.primaryAction !== want || enFirst.secondaryRetry || enFirst.secondaryUndo) {
@@ -491,6 +518,11 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                     if (enFirst.tips.some(([, body]) => body === enCat['explain.tips.clean.driver.body'])) {
                       violations.push(`[serial-winusb-tip] ${ctx}`);
                     }
+                  }
+
+                  // Rule: nothing on this page sends anybody to a guide that isn't one: by hand is the command in More help
+                  if ([enFirst.fix, ...enFirst.tips.flat()].some((x) => /restore guide/i.test(x))) {
+                    violations.push(`[no-guide] ${ctx}`);
                   }
 
                   // Rule: a refused loader copy isn't about the backup to restore: try again, in every state

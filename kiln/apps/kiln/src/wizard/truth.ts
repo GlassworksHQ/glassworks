@@ -72,9 +72,11 @@ export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['
 /**
  * Before a frame's temporary loader is written, Kiln saves a copy of the panel's own (kiln-core's bootFromFel). When that
  * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
+ * The sentences are matched whole: a recipe that refuses the chosen backup's loader ends its own with "Nothing was written." too.
  */
+const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
 export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
-  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && /Nothing was written\.$/.test(f.raw ?? ''));
+  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw ?? ''));
 }
 
 export interface BackupTruth {
@@ -313,7 +315,7 @@ export function failureAdvice(
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
   if (isBackupRefused) {
-    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fix');
+    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fixUndo');
   } else if (copyRefused) {
     fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {

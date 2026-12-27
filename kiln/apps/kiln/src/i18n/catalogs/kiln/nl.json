@@ -1360,14 +1360,15 @@
   "wizard.firing.backUpNeutral": "Back-up van de software op het paneel maken en controleren",
   "explain.backupRefused.fixLocked": "De apps van het paneel zijn al met deze back-up teruggezet, dus je kunt hier geen andere kiezen. Zet het paneel met de hand terug met de back-up van je eerste installatie om het af te ronden.",
   "explain.backupRefused.fixInstallClean": "Zet het paneel weer in de herstelmodus en probeer het opnieuw.",
-  "explain.tips.written.recoveryRefused.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in de herstelmodus zetten en terugzetten met de back-up van je eerste installatie of de handleiding voor handmatig terugzetten.",
+  "explain.tips.written.recoveryRefused.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in de herstelmodus zetten en terugzetten met de back-up van je eerste installatie.",
   "explain.tips.written.backupRefused.title": "Deze back-up kan niet worden gebruikt om terug te zetten.",
-  "explain.tips.written.backupRefused.body": "Kies het back-up-ZIP-bestand van je eerste installatie als je dat hebt, of volg de handleiding voor handmatig terugzetten.",
+  "explain.tips.written.backupRefused.body": "Kies het back-up-ZIP-bestand van je eerste installatie als je dat hebt.",
   "failure.chooseAnotherBackup": "Andere back-up kiezen",
   "failure.chooseRestoreOption": "Hersteloptie kiezen",
   "failure.undo.written": "Kiln was al begonnen met schrijven naar het paneel.",
   "failure.undo.maybe": "Kiln is misschien al begonnen met schrijven naar het paneel.",
   "failure.loaderCopy.title": "Kiln kon geen kopie van de loader van het paneel opslaan",
-  "explain.fix.retryPatched": "Zet het paneel weer in de herstelmodus en klik op Opnieuw proberen. De back-up van deze poging kan de installatie niet ongedaan maken, omdat het paneel al was gewijzigd. Gebruik Ongedaan maken alleen als je de back-up van je eerste installatie hebt.",
-  "failure.byHand": "Met de hand terugzetten"
+  "explain.fix.retryPatched": "Zet het paneel weer in de herstelmodus en klik op Opnieuw proberen. De nieuwste back-up van Kiln kan de installatie niet ongedaan maken, omdat die na een eerdere installatie is gemaakt. Gebruik Ongedaan maken alleen als je de back-up van je eerste installatie hebt.",
+  "failure.byHand": "Met de hand terugzetten",
+  "explain.backupRefused.fixUndo": "Kies de back-up van je eerste installatie, of zet het paneel met de hand terug."
 }
