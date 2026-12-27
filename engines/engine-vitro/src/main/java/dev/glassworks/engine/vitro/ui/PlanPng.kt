@@ -41,6 +41,7 @@ internal object PlanPng {
         private set
     val cooling get() = SystemClock.uptimeMillis() < waitUntil
     fun lowMemory() { waitUntil = SystemClock.uptimeMillis() + BigPictures.TIGHT_MS }
+    fun resetForTests() { waitUntil = 0L }
 
     fun size(box: PictureBox?, w: Int, h: Int): Pair<Int, Int>? {
         if (box == null || !box.filterPng || box.small || w <= 0 || h <= 0) return null

@@ -79,7 +79,11 @@ class SizedPictureLoadTest {
         }
     }
 
-    @After fun stop() = server.stop(0)
+    @After fun stop() {
+        // Robolectric resets uptime between tests, while the decoder keeps the last trim deadline.
+        PlanPng.resetForTests()
+        server.stop(0)
+    }
 
     private fun image(w: Int, h: Int, format: Bitmap.CompressFormat) =
         ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 85, it) }.toByteArray()
