@@ -38,8 +38,8 @@
       "total": "cirka 10 minuter"
     },
     "recoveryNote": {
-      "title": "Använd en USB-C-till-USB-A-datakabel och en stark USB-port",
-      "body": "Undvik USB-C-till-USB-C-kablar — de kan ge panelen spänningsfall under flashningen. Många USB-portar på datorer är också för svaga när Android tänder skärmen. Om panelen startar om gång på gång då, anslut den via en USB-hubb med egen strömförsörjning som ger 5 V / 3 A, eller sätt den på sitt strömsatta väggfäste och låt USB-C sitta kvar."
+      "title": "Använd en USB-C-till-USB-A-datakabel",
+      "body": "Undvik USB-C-till-USB-C-kablar. Om panelen startar om när skärmen tänds, använd en USB-hubb med egen strömförsörjning (5 V / 3 A) eller det strömsatta väggfästet med USB-C anslutet."
     },
     "recoveryHelp": {
       "title": "Visade skärmen Shelly-logotypen eller en Android-robot (\"No command\")?",

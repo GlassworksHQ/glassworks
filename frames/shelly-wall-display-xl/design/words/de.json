@@ -43,8 +43,8 @@
       "total": "etwa 10 Minuten"
     },
     "recoveryNote": {
-      "title": "Verwende ein USB-C-auf-USB-A-Datenkabel und einen starken USB-Anschluss",
-      "body": "Vermeide USB-C-auf-USB-C-Kabel. Sie können beim Flashen einen Spannungseinbruch am Panel verursachen. Viele USB-Anschlüsse am Computer sind außerdem zu schwach, sobald Android den Bildschirm einschaltet. Startet das Panel dann immer wieder neu, schließe es über einen USB-Hub mit eigenem Netzteil an, der 5 V / 3 A liefert, oder setz es auf seine Wandhalterung mit Strom und lass USB-C verbunden."
+      "title": "Verwende ein USB-C-auf-USB-A-Datenkabel",
+      "body": "Vermeide USB-C-auf-USB-C-Kabel. Startet das Panel neu, sobald der Bildschirm angeht, nutze einen USB-Hub mit eigenem Netzteil (5 V / 3 A) oder die Wandhalterung mit Strom und angeschlossenem USB-C-Kabel."
     },
     "recoveryHelp": {
       "title": "Zeigt der Bildschirm das Shelly-Logo oder einen Android-Roboter („No command“)?",

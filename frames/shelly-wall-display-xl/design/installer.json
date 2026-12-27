@@ -51,8 +51,8 @@
       "why": "total: the same steps as the S1's install (back up, patch, write, first start, the app), with a 40 MiB boot and a 128 MiB recovery read over USB 2. No timed run from Kiln yet, so no step shows a time"
     },
     "recoveryNote": {
-      "title": "Use a USB-C to USB-A data cable and a strong USB port",
-      "body": "Avoid USB-C to USB-C cables: they can brown out the panel during flashing. Many computer USB ports are also too weak once Android turns the screen on, so if the panel keeps restarting at that point, connect it through a powered USB hub that supplies 5 V / 3 A, or put it on its powered wall base and leave USB-C connected."
+      "title": "Use a USB-C to USB-A data cable",
+      "body": "Avoid USB-C to USB-C cables. If the panel restarts once the screen turns on, use a powered 5 V / 3 A USB hub or its powered wall base with USB-C connected."
     },
     "recoveryHelp": {
       "title": "Screen showed the Shelly logo or an Android robot (\"No command\")?",

@@ -38,8 +38,8 @@
       "total": "ongeveer 10 minuten"
     },
     "recoveryNote": {
-      "title": "Gebruik een USB-C-naar-USB-A-datakabel en een krachtige USB-poort",
-      "body": "Vermijd USB-C-naar-USB-C-kabels. Die kunnen tijdens het flashen een spanningsdip in het paneel veroorzaken. Veel USB-poorten van computers zijn ook te zwak zodra Android het scherm aanzet. Blijft het paneel op dat moment herstarten, sluit het dan aan via een USB-hub met eigen voeding die 5 V / 3 A levert, of zet het op de wandhouder met stroom en laat USB-C aangesloten."
+      "title": "Gebruik een USB-C-naar-USB-A-datakabel",
+      "body": "Vermijd USB-C-naar-USB-C-kabels. Herstart het paneel zodra het scherm aangaat, gebruik dan een USB-hub met eigen voeding (5 V / 3 A) of de wandhouder met stroom terwijl USB-C aangesloten blijft."
     },
     "recoveryHelp": {
       "title": "Zag je het Shelly-logo of een Android-robot (“No command”)?",

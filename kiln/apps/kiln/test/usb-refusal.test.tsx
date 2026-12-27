@@ -108,12 +108,13 @@ describe('the Mirror\'s fastboot screen', () => {
 describe('Connect failure help on wizard frames (#4666)', () => {
   const xlDemo = { frame: xlFrame, sim: xlSim };
 
-  it('keeps Connect short and shows the detailed Zadig and "No command" help only after Connect fails', async () => {
+  it('keeps Connect free of driver and troubleshooting clutter and shows them only after Connect fails', async () => {
     as('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/154.0');
     const connect = demoSession(xlDemo, 'connect');
     render(<Wizard session={connect} frame={xlFrame} base="/shelly-wall-display-xl" />);
     await act(() => enterDemo(connect, xlDemo, 'connect'));
-    expect(screen.getByText(xlFrame.drivers.win)).toBeTruthy();
+    expect(screen.queryByText('One-time USB setup on Windows')).toBeNull();
+    expect(screen.queryByText(xlFrame.drivers.win)).toBeNull();
     expect(screen.queryByText(xlFrame.drivers.winHelp!)).toBeNull();
     expect(screen.queryByText(xlFrame.recoveryHelp!.title)).toBeNull();
     connect.close();

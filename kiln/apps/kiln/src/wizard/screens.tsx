@@ -43,8 +43,6 @@ type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
 export function Connect({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const os = useMemo(() => hostOs(), []);
-  const driver = os === 'other' ? undefined : frame.drivers[os];
   const methods = frame.recoveryMethods;
   const [methodId, setMethodId] = useState(() => methods?.[0]?.id ?? '');
   const method = methods?.find((m) => m.id === methodId) ?? methods?.[0];
@@ -101,7 +99,6 @@ export function Connect({ s, session, frame }: P) {
           {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
         </Note>
       )}
-      <DriverNote os={os} line={driver} guide={frame.help.drivers} />
       {steps?.length
         ? (showRecovery
           ? <div className="howto">

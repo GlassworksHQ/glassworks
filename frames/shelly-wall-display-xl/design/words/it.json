@@ -38,8 +38,8 @@
       "total": "circa 10 minuti"
     },
     "recoveryNote": {
-      "title": "Usa un cavo dati da USB-C a USB-A e una porta USB abbastanza potente",
-      "body": "Evita i cavi da USB-C a USB-C. Possono provocare un calo di tensione sul pannello durante l’installazione. Inoltre, molte porte USB dei computer non bastano quando Android accende lo schermo. Se in quel momento il pannello continua a riavviarsi, collegalo tramite un hub USB alimentato da 5 V / 3 A, oppure rimettilo sulla base a parete alimentata lasciando collegato il cavo USB-C."
+      "title": "Usa un cavo dati da USB-C a USB-A",
+      "body": "Evita i cavi da USB-C a USB-C. Se il pannello si riavvia quando si accende lo schermo, usa un hub USB alimentato da 5 V / 3 A oppure la base a parete alimentata lasciando collegato l’USB-C."
     },
     "recoveryHelp": {
       "title": "Lo schermo ha mostrato il logo Shelly o un robot Android («No command»)?",

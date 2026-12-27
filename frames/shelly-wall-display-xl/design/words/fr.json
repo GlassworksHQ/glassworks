@@ -38,8 +38,8 @@
       "total": "environ 10 minutes"
     },
     "recoveryNote": {
-      "title": "Utilise un câble de données USB-C vers USB-A et un port USB assez puissant",
-      "body": "Évite les câbles USB-C vers USB-C, qui risquent de provoquer une chute de tension pendant l’installation. De nombreux ports USB d’ordinateur sont aussi trop faibles dès qu’Android allume l’écran. Si le panneau redémarre en boucle à ce moment-là, branche-le sur un hub USB alimenté qui fournit 5 V / 3 A, ou remets-le sur sa base murale sous tension en laissant l’USB-C branché."
+      "title": "Utilise un câble de données USB-C vers USB-A",
+      "body": "Évite les câbles USB-C vers USB-C. Si le panneau redémarre dès que l’écran s’allume, utilise un hub USB alimenté de 5 V / 3 A ou sa base murale sous tension en laissant l’USB-C branché."
     },
     "recoveryHelp": {
       "title": "L’écran a affiché le logo Shelly ou un robot Android (« No command ») ?",
