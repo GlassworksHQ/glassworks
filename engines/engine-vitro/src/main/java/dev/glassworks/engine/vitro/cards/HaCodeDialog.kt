@@ -356,7 +356,11 @@ internal class EnterCodeView(
 
     /** Empties the field: the dialog was answered or closed, and the code lives only until then. */
     fun forgetCode() {
-        codeInput.text?.clear()
+        if (showing) {
+            showing = false
+            codeInput.inputType = codeInputType()
+        }
+        codeInput.setText("")
     }
 
     /** The keypad's digit: `_numberClick`, appended to what's in the field. */

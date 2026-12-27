@@ -1,0 +1,288 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.cards
+
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import dev.glassworks.ui.Inter
+import org.json.JSONObject
+
+/** The current readings, centered dials, optional toggle and wrapping menus of HA's More Info controls. */
+internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), MoreInfoBinding {
+    protected val unit = ThermostatCardView.temperatureUnit(ctx)
+    protected val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
+    private val controls = LinearLayout(ctx.context).apply {
+        orientation = VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+    }
+    private val selects = SelectFlow(ctx)
+    private val frames = mutableListOf<Triple<FrameLayout, ThermostatDialView, LinearLayout>>()
+    private var toggle: View? = null
+    private val gapAbove: View
+    private val gapBelow: View
+    private val stepsMargin = ctx.px(10f)
+    private val pending = HashMap<HaControlSelectMenu, Pick>()
+    private var released = false
+    private var pickedOn: EntityState? = null
+
+    init {
+        orientation = VERTICAL
+        addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
+        gapAbove = MoreInfoFlex.addGap(this)
+        addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        gapBelow = MoreInfoFlex.addGap(this)
+        addView(View(ctx.context), LayoutParams(MATCH_PARENT, ctx.px(24f)))
+        addView(selectContainer(ctx, selects))
+    }
+
+    protected fun addDial(dial: ThermostatDialView, steps: LinearLayout): FrameLayout {
+        val frame = object : FrameLayout(ctx.context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val size = resolveSize(ctx.px(320f), widthMeasureSpec)
+                val side = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
+                super.onMeasure(side, side)
+            }
+        }
+        frame.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        frame.addView(steps, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = stepsMargin
+        })
+        frames += Triple(frame, dial, steps)
+        controls.addView(frame, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        return frame
+    }
+
+    protected fun addToggle(view: View) {
+        toggle = view
+        controls.addView(view, LayoutParams(WRAP_CONTENT, ctx.px(48f)).apply { topMargin = ctx.px(24f) })
+    }
+
+    protected fun addMenus(vararg menus: HaControlSelectMenu) {
+        for (menu in menus) {
+            menu.minimumHeight = ctx.px(48f)
+            selects.addView(menu, android.view.ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        }
+    }
+
+    override fun bind(state: EntityState?) {
+        if (released) return
+        if (state !== pickedOn) clearPicks()
+        visibility = if (state == null) GONE else VISIBLE
+        if (state == null) {
+            frames.forEach { (_, dial) -> dial.clearControl() }
+            onMissing()
+        } else show(state)
+    }
+
+    protected open fun onMissing() {}
+
+    private fun clearPicks() {
+        pending.values.forEach { ctx.main.removeCallbacks(it) }
+        pending.clear()
+        pickedOn = null
+    }
+
+    override fun release() {
+        released = true
+        clearPicks()
+    }
+
+    override fun onDetachedFromWindow() {
+        clearPicks()
+        super.onDetachedFromWindow()
+    }
+
+    protected fun picked(menu: HaControlSelectMenu) = pending[menu]?.value
+
+    /** The request itself identifies its reply, even when the same choice is made twice. */
+    private inner class Pick(val menu: HaControlSelectMenu, val value: String) : Runnable {
+        fun answered(ok: Boolean) {
+            if (pending[menu] === this) ctx.main.postDelayed(this, if (ok) 2000L else 0L)
+        }
+
+        override fun run() {
+            if (pending[menu] !== this) return
+            pending.remove(menu)
+            bind(ctx.store[entityId])
+        }
+    }
+
+    protected abstract fun show(s: EntityState)
+
+    /** HA's _callServiceHelper keeps the selection until a fresh state or two seconds after success. */
+    protected fun pick(
+        menu: HaControlSelectMenu,
+        current: (EntityState) -> Any?,
+        offered: (EntityState, String) -> Boolean = { _, _ -> true },
+        command: (String, JSONObject) -> String,
+    ) {
+        menu.onPick = choose@{ value ->
+            if (released) return@choose
+            val s = ctx.store[entityId] ?: return@choose
+            if (s !== pickedOn) clearPicks()
+            if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) return@choose
+            val data = JSONObject().put("entity_id", entityId)
+            val service = command(value, data)
+            val request = Pick(menu, value)
+            pickedOn = s
+            pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
+            show(s)
+            ctx.callServiceThen(s.domain, service, data, null, request::answered)
+        }
+    }
+
+    private val dialHeight: Float
+        get() = frames.firstOrNull { it.first.visibility == VISIBLE }?.first?.measuredHeight
+            ?.takeIf { it < ctx.px(320f) }?.toFloat() ?: 320f * ctx.dp
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        placeDialContent()
+    }
+
+    /**
+     * HA shares the unused height equally above and below the dial. Android rounds the current readings
+     * (67.2 device px at 1.5x) and truncates the first gap. The temperature needs the fractional top until
+     * each baseline snaps, since even 0.2 px changes the unit's row (#2235). The buttons sit 10 CSS px
+     * above the dial's bottom and snap as one box. Remeasure the frame if their margin changes.
+     */
+    private fun placeDialContent() {
+        val dp = ctx.dp
+        val (above, content) = exactContent()
+        // No leftover while the column wraps its content (its gaps took none), as HA's flex has none to share.
+        val leftover = if (gapAbove.measuredHeight + gapBelow.measuredHeight == 0) 0f else (measuredHeight - content).coerceAtLeast(0f)
+        // `.buttons`: 10 px over the bottom of the 320 px dial, 48 px tall.
+        val exactDialTop = above + leftover / 2f
+        val exactTop = exactDialTop + dialHeight - (10f + 48f) * dp
+        val dialTop = current.measuredHeight + (current.layoutParams as LayoutParams).bottomMargin + gapAbove.measuredHeight
+        for ((frame, dial, steps) in frames) {
+            dial.numberTopOffset = exactDialTop - dialTop
+            val lp = steps.layoutParams as FrameLayout.LayoutParams
+            // Gecko snaps the border box's top to the nearest device px; the margin puts Vitro's top there.
+            val margin = if (frame.measuredHeight > 0 && steps.measuredHeight > 0) {
+                dialTop + frame.measuredHeight - steps.measuredHeight - kotlin.math.floor(exactTop + 0.5f).toInt()
+            } else stepsMargin
+            if (lp.bottomMargin == margin) continue
+            lp.bottomMargin = margin
+            frame.forceLayout()
+            frame.measure(MeasureSpec.makeMeasureSpec(frame.measuredWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(frame.measuredHeight, MeasureSpec.EXACTLY))
+        }
+    }
+
+    /**
+     * HA's column in device px at this density, from its CSS: how far the dial's top is under the column's top with no
+     * leftover (`.current`'s lines, 4 px between them, its 40 px margin), and the whole content's height (that, the
+     * 320 px dial, the toggle's 24 + 48 when shown, the 24 px over the menus, and the menus' rows: 48 px each, 12
+     * apart).
+     */
+    private fun exactContent(): Pair<Float, Float> {
+        val dp = ctx.dp
+        val row = if (current.measuredHeight > 0) ((14f + 20f) * 1.2f * ctx.theme.fontScale + 4f) * dp else 0f
+        val above = row + 40f * dp
+        val toggleShown = toggle?.visibility == VISIBLE
+        val rows = if (selects.measuredHeight > 0) (selects.measuredHeight + ctx.px(12f)) / (ctx.px(48f) + ctx.px(12f)) else 0
+        val menus = if (rows > 0 && selects.measuredHeight == rows * ctx.px(48f) + (rows - 1) * ctx.px(12f)) {
+            (rows * 48f + (rows - 1) * 12f) * dp
+        } else selects.measuredHeight.toFloat()
+        return above to above + dialHeight + (if (toggleShown) (24f + 48f) * dp else 0f) + 24f * dp + menus
+    }
+
+    /**
+     * `.current div`: the label (14 px at 80 %, 0.4 px tracking, 4 px under it) over the value (20 px / 500). The label
+     * sits where GeckoView draws it (#2235): its baseline on Gecko's line box ([lineBox] `gecko`), and its line from
+     * where Gecko's centred advance starts ([GeckoCutText.centreExactly]), as the value's does.
+     */
+    protected inner class CurrentValue {
+        val label = (cssLine(ctx, 14f, ctx.theme.primaryTextColor) as GeckoCutText).apply {
+            alpha = 0.8f
+            setCssLetterSpacing(0.4f / 14f)
+            gravity = Gravity.CENTER
+            centreExactly = true
+        }
+        private var labelText: String? = null
+        val value: TextView = (cssLine(ctx, 20f, ctx.theme.primaryTextColor, Inter.MEDIUM) as GeckoCutText).apply {
+            gravity = Gravity.CENTER
+            centreExactly = true
+        }
+        val root = LinearLayout(ctx.context).apply {
+            orientation = VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            addView(label, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.2f)).apply { bottomMargin = ctx.px(4f) })
+            addView(value, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 20f, 1.2f)))
+        }
+
+        fun bind(s: EntityState, attribute: String): Boolean {
+            val v = s.attributes[attribute]
+            root.visibility = if (v == null) GONE else VISIBLE
+            if (v == null) return false
+            val name = HaDisplay.attributeName(s, attribute)
+            if (name != labelText) {
+                labelText = name
+                label.text = name
+                lineBox(ctx, label, 14f, 1.2f, gecko = true)
+                // A fixed-size TextView takes a new text without a layout: one, so the line is placed again.
+                label.requestLayout()
+            }
+            value.text = HaStateDisplay.attributeValue(s, attribute, v, config())
+            return true
+        }
+    }
+
+    /**
+     * HA's config for `formatEntityAttributeValue`, with the temperature unit the dial uses ([ThermostatCardView.temperatureUnit],
+     * °C) while HA's unit system hasn't arrived: the current temperature never shows without its unit.
+     */
+    private fun config(): JSONObject {
+        val config = ctx.haConfig()
+        if (config.optJSONObject("unit_system")?.has("temperature") == true) return config
+        return JSONObject(config.toString()).put("unit_system", (config.optJSONObject("unit_system")?.let { JSONObject(it.toString()) } ?: JSONObject())
+            .put("temperature", unit))
+    }
+
+    /** `ha-outlined-icon-button`s: 48 px, a 1 px outline and a 24 px icon in the secondary text color, 24 px apart. */
+    protected fun steppers(dial: ThermostatDialView, humidityKeys: Boolean): LinearLayout {
+        val row = LinearLayout(ctx.context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER
+            layoutDirection = LAYOUT_DIRECTION_LTR
+        }
+        val signs = if (pageRtl(row)) listOf(1, -1) else listOf(-1, 1)
+        signs.forEachIndexed { i, sign ->
+            val button = FrameLayout(ctx.context).apply {
+                tag = sign
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.TRANSPARENT)
+                    setStroke(ctx.px(1f).coerceAtLeast(1), ctx.theme.secondaryTextColor)
+                }
+                addView(MdiIconView(ctx.context).apply { setIcon(if (sign > 0) "mdi:plus" else "mdi:minus", ctx.theme.secondaryTextColor) },
+                    FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+                isClickable = true
+                applyHaRipple(this, 999f, ctx.theme.dark)
+                if (humidityKeys) {
+                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                }
+                setOnGuardedClick { dial.nudge(sign) }
+            }
+            row.addView(button, LayoutParams(ctx.px(48f), ctx.px(48f)).apply { if (i > 0) leftMargin = ctx.px(24f) })
+        }
+        return row
+    }
+}

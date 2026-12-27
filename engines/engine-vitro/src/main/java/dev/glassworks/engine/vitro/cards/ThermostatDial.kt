@@ -471,6 +471,25 @@ internal class ThermostatDialView(
         invalidate()
     }
 
+    /** A missing entity must not leave an edit behind for its replacement. */
+    fun clearControl() {
+        steps.clear()
+        finger.stop()
+        keyPending = false
+        keyCodePending = 0
+        pressedNumber = null
+        bind(0.0, 1.0, 1.0, null, null, "unavailable", null)
+    }
+
+    /** A changed limit cannot turn a pending press into a different command on close. */
+    fun discardOutOfRangeSteps() {
+        if (steps.target?.let { it !in min..max } == true ||
+            steps.low?.let { it !in min..max } == true || steps.high?.let { it !in min..max } == true) {
+            steps.clear()
+            if (!dragging && !keyPending) showTargets()
+        }
+    }
+
     /** The targets Home Assistant reported last, under the presses it wasn't told yet. */
     private fun showTargets() {
         setTarget((steps.target ?: boundTarget)?.let { if (steps.target == null) it else it.coerceIn(min, max) })
