@@ -437,10 +437,10 @@ class MoreInfoSensorTest {
         view.openMoreInfo(SENSOR)
         idle()
         val sheet = (0 until view.childCount).map(view::getChildAt).filterIsInstance<MoreInfoSheet>().single()
-        val surface = dialogSurface(sheet.theme)
+        val surface = dialogSurface(sheet.theme, wide = true)
         assertEquals("opaque", 0xFF, Color.alpha(surface))
-        assertEquals(dialogSurface(ThemeResolver.resolve(catalog, true)), surface)
-        assertNotEquals(dialogSurface(ThemeResolver.resolve(catalog, true, "Glass")), surface)
+        assertEquals(dialogSurface(ThemeResolver.resolve(catalog, true), wide = true), surface)
+        assertNotEquals(dialogSurface(ThemeResolver.resolve(catalog, true, "Glass"), wide = true), surface)
     }
 
     private companion object {
