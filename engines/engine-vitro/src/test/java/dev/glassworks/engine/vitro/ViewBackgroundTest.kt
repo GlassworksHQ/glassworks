@@ -906,8 +906,7 @@ class ViewBackgroundTest {
             assertEquals(ImageLoads.describe(), 0, ImageLoads.startedSince(started))
             val shown = controller.activeImageDrawableForTests?.bitmap
             assertEquals(expectedWidth, shown?.width)
-            val target = controller.backdropTarget(ViewImageBackground(image, Color.BLACK))
-            val key = VitroImageCache.BackdropKey(base, image, target.maxDim, target.box)
+            val key = VitroImageCache.BackdropKey(base, image, controller.targetDecodeDim())
             val address = if (changeImage) "/local/new.png" else "/local/old.png"
             assertSame(shown, VitroImageCache.getBackdrop(key, address.hashCode())?.bitmap)
         } finally {

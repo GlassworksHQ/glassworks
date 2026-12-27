@@ -289,6 +289,18 @@ internal object ImageBody {
     }
 
     /**
+     * The smallest power-of-2 [BitmapFactory.Options.inSampleSize] whose decoded intermediate fits within [largestRead]
+     * bytes at [rawBpp] bytes per pixel, while still keeping the long side at least [target] where memory allows.
+     */
+    internal fun fittedSampleOf(w: Int, h: Int, target: Int, rawBpp: Int): Int {
+        val longest = max(w, h)
+        var sample = 1
+        while (longest / (sample * 2) >= target) sample *= 2
+        while (sample < 64 && (w.toLong() / sample) * (h.toLong() / sample) * rawBpp > largestRead) sample *= 2
+        return sample
+    }
+
+    /**
      * The image [bounds] measured at the size [box] shows it at, and turned: read at the half, quarter, … that's just larger, then
      * scaled and turned in one step. One at a time, as both copies are held meanwhile. Null when it's no larger than what [usual]
      * reads anyway, and where that takes more memory than there is: the usual way is left then.
@@ -304,9 +316,9 @@ internal object ImageBody {
         return synchronized(largeLock) {
             try {
                 val dither = read.still && !read.full
-                val px = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
                 val jpeg = bounds.outMimeType == "image/jpeg"
-                if (dither && jpeg && turned === PhotoTurn.NONE && px > WHOLE_PX && !read.inPasses()) {
+                val stripPx = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
+                if (dither && jpeg && turned === PhotoTurn.NONE && stripPx > WHOLE_PX && !read.inPasses()) {
                     val regions = runCatching { read.parts() }.getOrNull()
                     try {
                         regions?.let { PictureColors.inStrips(it, bounds.outWidth, bounds.outHeight, opts.inSampleSize, target) }?.let { return it }
@@ -314,6 +326,17 @@ internal object ImageBody {
                         regions?.recycle()
                     }
                 }
+                // Non-strip decode: when the caller sets an area cap ([PictureBox.maxPixels]), also bound the
+                // intermediate allocation by [largestRead] so tall/large pictures never decode tens of MiB before
+                // scaling (#4153). Non-JPEG formats with alpha decode at 4 B/px.
+                if (box.maxPixels > 0) {
+                    val rawBpp = if (read.full || !jpeg) 4 else 2
+                    opts.inSampleSize = fittedSampleOf(bounds.outWidth, bounds.outHeight, target, rawBpp)
+                }
+                val maxFromSample = longest / opts.inSampleSize
+                if (maxFromSample <= longest / sampleOf(longest, usual)) return null
+                val effectiveTarget = min(target, maxFromSample)
+                val px = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
                 // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged. Not where that would read more
                 // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left. Nor is one dithered there.
                 val skips = opts.inSampleSize > 1 && !jpeg
@@ -323,7 +346,7 @@ internal object ImageBody {
                 if (halved) opts.inSampleSize /= 2
                 val large = decode(opts) ?: return null
                 val stored = if (halved) half(large) else large
-                val scale = min(1f, target.toFloat() / max(stored.width, stored.height))
+                val scale = min(1f, effectiveTarget.toFloat() / max(stored.width, stored.height))
                 if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }

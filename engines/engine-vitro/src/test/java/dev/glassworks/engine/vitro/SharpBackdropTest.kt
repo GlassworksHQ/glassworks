@@ -15,22 +15,27 @@ import android.graphics.Rect
 import android.graphics.Shader
 import android.os.Looper
 import android.view.View
+import android.widget.ScrollView
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ViewBackdropController
+import dev.glassworks.engine.vitro.ui.ViewBackgroundDrawable
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroView
-import dev.glassworks.engine.vitro.ui.ViewBackgroundDrawable
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,8 +47,9 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Page image backgrounds decode at the size the viewport draws them at, keep three photo views within the
- * 12 MB backdrop cache, and guard against recycled bitmaps (#4153).
+ * Page image backgrounds decode sharp in full color within area and intermediate-decode limits, size scrolling
+ * backgrounds against their painting surface, refresh on resize/rotation/density changes without flashing, and
+ * preserve URL-SVG intrinsic repeat periods (#4153).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -100,12 +106,39 @@ class SharpBackdropTest {
     }
 
     @Test
-    fun largePhotoBackdropDecodesSharpAndThreeViewsStayCachedInTwelveMegabytes() = withDisplay(1280, 800, 1f) {
+    fun tallTransparentBackdropBoundsIntermediateDecodeAndResultArea() {
+        val prevLimit = ImageBody.largestRead
+        try {
+            ImageBody.largestRead = 12L * 1024 * 1024
+            // 2560x3840 transparent PNG at sample=1 would be 37.5 MiB; fittedSampleOf must step to sample=2 (9.375 MiB).
+            val sample = ImageBody.fittedSampleOf(2560, 3840, 2048, rawBpp = 4)
+            assertEquals(2, sample)
+            val peakBytes = (2560L / sample) * (3840L / sample) * 4L
+            assertTrue("peak intermediate ($peakBytes B) must fit within largestRead", peakBytes <= ImageBody.largestRead)
+
+            // Area limit caps a 2:3 cover decode on 1440x720 to <= 6.0 MiB ARGB_8888 (1024x1536), not 10.7 MiB (1365x2048).
+            val target = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Cover, 1440, 720, 1.5f, 1440)
+            val box = target.box!!
+            assertEquals(1536, box.longSide(2560, 3840))
+            val png = translucentPng(2560, 3840)
+            val decoded = ImageBody.decodeBytes(png, fullColor = true, maxDim = target.maxDim, box = box)!!
+            assertEquals(1024, decoded.width)
+            assertEquals(1536, decoded.height)
+            assertEquals(Bitmap.Config.ARGB_8888, decoded.config)
+            assertTrue("result fits in half the backdrop budget", decoded.allocationByteCount <= VitroImageCache.MAX_BACKDROP_BYTES / 2)
+        } finally {
+            ImageBody.largestRead = prevLimit
+        }
+    }
+
+    @Test
+    fun largePhotoBackdropDecodesSharpInFullColorAndBoundsCache() = withDisplay(1280, 800, 1f) {
         val photos = listOf(
-            softPhotoJpeg(1920, 1080, 0xFF103060.toInt(), 0xFF90C8F0.toInt()),
-            softPhotoJpeg(1920, 1080, 0xFF204820.toInt(), 0xFFB8E090.toInt()),
-            softPhotoJpeg(1920, 1080, 0xFF581838.toInt(), 0xFFF0A880.toInt()),
+            softPhotoJpeg(1920, 1200, 0xFF103060.toInt(), 0xFF90C8F0.toInt()),
+            softPhotoJpeg(1920, 1200, 0xFF204820.toInt(), 0xFFB8E090.toInt()),
+            softPhotoJpeg(1920, 1200, 0xFF581838.toInt(), 0xFFF0A880.toInt()),
         )
+        val coverWide = softPhotoJpeg(1920, 1080, 0xFF122848.toInt(), 0xFF6090C0.toInt())
         val hits = Array(3) { AtomicInteger() }
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             for (i in 0..2) {
@@ -115,6 +148,11 @@ class SharpBackdropTest {
                     ex.sendResponseHeaders(200, photos[i].size.toLong())
                     ex.responseBody.use { it.write(photos[i]) }
                 }
+            }
+            createContext("/local/wide.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, coverWide.size.toLong())
+                ex.responseBody.use { it.write(coverWide) }
             }
             start()
         }
@@ -128,7 +166,8 @@ class SharpBackdropTest {
                     "views": [
                         {"title": "V0", "path": "v0", "background": {"image": "/local/wall-0.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "0"}]},
                         {"title": "V1", "path": "v1", "background": {"image": "/local/wall-1.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "1"}]},
-                        {"title": "V2", "path": "v2", "background": {"image": "/local/wall-2.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "2"}]}
+                        {"title": "V2", "path": "v2", "background": {"image": "/local/wall-2.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "2"}]},
+                        {"title": "Wide", "path": "wide", "background": {"image": "/local/wide.jpg", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "W"}]}
                     ]
                 }""",
             ),
@@ -137,48 +176,182 @@ class SharpBackdropTest {
         vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1280, 800)
 
+        // Three 16:10 1280x800 ARGB_8888 views (3.91 MiB each = 11.72 MiB) all fit in 12 MiB and switch synchronously.
         val bitmaps = ArrayList<Bitmap>(3)
         for (i in 0..2) {
             if (i > 0) vv.openViewAsTab("v$i")
             drainMain { vv.backdropController.activeImageDrawableForTests != null && vv.backdropController.activeImageDrawableForTests!!.bitmap !in bitmaps }
             val bmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
-            assertEquals("view $i decoded at 1:1 cover size, not halved to 960", 1472, bmp.width)
-            assertEquals("view $i height follows 16:9", 828, bmp.height)
-            assertEquals("opaque photo wallpaper uses dithered 16-bit RGB_565", Bitmap.Config.RGB_565, bmp.config)
+            assertEquals(1280, bmp.width)
+            assertEquals(800, bmp.height)
+            assertEquals("backgrounds stay full color ARGB_8888", Bitmap.Config.ARGB_8888, bmp.config)
             bitmaps += bmp
         }
-
-        // All three views fit within MAX_BACKDROP_BYTES (12 MB) and switch synchronously with zero reloads.
         assertEquals(3, VitroImageCache.backdropCountForTests())
-        assertTrue("3 photo backdrops fit within 12 MB", VitroImageCache.backdropBytesForTests() <= VitroImageCache.MAX_BACKDROP_BYTES)
+        assertTrue(VitroImageCache.backdropBytesForTests() <= VitroImageCache.MAX_BACKDROP_BYTES)
         for (i in listOf(0, 1, 2, 0)) {
             vv.openViewAsTab("v$i")
-            assertSame("view $i must hit backdrop cache synchronously", bitmaps[i], vv.backdropController.activeImageDrawableForTests?.bitmap)
+            assertSame(bitmaps[i], vv.backdropController.activeImageDrawableForTests?.bitmap)
         }
         shadowOf(Looper.getMainLooper()).idle()
-        for (i in 0..2) assertEquals("view $i fetched exactly once", 1, hits[i].get())
+        for (i in 0..2) assertEquals(1, hits[i].get())
+
+        // 16:9 1920x1080 cover on 1280x800 decodes at 1472x828 ARGB_8888 (4.65 MiB) and stays within 12 MiB total.
+        vv.openViewAsTab("wide")
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 1472 }
+        val wideBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+        assertEquals(1472, wideBmp.width)
+        assertEquals(828, wideBmp.height)
+        assertEquals(Bitmap.Config.ARGB_8888, wideBmp.config)
+        assertTrue(VitroImageCache.backdropBytesForTests() <= VitroImageCache.MAX_BACKDROP_BYTES)
     }
 
     @Test
-    fun transparentSmallAndExplicitSizeBackdropsKeepExpectedSizeAndDepth() = withDisplay(1280, 800, 1.5f) {
-        val alphaPng = translucentPng(1920, 1080)
-        val photo = softPhotoJpeg(1920, 1080, 0xFF203050.toInt(), 0xFFA0D0F0.toInt())
-        val smallTile = translucentPng(64, 48)
+    fun scrollingBackdropUsesContentSurfaceAndNeverShrinksBelowMain() = withDisplay(1280, 800, 1f) {
+        val sq = softPhotoJpeg(1200, 1200, 0xFF305070.toInt(), 0xFF90B0D0.toInt())
+        val wide = softPhotoJpeg(1920, 1080, 0xFF204060.toInt(), 0xFF80C0E0.toInt())
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/local/alpha.png") { ex ->
-                ex.responseHeaders.add("Content-Type", "image/png")
-                ex.sendResponseHeaders(200, alphaPng.size.toLong())
-                ex.responseBody.use { it.write(alphaPng) }
+            createContext("/local/sq.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, sq.size.toLong())
+                ex.responseBody.use { it.write(sq) }
             }
-            createContext("/local/shared.jpg") { ex ->
+            createContext("/local/long-cover.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide.size.toLong())
+                ex.responseBody.use { it.write(wide) }
+            }
+            start()
+        }
+        server = srv
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+        }
+        val manyCards = (1..24).joinToString(",") { """{"type":"markdown","content":"Line $it\n\nMore text for a tall scrolling view."}""" }
+        val dash = LovelaceParser.parseDashboard(
+            JSONObject(
+                """{
+                    "views": [
+                        {"title": "Pct", "path": "pct", "background": "0 0 / auto 25% no-repeat scroll url('/local/sq.jpg')", "cards": [$manyCards]},
+                        {"title": "Cov", "path": "cov", "background": {"image": "/local/long-cover.jpg", "size": "cover", "attachment": "scroll"}, "cards": [$manyCards]}
+                    ]
+                }""",
+            ),
+        )
+        vv.setDashboard(dash, "pct")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1280, 800)
+        val scrollPct = (vv.viewCache[0] as ScrollView).getChildAt(0)
+        // Simulate a 2400 px tall scrolling surface.
+        scrollPct.layout(0, 0, 1280, 2400)
+        drainMain { vv.backdropController.activeImageDrawableForTests != null }
+        val pctDrawable = vv.backdropController.activeImageDrawableForTests!!
+        // Must stay at full 1200x1200 (never degraded to 256x256) and paint 25% of 2400 = 600x600.
+        assertEquals(1200, pctDrawable.bitmap.width)
+        assertEquals(1200, pctDrawable.bitmap.height)
+        pctDrawable.bounds = Rect(0, 0, 1280, 2400)
+        assertEquals(600f, pctDrawable.drawnRectForTests.width(), 0.5f)
+        assertEquals(600f, pctDrawable.drawnRectForTests.height(), 0.5f)
+
+        // Long scrolling cover upgrades cleanly once the tall surface is laid out, bounded by MAX_BACKDROP_PIXELS.
+        vv.openViewAsTab("cov")
+        val scrollCov = (vv.viewCache[1] as ScrollView).getChildAt(0)
+        drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 960 }
+        scrollCov.layout(0, 0, 1280, 2400)
+        drainMain { (vv.backdropController.activeImageDrawableForTests?.bitmap?.width ?: 0) > 960 }
+        val covBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+        assertEquals(1664, covBmp.width)
+        assertEquals(936, covBmp.height)
+    }
+
+    @Test
+    fun resizeRotationAndDensityChangeRefreshTargetWithoutFlashing() = withDisplay(800, 1280, 1f) {
+        val photo = softPhotoJpeg(1600, 1600, 0xFF183050.toInt(), 0xFF88B8E0.toInt())
+        val hits = AtomicInteger()
+        val secondStarted = CountDownLatch(1)
+        val releaseSecond = CountDownLatch(1)
+        val workers = Executors.newFixedThreadPool(2)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = workers
+            createContext("/local/rot.jpg") { ex ->
+                if (hits.incrementAndGet() == 2) {
+                    secondStarted.countDown()
+                    releaseSecond.await(10, TimeUnit.SECONDS)
+                }
                 ex.responseHeaders.add("Content-Type", "image/jpeg")
                 ex.sendResponseHeaders(200, photo.size.toLong())
                 ex.responseBody.use { it.write(photo) }
             }
-            createContext("/local/tile.png") { ex ->
-                ex.responseHeaders.add("Content-Type", "image/png")
-                ex.sendResponseHeaders(200, smallTile.size.toLong())
-                ex.responseBody.use { it.write(smallTile) }
+            start()
+        }
+        server = srv
+        try {
+            val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+                useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+            }
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [
+                            {"title": "R", "path": "r", "background": "0 0 / 80% auto no-repeat fixed url('/local/rot.jpg')", "cards": [{"type": "markdown", "content": "R"}]}
+                        ]
+                    }""",
+                ),
+            )
+            vv.setDashboard(dash, "r")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 800, 1280)
+            drainMain { vv.backdropController.activeImageDrawableForTests != null }
+            val firstBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+            assertEquals("portrait 80% of 800 = 640 <= cap/2 uses 800x800", 800, firstBmp.width)
+            assertEquals(1, hits.get())
+
+            // Rotate to 1280x800 (80% of 1280 = 1024 > 800): keeps firstBmp visible while 1024x1024 loads.
+            activity.resources.displayMetrics.widthPixels = 1280
+            activity.resources.displayMetrics.heightPixels = 800
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            vv.viewportChanged()
+            assertTrue("replacement fetch started", secondStarted.await(5, TimeUnit.SECONDS))
+            assertSame("current picture must remain on screen while replacement loads", firstBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
+            releaseSecond.countDown()
+
+            drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 1024 }
+            val rotatedDrawable = vv.backdropController.activeImageDrawableForTests!!
+            assertEquals(1024, rotatedDrawable.bitmap.width)
+            assertEquals(1024, rotatedDrawable.bitmap.height)
+            rotatedDrawable.bounds = Rect(0, 0, 1280, 800)
+            assertEquals(1024f, rotatedDrawable.drawnRectForTests.width(), 0.5f)
+            assertEquals(2, hits.get())
+
+            // Rotating back to 800x1280 needs <= 960, which the 1024 bitmap already satisfies -> zero reload.
+            activity.resources.displayMetrics.widthPixels = 800
+            activity.resources.displayMetrics.heightPixels = 1280
+            vv.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 800, 1280)
+            vv.viewportChanged()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("no reload when current bitmap is already sharp enough", 2, hits.get())
+
+            // Density change updates drawable dp without reloading.
+            activity.resources.displayMetrics.density = 1.5f
+            vv.viewportChanged()
+            assertEquals(1.5f, vv.backdropController.activeImageDrawableForTests!!.dp, 0.001f)
+            assertEquals(2, hits.get())
+        } finally {
+            releaseSecond.countDown()
+            workers.shutdownNow()
+        }
+    }
+
+    @Test
+    fun urlSvgBackdropPreservesIntrinsicAspectAndRepeatPeriod() = withDisplay(1440, 720, 1f) {
+        val svg = """<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200"><rect width="300" height="200" fill="#224466"/></svg>""".toByteArray()
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/tile.svg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/svg+xml")
+                ex.sendResponseHeaders(200, svg.size.toLong())
+                ex.responseBody.use { it.write(svg) }
             }
             start()
         }
@@ -190,46 +363,22 @@ class SharpBackdropTest {
             JSONObject(
                 """{
                     "views": [
-                        {"title": "Alpha", "path": "alpha", "background": {"image": "/local/alpha.png", "size": "contain", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "A"}]},
-                        {"title": "SmallExplicit", "path": "small", "background": "0 0 / 28px 48px repeat fixed url('/local/shared.jpg')", "cards": [{"type": "markdown", "content": "S"}]},
-                        {"title": "FullCover", "path": "cover", "background": {"image": "/local/shared.jpg", "size": "cover", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "C"}]},
-                        {"title": "TinyTile", "path": "tiny", "background": "0 0 / auto repeat fixed url('/local/tile.png')", "cards": [{"type": "markdown", "content": "T"}]}
+                        {"title": "Svg", "path": "svg", "background": "0 0 / 8px auto repeat fixed url('/local/tile.svg')", "cards": [{"type": "markdown", "content": "S"}]}
                     ]
                 }""",
             ),
         )
-        vv.setDashboard(dash, "alpha")
-        vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
-        vv.layout(0, 0, 1280, 800)
-
-        // 1. Translucent PNG stays ARGB_8888 and decodes sharp for contain (1280x720).
+        vv.setDashboard(dash, "svg")
+        vv.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        vv.layout(0, 0, 1440, 720)
         drainMain { vv.backdropController.activeImageDrawableForTests != null }
-        val alphaBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
-        assertEquals(1280, alphaBmp.width)
-        assertEquals(720, alphaBmp.height)
-        assertEquals(Bitmap.Config.ARGB_8888, alphaBmp.config)
-
-        // 2. Explicit small size (28x48 CSS px @ 1.5x = 42x72 px) decodes small (128x72), not full screen.
-        vv.openViewAsTab("small")
-        drainMain { vv.backdropController.activeImageDrawableForTests != null && vv.backdropController.activeImageDrawableForTests!!.bitmap !== alphaBmp }
-        val smallBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
-        assertEquals(128, smallBmp.width)
-        assertEquals(72, smallBmp.height)
-
-        // 3. Same URL with cover must not reuse the tiny explicit-size cache entry.
-        vv.openViewAsTab("cover")
-        drainMain { vv.backdropController.activeImageDrawableForTests != null && vv.backdropController.activeImageDrawableForTests!!.bitmap !== smallBmp }
-        val coverBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
-        assertEquals(1472, coverBmp.width)
-        assertEquals(828, coverBmp.height)
-
-        // 4. Small auto tile (64x48) is never upscaled and stays ARGB_8888.
-        vv.openViewAsTab("tiny")
-        drainMain { vv.backdropController.activeImageDrawableForTests != null && vv.backdropController.activeImageDrawableForTests!!.bitmap !== coverBmp }
-        val tileBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
-        assertEquals(64, tileBmp.width)
-        assertEquals(48, tileBmp.height)
-        assertEquals(Bitmap.Config.ARGB_8888, tileBmp.config)
+        val drawable = vv.backdropController.activeImageDrawableForTests!!
+        drawable.bounds = Rect(0, 0, 1440, 720)
+        // Small explicit tile stays high-res (1440x960) and preserves CSS 3:2 repeat period: 8 x 5.333 px, not 8 x 5.
+        assertEquals(1440, drawable.bitmap.width)
+        assertEquals(960, drawable.bitmap.height)
+        assertEquals(8f, drawable.drawnRectForTests.width(), 0.01f)
+        assertEquals(8f * 2f / 3f, drawable.drawnRectForTests.height(), 0.01f)
     }
 
     @Test
@@ -255,41 +404,56 @@ class SharpBackdropTest {
     }
 
     @Test
-    fun backdropTargetSizesEachBackgroundModeAndNeverUpscales() {
+    fun backdropTargetSizesEachBackgroundModeAndNeverShrinksBelowMain() {
         val cover = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Cover, 1280, 800, 1f, 1280)
-        assertEquals("16:9 covers 1280x800 at 1:1", 1472, cover.box.longSide(1920, 1080))
+        assertEquals("16:9 covers 1280x800 at 1:1", 1472, cover.box!!.longSide(1920, 1080))
         assertEquals("16:10 covers 1280x800 exact", 1280, cover.box.longSide(1920, 1200))
         assertEquals("4K covers 1280x800 at 1:1", 1472, cover.box.longSide(3840, 2160))
         assertEquals("never larger than the picture", 800, cover.box.longSide(800, 600))
 
         val contain = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Contain, 1280, 800, 1f, 1280)
-        assertEquals(1280, contain.box.longSide(1920, 1080))
+        assertEquals(1280, contain.box!!.longSide(1920, 1080))
         assertEquals(832, contain.box.longSide(1080, 1920))
 
         val auto = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Auto, 1280, 800, 1f, 1280)
-        assertEquals("small tile stays natural size", 48, auto.box.longSide(28, 48))
+        assertEquals("small tile stays natural size", 48, auto.box!!.longSide(28, 48))
         assertEquals("large photo caps at display long side", 1280, auto.box.longSide(1920, 1080))
+
+        // Unknown surface (scrolling before layout) and small explicit sizes (<= cap/2) keep main's default decode.
+        val unlaid = ViewBackdropController.backdropTarget(ViewImageBackground.Size.Cover, 0, 0, 1f, 1280)
+        assertEquals(1280, unlaid.maxDim)
+        assertNull(unlaid.box)
 
         val explicitSmall = ViewBackdropController.backdropTarget(
             ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Px(28f), ViewImageBackground.Length.Px(48f)),
             1280, 800, 1.5f, 1280,
         )
-        assertEquals(72, explicitSmall.maxDim)
-        assertEquals(128, explicitSmall.box.longSide(1920, 1080))
-        assertEquals(48, explicitSmall.box.longSide(28, 48))
+        assertEquals(1280, explicitSmall.maxDim)
+        assertNull(explicitSmall.box)
 
-        val explicitW = ViewBackdropController.backdropTarget(
-            ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Percent(0.5f), null),
+        val explicitPxAt1x = ViewBackdropController.backdropTarget(
+            ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Px(480f), null),
             1280, 800, 1f, 1280,
         )
-        assertEquals(640, explicitW.maxDim)
-        assertEquals(640, explicitW.box.longSide(1920, 1080))
+        assertNull(explicitPxAt1x.box)
+        val explicitPxAt2x = ViewBackdropController.backdropTarget(
+            ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Px(480f), null),
+            1280, 800, 2f, 1280,
+        )
+        assertEquals(960, explicitPxAt2x.box!!.longSide(1600, 1600))
 
-        val explicitH = ViewBackdropController.backdropTarget(
-            ViewImageBackground.Size.Explicit(null, ViewImageBackground.Length.Px(400f)),
+        val explicitLargeW = ViewBackdropController.backdropTarget(
+            ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Percent(0.8f), null),
             1280, 800, 1f, 1280,
         )
-        assertEquals(400, explicitH.maxDim)
-        assertEquals(768, explicitH.box.longSide(1920, 1080))
+        assertEquals(1280, explicitLargeW.maxDim)
+        assertEquals(1024, explicitLargeW.box!!.longSide(1920, 1080))
+
+        val explicitLargeH = ViewBackdropController.backdropTarget(
+            ViewImageBackground.Size.Explicit(null, ViewImageBackground.Length.Percent(0.35f)),
+            1280, 2400, 1f, 1280,
+        )
+        assertEquals(1280, explicitLargeH.maxDim)
+        assertEquals(1280, explicitLargeH.box!!.longSide(1920, 1080))
     }
 }

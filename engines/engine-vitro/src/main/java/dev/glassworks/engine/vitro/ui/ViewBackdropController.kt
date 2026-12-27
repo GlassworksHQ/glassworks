@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import kotlin.math.hypot
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -35,18 +34,32 @@ import kotlin.math.roundToInt
  *   on memory trim, server reset, and sign-in change.
  */
 internal class ViewBackdropController(private val host: VitroView) {
+    private class ActiveImage(
+        val theme: ResolvedTheme,
+        val style: ViewImageBackground,
+        val scrollTarget: View?,
+        val gen: Int,
+    )
+
     private var generation = 0
     private var imageRequest = 0L
     private var lastPaintedRequest = 0L
     private var activeScrollTarget: View? = null
+    private var activeImage: ActiveImage? = null
+    private var surfaceListenerView: View? = null
     private var entityUnsub: (() -> Unit)? = null
     private var connUnsub: (() -> Unit)? = null
     private var lastTheme: ResolvedTheme? = null
     private var releasedOnDetach = false
     private var shownKey: VitroImageCache.BackdropKey? = null
+    private var pendingKey: VitroImageCache.BackdropKey? = null
     private var shownDecoded: MediaSourceResolver.DecodedBitmap? = null
     private var shownEntityStamp: Int? = null
     private var shownCacheGen: Int = -1
+
+    private val onSurfaceLayout = View.OnLayoutChangeListener { _, l, t, r, b, ol, ot, or, ob ->
+        if (r - l != or - ol || b - t != ob - ot) refreshForSurface()
+    }
 
     /** The last [ViewBackgroundDrawable] currently painted (either fixed or scrolling). Tests. */
     internal var activeImageDrawableForTests: ViewBackgroundDrawable? = null
@@ -76,15 +89,27 @@ internal class ViewBackdropController(private val host: VitroView) {
     /** The cards' glass, for a theme that has it. */
     internal val glass = CardGlass(host)
 
+    private fun currentDp(): Float = host.resources.displayMetrics.density
+
     private fun clearShown() {
         shownKey = null
+        pendingKey = null
         shownDecoded = null
         shownEntityStamp = null
         shownCacheGen = -1
     }
 
+    private fun watchSurface(view: View?) {
+        if (surfaceListenerView === view) return
+        surfaceListenerView?.removeOnLayoutChangeListener(onSurfaceLayout)
+        surfaceListenerView = view
+        view?.addOnLayoutChangeListener(onSurfaceLayout)
+    }
+
     private fun releaseResources() {
         generation++
+        activeImage = null
+        watchSurface(null)
         dropWatchers()
         clearShown()
         clearScrollTarget()
@@ -93,6 +118,53 @@ internal class ViewBackdropController(private val host: VitroView) {
         host.backdrop.background = null
         host.backdrop.visibility = GONE
         host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+    }
+
+    private fun setFixedPicture(d: Drawable) {
+        host.background = null
+        if (host.backdrop.background !== d) host.backdrop.background = d
+        host.backdrop.visibility = VISIBLE
+        host.backdrop.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+    }
+
+    private fun setFlatColor(c: Int) {
+        glass.stop()
+        host.backdrop.background = null
+        host.backdrop.visibility = GONE
+        host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+        host.setBackgroundColor(c)
+    }
+
+    private fun paintImage(
+        theme: ResolvedTheme,
+        decoded: MediaSourceResolver.DecodedBitmap,
+        style: ViewImageBackground,
+        scrollTarget: View?,
+    ) {
+        val dp = currentDp()
+        val reuse = activeImageDrawableForTests?.takeIf {
+            it.bitmap === decoded.bitmap && it.style == style && it.dp == dp
+        }
+        val drawable = reuse ?: ViewBackgroundDrawable(decoded.bitmap, style, dp, decoded.naturalWidth, decoded.naturalHeight)
+        activeImageDrawableForTests = drawable
+        fun copy() = ViewBackgroundDrawable(decoded.bitmap, style, dp, decoded.naturalWidth, decoded.naturalHeight)
+        if (style.fixed || scrollTarget == null) {
+            clearScrollTarget()
+            setFixedPicture(drawable)
+            glass.follow(theme, decoded.bitmap to style, style.fallbackColor, fresh = ::copy)
+        } else {
+            if (activeScrollTarget !== scrollTarget) {
+                clearScrollTarget()
+                activeScrollTarget = scrollTarget
+            }
+            if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) {
+                scrollTarget.groundBackground = drawable
+            }
+            host.backdrop.background = null
+            host.backdrop.visibility = GONE
+            host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+            host.setBackgroundColor(style.fallbackColor)
+        }
     }
 
     /**
@@ -104,49 +176,14 @@ internal class ViewBackdropController(private val host: VitroView) {
         val gen = ++generation
         lastTheme = theme
         releasedOnDetach = false
+        activeImage = null
+        pendingKey = null
+        watchSurface(null)
         dropWatchers()
-
-        fun setFixedPicture(d: Drawable) {
-            host.background = null
-            if (host.backdrop.background !== d) host.backdrop.background = d
-            host.backdrop.visibility = VISIBLE
-            host.backdrop.setLayerType(View.LAYER_TYPE_HARDWARE, null)
-        }
-
-        fun setFlatColor(c: Int) {
-            glass.stop()
-            host.backdrop.background = null
-            host.backdrop.visibility = GONE
-            host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
-            host.setBackgroundColor(c)
-        }
-
-        fun paintImage(decoded: MediaSourceResolver.DecodedBitmap, style: ViewImageBackground, scrollTarget: View?) {
-            val reuse = activeImageDrawableForTests?.takeIf {
-                it.bitmap === decoded.bitmap && it.style == style && it.dp == host.dp
-            }
-            val drawable = reuse ?: ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
-            activeImageDrawableForTests = drawable
-            fun copy() = ViewBackgroundDrawable(decoded.bitmap, style, host.dp, decoded.naturalWidth, decoded.naturalHeight)
-            if (style.fixed || scrollTarget == null) {
-                clearScrollTarget()
-                setFixedPicture(drawable)
-                glass.follow(theme, decoded.bitmap to style, style.fallbackColor, fresh = ::copy)
-            } else {
-                if (activeScrollTarget !== scrollTarget) {
-                    clearScrollTarget()
-                    activeScrollTarget = scrollTarget
-                }
-                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) scrollTarget.groundBackground = drawable
-                host.backdrop.background = null
-                host.backdrop.visibility = GONE
-                host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
-                host.setBackgroundColor(style.fallbackColor)
-            }
-        }
 
         // What a gradient that lets something through lies on.
         val page = theme.vars["primary-background-color"]?.let { theme.color("primary-background-color") } ?: host.neutralBackground
+        val dp = currentDp()
         when (val bg = theme.background) {
             is ThemeBackground.Solid -> {
                 clearShown()
@@ -159,8 +196,8 @@ internal class ViewBackdropController(private val host: VitroView) {
                 clearScrollTarget()
                 activeImageDrawableForTests = null
                 val css = CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null)
-                setFixedPicture(CssBackgroundDrawable(css, host.dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(css, host.dp) }
+                setFixedPicture(CssBackgroundDrawable(css, dp))
+                glass.follow(theme, bg, page) { CssBackgroundDrawable(css, dp) }
             }
             is ThemeBackground.RadialGradient -> {
                 clearShown()
@@ -173,8 +210,8 @@ internal class ViewBackdropController(private val host: VitroView) {
                 clearShown()
                 clearScrollTarget()
                 activeImageDrawableForTests = null
-                setFixedPicture(CssBackgroundDrawable(bg.css, host.dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(bg.css, host.dp) }
+                setFixedPicture(CssBackgroundDrawable(bg.css, dp))
+                glass.follow(theme, bg, page) { CssBackgroundDrawable(bg.css, dp) }
             }
             is ThemeBackground.ImageUrl -> {
                 val style = bg.style
@@ -186,49 +223,104 @@ internal class ViewBackdropController(private val host: VitroView) {
                     setFlatColor(bg.fallbackColor)
                     return
                 }
-                val target = backdropTarget(style)
+                activeImage = ActiveImage(theme, style, scrollTarget, gen)
+                watchSurface(scrollTarget ?: host)
+
+                val target = backdropTarget(style, scrollTarget)
                 val key = VitroImageCache.BackdropKey(ctx.haBase, style.image, target.maxDim, target.box)
                 val eid = MediaSourceResolver.imageEntityId(style.image)
                 val entityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
                 val entityStamp = entityUrl?.hashCode()
                 val cacheGen = VitroImageCache.generation
-                val cached = shownDecoded?.takeIf {
+                val sameShown = shownDecoded?.takeIf {
                     shownCacheGen == cacheGen &&
-                        shownKey == key &&
+                        shownKey?.haBase == ctx.haBase &&
+                        shownKey?.rawImage == style.image &&
                         shownEntityStamp == entityStamp &&
                         !it.bitmap.isRecycled
-                } ?: VitroImageCache.getBackdrop(key, entityStamp)
+                }
+                val cached = sameShown?.takeIf { shownKey == key || alreadySharpEnough(it, target) }
+                    ?: VitroImageCache.getBackdrop(key, entityStamp) { alreadySharpEnough(it, target) }
 
                 if (cached != null) {
-                    shownKey = key
+                    shownKey = if (cached === sameShown) shownKey else key
                     shownDecoded = cached
                     shownEntityStamp = entityStamp
                     shownCacheGen = cacheGen
-                    paintImage(cached, style, scrollTarget)
+                    paintImage(theme, cached, style, scrollTarget)
                     if (eid != null) {
-                        watchImageEntity(ctx, eid, entityUrl, style, key, gen, scrollTarget, ::paintImage) {}
+                        watchImageEntity(ctx, theme, eid, entityUrl, style, key, gen, scrollTarget) {}
                     }
                     return
                 }
 
-                clearShown()
-                clearScrollTarget()
-                activeImageDrawableForTests = null
-                setFlatColor(bg.fallbackColor)
-                loadAndPaint(ctx, style, key, eid, entityUrl, gen, scrollTarget, ::paintImage)
+                if (sameShown != null) {
+                    // Keep the existing image on screen while a sharper size for the new surface loads.
+                    paintImage(theme, sameShown, style, scrollTarget)
+                } else {
+                    clearShown()
+                    clearScrollTarget()
+                    activeImageDrawableForTests = null
+                    setFlatColor(bg.fallbackColor)
+                }
+                loadAndPaint(ctx, theme, style, key, eid, entityUrl, gen, scrollTarget)
             }
+        }
+    }
+
+    /**
+     * Re-evaluates the decode target after a rotation, window resize, density change, or scrolling surface layout (#4153).
+     * Keeps the current picture on screen until a sharper replacement lands, and does nothing when the current picture
+     * already satisfies the new target.
+     */
+    internal fun refreshForSurface() {
+        val active = activeImage ?: return
+        if (active.gen != generation) return
+        val ctx = host.cardContext(active.theme, viewIndex = -1) ?: return
+        val target = backdropTarget(active.style, active.scrollTarget)
+        val key = VitroImageCache.BackdropKey(ctx.haBase, active.style.image, target.maxDim, target.box)
+        if (key == pendingKey) return
+        val eid = MediaSourceResolver.imageEntityId(active.style.image)
+        val entityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
+        val entityStamp = entityUrl?.hashCode()
+        val cacheGen = VitroImageCache.generation
+        val current = shownDecoded?.takeIf {
+            shownCacheGen == cacheGen &&
+                shownKey?.haBase == ctx.haBase &&
+                shownKey?.rawImage == active.style.image &&
+                shownEntityStamp == entityStamp &&
+                !it.bitmap.isRecycled
+        }
+        if (current != null && (shownKey == key || alreadySharpEnough(current, target))) {
+            if (activeImageDrawableForTests?.dp != currentDp()) {
+                paintImage(active.theme, current, active.style, active.scrollTarget)
+            }
+            return
+        }
+        val cached = VitroImageCache.getBackdrop(key, entityStamp) { alreadySharpEnough(it, target) }
+        if (cached != null) {
+            shownKey = key
+            shownDecoded = cached
+            shownEntityStamp = entityStamp
+            shownCacheGen = cacheGen
+            paintImage(active.theme, cached, active.style, active.scrollTarget)
+            return
+        }
+        // Only trigger a replacement fetch if we already loaded a picture; an in-flight load checks again when it lands.
+        if (current != null) {
+            fetchAndPaint(ctx, active.theme, active.style, key, entityStamp, active.gen, active.scrollTarget) {}
         }
     }
 
     private fun watchImageEntity(
         ctx: VitroCardContext,
+        theme: ResolvedTheme,
         eid: String,
         initialEntityUrl: String?,
         style: ViewImageBackground,
         key: VitroImageCache.BackdropKey,
         gen: Int,
         scrollTarget: View?,
-        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
         onLoaded: () -> Unit,
     ) {
         var lastEntityUrl = initialEntityUrl
@@ -238,8 +330,13 @@ internal class ViewBackdropController(private val host: VitroView) {
                 val nextUrl = MediaSourceResolver.imageEntityUrl(eid, s)
                 if (nextUrl != null && nextUrl != lastEntityUrl) {
                     lastEntityUrl = nextUrl
+                    val currentKey = activeImage?.takeIf { it.gen == gen }?.let {
+                        val t = backdropTarget(it.style, it.scrollTarget)
+                        VitroImageCache.BackdropKey(ctx.haBase, it.style.image, t.maxDim, t.box)
+                    } ?: key
                     VitroImageCache.removeBackdrop(key)
-                    fetchAndPaint(ctx, style, key, nextUrl.hashCode(), gen, scrollTarget, paintImage, onLoaded)
+                    VitroImageCache.removeBackdrop(currentKey)
+                    fetchAndPaint(ctx, theme, style, currentKey, nextUrl.hashCode(), gen, scrollTarget, onLoaded)
                 }
             }
         }
@@ -247,19 +344,21 @@ internal class ViewBackdropController(private val host: VitroView) {
 
     private fun fetchAndPaint(
         ctx: VitroCardContext,
+        theme: ResolvedTheme,
         style: ViewImageBackground,
         key: VitroImageCache.BackdropKey,
         expectedStamp: Int?,
         gen: Int,
         scrollTarget: View?,
-        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
         onLoaded: () -> Unit,
     ) {
         if (gen != generation) return
         val request = ++imageRequest
+        pendingKey = key
         val cacheGen = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = false, box = key.box) { decoded ->
+        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = true, box = key.box) { decoded ->
+            if (pendingKey == key) pendingKey = null
             // A reconnect can retry the same image. Only a successful retry supersedes the original.
             if (gen != generation || request < lastPaintedRequest || decoded == null) return@loadDirect
             val eid = MediaSourceResolver.imageEntityId(style.image)
@@ -271,19 +370,20 @@ internal class ViewBackdropController(private val host: VitroView) {
             shownEntityStamp = expectedStamp
             shownCacheGen = cacheGen
             onLoaded()
-            paintImage(decoded, style, scrollTarget)
+            paintImage(theme, decoded, style, scrollTarget)
+            refreshForSurface()
         }
     }
 
     private fun loadAndPaint(
         ctx: VitroCardContext,
+        theme: ResolvedTheme,
         style: ViewImageBackground,
         key: VitroImageCache.BackdropKey,
         eid: String?,
         initialEntityUrl: String?,
         gen: Int,
         scrollTarget: View?,
-        paintImage: (MediaSourceResolver.DecodedBitmap, ViewImageBackground, View?) -> Unit,
     ) {
         var loaded = false
         val onLoaded = {
@@ -294,7 +394,7 @@ internal class ViewBackdropController(private val host: VitroView) {
 
         // HA's hui-view-background observes `image.*` entity updates for `media-source://image/image.<id>`.
         if (eid != null) {
-            watchImageEntity(ctx, eid, initialEntityUrl, style, key, gen, scrollTarget, paintImage, onLoaded)
+            watchImageEntity(ctx, theme, eid, initialEntityUrl, style, key, gen, scrollTarget, onLoaded)
         }
         // Retry any network-backed image (/local/, http(s), media-source://, image.*) after reconnect until it has
         // loaded once (e.g. panel booted from warm cache before Wi-Fi came up). Skip inline data: URIs.
@@ -307,29 +407,59 @@ internal class ViewBackdropController(private val host: VitroView) {
                             MediaSourceResolver.invalidate(ctx, style.image)
                         }
                         val stamp = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it])?.hashCode() }
-                        fetchAndPaint(ctx, style, key, stamp, gen, scrollTarget, paintImage, onLoaded)
+                        val currentKey = activeImage?.takeIf { it.gen == gen }?.let {
+                            val t = backdropTarget(it.style, it.scrollTarget)
+                            VitroImageCache.BackdropKey(ctx.haBase, it.style.image, t.maxDim, t.box)
+                        } ?: key
+                        fetchAndPaint(ctx, theme, style, currentKey, stamp, gen, scrollTarget, onLoaded)
                     }
                 }
             }
         }
-        fetchAndPaint(ctx, style, key, initialEntityUrl?.hashCode(), gen, scrollTarget, paintImage, onLoaded)
+        fetchAndPaint(ctx, theme, style, key, initialEntityUrl?.hashCode(), gen, scrollTarget, onLoaded)
     }
 
     /**
      * Decode target dimension in device px: display long edge, bounded to [MIN_DECODE_DIM]..[MAX_DECODE_DIM].
-     * Always uses the display rather than `host.width`/`host.height` so a dashboard arriving before the first
-     * layout (e.g. warm cache) decodes at the real display resolution and keeps the exact same cache key after layout
-     * (including on devices where system bars make `host` slightly smaller than the display).
      */
     internal fun targetDecodeDim(): Int {
         val display = host.resources
         return max(display.displayWidthPx, display.displayHeightPx).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
     }
 
-    /** The decode target for one background image layer on this host's display (#4153). */
-    internal fun backdropTarget(style: ViewImageBackground): BackdropTarget {
+    /** The actual painting surface for [style], or `0 to 0` when a scrolling target is not laid out yet. */
+    private fun surfaceSize(style: ViewImageBackground, scrollTarget: View?): Pair<Int, Int> {
+        if (!style.fixed && scrollTarget != null) return scrollTarget.width to scrollTarget.height
+        if (host.width > 0 && host.height > 0) return host.width to host.height
         val display = host.resources
-        return backdropTarget(style.size, display.displayWidthPx, display.displayHeightPx, host.dp, targetDecodeDim())
+        return display.displayWidthPx to display.displayHeightPx
+    }
+
+    /** The decode target for one background image layer on its active painting surface (#4153). */
+    internal fun backdropTarget(style: ViewImageBackground, scrollTarget: View? = activeScrollTarget): BackdropTarget {
+        val (w, h) = surfaceSize(style, scrollTarget)
+        return backdropTarget(style.size, w, h, currentDp(), targetDecodeDim())
+    }
+
+    private fun alreadySharpEnough(decoded: MediaSourceResolver.DecodedBitmap, target: BackdropTarget): Boolean {
+        val bmp = decoded.bitmap
+        if (bmp.isRecycled) return false
+        val haveLong = max(bmp.width, bmp.height)
+        val svgRatio = VitroImageCache.drawnRatio(bmp)
+        if (svgRatio != null) {
+            val want = target.box?.drawn(svgRatio)?.let { (w, h) -> max(w, h) } ?: target.maxDim
+            return haveLong >= want
+        }
+        val natW = decoded.naturalWidth.takeIf { it > 0 } ?: bmp.width
+        val natH = decoded.naturalHeight.takeIf { it > 0 } ?: bmp.height
+        val natLong = max(natW, natH)
+        val rawWant = target.box?.longSide(natW, natH) ?: (natLong / ImageBody.sampleOf(natLong, target.maxDim))
+        val want = if (target.box != null && target.box.maxPixels > 0) {
+            minOf(rawWant, natLong / ImageBody.fittedSampleOf(natW, natH, rawWant, 4))
+        } else {
+            rawWant
+        }
+        return haveLong >= want
     }
 
     private fun scrollTargetOf(viewRoot: View?): View? = when (viewRoot) {
@@ -364,51 +494,57 @@ internal class ViewBackdropController(private val host: VitroView) {
         private const val MIN_DECODE_DIM = VitroCardContext.MAX_IMAGE_DIM
         private const val MAX_DECODE_DIM = 2048
 
-        /** Decode cap and [PictureBox] for one background image layer (#4153). */
-        internal data class BackdropTarget(val maxDim: Int, val box: PictureBox)
+        /**
+         * Area cap for one decoded backdrop bitmap: half of [VitroImageCache.MAX_BACKDROP_BYTES] at 4 bytes/px
+         * (6.0 MiB / 1,572,864 px), so tall or square backgrounds never exceed half the cache budget while 16:9 / 16:10
+         * wallpapers up to 1664x936 still decode at 1:1 (#4153).
+         */
+        internal const val MAX_BACKDROP_PIXELS = VitroImageCache.MAX_BACKDROP_BYTES / 2 / 4
+
+        /** Decode cap and optional [PictureBox] for one background image layer (#4153). */
+        internal data class BackdropTarget(val maxDim: Int, val box: PictureBox?)
 
         /**
-         * Sizes one background image layer of [size] for a [viewportW] x [viewportH] px display at density [dp],
-         * capped by [maxDim] (and [MAX_DECODE_DIM] when `cover` scales past the screen's long side) (#4153).
-         * Shared so multi-layer backgrounds (#4424) size each image layer the same way.
+         * Sizes one background image layer of [size] for its painting surface [surfaceW] x [surfaceH] px at density [dp],
+         * capped by [maxDim] and [MAX_BACKDROP_PIXELS] (#4153). Shared so multi-layer backgrounds (#4424) size each
+         * image layer the same way.
+         *
+         * Never decodes smaller than the default [maxDim] power-of-2 cap: when the painting surface isn't laid out yet
+         * (`surfaceW <= 0 || surfaceH <= 0`) or an explicit size fits within half of [maxDim], returns `box = null` so
+         * small tiles and SVGs keep their existing decode and aspect ratio.
          */
         internal fun backdropTarget(
             size: ViewImageBackground.Size,
-            viewportW: Int,
-            viewportH: Int,
+            surfaceW: Int,
+            surfaceH: Int,
             dp: Float,
             maxDim: Int,
         ): BackdropTarget {
-            val vw = viewportW.coerceAtLeast(1)
-            val vh = viewportH.coerceAtLeast(1)
             val cap = maxDim.coerceAtLeast(1)
-            val coverCap = (max(vw, vh) * 2).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
+            if (surfaceW <= 0 || surfaceH <= 0) return BackdropTarget(cap, null)
+            val coverCap = (max(surfaceW, surfaceH) * 2).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
             fun lenPx(len: ViewImageBackground.Length?, total: Int): Int = when (len) {
                 is ViewImageBackground.Length.Px -> (len.cssPx * dp).roundToInt().coerceAtLeast(1)
                 is ViewImageBackground.Length.Percent -> (total * len.fraction).roundToInt().coerceAtLeast(1)
                 null -> 0
             }
-            return when (size) {
-                ViewImageBackground.Size.Cover -> BackdropTarget(cap, PictureBox(vw, vh, fills = true, most = coverCap))
-                ViewImageBackground.Size.Contain -> BackdropTarget(cap, PictureBox(vw, vh, fills = false, most = cap))
-                ViewImageBackground.Size.Auto -> BackdropTarget(cap, PictureBox(cap, cap, fills = true, most = cap))
+            val box = when (size) {
+                ViewImageBackground.Size.Cover -> PictureBox(surfaceW, surfaceH, fills = true, most = coverCap, maxPixels = MAX_BACKDROP_PIXELS)
+                ViewImageBackground.Size.Contain -> PictureBox(surfaceW, surfaceH, fills = false, most = cap, maxPixels = MAX_BACKDROP_PIXELS)
+                ViewImageBackground.Size.Auto -> PictureBox(cap, cap, fills = true, most = cap, maxPixels = MAX_BACKDROP_PIXELS)
                 is ViewImageBackground.Size.Explicit -> {
-                    val ew = lenPx(size.width, vw)
-                    val eh = lenPx(size.height, vh)
+                    val ew = lenPx(size.width, surfaceW)
+                    val eh = lenPx(size.height, surfaceH)
                     when {
-                        ew > 0 && eh > 0 -> {
-                            val bw = ew.coerceAtMost(cap)
-                            val bh = eh.coerceAtMost(cap)
-                            val side = max(bw, bh)
-                            val most = min(coverCap, side * 2).coerceAtLeast(PictureBox.STEP)
-                            BackdropTarget(side, PictureBox(bw, bh, fills = true, most = most))
-                        }
-                        ew > 0 -> BackdropTarget(ew.coerceIn(1, cap), PictureBox(ew.coerceAtMost(cap), 0, fills = false, most = cap))
-                        eh > 0 -> BackdropTarget(eh.coerceIn(1, cap), PictureBox(cap, eh.coerceAtMost(cap), fills = false, most = cap))
-                        else -> BackdropTarget(cap, PictureBox(cap, cap, fills = true, most = cap))
+                        ew == 0 && eh == 0 -> PictureBox(cap, cap, fills = true, most = cap, maxPixels = MAX_BACKDROP_PIXELS)
+                        max(ew, eh) <= cap / 2 -> null
+                        ew > 0 && eh > 0 -> PictureBox(ew.coerceAtMost(cap), eh.coerceAtMost(cap), fills = true, most = coverCap, maxPixels = MAX_BACKDROP_PIXELS)
+                        ew > 0 -> PictureBox(ew.coerceAtMost(cap), 0, fills = false, most = cap, maxPixels = MAX_BACKDROP_PIXELS)
+                        else -> PictureBox(cap, eh.coerceAtMost(cap), fills = false, most = cap, maxPixels = MAX_BACKDROP_PIXELS)
                     }
                 }
             }
+            return BackdropTarget(cap, box)
         }
     }
 }

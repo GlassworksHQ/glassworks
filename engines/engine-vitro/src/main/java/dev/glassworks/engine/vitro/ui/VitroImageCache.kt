@@ -26,9 +26,9 @@ internal object VitroImageCache {
     /** Like [BOX], but a thumbnail lives in the bounded cache with the other small pictures. */
     private const val PNG = "\u0000png"
     /**
-     * Bounded LRU for decoded view backgrounds (#3360, #4153): opaque photo wallpapers decode to dithered 16-bit
-     * RGB_565 (~2.0-2.4 MiB on 1280x800 and 1440x720 panels), so 12 MiB / 3 entries retains up to three views across
-     * tab switches without exceeding the panel's budget, while alpha/flat ARGB_8888 wallpapers scale down to 1-2 entries.
+     * Bounded LRU for decoded view backgrounds (#3360, #4153): full-color ARGB_8888 wallpapers stay free of
+     * 16-bit dithering patterns on dark/soft gradients (~3.9-4.7 MiB on 1280x800 and 1440x720 panels), capped
+     * by [MAX_BACKDROPS] / [MAX_BACKDROP_BYTES].
      */
     internal const val MAX_BACKDROPS = 3
     internal const val MAX_BACKDROP_BYTES = 12 * 1024 * 1024
@@ -197,15 +197,40 @@ internal object VitroImageCache {
         if (gen == generation && trim == trimEpoch) synchronized(svgs) { svgs[url] = svg }
     }
 
-    /** Returns a cached decoded view background for [key] when its [entityStamp] still matches, else null. */
-    fun getBackdrop(key: BackdropKey, entityStamp: Int? = null): MediaSourceResolver.DecodedBitmap? = synchronized(bitmaps) {
-        val entry = backdrops[key] ?: return@synchronized null
-        if (entry.entityStamp != entityStamp || entry.decoded.bitmap.isRecycled) {
-            backdrops.remove(key)
-            backdropBytes = (backdropBytes - entry.bytes).coerceAtLeast(0)
-            return@synchronized null
+    /**
+     * Returns a cached decoded view background for [key] when its [entityStamp] still matches, or another cached entry
+     * for the same `(haBase, rawImage)` accepted by [accept] (for example, an already-sharp copy decoded before layout
+     * or at a larger surface size), else null.
+     */
+    fun getBackdrop(
+        key: BackdropKey,
+        entityStamp: Int? = null,
+        accept: ((MediaSourceResolver.DecodedBitmap) -> Boolean)? = null,
+    ): MediaSourceResolver.DecodedBitmap? = synchronized(bitmaps) {
+        val exact = backdrops[key]
+        if (exact != null) {
+            if (exact.entityStamp != entityStamp || exact.decoded.bitmap.isRecycled) {
+                backdrops.remove(key)
+                backdropBytes = (backdropBytes - exact.bytes).coerceAtLeast(0)
+            } else {
+                return@synchronized exact.decoded
+            }
         }
-        entry.decoded
+        if (accept == null) return@synchronized null
+        val stale = ArrayList<BackdropKey>()
+        var hitKey: BackdropKey? = null
+        for ((k, entry) in backdrops) {
+            if (k.haBase != key.haBase || k.rawImage != key.rawImage) continue
+            if (entry.entityStamp != entityStamp || entry.decoded.bitmap.isRecycled) {
+                stale += k
+            } else if (hitKey == null && accept(entry.decoded)) {
+                hitKey = k
+            }
+        }
+        for (k in stale) {
+            backdrops.remove(k)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+        }
+        hitKey?.let { backdrops[it]?.decoded }
     }
 
     /** Stores a decoded view background in the bounded LRU (at most [MAX_BACKDROPS] / [MAX_BACKDROP_BYTES]). */
