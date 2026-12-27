@@ -52,7 +52,7 @@ internal interface IslandCoverHost {
     val coverHostView: ViewGroup
     fun invalidateCover() = coverHostView.invalidate()
     fun cancelPageGesture(cancel: MotionEvent)
-    fun requestFrame(id: Int, height: Int): Boolean = false
+    fun requestFrame(id: Int, height: Int, frames: Int = 2): Boolean = false
 }
 
 /**
@@ -65,6 +65,8 @@ internal class IslandLoad private constructor(
     private val attempt: Int,
     cold: Boolean,
     private val surfaces: IslandSurfaces?,
+    pendingFrame: Boolean = false,
+    waitingSurface: Boolean = false,
 ) {
     private var awaitingLocation: String? = null
     private val view get() = page.view
@@ -77,17 +79,21 @@ internal class IslandLoad private constructor(
         return null
     }
     private var painted = !cold
-    internal var surfaceGen = 0
+    internal var surfaceGen = if (pendingFrame) 1 else 0
         private set
     private var framedGen = 0
+    private var compositedGen = 0
+    private var wsFramedGen = 0
     private var requestedGen = 0
     private var targetHeight = 0
     private var growing = false
     private var growthFromHeight = 0
-    private var recoverUntil = 0L
+    private var recoveryRemaining = 0L
+    private var recoveryStarted = 0L
     private var deferred = false
     private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
-    private var surfaceWaiting = false
+    private var surfaceWaiting = waitingSurface
+    private var surfaceRecreated = waitingSurface
     private var timedOut = false
     private var remaining = STALLED_MS
     private var started = 0L
@@ -102,6 +108,8 @@ internal class IslandLoad private constructor(
         view.requestLayout()
     }
     private var blockedHost: IslandCoverHost? = null
+    private var focusedBeforeBlock: View? = null
+    private var focusAfterBlock: View? = null
     private var accessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     private var focusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var blockedGesture = false
@@ -109,17 +117,26 @@ internal class IslandLoad private constructor(
     private val blockedKeys = mutableSetOf<Int>()
     private val focusable = mutableListOf<Pair<View, Boolean>>()
 
-    // Ignore composites queued before Android finished destroying and recreating the SurfaceView.
+    // Invalidate the surface generation whenever Android destroys the SurfaceView; reject replies until surfaceChanged.
     private val surfaceCallback: SurfaceHolder.Callback? = LoadWhenSized.surfaceIn(view)?.let { sv ->
         object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 if (!surfaceWaiting) return
                 surfaceWaiting = false
-                maybeRequestFrame()
+                visibility()
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceWaiting = true
+                surfaceRecreated = true
+                surfaceGen++
+                growing = false
+                targetHeight = 0
+                requestedGen = 0
+                compositedGen = 0
+                wsFramedGen = 0
+                resetBudget()
+                visibility()
             }
         }.also { sv.holder.addCallback(it) }
     }
@@ -155,7 +172,9 @@ internal class IslandLoad private constructor(
 
     fun visibility() {
         val host = owner
-        if (host == null || !needsCover || tile != null || !surfaceShown || !host.pageShown) {
+        val visible = host != null && tile == null && surfaceShown && host.pageShown
+        syncRecovery(visible)
+        if (!visible || !needsCover) {
             uncover()
         } else {
             if (!covered && remaining > 0) {
@@ -179,8 +198,11 @@ internal class IslandLoad private constructor(
         val host = owner ?: return
         if (!host.requestsFrame || !painted || framedGen >= surfaceGen) return
         if (tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
+        if (growing && targetHeight <= 0) return
         if (requestedGen == surfaceGen) return
-        if (host.requestFrame(surfaceGen, targetHeight)) requestedGen = surfaceGen
+        // Restored surfaces pre-arm 1 rAF in parallel with Gecko's first composite; growth and new surfaces use 2.
+        val frames = if (!growing && surfaceRecreated) 1 else 2
+        if (host.requestFrame(surfaceGen, targetHeight, frames)) requestedGen = surfaceGen
     }
 
     /** A second load of a parked slot can race the first document's paint. Give the replacement
@@ -204,24 +226,31 @@ internal class IslandLoad private constructor(
         if (surfaceShown) visibility()
     }
 
-    /** For JS-bridged islands this is only a hint; iframes have no bridge and rely on it after surfaceChanged. */
+    /** Restored JS islands uncover once both this and the 1-frame reply arrive; iframes rely on this alone. */
     fun composited() {
         if (!surfaceShown || surfaceWaiting || framedGen >= surfaceGen) return
         val host = owner ?: return
+        compositedGen = surfaceGen
         if (host.requestsFrame) {
-            maybeRequestFrame()
+            if (!growing && surfaceRecreated && wsFramedGen == surfaceGen) finishFrame()
             return
         }
-        framedGen = surfaceGen
-        visibility()
+        finishFrame()
     }
 
-    /** The island bridge drew two animation frames on the visible page at the requested surface generation. */
+    /** The island bridge drew the requested frames on the visible page for the current surface generation. */
     fun frame(id: Int) {
-        if (id != surfaceGen || framedGen >= surfaceGen) return
-        if (growing && targetHeight > 0 && targetHeight != view.height) return
+        if (!surfaceShown || surfaceWaiting || id != surfaceGen || framedGen >= surfaceGen) return
+        if (growing && (targetHeight <= 0 || targetHeight != view.height)) return
+        wsFramedGen = surfaceGen
+        if (!growing && surfaceRecreated && compositedGen < surfaceGen) return
+        finishFrame()
+    }
+
+    private fun finishFrame() {
         growing = false
         targetHeight = 0
+        surfaceRecreated = false
         framedGen = surfaceGen
         visibility()
     }
@@ -243,6 +272,8 @@ internal class IslandLoad private constructor(
         framedGen = surfaceGen
         growing = false
         targetHeight = 0
+        surfaceRecreated = false
+        wsFramedGen = 0
         if (deferred) {
             deferred = false
             (blockedHost ?: owner)?.coverHostView?.removeCallbacks(grow)
@@ -267,6 +298,7 @@ internal class IslandLoad private constructor(
         if (blockedHost === host) return
         unblock()
         blockedHost = host
+        focusedBeforeBlock = view.findFocus()
         downTime?.let { down ->
             downTime = null
             blockedGesture = true
@@ -280,6 +312,7 @@ internal class IslandLoad private constructor(
         view.clearFocus()
         // Before FOCUSABLE_AUTO, direct requestFocus could bypass the ancestor's descendant policy.
         if (!Platform.hasFocusableAuto) blockFocus(view)
+        focusAfterBlock = group.rootView?.findFocus()
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
@@ -294,12 +327,22 @@ internal class IslandLoad private constructor(
     private fun unblock() {
         val host = blockedHost ?: return
         blockedHost = null
+        val restore = focusedBeforeBlock
+        val after = focusAfterBlock
+        focusedBeforeBlock = null
+        focusAfterBlock = null
         for ((child, inTouchMode) in focusable) {
             if (inTouchMode) child.isFocusableInTouchMode = true else child.isFocusable = true
         }
         focusable.clear()
         host.coverHostView.descendantFocusability = focusability
         view.importantForAccessibility = accessibility
+        // Quick-cancel can run HandoffFocus.giveBack() while covered; retry focus once unblocked if nothing else took it.
+        val current = host.coverHostView.rootView?.findFocus()
+        if (restore != null && restore.isAttachedToWindow && restore.isShown && host.pageShown &&
+            (current == null || current === after)) {
+            restore.requestFocus()
+        }
     }
 
     /** Android 6 can punch a hole through even an empty clip. Keep the surface running but skip its draw. */
@@ -336,12 +379,38 @@ internal class IslandLoad private constructor(
     private var shrink: Runnable? = null
     private var shrinkPosted = false
 
+    private fun syncRecovery(visible: Boolean) {
+        if (recoveryRemaining <= 0L) { recoveryStarted = 0L; return }
+        val now = SystemClock.uptimeMillis()
+        if (visible) {
+            if (recoveryStarted == 0L) recoveryStarted = now
+        } else if (recoveryStarted != 0L) {
+            recoveryRemaining = (recoveryRemaining - (now - recoveryStarted)).coerceAtLeast(0L)
+            recoveryStarted = 0L
+        }
+    }
+
+    private fun recoveryActive(): Boolean {
+        if (recoveryRemaining <= 0L) return false
+        if (recoveryStarted != 0L) {
+            val now = SystemClock.uptimeMillis()
+            recoveryRemaining = (recoveryRemaining - (now - recoveryStarted)).coerceAtLeast(0L)
+            recoveryStarted = if (recoveryRemaining > 0L) now else 0L
+        }
+        return recoveryRemaining > 0L
+    }
+
+    private fun clearRecovery() {
+        recoveryRemaining = 0L
+        recoveryStarted = 0L
+    }
+
     fun waitForScript(error: View, height: Int, small: FrameLayout.LayoutParams?) {
         val host = owner ?: return
         painted = true
         growing = false
         targetHeight = 0
-        recoverUntil = 0L
+        clearRecovery()
         deferred = false
         host.coverHostView.removeCallbacks(grow)
         uncover()
@@ -369,21 +438,24 @@ internal class IslandLoad private constructor(
     fun beforeLayout(): Boolean {
         val host = owner ?: return true
         if (deferred) return false
-        if (tile != null || recoverUntil == 0L || view.measuredHeight <= view.height || SystemClock.uptimeMillis() >= recoverUntil) return true
+        if (tile != null || view.measuredHeight <= view.height || !recoveryActive()) return true
         val wasVisible = view.height > 1 && !covered && host.pageShown
-        if (view.height > 1) recoverUntil = 0L
+        if (view.height > 1) clearRecovery()
         growthFromHeight = view.height
         growing = true
         targetHeight = 0
+        surfaceRecreated = false
         surfaceGen++
         requestedGen = 0
+        compositedGen = 0
+        wsFramedGen = 0
         resetBudget()
-        visibility()
         // Resizing a live surface can discard the old buffer before the window displays the fill.
         if (wasVisible) {
             deferred = true
             host.coverHostView.postOnAnimation(grow)
         }
+        visibility()
         return !deferred
     }
 
@@ -416,6 +488,7 @@ internal class IslandLoad private constructor(
     private fun finishGrowth() {
         growing = false
         targetHeight = 0
+        surfaceRecreated = false
         framedGen = surfaceGen
         visibility()
     }
@@ -423,7 +496,10 @@ internal class IslandLoad private constructor(
     fun resume(inline: Boolean = false): Int {
         val height = tile?.height?.takeIf { it > 0 } ?: before
         endWaiting(unblockNow = false)
-        if (inline) recoverUntil = SystemClock.uptimeMillis() + STALLED_MS
+        if (inline) {
+            recoveryRemaining = STALLED_MS
+            recoveryStarted = 0L
+        }
         visibility()
         if (!covered) unblock()
         return height
@@ -448,6 +524,7 @@ internal class IslandLoad private constructor(
 
     fun detach() {
         resetInput()
+        syncRecovery(false)
         val host = blockedHost ?: owner
         if (deferred) {
             deferred = false
@@ -467,19 +544,27 @@ internal class IslandLoad private constructor(
             deferred = false
             host?.coverHostView?.removeCallbacks(grow)
         }
-        recoverUntil = 0L
+        syncRecovery(false)
+        focusedBeforeBlock = null
+        focusAfterBlock = null
         uncover()
         endWaiting()
         unblock()
         resetInput()
         requestedGen = 0
-        if (growing) {
+        if (release) {
+            clearRecovery()
             growing = false
             targetHeight = 0
-            surfaceGen++
-        }
-        if (release) {
+            surfaceRecreated = false
+            compositedGen = 0
+            wsFramedGen = 0
             detachPage(clearSurfaces = true)
+        } else if (growing) {
+            targetHeight = 0
+            surfaceGen++
+            compositedGen = 0
+            wsFramedGen = 0
         }
     }
 
@@ -499,11 +584,13 @@ internal class IslandLoad private constructor(
             val previous = of(page.view)
             if (!reload && previous != null) return previous
             val surfaces = page.view.getTag(R.id.vitro_island_surfaces) as? IslandSurfaces
+            val pendingFrame = previous != null && (previous.framedGen < previous.surfaceGen || previous.surfaceWaiting)
+            val waitingSurface = previous?.surfaceWaiting == true
             previous?.let {
                 it.leave(release = false)
                 it.detachPage(clearSurfaces = false)
             }
-            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces).also {
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces, pendingFrame, waitingSurface).also {
                 page.view.setTag(R.id.vitro_island_load, it)
             }
         }
@@ -520,6 +607,8 @@ internal class IslandLoad private constructor(
                         load.growing = false
                         load.targetHeight = 0
                         load.requestedGen = 0
+                        load.compositedGen = 0
+                        load.wsFramedGen = 0
                         load.resetBudget()
                     }
                     load.visibility()

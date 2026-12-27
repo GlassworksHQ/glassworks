@@ -527,11 +527,15 @@ class IslandSessionsTest {
         p.load("$base/wall-test/a")
         awaitMain("ready") { readyCount() == 1 && islandPages().size == 2 }
         val (first, second) = islandPages()
-        // Connect the island bridges so documentRan=true (live islands adopt without reloading on theme change).
-        val sentFrames = mutableListOf<JSONObject>()
-        slots(engines.single().islandServer).values.forEach { slot ->
-            slot.onConnected { msg -> if (msg.optString("type") == "frame") sentFrames += msg }
-        }
+        // Connect each island bridge separately by its own slot id so requests and replies are tracked independently.
+        val allSlots = slots(engines.single().islandServer)
+        fun slotOf(p: RecordingPage) = allSlots.getValue(p.loads.first().substringAfter("/__vitro/island/").substringBefore('?'))
+        val firstSlot = slotOf(first)
+        val secondSlot = slotOf(second)
+        val firstFrames = mutableListOf<JSONObject>()
+        val secondFrames = mutableListOf<JSONObject>()
+        firstSlot.onConnected { msg -> if (msg.optString("type") == "frame") firstFrames += msg }
+        secondSlot.onConnected { msg -> if (msg.optString("type") == "frame") secondFrames += msg }
         idle()
         hostOf(first).onFirstPaint()
         hostOf(second).onFirstPaint()
@@ -540,23 +544,30 @@ class IslandSessionsTest {
         assertFalse(firstLoad.covered)
         assertFalse(secondLoad.covered)
 
-        // Two islands where only one delivers its frame: first uncovers, second waits for its own 5 s timeout.
+        // Two islands where only one replies through its bridge: first uncovers, second waits for its own 5 s timeout.
         val energy = "$base/energy"
         p.load(energy)
         idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
         val ha = webPages().single()
         hostOf(ha).readyPage(energy)
         settleHandoff()
-        sentFrames.clear()
+        firstFrames.clear()
+        secondFrames.clear()
         p.goBack()
         idleFor(HandoffCurtain.FADE_MS + 50)
         assertEquals(View.GONE, ha.view.visibility)
         assertTrue(firstLoad.covered)
         assertTrue(secondLoad.covered)
-        assertTrue("returning island asks bridge for its surface generation frame", sentFrames.any { it.optInt("id") == firstLoad.surfaceGen && it.optInt("height") == 0 })
-        firstLoad.frame(firstLoad.surfaceGen)
-        assertFalse("painted & framed island uncovers independently", firstLoad.covered)
-        assertTrue("stalled island stays covered until its own 5 s limit", secondLoad.covered)
+        assertEquals("first island asked for its own generation once", 1, firstFrames.size)
+        assertEquals(firstLoad.surfaceGen, firstFrames.single().getInt("id"))
+        assertEquals(0, firstFrames.single().getInt("height"))
+        assertEquals("second island asked for its own generation once", 1, secondFrames.size)
+        assertEquals(secondLoad.surfaceGen, secondFrames.single().getInt("id"))
+        assertEquals(0, secondFrames.single().getInt("height"))
+        firstSlot.onMessage(JSONObject().put("type", "frame").put("id", firstLoad.surfaceGen)) {}
+        idle()
+        assertFalse("island that answered through bridge uncovers independently", firstLoad.covered)
+        assertTrue("second island stays covered until its own 5 s limit", secondLoad.covered)
         idleFor(IslandLoad.STALLED_MS + 50)
         assertFalse("stalled island uncovers at 5 s", secondLoad.covered)
 
@@ -622,6 +633,40 @@ class IslandSessionsTest {
         assertTrue("cached view island covered when selected after return", firstLoad.covered)
         firstLoad.frame(firstLoad.surfaceGen)
         assertFalse(firstLoad.covered)
+    }
+
+    @Test fun coldReloadDuringHandoverKeepsPendingFrameAfterFirstPaint() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true, paints = false)
+        server.dashboardConfig = JSONObject("""{"views": [{"path": "a", "cards": [
+            {"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]}]}""")
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val island = islandPages().single()
+        // Never connect the bridge so documentRan == false -> theme rebuild takes the reload=true path.
+        hostOf(island).onFirstPaint()
+        val energy = "$base/energy"
+        p.load(energy)
+        idleFor(HandoffCurtain.VEIL_DELAY_MS + HandoffCurtain.VEIL_FADE_IN_MS + 50)
+        val ha = webPages().single()
+        hostOf(ha).readyPage(energy)
+        settleHandoff()
+        p.goBack()
+        idleFor(HandoffCurtain.FADE_MS + 50)
+        val beforeReload = IslandLoad.of(island.view)!!
+        assertTrue("returning island awaits frame", beforeReload.covered)
+
+        vitroView(p).setUserTheme("night", true)
+        idle()
+        val afterReload = IslandLoad.of(island.view)!!
+        assertNotSame("reload=true creates a replacement IslandLoad", beforeReload, afterReload)
+        assertTrue("replacement IslandLoad keeps pending frame wait", afterReload.covered)
+        hostOf(island).onLocationChange(island.loads.last())
+        hostOf(island).onFirstPaint()
+        assertTrue("FCP alone does not drop pending frame carried across reload handover", afterReload.covered)
+        afterReload.frame(afterReload.surfaceGen)
+        assertFalse(afterReload.covered)
     }
 
     @Test fun aPageInTheFallbackPausesEveryIsland() {

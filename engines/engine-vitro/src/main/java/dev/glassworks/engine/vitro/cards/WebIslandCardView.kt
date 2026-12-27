@@ -123,8 +123,8 @@ class WebIslandCardView(
         internal val answerOwed: Boolean = false,
     ) {
         fun close() {
-            server.unregisterSlot(slotId)
-            page.close()
+            IslandLoad.of(page.view)?.leave(release = true)
+            server.unregisterSlot(slotId); page.close()
         }
     }
 
@@ -920,8 +920,8 @@ class WebIslandCardView(
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
 
-    override fun requestFrame(id: Int, height: Int): Boolean {
-        val msg = JSONObject().put("type", "frame").put("id", id).put("height", height)
+    override fun requestFrame(id: Int, height: Int, frames: Int): Boolean {
+        val msg = JSONObject().put("type", "frame").put("id", id).put("height", height).put("frames", frames)
         return synchronized(seedLock) { if (senders.isEmpty()) false else { senders.forEach { it(msg) }; true } }
     }
 

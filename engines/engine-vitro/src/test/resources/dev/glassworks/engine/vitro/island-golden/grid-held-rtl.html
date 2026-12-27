@@ -3893,20 +3893,23 @@ function vitroAfterUpdate() {
     if (cardUpdate !== seen) vitroAfterUpdate();
   }));
 }
-// Acknowledge a restored surface or late-script growth only after the visible document draws two frames at its size.
+// Acknowledge a restored surface or late-script growth only after the visible document draws the requested frames at its size.
 let cancelFrameWait;
 function vitroWaitForFrame(m) {
   if (cancelFrameWait) cancelFrameWait();
   const dpr = window.devicePixelRatio || 1;
   const tol = Math.max(1, dpr) + 0.01;
+  const need = m.frames === 1 ? 1 : 2;
   const matches = () => document.visibilityState !== 'hidden' && (!m.height || Math.abs(window.innerHeight * dpr - m.height) <= tol);
+  const done = () => {
+    if (cancelFrameWait !== cancel || !matches()) return;
+    cancel();
+    sendIfOpen({ type: 'frame', id: m.id });
+  };
   const check = () => {
     if (!matches()) return;
-    vitroNextFrame(() => vitroNextFrame(() => {
-      if (cancelFrameWait !== cancel || !matches()) return;
-      cancel();
-      sendIfOpen({ type: 'frame', id: m.id });
-    }));
+    if (need === 1) vitroNextFrame(done);
+    else vitroNextFrame(() => vitroNextFrame(done));
   };
   const cancel = cancelFrameWait = () => {
     clearTimeout(timer);

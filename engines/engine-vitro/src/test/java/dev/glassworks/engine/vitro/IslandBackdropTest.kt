@@ -363,15 +363,18 @@ class IslandBackdropTest {
         val surfaces = IslandSurfaces()
         val touches = mutableListOf<Int>()
         lateinit var page: RecordingPage
+        lateinit var sv: android.view.SurfaceView
         val card = WebIslandCardView(context { p ->
             page = p
             surfaces.prepare(p.view)
-            (p.view as ViewGroup).addView(android.view.SurfaceView(activity))
+            sv = android.view.SurfaceView(activity)
+            (p.view as ViewGroup).addView(sv)
             p.view.addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
             p.view.setOnTouchListener { _, ev -> touches += ev.actionMasked; true }
         }, lockCard())
         val baseBackground = card.background
         show(card)
+        val sent = connect() as CopyOnWriteArrayList<JSONObject>
         val load = IslandLoad.of(page.view)!!
         load.painted()
         assertFalse(load.covered)
@@ -398,12 +401,45 @@ class IslandBackdropTest {
         surfaces.fallbackHidden()
         assertFalse(load.covered)
 
-        // Fallback hides first, then frame arrives: stays covered until frame.
+        // Fallback hides first, then frame arrives: stale older gen MUST be rejected even with fallback gone.
         surfaces.fallbackShowing()
         surfaces.hide(card)
         surfaces.show()
         surfaces.fallbackHidden()
         assertTrue("still waiting for restored surface frame", load.covered)
+        load.frame(load.surfaceGen - 1)
+        assertTrue("stale surfaceGen reply rejected after fallbackHidden", load.covered)
+        load.frame(load.surfaceGen)
+        assertFalse(load.covered)
+
+        // surfaceDestroyed bumps surfaceGen and blocks replies until surfaceChanged; restored surface uses 1 rAF + composite.
+        val holder = shadowOf(sv).fakeSurfaceHolder
+        val genBeforeDestroy = load.surfaceGen
+        sent.clear()
+        holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
+        assertTrue("surfaceDestroyed increments surfaceGen", load.surfaceGen > genBeforeDestroy)
+        assertTrue(load.covered)
+        assertEquals("no frame request while surface is destroyed", 0, sent.count { it.optString("type") == "frame" })
+        load.frame(genBeforeDestroy)
+        load.frame(load.surfaceGen)
+        load.composited()
+        assertTrue("replies rejected while no surface exists", load.covered)
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 200, 120) }
+        val restoreReq = sent.filter { it.optString("type") == "frame" }
+        assertEquals("one frame request on restored surfaceChanged", 1, restoreReq.size)
+        assertEquals(load.surfaceGen, restoreReq.single().getInt("id"))
+        assertEquals(0, restoreReq.single().getInt("height"))
+        assertEquals("restored surface asks for 1 animation frame", 1, restoreReq.single().getInt("frames"))
+        // Order 1: JS frame arrives before onFirstComposite -> stays covered until composite.
+        load.frame(load.surfaceGen)
+        assertTrue("restored 1-frame reply still waits for onFirstComposite", load.covered)
+        load.composited()
+        assertFalse("uncovers once both 1-frame reply and composite arrived", load.covered)
+        // Order 2: onFirstComposite arrives before JS frame -> stays covered until JS frame.
+        holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 200, 120) }
+        load.composited()
+        assertTrue("composite alone stays covered until 1-frame reply", load.covered)
         load.frame(load.surfaceGen)
         assertFalse(load.covered)
 
@@ -526,6 +562,7 @@ class IslandBackdropTest {
         lateinit var page: RecordingPage
         val card = WebIslandCardView(context { page = it; surfaces.prepare(it.view) }, lockCard())
         show(card)
+        val sent = connect() as CopyOnWriteArrayList<JSONObject>
         val load = IslandLoad.of(page.view)!!
         load.painted()
         assertFalse(load.covered)
@@ -540,7 +577,7 @@ class IslandBackdropTest {
         surfaces.fallbackHidden()
         assertFalse(load.covered)
 
-        // 2. Grow from small 56 px -> 176 px: defers layout 1 frame, then shrinks back to 56 px before grow runs -> uncovers immediately (PR 3 fault #2).
+        // 2. Grow 56 px -> 176 px with connected bridge: ZERO requests while deferred, ONE request with height=176 & frames=2 after layout.
         page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
         card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
         card.layout(0, 0, 320, 56)
@@ -549,24 +586,64 @@ class IslandBackdropTest {
         card.layout(0, 0, 320, 56)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
         card.scriptArrived()
-        // First resize 1 -> 56 lays out immediately and waits for frame.
+        // First resize 1 -> 56 lays out immediately and asks once for height=56, frames=2.
+        sent.clear()
         page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
         card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
         card.layout(0, 0, 320, 56)
         assertTrue(load.covered)
+        val firstGrowReqs = sent.filter { it.optString("type") == "frame" }
+        assertEquals(1, firstGrowReqs.size)
+        assertEquals(56, firstGrowReqs.single().getInt("height"))
+        assertEquals(2, firstGrowReqs.single().getInt("frames"))
         load.frame(load.surfaceGen)
         assertFalse(load.covered)
-        // Second resize 56 -> 176 covers and defers 1 frame; shrink back to 56 before grow runs uncovers immediately.
+
+        // Second resize 56 -> 176 covers and defers 1 frame with ZERO premature height=0 requests.
+        sent.clear()
         page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
         card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
         card.layout(0, 0, 320, 176)
         assertTrue(load.covered)
         assertEquals("deferred growth keeps 56 px height on cover frame", 56, page.view.height)
+        assertEquals("zero frame requests before target height is laid out", 0, sent.count { it.optString("type") == "frame" })
+        load.frame(load.surfaceGen)
+        assertTrue("premature frame reply while deferred must be ignored", load.covered)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        val secondGrowReqs = sent.filter { it.optString("type") == "frame" }
+        assertEquals("exactly one frame request per growth generation", 1, secondGrowReqs.size)
+        assertEquals(load.surfaceGen, secondGrowReqs.single().getInt("id"))
+        assertEquals(176, secondGrowReqs.single().getInt("height"))
+        assertEquals(2, secondGrowReqs.single().getInt("frames"))
+        load.frame(load.surfaceGen)
+        assertFalse(load.covered)
+
+        // 3. Shrink back to 56 px before deferred grow runs uncovers immediately with zero requests (PR 3 fault #2).
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.scriptArrived()
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        load.frame(load.surfaceGen)
+        sent.clear()
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        assertTrue(load.covered)
         page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
         assertFalse("shrinking back before grow ran must uncover immediately", load.covered)
+        assertEquals(0, sent.count { it.optString("type") == "frame" })
 
-        // 3. Growth laid out while paused (setShown(false)) then resumed via setShown(true) without resize uncovers via JS frame (PR 3 fault #4).
+        // 4. Growth laid out while paused (setShown(false)) then resumed via setShown(true) without resize uncovers via JS frame (PR 3 fault #4).
         card.showWaitingError("late")
         card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
         card.layout(0, 0, 320, 56)
@@ -580,6 +657,113 @@ class IslandBackdropTest {
         assertTrue(load.covered)
         load.frame(load.surfaceGen)
         assertFalse("JS frame uncovers after setActive(true) without needing resize", load.covered)
+    }
+
+    @Test fun lateScriptRecoveryPausesWhileHiddenAndSurvivesHandover() {
+        val surfaces = IslandSurfaces()
+        lateinit var page: RecordingPage
+        val ctx = context { page = it; surfaces.prepare(it.view) }
+        val card = WebIslandCardView(ctx, lockCard())
+        show(card)
+        connect()
+        val load = IslandLoad.of(page.view)!!
+        load.painted()
+
+        // Recovery window pauses while card is hidden (does not expire over 6 s hidden).
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.scriptArrived()
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        load.frame(load.surfaceGen)
+        card.setShown(false)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+        card.setShown(true)
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        assertTrue("recovery stayed active across hidden pause and covered deferred growth", load.covered)
+
+        // Handover while deferred growth is pending carries the pending growth to the adopting card.
+        val handed = checkNotNull(card.handOff())
+        val adopted = WebIslandCardView(ctx, lockCard(), adopted = handed)
+        val sent = connect() as CopyOnWriteArrayList<JSONObject>
+        val root = FrameLayout(activity)
+        root.addView(adopted, FrameLayout.LayoutParams(320, ViewGroup.LayoutParams.WRAP_CONTENT))
+        activity.setContentView(root)
+        assertTrue("adopted card stays covered during pending growth", load.covered)
+        assertEquals("zero frame requests on adopted card before layout", 0, sent.count { it.optString("type") == "frame" })
+        root.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 320, root.measuredHeight)
+        val reqs = sent.filter { it.optString("type") == "frame" }
+        assertEquals("adopted card sends one frame request for 176 px growth", 1, reqs.size)
+        assertEquals(176, reqs.single().getInt("height"))
+        assertEquals(2, reqs.single().getInt("frames"))
+        load.frame(load.surfaceGen)
+        assertFalse(load.covered)
+        adopted.release()
+    }
+
+    @Test fun closingAHandedOffIslandUntracksBothWebIslandsAndIframes() {
+        val surfaces = IslandSurfaces()
+        val web = WebIslandCardView(context { surfaces.prepare(it.view) }, lockCard())
+        show(web)
+        assertEquals(1, surfaces.trackedCount)
+        val parkedWeb = checkNotNull(web.handOff())
+        assertEquals(1, surfaces.trackedCount)
+        parkedWeb.close()
+        assertEquals("closing pooled web island untracks it", 0, surfaces.trackedCount)
+
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"iframe","url":"https://example.org/","title":"Weather"}"""))
+        val iframe = IframeCardView(context { surfaces.prepare(it.view) }, cfg)
+        show(iframe)
+        assertEquals(1, surfaces.trackedCount)
+        val parkedIframe = checkNotNull(iframe.handOff())
+        assertEquals(1, surfaces.trackedCount)
+        parkedIframe.close()
+        assertEquals("closing pooled iframe island untracks it", 0, surfaces.trackedCount)
+    }
+
+    @Test
+    @Config(sdk = [23, 34])
+    fun quickCancelRestoresFocusOnlyWhenNothingElseTookIt() {
+        val surfaces = IslandSurfaces()
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context { page = it; surfaces.prepare(it.view) }, lockCard())
+        val field = View(activity).apply { isFocusableInTouchMode = true }
+        (page.view as ViewGroup).addView(field)
+        val firstSibling = View(activity).apply { isFocusableInTouchMode = true }
+        val chosenSibling = View(activity).apply { isFocusableInTouchMode = true }
+        val root = FrameLayout(activity)
+        root.addView(card, 320, 160)
+        root.addView(firstSibling, 100, 100)
+        root.addView(chosenSibling, 100, 100)
+        activity.setContentView(root)
+        idle()
+        IslandLoad.of(page.view)!!.painted()
+        assertTrue(field.requestFocus())
+        assertTrue(field.isFocused)
+
+        // Quick cancel: clearFocus may auto-focus firstSibling, and nothing else moves focus -> field regains focus on unblock.
+        surfaces.fallbackShowing()
+        assertFalse(field.isFocused)
+        surfaces.fallbackHidden()
+        assertTrue("focus restored after quick cancel unblocks", field.isFocused)
+
+        // Another view explicitly takes focus while covered -> unblock does not steal it.
+        surfaces.fallbackShowing()
+        assertFalse(field.isFocused)
+        assertTrue(chosenSibling.requestFocus())
+        assertTrue(chosenSibling.isFocused)
+        surfaces.fallbackHidden()
+        assertTrue("explicitly focused sibling keeps focus", chosenSibling.isFocused)
+        assertFalse(field.isFocused)
     }
 
     @Test

@@ -1777,7 +1777,7 @@ test('frame handshake handles latest size, 420 dpi rounding, restore (height 0),
   draw(); draw();
   assert.equal(page.sent('frame').at(-1).id, 4);
 
-  // Surface restore (height 0) while document is hidden waits until visibilitychange -> visible, then two frames.
+  // Surface restore (height 0) while document is hidden waits until visibilitychange -> visible, then two frames by default.
   page.setHidden(true);
   ask(5, 0);
   draw(); draw();
@@ -1787,5 +1787,9 @@ test('frame handshake handles latest size, 420 dpi rounding, restore (height 0),
   assert.equal(page.sent('frame').at(-1).id, 4);
   draw();
   assert.equal(page.sent('frame').at(-1).id, 5);
+  // Restored surface with frames: 1 acknowledges after a single visible frame.
+  page.ws().push({ type: 'frame', id: 6, height: 0, frames: 1 });
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 6);
   assert.equal((page.listeners.resize || []).length, 0);
 });
