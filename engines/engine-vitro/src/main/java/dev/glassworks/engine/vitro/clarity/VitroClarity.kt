@@ -12,10 +12,13 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -1164,22 +1167,63 @@ class VitroClarity internal constructor(
 
     private var cameraCheck: (() -> Unit)? = null
 
+    /** The built card/element view for each live camera in [entities], including cameras nested inside a grid card. */
+    private fun cameraCards(entities: List<String>): Map<String, View> {
+        val want = entities.toSet()
+        val out = LinkedHashMap<String, View>()
+        fun walk(v: View) {
+            when {
+                v is PictureCardView && v.hasLiveCamera ->
+                    v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+                v is PictureImageElement && v.hasLiveCamera ->
+                    v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        for ((_, card) in currentCards().values) walk(card)
+        return out
+    }
+
     /** Check actual player views (including each grid child) on every draw, not just at the two ends. */
     private fun cameraWindow(p: CamPlan, interact: () -> Unit) {
         val cam = c.getJSONObject("CAMERA")
         val kind = ClarityCameras.kindOf(p.path)!!
         val index = onMain { view.currentViewIndex }
-        val players = onMain { cameras.players(index, kind, p.nav) }
         val rect = Rect()
-        fun visible(player: View) = player.isShown && player.getGlobalVisibleRect(rect)
-        val separate = onMain { players.values.any { !visible(it) } }
+        fun visible(v: View) = v.isShown && v.getGlobalVisibleRect(rect)
+        val separate = onMain {
+            val cards = cameraCards(p.cameras)
+            val active = cameras.players(index, kind, p.nav)
+            p.cameras.any { id ->
+                val target = cards[id] ?: active[id]
+                target != null && !visible(target)
+            }
+        }
         if (separate) {
             interact()
-            positionGroup(p.cameras.mapNotNull { players[it] }, cameras = true)
+            val positionedAt = onMain { now() }
+            val targets = onMain {
+                val cards = cameraCards(p.cameras)
+                val active = cameras.players(index, kind, p.nav)
+                p.cameras.mapNotNull { cards[it] ?: active[it] }
+            }
+            positionGroup(targets, cameras = true)
+            // Rested off-screen cameras wake when scrolled back into view; wait briefly for their reopened streams
+            // to draw a frame so the playback window measures live video instead of the reconnect.
+            val wakeEnd = positionedAt + CAMERA_FIND_MS
+            while (now() < wakeEnd) {
+                if (onMain { cameras.allActiveSince(index, p.cameras, kind, p.nav, positionedAt) }) break
+                sleep(100.0)
+            }
         }
         val occluded = mutableSetOf<String>()
+        val seenPlayers = mutableSetOf<String>()
         fun checkVisibility() {
-            for ((id, player) in players) if (!visible(player)) occluded += id
+            val active = cameras.players(index, kind, p.nav)
+            for ((id, player) in active) {
+                seenPlayers += id
+                if (!visible(player)) occluded += id
+            }
         }
         val duration = cam.getDouble("windowMs")
         val t0 = onMain {
@@ -1196,12 +1240,13 @@ class VitroClarity internal constructor(
         val w = onMain {
             if (cameraCheck != null) checkVisibility()
             cameraCheck = null
+            val active = cameras.players(index, kind, p.nav)
             val result = cameras.window(index, p.cameras, p.expected, kind, p.nav, t0, t1, fps)
             val streams = result.getJSONArray("streams")
             for ((i, id) in p.cameras.withIndex()) {
                 val stream = streams.getJSONObject(i)
                 stream.put("separate", separate)
-                stream.put("occluded", !stream.isNull("first_frame_ms") && (id in occluded || id !in players))
+                stream.put("occluded", !stream.isNull("first_frame_ms") && (id in occluded || (id !in seenPlayers && id !in active)))
             }
             result
         }

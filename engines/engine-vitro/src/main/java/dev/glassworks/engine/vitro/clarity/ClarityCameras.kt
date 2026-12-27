@@ -150,6 +150,18 @@ internal class ClarityCameras(private val now: () -> Double) {
     }
 
     /**
+     * Every camera in [cameras] currently has an open stream on [path] that has drawn a picture at or after [since].
+     * Used after scrolling rested cameras back into view so the playback window starts once they are live again.
+     */
+    fun allActiveSince(viewIndex: Int, cameras: List<String>, path: CameraStreamKind, nav: Double, since: Double): Boolean {
+        val end = now()
+        val open = ofView(viewIndex, nav, end).filter { it.kind == path && it.closedAt == null }
+        return cameras.isNotEmpty() && cameras.all { e ->
+            open.any { r -> r.entityId == e && r.frames.lastOrNull()?.let { it >= since } == true }
+        }
+    }
+
+    /**
      * harness.js camerasEnd: the `camera` line's `found` and `streams` over the window [t0, t1], for view [viewIndex]'s
      * [cameras] (its camera entities, in card order) of which [expected] were asked for. Only what happened by [t1]
      * counts (a stream opened, a picture, an error), so reading it later changes nothing. Each camera is graded on
