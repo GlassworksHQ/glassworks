@@ -24,7 +24,7 @@ OV_ENTRIES="hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBo
 OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.shelly_xl.overlay.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
-ANIM_DST=/odm/media/bootanimation.zip
+export ANIM_DST=/odm/media/bootanimation.zip
 
 if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
   # shellcheck disable=SC1090

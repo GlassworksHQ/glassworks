@@ -41,7 +41,7 @@ OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.overlay.nspanel_pro_120.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
 HN_LIVE_LIST=${GWA_HN_LIVE_LIST:-/data/resource-cache/overlays.list}
-ANIM_DST=/oem/media/bootanimation.zip
+export ANIM_DST=/oem/media/bootanimation.zip
 # Android 8.1 ADB framework: UsbDebuggingManager log tag, IUsbManager.allowUsbDebugging (tx 17), no 7-day timeout.
 ADB_LOG_TAG=UsbDebuggingManager
 ADB_SVC=usb

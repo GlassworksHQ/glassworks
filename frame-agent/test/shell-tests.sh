@@ -1092,8 +1092,7 @@ for fdir in "$FA_DIR"/../frames/*/tools/*; do
   froot="${fdir%/tools/*}/tools/root/glassworks_frame.sh"
   [ -f "$froot" ] || continue
   want_anim=$(sed -n 's/^ANIM_DEFAULT=//p' "$froot" | tail -1)
-  have_anim=$(sed -n 's/^ANIM_DST=//p' "$fdir/glassworks_agent.sh" | tail -1)
-  [ -n "$have_anim" ] || have_anim=/system/media/bootanimation.zip
+  have_anim=$(sed -n 's/^export ANIM_DST=//p' "$fdir/glassworks_agent.sh" | tail -1)
   eq "ANIM_DST matches ANIM_DEFAULT for ${fdir##*/frames/}" "$have_anim" "$want_anim"
 done
 

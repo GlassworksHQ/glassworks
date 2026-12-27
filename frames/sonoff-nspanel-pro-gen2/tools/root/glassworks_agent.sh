@@ -32,7 +32,7 @@ OV_ALLOW_BOOT=1
 # (targetPackage=com.android.wifi.resources / android; no Shelly-specific strings or code).
 HN_PKG=dev.glassworks.shelly_xl.overlay.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
-ANIM_DST=/odm/media/bootanimation.zip
+export ANIM_DST=/odm/media/bootanimation.zip
 
 _src_lib() {
   _env=$1; _bundle=$2; _name=$3

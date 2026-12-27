@@ -122,6 +122,7 @@ OV_STAGE=$DIR/hotspot-name-module.new
 OV_NEWAPK=$DIR/hotspot-name.apk.new
 HN_PKG=sh.edm.s1kiosk.overlay.hotspotname
 HN_OVERLAY_NAME=S1HotspotName
+export ANIM_DST=/system/media/bootanimation.zip
 
 if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
   # shellcheck disable=SC1090
