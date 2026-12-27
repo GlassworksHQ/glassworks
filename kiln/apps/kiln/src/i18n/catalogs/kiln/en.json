@@ -1302,6 +1302,7 @@
   "stage.noCopyYet": "No copy yet",
   "stage.newSoftware": "New software",
   "stage.welcome": "Welcome to Glassworks",
+  "stage.lookUp": "Look up at your panel",
   "stage.connectedTo": "Connected to {ssid}",
   "landing.android.title": "Installing on this Android phone or tablet?",
   "landing.android.lede": "Get the app right here. No computer needed.",

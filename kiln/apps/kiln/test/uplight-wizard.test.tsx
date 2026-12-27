@@ -942,4 +942,49 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
       expect(s.store.state.flow).toBe('install');
     });
   });
+
+  it('Look up at your panel (#4448): shows only on a touch wall panel on Wi-Fi-new while Welcome is live, never before install, on unreachable/already-on/joining/HA, or on no-touch Mirror 1.1', async () => {
+    // S1 Plus on Wi-Fi-new (app answered Improv scan, not on Wi-Fi yet, not joining): shows cue
+    const s = await show('wifi-new');
+    expect(screen.getByText('Look up at your panel')).toBeTruthy();
+
+    // Joining Wi-Fi: Welcome advances on the panel, so cue disappears
+    act(() => {
+      s.store.dispatch({
+        type: 'setup',
+        setup: { phase: 'wifi', networks: [], status: '', joining: { ssid: 'Home Net', step: 'join' } },
+      });
+    });
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+
+    // Unreachable or still scanning: we don't know Welcome is showing
+    act(() => {
+      s.store.dispatch({ type: 'setup', setup: { phase: 'wifi', networks: [], unreachable: true, status: 'Can\'t reach Glassworks.' } });
+    });
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+    act(() => {
+      s.store.dispatch({ type: 'setup', setup: { phase: 'wifi', status: 'Starting Glassworks…' } });
+    });
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+    cleanup();
+
+    // Already on Wi-Fi: returning/configured panel, never claim Welcome is showing
+    await show('wifi');
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+    cleanup();
+
+    // App settings before install: Glassworks isn't installed yet
+    await show('app');
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+    cleanup();
+
+    // Home Assistant step: past Welcome
+    await show('home-assistant');
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+    cleanup();
+
+    // No-touch Mirror 1.1: SetupOverlay auto-advances Welcome in 3 s, so never claim it
+    await show('wifi-new', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.queryByText('Look up at your panel')).toBeNull();
+  });
 });
