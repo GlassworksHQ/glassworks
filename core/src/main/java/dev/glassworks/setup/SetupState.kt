@@ -195,6 +195,8 @@ data class SetupInputs(
     val wifiSetupLocked: Boolean = false,
     /** Someone opened Wi-Fi setup from Settings while offline: show the Wi-Fi step at once, without waiting for the grace period. */
     val wifiSetupRequested: Boolean = false,
+    /** How long stored credentials have been unreadable (`prefs.authUnavailable`) continuously; 0 when readable or absent. */
+    val authUnavailableForMs: Long = 0L,
 )
 
 data class SetupRules(
@@ -205,6 +207,8 @@ data class SetupRules(
      * Assistant's login page, or the dashboard with a session it has) before it asks anyway ([SetupDecision.signinChecking]).
      */
     val signinCheckMs: Long = 20_000,
+    /** How long an unreadable Keystore may last before setup offers the sign-in QR code so a Vitro panel is never stranded. */
+    val authUnavailableGraceMs: Long = 60_000,
 )
 
 data class SetupDecision(
@@ -245,7 +249,8 @@ data class SetupDecision(
 object SetupState {
 
     fun decide(i: SetupInputs, rules: SetupRules = SetupRules()): SetupDecision {
-        val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved)
+        val authUnavailableStuck = i.authUnavailableForMs >= rules.authUnavailableGraceMs
+        val wantsSignin = !i.signedIn && !i.usePanelLogin && (i.onAuthPage || i.signedOut || i.signinMoved || authUnavailableStuck)
         val haEverRecorded = i.haSeen || i.apiKeySet || i.haSkipped
 
         val wifiDone = i.online

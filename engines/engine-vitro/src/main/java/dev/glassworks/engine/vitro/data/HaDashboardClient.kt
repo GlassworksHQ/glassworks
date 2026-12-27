@@ -136,6 +136,8 @@ class HaDashboardClient(
      * thread. A test passes a clock it moves itself.
      */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
+    val signIn: Long? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
