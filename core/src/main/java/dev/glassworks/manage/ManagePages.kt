@@ -75,16 +75,15 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         return PageShell.qrPage(name, manageText("manage.signIn.title"), text, if (problem != null) Look.PROBLEM else Look.START, button = form, extraCss = SIGN_IN_CSS).inPanelLanguage()
     }
 
-    /** The code dialog over [behind] (#33's drawing 07): six boxes, Cancel and the action. */
+    /** The code dialog over [behindHtml] (#33's drawing 07): six boxes, Cancel and the action. [danger]: it costs something, so the action has a rose dot. */
     fun codeDialog(name: String, title: String, text: String, action: String, actionLabel: String, cancel: String,
                    hidden: Map<String, String>, problem: String?, danger: Boolean, behindHtml: String = ""): String {
-        val fields = hidden.entries.joinToString("") { (k, v) -> """<input type="hidden" name="${esc(k)}" value="${esc(v)}">""" }
-        val body = """<div class="dim">$behindHtml</div><div class="scrim"><form class="dlg" method="post" action="${esc(action)}">$fields
-<h2>${esc(title)}</h2><p>${esc(text)}</p>
-<div class="code"><span></span><span></span><span></span><span></span><span></span><span></span>
-<input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required autofocus aria-label="${esc(manageText("manage.code.label"))}"></div>
-${if (problem != null) """<p class="err">${esc(problem)}</p>""" else ""}
-<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a><button class="pill${if (danger) " danger" else " primary"}" type="submit">${esc(actionLabel)}</button></div></form></div>"""
+        val body = SHEET.fill(
+            "code", "behind_html" to behindHtml, "to" to action, "title" to title, "text" to text, "label" to manageText("manage.code.label"),
+            "fields_html" to hidden.entries.joinToString("") { (k, v) -> SHEET.fill("field", "name" to k, "value" to v) },
+            "problem_html" to problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty(),
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "danger" to if (danger) " danger" else "", "action" to actionLabel,
+        )
         return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
@@ -203,7 +202,7 @@ ${foot(viewer)}"""
         val stage = when {
             over is LampThemes -> null
             // While the room sets it, the number has no row and nothing to set it with here.
-            over is LampDial -> ManageStage.dial(over, form(over.slider)?.second)
+            over is LampDial -> form(over.slider).let { ManageStage.dial(over, it?.second, it?.first?.let(::anchor).orEmpty()) }
             over is LampSays -> ManageStage.says(over)
             state != null -> ManageStage.icon(path.removePrefix("/"), state, stopped = state.kind == PaneState.Kind.CANT_RUN && why == null && sec?.master?.let { runCatching(it.value).getOrDefault(false) } == true)
             else -> null
@@ -285,7 +284,7 @@ ${foot(viewer)}"""
             is SettingsItem.Switch -> """<div class="row" id="${anchor(key)}"><div><b>${esc(item.title)}</b>${if (item.detail.isNotEmpty()) "<span>${see(item.detail, item.see)}</span>" else ""}</div>${toggle(v, section, key, item, item.title)}</div>"""
             is SettingsItem.Slider -> {
                 val now = runCatching { item.value() }.getOrDefault(item.min)
-                """<form class="row sl" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +
+                """<form class="row sl" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="slh"><b>${esc(item.title)}</b><em>${esc(safe { item.shown(now) })}</em></div>${if (item.detail.isNotEmpty()) """<span id="${anchor(key)}-d">${esc(item.detail)}</span>""" else ""}""" +
                     """<div class="slr"><input type="range" name="value" min="${num(item.min)}" max="${num(item.max)}" step="${num(item.step)}" value="${num(now)}" aria-label="${esc(item.title)}"${if (item.detail.isNotEmpty()) " aria-describedby=\"${anchor(key)}-d\"" else ""}><button class="pill sm" type="submit">${esc(manageText("manage.edit.save"))}</button></div></form>"""
             }
             is SettingsItem.Duration -> edit(item.title, safe { item.shown(item.value()) })
@@ -369,16 +368,13 @@ ${foot(viewer)}"""
     /** One step of an item's key in [section]: its copy key, else the section's name for its [title]. */
     private fun step(section: String, item: SettingsItem, title: String) = item.copyKey ?: ManageApi.keyFallback(section)(title)
 
-    /** A choice drawn as cards (#117's approved look): each card a button that posts its option, the picked one lit. */
+    /** A choice whose options each need their line read first (#117): one under the other, each a button that posts it, the picked one marked. */
     private fun cards(v: Viewer, section: String, key: String, item: SettingsItem.Choice, lines: (String) -> String): String {
         val now = safe { item.value() }
-        val buttons = runCatching { item.options() }.getOrDefault(emptyList()).joinToString("") { (id, name) ->
-            val on = id == now
-            """<button class="uc${if (on) " on" else ""}" type="submit" name="value" value="${esc(id)}" aria-pressed="$on">""" +
-                """<b>${esc(name)}</b><span>${esc(safe { lines(id) })}</span></button>"""
-        }
-        return """<form class="ucs" id="${anchor(key)}" method="post" action="/settings">${fields(v, section, key)}<div class="gl">${esc(item.title)}</div>""" +
-            """<div class="ucg">$buttons</div></form>"""
+        return SHEET.fill("each", "id" to anchor(key), "fields_html" to fields(v, section, key), "title" to item.title,
+            "options_html" to runCatching { item.options() }.getOrDefault(emptyList()).joinToString("") { (id, name) ->
+                SHEET.fill("one", "on" to if (id == now) " on" else "", "value" to id, "picked" to (id == now).toString(), "name" to name, "line" to safe { lines(id) })
+            })
     }
 
     private fun css(argb: Int): String = String.format(Locale.ROOT, "#%06x", argb and 0xffffff)
@@ -442,21 +438,26 @@ ${foot(viewer)}"""
     /** The edit for [d.key] in [sec], or the question before a switch: the panel's sheet as a dialog. */
     private fun dialog(v: Viewer, path: String, sec: SettingsSection, d: Dialog): String {
         val item = ManageApi.find(sec, d.key) ?: return ""
-        fun sheet(title: String, hint: String, body: String, action: String?, problem: String?, more: String = "", cancel: String = path) =
-            """<div class="scrim"><form class="dlg" method="post" action="/settings" role="dialog" aria-modal="true" aria-labelledby="dlg-t">${fields(v, sec.id, d.key)}""" +
-                // Enter submits the form's first button: make that the action, not Show or Clear.
-                (if (action != null) """<button class="dflt" type="submit" tabindex="-1" aria-hidden="true">${esc(action)}</button>""" else "") +
-                """<h2 id="dlg-t">${esc(title)}</h2>""" +
-                (if (hint.isNotEmpty()) "<p>${esc(hint)}</p>" else "") + body + (problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()) +
-                """<div class="dbtns"><a class="pill" href="${esc(cancel)}">${esc(manageText("manage.cancel"))}</a>$more${action?.let { """<button class="pill primary" type="submit">${esc(it)}</button>""" }.orEmpty()}</div></form></div>"""
-        fun chips(now: String, options: List<Pair<String, String>>) = """<div class="pcs">""" + options.joinToString("") { (value, name) ->
-            """<button class="pc${if (value == now) " on" else ""}" type="submit" name="value" value="${esc(value)}"${if (value == now) " aria-current=\"true\" autofocus" else ""}>${esc(name)}</button>"""
-        } + "</div>"
+        fun sheet(title: String, hint: String, body: String, action: String, problem: String?, more: String = "", cancel: String = path, low: Boolean = false) = SHEET.fill(
+            // On a phone it stands at the bottom, near the thumb, unless there is something to type: the keyboard would cover it.
+            "sheet", "low" to if (low) " low" else "", "fields_html" to fields(v, sec.id, d.key), "title" to title,
+            // Enter submits the form's first button: make that the action, not Show or Clear.
+            "enter_html" to SHEET.fill("enter", "action" to action),
+            "hint_html" to if (hint.isEmpty()) "" else SHEET.fill("hint", "text" to hint), "body_html" to body,
+            "problem_html" to problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty(),
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "more_html" to more, "action" to action,
+        )
+        // As the panel's sheet: one under the other, a round mark before each; Save applies the marked one.
+        fun options(title: String, now: String, list: List<Pair<String, String>>) = sheet(title, "", SHEET.fill(
+            "options", "options_html" to list.withIndex().joinToString("") { (i, o) ->
+                val first = if (list.none { it.first == now }) i == 0 else o.first == now
+                SHEET.fill("option", "value" to o.first, "name" to o.second, "picked_html" to (if (o.first == now) " checked" else "") + if (first) " autofocus" else "")
+            }), manageText("manage.edit.save"), (d as? Dialog.Edit)?.problem, low = true)
         return when (d) {
-            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d, ::sheet) }.orEmpty()
+            is Dialog.Wifi -> (item as? SettingsItem.Wifi)?.let { wifi(it, d) { title, hint, body, action, problem -> sheet(title, hint, body, action, problem) } }.orEmpty()
             is Dialog.Confirm -> sheet(d.ask.title, d.ask.detail,
                 """<input type="hidden" name="value" value="${esc(d.value)}"><input type="hidden" name="answer" value="${esc(d.answer)}">${from(d.from)}""", d.ask.action, null,
-                cancel = if (d.from == FROM_OVERVIEW) TO_PANES else path)
+                cancel = if (d.from == FROM_OVERVIEW) TO_PANES else path, low = true)
             is Dialog.Edit -> when (item) {
                 // A color: the browser's color picker, offering the same swatches as the panel's sheet.
                 is SettingsItem.Text -> if (item.kind == SettingsItem.TextKind.COLOR) {
@@ -472,7 +473,7 @@ ${foot(viewer)}"""
                 is SettingsItem.Duration -> {
                     val now = runCatching { item.value() }.getOrDefault(0)
                     val all = (item.choices + now).distinct().sortedWith(compareBy<Int> { it == 0 }.thenBy { it })
-                    sheet(item.title, "", chips(now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) }), null, d.problem)
+                    options(item.title, now.toString(), all.map { it.toString() to safe { item.shown(it) }.removePrefix(settingsText("settings.edit.after")) })
                 }
                 // The stored password never comes back: the field starts empty and takes a new one.
                 is SettingsItem.SignIn -> if (item.digits != null) {
@@ -490,7 +491,7 @@ ${foot(viewer)}"""
                         manageText("manage.edit.save"), d.problem, more = if (set) """<button class="pill" type="submit" name="clear" value="1">${esc(manageText("manage.edit.clear"))}</button>""" else "")
                 }
                 is SettingsItem.Choice -> item.group?.let { group -> sheet(item.title, "", select(item, group), manageText("manage.edit.save"), d.problem) }
-                    ?: sheet(item.title, "", chips(safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList())), null, d.problem)
+                    ?: options(item.title, safe { item.value() }, runCatching { item.options() }.getOrDefault(emptyList()))
                 is SettingsItem.TimeRange -> {
                     val now = safe { item.value() }
                     val (from, to) = SettingsChange.parseRange(now) ?: (22 * 60 to 7 * 60)
@@ -509,7 +510,7 @@ ${foot(viewer)}"""
      * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and the
      * panel's code as the code dialog asks for it.
      */
-    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String?, String?, String) -> String): String {
+    private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String, String?) -> String): String {
         val near = runCatching { item.nearby() }.getOrDefault(emptyList())
         val typed = d.typed.orEmpty()
         val nearby = manageText("manage.wifi.nearby")
@@ -521,7 +522,7 @@ ${foot(viewer)}"""
             "password" to manageText("manage.edit.password"), "passwordHint" to SettingsChange.WIFI_PASSWORD, "plain" to manageText("manage.wifi.plain"),
         )
         val code = if (d.code) WIFI.fill("code", "text" to manageText("manage.wifi.code"), "label" to manageText("manage.code.label")) else ""
-        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem, "")
+        return sheet(item.title, item.hint, body + code, SettingsChange.WIFI_JOIN, d.problem)
     }
 
     /**
@@ -557,22 +558,26 @@ ${foot(viewer)}"""
         s.sections.firstOrNull { it.id == id }?.let { """<section class="card list">${items(v, "/$id", it.id, it.items)}</section>""" }.orEmpty()
 
     fun log(s: PanelStatus, v: Viewer, entries: List<LogEntry>, level: LogEntry.Level, search: String): String {
-        fun chipLink(l: LogEntry.Level, label: String): String {
-            val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + java.net.URLEncoder.encode(search, "UTF-8")) }
-            return """<a class="fc${if (l == level) " on" else ""}" href="/log${if (q.isEmpty()) "" else "?" + q.joinToString("&")}">${esc(label)}</a>"""
+        fun link(l: LogEntry.Level, label: String): String {
+            val q = buildList { if (l != LogEntry.Level.INFO) add("level=" + l.name.lowercase()); if (search.isNotEmpty()) add("q=" + enc(search)) }
+            return LOG.fill("level", "to" to "/log" + if (q.isEmpty()) "" else "?" + q.joinToString("&"), "on_html" to if (l == level) " aria-current=\"true\"" else "", "name" to label)
         }
         // The log's lines stay English (docs/i18n.md); a known source and the timestamp are in the panel's language.
-        val logLanguage = "lang=\"en\""
-        val rows = if (entries.isEmpty()) """<p class="empty">${esc(if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))}</p>"""
+        val lines = if (entries.isEmpty()) LOG.fill("empty", "text" to if (search.isNotEmpty() || level != LogEntry.Level.INFO) manageText("manage.log.noMatch") else manageText("manage.log.empty"))
         else entries.joinToString("") { e ->
-            val cls = when (e.level) { LogEntry.Level.WARNING -> "w"; LogEntry.Level.ERROR -> "e"; else -> "" }
-            """<div class="lr"><time>${esc(time(e.timeMs))}</time>${LogSource.shown(e.source)?.let { """<b class="$cls">${esc(it)}</b>""" } ?: """<b class="$cls" $logLanguage>${esc(e.source)}</b>"""}<span $logLanguage>${esc(e.text)}</span></div>"""
+            val known = LogSource.shown(e.source)
+            LOG.fill("line", "time" to time(e.timeMs), "source" to (known ?: e.source), "english_html" to if (known == null) " lang=\"en\"" else "", "text" to e.text, "dot_html" to when (e.level) {
+                LogEntry.Level.WARNING -> LOG.fill("dot", "tone" to "work", "word" to manageText("manage.log.oneWarning"))
+                LogEntry.Level.ERROR -> LOG.fill("dot", "tone" to "bad", "word" to manageText("manage.log.oneError"))
+                else -> ""
+            })
         }
-        val main = """<div class="lt"><div><h1 class="ph">${esc(manageText("manage.nav.log"))}</h1><p class="sub">${esc(manageText("manage.log.retention"))}</p></div>
-<div class="dl"><a class="pill" href="/log/diagnostics.txt" download>${esc(manageText("manage.log.download"))}</a><small>${esc(manageText("manage.log.redacted"))}</small></div></div>
-<div class="filters">${chipLink(LogEntry.Level.INFO, manageText("manage.log.all"))}${chipLink(LogEntry.Level.WARNING, manageText("manage.log.warning"))}${chipLink(LogEntry.Level.ERROR, manageText("manage.log.error"))}
-<form class="search" method="get" action="/log">${if (level != LogEntry.Level.INFO) """<input type="hidden" name="level" value="${level.name.lowercase()}">""" else ""}<input type="search" name="q" value="${esc(search)}" placeholder="${esc(manageText("manage.log.search"))}" aria-label="${esc(manageText("manage.log.searchLabel"))}"></form></div>
-${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
+        val main = LOG.fill(
+            "page", "title" to manageText("manage.nav.log"), "kept" to manageText("manage.log.retention"), "download" to manageText("manage.log.download"), "redacted" to manageText("manage.log.redacted"),
+            "levels_html" to link(LogEntry.Level.INFO, manageText("manage.log.all")) + link(LogEntry.Level.WARNING, manageText("manage.log.warning")) + link(LogEntry.Level.ERROR, manageText("manage.log.error")),
+            "level_html" to if (level == LogEntry.Level.INFO) "" else LOG.fill("keep", "level" to level.name.lowercase()),
+            "search" to search, "find" to manageText("manage.log.search"), "findlabel" to manageText("manage.log.searchLabel"), "own_html" to ownCard(v, s, "log"), "lines_html" to lines,
+        )
         return frame(s, "/log", manageText("manage.nav.log"), v, main)
     }
 
@@ -599,11 +604,11 @@ ${ownCard(v, s, "log")}<section class="card logs">$rows</section>"""
             val detail = if (x.remember) manageText("manage.security.remembered", "date" to day(x.expiresMs)) else manageText("manage.security.last", "time" to ago(x.lastUsedMs))
             val who = when (x.with) { SignedInWith.HOME_ASSISTANT -> x.user?.let { " · $it" }.orEmpty(); SignedInWith.PANEL_CODE -> manageText("manage.security.code") }
             """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
-<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
+<form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill sm" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
         }
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh"><b>${esc(manageText("manage.security.browsers"))}</b></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
@@ -695,6 +700,8 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
 
         /** The Wi-Fi row's and sheet's markup (#660). */
         private val WIFI = Fragments("/dev/glassworks/manage/wifi.html")
+        private val SHEET = Fragments("/dev/glassworks/manage/sheet.html")
+        private val LOG = Fragments("/dev/glassworks/manage/log.html")
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
@@ -796,12 +803,12 @@ nav{display:flex;flex-direction:column;gap:1px;flex:1}nav h3{margin:18px 12px 4p
 .main{margin-left:240px;padding:34px 44px 64px;max-width:1240px}
 .card{background:var(--glass);border:1px solid var(--edge);border-radius:22px;margin-bottom:18px}
 .pill{display:inline-block;padding:10px 18px;border-radius:999px;background:var(--glass);border:1px solid var(--edge);color:var(--fg);font:inherit;font-size:15px;font-weight:500;cursor:pointer;text-decoration:none}
-.pill:hover{background:var(--hover)}.pill.danger{color:var(--rose);border-color:rgba(251,113,133,.5)}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
+.pill:hover{background:var(--hover)}.pill.danger::before{content:"";display:inline-block;width:7px;height:7px;margin-right:9px;border-radius:50%;background:var(--rose);vertical-align:1.5px}.pill.primary.danger::before{background:#e11d48}.pill.primary{background:var(--btn);color:var(--btx);border-color:transparent}
 .list{max-width:860px;padding:0;border:0;border-radius:0;background:none;margin-bottom:26px}.lh{display:flex;justify-content:space-between;align-items:baseline;padding:16px 0 12px;border-bottom:1px solid var(--edge)}.lh b{font-weight:500;font-size:17px}.lh span{color:var(--muted);font-size:14px}
-.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes{border-bottom:0;padding:26px 0 0;scroll-margin-top:12px}
+.lh h2{margin:0;font-size:12px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}#panes,.lh.hd{border-bottom:0;padding:26px 0 4px}.lh.hd span{font-weight:400}#panes{padding:26px 0 0;scroll-margin-top:12px}
 .row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--edge);text-decoration:none;min-height:62px}.row:last-child{border-bottom:0}.grp+.row{border-top:1px solid var(--edge)}
 .row>div{flex:1;min-width:0}.row b{display:block;font-weight:400;font-size:16.5px}.row span{display:block;color:var(--muted);font-size:15px;overflow-wrap:anywhere}.row em{font-style:normal;color:var(--muted);text-align:right;overflow-wrap:anywhere;max-width:55%}
-.row form{margin:0}.me{display:inline!important;color:var(--ok-ink)!important;font-size:inherit!important}
+.row form{margin:0}.row .me{display:inline;font-size:inherit}
 .grp .lh{border-bottom:1px solid var(--edge)}.grp:not(:first-child) .lh{padding-top:22px}
 .chip{display:inline-flex;align-items:center;gap:${Tokens.Chip.GAP}px;padding:${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_END}px ${Tokens.Chip.PAD_V}px ${Tokens.Chip.PAD_START}px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);font-size:${Tokens.Chip.TEXT}px;line-height:1.35;color:var(--muted);white-space:nowrap;flex:none}
 .chip .dot{width:${Tokens.Chip.DOT}px;height:${Tokens.Chip.DOT}px}
@@ -820,7 +827,7 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .row.note span{color:var(--muted);font-size:15px;line-height:1.35}.row.quiet b{color:var(--muted)}
 .row.sl{flex-direction:column;align-items:stretch;gap:8px}.slh{display:flex;align-items:baseline;gap:16px}.slh b{flex:1;min-width:0}.row.sl .slh em{flex:none;max-width:60%;text-align:right;font-style:normal;color:var(--muted);font-size:15px}
 .row.bp .act{display:flex;align-items:center;gap:10px;flex:none}.row .chip{display:inline-flex;font-size:${Tokens.Chip.TEXT}px}.pill:disabled{opacity:.45;cursor:not-allowed}
-.slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--sky)}.pill.sm{padding:7px 16px;font-size:14px}
+.slr{display:flex;align-items:center;gap:14px}.slr input{flex:1;min-width:0;accent-color:var(--fg)}.pill.sm{padding:7px 16px;font-size:14px}
 .gl{margin:26px 0 2px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--faint);font-weight:500}
 .st{display:flex;align-items:center;gap:10px;padding:16px 0 8px;color:var(--muted);font-size:15px}.st.bad span{color:var(--fg)}.row span.fix::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amber);margin-right:8px;vertical-align:1px}.row span.lines{white-space:pre-line}
 .sr{display:flex;align-items:center;gap:16px;min-height:46px;border-top:1px solid var(--edge);font-size:15.5px}.sr span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -832,26 +839,21 @@ details.off summary::-webkit-details-marker{display:none}details.off summary::af
 .mt{display:block;height:4px;border-radius:2px;background:var(--edge);margin-top:10px;overflow:hidden}.mt i{display:block;height:100%;background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)))}
 .sp{display:block;width:100%;height:24px;margin-top:8px}.sp polyline{fill:none;stroke:var(--sky);stroke-width:1.5;vector-effect:non-scaling-stroke}
 .banner{display:flex;align-items:center;gap:13px;padding:10px 10px 10px 18px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin:14px 0;max-width:860px}.banner span{flex:1}.banner form{margin:0}
-.main>.err{color:var(--rose);margin:10px 0}
 a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-"]{scroll-margin-top:24px}
-.ucs{margin:0;padding:6px 0 18px;border-bottom:1px solid var(--edge)}.ucs .gl{margin-top:16px}
-.ucg{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
-.uc{display:flex;flex-direction:column;gap:4px;text-align:left;padding:16px 18px;border-radius:22px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;cursor:pointer}
-.uc b{font-weight:400;font-size:19px}.uc span{font-size:14px;line-height:1.35;color:var(--muted)}.uc:hover{background:var(--hover)}
-.uc.on{color:var(--fg);border:1.6px solid transparent;background:linear-gradient(var(--bg-2),var(--bg-2)) padding-box,linear-gradient(135deg,var(--sky),var(--violet)) border-box}
-.uc:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.ucs{margin:0;border-bottom:1px solid var(--edge)}.uc{position:relative;display:block;width:100%;padding:12px 0 13px 36px;border:0;border-bottom:1px solid var(--edge);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}.uc:last-child{border-bottom:0}
+.uc::before{content:"";position:absolute;left:0;top:14px;box-sizing:border-box;width:20px;height:20px;border:1.5px solid var(--faint);border-radius:50%}.uc.on::before{border:6px solid var(--fg)}
+.uc b{display:block;font-weight:400;font-size:16.5px}.uc span{display:block;color:var(--muted);font-size:15px;line-height:1.35}.uc:hover b{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}.uc:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px;border-radius:6px}
 .chev{font-style:normal;color:var(--faint);font-size:22px;line-height:1}
 .ph{font-size:40px;font-weight:300;letter-spacing:-.022em;line-height:1.12;margin:0 0 6px}.sub{color:var(--muted);font-size:16px;margin:0 0 22px;max-width:70ch}
 .foot{color:var(--faint);font-size:14px;margin-top:6px}
-.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);margin-bottom:18px;font-size:15px}
+.notice{display:flex;align-items:center;gap:12px;padding:14px 20px;border-radius:16px;background:var(--glass);border:1px solid var(--edge);max-width:860px;margin-bottom:18px;font-size:15px}
 .lt{display:flex;justify-content:space-between;align-items:flex-start;gap:20px}.dl{text-align:right;margin-top:10px}.dl small{display:block;color:var(--muted);font-size:14px;margin-top:8px}
-.filters{display:flex;gap:10px;align-items:center;margin:4px 0 18px;flex-wrap:wrap}.fc{padding:8px 18px;border-radius:999px;border:1px solid var(--edge);text-decoration:none;font-size:15px}
-.fc.on{background:var(--lit);border-color:transparent;color:#0a0b0f}.search{margin-left:auto;flex:0 1 380px}
-.search input{width:100%;padding:11px 18px;border-radius:14px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}
-.logs{padding:18px 24px;font:14px/1.4 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 130px 1fr;gap:20px;padding:5px 4px}
-.lr time{color:var(--muted);white-space:nowrap}.lr b{font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr b.w{color:var(--amber)}.lr b.e{color:var(--rose)}.lr span{color:var(--muted);overflow-wrap:anywhere}
-.empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 4px}
-@media (prefers-color-scheme:light){.lr b.w{color:var(--work-ink)}.lr b.e{color:#be123c}}
+.filters{display:flex;gap:10px 16px;align-items:center;justify-content:space-between;margin:4px 0 14px;flex-wrap:wrap}.search{margin:0;flex:0 1 380px}
+.search input{width:100%;height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--fg);font:inherit;font-size:15px}.search input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}
+.logs{font:14px/1.45 ui-monospace,"SF Mono",Menlo,Consolas,monospace}.lr{display:grid;grid-template-columns:auto 150px minmax(0,1fr);gap:20px;padding:9px 0;border-bottom:1px solid var(--edge)}.lr:last-child{border-bottom:0}
+.lr time{color:var(--muted);white-space:nowrap}.lr b{position:relative;padding-left:18px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lr .dot{position:absolute;left:0;top:.45em}.lr span{color:var(--muted);overflow-wrap:anywhere}
+.empty{color:var(--muted);font-family:Inter,system-ui,-apple-system,sans-serif;margin:8px 0}
+input[type=file]{max-width:100%;min-width:0;color:var(--muted);font:inherit;font-size:15px}input[type=file]::file-selector-button{margin-right:12px;padding:7px 16px;border:1px solid var(--edge);border-radius:999px;background:var(--glass);color:var(--fg);font:inherit;font-size:14px;font-weight:500;cursor:pointer}input[type=file]:focus-visible{outline:2px solid var(--ink-sky);outline-offset:4px;border-radius:999px}
 @media (max-width:900px){.side{display:none}.main{margin:0;padding:18px 16px 40px}
 .top{display:flex;align-items:center;gap:12px;padding:16px 16px 10px;font-size:17px;font-weight:500;position:relative;z-index:5}.top .m{width:26px;height:26px}.top>span{flex:1}
 .menu>summary{list-style:none;cursor:pointer;width:28px;height:22px;display:flex;flex-direction:column;justify-content:center;gap:6px}.menu>summary::-webkit-details-marker{display:none}
@@ -860,30 +862,32 @@ a.see{color:inherit;text-decoration:underline;text-underline-offset:3px}[id^="i-
 .lg{display:flex;width:max-content;margin:6px 0 0}
 .ptl{grid-template-columns:repeat(2,minmax(0,1fr))}.banner{flex-wrap:wrap}
 .row.bp{flex-wrap:wrap;row-gap:10px}.row.bp>div:first-child{flex-basis:100%}
-.ucg{grid-template-columns:1fr}.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
+.row{min-height:56px}.row.static{flex-wrap:wrap;row-gap:4px}.row em{flex-basis:100%;max-width:none;text-align:left}.row b{font-size:16px}.row span{font-size:14px}.chev{display:none}
 .ph{font-size:33px}.sub{font-size:15px;margin-bottom:18px}.lt{flex-direction:column;gap:0}.dl{text-align:left;margin:0 0 14px}.search{flex-basis:100%}
-.logs{padding:12px 14px;font-size:12.5px}.lr{grid-template-columns:auto 1fr;gap:4px 12px}.lr span{grid-column:1/-1;padding-bottom:6px}}"""
+.filters .seg{width:100%}.seg a{flex:1}.logs{font-size:13px}.lr{grid-template-columns:auto minmax(0,1fr);gap:3px 12px}.lr span{grid-column:1/-1}}"""
 
-        val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;filter:brightness(.45);pointer-events:none;overflow:hidden}
-.scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.25)}
-.dlg{width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:36px 36px 32px}
-.scrim .dlg{max-height:calc(100vh - 32px);overflow:auto}
-.pcs{display:flex;flex-wrap:wrap;gap:10px;margin:4px 0}.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
-.pc:hover{background:var(--hover)}.pc.on{background:linear-gradient(90deg,var(--sky),var(--violet));color:#0a0b0f;border-color:transparent}
-.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:none;border-color:rgba(56,189,248,.55)}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
+        val DIALOG_CSS = """.dim{position:fixed;inset:0;z-index:9;pointer-events:none;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(0,0,0,.58)}@media (prefers-color-scheme:light){.scrim{background:rgba(16,20,32,.32)}}
+.dlg{display:flex;flex-direction:column;width:100%;max-width:${Tokens.DIALOG_WIDTH}px;background:var(--bg-2);border:1px solid var(--edge);border-radius:${Tokens.R_DIALOG}px;padding:26px 28px 24px}
+.scrim .dlg{max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto}
+.ops{flex:0 1 auto;min-height:150px;overflow:auto;margin:2px -8px 0;padding:0 8px}.op{display:flex;align-items:center;gap:14px;min-height:50px;padding:8px 0;border-bottom:1px solid var(--edge);font-size:17px;line-height:1.3;cursor:pointer}.op:last-child{border-bottom:0}.op span{min-width:0;overflow-wrap:anywhere}
+.op input{appearance:none;-webkit-appearance:none;flex:none;width:20px;height:20px;margin:0;border:1.5px solid var(--faint);border-radius:50%;cursor:pointer}.op input:checked{border:6px solid var(--fg)}.op input:focus-visible{outline:2px solid var(--ink-sky);outline-offset:3px}
+.pc{padding:10px 17px;border-radius:999px;border:1px solid var(--edge);background:var(--glass);color:var(--muted);font:inherit;font-size:15.5px;font-weight:500;cursor:pointer}
+.pc:hover{background:var(--hover)}.pc.on{background:color-mix(in srgb,var(--fg) 14%,transparent);border-color:transparent;color:var(--fg)}
+.dflt{position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.flds{display:flex;flex-direction:column;gap:12px}.fld{width:100%;padding:14px 18px;border-radius:16px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:17px}.fld:focus{outline:2px solid var(--ink-sky);outline-offset:1px}.cpk input{display:block;width:100%;height:64px;padding:6px;border-radius:16px;border:1px solid var(--edge);background:var(--field);cursor:pointer}.cpk input:focus-visible{outline:2px solid var(--sky);outline-offset:3px}.ink{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-1px;border:1px solid var(--edge)}select.fld{cursor:pointer}select.fld option,select.fld optgroup{background:var(--bg);color:var(--fg)}.dlg>p.wcd{margin:22px 0 14px}.dlg>p.wpl{margin:14px 0 0;font-size:14px}
 .sw{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--fg);font-size:16.5px;cursor:pointer}
 .sw input{appearance:none;-webkit-appearance:none;margin:0;width:${Tokens.Toggle.W}px;height:${Tokens.Toggle.H}px;border-radius:999px;background:var(--field);border:1px solid var(--edge);position:relative;cursor:pointer;flex:none;order:2}
 .sw input::after{content:"";position:absolute;top:${Tokens.Toggle.KNOB_INSET - 1}px;left:${Tokens.Toggle.KNOB_INSET - 1}px;width:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;height:${Tokens.Toggle.H - 2 * Tokens.Toggle.KNOB_INSET}px;border-radius:50%;background:var(--muted)}
 .sw input:checked{background:linear-gradient(90deg,rgb(var(--a)),rgb(var(--b)));border-color:transparent}.sw input:checked::after{left:auto;right:${Tokens.Toggle.KNOB_INSET - 1}px;background:var(--knob)}
 .tms{display:flex;flex-direction:column;gap:10px;margin-top:16px}.tm{display:flex;align-items:center;gap:16px;color:var(--muted);font-size:16.5px}.tm span{flex:1}
 .tm input{padding:9px 14px;border-radius:12px;border:1px solid var(--edge);background:var(--field);color:var(--fg);font:inherit;font-size:20px}
-.dlg h2{font-size:32px;font-weight:300;letter-spacing:-.02em;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 26px;font-size:17px}
+.dlg h2{font-size:27px;font-weight:300;letter-spacing:-.02em;line-height:1.15;margin:0 0 10px}.dlg>p{color:var(--muted);margin:0 0 20px;font-size:16px}
 .code{position:relative;display:flex;gap:14px;width:max-content;max-width:100%}.code span{width:62px;height:72px;border-radius:14px;background:var(--glass);border:1px solid var(--edge)}
 .code input{position:absolute;inset:0;width:100%;border:0;background:transparent;color:var(--fg);font:30px/72px ui-monospace,"SF Mono",Menlo,monospace;
 padding:0 0 0 calc(31px - .5ch);letter-spacing:calc(76px - 1ch);caret-color:var(--sky);outline:none}
-.code:focus-within span{border-color:rgba(56,189,248,.45)}
-.err{color:var(--rose)!important;margin:14px 0 0!important;font-size:15px!important}
-.dbtns{display:flex;justify-content:flex-end;gap:12px;margin-top:30px}
-@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:26px 20px}.dlg h2{font-size:26px}}"""
+.code:focus-within span{border-color:var(--ink-sky)}
+.main p.err,.dlg p.err{position:relative;padding-left:19px;color:var(--fg);font-size:15px;margin:14px 0 0}.main p.err{margin:10px 0}.err::before{content:"";position:absolute;left:0;top:.45em;width:8px;height:8px;border-radius:50%;background:var(--rose)}
+.dbtns{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:10px;margin-top:22px}
+@media (max-width:600px){.code{gap:8px}.code span{width:42px;height:56px}.code input{font-size:22px;line-height:56px;padding-left:calc(21px - .5ch);letter-spacing:calc(50px - 1ch)}.dlg{padding:24px 20px 20px}.dlg h2{font-size:25px}.dbtns .pill{flex:1 1 auto;padding:14px 18px;text-align:center}.scrim.low{place-items:end stretch;padding:28px 0 0}.low .dlg{max-width:none;max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);border-width:1px 0 0;border-radius:${Tokens.R_DIALOG}px ${Tokens.R_DIALOG}px 0 0;padding-bottom:max(24px,env(safe-area-inset-bottom))}}"""
     }
 }

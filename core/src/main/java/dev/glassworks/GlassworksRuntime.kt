@@ -20,6 +20,7 @@ import dev.glassworks.manage.PanelCode
 import dev.glassworks.pane.CantRun
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.platform.HttpsTrust
@@ -106,6 +107,10 @@ class GlassworksRuntime(
             app.paneDefinitions(ctx, this, paneFrame.paneDefinitions(ctx)).map { CantRun.unless(it, frame.provides) }
         }.also { definitions = it }
     }
+
+    /** No switch when the frame lacks a microphone or speaker, even if voice is on in the settings. */
+    fun voiceSwitch(context: Context): PaneSwitch? =
+        paneDefinitions(context).firstOrNull { it.switch?.voiceAssistant == true }?.switch
 
     /**
      * The panes' setup steps, in order, then the device's own ([deviceSetupSteps]), for the setup screen and the setup
