@@ -9,6 +9,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
@@ -69,7 +70,10 @@ internal class LiveColors(
 internal fun VitroCardContext.colorOverride(name: String): Int? {
     val live = scope.colors
     val value = (if (live == null) cardVars[name] else live[name]) ?: return null
-    return cssVarColor(name, value)
+    val computed = cssVar(name, value) ?: return null
+    // var() only tries another variable for a missing value. A set value such as "banana"
+    // stops that chain and invalidates color, which inherits the surrounding text color.
+    return CssColors.parse(computed) ?: if (name == "primary-text-color") null else primaryInk
 }
 
 /** A component's own color variable comes before its fallback to the surrounding text. */

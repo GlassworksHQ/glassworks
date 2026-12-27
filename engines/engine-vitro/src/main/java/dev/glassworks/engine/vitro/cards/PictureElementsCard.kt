@@ -558,6 +558,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         var vars: MutableMap<String, String>? = null
         for (key in names) if (key.startsWith("--")) {
             val value = style.text(key) ?: continue
+            if (value.equals("inherit", true) || value.equals("unset", true)) continue
             if (vars == null) vars = mutableMapOf()
             vars[key.drop(2)] = value
         }

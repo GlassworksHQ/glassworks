@@ -175,6 +175,13 @@ class CardTextColorsTest {
         }
     }
 
+    @Test fun anInvalidPrimaryColorInheritsTheParentsColorNotItsCustomProperty() {
+        // A vertical stack sets no color of its own. GeckoView inherits the page text here.
+        val root = stack("""{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: banana; }"}}""")
+        answer("shade", ":host { --primary-text-color: red; }")
+        assertEquals(ctx.theme.primaryTextColor, root.all<TileCardView>().single().titleView.currentTextColor)
+    }
+
     @Test fun aSetButUnusableStateColorInheritsTextInsteadOfTryingAnotherVariable() {
         val root = stack("""{"type":"tile","entity":"switch.a","card_mod":{"style":"ha-card { --state-switch-on-color: banana; }"}}""")
         val tile = root.all<TileCardView>().single()
