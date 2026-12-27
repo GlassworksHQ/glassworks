@@ -51,7 +51,7 @@ class SolidCardColorTest {
         fun hex(c: Int) = Integer.toHexString(c)
         assertEquals("$what: a card's surface", java.lang.Long.toHexString(surface), hex(t.cardBackgroundColor))
         assertEquals("$what: a menu", java.lang.Long.toHexString(solid), hex(t.plainCardColor))
-        assertEquals("$what: a dialog", java.lang.Long.toHexString(solid), hex(dialogSurface(t)))
+        assertEquals("$what: a dialog", java.lang.Long.toHexString(solid), hex(dialogSurface(t, wide = true)))
         assertEquals("$what: a Bubble button's icon", java.lang.Long.toHexString(solid), hex(BubbleColors(testContext(activity, theme = t)).iconBackground()))
     }
 
@@ -136,6 +136,7 @@ class SolidCardColorTest {
         "cards/MmpTheme.kt" to "mini-media-player's style.ts, the card",
         "cards/MushroomChipsCard.kt" to "Mushroom's theme.ts `--chip-background`",
         "cards/WebIslandCardView.kt" to "ha-card.ts, a stack's behind an island",
+        "cards/WebIslandPage.kt" to "ha-card.ts, the island's own surface until first paint",
         "panels/ChartZoomBar.kt" to "ha-panel-history.ts: the bar is an ha-card",
     )
 

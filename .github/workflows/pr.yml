@@ -2325,6 +2325,11 @@ jobs:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/shelly-wall-display-x2i
         run: frames/shelly-wall-display-x2i/tools/root/test/run.sh
 
+      - name: Dahua VTH5341G-W root-side tests
+        env:
+          GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/dahua-vth5341g
+        run: frames/dahua-vth5341g/tools/root/test/run.sh
+
       - name: lululemon Studio Mirror 1.1 root-side tests
         env:
           GW_TEST_SCRIPTS: ${{ runner.temp }}/overlays/lululemon-mirror-1.1
@@ -2744,6 +2749,8 @@ jobs:
             out: branding/shelly-wall-display-x1i
           - frame: shelly-wall-display-x2i
             out: branding/shelly-wall-display-x2i
+          - frame: dahua-vth5341g
+            out: branding/dahua-vth5341g
           - frame: sonoff-nspanel-pro-120
             out: branding/sonoff-nspanel-pro-120
           - frame: sonoff-nspanel-pro-gen2

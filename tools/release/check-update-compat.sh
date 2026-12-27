@@ -27,7 +27,7 @@
 # (or $ANDROID_SDK_ROOT, or ~/Library/Android/sdk).
 set -euo pipefail
 
-usage="usage: check-update-compat.sh [--app aqara-s1-plus|generic-android|generic-android-legacy|shelly-wall-display-x1i|shelly-wall-display-x2i|shelly-wall-display-xl|sonoff-nspanel-pro-120|sonoff-nspanel-pro-gen2] [--signed] <apk>"
+usage="usage: check-update-compat.sh [--app aqara-s1-plus|dahua-vth5341g|generic-android|generic-android-legacy|shelly-wall-display-x1i|shelly-wall-display-x2i|shelly-wall-display-xl|sonoff-nspanel-pro-120|sonoff-nspanel-pro-gen2] [--signed] <apk>"
 signed=false app=aqara-s1-plus
 while [ $# -gt 1 ]; do
   case "$1" in
@@ -104,6 +104,15 @@ case "$app" in
       dev.glassworks.provisioning.ImprovActivity
       dev.glassworks.nspanelgen2.NsPanelGen2BootReceiver
       dev.glassworks.nspanelgen2.Launcher
+    ) ;;
+  dahua-vth5341g)
+    PKG=dev.glassworks.dahua_vth5341g CERT_FILE=generic-release-cert.sha256
+    COMPONENTS=(
+      dev.glassworks.AdminReceiver
+      dev.glassworks.MainActivity
+      dev.glassworks.provisioning.ImprovActivity
+      dev.glassworks.BootReceiver
+      dev.glassworks.dahuavth.Launcher
     ) ;;
   *) echo "unknown app '$app'; $usage" >&2; exit 2 ;;
 esac

@@ -40,11 +40,12 @@ import org.robolectric.shadows.ShadowLooper
 class HomePanelAddDeviceTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
-    private fun context(pageUrl: String?, navigated: MutableList<String>) = VitroCardContext(
+    private fun context(pageUrl: String?, navigated: MutableList<String>, user: JSONObject = JSONObject()) = VitroCardContext(
         context = activity, haBase = BASE, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
         resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = { navigated += it },
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, pageUrl = { pageUrl },
         showToast = { throw AssertionError("no toast: ${it.message}") },
+        haUser = { user }, knownUserId = { user.optString("id").ifEmpty { null } },
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -55,6 +56,29 @@ class HomePanelAddDeviceTest {
             .getJSONObject("expected")
         val cards = view.getJSONArray("cards")
         return cards.getJSONObject(cards.length() - 1).also { assertEquals("empty-state", it.getString("type")) }
+    }
+
+    @Test fun savedRoomButtonsCheckTheLiveRoleOnEveryTap() {
+        val user = JSONObject().put("id", "wall").put("is_admin", true)
+        val navigated = ArrayList<String>()
+        val ctx = context("$BASE/home/areas-den", navigated, user)
+        val fx = java.io.File("src/test/parity/corpus/home-area-admin-empty.json")
+        val raw = JSONObject(fx.readText()).getJSONObject("view_config").getJSONArray("cards").getJSONObject(0)
+        val card = EmptyStateCardView(ctx, CardConfig("empty-state", raw))
+        activity.setContentView(card)
+        val buttons = all(card).filterIsInstance<HaButton>()
+        assertEquals(2, buttons.size)
+        fun tap() {
+            for (button in buttons) button.performClick()
+            ctx.performAction(ActionConfig("navigate", navigationPath = "/config/devices/device/desk"), null)
+            ShadowLooper.idleMainLooper()
+        }
+        tap()
+        assertEquals(listOf("/config/integrations/dashboard", "/home/other-devices", "/config/devices/device/desk"), navigated)
+        navigated.clear()
+        user.put("is_admin", false)
+        tap()
+        assertTrue(navigated.isEmpty())
     }
 
     private fun tapButtons(pageUrl: String?): List<String> {

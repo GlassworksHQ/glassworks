@@ -114,6 +114,20 @@ it('bounds redirect loops before trying the next source', async () => {
   expect(request).toHaveBeenCalledTimes(5);
 });
 
+it('accepts every URL pinned in assets.lock.json and refuses redirects from raw.githubusercontent.com', async () => {
+  const lock = JSON.parse(readFileSync(new URL('../assets.lock.json', import.meta.url), 'utf8')).assets;
+  for (const asset of lock) {
+    request.mockResolvedValueOnce(new Response(bytes));
+    expect((await downloadPinned({ ...asset, sha256 })).data).toEqual(bytes);
+  }
+  const raw = lock.find((a) => new URL(a.url).origin === 'https://raw.githubusercontent.com');
+  expect(raw).toBeTruthy();
+  request.mockReset();
+  request.mockResolvedValue(Response.redirect('https://github.com/elsewhere'));
+  await expect(downloadPinned({ ...raw, sha256 })).rejects.toThrow(/verified copy/);
+  expect(request).toHaveBeenCalledTimes(3);
+});
+
 it('cancels an oversized stream without a Content-Length and tries the next mirror', async () => {
   const cancel = vi.fn();
   const chunk = new Uint8Array(1024 * 1024);

@@ -141,6 +141,7 @@
     }
   },
   "picker": {
+    "label": "X2i",
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
       "Shelly firmware before 2.8.6 (USB only), or a 240 kΩ resistor for 2.8.6+ (disassembly-verified, untested on hardware)"

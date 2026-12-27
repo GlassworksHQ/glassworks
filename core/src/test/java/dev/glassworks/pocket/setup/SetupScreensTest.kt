@@ -9,10 +9,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Rect
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.TextView
 import dev.glassworks.Glassworks
 import dev.glassworks.GlassworksApp
@@ -22,7 +25,11 @@ import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketParts
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.SetupLight
+import dev.glassworks.ui.Uplight
+import dev.glassworks.welcome.WelcomeScene
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,8 +67,16 @@ class SetupScreensTest {
     private lateinit var controller: ActivityController<PocketSetupActivity>
     private lateinit var activity: PocketSetupActivity
     private var kind = ""
+    private val bakeOn = Uplight.bakeOn
+    private val picture = Uplight.picture
 
     @Before fun setUp() {
+        Uplight.bakeOn = { it.run() }
+        // As in the panel's LightInPlace, Robolectric may expect blue first in a native bitmap.
+        if (picture(1, 1, byteArrayOf(-1, 0, 0, -1)).getPixel(0, 0) == Color.BLUE) Uplight.picture = { w, h, rgba ->
+            for (i in rgba.indices step 4) { val r = rgba[i]; rgba[i] = rgba[i + 2]; rgba[i + 2] = r }
+            picture(w, h, rgba)
+        }
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val font = RepoFiles.inModule("src/main/res/font/inter.ttf")
@@ -72,6 +87,8 @@ class SetupScreensTest {
     @After fun tearDown() {
         ShadowChoreographer.setPaused(false)
         runCatching { controller.pause().stop().destroy() }
+        Uplight.bakeOn = bakeOn
+        Uplight.picture = picture
     }
 
     private fun pass(ms: Long) = repeat((ms / 16).toInt()) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
@@ -85,6 +102,8 @@ class SetupScreensTest {
 
     private fun views(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { views(g.getChildAt(it)) } }.orEmpty())
     private val window get() = activity.window.decorView
+    private val stage get() = views(window).filterIsInstance<SetupStage>().single()
+    private val lamp get() = stage.sky.lamp
     private val scene get() = views(window).filterIsInstance<SetupScene>().last()
 
     private fun save(name: String) {
@@ -108,6 +127,10 @@ class SetupScreensTest {
             assertTrue("$kind $name: \"${t.text}\" is cut off", t.layout.height + t.paddingTop + t.paddingBottom <= t.height + 1)
         }
         val content = scene.column
+        if (lamp.shows > 0f) {
+            if (stage.beside) assertTrue("$kind $name: the lamp stays on the plates' side", lamp.x < scene.left)
+            else assertTrue("$kind $name: the light is above the words", lamp.y < scene.top + scene.contentTop)
+        }
         assertTrue("$kind $name: all of it can be reached", content.height <= scene.height || scene.canScrollVertically(1) || scene.canScrollVertically(-1))
         val first = views(scene).filterIsInstance<TextView>().first { it.isShown }
         val seen = Rect()
@@ -131,20 +154,123 @@ class SetupScreensTest {
 
     private val home = HaDiscovery.Found("Maple Street", "http://homeassistant.local:8123")
 
-    private fun walk(kind: String, launch: Boolean = false) {
+    private fun welcome(kind: String, wait: Long = 4_000): WelcomeScene {
         this.kind = kind
         assertTrue(FirstRun.open(app))
         controller = Robolectric.buildActivity(PocketSetupActivity::class.java, Intent(app, PocketSetupActivity::class.java))
         controller.get().setTheme(android.R.style.Theme_Material_NoActionBar) // the app's manifest has it
         activity = controller.setup().get()
-        pass(4_000)
+        pass(wait)
+        return views(window).filterIsInstance<WelcomeScene>().single()
+    }
+
+    @Test @Config(sdk = [30], qualifiers = "w900dp-h500dp-land-mdpi") fun wrappedTitleOnAWideTablet() {
+        RuntimeEnvironment.setFontScale(2f)
+        val welcome = welcome("wide-large")
+        val bottom = welcome.mark.top + 109f * welcome.mark.unit
+        assertEquals("the room stays lit", 1f, lamp.lit, .01f)
+        assertTrue("the steps still go below the plates", !stage.beside)
+        assertEquals("the mark makes room for the line", 1f, lamp.shows, .01f)
+        val title = views(welcome).filterIsInstance<TextView>().first { "Glassworks" in it.text }
+        assertTrue("the title wraps", title.lineCount > 1)
+        assertTrue("light between the mark and the words", lamp.y in (bottom + 14f)..(title.top - 29f))
+        save("title")
+    }
+
+    @Test @Config(qualifiers = "w540dp-h484dp-land-mdpi") fun aShorterWindowMovesTheLineBelowTheButton() {
+        val welcome = welcome("short-wide")
+        val start = views(welcome).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }
+        val top = welcome.mark.top
+        assertTrue(!stage.beside && lamp.y < start.top)
+        assertEquals(1f, lamp.shows, .01f)
+        navigationBar(16)
+        assertTrue(stage.beside)
+        assertTrue("the mark gets its space back", welcome.mark.top > top)
+        assertEquals(1f, lamp.shows, .01f)
+        assertTrue("the line clears the button", lamp.y >= start.bottom + 8f)
+    }
+
+    private fun navigationBar(inset: Int) {
+        stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.systemBars(), android.graphics.Insets.of(0, 0, 0, inset)).build())
+        pass(1_200)
+    }
+
+    @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun welcomeLeavesRoomForTheNavigationBar() {
+        welcome("navigation")
+        assertEquals("the line starts below the button", 1f, lamp.shows, .01f)
+        val start = views(window).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Get started" }
+        val inset = (32 * activity.resources.displayMetrics.density).toInt()
+        navigationBar(inset)
+        assertTrue("no line under the button or navigation", lamp.shows == 0f || lamp.y in start.bottom.toFloat()..(stage.height - inset).toFloat())
+        assertEquals("the room stays lit", 1f, lamp.lit, .01f)
+    }
+
+    private fun wordsStayWhole(page: View) {
+        val labels = views(page).filterIsInstance<TextView>().filter { it.isShown && (page is SetupScene || "Glassworks" in it.text) }
+        assertTrue(labels.isNotEmpty())
+        for (label in labels) {
+            val text = label.text
+            for (line in 1 until label.lineCount) {
+                val at = label.layout.getLineStart(line)
+                if (at in 1 until text.length) assertTrue("$kind: a word broke in $text", !text[at - 1].isLetterOrDigit() || !text[at].isLetterOrDigit())
+            }
+        }
+    }
+
+    @Test @Config(sdk = [30], qualifiers = "fr-w320dp-h568dp-xhdpi")
+    fun theFrenchQuestionStaysWholeAndChoicesGetTheirPicturesBackInAWiderWindow() {
+        RuntimeEnvironment.setFontScale(2f)
+        val page = welcome("french")
+        assertTrue(views(page).filterIsInstance<TextView>().single { it.text.toString() == "Commencer" }.performClick())
+        pass(2_000)
+        val question = scene
+        assertEquals("Comment allez-vous utiliser Glassworks ?", question.title)
+        wordsStayWhole(question)
+        val pictures = views(question).filterIsInstance<ModePicture>()
+        val labels = views(question).filterIsInstance<TextView>()
+        val heading = labels.first()
+        val full = question.ui.text(27f).textSize
+        assertTrue(heading.textSize > 27 * question.ui.dp && heading.textSize < full)
+        assertEquals(2, pictures.size)
+        assertTrue(pictures.all { it.visibility == View.GONE })
+        val sizes = labels.drop(1).map { it.textSize }
+        val wide = (480 * question.ui.dp).toInt()
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        question.measure(exact(wide), exact(question.height))
+        question.layout(0, 0, wide, question.height)
+        assertEquals(full, heading.textSize, .01f)
+        assertTrue(pictures.all { it.visibility == View.VISIBLE })
+        assertEquals(sizes, labels.drop(1).map { it.textSize })
+        wordsStayWhole(question)
+    }
+
+    private fun walk(kind: String, launch: Boolean = false) {
+        val welcome = welcome(kind)
+        val large = kind.startsWith("large")
+        assertEquals(SetupLight.BRAND, lamp.colors)
+        assertEquals("$kind: the room stays lit", 1f, lamp.lit, .01f)
+        // On Android 11 and 12 double-size text can take the whole height of the smallest phone.
+        if (large && welcome.mark.unit * 98f < 56f * activity.resources.displayMetrics.density) {
+            assertEquals("no line without a mark", 0f, lamp.shows, .01f)
+        } else assertEquals("$kind: the lamp is on at rest", 1f, lamp.shows, .01f)
+        if (!stage.beside && lamp.shows > 0f) {
+            val dp = activity.resources.displayMetrics.density
+            val bottom = welcome.mark.top + 109f * welcome.mark.unit
+            assertTrue("$kind: the lamp is below the mark", lamp.y >= bottom + 14f * dp - 1f)
+            val title = views(welcome).filterIsInstance<TextView>().first { "Glassworks" in it.text }
+            assertTrue("$kind: the heading has room below the light", lamp.y <= title.top - 30f * dp + 1f)
+            if (kind == "phone") assertTrue("the light still clears the plates", lamp.y >= bottom + 23f * dp)
+        }
         val start = views(window).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "Get started" }
         val bounds = Rect()
         assertTrue("$kind: Get started is in reach", start.getGlobalVisibleRect(bounds) &&
             bounds.width() == start.width && bounds.height() == start.height && start.height / activity.resources.displayMetrics.density >= 47.5f)
+        if (large) wordsStayWhole(welcome)
         save("0-welcome")
         assertTrue(start.performClick())
         look("1-choose", "How will you use Glassworks?")
+        if (large) wordsStayWhole(scene) else assertEquals("$kind: light follows the plates", 1f, lamp.shows, .01f)
         FirstRun.pickPocket(app, true)
         go("FIND")
         look("2-find", "Looking for your home")
@@ -158,6 +284,10 @@ class SetupScreensTest {
         homes.remove("b")
         go("LOST")
         look("5-lost", "Where's your home?")
+        val example = views(scene).filterIsInstance<EditText>().single()
+        assertEquals(if (large) "https://ha.test" else "https://home.example.com", example.hint.toString())
+        assertTrue("$kind: the example fits the field", example.paint.measureText(example.hint.toString()) <=
+            example.width - example.compoundPaddingLeft - example.compoundPaddingRight)
         PocketSetupActivity::class.java.getDeclaredMethod("checkAddress", String::class.java).apply { isAccessible = true }.invoke(activity, "my home")
         look("6-lost-wrong", "Where's your home?")
         field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
@@ -171,8 +301,10 @@ class SetupScreensTest {
         field("account").set(activity, alex())
         go("HELLO")
         look("8-hello", "Hi, Alex")
+        assertEquals("$kind: the home's colors", SetupLight.of("#f59e5b", "#2dd4bf"), lamp.colors)
         go("PICK")
         look("9-pick", "Which one opens first?")
+        assertEquals("$kind: no line through a dashboard", 0f, lamp.shows, .01f)
         val row = views(window).filterIsInstance<CardRow>().last()
         row.fling(20_000) // however hard
         assertEquals("$kind: one flick, one card", 1, row.chosen)
@@ -182,15 +314,103 @@ class SetupScreensTest {
         assertTrue(views(scene).filterIsInstance<TextView>().any { it.text.toString() == "Open Upstairs" })
         if (!launch) return
         views(scene).filterIsInstance<TextView>().first { it.text.toString() == "Open Upstairs" }.performClick()
-        for ((at, wait) in listOf("a" to 420L, "b" to 460L, "c" to 260L, "d" to 420L, "e" to 280L)) { pass(wait); save("launch-$at") }
+        for ((at, wait) in listOf("a" to 420L, "b" to 460L, "c" to 260L, "d" to 420L, "e" to 280L)) {
+            pass(wait)
+            if (kind == "phone" && at == "a") assertEquals("the line waits for the card to land", 0f, lamp.shows, .01f)
+            if (at == "c") assertEquals("$kind: the light returns under the stack", 1f, lamp.shows, .01f)
+            save("launch-$at")
+        }
+    }
+
+    @Test @Config(qualifiers = "w640dp-h360dp-land-xhdpi") fun theAddressHintIsReadableBesideTheLamp() {
+        RuntimeEnvironment.setFontScale(2f)
+        welcome("hint")
+        FirstRun.pickPocket(app, true)
+        go("LOST")
+        pass(2_000)
+        val field = views(scene).filterIsInstance<EditText>().single()
+        assertTrue(stage.beside)
+        assertEquals(1f, lamp.shows, .01f)
+        assertTrue("the address is empty", field.text.isEmpty() && !field.hint.isNullOrEmpty())
+        field.isCursorVisible = false
+        readable(field)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theFirstChoiceIsReadableInTheGlow() {
+        RuntimeEnvironment.setFontScale(2f)
+        val welcome = welcome("choice")
+        assertTrue(views(welcome).filterIsInstance<TextView>().single { it.text.toString() == "Get started" }.performClick())
+        pass(2_000)
+        readable(views(scene).filterIsInstance<TextView>().single { it.text.toString() == "Your dashboards in an app you carry." })
+    }
+
+    /** Two draws of the same view. Compare the ink to the background only where the letters actually fall. */
+    private fun readable(label: TextView) {
+        assertEquals("the room is lit", 1f, lamp.lit, .01f)
+        val bounds = Rect()
+        if (!label.getGlobalVisibleRect(bounds) || bounds.height() < label.height) {
+            label.requestRectangleOnScreen(Rect(0, 0, label.width, label.height), true)
+            pass(64)
+        }
+        assertTrue("the label is in view", label.getGlobalVisibleRect(bounds) && bounds.width() == label.width && bounds.height() == label.height)
+        val xy = IntArray(2)
+        label.getLocationInWindow(xy)
+        val bitmap = Bitmap.createBitmap(label.width, label.height, Bitmap.Config.ARGB_8888)
+        fun draw() = IntArray(label.width * label.height).also {
+            bitmap.eraseColor(Color.TRANSPARENT)
+            window.draw(Canvas(bitmap).apply { translate(-xy[0].toFloat(), -xy[1].toFloat()) })
+            bitmap.getPixels(it, 0, label.width, 0, 0, label.width, label.height)
+        }
+        val shown = draw()
+        val ink = if (label is EditText) label.currentHintTextColor else label.currentTextColor
+        if (label is EditText) label.setHintTextColor(Color.TRANSPARENT) else label.setTextColor(Color.TRANSPARENT)
+        val backing = draw()
+        var lowest = Double.POSITIVE_INFINITY
+        for (i in shown.indices) {
+            val pixel = backing[i]
+            if (pixel == shown[i]) continue
+            assertEquals("opaque background", 255, Color.alpha(pixel))
+            lowest = minOf(lowest, Themes.contrast(ink, pixel))
+        }
+        assertTrue("the label has contrast $lowest", lowest.isFinite() && lowest >= 4.5)
+    }
+
+    @Test @Config(qualifiers = "de-w360dp-h740dp-night-xhdpi") fun aLongerTitleWithMotionOff() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val welcome = welcome("de", wait = 64)
+        val title = views(welcome).filterIsInstance<TextView>().first { "Willkommen" in it.text }
+        val dp = activity.resources.displayMetrics.density
+        assertEquals(1f, lamp.shows, .01f)
+        assertTrue(lamp.y <= title.top - 30f * dp + 1f)
+        save("0-welcome")
+        assertTrue(views(welcome).filterIsInstance<TextView>().single { it.text.toString() == "Los geht's" }.performClick())
+        pass(64)
+        val y = lamp.y
+        look("1-choose", "Wie möchtest du Glassworks nutzen?")
+        assertEquals("the line is already at rest", y, lamp.y, .01f)
+        FirstRun.pickPocket(app, true)
+        go("LOST")
+        look("5-lost", "Wo ist dein Zuhause?")
+        val address = views(scene).filterIsInstance<EditText>().single()
+        assertTrue(address.requestFocus())
+        address.setText("homeassistant.local")
+        address.setSelection(address.length())
+        val keys = (280 * dp).toInt()
+        stage.dispatchApplyWindowInsets(android.view.WindowInsets.Builder()
+            .setInsets(android.view.WindowInsets.Type.ime(), android.graphics.Insets.of(0, 0, 0, keys)).build())
+        pass(64)
+        assertEquals("the line goes out at once", 0f, lamp.shows, .01f)
+        val bounds = Rect()
+        assertTrue(address.getGlobalVisibleRect(bounds) && bounds.height() == address.height && bounds.bottom <= window.height - keys)
+        save("keyboard")
     }
 
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi") fun aPhone() = walk("phone", launch = true)
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theSmallestPhone() = walk("small")
     @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun aPhoneOnItsSide() = walk("side", launch = true)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun aTablet() = walk("tablet")
-    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun largeText() {
+    @Test @Config(sdk = [30, 34], qualifiers = "w320dp-h568dp-xhdpi") fun largeText() {
         RuntimeEnvironment.setFontScale(2f)
-        walk("large")
+        walk(if (android.os.Build.VERSION.SDK_INT == 30) "large11" else "large")
     }
 }
