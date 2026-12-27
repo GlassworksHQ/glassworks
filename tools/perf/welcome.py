@@ -14,7 +14,9 @@ Without it two parts, both previews, so nothing on the panel changes:
 2. The scene played on screen, once as the panel picks it and once at each level: how far apart its frames came
    (the app's own clock), and the window's own drawing over it (gfxinfo).
 
-The goal: 60 a second, never under 30. A frame has 16.6 ms; the app takes a level whose dearest moment is under 10.5.
+The goal: 60 a second, never under 30. Pre-start probes FULL and (if needed) BARE to pick a conservative starting level
+and rule out chips that can't hold 30 fps even under readback overhead; playback then steps down or falls back to plain
+if sustained frames go past 34 ms.
 Uses the package's own activity; `--package` and `--activity` for another app than the S1's.
 """
 import argparse
