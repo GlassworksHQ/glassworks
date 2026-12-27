@@ -49,7 +49,7 @@ internal open class HaDialogView(
     private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
     private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme, wide = true))
     private var fade: android.animation.ValueAnimator? = null
 
     /** The header's close button. */
@@ -78,7 +78,7 @@ internal open class HaDialogView(
         panel.isClickable = true
         VitroAccess.notAControl(panel)
         panel.background = GradientDrawable().apply {
-            setColor(dialogSurface(theme))
+            setColor(dialogSurface(theme, wide = true))
             cornerRadius = radius
         }
         panel.clipToOutline = true
