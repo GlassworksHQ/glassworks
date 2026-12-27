@@ -574,6 +574,10 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
     const chooseBtn = screen.getByRole('button', { name: 'Choose another backup' });
     expect(chooseBtn.className).toContain('ember');
+    // An undo says so: never the install, never the new software
+    expect(document.body.textContent).toContain('The restore stopped');
+    expect(document.body.textContent).toContain('Part of the restore may have been written to the panel.');
+    expect(document.body.textContent).not.toMatch(/The install stopped|new software/);
     expect(screen.getByRole('link', { name: 'Manual restore guide' }).getAttribute('href')).toBe(xlFrame.help.undo);
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();

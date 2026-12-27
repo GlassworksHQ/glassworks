@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Esta copia de seguridad no se puede usar para restaurar.",
   "explain.tips.written.backupRefused.body": "Elige el archivo ZIP de copia de seguridad de tu primera instalación si tienes uno, o sigue la guía de restauración manual.",
   "failure.chooseAnotherBackup": "Elegir otra copia de seguridad",
-  "failure.chooseRestoreOption": "Elegir opción de restauración"
+  "failure.chooseRestoreOption": "Elegir opción de restauración",
+  "failure.undo.written": "Se escribió parte de la restauración en el panel.",
+  "failure.undo.maybe": "Es posible que se haya escrito parte de la restauración en el panel."
 }

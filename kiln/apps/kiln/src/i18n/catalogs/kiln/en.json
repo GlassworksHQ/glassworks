@@ -1378,5 +1378,7 @@
   "explain.tips.written.backupRefused.title": "This backup can’t be used to restore.",
   "explain.tips.written.backupRefused.body": "Choose the backup ZIP from your first install if you have one, or follow the manual restore guide.",
   "failure.chooseAnotherBackup": "Choose another backup",
-  "failure.chooseRestoreOption": "Choose restore option"
+  "failure.chooseRestoreOption": "Choose restore option",
+  "failure.undo.written": "Part of the restore was written to the panel.",
+  "failure.undo.maybe": "Part of the restore may have been written to the panel."
 }

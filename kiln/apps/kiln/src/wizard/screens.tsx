@@ -965,12 +965,12 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
-        {advice.connectNotFound ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
+        {advice.connectNotFound ? t('failure.eyebrow.notPicked') : s.flow === 'undo' ? t('image.undo.error.title') : t('failure.eyebrow.stopped')}
       </p>
       <h2 id="h">{tx(f.title)}</h2>
       {advice.connectNotFound && f.happened ? (
         <>
-          <p className="lede" role="status">{tx(f.happened)}</p>
+          <p className="lede" role="status">{advice.happened}</p>
           <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.whatToDo')}</b>
             <ol className={x.stepList}>
@@ -1003,10 +1003,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
           {f.wrote ? (
-            <Note tone="info" role="status">{tx(f.happened)}</Note>
+            <Note tone="info" role="status">{advice.happened}</Note>
           ) : (
             <div className={x.plainSafeNote}>
-              <Note tone="ok" role="status">{tx(f.happened)}</Note>
+              <Note tone="ok" role="status">{advice.happened}</Note>
             </div>
           )}
           <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
@@ -1063,7 +1063,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
           {help && !f.wrote && session.canUndo && advice.primaryAction !== 'manual-guide' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
-            <button type="button" className="link" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
+            <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
           {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />

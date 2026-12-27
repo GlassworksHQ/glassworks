@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Tej kopii zapasowej nie można użyć do przywracania.",
   "explain.tips.written.backupRefused.body": "Wybierz plik ZIP kopii zapasowej z pierwszej instalacji, jeśli go masz, albo skorzystaj z instrukcji ręcznego przywracania.",
   "failure.chooseAnotherBackup": "Wybierz inną kopię zapasową",
-  "failure.chooseRestoreOption": "Wybierz opcję przywracania"
+  "failure.chooseRestoreOption": "Wybierz opcję przywracania",
+  "failure.undo.written": "Część przywracania została zapisana na panelu.",
+  "failure.undo.maybe": "Część przywracania mogła zostać zapisana na panelu."
 }

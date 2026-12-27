@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Den här säkerhetskopian kan inte användas för återställning.",
   "explain.tips.written.backupRefused.body": "Välj ZIP-filen med säkerhetskopian från din första installation om du har en, eller följ guiden för manuell återställning.",
   "failure.chooseAnotherBackup": "Välj en annan säkerhetskopia",
-  "failure.chooseRestoreOption": "Välj återställningsalternativ"
+  "failure.chooseRestoreOption": "Välj återställningsalternativ",
+  "failure.undo.written": "En del av återställningen skrevs till panelen.",
+  "failure.undo.maybe": "En del av återställningen kan ha skrivits till panelen."
 }

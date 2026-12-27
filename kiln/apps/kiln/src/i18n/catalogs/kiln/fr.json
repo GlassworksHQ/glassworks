@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Cette sauvegarde ne peut pas servir à la restauration.",
   "explain.tips.written.backupRefused.body": "Choisis le fichier ZIP de sauvegarde de ta première installation si tu en as un, ou suis le guide de restauration manuelle.",
   "failure.chooseAnotherBackup": "Choisir une autre sauvegarde",
-  "failure.chooseRestoreOption": "Choisir une option de restauration"
+  "failure.chooseRestoreOption": "Choisir une option de restauration",
+  "failure.undo.written": "Une partie de la restauration a été écrite sur le panneau.",
+  "failure.undo.maybe": "Une partie de la restauration a peut-être été écrite sur le panneau."
 }

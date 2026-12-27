@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Questo backup non può essere usato per il ripristino.",
   "explain.tips.written.backupRefused.body": "Scegli il file ZIP di backup della prima installazione se ne hai uno, oppure segui la guida al ripristino manuale.",
   "failure.chooseAnotherBackup": "Scegli un altro backup",
-  "failure.chooseRestoreOption": "Scegli l’opzione di ripristino"
+  "failure.chooseRestoreOption": "Scegli l’opzione di ripristino",
+  "failure.undo.written": "Parte del ripristino è stata scritta sul pannello.",
+  "failure.undo.maybe": "Parte del ripristino potrebbe essere stata scritta sul pannello."
 }

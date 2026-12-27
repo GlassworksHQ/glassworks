@@ -438,14 +438,19 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
                       }
                     }
 
+                    // Rule: an undo that wrote something says so, and never calls it the new software; an install keeps explain's words
+                    if (flow === 'undo' && !fc.installed ? /new software/i.test(enFirst.happened) || !enFirst.happened : enFirst.happened !== failure.happened) {
+                      violations.push(`[happened] ${ctx}: ${enFirst.happened}`);
+                    }
+
                     // Rule: screen fix text === announced fix text
                     if (enFirst.connectNotFound) {
-                      const expectedAnnounce = `${failure.happened ?? ''} ${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
+                      const expectedAnnounce = `${enFirst.happened} ${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
                       if (enFirst.announceBody !== expectedAnnounce) {
                         violations.push(`[en-announce-notfound] ${ctx}`);
                       }
                     } else if (failure.happened) {
-                      const expectedAnnounce = `${failure.happened} ${enFirst.fix}`.trim();
+                      const expectedAnnounce = `${enFirst.happened} ${enFirst.fix}`.trim();
                       if (enFirst.announceBody !== expectedAnnounce) {
                         violations.push(`[en-announce-mismatch] ${ctx}`);
                       }
@@ -471,10 +476,14 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
 
                       // Screen fix === announced fix in every language
                       if (!first.connectNotFound && failure.happened) {
-                        const expAnn = `${ltx(failure.happened)} ${first.fix}`.trim();
+                        const expAnn = `${first.happened} ${first.fix}`.trim();
                         if (first.announceBody !== expAnn) {
                           violations.push(`[${lang}-announce-mismatch] ${ctx}`);
                         }
+                      }
+
+                      if (first.happened && first.happened === enFirst.happened) {
+                        violations.push(`[${lang}-english-happened] ${ctx}: ${first.happened}`);
                       }
 
                       // No unbacked saved-backup key in translated catalogs

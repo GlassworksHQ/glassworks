@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Deze back-up kan niet worden gebruikt om terug te zetten.",
   "explain.tips.written.backupRefused.body": "Kies het back-up-ZIP-bestand van je eerste installatie als je dat hebt, of volg de handleiding voor handmatig terugzetten.",
   "failure.chooseAnotherBackup": "Andere back-up kiezen",
-  "failure.chooseRestoreOption": "Hersteloptie kiezen"
+  "failure.chooseRestoreOption": "Hersteloptie kiezen",
+  "failure.undo.written": "Een deel van het herstel is naar het paneel geschreven.",
+  "failure.undo.maybe": "Misschien is een deel van het herstel naar het paneel geschreven."
 }

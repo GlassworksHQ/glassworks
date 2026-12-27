@@ -1364,5 +1364,7 @@
   "explain.tips.written.backupRefused.title": "Dieses Backup kann nicht wiederhergestellt werden.",
   "explain.tips.written.backupRefused.body": "Wähle die Backup-ZIP-Datei deiner ersten Installation, falls du eine hast, oder folge der Anleitung zur manuellen Wiederherstellung.",
   "failure.chooseAnotherBackup": "Anderes Backup wählen",
-  "failure.chooseRestoreOption": "Wiederherstellungsoption wählen"
+  "failure.chooseRestoreOption": "Wiederherstellungsoption wählen",
+  "failure.undo.written": "Ein Teil der Wiederherstellung wurde auf das Panel geschrieben.",
+  "failure.undo.maybe": "Ein Teil der Wiederherstellung wurde möglicherweise auf das Panel geschrieben."
 }

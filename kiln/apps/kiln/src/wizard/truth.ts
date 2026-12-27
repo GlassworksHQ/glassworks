@@ -213,6 +213,8 @@ export interface FailureAdvice {
   secondaryUndo: boolean;
   secondaryRetry: boolean;
   secondaryGuide: boolean;
+  /** What happened, in the words of this flow: an undo writes the restore, not the new software. */
+  happened: string;
   fix: string;
   announceBody: string;
   driver?: string;
@@ -246,6 +248,7 @@ export function failureAdvice(
       secondaryUndo: false,
       secondaryRetry: false,
       secondaryGuide: false,
+      happened: '',
       fix: '',
       announceBody: '',
       driverOs,
@@ -258,6 +261,10 @@ export function failureAdvice(
   const titleKey = madeKey(f.title);
   const happenedKey = madeKey(f.happened);
   const fixKey = madeKey(f.fix);
+
+  const happened = s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
+    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
+    : tx(f.happened ?? '');
 
   const connectNotFound = isConnectNotFound(f, s.flow);
   const isDenied = titleKey === 'explain.denied.title';
@@ -370,9 +377,9 @@ export function failureAdvice(
   }
 
   const announceBody = connectNotFound
-    ? `${tx(f.happened ?? '')} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
+    ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
     : f.happened && fix
-      ? `${tx(f.happened)} ${fix}`.trim()
+      ? `${happened} ${fix}`.trim()
       : tx(f.body);
 
   return {
@@ -382,6 +389,7 @@ export function failureAdvice(
     secondaryUndo,
     secondaryRetry,
     secondaryGuide,
+    happened,
     fix,
     announceBody,
     driver,

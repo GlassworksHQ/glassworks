@@ -523,6 +523,8 @@
 }
 
 .helpActions,
+.moreUndo { justify-self: start; }
+
 .recoveryActions {
   display: flex;
   align-items: center;
