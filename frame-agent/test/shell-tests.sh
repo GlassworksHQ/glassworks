@@ -743,7 +743,6 @@ eq "pub label: gw_prepare_dir skips symlinks in PUB_DIR" "$(grep -c sneaky "$T/c
 has "pub label: adb_put labels staged file before rename" "$chcon_out" "u:object_r:system_file:s0 $T/pub/.adb-asking.tmp"
 rm -rf "$T"
 
-
 # Shutdown uses the real handler and loader, with synthetic mountinfo and no privileged operations.
 fresh
 write_frame_conf
@@ -753,13 +752,13 @@ echo magiskd > "$T/proc/42/comm"
 mock pidof 'if [ "$1" = magiskd ] && [ -e "$T/daemon" ]; then echo 42; else exit 1; fi'
 mock stat 'if [ "$2" = %u ]; then echo 0; else echo 5:27; fi'
 mock readlink 'case "$1" in */exe) echo /sbin/magisk64 ;; *) echo mnt ;; esac'
-mock umount 'echo "$*" >> "$T/actions"; if [ -f "$T/hang" ]; then exec sleep 10; fi'
+mock umount '[ ! -f "$T/slow" ] || sleep 0.1; echo "$*" >> "$T/actions"; if [ -f "$T/hang" ]; then exec sleep 10; fi'
 mock bb 'cmd=$1; shift
 case "$cmd" in
   kill) echo "$*" >> "$T/actions" ;;
   timeout)
-    if [ "$4" = /system/bin/sh ]; then shift 4; exec /usr/bin/timeout -s KILL 2 "$SH" "$@"; fi
-    exec /usr/bin/timeout "$@" ;;
+    if [ "$4" = /system/bin/sh ]; then shift 4; exec /usr/bin/timeout --foreground -s KILL 2 "$SH" "$@"; fi
+    exec /usr/bin/timeout --foreground "$@" ;;
   awk) exec awk "$@" ;;
   *) exit 1 ;;
 esac'
@@ -787,6 +786,16 @@ if [ -f "$T/radio" ]; then
   loops_stop() { echo loops >> "$T/stopped"; }
   . "$T/radio"
 fi
+if [ -f "$T/flash" ]; then
+  . "$T/flash"
+  radio_operation() {
+    touch "$T/ready"
+    sleep 0.2
+    echo finished > "$T/finished"
+  }
+  fw_protect radio_operation
+  exit 1
+fi
 touch "$T/ready"
 adb_sleep 20
 EOF
@@ -808,7 +817,11 @@ try:
     else: raise RuntimeError("no agent")
     if sys.argv[1] == "leader": p.terminate()
     else: os.killpg(p.pid, signal.SIGTERM)
-    assert p.wait(timeout=2.8) == 0
+    result = p.wait(timeout=2.8)
+    if sys.argv[1] == "legacy":
+        assert result in (0, -signal.SIGTERM, 128 + signal.SIGTERM)
+    else:
+        assert result == 0
 finally:
     # Like init, reap all surviving children as soon as the service leader exits.
     try: os.killpg(p.pid, signal.SIGKILL)
@@ -837,6 +850,34 @@ for model in 120 gen2; do
   shutdown_trial "" leader
   eq "NSPanel $model still stops radio and loops on TERM" "$(cat "$T/stopped")" "$(printf 'radio\nloops')"
 done
+rm -f "$T/hang" "$T/radio"
+s1="$FA_DIR/../frames/aqara-s1-plus/tools/radio/glassworks_agent.sh"
+sed -n '/^fw_protect() {/,/^}/p' "$s1" > "$T/flash"
+shutdown_trial reboot leader
+eq "S1 TERM leaves a running radio operation alone" "$(cat "$T/finished")" finished
+eq "S1 skips shutdown cleanup during radio work" "$(cat "$T/actions")" ""
+rm "$T/flash"
+
+# Already installed boot images wait on a foreground command. Android mksh defers
+# TERM there, dash does not. Use the original blob when available (including a
+# supplied copy for a Windows checkout in WSL). Shallow CI uses the same foreground call.
+if "$SH" -c 'test -n "$KSH_VERSION"'; then
+  legacy="$T/boot/glassworks_loader.sh"
+  if [ -n "${GW_LEGACY_LOADER:-}" ]; then
+    cp "$GW_LEGACY_LOADER" "$legacy"
+    eq "legacy loader matches the pre-change source" "$(git -C "$T" hash-object --no-filters "$legacy")" 31c5f17d609da76dec646c955ae05c8179df01de
+  elif ! git -C "$FA_DIR" cat-file blob 31c5f17d609da76dec646c955ae05c8179df01de > "$legacy" 2>/dev/null; then
+    cat > "$legacy" <<'EOF'
+B=$T/bundle FV=1.0.0 SH_BIN=$GW_SH slot=agent
+GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
+rc=$?
+exit "$rc"
+EOF
+  fi
+  touch "$T/slow"
+  shutdown_trial shutdown legacy
+  eq "old mksh loader survives until both slow detaches finish" "$(cat "$T/actions")" "$expected"
+fi
 rm -rf "$T"
 
 echo "# $PASS passed, $FAIL failed"

@@ -224,6 +224,9 @@ status() { # state [detail]; only writes when it changed
   setprop sys.glassworks.radio.status "$st_"
   say "$st_"
 }
+# On a normal stop leave the radio, firewall and parent-death handling as before.
+# In particular, the portal follower clears its own rules when its parent goes away.
+gw_agent_stop() { :; }
 gw_announce_agent   # v5 = v4 (v3 + bundles, Zigbee stack, radio firmware) with Glassworks names
 
 # What the installed otbr-agent can do (app: which Thread modes are real): br | agent | none
@@ -1287,6 +1290,8 @@ fw_guard() {
 fw_attempt() { # id -> flash it (2 tries) and verify; FW_* from fw_resolve
   for a_ in 1 2; do
     [ -n "$FW_STUCK" ] && return 1   # a cpcd that would not exit still holds the radio: no second one
+    # Never start a new write after TERM. An interrupted operation keeps its recovery marker.
+    [ -z "$fw_term_pending" ] || exit 0
     fwstat "flashing $1: try $a_ (do not unplug the panel)"
     fw_flash_one "$FW_FILE" "$1" && fw_verify "$FW_APP" && return 0
     say "firmware: $1 try $a_ failed: $WHY"
@@ -1304,6 +1309,17 @@ fw_mark() {
   rm -f "$FW_DIR/in-progress.tmp"; return 1
 }
 
+# A TERM to this shell must never run shutdown cleanup in the middle of a radio
+# update, verification or rollback. init can still kill the entire group. Keep the
+# durable in-progress marker and the existing recovery rules for that case.
+fw_protect() {
+  fw_term_pending=""
+  trap 'fw_term_pending=1' TERM
+  "$@"
+  trap gw_agent_term TERM
+  [ -z "$fw_term_pending" ] || exit 0
+}
+
 fw_do() { # id sha-prefix: the whole explicit operation; the agent restarts afterwards
   id_=$1
   fw_resolve "$id_" || { fwstat "error $id_: $WHY"; return 0; }
@@ -1319,6 +1335,7 @@ fw_do() { # id sha-prefix: the whole explicit operation; the agent restarts afte
   fw_quiet || { fwstat "error $id_: $WHY"; WANT=$MODE_WANT; return 0; }
   before=$(fw_read_app)
   say "firmware: radio reports APP '${before:-nothing}' before flashing $id_ (APP $FW_APP, sha256 $FW_SHA)"
+  [ -z "$fw_term_pending" ] || exit 0
   # The marker is what makes the next start restore stock after an interrupted flash: no flash without it.
   fw_mark "$id_ $FW_SHA $(date +%s)" || { fwstat "error $id_: cannot write the flash marker (/data full?), nothing flashed"; WANT=$MODE_WANT; return 0; }
   if fw_attempt "$id_"; then
@@ -1343,6 +1360,7 @@ fw_do() { # id sha-prefix: the whole explicit operation; the agent restarts afte
   # Start over cleanly (children are gone; the loop state belongs to the old services).
   say "firmware: restarting the agent"
   loops_stop
+  [ -z "$fw_term_pending" ] || exit 0
   exec /system/bin/sh "$0"
 }
 
@@ -1358,7 +1376,7 @@ fw_request() {
   case "$id_" in ""|*[!a-z0-9-]*) fwstat "error request: bad image id"; return 0 ;; esac
   case "$sha_" in *[!0-9a-f]*) sha_="" ;; esac
   [ ${#sha_} -ge 12 ] || { fwstat "error $id_: the request names no image hash"; return 0; }
-  fw_do "$id_" "$sha_"
+  fw_protect fw_do "$id_" "$sha_"
 }
 
 # At start: a flash that was interrupted (the agent was killed, the panel lost power) may have left
@@ -1379,6 +1397,7 @@ fw_recover() {
       fwdone "error $i_: the flash was interrupted; restored stock (APP $FW_APP)"
       say "firmware: restarting the agent"
       loops_stop
+      [ -z "$fw_term_pending" ] || exit 0
       exec /system/bin/sh "$0"
     fi
   fi
@@ -1389,7 +1408,7 @@ fw_recover() {
 fw_init() { # status at start: an interrupted flash, the last verified version, or idle
   mkdir -p "$FW_DIR" && chmod 700 "$FW_DIR"
   if [ -s "$FW_DIR/in-progress" ]; then
-    fw_recover
+    fw_protect fw_recover
   elif [ -s "$FW_DIR/last" ]; then
     fwstat "$(head -1 "$FW_DIR/last")"
   else
