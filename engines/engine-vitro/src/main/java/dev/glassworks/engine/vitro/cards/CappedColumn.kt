@@ -33,8 +33,9 @@ internal class CappedColumn(private val ctx: VitroCardContext) : LinearLayout(ct
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val mode = MeasureSpec.getMode(heightMeasureSpec)
         val offered = MeasureSpec.getSize(heightMeasureSpec)
-        if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED || offered <= 0) {
+        if (mode == MeasureSpec.UNSPECIFIED || mode == MeasureSpec.EXACTLY || offered <= 0) {
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
             return
         }
