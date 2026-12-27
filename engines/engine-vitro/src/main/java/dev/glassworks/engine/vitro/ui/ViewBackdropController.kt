@@ -419,7 +419,7 @@ internal class ViewBackdropController(private val host: VitroView) {
     private fun alreadySharpEnough(decoded: MediaSourceResolver.DecodedBitmap, target: BackdropTarget): Boolean {
         val bmp = decoded.bitmap
         if (bmp.isRecycled) return false
-        return max(bmp.width, bmp.height) >= wantedLong(decoded, target)
+        return max(bmp.width, bmp.height) + ROUNDING_TOLERANCE_PX >= wantedLong(decoded, target)
     }
 
     private fun scrollTargetOf(viewRoot: View?): View? = when (viewRoot) {
@@ -448,6 +448,7 @@ internal class ViewBackdropController(private val host: VitroView) {
     companion object {
         private const val MIN_DECODE_DIM = VitroCardContext.MAX_IMAGE_DIM
         private const val MAX_DECODE_DIM = 2048
+        private const val ROUNDING_TOLERANCE_PX = 2
         internal const val RESIZE_DEBOUNCE_MS = 250L
 
         /** Area cap for one decoded backdrop bitmap: half of [VitroImageCache.MAX_BACKDROP_BYTES] at 4 B/px (6.0 MiB, #4153). */

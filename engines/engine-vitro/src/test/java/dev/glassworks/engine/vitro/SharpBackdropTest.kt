@@ -559,6 +559,7 @@ class SharpBackdropTest {
             vv.setDashboard(dash, "g")
             vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
             vv.layout(0, 0, 1280, 800)
+            drainMain { vv.backdropController.activeImageDrawableForTests != null }
             val scroll = (vv.viewCache[0] as ScrollView).getChildAt(0)
             scroll.layout(0, 0, 1280, 800)
             flushDebounce()
@@ -574,6 +575,7 @@ class SharpBackdropTest {
 
             // Rapid growth across multiple steps debounces into a single download for the settled height (1200 -> 1664).
             val beforeGrow = hits.get()
+            maxConcurrent.set(0)
             holdNext.set(true)
             for (h in listOf(900, 901, 902, 1200)) {
                 scroll.layout(0, 0, 1280, h)
@@ -882,6 +884,85 @@ class SharpBackdropTest {
             val bmp = got!!
             assertTrue("inline SVG bytes (${bmp.allocationByteCount}) <= 6 MiB", bmp.allocationByteCount <= maxBytes)
             assertTrue("inline SVG long side <= 1254", maxOf(bmp.width, bmp.height) <= 1254)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun oddSizesAndTurnedPhotoReuseCachedBackdropWithoutReload() = withDisplay(1280, 800, 1f) {
+        fun encode(w: Int, h: Int, fmt: Bitmap.CompressFormat): ByteArray {
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF335577.toInt()) }
+            return ByteArrayOutputStream().also { bmp.compress(fmt, 85, it) }.toByteArray()
+        }
+        fun turnedJpeg(w: Int, h: Int): ByteArray {
+            val raw = encode(w, h, Bitmap.CompressFormat.JPEG)
+            fun u(v: Int, n: Int) = ByteArray(n) { (v shr (8 * (n - 1 - it))).toByte() }
+            val entry = u(0x0112, 2) + u(3, 2) + u(1, 4) + u(6, 2) + u(0, 2)
+            val exif = "Exif\u0000\u0000".toByteArray() + "MM".toByteArray() + u(42, 2) + u(8, 4) + u(1, 2) + entry + u(0, 4)
+            val size = exif.size + 2
+            return raw.copyOf(2) + byteArrayOf(0xFF.toByte(), 0xE1.toByte(), (size shr 8).toByte(), size.toByte()) + exif + raw.copyOfRange(2, raw.size)
+        }
+        val cases = listOf(
+            Triple("odd.jpg", "image/jpeg", encode(1999, 1333, Bitmap.CompressFormat.JPEG)),
+            Triple("odd.png", "image/png", encode(2561, 1441, Bitmap.CompressFormat.PNG)),
+            Triple("odd.webp", "image/webp", encode(3001, 4001, Bitmap.CompressFormat.WEBP)),
+            Triple("turned.jpg", "image/jpeg", turnedJpeg(1999, 1333)),
+        )
+        val other = encode(16, 16, Bitmap.CompressFormat.PNG)
+        val hits = cases.associate { it.first to AtomicInteger() }
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            for ((name, mime, bytes) in cases) {
+                createContext("/local/$name") { ex ->
+                    hits.getValue(name).incrementAndGet()
+                    ex.responseHeaders.add("Content-Type", mime)
+                    ex.sendResponseHeaders(200, bytes.size.toLong())
+                    ex.responseBody.use { it.write(bytes) }
+                }
+            }
+            createContext("/local/other-odd.png") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, other.size.toLong())
+                ex.responseBody.use { it.write(other) }
+            }
+            start()
+        }
+        server = srv
+        val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+            useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+        }
+        for ((name, _, _) in cases) {
+            VitroImageCache.clearBackdrops()
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [
+                            {"title": "Pic", "path": "pic", "background": {"image": "/local/$name", "size": "cover", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "P"}]},
+                            {"title": "Other", "path": "other", "background": {"image": "/local/other-odd.png", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "O"}]}
+                        ]
+                    }""",
+                ),
+            )
+            vv.setDashboard(dash, "pic")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            drainMain { vv.backdropController.activeImageDrawableForTests != null }
+            val firstBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+            assertEquals("$name loaded once initially", 1, hits.getValue(name).get())
+
+            // Second apply (same view / viewport refresh) must reuse firstBmp without downloading again.
+            vv.viewportChanged()
+            flushDebounce()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertSame("$name second apply must reuse bitmap", firstBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
+            assertEquals("$name second apply must not reload", 1, hits.getValue(name).get())
+
+            // Switch away and back: cache lookup must reuse firstBmp synchronously with zero reload.
+            vv.openViewAsTab("other")
+            drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap?.width == 16 }
+            vv.openViewAsTab("pic")
+            assertSame("$name switch-back must reuse cached bitmap synchronously", firstBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("$name switch-back must not reload", 1, hits.getValue(name).get())
         }
     }
 }
