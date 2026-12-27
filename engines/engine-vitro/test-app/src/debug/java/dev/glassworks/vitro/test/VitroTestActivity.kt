@@ -163,7 +163,6 @@ class VitroTestActivity : Activity() {
         super.onPause()
     }
 
-    @Deprecated("Back closes Vitro's more-info sheet or goes back one dashboard; Home leaves the app.")
     override fun onDestroy() {
         // This activity owns its engine: a recreate (`--ez dark`) makes a new one, so the old island server (its
         // listener holds the old engine and this activity) stops here. A page reload keeps it running.
@@ -171,6 +170,7 @@ class VitroTestActivity : Activity() {
         super.onDestroy()
     }
 
+    @Deprecated("Back closes Vitro's more-info sheet or goes back one dashboard. Home leaves the app.")
     override fun onBackPressed() {
         page?.goBack()
     }

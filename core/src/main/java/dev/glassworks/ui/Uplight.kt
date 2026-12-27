@@ -422,6 +422,7 @@ class Uplight(context: Context) : View(context) {
     }
 
     private fun install(key: Key, bmp: Baked) {
+        if (key.wash?.lamp != null) dev.glassworks.OpeningTime.mark("lampReady")
         val old = light
         val before = lightIs?.wash
         light = bmp
@@ -498,6 +499,10 @@ class Uplight(context: Context) : View(context) {
     private var ready: Baked? = null
     private var prepareFailed = false
 
+    // Placing the lamp can move the same unfinished job from prepared to baking before its first draw.
+    internal val preparing: Boolean get() = light == null &&
+        ((prepared != null && ready == null && !prepareFailed) || (baking != null && !failed))
+
     /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
     fun prepare(wash: UplightMath.Wash) {
         val key = key(wash) ?: return
@@ -552,6 +557,7 @@ class Uplight(context: Context) : View(context) {
 
     private fun bake(key: Key) {
         val (w, h, _, wash) = key
+        if (wash?.lamp != null) dev.glassworks.OpeningTime.mark("lamp")
         bakeOn(Runnable {
             val bmp = try {
                 Baked(picture(w, h, wash?.bake(w, h) ?: UplightMath(key.color).bake(w, h)), wash?.lamp?.let(::cast))

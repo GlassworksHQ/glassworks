@@ -12,7 +12,7 @@ import org.junit.Test
  * With the panel in `zigbee_router` mode:
  *
  *   adb forward tcp:6639 tcp:6639
- *   S1_EZSP_ROUTER=127.0.0.1:6639 ./gradlew :kiosk:testDebugUnitTest --tests '*ZigbeeRouterLiveTest*' -i
+ *   S1_EZSP_ROUTER=127.0.0.1:6639 ./gradlew :pane-zigbee-thread:testDebugUnitTest --tests '*ZigbeeRouterLiveTest*' -i
  *
  * Always a dry run: it scans and reports what it would join, never calls joinNetwork. With
  * S1_EZSP_ROUTER_LEAVE=1 it first makes zigbeed leave (erase) the network in its NVM: the helper

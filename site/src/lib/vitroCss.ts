@@ -34,3 +34,25 @@ export function stripCssComments(css: string): string {
   }
   return out;
 }
+
+/** Splits `s` at `sep` outside brackets, parentheses and quotes. */
+export function splitTopLevel(s: string, sep: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote = "";
+  let b = 0;
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k];
+    if (quote) {
+      if (c === quote) quote = "";
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "(" || c === "[") depth++;
+    else if (c === ")" || c === "]") depth--;
+    else if (c === sep && depth === 0) {
+      out.push(s.slice(b, k));
+      b = k + 1;
+    }
+  }
+  out.push(s.slice(b));
+  return out;
+}
