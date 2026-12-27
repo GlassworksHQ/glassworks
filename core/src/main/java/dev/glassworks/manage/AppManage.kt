@@ -58,10 +58,12 @@ import dev.glassworks.auth.WsHaSocket
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.engine.Drawing
 import dev.glassworks.settings.CoreSettings
+import dev.glassworks.settings.NetworkLamp
 import dev.glassworks.settings.VitroDrawingRows
 import dev.glassworks.settings.PanelBlueprints
 import dev.glassworks.settings.S1Settings
 import dev.glassworks.settings.WifiSettings
+import dev.glassworks.settings.settingsText
 import dev.glassworks.setup.SetupState
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.update.UpdateModel
@@ -382,6 +384,7 @@ open class AppManage(
     }
 
     private fun wifiTile(): Tile {
+        if (NetworkLamp.wired(app)) return wiredTile(PanelAddress.now(app))
         val link = try {
             WifiLink.of(app)
         } catch (e: RuntimeException) {
@@ -522,7 +525,13 @@ open class AppManage(
 
         fun wifiTile(link: WifiLink) = Tile(
             manageText("manage.wifi.label"), link.ssid ?: manageText("manage.connected"),
-            listOfNotNull(link.rssi?.let(dev.glassworks.settings.NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+            listOfNotNull(link.rssi?.let(NetworkLamp::signal), link.ipv4).joinToString(" · "), Tile.Tone.OK, inFile = manageText("manage.connected"),
+        )
+
+        /** Overview tile when traffic goes over Ethernet (even if Wi-Fi is disconnected). */
+        fun wiredTile(ipv4: String? = null) = Tile(
+            settingsText("settings.wifi.network"), settingsText("settings.wifi.wired"),
+            ipv4.orEmpty(), Tile.Tone.OK, inFile = manageText("manage.connected"),
         )
 
         internal fun memoryTile(total: Long, available: Long): Tile {

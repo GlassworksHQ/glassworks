@@ -73,8 +73,10 @@ class ManageLanguageTest {
         fun memory() = AppManage.memoryTile(4_000_000_000L, 1_500_000_000L)
         Language.setProfile("en")
         assertEquals(Tile("Memory", "2.5 of 4 GB", "Free 1.5 GB", null), memory())
+        assertEquals(Tile("Network", "Wired", "192.0.2.20", Tile.Tone.OK, inFile = "Connected"), AppManage.wiredTile("192.0.2.20"))
         Language.setProfile("de")
         assertEquals(Tile("Arbeitsspeicher", "2,5 von 4 GB", "1,5 GB frei", null), memory())
+        assertEquals("Verbunden", AppManage.wiredTile("192.0.2.20").inFile)
         assertEquals("Unbekannt", AppManage.engineTile("").value)
         assertEquals(
             Tile("Engine", "GeckoView 159", "Vitro wurde nach Abstürzen deaktiviert", Tile.Tone.PROBLEM, "/dashboard"),
