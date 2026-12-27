@@ -150,6 +150,39 @@ class HaCodeDialogTest {
      * The code lives only until the dialog is answered: HaCodeDialog outlives every page, and its content (which a test
      * or a leak may still hold) keeps the field. Submitted, cancelled or closed with its page, the field is empty.
      */
+    @Test fun aRevealedCodeIsMaskedBeforeTheClearNotification() {
+        val view = codeDialog("number")
+        all(view).single { it.contentDescription == "Show password" }.performClick()
+        val input = view.codeInput
+        input.text.append("2468")
+        val mask = android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        assertEquals(0, input.inputType and mask)
+        var masked = false
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                if (count > 0 && after == 0) masked = input.inputType and mask != 0
+            }
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+        view.forgetCode()
+        assertTrue(masked)
+        assertEquals("", view.code)
+    }
+
+    @Test fun undoCannotRestoreAForgottenCode() {
+        for (format in listOf("number", "text")) {
+            ask(format)
+            val view = HaCodeDialog.lastView!!
+            view.codeInput.text.append("2468")
+            assertEquals("2468", view.code)
+            view.forgetCode()
+            view.codeInput.onTextContextMenuItem(android.R.id.undo)
+            assertEquals(format, "", view.code)
+            HaCodeDialog.lastShown!!.dismiss()
+        }
+    }
+
     @Test fun theTypedCodeIsForgottenOnceSubmitted() {
         val (codes, _) = ask("number")
         val view = HaCodeDialog.lastView!!

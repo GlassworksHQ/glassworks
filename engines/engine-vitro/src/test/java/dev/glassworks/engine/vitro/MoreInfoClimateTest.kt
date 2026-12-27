@@ -52,11 +52,17 @@ class MoreInfoClimateTest {
         HaText.reset()
     }
 
-    private fun ctx() = VitroCardContext(
-        context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true),
-        resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
-        callService = { domain, service, data, _ -> services += "$domain.$service ${data?.toString()}" }, navigate = {},
-        openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+    private val answers = mutableListOf<(Boolean) -> Unit>()
+    private var autoAnswer = true
+
+    private fun ctx() = testContext(
+        activity, theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        session = testSession(store, accessToken = { FakeHaServer.TOKEN },
+            callService = { domain, service, data, _ -> services += "$domain.$service $data" },
+            callServiceThen = { domain, service, data, _, done ->
+                services += "$domain.$service $data"
+                if (autoAnswer) done(true) else answers += done
+            }),
     )
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -410,5 +416,71 @@ class MoreInfoClimateTest {
         store.putLocal(now.copy(attributes = now.attributes + ("current_temperature" to 25.0)))
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("Fan mode", "low"), texts(fan))
+    }
+
+    @Test fun theSecondPickCanUndoTheFirstBeforeAReport() {
+        val menu = menus(open("supported_features" to 1)).single()
+        for (value in listOf("auto", "auto", "cool")) menu.onPick!!(value)
+        assertEquals(listOf("auto", "cool"), services.map { JSONObject(it.substringAfter(' ')).getString("hvac_mode") })
+    }
+
+    @Test fun anEarlierFailureOrTimerCannotClearTheSameChoiceMadeAgain() {
+        autoAnswer = false
+        val sheet = open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
+        val (mode, fan) = menus(sheet)
+        mode.onPick!!("auto")
+        fan.onPick!!("high")
+        mode.onPick!!("dry")
+        mode.onPick!!("auto")
+        answers[0](false)
+        answers[1](true)
+        ShadowLooper.idleMainLooper(2001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals("Auto", texts(mode).last())
+        assertEquals("low", texts(fan).last())
+        answers.last()(false)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Cool", texts(mode).last())
+    }
+
+    @Test fun aRemovedClimateCannotKeepItsDialOrAnUnsentStep() {
+        val sheet = open("supported_features" to 1)
+        val view = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        val dial = all(view).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        dial.nudge(1)
+        view.bind(null)
+        assertFalse(view.isShown)
+        view.bind(store[AC])
+        assertTrue(view.isShown)
+        ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun aLateChangeOfLimitsCannotWriteAnOutOfRangeTarget() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + ("max_temp" to 24)))
+        dial.onCommit(26.0)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun theDialFitsAPhoneAndBothLinesFitTheirMenuAtLargeSizes() {
+        val s = EntityState(AC, "cool", mapOf("temperature" to 23, "supported_features" to 1, "hvac_modes" to listOf("cool", "auto")))
+        for (scale in listOf(1f, 1.5f, 2f)) {
+            val ctx = testContext(activity, theme = testTheme().copy(fontScale = scale))
+            val view = MoreInfoClimateView(ctx, AC)
+            view.bind(s)
+            for (phone in listOf(320, 360, 412)) {
+                val width = ctx.px(phone - 48f)
+                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                view.layout(0, 0, width, view.measuredHeight)
+                val dial = all(view).filterIsInstance<ThermostatDialView>().single { it.visibility == View.VISIBLE && (it.parent as View).visibility == View.VISIBLE }
+                assertEquals(minOf(ctx.px(320f), width), dial.width)
+                assertEquals(dial.width, dial.height)
+                val menu = all(view).filterIsInstance<HaControlSelectMenu>().first()
+                val labels = all(menu).filterIsInstance<TextView>()
+                assertTrue("menu at $scale", menu.height - menu.paddingTop - menu.paddingBottom >= labels.sumOf { it.height })
+            }
+        }
     }
 }
