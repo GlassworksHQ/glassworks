@@ -193,6 +193,58 @@ class CardTextColorsTest {
         check(Color.BLUE)
     }
 
+    @Test fun aChildTemplateKeepsTheStacksLiveBackgroundAndRadiusInEitherOrder() {
+        val root = stack("""{"type":"entities","entities":[],"card_mod":{"style":"ha-card { background: {{ child }}; }"}}""")
+        val card = root.all<CardSurface>().single { it.cardType == "entities" }
+        fun check(color: Int?, radius: Float) {
+            assertEquals(color, card.activeCardMod.backgroundColor)
+            assertEquals(radius, card.cardTheme.cardBorderRadiusDp)
+        }
+        answer("shade", ":host { --brand: cyan; --ha-card-border-radius: 5px; }")
+        answer("child", "ha-card { background: var(--brand, red); }")
+        check(Color.CYAN, 5f)
+        answer("shade", ":host { --brand: lime; --ha-card-border-radius: 7px; }")
+        check(Color.GREEN, 7f)
+        answer("child", "ha-card { --brand: blue; background: var(--brand); --ha-card-border-radius: 4px; }")
+        check(Color.BLUE, 4f)
+        answer("child", "ha-card { background: var(--brand, red); }")
+        check(Color.GREEN, 7f)
+        answer("shade", "")
+        check(Color.RED, 12f)
+    }
+
+    @Test fun aThemedCardMasksTheStackVariableWithInitialBeforeComputingItsAlias() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Inner":{"brand":"initial","primary-text-color":"var(--brand, lime)"}}}""")))
+        val root = stack("""{"type":"entities","title":"Inner","theme":"Inner","entities":[]}""")
+        answer("shade", ":host { --brand: red; }")
+        assertEquals(Color.GREEN, root.text("Inner"))
+    }
+
+    @Test fun aStackTemplateCanReadAnActualPageVariable() {
+        val root = stack("""{"type":"tile","entity":"light.desk"}""")
+        answer("shade", ":host { --primary-text-color: var(--ha-color-red-50, blue); }")
+        assertEquals(0xffdc3146.toInt(), root.all<TileCardView>().single().titleView.currentTextColor)
+    }
+
+    @Test fun aStackTemplateDoesNotSeeVitrosOwnDefaultAsADeclaration() {
+        val root = stack("""{"type":"entities","entities":[]}""")
+        answer("shade", ":host { --ha-card-border-width: var(--ha-card-border-radius, 3px); }")
+        assertEquals(3f, root.all<CardSurface>().single { it.cardType == "entities" }.cardTheme.cardBorderWidthDp)
+    }
+
+    @Test fun unrelatedStackAnswersKeepTheThemedSurfaceAndWithdrawalRestoresIt() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Edge":{"ha-card-border-width":"2px"}}}""")))
+        val root = stack("""{"type":"entities","theme":"Edge","entities":[]}""")
+        val card = root.all<CardSurface>().single { it.cardType == "entities" }
+        answer("shade", ":host { --brand: red; --ha-card-border-radius: 7px; }")
+        val background = card.background
+        assertEquals(7f, card.cardTheme.cardBorderRadiusDp)
+        answer("shade", ":host { --brand: blue; --ha-card-border-radius: 7px; }")
+        assertTrue("a color-only change replaced the background", card.background === background)
+        answer("shade", ":host { --brand: blue; }")
+        assertEquals(12f, card.cardTheme.cardBorderRadiusDp)
+    }
+
     @Test fun aChildAnswerSeesAnEarlierAnswerAndACycleUsesItsFallback() {
         val root = stack("""{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: {{ child }}; }"}}""")
         val title = root.all<TileCardView>().single().titleView

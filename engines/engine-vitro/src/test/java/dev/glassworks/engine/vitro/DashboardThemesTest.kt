@@ -5,12 +5,15 @@
 package dev.glassworks.engine.vitro
 
 import android.app.Application
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ElementThemes
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.DashboardThemes
+import dev.glassworks.engine.vitro.ui.ThemedBubbles
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,6 +37,53 @@ class DashboardThemesTest {
             "Blue" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#123456", "rgb-primary-color" to "1,2,3")),
         ),
     )
+
+    private fun sheets() = DashboardThemes(ThemeCatalog.parse(JSONObject("""{"themes":{
+        "Page":{"primary-color":"#112233","card-mod-theme":"Page",
+            "card-mod-card":"ha-card { background: var(--primary-color); border-radius: 24px; }"},
+        "Clean":{"card-mod-theme":"Clean"},"Middle":{"primary-color":"#446688"},"Inner":{"primary-color":"#aa6677"}
+    }}""")), false, "Page")
+
+    @Test fun aNewCardModThemeWithoutASheetStopsTheProfilesSheet() {
+        val cache = sheets()
+        assertEquals(24f, cache.profile.cardBorderRadiusDp)
+        for (theme in listOf(cache.view("Clean"), cache.card(cache.view("Middle"), "Clean"), cache.card(cache.view("Clean"), "Inner"))) {
+            assertNull(theme.cardMod.backgroundColor)
+            assertNull(theme.cardMod.borderRadiusDp)
+            assertNull(theme.vars["card-mod-card"])
+        }
+    }
+
+    @Test fun anInheritedCardModSheetUsesTheCardsVariablesEvenAfterAViewTheme() {
+        val cache = sheets()
+        val view = cache.view("Middle")
+        assertEquals(0xff446688.toInt(), view.cardBackgroundColor)
+        val card = cache.card(view, "Inner")
+        assertEquals(0xffaa6677.toInt(), card.cardBackgroundColor)
+        assertEquals(24f, card.cardBorderRadiusDp)
+    }
+
+    @Test fun anInvalidElementColorInheritsWhileAnInvalidRootKeepsItsInitialColor() {
+        val themes = ThemeCatalog.parse(JSONObject("""{"themes":{"Paper":{"primary-text-color":"#ffdd99"},
+            "Bad":{"primary-text-color":"banana"}}}"""))
+        val cache = DashboardThemes(themes, true, "Paper")
+        assertEquals(0xffffdd99.toInt(), cache.view("Bad").primaryTextColor)
+        assertEquals(0xffffdd99.toInt(), cache.card(cache.profile, "Bad").primaryTextColor)
+        assertEquals(0xff000000.toInt(), DashboardThemes(themes, true, "Bad").profile.primaryTextColor)
+    }
+
+    @Test fun bubbleRoutingReusesTheRenderedViewsBackgroundAndImageInTheEightViewCache() {
+        for (background in listOf("#123456", JSONObject().put("image", "/local/sky.png"))) {
+            val cache = DashboardThemes(catalog, false, "Page")
+            val view = LovelaceParser.parseView(0, JSONObject("""{"theme":"Child","cards":[
+                {"type":"custom:bubble-card","card_type":"button","button_type":"name","name":"One"}]}""").put("background", background))
+            fun rendered() = cache.view(view.theme, view.background, view.backgroundObject)
+            val first = rendered()
+            repeat(7) { cache.view("View $it") }
+            ThemedBubbles.of(view, IslandScripts.ANY).web(cache)
+            assertTrue("routing evicted the rendered view for $background", first === rendered())
+        }
+    }
 
     @Test fun anEmptySelectionClearsLocalRulesAndOnlyASpecifiedNameSetsDarkRules() {
         for (dark in listOf(false, true)) {
@@ -82,7 +132,11 @@ class DashboardThemesTest {
     @Test fun elementDeclarationsAndTheDocumentUseTheSameFrontend() {
         val file = ElementThemes::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/theme/ha-element-vars.json")!!
         val table = file.bufferedReader().use { JSONObject(it.readText()) }
-        assertEquals("run node tools/vitro-parity/ha-element-vars.mjs after moving the pin", HaRootVars.frontend, table.getString("frontend"))
+        val hint = "run node tools/vitro-parity/ha-element-vars.mjs after moving the pin"
+        assertEquals(hint, HaRootVars.frontend, table.getString("frontend"))
+        val pins = java.io.File(dev.glassworks.testing.RepoFiles.root, "tools/vitro-parity/frontend_pin.py").readLines()
+        val november = pins.single { it.trimStart().startsWith("\"2026.11\": (") }.split('"')[3]
+        assertEquals(hint, november, table.getJSONObject("2026.11").getString("frontend"))
     }
 
     @Test fun declarationsFollowTheReleaseAndRgbIsDerivedOnlyWhenMissing() {
