@@ -588,7 +588,14 @@ class DashboardHeaderTest {
     fun energyKeepsTheWayBackAndTitleWhenTheHeaderIsHidden() {
         val electricity = """{"title":"Electricity","path":"electricity"}"""
         for (admin in listOf(false, true)) dashboard("{}", admin = admin, conversation = true) {
+            val userId = if (admin) "owner" else "member"
             drawnDashboard = { "energy" }
+            useTestSession(testSession(
+                store = store,
+                haUser = { JSONObject().put("id", userId).put("is_admin", admin) },
+                haConfig = { JSONObject("""{"components":["conversation"]}""") },
+                pageUrl = { "http://192.0.2.10:8123/energy/electricity?historyBack=1" },
+            ))
             setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[$electricity]}""")), "electricity")
             fun buttons() = ParityViews.all(header).filterIsInstance<MdiIconView>()
                 .filter { it.isClickable && it.isShown }.map { it.contentDescription }.toList()

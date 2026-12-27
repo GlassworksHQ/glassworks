@@ -2418,7 +2418,7 @@ class VitroFallbackReturnTest {
         summaryTile(page, "maintenance").performClick()
         awaitMain("native Maintenance panel") { host.messages("ready").size > before }
         assertTrue(fb.opens.isEmpty())
-        assertEquals("$base/maintenance?historyBack=1", host.locations.last())
+        assertEquals("$base/maintenance?historyBack=1&backPath=/home", host.locations.last())
         val back = host.messages("ready").size
         all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.MdiIconView>()
             .single { it.isShown && it.contentDescription?.toString() == "Back" }.performClick()
@@ -2746,7 +2746,7 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = homePanel(fb, summaryPanels + ("home" to "home"))
         val view = vitroView(page)
-        page.post(JSONObject("""{"type":"kiosk","hideHeader":false,"hideSidebar":false}"""))
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
         idle()
         for (panel in listOf("light", "climate", "maintenance", "security")) {
             val readies = host.messages("ready").size
@@ -2777,7 +2777,7 @@ class VitroFallbackReturnTest {
         val fb = RecordingEngine()
         val page = readyPage(fb, "$base/light")
         val view = vitroView(page)
-        page.post(JSONObject("""{"type":"kiosk","hideHeader":false,"hideSidebar":false}"""))
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
         idle()
         assertFalse("cold bare /light has no back target", page.canGoBack)
         val bar = all(view).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>().single()
@@ -2837,12 +2837,12 @@ class VitroFallbackReturnTest {
         assertEquals(View.GONE, bar.sidebarToggle?.visibility)
 
         // Turning chrome on without changing the URL reveals the menu toggle immediately.
-        page.post(JSONObject("""{"type":"kiosk","hideHeader":false,"hideSidebar":false}"""))
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":false,"hideSidebar":false}}"""))
         idle()
         assertEquals(View.VISIBLE, bar.sidebarToggle?.visibility)
 
         // Bare Energy in kiosk hides the header completely; ?historyBack=1 shows the Back arrow.
-        page.post(JSONObject("""{"type":"kiosk","hideHeader":true,"hideSidebar":true}"""))
+        page.post(JSONObject("""{"type":"config","config":{"hideHeader":true,"hideSidebar":true}}"""))
         val energyReady = host.messages("ready").size
         page.load("$base/energy")
         awaitMain("kiosk bare energy") { host.messages("ready").size > energyReady }

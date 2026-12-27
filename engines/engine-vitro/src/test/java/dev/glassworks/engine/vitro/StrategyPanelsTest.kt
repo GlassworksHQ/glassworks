@@ -54,7 +54,8 @@ class StrategyPanelsTest {
         assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", supported))
         assertTrue(StrategyPanels.webOnly(url, older))
         assertTrue(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", older))
-        assertTrue(StrategyPanels.webOnly(url, null))
+        // Cold start before get_config arrives stays native until config confirms the release.
+        assertFalse(StrategyPanels.webOnly(url, null))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {
