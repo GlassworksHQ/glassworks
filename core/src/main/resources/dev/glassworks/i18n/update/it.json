@@ -2,13 +2,13 @@
   "update.silent.step": "Aggiornamenti silenziosi",
   "update.silent.continue": "Continua",
   "update.silent.not_now": "Non adesso",
-  "update.silent.allow.title": "Consenti aggiornamenti automatici?",
-  "update.silent.allow.body": "Abilita “Installa app sconosciute” per Glassworks in modo che gli aggiornamenti da Home Assistant vengano installati automaticamente. Glassworks installa solo i propri aggiornamenti firmati.",
-  "update.silent.off": "Disattivati — ogni aggiornamento richiederà conferma su questo schermo.",
-  "update.silent.on": "Attivati — gli aggiornamenti da Home Assistant verranno installati automaticamente.",
-  "update.silent.no_settings": "Impossibile aprire automaticamente la pagina. Abilita l’opzione in Impostazioni di Android → App → Glassworks → Installa app sconosciute.",
+  "update.silent.allow.title": "Sempre aggiornato?",
+  "update.silent.allow.body": "Lascia che il pannello installi da solo le nuove versioni. Android lo chiama “Installa app sconosciute”. Glassworks installa solo i propri aggiornamenti firmati.",
+  "update.silent.off": "Ora disattivato: ogni aggiornamento ti chiede prima.",
+  "update.silent.on": "Attivo: le nuove versioni si installano da sole.",
+  "update.silent.no_settings": "Android non ha aperto quella pagina. È nelle impostazioni di Android, in App, Glassworks, “Installa app sconosciute”.",
   "update.silent.open_settings": "Apri le impostazioni Android",
-  "update.silent.owner.title": "Gli aggiornamenti richiedono un tocco",
+  "update.silent.owner.title": "Gli aggiornamenti ti chiederanno prima",
   "update.silent.optional": "Opzionale",
   "update.silent.checking.title": "Verifica aggiornamenti",
   "update.silent.checking.body": "Verifico se gli aggiornamenti possono essere installati automaticamente su questo dispositivo…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "La cornice è aggiornata.",
   "update.frame.app_busy": "è in corso l’installazione di un aggiornamento dell’app. Riprova al termine.",
   "update.frame.service_busy": "il servizio di gestione dei pacchetti del pannello è occupato. Riprova tra un minuto.",
-  "update.frame.no_loader": "il programma di caricamento del pannello non ha ancora scritto il proprio record. Riprova dopo un riavvio."
+  "update.frame.no_loader": "il programma di caricamento del pannello non ha ancora scritto il proprio record. Riprova dopo un riavvio.",
+  "update.silent.owner.short": "Quando c'è una nuova versione, il pannello te lo dice e tocchi per installarla. Per renderlo automatico, collegalo una volta a un computer e apri Kiln.",
+  "update.silent.more": "Perché chiede"
 }

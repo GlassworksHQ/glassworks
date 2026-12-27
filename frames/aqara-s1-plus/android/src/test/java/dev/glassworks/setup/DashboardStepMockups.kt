@@ -32,17 +32,14 @@ class DashboardStepMockups {
         val tablet = prefix == "tablet"
         show(tablet)
         fun save(suffix: String) = Mockup.save("$prefix-$suffix", screen, w, h)
-        if (!tablet) {
-            save("mode")
-            tap(Catalog("onboarding")("onboarding.dashboard.choose"))
-        }
+        save("mode")
+        tap(Catalog("onboarding")("onboarding.continue"))
         save("dashboard")
-        tap("Tablet")
+        choose("Tablet")
         save("island")
-        tap("Energy")
+        choose("Energy")
         save("frontend")
-        grid.scrollTo(0, grid.getChildAt(0).height)
-        tap("Music")
-        save("second")
+        choose("Music")
+        save("far")
     }
 }

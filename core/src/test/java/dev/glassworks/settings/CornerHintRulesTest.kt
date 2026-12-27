@@ -6,6 +6,7 @@ package dev.glassworks.settings
 
 import android.content.Context
 import dev.glassworks.KioskPrefs
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,6 +42,13 @@ class CornerHintRulesTest {
         assertFalse("Got it", KioskPrefs(app).cornerHintArmed)
         p.armCornerHint()
         assertFalse("setup again on the same install: they know the corner already", KioskPrefs(app).cornerHintArmed)
+    }
+
+    @Test fun theDashboardIsAloneForAMomentAfterSetup() {
+        assertEquals("setup wasn't there", 0L, CornerHint.waits(null))
+        assertEquals(2_500L, CornerHint.waits(0))
+        assertEquals(500L, CornerHint.waits(2_000))
+        assertEquals(0L, CornerHint.waits(60_000))
     }
 
     @Test fun aPanelSetUpBeforeTheHintNeverGetsIt() {

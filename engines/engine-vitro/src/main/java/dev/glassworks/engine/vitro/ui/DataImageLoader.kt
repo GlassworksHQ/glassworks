@@ -17,8 +17,7 @@ import kotlin.math.max
 /**
  * A `data:` picture (#1603), as a browser loads one, for [VitroCardContext.loadImage]: a raster decoded off the main
  * thread and capped as a fetched picture is ([MAX_DATA_IMAGE_CHARS], [VitroCardContext.MAX_IMAGE_DIM]), or an SVG
- * parsed there and drawn by MdSvg on the main thread (its fonts are the main thread's), [VitroCardContext.MAX_IMAGE_DIM]
- * px on its long side. No request is made.
+ * parsed there and drawn by MdSvg on the SVG worker. The main thread chooses the fonts and receives the bitmap.
  */
 internal object DataImageLoader {
     /** The longest `data:` image read, the strict rule's `dataImage.maxChars` (DataImagesTest). */
@@ -34,18 +33,43 @@ internal object DataImageLoader {
         maxDim: Int = VitroCardContext.MAX_IMAGE_DIM,
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
+        needsFrontend: (String, String) -> Unit,
         done: (Bitmap?) -> Unit,
     ) {
         pool.execute {
             val decoded = runCatching { decode(uri, fullColor, maxDim, naturalSizeOut, box) }.getOrNull()
+            if (decoded !is MdSvg) {
+                main.post { done(decoded as? Bitmap) }
+                return@execute
+            }
+            // Keep the URI out of the job, including one abandoned by the watchdog.
+            val key = SvgFallback.inlineKey(uri)
+            SvgFallback.reason(key)?.let { reason ->
+                main.post { needsFrontend(key, reason); done(null) }
+                return@execute
+            }
+            val fonts = runCatching { decoded.prepareFonts() }
             main.post {
-                val bmp = when (decoded) {
-                    is Bitmap -> decoded
-                    is MdSvg -> runCatching { rasterize(decoded, context, maxDim, naturalSizeOut, box) }.getOrNull()
-                        ?: box?.let { runCatching { rasterize(decoded, context, maxDim, naturalSizeOut) }.getOrNull() }
-                    else -> null
+                if (fonts.mapCatching { it(context) }.isFailure) {
+                    done(null)
+                    return@post
                 }
-                done(bmp)
+                SvgPicture.drawInline({
+                    val sized = box?.let { runCatching { rasterize(decoded, context, maxDim, box = it) }.getOrNull() }
+                    sized ?: rasterize(decoded, context, maxDim)
+                }, refused = { reason ->
+                    main.post { needsFrontend(key, reason) }
+                }) { bitmap ->
+                    main.post {
+                        if (bitmap != null && naturalSizeOut != null && naturalSizeOut.size >= 2) {
+                            VitroImageCache.naturalSize(bitmap)?.let { (w, h) ->
+                                naturalSizeOut[0] = w
+                                naturalSizeOut[1] = h
+                            }
+                        }
+                        done(bitmap)
+                    }
+                }
             }
         }
     }
@@ -101,10 +125,29 @@ internal object DataImageLoader {
 }
 
 /** A `data:` picture ([DataImageLoader]), counted and dropped across a sign-in change as a fetched one is. */
-internal fun VitroCardContext.fetchDataImage(uri: String, fullColor: Boolean, maxDim: Int, box: PictureBox?, done: (LoadedPicture) -> Unit) {
-    val load = ImageLoads.start("data image", uri)
+internal fun VitroCardContext.fetchDataImage(
+    uri: String, fullColor: Boolean, maxDim: Int, box: PictureBox?,
+    naturalSizeOut: IntArray? = null, kind: String = "data image", diagnosticLabel: String = uri,
+    done: (LoadedPicture) -> Unit,
+) {
+    val load = ImageLoads.start(kind, diagnosticLabel)
     val generation = VitroImageCache.generation
-    DataImageLoader.load(uri, fullColor, ImagePool.forBox(box), main, context, maxDim, box = box) { bmp ->
-        try { (generation == VitroImageCache.generation).let { done(LoadedPicture(bmp?.takeIf { _ -> it }, refused = it && bmp == null)) } } finally { ImageLoads.end(load) }
+    var requestedFrontend = false
+    fun finish(bmp: Bitmap?) {
+        try {
+            val current = generation == VitroImageCache.generation
+            val handedOff = requestedFrontend && scope.build.onFrontend()
+            done(LoadedPicture(bmp?.takeIf { current }, refused = current && bmp == null && !handedOff))
+        } finally {
+            ImageLoads.end(load)
+        }
+    }
+    DataImageLoader.load(uri, fullColor, ImagePool.forBox(box), main, context, maxDim, naturalSizeOut, box, needsFrontend = { key, reason ->
+        requestedFrontend = true
+        if (generation == VitroImageCache.generation && SvgFallback.record(key, reason)) session.svgNeedsFrontend(key, reason)
+    }) { bmp ->
+        // The session posts its routing decision. An entity picture can be absent from the config, leaving
+        // the view native. In that case the card still needs its broken-picture indicator.
+        if (requestedFrontend) main.post { finish(bmp) } else finish(bmp)
     }
 }

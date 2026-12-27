@@ -21,6 +21,7 @@ import java.io.File
  * - its warm start: per Home Assistant and sign-in, the themes, the user's theme choice, the Lovelace resources and the
  *   configs of the last few dashboards, never entity states or tokens ([WARM_CACHE], in the cache folder);
  * - what was chosen on Vitro's energy cards ([ENERGY_PREFS]);
+ * - the aspect ratios of camera streams ([CAMERA_PREFS]);
  * - the legacy History targets record ([PANEL_PREFS]).
  */
 object HaPageData {
@@ -115,12 +116,11 @@ object HaPageData {
     fun forget(context: Context): Boolean {
         val app = context.applicationContext
         val storage = HaPageStorage.of(app).clear()
-        val island = app.getSharedPreferences(ISLAND_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val energy = app.getSharedPreferences(ENERGY_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
-        val panels = app.getSharedPreferences(PANEL_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        val prefs = listOf(ISLAND_PREFS, ENERGY_PREFS, CAMERA_PREFS, PANEL_PREFS)
+            .map { app.getSharedPreferences(it, Context.MODE_PRIVATE).edit().clear().commit() }.all { it }
         val cache = listOf(FRONTEND_CACHE, FONTS_CACHE, CARD_SIZES_CACHE, SPACES_CACHE).map { File(app.cacheDir, it) }
             .map { !it.exists() || it.deleteRecursively() }.all { it }
         val warm = forgetWarmStart(app.cacheDir)
-        return storage && island && energy && panels && cache && warm
+        return storage && prefs && cache && warm
     }
 }

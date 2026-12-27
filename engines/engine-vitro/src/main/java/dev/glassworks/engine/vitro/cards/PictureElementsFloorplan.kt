@@ -16,6 +16,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.FlexMinWidth
+import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.roundToInt
@@ -87,7 +88,9 @@ internal class FloorplanLayout(
         val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
             MeasureSpec.getSize(heightMeasureSpec)
         } else {
-            (w * ratio).roundToInt()
+            // HA applies the ratio before rounding the column width to device pixels (#4482).
+            val across = ExactOrigin.exactWidthOf(this, w) ?: w.toFloat()
+            (across * ratio).roundToInt().coerceAtLeast(0)
         }
         val dp = context.resources.displayMetrics.density
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
@@ -155,6 +158,9 @@ internal class FloorplanLayout(
             val cx = FloorplanGeom.placeX(w, dp, c.measuredWidth, p.offsets.left, p.offsets.right, p.widthSize, rtl)
             val cy = FloorplanGeom.placeY(h, dp, c.measuredHeight, p.offsets.top, p.offsets.bottom)
             val tr = p.transform
+            if (tr?.none == true && p.heightSize == null && p.offsets.bottom == null && p.offsets.top != null &&
+                placeLabel(c, cx, p.offsets.top, originY, dp)
+            ) continue
             if (tr == null) {
                 val l = (cx - c.measuredWidth / 2f).roundToInt()
                 val t = ExactOrigin.snap(originY, (cy - c.measuredHeight / 2f).toDouble())
@@ -163,14 +169,35 @@ internal class FloorplanLayout(
                 val r = tr.resolve(c.measuredWidth, c.measuredHeight, dp)
                 val l = (cx + r.dx).roundToInt()
                 val t = ExactOrigin.snap(originY, (cy + r.dy).toDouble())
-                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
                 c.pivotX = c.measuredWidth / 2f
                 c.pivotY = c.measuredHeight / 2f
                 c.rotation = r.rotationDeg
                 c.scaleX = r.scaleX
                 c.scaleY = r.scaleY
+                c.layout(l, t, l + c.measuredWidth, t + c.measuredHeight)
             }
         }
+    }
+
+    /** A label with transform:none has independently snapped edges, not a fixed whole-pixel height (#4605). */
+    private fun placeLabel(child: View, x: Float, offset: ElementOffset, origin: Float, dp: Float): Boolean {
+        val content = (child as? ElementBox)?.content ?: child
+        val label = (content as? StateLabelView)?.label as? ElementLabel ?: return false
+        if (label.visibility != VISIBLE || label.measuredHeight != label.naturalHeightPx.roundToInt()) return false
+        val exact = exactHeightPx.takeIf { kotlin.math.abs(it - height) < 1f } ?: height.toFloat()
+        val y = when (offset) {
+            is ElementOffset.Px -> offset.css * dp.toDouble()
+            is ElementOffset.Percent -> {
+                val units = GeckoTextCut.appUnitsPerDevPx(dp)
+                kotlin.math.floor(exact.toDouble() * units * offset.frac) / units
+            }
+        }
+        val l = x.roundToInt()
+        val t = ExactOrigin.snap(origin, y)
+        val b = ExactOrigin.snap(origin, y + label.naturalHeightPx + (child.measuredHeight - label.measuredHeight))
+        child.layout(l, t, l + child.measuredWidth, b)
+        label.alignLine(ExactOrigin.fraction(origin + y))
+        return true
     }
 
     /** Whose touch it is, for the elements HA routes ([PictureElementsTouch]). */
@@ -221,7 +248,9 @@ internal class FloorplanLayout(
         if (action == MotionEvent.ACTION_DOWN) {
             spillBox = null
             under = null
-            var through = false
+            // An element hanging above the floorplan (over the card's title) lies outside ViewGroup's normal child
+            // bounds check, so dispatch to it directly via [sendTo].
+            var through = ev.y < 0f
             fun own(c: View) = if (through) sendTo(c, ev).also { if (it) under = c } else super.dispatchTouchEvent(ev)
             for (i in childCount - 1 downTo 1) {
                 val c = getChildAt(i)
@@ -255,10 +284,16 @@ internal class FloorplanLayout(
                     return takesTouches(c) && own(c)
                 }
             }
-            return touch.press(ev)
+            // A press above the floorplan (on the card's title) that missed every hanging element isn't inside `#root`,
+            // so it must not trigger nearest-hit or take the header's room.
+            return if (ev.y < 0f) false else touch.press(ev)
         }
         if (touch.follow(ev)) return true
-        under?.let { return sendTo(it, ev) }
+        under?.let {
+            val handled = sendTo(it, ev)
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) under = null
+            return handled
+        }
         val active = spillBox ?: return super.dispatchTouchEvent(ev)
         val handled = sendToSpill(active, ev)
         if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) spillBox = null

@@ -28,14 +28,15 @@ import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Mockup
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
-import java.nio.file.Files
 
 /**
  * The Photos shard's settings (#940) as the panel and Manage draw them, for each source: Home Assistant, no photos, and Immich
@@ -49,6 +50,7 @@ import java.nio.file.Files
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotosMockups {
     private val app = RuntimeEnvironment.getApplication()
+    @get:Rule val data = TemporaryFolder()
     private val suffix get() = Mockup.lang ?: "en"
 
     @Before fun font() = Mockup.interFromSources()
@@ -90,7 +92,7 @@ class PhotosMockups {
     }
 
     /** Core's ShardPane for Photos, with its real words, showing [state]'s rows; its prefs and secrets set to match. */
-    private fun section(state: State): SettingsSection {
+    private fun withSection(state: State, show: (SettingsSection) -> Unit) {
         val id = "photos"
         val prefs = app.getSharedPreferences(ShardHost.prefsName(id), Context.MODE_PRIVATE)
         prefs.edit().clear().putString("source", when (state) { State.HA -> "ha"; State.NONE -> "none"; else -> "immich" }).apply {
@@ -113,19 +115,22 @@ class PhotosMockups {
         val pane = ShardPane(
             RunningShard(id, shard, javaClass.classLoader!!, null, "Photos", listOf("network")),
             ShardCatalog.load(id, RepoFiles.file("shards/photos/src/main/shard/words")),
-            prefs, Files.createTempDirectory("photos-mockup").toFile(), secrets,
+            prefs, data.newFolder(), secrets,
             ShardServices(app, { identity }, {}, {}, { _, _ -> }, {}, {}),
         )
-        pane.start()
-        Mockup.idle()
-        return pane.section()!!
+        try {
+            pane.start()
+            Mockup.idle()
+            show(pane.section()!!)
+        } finally {
+            pane.stop()
+        }
     }
 
     @Test fun panel() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         val hardware = ScreenHardware.of(AqaraS1Plus(), emptyList(), app)
-        for (state in State.entries) {
-            val photos = section(state)
+        for (state in State.entries) withSection(state) { photos ->
             val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
             val core = CoreSettings(KioskPrefs(app), "1.2.0", status = { "" }, deviceSettings = null,
                 licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") {}, hardware = hardware)
@@ -139,8 +144,7 @@ class PhotosMockups {
     @Test fun manage() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         val out = File(Mockup.dir!!, "manage").apply { mkdirs() }
-        for (state in State.entries) {
-            val photos = section(state)
+        for (state in State.entries) withSection(state) { photos ->
             val f = ManageFixture()
             f.statusFn = { f.status.copy(sections = f.status.sections + photos) }
             val b = f.Browser().also { it.signInWithHa() }

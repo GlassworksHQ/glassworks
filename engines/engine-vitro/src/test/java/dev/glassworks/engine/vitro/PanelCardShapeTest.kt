@@ -124,6 +124,13 @@ class PanelCardShapeTest {
         assertShape(cards("""{"type":"custom:mod-card","card":$framed}""").single(), 6f, 3)
     }
 
+    @Test fun theStacksRadiusVariableReachesItsCards() {
+        val root = """{"type":"vertical-stack","card_mod":{"style":":host { --ha-card-border-radius: 20px 4px; }"},"cards":[$entity]}"""
+        val child = cards(root, "masonry").single()
+        assertArrayEquals(floatArrayOf(20f, 20f, 4f, 4f, 20f, 20f, 4f, 4f),
+            child.surfaceCorners!!.css.radii(200f, 100f, 1f), 0.01f)
+    }
+
     /** A button, an entity card, a tile and a Mushroom card with [theme] in a stack whose card_mod sets a radius of 2 px, on a page whose theme sets 8 px. */
     private fun themed(theme: String): List<CardSurface> {
         val inner = listOf("button", "entity", "tile", "custom:mushroom-entity-card").joinToString { """{"type":"$it","theme":"$theme","entity":"light.lounge"}""" }

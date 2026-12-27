@@ -9,7 +9,7 @@
   "bluetooth-proxy.connect": "Luisteren en verbinden",
   "bluetooth-proxy.connectDetail": "Ook sloten en apparaten waarmee Home Assistant moet verbinden. Tot {slots} tegelijk.",
   "bluetooth-proxy.connections": "Verbindingen",
-  "bluetooth-proxy.detail": "Voor BLE-sensoren",
+  "bluetooth-proxy.detail": "Vangt sensoren in de buurt op",
   "bluetooth-proxy.devices": "Apparaten en Toestaan",
   "bluetooth-proxy.enable": "Zet Bluetooth aan om te luisteren",
   "bluetooth-proxy.enableDetail": "De proxy gebruikt de eigen Bluetooth van het paneel. Aanzetten koppelt niets.",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Geen Bluetooth LE",
   "bluetooth-proxy.unused": "Geen in gebruik",
   "bluetooth-proxy.waiting": "Wachten op Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Wachten op Home Assistant. De radio blijft stil tot het luistert."
+  "bluetooth-proxy.waitingDetail": "Wachten op Home Assistant. De radio blijft stil tot het luistert.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

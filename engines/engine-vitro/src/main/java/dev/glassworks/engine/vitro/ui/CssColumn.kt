@@ -5,11 +5,13 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.content.Context
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.endAt
+import kotlin.math.abs
 
 /**
  * A column inside a card, whose rows, gaps and paddings are CSS sizes (#3493). Cut to whole device px one by one, as
@@ -46,14 +48,30 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
     protected var lostBottomPx = 0f
     private var lostAroundPx = 0f
     private var shiftPx = 0f
-    private var stretched = false
+
+    /** Whether the card gives it a height, instead of its rows. */
+    protected var stretched = false
+        private set
 
     final override var exactHeightPx = Float.NaN
         private set
     final override var exactAtPx = -1
         private set
 
+    /** Whether its rows stand in the middle: Android 6 has no `getGravity`. */
+    private var centred = false
+
     init { orientation = VERTICAL }
+
+    override fun setGravity(gravity: Int) {
+        super.setGravity(gravity)
+        centred = gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL
+    }
+
+    /** Its last height from its rows: exact, as measured, and how wide it was. */
+    private var ownPx = Float.NaN
+    private var ownAtPx = -1
+    private var ownWidth = -1
 
     /** The paddings above and below in CSS px; the sides are whole, as everywhere. */
     fun cssPadding(ctx: VitroCardContext, left: Int, topCss: Float, right: Int, bottomCss: Float) {
@@ -67,12 +85,14 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
 
     /**
      * What the margins that hold this column in its card lost to whole px: a tile's reaches [over] px past the card at both ends, and is
-     * placed at [near] and [far]. Without it the column would round up on its own, and the card be a px too tall.
+     * placed at [near] and [far]. Without it the column would round up on its own, and the card be a px too tall. [lostTop] and [lostBottom]
+     * are what the card's own paddings lost.
      */
-    fun around(over: Float, near: Int, far: Int) {
-        val px = 2 * over - near - far
-        shiftPx = over - near
-        if (px == lostAroundPx) return
+    fun around(over: Float, near: Int, far: Int, lostTop: Float = 0f, lostBottom: Float = 0f) {
+        val px = 2 * over - near - far + lostTop + lostBottom
+        val shift = over - near + lostTop
+        if (px == lostAroundPx && shift == shiftPx) return
+        shiftPx = shift
         lostAroundPx = px
         requestLayout()
     }
@@ -106,19 +126,31 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
         exactAtPx = -1
         exactHeightPx = measuredHeight.toFloat()
-        if (stretched) return
+        if (stretched) {
+            // Measured a px higher or lower only to end where its exact height does ([endAt]), its rows as they were: that height is still its own.
+            if (!isLayoutRequested && measuredWidth == ownWidth && abs(measuredHeight - ownPx) < 2) {
+                exactHeightPx = ownPx
+                exactAtPx = ownAtPx
+            }
+            return
+        }
         val lost = lostPx()
-        if (lost == 0.0) return
-        exactHeightPx = (measuredHeight + lost).toFloat()
-        setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
-        exactAtPx = measuredHeight
+        if (lost != 0.0) {
+            exactHeightPx = (measuredHeight + lost).toFloat()
+            setMeasuredDimension(measuredWidth, ExactOrigin.roundHalfUp(measuredHeight + lost))
+            exactAtPx = measuredHeight
+        }
+        ownPx = exactHeightPx
+        ownAtPx = exactAtPx
+        ownWidth = measuredWidth
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        // From where the column really starts, when its margins in the card lost a part of a px ([around]).
-        val from = if (lostAroundPx != 0f) shiftPx else 0f
-        var lost = lostTopPx.toDouble()
+        // Rows in the middle of a height that isn't theirs: what the sizes over and under them lost cancels out.
+        if (stretched && centred) return
+        // The top still shifts when the bottom cancels its rounding error in the total height.
+        var lost = lostTopPx.toDouble() + shiftPx
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == View.GONE) continue
@@ -126,9 +158,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
             lost += lp?.lostAbovePx ?: 0f
             val top = c.top
             val exact = exactOf(c)
-            if (lost + from != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost + from) - top)
-            lp?.startsPx = (top + lost + shiftPx - c.top).toFloat()
-            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + from + exact))
+            if (lost != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost) - top)
+            lp?.startsPx = (top + lost - c.top).toFloat()
+            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + exact))
             lost += exact - c.measuredHeight + (lp?.lostBelowPx ?: 0f)
         }
     }

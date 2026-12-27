@@ -121,6 +121,8 @@ data class CardModStyle(
      * sets none, and then [borderWidthDp] and [borderColor] are the whole border, as before.
      */
     val borderSides: CardModBorderSides? = null,
+    /** The complete shorthand where one fixed radius cannot describe the card. */
+    val borderRadiusCss: String? = null,
 )
 
 /**
@@ -219,6 +221,7 @@ data class ResolvedTheme(
     val cardBorderInitial: Boolean = false,
     /** The `box-shadow` itself. */
     val cardShadowCss: String? = null,
+    val cardBorderRadiusCss: String? = null,
 ) {
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {
@@ -686,7 +689,8 @@ object ThemeResolver {
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
-        val borderRadius = cardMod.borderRadiusDp ?: parseDimensionDp(resolved["ha-card-border-radius"], 12f)
+        val fontScale = parseFontScale(resolved)
+        val borderRadius = cardMod.borderRadiusDp ?: resolved["ha-card-border-radius"]?.let { CssRadiusReader.fixed(it, fontScale) } ?: 12f
         val borderWidth = cardMod.borderWidthDp ?: parseDimensionDp(resolved["ha-card-border-width"], 1f)
         // ha-card.ts: `border-color: var(--ha-card-border-color, var(--divider-color, #e0e0e0))`. HA's frontend declares
         // no `--ha-card-border-color` (20261125.1, [HaRootVars]), so a card's border is its divider color, 12% of the
@@ -721,6 +725,7 @@ object ThemeResolver {
             cardBorderColor = borderColor,
             cardBorderWidthDp = borderWidth,
             cardBorderRadiusDp = borderRadius,
+            cardBorderRadiusCss = cardMod.borderRadiusCss ?: resolved["ha-card-border-radius"]?.cornerList()?.takeIf { cardMod.borderRadiusDp == null },
             background = background,
             backgroundCss = bgSpec?.takeIf { it.isNotBlank() },
             cardMod = cardMod,
@@ -731,7 +736,7 @@ object ThemeResolver {
             viewPaddingDp = viewPad,
             themeVarNames = themeVars.keys,
             themeDeclared = themeDeclared,
-            fontScale = parseFontScale(resolved),
+            fontScale = fontScale,
         )
     }
 
@@ -755,11 +760,11 @@ object ThemeResolver {
      */
     fun parseBoxShadowElevationDp(raw: String?): Float {
         val value = raw?.trim().orEmpty()
-        if (value.isEmpty() || value.equals("none", ignoreCase = true)) return 0f
+        if (value.isEmpty() || value.equals("none", ignoreCase = true) || CssShadow.kind(value) == CssShadow.Kind.INVALID) return 0f
         val first = splitTopLevelCommas(value).map { it.trim() }.firstOrNull { it.isNotEmpty() && isVisibleOuterShadow(it) } ?: return 0f
         val lengths = SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
-            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
-        if (lengths.size < 2) return 0f
+            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
+            ?: CssShadow.read(first)?.firstOrNull()?.lengths ?: return 0f // in `em`, or a `calc()`
         val offsetY = lengths[1]
         val blur = lengths.getOrElse(2) { 0f }.coerceAtLeast(0f)
         return (blur / 2f + abs(offsetY)).coerceIn(1f, 12f)
@@ -985,13 +990,15 @@ object ThemeResolver {
         // The cascade: the last `!important` one, else the last.
         fun prop(vararg names: String): String? {
             val all = names.filter { it in lowerCss }.flatMap { themeDecl(it).findAll(css) }.sortedBy { it.range.first }.map { it.groupValues[1] }
+                .filter { CssDropped.keeps(names.first(), it.replace(IMPORTANT, "")) }
             return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
         }
 
         val own = prop("background-color", "background")?.let(CssColors::parse)
         // What lies over the card's own background is its fill. One that isn't a plain color leaves the theme's: both rules or neither.
         val bg = if (layer == null) own else CssColors.parse(layer)?.let { over(it, own ?: parseColor(theme["ha-card-background"]) ?: parseColor(theme["card-background-color"])) }
-        val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+        val radiusCss = prop("border-radius")
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, parseFontScale(theme)) }
         val opacity = prop("opacity")?.toFloatOrNull()?.coerceIn(0f, 1f)
         val blur = prop("backdrop-filter")?.let { bf ->
             BLUR.find(bf)?.groupValues?.get(1)?.toFloatOrNull()
@@ -1031,7 +1038,7 @@ object ThemeResolver {
             else -> shorthandColor(colorWin.second)
         }
 
-        return CardModStyle(bg, radius, bw, bc, opacity, blur, complex)
+        return CardModStyle(bg, radius, bw, bc, opacity, blur, complex, borderRadiusCss = radiusCss?.cornerList())
     }
 
     /** [top] drawn over [under]: null, as [under] is, where nothing of [top] shows. */
@@ -1107,13 +1114,11 @@ object ThemeResolver {
      * [CardModStyle.hasComplexSelectors]. `var(--x)` resolves against [vars] (theme variables, no `--` prefix), then
      * against what Home Assistant's page declares itself under [theme] ([ResolvedTheme.pageVar]).
      */
-    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle {
-        val key = CardModKey(css, vars, theme)
-        synchronized(cardModCache) { cardModCache[key] }?.let { return it }
-        val parsed = parseCardModUncached(css, theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars, theme != null)
-        synchronized(cardModCache) { cardModCache[key] = parsed }
-        return parsed
-    }
+    fun parseCardMod(css: String, vars: Map<String, String> = emptyMap(), theme: ResolvedTheme? = null): CardModStyle =
+        CardModCache.getOrParse(css, vars, theme) {
+            val scope = theme?.let { withPageVars(css, CardModUnset.declaredVars(css, vars, it), it) } ?: vars
+            parseCardModUncached(css, scope, theme != null, theme?.fontScale ?: 1f)
+        }
 
     /** [vars] and, only for a [css] that names one they lack, Home Assistant's own of those names under [theme]. */
     internal fun withPageVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
@@ -1128,25 +1133,10 @@ object ThemeResolver {
     }
 
     /**
-     * A view parses the same `card_mod` text several times per card (layout, pinning, visibility, the surface, its
-     * variables) and often across cards, against the same theme. [CardModStyle] is an immutable value, so the result is
-     * kept per text and theme variable map (by identity: a theme resolves to one map), at most [CARD_MOD_CACHE] of them.
-     */
-    private class CardModKey(val css: String, val vars: Map<String, String>, val theme: ResolvedTheme?) {
-        override fun equals(other: Any?) = other is CardModKey && other.vars === vars && other.theme === theme && other.css == css
-        override fun hashCode() = css.hashCode() * 31 + System.identityHashCode(vars)
-    }
-
-    private const val CARD_MOD_CACHE = 256
-    private val cardModCache = object : LinkedHashMap<CardModKey, CardModStyle>(64, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CardModKey, CardModStyle>?) = size > CARD_MOD_CACHE
-    }
-
-    /**
      * [css] with [vars], which are all there are when [complete]: then a declaration whose `var()` has neither a value nor a
      * fallback is invalid at computed-value time, which in CSS is `unset` ([CardModUnset]), and not one that isn't there.
      */
-    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean): CardModStyle {
+    private fun parseCardModUncached(css: String, vars: Map<String, String>, complete: Boolean, fontScale: Float): CardModStyle {
         val cleaned = JINJA_PATTERN.replace(stripCssComments(css), " ")
         if (cleaned.isBlank()) return CardModStyle()
         val (decls, otherRules) = CardModClasses.declarations(cleaned)
@@ -1180,7 +1170,7 @@ object ThemeResolver {
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
-            val values = declList.filter { it.first == name }.map { it.second }
+            val values = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
             return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
@@ -1225,7 +1215,8 @@ object ThemeResolver {
             "gradient" in color.second.lowercase(Locale.ROOT) -> CssBackground.parse(color.second)?.color ?: 0
             else -> fill(color.second)
         }
-        val radius = prop("border-radius")?.let { parseDimensionDp(it, -1f) }?.takeIf { it >= 0f }
+        val radiusCss = prop("border-radius")
+        val radius = radiusCss?.let { CssRadiusReader.fixed(it, fontScale) }
         val opacity = prop("opacity")?.let { o ->
             if (o.endsWith("%")) o.dropLast(1).toFloatOrNull()?.div(100f) else o.toFloatOrNull()
         }?.coerceIn(0f, 1f)
@@ -1289,6 +1280,7 @@ object ThemeResolver {
         return CardModStyle(
             backgroundColor = bg,
             borderRadiusDp = radius,
+            borderRadiusCss = radiusCss?.cornerList(),
             borderWidthDp = bw,
             borderColor = bc,
             opacity = opacity,
@@ -1697,7 +1689,7 @@ object ThemeResolver {
         }
     }
 
-    private fun splitTopLevelSpaces(s: String): List<String> {
+    internal fun splitTopLevelSpaces(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
         val cur = StringBuilder()
@@ -1713,7 +1705,7 @@ object ThemeResolver {
         return out
     }
 
-    private fun splitTopLevelCommas(s: String): List<String> {
+    internal fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
         var start = 0
@@ -1731,3 +1723,5 @@ object ThemeResolver {
         return out
     }
 }
+
+internal fun String.cornerList(): String? = takeIf { any { c -> c.isWhitespace() || c == '%' || c == '/' } }

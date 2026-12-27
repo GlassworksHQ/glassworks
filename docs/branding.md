@@ -1,8 +1,7 @@
 # Branding
 
-This repository is [Glassworks](https://www.glassworks.dev), with the Aqara S1 Plus as its reference
-frame, so it follows the Glassworks brand. This page says where the brand lives and which assets each part of this repo
-uses. It doesn't restate the rules. When this page and glassworks.dev disagree, glassworks.dev wins.
+This page lists the brand assets each part of the repository uses. For the latest rules and downloads,
+see the [Glassworks brand guide](https://www.glassworks.dev/brand).
 
 ## Where to find it
 

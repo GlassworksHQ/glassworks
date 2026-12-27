@@ -18,19 +18,19 @@
           {
             "id": "assist",
             "title": "Voice",
-            "detail": "Assist and timers",
+            "detail": "Ask for things out loud",
             "on": true
           },
           {
             "id": "sendspin",
             "title": "Music",
-            "detail": "A Sendspin speaker",
+            "detail": "Play music here",
             "on": true
           },
           {
             "id": "notifications",
             "title": "Notifications",
-            "detail": "On-screen alerts",
+            "detail": "Alerts from your home",
             "on": true
           },
           {
@@ -42,7 +42,7 @@
           {
             "id": "wall-base",
             "title": "Wall base",
-            "detail": "The S1's wired base",
+            "detail": "What's wired behind it",
             "on": true
           }
         ],
@@ -105,19 +105,19 @@
           {
             "id": "assist",
             "title": "Voice",
-            "detail": "Assist and timers",
+            "detail": "Ask for things out loud",
             "on": true
           },
           {
             "id": "sendspin",
             "title": "Music",
-            "detail": "A Sendspin speaker",
+            "detail": "Play music here",
             "on": true
           },
           {
             "id": "notifications",
             "title": "Notifications",
-            "detail": "On-screen alerts",
+            "detail": "Alerts from your home",
             "on": true
           },
           {
@@ -129,7 +129,7 @@
           {
             "id": "wall-base",
             "title": "Wall base",
-            "detail": "The S1's wired base",
+            "detail": "What's wired behind it",
             "on": true
           }
         ],
@@ -191,19 +191,19 @@
           {
             "id": "assist",
             "title": "Voice",
-            "detail": "Assist and timers",
+            "detail": "Ask for things out loud",
             "on": true
           },
           {
             "id": "sendspin",
             "title": "Music",
-            "detail": "A Sendspin speaker",
+            "detail": "Play music here",
             "on": true
           },
           {
             "id": "notifications",
             "title": "Notifications",
-            "detail": "On-screen alerts",
+            "detail": "Alerts from your home",
             "on": true
           },
           {
@@ -215,7 +215,7 @@
           {
             "id": "wall-base",
             "title": "Wall base",
-            "detail": "The S1's wired base",
+            "detail": "What's wired behind it",
             "on": true
           }
         ],
@@ -278,19 +278,19 @@
           {
             "id": "assist",
             "title": "Voice",
-            "detail": "Assist and timers",
+            "detail": "Ask for things out loud",
             "on": true
           },
           {
             "id": "sendspin",
             "title": "Music",
-            "detail": "A Sendspin speaker",
+            "detail": "Play music here",
             "on": false
           },
           {
             "id": "notifications",
             "title": "Notifications",
-            "detail": "On-screen alerts",
+            "detail": "Alerts from your home",
             "on": false
           },
           {
@@ -302,7 +302,7 @@
           {
             "id": "wall-base",
             "title": "Wall base",
-            "detail": "The S1's wired base",
+            "detail": "What's wired behind it",
             "on": false
           }
         ],
@@ -377,19 +377,19 @@
           {
             "id": "assist",
             "title": "Voice",
-            "detail": "Assist and timers",
+            "detail": "Ask for things out loud",
             "on": true
           },
           {
             "id": "sendspin",
             "title": "Music",
-            "detail": "A Sendspin speaker",
+            "detail": "Play music here",
             "on": false
           },
           {
             "id": "notifications",
             "title": "Notifications",
-            "detail": "On-screen alerts",
+            "detail": "Alerts from your home",
             "on": false
           },
           {
@@ -401,7 +401,7 @@
           {
             "id": "wall-base",
             "title": "Wall base",
-            "detail": "The S1's wired base",
+            "detail": "What's wired behind it",
             "on": false
           }
         ],

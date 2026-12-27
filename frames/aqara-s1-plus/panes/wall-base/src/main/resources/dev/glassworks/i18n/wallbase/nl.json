@@ -36,7 +36,7 @@
   "wallbase.none.title": "Monteer het paneel op een wandbasis",
   "wallbase.none.text": "Een Aqara-schakelbasis voegt relais en knoppen toe. Ze verschijnen hier, en in Home Assistant als Base relay en Base button. Een ethernetbasis verschijnt alleen als zijn type.",
   "wallbase.title": "Wandbasis",
-  "wallbase.detail": "De bedrade basis van de S1",
+  "wallbase.detail": "Wat erachter bedraad is",
   "wallbase.off_note": "De wandbasis staat uit. Het paneel sluit de poort, en de relais en knoppen van de basis zijn niet beschikbaar in Home Assistant tot je hem aanzet.",
   "wallbase.none.native": "Wat een wandbasis toevoegt"
 }

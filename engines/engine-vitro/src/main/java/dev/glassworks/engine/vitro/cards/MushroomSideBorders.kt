@@ -20,12 +20,13 @@ import kotlin.math.floor
 
 /**
  * Places [container] in this card's border: [over] is the top border's width less the variable, px. A template card's row with
- * features stands in a column with them, both in Mushroom's one `.container`: there the column moves in by the sides.
+ * features stands in a column with them, both in Mushroom's one `.container`: there the column moves in by the sides. [lostTop] and
+ * [lostBottom]: what the card's paddings lost to whole px ([uncutPaddingsPx]).
  */
-internal fun CardSurface.placeInBorder(container: View, over: Float) {
+internal fun CardSurface.placeInBorder(container: View, over: Float, lostTop: Float = 0f, lostBottom: Float = 0f) {
     val near = floor(over + 0.5f).toInt()
     val far = -floor(-over + 0.5f).toInt()
-    (container as? CssColumn)?.around(over, near, far)
+    (container as? CssColumn)?.around(over, near, far, lostTop, lostBottom)
     val column = (container.parent as? View)?.takeIf { it !== this }
     val (left, right, bottom) = Triple(borderPastTopPx(LEFT), borderPastTopPx(RIGHT), borderPastTopPx(BORDER_BOTTOM))
     if (column == null) return setMargins(container, near + left, near, far + right, far + bottom)

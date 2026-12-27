@@ -47,7 +47,6 @@ class AssistDefinition(file: SharedPreferences) : PaneDefinition {
      */
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? AssistPane ?: return emptyList()
-        fun done(d: (String?) -> Unit) = d(null)
         // Its controls cover the pane's entities; a new one would be listed after them.
         val covers = setOf("mute_microphone", "wake_sound", "voice_overlay", "mic_gain", "wake_word_threshold", "voice_status", "custom_wake_word_url",
             "timer_sound", "wake_sound_url", "timer_sound_url")

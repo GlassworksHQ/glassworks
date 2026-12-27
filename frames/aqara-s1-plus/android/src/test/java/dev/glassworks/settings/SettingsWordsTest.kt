@@ -12,6 +12,7 @@ import dev.glassworks.radio.FixedReadout
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.ui.Mockup
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -32,6 +33,7 @@ class SettingsWordsTest {
     private val panes = PaneFixtures(app)
 
     @Before fun font() = Mockup.interFromSources()
+    @After fun shutdown() = panes.shutdown()
 
     private fun access(mode: RadioMode, allowed: String?, lacksFirewall: Boolean = false) =
         radioDefinition(app, FixedReadout(null, running = true, allowedNow = allowed, mode = mode, lacksFirewall = lacksFirewall))
