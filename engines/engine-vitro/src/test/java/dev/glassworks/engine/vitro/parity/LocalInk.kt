@@ -276,7 +276,7 @@ internal object LocalInk {
      */
     fun profile(
         px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
-        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null, originY: Int,
+        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null, originY: Int, withRows: Boolean = false,
     ): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
         val strokes = px.indices.filter { i ->
@@ -364,7 +364,7 @@ internal object LocalInk {
         var mass = 0.0
         val edges = DoubleArray(w)
         val columns = if (withColumns) DoubleArray(w) else null
-        val peaks = if (withColumns && (supported.isEmpty() || silhouette == null)) DoubleArray(rows.size) else null
+        val peaks = if (withRows && (supported.isEmpty() || silhouette == null)) DoubleArray(rows.size) else null
         var top = rows.size
         var bottom = -1
         for (i in result.indices) {
