@@ -1,7 +1,7 @@
 {
  "title": "Summary shares a date across grid, solar and battery usage and live power.",
  "frames": [],
- "device_viewports": ["phone", "wide"],
+ "device_viewports": ["phone-tall", "wide-tall"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
  "transition": {
