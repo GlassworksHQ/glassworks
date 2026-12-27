@@ -23,13 +23,23 @@ internal object EnergyPanelRead {
         config != null && StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
 
     /** A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. */
-    fun finish(config: JSONObject, answers: Map<String, JSONObject?>, done: (JSONObject?, String?) -> Unit) {
+    fun finish(config: JSONObject, answers: Map<String, JSONObject?>, registries: JSONObject, done: (JSONObject?, String?) -> Unit) {
         if (answers.values.any { it == null || HaDashboardClient.isTransportError(it) }) return done(null, null)
-        val dashboard = if (available(config)) generate(answers.getValue("preferences")!!, answers.getValue("settings")!!) else null
+        val dashboard = if (available(config)) generate(answers.getValue("preferences")!!, answers.getValue("settings")!!, registries) else null
         done(dashboard, if (dashboard == null) HaDashboardClient.CONFIG_NOT_FOUND else null)
     }
 
-    fun generate(preferences: JSONObject, settings: JSONObject): JSONObject? {
+    // The panel feed already has every registry. The separate display cache can still be waiting for its first reply.
+    private fun areaOf(registries: JSONObject, entityId: String): String? {
+        fun JSONObject.id(key: String) = (opt(key) as? String)?.takeIf { it.isNotEmpty() }
+        val entry = registries.optJSONObject("entities")?.optJSONObject(entityId) ?: return null
+        entry.id("area_id")?.let { return it }
+        val devices = registries.optJSONObject("devices") ?: return null
+        val device = entry.id("device_id")?.let(devices::optJSONObject) ?: return null
+        return device.id("area_id") ?: device.id("parent_device_id")?.let(devices::optJSONObject)?.id("area_id")
+    }
+
+    fun generate(preferences: JSONObject, settings: JSONObject, registries: JSONObject = JSONObject()): JSONObject? {
         val prefs = preferences.takeIf { it.optBoolean("success") }?.optJSONObject("result") ?: return null
         // A malformed answer mustn't become a smaller home when EnergyPrefs skips a bad entry.
         for (key in listOf("energy_sources", "device_consumption", "device_consumption_gas", "device_consumption_water")) {
@@ -41,6 +51,6 @@ internal object EnergyPanelRead {
         val value = settings.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONObject("value")
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()
-        return EnergyPanel.dashboard(EnergyPrefs.parse(prefs), keys, HaDisplay::areaOf) { HaText.ui(it) }
+        return EnergyPanel.dashboard(EnergyPrefs.parse(prefs), keys, { areaOf(registries, it) }) { HaText.ui(it) }
     }
 }

@@ -3207,17 +3207,27 @@ class HaDashboardClientTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
     }
 
-    @Test fun energyUsesTheDeviceRegistryForNestedMeterAreas() {
+    @Test fun energyGroupsNestedMetersFromTheFirstRegistrySnapshotBeforeDisplayCatchesUp() {
         gridEnergy()
         server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.parent","ai":"hall"},{"ei":"sensor.child","di":"plug"}]}""")
         server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"kitchen"}]""")
         server.energyPrefs!!.put("device_consumption", JSONArray("""[
             {"stat_consumption":"sensor.parent"},{"stat_consumption":"sensor.child","included_in_stat":"sensor.parent"}
         ]"""))
+        // Leave the display read outstanding while the panel's registry feed gets a complete answer.
+        val command = "config/device_registry/list"
+        server.holdTypes += command
         val c = connected()
+        c.roundTrip()
+        assertEquals(1, server.commands(command).size)
+        server.holdTypes -= command
         c.fetchDashboard("energy")
         awaitCondition("the device charts and flow") { listener.configs.any { it.first == "energy" } }
-        val view = listener.configs.last().second.views.single()
+        assertNull(HaDisplay.areaOf("sensor.child"))
+        server.release(command)
+        c.roundTrip()
+        assertEquals("kitchen", HaDisplay.areaOf("sensor.child"))
+        val view = listener.configs.single { it.first == "energy" }.second.views.single()
         val flow = view.sections.last().cards.single { it.type == "energy-sankey" }
         assertFalse(flow.raw.getBoolean("group_by_area"))
         assertFalse(flow.raw.getBoolean("group_by_floor"))
