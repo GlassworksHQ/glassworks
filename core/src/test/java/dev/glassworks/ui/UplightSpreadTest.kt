@@ -5,19 +5,26 @@
 package dev.glassworks.ui
 
 import android.app.Activity
+import android.app.Application
+import android.content.ComponentCallbacks2
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlendModeColorFilter
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorFilter
 import android.graphics.ComposeShader
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.SweepGradient
 import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.provider.Settings
@@ -56,6 +63,7 @@ class UplightSpreadTest {
     private val middle = 0xffe8d5b5.toInt()
 
     @Before fun setUp() {
+        Uplight.warmedPrograms = 0
         Uplight.bakeOn = { it.run() }
         val plain = picture
         if (plain(1, 1, byteArrayOf(-1, 0, 0, -1)).getPixel(0, 0) == Color.BLUE) {
@@ -67,6 +75,7 @@ class UplightSpreadTest {
     }
 
     @After fun tearDown() {
+        Uplight.warmedPrograms = 0
         Uplight.bakeOn = bakeOn
         Uplight.picture = picture
         ShadowChoreographer.setPaused(false)
@@ -104,23 +113,112 @@ class UplightSpreadTest {
         return room.copy(lamp = lamp)
     }
 
+    private data class ProgramKey(val draw: String, val shader: String, val filter: String, val modulate: Boolean)
+
     private class DrawProbe(bitmap: Bitmap) : Canvas(bitmap) {
         var saveLayers = 0
         val shaders: MutableSet<Shader> = Collections.newSetFromMap(IdentityHashMap())
+        val keys = mutableListOf<ProgramKey>()
+        var zeroAlphaDraws = 0
+        private var probing = false
 
-        private fun record(paint: Paint?) { paint?.shader?.let(shaders::add) }
+        private inline fun probe(draw: String, paint: Paint?, call: () -> Unit) {
+            if (probing) { call(); return }
+            probing = true
+            try {
+                paint?.shader?.let(shaders::add)
+                if (paint != null && paint.alpha == 0) {
+                    zeroAlphaDraws++
+                } else {
+                    val modulate = paint != null && paint.alpha < 255
+                    keys += ProgramKey(draw, describeShader(paint?.shader), describeFilter(paint?.colorFilter), modulate)
+                }
+                call()
+            } finally {
+                probing = false
+            }
+        }
 
         override fun saveLayer(bounds: RectF?, paint: Paint?): Int { saveLayers++; return super.saveLayer(bounds, paint) }
         override fun saveLayer(left: Float, top: Float, right: Float, bottom: Float, paint: Paint?): Int { saveLayers++; return super.saveLayer(left, top, right, bottom, paint) }
         override fun saveLayerAlpha(bounds: RectF?, alpha: Int): Int { saveLayers++; return super.saveLayerAlpha(bounds, alpha) }
         override fun saveLayerAlpha(left: Float, top: Float, right: Float, bottom: Float, alpha: Int): Int { saveLayers++; return super.saveLayerAlpha(left, top, right, bottom, alpha) }
-        override fun drawRect(rect: RectF, paint: Paint) { record(paint); super.drawRect(rect, paint) }
-        override fun drawRect(r: Rect, paint: Paint) { record(paint); super.drawRect(r, paint) }
-        override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) { record(paint); super.drawRect(left, top, right, bottom, paint) }
-        override fun drawRoundRect(rect: RectF, rx: Float, ry: Float, paint: Paint) { record(paint); super.drawRoundRect(rect, rx, ry, paint) }
-        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) { record(paint); super.drawRoundRect(left, top, right, bottom, rx, ry, paint) }
-        override fun drawOval(oval: RectF, paint: Paint) { record(paint); super.drawOval(oval, paint) }
-        override fun drawPath(path: Path, paint: Paint) { record(paint); super.drawPath(path, paint) }
+        override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) = probe("bitmap", paint) { super.drawBitmap(bitmap, src, dst, paint) }
+        override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: Rect, paint: Paint?) = probe("bitmap", paint) { super.drawBitmap(bitmap, src, dst, paint) }
+        override fun drawBitmap(bitmap: Bitmap, left: Float, top: Float, paint: Paint?) = probe("bitmap", paint) { super.drawBitmap(bitmap, left, top, paint) }
+        override fun drawBitmap(bitmap: Bitmap, matrix: Matrix, paint: Paint?) = probe("bitmap", paint) { super.drawBitmap(bitmap, matrix, paint) }
+        override fun drawRect(rect: RectF, paint: Paint) = probe("rect", paint) { super.drawRect(rect, paint) }
+        override fun drawRect(r: Rect, paint: Paint) = probe("rect", paint) { super.drawRect(r, paint) }
+        override fun drawRect(left: Float, top: Float, right: Float, bottom: Float, paint: Paint) = probe("rect", paint) { super.drawRect(left, top, right, bottom, paint) }
+        override fun drawRoundRect(rect: RectF, rx: Float, ry: Float, paint: Paint) = probe(roundRectKind(rx, ry, paint), paint) { super.drawRoundRect(rect, rx, ry, paint) }
+        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) = probe(roundRectKind(rx, ry, paint), paint) { super.drawRoundRect(left, top, right, bottom, rx, ry, paint) }
+        override fun drawOval(oval: RectF, paint: Paint) = probe("oval", paint) { super.drawOval(oval, paint) }
+        override fun drawPath(path: Path, paint: Paint) = probe("path", paint) { super.drawPath(path, paint) }
+
+        private fun roundRectKind(rx: Float, ry: Float, paint: Paint): String = when {
+            rx <= 0f && ry <= 0f -> "rect"
+            paint.isAntiAlias -> "roundRect(aa)"
+            else -> "roundRect"
+        }
+
+        private companion object {
+            private val modeByNativeInt: Map<Int, String> by lazy {
+                val field = PorterDuff.Mode::class.java.getDeclaredField("nativeInt").apply { isAccessible = true }
+                PorterDuff.Mode.entries.associate { field.getInt(it) to it.name }
+            }
+
+            private fun field(obj: Any, name: String): Any? {
+                var c: Class<*>? = obj.javaClass
+                while (c != null) {
+                    val f = runCatching { c.getDeclaredField(name) }.getOrNull()
+                    if (f != null) {
+                        f.isAccessible = true
+                        return f.get(obj)
+                    }
+                    c = c.superclass
+                }
+                return null
+            }
+
+            private fun gradientStops(shader: Shader): String {
+                val count = (field(shader, "mColorLongs") as? LongArray)?.size
+                    ?: (field(shader, "mColors") as? IntArray)?.size
+                    ?: return "multi"
+                val tile = field(shader, "mTileMode")
+                return if (count == 2 && tile == Shader.TileMode.CLAMP) "simple" else "multi"
+            }
+
+            private fun describeShader(shader: Shader?): String = when (shader) {
+                null -> "none"
+                is BitmapShader -> "bitmap"
+                is RadialGradient -> "radial(${gradientStops(shader)})"
+                is LinearGradient -> "linear(${gradientStops(shader)})"
+                is SweepGradient -> "sweep"
+                is ComposeShader -> {
+                    val a = field(shader, "mShaderA") as? Shader
+                    val b = field(shader, "mShaderB") as? Shader
+                    val rawMode = field(shader, "mPorterDuffMode") ?: field(shader, "mXferMode") ?: field(shader, "mMode")
+                    val mode = when (rawMode) {
+                        is Int -> modeByNativeInt[rawMode] ?: "mode=$rawMode"
+                        is PorterDuff.Mode -> rawMode.name
+                        else -> rawMode?.toString() ?: "?"
+                    }
+                    "compose(${describeShader(a)},${describeShader(b)},$mode)"
+                }
+                else -> shader.javaClass.simpleName
+            }
+
+            private fun describeFilter(filter: ColorFilter?): String = when (filter) {
+                null -> "none"
+                is PorterDuffColorFilter -> {
+                    val mode = runCatching { PorterDuffColorFilter::class.java.getMethod("getMode").invoke(filter) }.getOrNull()
+                        ?: field(filter, "mMode")
+                    "blend($mode)"
+                }
+                is BlendModeColorFilter -> "blend(${filter.mode})"
+                else -> filter.javaClass.simpleName
+            }
+        }
     }
 
     @Test fun spreadingReusesItsShadersAndDrawsWithoutAnOffscreenLayer() {
@@ -254,8 +352,8 @@ class UplightSpreadTest {
             view.lamp(samePixels, w * 0.25f, h.toFloat(), slitW, revealMs = 1700, line = lineY)
             advance(5)
             var last = 0
-            // At scale != 1 (level < 1), ComposeShader on API 34 drops paint filtering against dithered texels (~3 steps);
-            // mean difference stays well under 2.5 steps, proving the overlap never raises or shifts the room level.
+            // At scale != 1 (level < 1), ComposeShader on API 34 drops paint filtering against dithered texels (~3 steps),
+            // and holding masked paints at 254/255 adds ~1 step of u8 SRC_OVER rounding; mean stays under 3.0 steps.
             val peakLimit = if (level == 1f) 3 else 5
             for (percent in listOf(10, 25, 50, 75, 90)) {
                 advance((percent - last) * 17)
@@ -263,7 +361,7 @@ class UplightSpreadTest {
                 val frame = render(view)
                 val diff = maxChannelDiff(rest, frame)
                 val mean = meanChannelDiff(rest, frame)
-                assertTrue("room level shifted (${maxChannelDiffInfo(rest, frame)}, mean=$mean) at $percent% (level=$level withLamp=$withLamp)", diff <= peakLimit && mean < 2.5)
+                assertTrue("room level shifted (${maxChannelDiffInfo(rest, frame)}, mean=$mean) at $percent% (level=$level withLamp=$withLamp)", diff <= peakLimit && mean < 3.0)
             }
         }
         // With room + lamp together (Draws.BOTH), outside the mask stays constant during fade-in AND once the front
@@ -401,7 +499,8 @@ class UplightSpreadTest {
         advance(200) // past 100%: front is gone
         val done = render(view)
         val endJump = maxChannelDiff(almostDone, done)
-        assertTrue("end of spread jumped by $endJump", endJump <= 5)
+        // Holding masked paints at 254/255 adds 1 step on top of API 34 ComposeShader sampling when front finishes.
+        assertTrue("end of spread jumped by $endJump", endJump <= 6)
         val cornerBefore = almostDone.getPixel(w - 10, 10)
         val cornerAfter = done.getPixel(w - 10, 10)
         for (shift in listOf(16, 8, 0)) {
@@ -424,7 +523,7 @@ class UplightSpreadTest {
         for (shift in listOf(16, 8, 0)) {
             assertTrue(
                 "WALL_XL far corner jumped (${Integer.toHexString(xlCornerBefore)} -> ${Integer.toHexString(xlCornerAfter)})",
-                abs(((xlCornerBefore ushr shift) and 255) - ((xlCornerAfter ushr shift) and 255)) <= 2,
+                abs(((xlCornerBefore ushr shift) and 255) - ((xlCornerAfter ushr shift) and 255)) <= 3,
             )
         }
     }
@@ -707,5 +806,148 @@ class UplightSpreadTest {
                 }
             }
         }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun everyProgramKeyUsedDuringSpreadIsAlreadyLinkedBeforeItStarts() {
+        for (withLamp in listOf(true, false)) for (level in listOf(1f, 0.8f, 0.2f)) {
+            Uplight.warmedPrograms = 0
+            val view = attached(480, 280)
+            val ours = setupWash(480f, 280f, underStack = false, home = null, withLamp = withLamp)
+            val home = setupWash(480f, 280f, underStack = false, home = homeLight, withLamp = withLamp)
+            val lineY = if (withLamp) 268f else 280f
+            view.lamp(ours, 118f, 280f, 120f, line = lineY)
+            view.level(level)
+
+            val restProbe = DrawProbe(Bitmap.createBitmap(480, 280, Bitmap.Config.ARGB_8888))
+            view.draw(restProbe)
+            val restKeys = restProbe.keys.toSet()
+            assertTrue("rest draws keys (withLamp=$withLamp level=$level)", restKeys.isNotEmpty())
+
+            // Early link: at most one new program key per frame, never using alpha == 0.
+            view.warmSpread()
+            val earlyKeys = LinkedHashSet<ProgramKey>()
+            for (step in 0 until Uplight.WARM_STEPS) {
+                val probe = DrawProbe(Bitmap.createBitmap(480, 280, Bitmap.Config.ARGB_8888))
+                view.draw(probe)
+                assertEquals("early link step $step must not draw alpha=0", 0, probe.zeroAlphaDraws)
+                val added = probe.keys.filter { it !in restKeys && it !in earlyKeys }.distinct()
+                assertTrue("more than 1 program linked on warm frame $step: $added", added.size <= 1)
+                earlyKeys.addAll(added)
+                advance(15)
+            }
+            assertEquals("all warm steps ran", Uplight.WARM_STEPS, Uplight.warmedPrograms)
+            val known = restKeys + earlyKeys
+
+            // Run the entire 1700 ms spread, sampled every 15 ms (~60 fps).
+            view.prepare(home)
+            view.lamp(home, 118f, 280f, 120f, revealMs = 1700, line = lineY)
+            val firstUnlinked = LinkedHashSet<ProgramKey>()
+            val midUnlinked = LinkedHashSet<ProgramKey>()
+            val seenInMove = LinkedHashSet<ProgramKey>()
+            var activeFrames = 0
+            for (frame in 0..115) {
+                advance(15)
+                val probe = DrawProbe(Bitmap.createBitmap(480, 280, Bitmap.Config.ARGB_8888))
+                view.draw(probe)
+                assertEquals("no saveLayer on frame $frame (withLamp=$withLamp level=$level)", 0, probe.saveLayers)
+                if (view.colorNow != ours.color && view.colorNow != home.color) activeFrames++
+                for (k in probe.keys) {
+                    if (k !in known) {
+                        if (seenInMove.isEmpty() || activeFrames <= 1) firstUnlinked += k else midUnlinked += k
+                    }
+                    seenInMove += k
+                }
+            }
+            assertTrue("spread played (withLamp=$withLamp level=$level)", activeFrames > 10)
+            assertTrue(
+                "unlinked keys during spread (withLamp=$withLamp level=$level) first=$firstUnlinked mid=$midUnlinked known=$known",
+                firstUnlinked.isEmpty() && midUnlinked.isEmpty(),
+            )
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun earlyLinkChangesNoPixelAndDrawsNothingOnceDone() {
+        for (withLamp in listOf(true, false)) for (level in listOf(1f, 0.2f)) {
+            Uplight.warmedPrograms = 0
+            val w = 320; val h = 188
+            val view = attached(w, h)
+            val ours = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = null, withLamp = withLamp)
+            val lineY = if (withLamp) h - 8f else h.toFloat()
+            view.lamp(ours, w * 0.25f, h.toFloat(), 80f, line = lineY)
+            view.level(level)
+
+            val restBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val restProbe = DrawProbe(restBmp)
+            view.draw(restProbe)
+            val restDraws = restProbe.keys.size
+
+            view.warmSpread()
+            for (step in 0 until Uplight.WARM_STEPS) {
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val probe = DrawProbe(bmp)
+                view.draw(probe)
+                assertEquals("step $step adds exactly 1 warm draw", restDraws + 1, probe.keys.size)
+                assertEquals("step $step uses non-zero alpha", 0, probe.zeroAlphaDraws)
+                assertTrue("step $step changed pixels (withLamp=$withLamp level=$level)", restBmp.sameAs(bmp))
+
+                // A second draw in the same frame before the next vsync must not advance to the next warm step.
+                val sameFrame = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+                view.draw(sameFrame)
+                assertEquals("at most 1 warm draw per frame (step $step)", restDraws, sameFrame.keys.size)
+                advance(15)
+            }
+
+            // Once done, further frames and repeat warmSpread() calls draw nothing extra.
+            val doneBmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val doneProbe = DrawProbe(doneBmp)
+            view.draw(doneProbe)
+            assertEquals("no warm draws after completion", restDraws, doneProbe.keys.size)
+            assertTrue("pixels match rest after completion", restBmp.sameAs(doneBmp))
+
+            view.warmSpread()
+            val repeatProbe = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+            view.draw(repeatProbe)
+            assertEquals("repeat warmSpread draws nothing once done", restDraws, repeatProbe.keys.size)
+        }
+
+        // Re-arms after trimMemory(TRIM_MEMORY_UI_HIDDEN) and after screen off -> wake, and yields if a move starts.
+        Uplight.warmedPrograms = 0
+        val w = 320; val h = 188
+        val view = attached(w, h)
+        val ours = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = null, withLamp = true)
+        val home = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = homeLight, withLamp = true)
+        view.lamp(ours, w * 0.25f, h.toFloat(), 80f, line = h - 8f)
+        val restProbe = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        view.draw(restProbe)
+        val restDraws = restProbe.keys.size
+
+        view.warmSpread()
+        repeat(Uplight.WARM_STEPS) { view.draw(DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))); advance(15) }
+        assertEquals(Uplight.WARM_STEPS, Uplight.warmedPrograms)
+
+        (view.context.applicationContext as Application).onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals("trimMemory UI_HIDDEN re-arms warming", 0, Uplight.warmedPrograms)
+        view.warmSpread()
+        val afterTrim = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        view.draw(afterTrim)
+        assertEquals("warms again after trimMemory", restDraws + 1, afterTrim.keys.size)
+        assertEquals(1, Uplight.warmedPrograms)
+
+        view.awake = false
+        view.awake = true
+        assertEquals("screen wake re-arms warming", 0, Uplight.warmedPrograms)
+        view.warmSpread()
+        repeat(2) { view.draw(DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))); advance(15) }
+        assertEquals(2, Uplight.warmedPrograms)
+
+        // Starting a spread mid-warm cancels warming and plays the move directly.
+        view.prepare(home)
+        view.lamp(home, w * 0.25f, h.toFloat(), 80f, revealMs = 1700, line = h - 8f)
+        advance(200)
+        view.draw(DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+        assertEquals("spread cancels in-progress warming", 2, Uplight.warmedPrograms)
+        assertFalse("spread plays even if early link did not finish", view.colorNow == ours.color || view.colorNow == home.color)
     }
 }
