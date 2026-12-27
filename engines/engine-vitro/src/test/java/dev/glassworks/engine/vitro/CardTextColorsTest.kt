@@ -247,6 +247,18 @@ class CardTextColorsTest {
         assertEquals(12f, card.cardTheme.cardBorderRadiusDp)
     }
 
+    @Test fun aBackgroundVariableOnlyReplacesTheDrawableWhenItsValueChanges() {
+        val root = stack("""{"type":"entities","entities":[],"card_mod":{"style":"ha-card { background: var(--tone, red); }"}}""")
+        val card = root.all<CardSurface>().single { it.cardType == "entities" }
+        answer("shade", ":host { --brand: red; --tone: blue; }")
+        val before = card.background
+        assertEquals(Color.BLUE, card.activeCardMod.backgroundColor)
+        answer("shade", ":host { --brand: lime; --tone: blue; }")
+        assertTrue("changing brand replaced the background", before === card.background)
+        answer("shade", ":host { --brand: lime; --tone: cyan; }")
+        assertEquals(Color.CYAN, card.activeCardMod.backgroundColor)
+    }
+
     @Test fun aChildAnswerSeesAnEarlierAnswerAndACycleUsesItsFallback() {
         val root = stack("""{"type":"tile","entity":"light.desk","card_mod":{"style":"ha-card { --primary-text-color: {{ child }}; }"}}""")
         val title = root.all<TileCardView>().single().titleView
