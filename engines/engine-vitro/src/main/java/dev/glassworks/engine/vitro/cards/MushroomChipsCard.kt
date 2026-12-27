@@ -109,8 +109,7 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      */
     private fun chipStyle(c: JSONObject): ChipStyle {
         val mod = c.optJSONObject("card_mod") ?: return style
-        val outer = ctx.styleVars(cardOwnVars)
-        val own = ThemeResolver.parseCardMod(mod, outer, ctx.theme).declarations
+        val own = ThemeResolver.parseCardMod(mod, ctx.styleVars(cardOwnVars), ctx.theme).declarations
             .filterKeys { it.startsWith("chip-") && it != "chip-spacing" }
         return if (own.isEmpty()) style else ChipStyle.resolve(ctx, cardOwnVars + own)
     }
@@ -162,10 +161,8 @@ class MushroomChipsCardView(private val ctx: VitroCardContext, config: CardConfi
      * and the card's other declarations (a second pass, so `--a: var(--b)` on the same card works).
      */
     private fun ownVars(ctx: VitroCardContext, config: CardConfig): Map<String, String> {
-        // The same scopes as `theme + card vars` and `+ its own`, reusing a map when there's nothing to add, so a
-        // parse already made (by the card's surface, or the first pass) is reused.
-        val outer = ctx.styleVars()
-        val first = ThemeResolver.cardStyleForLayout(config.raw, outer, ctx.theme).declarations
+        // Only repeat the lookup when the card adds declarations of its own.
+        val first = ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme).declarations
         return if (first.isEmpty()) first else ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(first), ctx.theme).declarations
     }
 

@@ -524,6 +524,13 @@ class CardTextColorsTest {
         assertEquals(56f, ChipStyle.resolve(ctx, emptyMap()).height)
     }
 
+    @Test fun aHeadingReadsTheColorFallbackWhenTheOuterVariableIsMasked() {
+        ctx.cardVars = mapOf("ink" to "initial")
+        val config = LovelaceParser.parseCard(JSONObject("""{"type":"heading","heading":"Desk",
+            "card_mod":{"style":"ha-card { --primary-text-color: var(--ink, red); }"}}"""))
+        assertEquals(Color.RED, HeadingCardView(ctx, config).text("Desk"))
+    }
+
     @Test fun aMaskedHeadingHeightUsesItsFallback() {
         ctx.cardVars = mapOf("tall" to "initial")
         val root = card("""{"type":"heading","heading":"Desk","card_mod":{"style":"ha-card { height: var(--tall, 48px); }"}}""")
