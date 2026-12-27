@@ -15,6 +15,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.graphics.Shader
 import android.util.Log
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.ui.Dither
 import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.SetupLight
@@ -41,7 +42,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
         val v = FloatArray(8)
         private var mask: StageOutline? = null
 
-        fun outline() = mask?.also { it.fit(this) } ?: StageOutline(this).also { mask = it }
+        fun outline(subpixels: Boolean = true) = mask?.also { it.fit(this, subpixels) } ?: StageOutline(this).also { mask = it }
 
         fun set(from: Pose) = apply { from.v.copyInto(v) }
 
@@ -172,7 +173,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
 
     /** Translate the mask, gradients and picture together from the coordinates where the path was built. */
     private inline fun outline(c: Canvas, at: Pose, draw: StageOutline.() -> Unit) {
-        val shape = at.outline()
+        val shape = at.outline(AppWindow.subpixelPathMasks || !c.isHardwareAccelerated)
         val save = c.save()
         c.translate(at.v[4] - shape.p.v[4], at.v[5] - shape.p.v[5])
         shape.draw()

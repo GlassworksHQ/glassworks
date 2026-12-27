@@ -303,8 +303,10 @@ class SetupStageTest {
     }
 
     /** Android 8 keeps its mask only while the path generation stays the same. */
-    private class Paths : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
+    private class Paths(private val hardware: Boolean = false) : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
         val drawn = mutableMapOf<Int, RectF>()
+
+        override fun isHardwareAccelerated() = hardware
 
         override fun drawPath(path: Path, paint: Paint) {
             drawn[path.generationId] = RectF().also { path.computeBounds(it, false) }
@@ -348,6 +350,24 @@ class SetupStageTest {
             paint.mark(canvas, tile, 1f, 1f)
         }
         assertEquals(150f, canvas.drawn.values.single().centerY(), .001f)
+    }
+
+    @Test fun aNewerWindowKeepsTheExactEdgeBetweenPixels() {
+        val canvas = Paths(hardware = true)
+        val paint = StagePaint()
+        val tile = StagePaint.Pose()
+        fun at(y: Float) {
+            tile.lie(220f, 150f, 1f, 16f, .24f)
+            tile.slide(0f, y - 150f)
+            paint.mark(canvas, tile, 1f, 1f)
+        }
+        at(150f)
+        at(149f)
+        assertEquals("a whole pixel uses the same mask", 1, canvas.drawn.size)
+        at(148.75f)
+        at(148.75f)
+        assertEquals(2, canvas.drawn.size)
+        assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
     }
 
     @Test fun theMaskKeepsUpWithThePlateSizeAndCorners() {

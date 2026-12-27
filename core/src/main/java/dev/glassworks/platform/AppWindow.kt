@@ -42,6 +42,9 @@ internal object AppWindow {
     /** Android 8's window renderer dithers gradients even where a path has zero coverage (#4709). */
     val dithersOutsidePaths: Boolean get() = Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.O_MR1
 
+    /** The old window renderer can move a path mask by part of a pixel. Skia can snap it to a whole pixel (#4726). */
+    val subpixelPathMasks: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
+
     /** [turn] can move a view: Android 10 and later. */
     val turns: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 

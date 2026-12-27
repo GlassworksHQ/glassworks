@@ -19,11 +19,13 @@ internal class StageOutline(at: Pose) {
 
     init { trace(path, 0f) }
 
-    /** Only the two edge vectors and the two corner radii matter. The canvas moves the origin (4, 5). */
-    fun fit(at: Pose) {
+    /** The two edge vectors and the corner radii give the shape. Check the pixel grid on Skia, too. */
+    fun fit(at: Pose, subpixels: Boolean) {
         val a = p.v
         val b = at.v
-        if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[6] == b[6] && a[7] == b[7]) return
+        if (a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == b[3] && a[6] == b[6] && a[7] == b[7]) {
+            if (subpixels || (a[4] - b[4]) % 1f == 0f && (a[5] - b[5]) % 1f == 0f) return
+        }
         p.set(at)
         trace(path, 0f)
         depth = Float.NaN
