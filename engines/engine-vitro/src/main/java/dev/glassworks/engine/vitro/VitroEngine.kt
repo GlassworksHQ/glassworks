@@ -1052,8 +1052,10 @@ class VitroEngine(
             host.onPageStart(pageUrl)
             host.onLocationChange(pageUrl)
 
-            // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
-            if (origin == currentOrigin) client?.refreshToken(force = false) {}
+            // A new sign-in or sign-out on the same origin is seen by the token check ([signInChanged], [signedOut]).
+            val beforeClient = client
+            if (origin == currentOrigin) beforeClient?.refreshToken(force = false) {}
+            if (beforeClient != null && client == null) return
             // Edited while HA's page was up: from what HA answered then, never the views from before it.
             edited.newer(url)?.takeIf { origin == currentOrigin && client != null }?.let { newer ->
                 frontendDashboards.edited(origin to dashPath)
@@ -1129,14 +1131,15 @@ class VitroEngine(
                                 val changed = cachedSession != (origin to tok)
                                 cachedToken = tok
                                 cachedSession = origin to tok
-                                // Islands whose page stays (a kept dashboard after a reconnect, or a token refreshed
-                                // on a live connection: the client asks for it every 30 s) get it now. The same token
-                                // again (the provider's cached one) tells nobody.
+                                // Islands whose page stays get refreshed tokens; the same cached token tells nobody.
                                 if (changed) tokenWatchers.forEach { runCatching { it() } }
                                 if (signInWatch.changed(result)) main.post { if (generation == clientGeneration && !disposed) signInChanged() }
                             }
-                            // The warm start's sign-in: a token, or none once signed out (a Transient failure isn't a sign-out).
                             if (generation == clientGeneration && result !is HaToken.Transient) listener.warm.token((result as? HaToken.Ok)?.token)
+                            if (result is HaToken.SignedOut && generation == clientGeneration) {
+                                val clear = { if (generation == clientGeneration && !disposed) signedOut(origin) }
+                                if (android.os.Looper.myLooper() == main.looper) clear() else main.post(clear)
+                            }
                             done(result)
                         }
                     }
@@ -1378,17 +1381,18 @@ class VitroEngine(
             frontendDashboards.clear(); overviewHome = null; edited.forget()
         }
 
-        /**
-         * The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. The
-         * History panel on screen goes with the old client, and its URL loads again: HA's frontend shows it, with the
-         * new sign-in (the native panel opens only on a connected client).
-         */
+        /** The panel signed in again ([VitroSignIn.Watch]): drop the old user's states and views, then reconnect. */
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
             val history = NativePanels.isOpen(vitroView)
-            dropClient(currentOrigin ?: return)
-            forgetServer()
+            dropClient(currentOrigin ?: return); forgetServer(); displayedDashboard = null
             if (nativeActive || history) currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
+        }
+
+        /** Signed out while the socket was still up (#4789): retire the client, clear all views and hand off. */
+        private fun signedOut(base: String) {
+            dropClient(base); forgetServer(); displayedDashboard = null; lastNativeUrl = null
+            host.onLocationChange("$base/auth/authorize")
         }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */

@@ -728,11 +728,19 @@ class WarmStartTest {
         themesChange("#00ff00")
         assertTrue("written through while signed in", server1.readText().contains("#00ff00"))
 
-        // Signed out: the token goes, the warm start goes, and the page is still connected with its old answers due.
+        // Signed out: a theme answer already in flight cannot restore the warm cache, and the client retires.
+        server.holdTypes += "frontend/get_themes"
+        server.themes = JSONObject(server.themes.toString()).apply {
+            getJSONObject("themes").getJSONObject("glass_night").put("primary-color", "#0000ff")
+        }
+        server.pushEvent(server.eventSubscriptionId("themes_updated")!!, JSONObject().put("event_type", "themes_updated"))
+        awaitMain("theme request in flight") { server.commands("frontend/get_themes").size == 3 }
         token = null
         assertTrue(HaPageData.forgetWarmStart(activity.applicationContext.cacheDir))
-        settle(300)
-        themesChange("#0000ff")
+        server.release("frontend/get_themes")
+        awaitMain("signed-out client retired") { vitroView(page).dashboard == null }
+        settle(200)
+        flushCache()
         assertFalse("nothing of the old sign-in comes back", warmDir.exists() && warmDir.walkTopDown().any { it.isFile })
     }
 

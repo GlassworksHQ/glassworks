@@ -265,6 +265,56 @@ class VitroSignInTest {
         p.load(living)
     }
 
+    @Test fun signOutWhileSocketIsConnectedRetiresClientAndClearsDashboardOnLoad() {
+        val p = readyPage()
+        val vv = vitroView(p)
+        val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
+        assertNotNull(vv.dashboard)
+        assertTrue(vv.contentHost.childCount > 0)
+        assertNotNull(store["light.lounge_lamp"])
+        val readiesBefore = host.messages("ready").size
+        val connectsBefore = server.connectUrls.size
+        // MainActivity.authListener(false) calls page.load(prefs.url) while the socket is still up.
+        cached = HaToken.SignedOut("not signed in")
+        refreshed = HaToken.SignedOut("not signed in")
+        p.load(living)
+        idle()
+        assertNull("client retired on SignedOut", client(p))
+        assertNull("shown dashboard cleared", vv.dashboard)
+        assertEquals("all views dropped", 0, vv.contentHost.childCount)
+        assertNull("entity store cleared", store["light.lounge_lamp"])
+        assertEquals("same-dashboard shortcut did not reuse old views", readiesBefore, host.messages("ready").size)
+        assertEquals("no new connection opened while signed out", connectsBefore, server.connectUrls.size)
+        assertEquals(authorize, host.locations.last())
+        // Signing back in connects a fresh client and loads the dashboard again.
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "new-token")
+        cached = HaToken.Ok("new-token", signIn = 2)
+        refreshed = HaToken.Ok("new-token", signIn = 2)
+        p.load(living)
+        awaitMain("signed back in") { host.messages("ready").size > readiesBefore && vv.dashboard != null }
+        assertEquals("new-token", auths().last())
+    }
+
+    @Test fun signOutWhileSocketIsConnectedIsCaughtByPeriodicTokenCheck() {
+        val p = readyPage(keepAliveMs = 100)
+        val vv = vitroView(p)
+        val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
+        assertNotNull(vv.dashboard)
+        cached = HaToken.SignedOut("not signed in")
+        refreshed = HaToken.SignedOut("not signed in")
+        awaitMain("periodic check retires signed-out client") { client(p) == null }
+        assertNull(vv.dashboard)
+        assertEquals(0, vv.contentHost.childCount)
+        assertNull(store["light.lounge_lamp"])
+        assertEquals(authorize, host.locations.last())
+    }
+
+    @Test fun signOutWhileSocketIsConnectedClosesOpenQuestions() = openQuestionsGoWhen { p ->
+        cached = HaToken.SignedOut("not signed in")
+        refreshed = HaToken.SignedOut("not signed in")
+        p.load(living)
+    }
+
     @Test fun anotherHomeAssistantClosesTheLastOnesQuestions() = openQuestionsGoWhen { p ->
         server.refuseConnections = true
         val other = "http://192.0.2.20:8123/wall-test/living"
