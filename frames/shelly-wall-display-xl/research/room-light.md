@@ -1,14 +1,18 @@
 ---
 topic: display
-evidence: read
+evidence: verified
 ---
 
 # Why can Room light stay blank after startup?
 
-**Status (2026-12-26) · untested on our XL.** [Sopsy, #4703](https://github.com/GlassworksHQ/glassworks/issues/4703)
-reports this on Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. **The unit of
-`ABS_MISC` is open pending paired XL measurements.** Keep the app on Android's listener until
-we know how to interpret the input value.
+**Status (2026-12-26) · verified in the dark on one XL.** After two restarts the isolated
+probe waited for Android and ran its fallback on all ten starts. **The unit of `ABS_MISC`
+is open pending daylight measurements.** Keep the app on Android's listener until we know
+how to interpret a nonzero value.
+
+[Sopsy, #4703](https://github.com/GlassworksHQ/glassworks/issues/4703) reports the issue on
+Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. The evening trial used a separate
+probe app alongside Glassworks 1.2.0. It did not test both firmware versions.
 
 ## Question
 
@@ -58,7 +62,7 @@ haven't independently checked the library or calibrated that conversion.
 
 3. **Trace the units** (2026-12-26, read). [Android's light event](https://developer.android.com/reference/android/hardware/SensorEvent#values)
    specifies lux. The [XL inventory](hardware-interfaces.md) verified live light events and
-   identified the input node. It contains no simultaneous axis and Android readings.
+   identified the input node. It contains no simultaneous nonzero axis and Android readings.
 
    - Rockchip's [4.19 input layer](https://github.com/rockchip-linux/kernel/blob/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/sensor-dev.c#L1898-L1905)
      assigns the same node name and axes to different light drivers. Its
@@ -78,6 +82,28 @@ haven't independently checked the library or calibrated that conversion.
    either cancellation started an unexpected command. Removing the queued-result guard delivered
    the old value after restart. Bypassing the command failed both tests. The tests use a synthetic
    conversion to catch accidental delivery of raw counts. It says nothing about the XL's scale.
+
+5. **Start in the dark** (2026-12-26, verified on a real XL). Speed confirmed the bound driver
+   name `ls_stk3a5x`. The room stayed dark and the input axis read zero throughout. The separate
+   probe ran five times per condition, once per fresh process. Each start produced one reading.
+   All times are milliseconds from the start of the probe, including the 350 ms grace period
+   when the lookup ran.
+
+   | Panel state | Node lookup | First reading | Value |
+   |---|---|---|---:|
+   | Up for 4.5 days | None of 5 | 83–90 ms | 0 |
+   | After the B3 pinner trial reboot | Found on 5 of 5, 521–578 ms | 656–711 ms | 0 |
+   | After the final reboot without a trial module | Found on 5 of 5, 383–556 ms | 499–689 ms | 0 |
+
+   Android responded before lookup on the long-running panel. After each reboot the listener
+   was still waiting when the lookup began. The same behavior after module removal means we
+   cannot attribute the delay to B3. After the first reboot `dumpsys sensorservice` showed no
+   Android light events. Glassworks logged finding the sensor but had no existing lux status
+   line. The installed app's brightness and time to first reading remain unmeasured.
+
+   The evening probe used the original reader before the conversion was separated. The logs
+   confirm the fallback ran and found the node. They do not tag the winning source if a callback
+   races the read. Zero in the dark fits both a level and a lux reading.
 
 ## Result
 
@@ -112,6 +138,6 @@ Remove only the test app when done.
 
 ## Open questions
 
-Can an ordinary app read both the device name and the input node on each build? Does the current
-axis value match Android lux across lighting conditions? A second app can keep the sensor active,
-so these five starts alone cannot reproduce every cold boot.
+Do paired nonzero axis values and Android events agree across lighting conditions and builds?
+Does an ordinary app have the same access on the other build? A second app can keep the sensor
+active, so the 15 probe starts alone cannot reproduce every cold boot.
