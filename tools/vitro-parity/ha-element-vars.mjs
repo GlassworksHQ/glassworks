@@ -12,7 +12,6 @@ import { startFake } from './lib/fake.mjs';
 
 const root = resolve(fileURLToPath(new URL('../../', import.meta.url)));
 const corpus = join(root, 'engines/engine-vitro/src/test/parity');
-const out = join(root, 'engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json');
 const pin = join(root, 'tools/vitro-parity/frontend_pin.py');
 const python = (...args) => execFileSync('python3', args, { cwd: root, encoding: 'utf8' }).trim();
 const sorted = entries => Object.fromEntries(entries.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
@@ -49,15 +48,18 @@ async function capture(browser, release) {
       assert.deepEqual(values.Absent, {});
       for (const name of ['default', 'Missing', 'Empty']) assert.deepEqual(values[name], mode === 'dark' ? values.Probe : {});
       assert.ok(values.Probe['primary-text-color']);
+      const probe = new Map(Object.entries(values.Probe));
+      const derived = new Set();
       // processTheme adds these after the theme overrides. Recreate them at that point in Vitro too.
-      for (const [name, value] of Object.entries(values.Probe)) {
+      for (const [name, value] of probe) {
         if (!/^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) continue;
         const hex = value.length <= 5 ? value.slice(1, 4).replace(/./g, '$&$&') : value.slice(1, 7);
         const rgb = hex.match(/../g).map(v => parseInt(v, 16)).join(',');
-        assert.equal(values.Probe['rgb-' + name], rgb, name);
-        delete values.Probe['rgb-' + name];
+        const key = 'rgb-' + name;
+        assert.equal(probe.get(key), rgb, name);
+        derived.add(key);
       }
-      data[mode] = sorted(Object.entries(values.Probe));
+      data[mode] = sorted([...probe].filter(([k]) => !derived.has(k)));
     }
     console.log(release, frontend, Object.keys(data.light).length, Object.keys(data.dark).length);
     return data;
@@ -81,6 +83,8 @@ try {
   }
   const json = JSON.stringify(table, null, 2) + '\n';
   if (process.argv.includes('--check')) {
-    if (readFileSync(out, 'utf8') !== json) throw new Error('Stale HA element variables. Run tools/vitro-parity/ha-element-vars.mjs');
-  } else writeFileSync(out, json);
+    if (readFileSync(new URL('../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json', import.meta.url), 'utf8') !== json) {
+      throw new Error('Stale HA element variables. Run tools/vitro-parity/ha-element-vars.mjs');
+    }
+  } else writeFileSync(new URL('../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json', import.meta.url), json);
 } finally { await browser.close(); }
