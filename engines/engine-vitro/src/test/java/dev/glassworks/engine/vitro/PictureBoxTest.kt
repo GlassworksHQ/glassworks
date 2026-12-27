@@ -90,7 +90,7 @@ class PictureBoxTest {
             assertEquals("$format", 1440 to 810, size(sharp))
             assertEquals("its own size is kept beside it", 1920 to 1080, VitroImageCache.naturalSize(sharp!!))
             assertEquals("$format: as many bytes a pixel as before", ImageBody.decodeBytes(photo)!!.config, sharp.config)
-            if (format == Bitmap.CompressFormat.JPEG) assertEquals("two for a photo", Bitmap.Config.RGB_565, sharp.config)
+            if (format == Bitmap.CompressFormat.JPEG) assertEquals("four for one of four flat colors", Bitmap.Config.ARGB_8888, sharp.config)
             assertEquals("$format, three quarters", 640 to 360, size(ImageBody.decodeBytes(photo, box = whole(600, 0))))
         }
     }

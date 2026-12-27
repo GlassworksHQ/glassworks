@@ -1,0 +1,12 @@
+{
+ "title": "Picture with six-pixel walls on a 1920 by 1080 floor plan (s1 density, #4687)",
+ "frames": [],
+ "card": {
+  "type": "picture",
+  "image": "/local/vitro-harness-fixtures/images/thin-walls.png"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

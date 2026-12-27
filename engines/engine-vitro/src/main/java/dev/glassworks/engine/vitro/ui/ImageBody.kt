@@ -244,7 +244,7 @@ internal object ImageBody {
      * How a picture is read: in [full] color, or in 16 bits a pixel, dithered ([PictureColors]) unless it's a camera's, which changes too
      * often to spend time on ([still] false). [parts] opens it to read strip by strip, which one that comes [inPasses] isn't.
      */
-    private class Read(val full: Boolean, val still: Boolean, val parts: () -> BitmapRegionDecoder?, val inPasses: () -> Boolean) {
+    private class Read(val full: Boolean, val still: Boolean, val parts: () -> BitmapRegionDecoder?, val staticPng: () -> Boolean, val inPasses: () -> Boolean) {
         /** 32 bits, to begin with at least. */
         val deep get() = full || still
 
@@ -284,7 +284,8 @@ internal object ImageBody {
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(bytes, 0, length, true) }
-        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(bytes, length) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(bytes, length) }) { PictureColors.inPasses(bytes, length) }
+        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
     }
 
     /**
@@ -326,7 +327,11 @@ internal object ImageBody {
                 if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
-                    ?.let { if (deep) PictureColors.lighter(it) else it }
+                    ?.let {
+                        // An opaque PNG may still have an alpha channel. Check its final pixels on the picture thread.
+                        if (dither && it.hasAlpha() && bounds.outMimeType == "image/png") PictureColors.lookThrough(it)
+                        if (deep) PictureColors.lighter(it) else it
+                    }
                     ?: run { stored.recycle(); null }
             } catch (_: OutOfMemoryError) {
                 null
@@ -343,7 +348,22 @@ internal object ImageBody {
         val opts = options(bounds, read.deep, maxDim) ?: return null
         val part = small?.let { if (turned.quarter) it.part(bounds.outHeight, bounds.outWidth) else it.part(bounds.outWidth, bounds.outHeight) }
         if (part != null) opts.inSampleSize = part
-        val fitting = box?.takeIf { !it.small }?.let { decodeFitting(bounds, turned, read, it, maxDim, decode) }
+        val png = read.still && bounds.outMimeType == "image/png" && maxDim == VitroCardContext.MAX_IMAGE_DIM && small == null && read.staticPng()
+        val target = if (png) PlanPng.size(box, bounds.outWidth, bounds.outHeight) else null
+        var deferred = false
+        val filtered = target?.let {
+            synchronized(largeLock) {
+                try {
+                    PlanPng.read(bounds.outWidth, bounds.outHeight, it, { deferred = true }, decode)
+                } catch (_: OutOfMemoryError) {
+                    deferred = true
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                }
+            }
+        }
+        val fitting = filtered ?: box?.takeIf { !it.small }?.let { decodeFitting(bounds, turned, read, it, maxDim, decode) }
         val stored = if (fitting == null) smoothly(bounds, opts, if (part != null) 1 else maxDim, decode) else null
         val upright = stored?.let { turned.apply(it) }
         val few = bounds.outWidth.toLong() * bounds.outHeight <= FEW_PX
@@ -354,7 +374,10 @@ internal object ImageBody {
             naturalSizeOut[0] = width
             naturalSizeOut[1] = height
         }
-        return shown?.also { VitroImageCache.recordNaturalSize(it, width, height) }
+        return shown?.also {
+            val plan = deferred || filtered != null || (png && target == null && it.config == Bitmap.Config.ARGB_8888)
+            VitroImageCache.recordNaturalSize(it, width, height, plan, deferred)
+        }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
@@ -374,7 +397,8 @@ internal object ImageBody {
         fun turn(): PhotoTurn = PhotoTurn.of(head)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(file.path, true) }
-        return decodeTurned(bounds, ::turn, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(head) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
+        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(head) }) { PictureColors.inPasses(head) }
+        return decodeTurned(bounds, ::turn, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
     }
 
     /**

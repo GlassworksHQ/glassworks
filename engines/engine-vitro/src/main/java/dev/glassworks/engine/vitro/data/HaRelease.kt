@@ -176,4 +176,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
     LINK_USER_ICON(2026, 12),
+
+    /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
+    ENERGY_PANEL_COMBINE(2026, 12),
 }

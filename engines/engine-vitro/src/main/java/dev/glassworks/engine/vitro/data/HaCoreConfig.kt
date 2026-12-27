@@ -12,12 +12,23 @@ import org.json.JSONObject
  * config is edited). A read Home Assistant refuses changes nothing: the last good config stays, and the next event or
  * connection reads it again.
  */
-internal object HaCoreConfig {
-    /** Reads Home Assistant's config on [transport]'s connection now and on every change, each good one to [onConfig]. */
-    fun follow(transport: HaWsTransport, onConfig: (JSONObject) -> Unit) {
+internal class HaCoreConfig {
+    /** Most panels keep the last good config. Energy must wait for this connection's answer before it can route. */
+    @Volatile var current = JSONObject()
+        private set
+    @Volatile var answer: JSONObject? = null
+        private set
+
+    /** A null [answer] is pending. A refusal answers with an empty config and leaves [current] intact. */
+    fun follow(transport: HaWsTransport, onConfig: (JSONObject?) -> Unit) {
+        answer = null
         val read = {
             transport.request(JSONObject().put("type", "get_config")) { res ->
-                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let(onConfig)
+                if (HaDashboardClient.isTransportError(res)) return@request
+                val config = res.takeIf { it.optBoolean("success") }?.optJSONObject("result")
+                if (config != null) current = config
+                answer = config ?: JSONObject()
+                onConfig(config)
             }
         }
         read()
