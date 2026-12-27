@@ -131,7 +131,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     "del", "s" -> span(StrikethroughSpan(), from)
                     "code" -> span(TypefaceSpan("monospace"), from)
                     "a" -> c.attrs["href"]?.trim()?.takeIf { it.isNotEmpty() }?.let { href ->
-                        homePathOf(href, ctx.haBase)?.let { span(MdLinkSpan(it, ctx.navigate), from) }
+                        ctx.markdownPath(href)?.let { span(ctx.markdownLink(it), from) }
                         span(ForegroundColorSpan(ctx.theme.color("primary-color")), from)
                         span(UnderlineSpan(), from)
                     }

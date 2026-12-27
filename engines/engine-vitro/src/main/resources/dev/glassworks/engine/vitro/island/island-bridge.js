@@ -9,7 +9,7 @@ const VITRO_BASE = __VITRO_FILL_baseJson__;
 const VITRO_PATH = location.pathname;
 const VITRO_SEARCH = location.search;
 const VITRO_PAGE = VITRO_PATH + VITRO_SEARCH;
-const VITRO_POPUP_HASHES = new Set(JSON.parse("__VITRO_FILL_popUpHashesText__"));
+const VITRO_POPUP_HASHES = new Set(JSON.parse("__VITRO_FILL_popUpHashesText__").map(vitroDecodePercent));
 // A path on Home Assistant, as a card means it: this page's own addresses without the capability.
 function vitroHaPath(p) {
   return VITRO_BASE && typeof p === 'string' && (p === VITRO_BASE || p.startsWith(VITRO_BASE + '/')) ? (p.slice(VITRO_BASE.length) || '/') : p;
@@ -1210,7 +1210,7 @@ function connectBridge() {
         if (cardEl) feedCard();
       } else if (m.type === 'popUpHashes' && Array.isArray(m.hashes)) {
         VITRO_POPUP_HASHES.clear();
-        for (const h of m.hashes) if (typeof h === 'string') VITRO_POPUP_HASHES.add(h);
+        for (const h of m.hashes) if (typeof h === 'string') VITRO_POPUP_HASHES.add(vitroDecodePercent(h));
       } else if (m.type === 'snapshot' && m.states) {
         // A (re)connect: the whole store, replacing what the island had. Not `complete` while HA hasn't answered for
         // the card's entities yet: the card isn't made with states the store doesn't have yet, and the panel sends
@@ -1547,7 +1547,7 @@ function linkTarget(ev) {
         // A fragment of this very document: route to Vitro only when it matches a Bubble Card pop-up on the view;
         // any other fragment (including `#`) stays with the browser, while `<a href="">` / `<a href="?">` with no `#`
         // is cancelled without navigating so it cannot reload the island (#3506).
-        if (u.hash) return VITRO_POPUP_HASHES.has(u.hash) ? u.hash : null;
+        if (u.hash) return VITRO_POPUP_HASHES.has(vitroDecodePercent(u.hash)) ? u.hash : null;
         return String(el.href).includes('#') ? null : '';
       }
       return u.search + u.hash;
@@ -1622,7 +1622,8 @@ function wireEvents() {
     const detailPath = ev && ev.detail && ev.detail.path;
     const samePage = location.pathname === VITRO_PATH && location.search === VITRO_SEARCH;
     // Leave a card's own non-pop-up hash (e.g. tab state or TOC anchor) untouched when path & query didn't change.
-    if (!detailPath && samePage && (!location.hash || !VITRO_POPUP_HASHES.has(location.hash))) return;
+    const popUp = !detailPath && location.hash && VITRO_POPUP_HASHES.has(vitroDecodePercent(location.hash));
+    if (!detailPath && samePage && !popUp) return;
     let p;
     if (detailPath) {
       p = detailPath;
@@ -1634,7 +1635,7 @@ function wireEvents() {
     }
     // The page keeps its own address: the one its requests name as their Referer, which holds the capability.
     // Pop-up hashes are also cleared so tapping the same pop-up trigger a second time still works.
-    if (!samePage || (!detailPath && VITRO_POPUP_HASHES.has(location.hash))) {
+    if (!samePage || popUp) {
       try { history.replaceState(history.state, '', VITRO_PAGE); } catch (e) {}
     }
     navigateTo(vitroHaPath(p), Boolean(ev && ev.detail && ev.detail.replace));

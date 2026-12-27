@@ -330,6 +330,17 @@ class PopUpHostTest {
         assertNull(view.webFallback)
     }
 
+    @Test fun aLinkOnACachedViewChecksTheReleaseAgainWhenTapped() {
+        vv.resourcesList = LovelaceResourceList(emptyList(), bubbleModules = false)
+        show(dashboard(new(tile("Inside"), """{"type": "heat-pump"}""")))
+        val view = vv.dashboard!!.views.first()
+        assertTrue("#kitchen" in vv.popUps.linkHashes(view))
+        version = "2027.1.0"
+        follow("#kitchen")
+        assertNull("the newer card needs the frontend", vv.popUps.sheet)
+        assertEquals("", vv.popUps.hashOn(0))
+    }
+
     /** One Vitro can't draw whole goes to HA's frontend for its visit; the view stays Vitro's. */
     @Test fun whatVitroCannotDrawOpensInTheFrontend() {
         val island = """{"type": "custom:some-card"}"""
@@ -557,8 +568,9 @@ class PopUpHostTest {
     }
 
     @Test fun cardsThatMayHideThemselvesWaitLikeAnyOther() {
-        val rows = (0..5).joinToString { """{"type": "custom:auto-entities", "show_empty": false, "content": "Card $it", "card": {"type": "entities"}, "filter": {"include": [{"domain": "light"}]}}""" }
+        val rows = (0..5).joinToString { """{"type": "custom:auto-entities", "show_empty": false, "card": {"type": "entities", "title": "Card $it"}, "filter": {"include": [{"domain": "light"}]}}""" }
         show(dashboard(new(rows)))
+        assertTrue(vv.popUps.draws(vv.dashboard!!.views.first(), "$url#kitchen"))
         slowCards(30, "custom:auto-entities")
         tapLink()
         assertTrue("$made", made.size <= 1)
