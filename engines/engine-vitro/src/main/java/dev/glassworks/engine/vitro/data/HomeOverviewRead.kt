@@ -77,6 +77,30 @@ internal object HomeOverviewRead {
         "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
     )
 
+    fun statusOnly(config: JSONObject) = config.optString("state") == "NOT_RUNNING" || config.optBoolean("recovery_mode")
+
+    fun commands(early: Map<String, JSONObject>) = linkedMapOf(
+        "home" to JSONObject().put("type", "frontend/get_system_data").put("key", "home"),
+        "security" to JSONObject().put("type", "frontend/get_system_data").put("key", "security"),
+        "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
+    ).apply { putAll(early) }
+
+    /** The same strategy and inputs generate a fresh dashboard for each delivery, including a late energy answer. */
+    fun dashboardFactory(raw: JSONObject, config: JSONObject, areas: JSONArray?, results: Map<String, JSONObject?>): () -> JSONObject {
+        val strategy = HomeDashboardStrategy.config(
+            results["home"]?.optJSONObject("result")?.optJSONObject("value"),
+            results["security"]?.optJSONObject("result")?.optJSONObject("value") ?: results["securityFallback"],
+        ).getJSONObject("strategy")
+        raw.optJSONObject("strategy")?.let { own -> own.keys().forEach { k -> if (!strategy.has(k)) strategy.put(k, own.get(k)) } }
+        val inputs = HomeDashboardStrategy.Inputs(
+            running = config.optString("state") != "NOT_RUNNING",
+            recoveryMode = config.optBoolean("recovery_mode"),
+            areas = HomeDashboardStrategy.areasOf(areas),
+            localize = { HaText.ui(it) },
+        )
+        return { HomeDashboardStrategy.generate(strategy, inputs) }
+    }
+
     /**
      * The result of [makeDashboard] with its overview generated, to [done] with the overview's [Alerts]. Unchanged if there's none to
      * make. Null while it can't be made yet (the registry feed hasn't answered, or the connection dropped): the feed's

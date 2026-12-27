@@ -193,8 +193,58 @@ class WarmStartTest {
         assertEquals(1, builds.size)
     }
 
+    @Test fun savedHomeMatchesTheWholeLiveDashboardWithCachingOff() {
+        server.areaRegistry = JSONArray().apply {
+            repeat(24) { put(JSONObject().put("area_id", "room_$it").put("name", "Room $it")) }
+        }
+        saveHome()
+        val warm = open(engine())
+        warm.load(dashboardUrl)
+        awaitMain("saved overview and areas") { vitroView(warm).dashboard?.views?.count { it.path?.startsWith("areas-") == true } == 24 }
+        val saved = vitroView(warm).dashboard!!.source
+        assertNotNull(saved)
+        warm.close()
+        closeClient(warm)
+        server.release("frontend/get_system_data")
+        val cold = open(engine(warm = false))
+        cold.load(dashboardUrl)
+        awaitMain("freshly generated dashboard") { vitroView(cold).dashboard != null }
+        assertEquals(saved, vitroView(cold).dashboard!!.source)
+    }
+
+    @Test fun aFailedLiveHomeReplacesTheSavedLayoutWithTheSamePageAsAColdStart() {
+        saveHome()
+        server.failAreaRegistry = true
+        fun failedHome(warm: Boolean): String {
+            val engine = engine(warm)
+            val fallback = engine.fallback as RecordingEngine
+            val page = open(engine)
+            val vv = vitroView(page)
+            page.load(dashboardUrl)
+            if (warm) {
+                awaitMain("saved Home visible before the live failure") {
+                    vv.visibility == View.VISIBLE && vv.dashboard?.source?.contains("light.lounge_lamp") == true
+                }
+                server.release("frontend/get_system_data")
+            }
+            awaitMain("the frontend owns Home after the area read fails") {
+                vv.visibility == View.GONE && fallback.pages.any { it.loads.isNotEmpty() }
+            }
+            val url = fallback.pages.first { it.loads.isNotEmpty() }.loads.first()
+            page.close()
+            closeClient(page)
+            return url
+        }
+        val afterFailure = failedHome(warm = true)
+        flushCache()
+        assertFalse(warmDir.walkTopDown().any { it.isFile && it.extension == "cfg" })
+        assertEquals(dashboardUrl, afterFailure)
+        assertEquals(failedHome(warm = false), afterFailure)
+    }
+
     @Test fun savedHomeAlsoOpensAfterTheDefaultDashboardSendsTheUserHome() {
         saveHome()
+        val answered = server.answered.count { it == "frontend/get_system_data" }
         server.missingDashboards = setOf("lovelace")
         server.dashboards = JSONArray()
         dashboardUrl = "$base/lovelace"
@@ -202,6 +252,71 @@ class WarmStartTest {
         page.load(dashboardUrl)
         awaitMain("redirect to Home") { server.commands("frontend/get_system_data").size == 4 }
         awaitMain("saved Home after redirect") { vitroView(page).dashboard?.source?.contains("light.lounge_lamp") == true }
+        assertEquals("no live options answered after redirect", answered, server.answered.count { it == "frontend/get_system_data" })
+        server.release("frontend/get_system_data")
+    }
+
+    @Test fun savedHomeRetriesWhenPanelsChangeDuringTheDiskRead() {
+        saveHome()
+        val gate = CountDownLatch(1)
+        WarmDashboardCache.of(warmDir).flush { gate.await(20, TimeUnit.SECONDS) }
+        val page = open(engine())
+        val vv = vitroView(page)
+        try {
+            page.load(dashboardUrl)
+            awaitMain("first access check") {
+                server.commands("frontend/get_system_data").size == 4 && server.eventSubscriptionId("panels_updated") != null
+            }
+            server.holdPanels = true
+            server.pushPanelsUpdated()
+            awaitMain("panels pending again") { server.commands("get_panels").size == 3 }
+        } finally {
+            gate.countDown()
+        }
+        flushCache()
+        idle()
+        assertNull("cannot use the first access check", vv.dashboard)
+        server.releasePanels()
+        awaitMain("saved Home after renewed access") { vv.dashboard?.source?.contains("light.lounge_lamp") == true }
+    }
+
+    @Test fun reconnectToStartingReplacesSavedHomeBeforeLiveOptionsArrive() {
+        homeWhileWaitingForOptions("starting") {
+            server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
+            server.dropConnection()
+        }
+    }
+
+    @Test fun recoveryReplacesSavedHomeBeforeLiveOptionsArrive() {
+        homeWhileWaitingForOptions("recovery-mode") {
+            server.haConfig = JSONObject(server.haConfig.toString()).put("recovery_mode", true)
+            server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        }
+    }
+
+    private fun homeWhileWaitingForOptions(expected: String, change: () -> Unit) {
+        saveHome()
+        val engine = engine()
+        val page = open(engine)
+        val fallback = engine.fallback as RecordingEngine
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("saved Home with live options pending") {
+            vv.dashboard?.source?.contains("light.lounge_lamp") == true && server.commands("frontend/get_system_data").size == 4
+        }
+        change()
+        fun card() = vv.dashboard?.views?.singleOrNull()?.sections?.singleOrNull()?.cards?.singleOrNull()?.type
+        fun replaced() = if (expected == "starting") {
+            card() == expected && vv.visibility == View.VISIBLE
+        } else {
+            vv.visibility == View.GONE && fallback.pages.any { "$dashboardUrl/0" in it.loads }
+        }
+        awaitMain("Home shows $expected without the old answers", 15_000) { replaced() }
+        server.release("frontend/get_system_data")
+        settle()
+        assertTrue("the old options cannot restore the saved layout", replaced())
+        flushCache()
+        assertFalse(warmDir.walkTopDown().any { it.isFile && it.extension == "cfg" })
     }
 
     @Test fun savedHomeKeepsTheTouchedCardAndScrollWhenAnAreaWasAdded() {
@@ -265,6 +380,12 @@ class WarmStartTest {
         release(version)
         server.otherPanels = emptyMap()
         denied("Home missing from the panel list")
+        server.otherPanels = mapOf("home" to "home", "energy" to "energy")
+        val allowed = open(engine())
+        allowed.load(dashboardUrl)
+        awaitMain("the original user can still reopen the same saved Home") {
+            vitroView(allowed).dashboard?.source?.contains("light.lounge_lamp") == true
+        }
     }
 
     @Test fun savedHomeKeepsOnlyDisplayConfigAndGoesOnSignOutAndReset() {

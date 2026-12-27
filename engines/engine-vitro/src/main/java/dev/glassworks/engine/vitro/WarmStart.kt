@@ -89,8 +89,8 @@ internal class WarmStart(
     }
 
     /** HA said who the user is and which panels they have ([HaDashboardClient.Listener.onAccessKnown]). */
-    fun onAccessKnown() {
-        if (firstPath == HomeDashboardStrategy.PANEL) homeRequested() else take()
+    fun onAccessKnown(path: String?) {
+        if (path == HomeDashboardStrategy.PANEL) homeRequested() else take()
     }
 
     /** The authenticated user on this connection, including the exact role and HA release used to generate Home. */
@@ -100,23 +100,37 @@ internal class WarmStart(
         if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
         val id = c.knownUserId ?: return null
         val user = c.currentUser
-        if (id != user.opt("id") || c.haConfig.optString("state") != "RUNNING" || c.haConfig.optBoolean("recovery_mode")) return null
+        if (id != user.opt("id")) return null
         val admin = user.opt("is_admin") as? Boolean ?: return null
         val owner = user.opt("is_owner") as? Boolean ?: return null
         return signIn.home(id, admin, owner, c.haVersion)
+    }
+
+    private fun readableHome(): WarmDashboardCache.Key? {
+        val config = client()?.haConfig ?: return null
+        if (config.optString("state") != "RUNNING" || config.optBoolean("recovery_mode")) return null
+        return homeKey()
     }
 
     /** Also called after HA redirects a missing default dashboard to Home on the existing client. */
     fun homeRequested() {
         val cache = cache ?: return
         if (liveHome || askedHome.get()) return
-        val scope = homeKey() ?: return
+        val scope = readableHome() ?: return
         if (!askedHome.compareAndSet(false, true)) return
+        fun stillAllowed(): Boolean {
+            if (liveHome) return false
+            if (readableHome() == scope) return true
+            // A new access answer may already have arrived while this read held the slot.
+            askedHome.set(false)
+            homeRequested()
+            return false
+        }
         cache.loadHome(scope) { kept ->
-            if (liveHome || homeKey() != scope) return@loadHome
+            if (!stillAllowed() || kept == null) return@loadHome
             CompatWarmup.start(kept, viewPath())
             follow(HomeDashboardStrategy.PANEL, kept)
-            post { if (!liveHome && homeKey() == scope) show(HomeDashboardStrategy.PANEL, kept) }
+            post { if (stillAllowed()) show(HomeDashboardStrategy.PANEL, kept) }
         }
     }
 
@@ -148,7 +162,9 @@ internal class WarmStart(
     /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
     fun keepDashboard(urlPath: String?, config: DashboardConfig, home: WarmDashboardCache.Key?) {
         if (urlPath == HomeDashboardStrategy.PANEL) {
-            if (home != null && home == homeKey()) cache?.putHome(home, config)
+            if (home != null && home == homeKey()) {
+                if (home == readableHome()) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
+            }
         } else {
             config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
         }

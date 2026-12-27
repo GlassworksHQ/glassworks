@@ -59,7 +59,7 @@ internal class WarmDashboardCache(
         /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */
         fun home(user: String, admin: Boolean, owner: Boolean, version: String): Key? {
             if (epoch != HaPageData.warmStartEpoch || user.isBlank() || version.isBlank()) return null
-            val scope = "vitro-home\u0000$digest\u0000$admin\u0000$owner\u0000$version\u0000$user"
+            val scope = listOf("vitro-home", digest, admin, owner, version, user).joinToString("\u0000")
             return Key(sha256(scope).take(KEY_HEX), epoch)
         }
 
@@ -116,8 +116,8 @@ internal class WarmDashboardCache(
         done(Bundle(themes, userTheme, resources, config))
     }
 
-    fun loadHome(key: Key, done: (DashboardConfig) -> Unit) = onIo {
-        if (key.epoch == HaPageData.warmStartEpoch) config(key, HomeDashboardStrategy.PANEL)?.let(done)
+    fun loadHome(key: Key, done: (DashboardConfig?) -> Unit) = onIo {
+        done(if (key.epoch == HaPageData.warmStartEpoch) config(key, HomeDashboardStrategy.PANEL) else null)
     }
 
     private fun config(key: Key, path: String?): DashboardConfig? =

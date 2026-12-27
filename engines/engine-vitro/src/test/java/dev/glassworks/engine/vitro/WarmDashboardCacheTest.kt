@@ -68,7 +68,7 @@ class WarmDashboardCacheTest {
         c.putHome(scope, config)
         fun read(k: WarmDashboardCache.Key): String? {
             var text: String? = null
-            c.loadHome(k) { text = it.source }
+            c.loadHome(k) { text = it?.source }
             return text
         }
         assertEquals(config.source, read(scope))
