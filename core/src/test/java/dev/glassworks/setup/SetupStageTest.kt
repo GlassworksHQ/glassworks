@@ -298,6 +298,62 @@ class SetupStageTest {
         assertTrue("one frame changes the stack by $most of 255", most in .01f..6f)
     }
 
+    @Test fun turningBackHalfwayStartsFromTheColorInFlight() {
+        stage.preview(SetupStage.Scene(plates = 2))
+        val brand = picture()
+        val home = SetupLight.of("#fbbf6b", "#2dd4bf")!!
+        stage.turnTo(home, ms = 0f)
+        val arrived = picture()
+        assertFalse("a zero-duration turn lights the plates immediately", brand.sameAs(arrived))
+        stage.turnTo(SetupLight.BRAND, ms = 0f)
+        assertTrue(brand.sameAs(picture()))
+
+        stage.previewTurn(home)
+        stage.previewAfter(1_000f)
+        val halfway = picture()
+        assertFalse("the plates are mid-turn", brand.sameAs(halfway) || arrived.sameAs(halfway))
+        stage.previewTurn(SetupLight.BRAND)
+        val reversing = picture()
+        assertFalse("the new turn starts between the two colors", brand.sameAs(reversing) || arrived.sameAs(reversing))
+        stage.previewAfter(2_100f)
+        assertTrue("back to the original colors", brand.sameAs(picture()))
+        assertEquals(1, stage.toneSets)
+        stage.previewTurn(home)
+        stage.previewAfter(2_100f)
+        assertTrue("the same home as the instant turn", arrived.sameAs(picture()))
+    }
+
+    @Test fun turningBackBeforeTheFirstPlateMovesKeepsOnlyOneSetOfGradients() {
+        stage.preview(SetupStage.Scene(plates = 2))
+        val brand = picture()
+        stage.previewTurn(SetupLight.of("#fbbf6b", "#2dd4bf")!!)
+        stage.previewAfter(100f)
+        assertTrue("the first plate has not moved", brand.sameAs(picture()))
+        stage.previewTurn(SetupLight.BRAND)
+        repeat(21) {
+            stage.previewAfter(100f)
+            assertTrue("the color stays the same", brand.sameAs(picture()))
+        }
+        assertEquals("only the final gradients remain", 1, stage.toneSets)
+    }
+
+    @Test fun lettingGoAndDrawingAgainKeepsTheColorOfEachPlate() {
+        stage.preview(SetupStage.Scene(plates = 2))
+        stage.previewTurn(SetupLight.of("#fbbf6b", "#2dd4bf")!!)
+        stage.previewAfter(1_000f)
+        val halfway = picture()
+        stage.letGo()
+        assertEquals(0, stage.toneSets)
+        assertTrue("redrawing an interrupted turn", halfway.sameAs(picture()))
+        stage.previewAfter(2_100f)
+        val finished = picture()
+        assertFalse(halfway.sameAs(finished))
+        stage.letGo()
+        assertEquals(0, stage.toneSets)
+        assertTrue("redrawing at rest", finished.sameAs(picture()))
+        assertEquals(1, stage.toneSets)
+    }
+
     /** With animations off it is each scene's last picture at once. */
     @Test fun withoutAnimationsItsThereAtOnce() {
         Settings.Global.putFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)

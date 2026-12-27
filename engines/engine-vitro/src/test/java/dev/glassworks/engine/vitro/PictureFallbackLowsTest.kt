@@ -12,7 +12,7 @@ import android.os.Looper
 import android.view.View
 import android.widget.FrameLayout
 import com.sun.net.httpserver.HttpServer
-import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.RowBadgePicture
 import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -135,7 +135,7 @@ class PictureFallbackLowsTest {
         // VitroImageCache.clear (another sign-in) makes the load in flight deliver nothing: no failure, so no backoff.
         val owner = View(activity)
         activity.setContentView(owner)
-        val badge = EntityRowSupport.RowBadgePicture(owner)
+        val badge = RowBadgePicture(owner)
         val answer = holdFirstAnswer()
         badge.bind(ctx(), "/local/people/robin.png", corners = 12f)
         awaitRequests("/local/people/robin.png", 1)
@@ -173,7 +173,7 @@ class PictureFallbackLowsTest {
         assertFalse("not under the next one", PictureFallback.skip("/local/people/robin.png"))
         val owner = View(activity)
         activity.setContentView(owner)
-        val badge = EntityRowSupport.RowBadgePicture(owner)
+        val badge = RowBadgePicture(owner)
         badge.bind(ctx(), "/local/people/robin.png", corners = 12f)
         settle()
         assertEquals("fetched with the new sign-in", 1, requests.count { it == "/local/people/robin.png" })
@@ -189,7 +189,7 @@ class PictureFallbackLowsTest {
         activity.setContentView(host)
         val owner = View(activity).apply { visibility = View.GONE }
         host.addView(owner)
-        val badge = EntityRowSupport.RowBadgePicture(owner)
+        val badge = RowBadgePicture(owner)
         badge.bind(ctx(), "/local/people/robin.png", corners = 12f)
         settle()
         host.removeView(owner)
