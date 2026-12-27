@@ -47,7 +47,7 @@ class EnergyPanelTest {
     @Test fun noSetupOrPartialDashboardAndNoStaleRead() {
         assertTrue(EnergyPanelRead.generate(result(prefs()), refused) != null)
         assertNull(EnergyPanelRead.generate(refused, refused))
-        for (p in listOf(prefs(""), prefs(live), prefs("$grid,$gas"), prefs(water = meter), prefs(electric = "{}"),
+        for (p in listOf(prefs(""), prefs("$grid,$gas"), prefs(water = meter), prefs(electric = "{}"),
             prefs("""{"type":"solar"}"""), prefs("$grid,null"), prefs("""{"type":"grid","stat_energy_to":"sensor.export"}"""))) {
             assertNull(p.toString(), EnergyPanelRead.generate(result(p), refused))
         }
@@ -167,15 +167,72 @@ class EnergyPanelTest {
     }
 
     @Test fun electricityNeverDropsAnUnsupportedSourceOrAnotherVisibleTab() {
-        val rate = """{"stat_consumption":"sensor.device","stat_rate":"sensor.power"}"""
-        for (input in listOf(prefs("$grid,$battery,$live"), prefs("$grid,$solar", electric = rate),
-            prefs("$grid,$battery", gas = meter), prefs("$grid,$solar", water = meter), prefs("$grid,$solar,$gas"),
+        for (input in listOf(prefs("$grid,$battery", gas = meter), prefs("$grid,$solar", water = meter), prefs("$grid,$solar,$gas"),
             prefs("""$grid,{"type":"other"}"""), prefs("""$grid,{"type":"battery"}"""), prefs("""$grid,{"type":"solar"}"""))) {
             assertNull(input.toString(), EnergyPanelRead.generate(result(input), refused))
         }
         val hidden = setOf("overview.energy-distribution", "overview.energy-usage-graph", "overview.energy-sources-table",
             "overview.power-sources-graph", "now.power-sources-graph")
         assertEquals("electricity", view(prefs(live), hidden).getString("path"))
+    }
+
+    @Test fun livePowerAddsSummaryAndNowWithOnlyTheDatedViewsSharingAPicker() {
+        val data = prefs("$live,$grid")
+        val views = EnergyPanelRead.generate(result(data), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "electricity", "now"), views.map { it.getString("path") })
+        assertEquals(listOf("Summary", "Electricity", "Now"), views.map { it.getString("title") })
+        val (summary, electricity, now) = views
+        assertTrue(summary.getBoolean("dense_section_placement"))
+        assertEquals(3, summary.getInt("max_columns"))
+        val sections = summary.getJSONArray("sections").items()
+        assertEquals(3, sections.first().getInt("column_span"))
+        val cards = sections.map { it.getJSONArray("cards").items().single() }
+        assertEquals(listOf("energy-compare", "energy-distribution", "energy-sources-table", "power-sources-graph", "energy-usage-graph"),
+            cards.map { it.getString("type") })
+        assertTrue(cards.all { it.getString("collection_key") == EnergyPanel.DATED })
+        assertTrue(cards[2].getBoolean("show_only_totals"))
+        assertFalse(cards[3].getBoolean("show_legend"))
+        assertTrue(cards.takeLast(2).all { it.getBoolean("combine_sources") })
+        fun picker(view: JSONObject) = view.getJSONObject("footer").getJSONObject("card")
+        assertTrue(views.take(2).all { picker(it).getString("collection_key") == EnergyPanel.DATED })
+        assertFalse(picker(summary).has("show_combine_sources"))
+        assertTrue(picker(electricity).getBoolean("show_combine_sources"))
+        assertFalse(now.has("footer"))
+        assertEquals(listOf("power-total"), now.getJSONArray("badges").types())
+        val chart = now.main().items().single()
+        assertEquals("power-sources-graph", chart.getString("type"))
+        assertEquals(36, chart.getJSONObject("grid_options").getInt("columns"))
+        assertEquals(EnergyPanel.NOW, chart.getString("collection_key"))
+        assertEquals(EnergyPanel.NOW, now.getJSONArray("badges").getJSONObject(0).getString("collection_key"))
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(data), emptySet(), { null }) { if (it.endsWith(".now")) "" else it })
+    }
+
+    @Test fun devicePowerAloneAddsNowWithoutSummaryAndLooksUpRoomsByPowerSensor() {
+        val devices = """{"stat_consumption":"sensor.a","stat_rate":"sensor.power_a"},
+            {"stat_consumption":"sensor.b","stat_rate":"sensor.power_b","included_in_stat":"sensor.a"}"""
+        val data = EnergyPrefs.parse(prefs(electric = devices))
+        val rooms = mapOf("sensor.power_a" to "hall", "sensor.power_b" to "attic")
+        val views = EnergyPanel.dashboard(data, emptySet(), rooms::get) { it }!!.getJSONArray("views").items()
+        assertEquals(listOf("electricity", "now"), views.map { it.getString("path") })
+        assertFalse(views.last().has("badges"))
+        assertTrue(views.first().main().items().last().getBoolean("group_by_area"))
+        val flow = views.last().main().items().single()
+        assertEquals("power-sankey", flow.getString("type"))
+        assertFalse(flow.getBoolean("group_by_area"))
+        assertFalse(flow.getBoolean("group_by_floor"))
+    }
+
+    @Test fun aChargeBadgeNeedsALiveTabAndOnlyMultipleBatteriesGetNames() {
+        fun charge(id: String) = JSONObject(battery).put("stat_soc", "sensor.$id").put("name", id).toString()
+        val one = charge("east")
+        assertEquals(listOf("electricity"), tabs(prefs("$grid,$one")))
+        fun badges(sources: String) = EnergyPanelRead.generate(result(prefs("$live,$sources")), refused)!!
+            .getJSONArray("views").items().last().getJSONArray("badges").items().drop(1)
+        assertFalse(badges(one).single().has("show_name"))
+        val pair = badges("$one,${charge("west")}")
+        assertEquals(listOf("sensor.east", "sensor.west"), pair.map { it.getString("entity") })
+        assertTrue(pair.all { it.getString("type") == "entity" && it.getBoolean("show_name") })
+        assertEquals(listOf("east", "west"), pair.map { it.getString("name") })
     }
 
     @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseOpenFromHome() {

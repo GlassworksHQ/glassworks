@@ -328,6 +328,54 @@ class EnergyCollectionTest {
         assertEquals("nothing once no one subscribes", before, calls.size)
     }
 
+    private fun nowTab() = EnergyCollection(
+        "energy_dashboard_now", callWs, watchConnection, { EnergyZones("server", berlin, berlin) }, { clock }, scheduler,
+        midnightRollover = true,
+    )
+
+    @Test fun nowRollsAtBothMidnightsOfTheDayBerlinChangesToWinterTime() {
+        clock = ms("2026-10-24T21:59:59Z")
+        val live = nowTab()
+        live.subscribe {}
+        runDue()
+        val start = ms("2026-10-24T22:00:00Z")
+        val next = ms("2026-10-25T23:00:00Z")
+        advanceTo(start)
+        assertEquals(start to next - 1, live.start to live.end)
+        assertEquals("2026-10-24T22:00:00.000Z", statisticsCalls().last().getString("start_time"))
+        assertEquals("opening Now just after midnight also starts today", start, nowTab().start)
+        assertTrue("dated collections still show yesterday", collection().start < start)
+        advanceTo(next - 1)
+        assertEquals(start, live.start)
+        advanceTo(next)
+        assertEquals(next, live.start)
+        assertEquals("2026-10-25T23:00:00.000Z", statisticsCalls().last().getString("start_time"))
+    }
+
+    @Test fun aHistoricalPeriodAndComparisonSurviveALongVisitToNow() {
+        val dated = collection()
+        val leave = dated.subscribe {}
+        runDue()
+        val historical = ms("2026-09-02T22:00:00Z")
+        dated.setPeriod(historical, ms("2026-09-03T21:59:59.999Z"))
+        dated.setCompare(CompareMode.PREVIOUS)
+        dated.refresh()
+        runDue()
+        leave()
+        val live = nowTab()
+        val leaveNow = live.subscribe {}
+        advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS + 1)
+        assertNull(dated.state)
+        assertTrue(live.start > historical)
+        assertEquals(CompareMode.NONE, live.compare)
+        leaveNow()
+        val back = ArrayList<EnergyData>()
+        dated.subscribe { back += it }
+        runDue()
+        assertEquals(historical, back.single().start)
+        assertEquals(CompareMode.PREVIOUS, back.single().compareMode)
+    }
+
     @Test fun theLiveDayRollsOverAnHourAfterMidnight() {
         clock = ms("2026-11-12T22:30:00Z") // 23:30 in Berlin
         val c = collection()

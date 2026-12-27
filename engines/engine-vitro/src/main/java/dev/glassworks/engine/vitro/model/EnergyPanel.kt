@@ -11,6 +11,7 @@ import org.json.JSONObject
 /** HA frontend 20261125.5, panels/energy/strategies. Decide every tab before claiming the panel. */
 internal object EnergyPanel {
     const val PANEL = "energy"
+    const val NOW = "energy_dashboard_now"
     const val DATED = "energy_dashboard"
 
     /** The catalog keys are also HA's hidden_cards tokens, including the graph keys for device-only summaries. */
@@ -23,7 +24,7 @@ internal object EnergyPanel {
         private val distribution = grid || solar || has("battery")
         private val usage = grid || has("battery") || has("home")
         private val electricity = distribution || usage
-        private val power = sources.any {
+        val power = sources.any {
             when (it.type) {
                 "grid" -> it.raw.optJSONObject("power_config") != null || !it.stat("stat_rate").isNullOrEmpty()
                 "battery", "solar", "home" -> !it.stat("stat_rate").isNullOrEmpty()
@@ -89,15 +90,36 @@ internal object EnergyPanel {
 
     /** Null gives the entire page to HA, including setup, unimplemented tabs and missing translations. */
     fun dashboard(prefs: EnergyPrefs, hidden: Set<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
-        val tabs = Catalog(prefs, hidden).views
+        if (!ElectricityView.supported(prefs)) return null
+        val catalog = Catalog(prefs, hidden)
+        val tabs = catalog.views
         val views = JSONArray()
         for ((path, cards) in tabs) {
             val view = when (path) {
+                "overview" -> EnergyPowerViews.summary(cards, text)
+                "now" -> EnergyPowerViews.now(prefs, catalog.power, cards, areaOf, text)
                 "electricity" -> ElectricityView.generate(prefs, cards, areaOf, text)
                 else -> null
             } ?: return null
             views.put(view.put("path", path))
         }
         return if (views.length() == 0) null else JSONObject().put("views", views)
+    }
+
+    /** HA's shouldShowFloorsAndAreas keeps nested devices together unless both rooms are known and differ. */
+    fun groupDevices(
+        devices: List<EnergyPrefs.DeviceConsumption>,
+        areaOf: (String) -> String?,
+        entity: (EnergyPrefs.DeviceConsumption) -> String?,
+    ): Boolean {
+        val meters = devices.associateBy { it.statConsumption }
+        for (device in devices) {
+            val parent = device.raw.opt("included_in_stat") as? String ?: continue
+            val meter = meters[parent] ?: continue
+            val childArea = areaOf(entity(device) ?: continue) ?: continue
+            val parentArea = areaOf(entity(meter) ?: continue) ?: continue
+            if (childArea != parentArea) return false
+        }
+        return true
     }
 }

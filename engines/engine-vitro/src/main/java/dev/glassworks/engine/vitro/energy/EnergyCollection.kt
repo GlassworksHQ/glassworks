@@ -52,6 +52,8 @@ class EnergyCollection(
     savedCombine: Boolean? = null,
     /** False from a card that doesn't ask what's kept: the first that does tells it, and the period stays. */
     private var knowsSaved: Boolean = true,
+    /** HA's real-time Now tab starts the day before the first hourly statistic arrives. */
+    private val midnightRollover: Boolean = false,
 ) {
     /** Runs a function on the collection's thread after a delay; the result cancels it. */
     fun interface Scheduler {
@@ -175,7 +177,7 @@ class EnergyCollection(
         // doesn't know is today too, but doesn't follow it (`calcDateRange`'s last line).
         val z = zones()
         val preset = EnergyRanges.Preset.of(savedPreset) ?: EnergyRanges.Preset.TODAY
-        val first = if (followLiveDay && EnergyPeriod.shouldFallbackToYesterday(false, n, z)) EnergyRanges.Preset.YESTERDAY else preset
+        val first = if (followLiveDay && EnergyPeriod.shouldFallbackToYesterday(midnightRollover, n, z)) EnergyRanges.Preset.YESTERDAY else preset
         val r = EnergyRanges.wholeDays(EnergyRanges.preset(first, n, z, firstWeekday()), z)
         start = r.start
         end = r.end
@@ -635,7 +637,7 @@ class EnergyCollection(
 
     /** HA's `applyLiveDayPeriod`: true when the live day moved the period. */
     private fun applyLiveDayPeriod(n: Long): Boolean {
-        val (liveStart, liveEnd) = EnergyPeriod.liveDayPeriod(false, n, zones(), start)
+        val (liveStart, liveEnd) = EnergyPeriod.liveDayPeriod(midnightRollover, n, zones(), start)
         val changed = start != liveStart || end != liveEnd
         if (changed) {
             revision++
@@ -655,7 +657,7 @@ class EnergyCollection(
     private fun scheduleUpdatePeriod() {
         clearUpdatePeriodTimeout()
         val at = now()
-        val next = EnergyPeriod.nextPeriodStart(false, at, zones(), start)
+        val next = EnergyPeriod.nextPeriodStart(midnightRollover, at, zones(), start)
         updatePeriodTimeout = scheduler.schedule(maxOf(0L, next - at)) {
             updatePeriodTimeout = null
             if (applyLiveDayPeriod(now())) refresh()

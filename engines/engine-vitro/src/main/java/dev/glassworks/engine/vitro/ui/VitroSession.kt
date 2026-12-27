@@ -22,6 +22,8 @@ import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.EnergyPanel
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 import java.time.ZoneId
 
@@ -330,6 +332,7 @@ class VitroSession(
             savedPreset = savedPreset?.invoke(),
             knowsSaved = savedPreset != null,
             savedCombine = savedCombine(),
+            midnightRollover = key == EnergyPanel.NOW && pageUrl()?.let { LovelaceParser.parseRoute(it).first } == EnergyPanel.PANEL,
         ).also { energyCollections[key] = it }
 
     /**

@@ -2425,6 +2425,38 @@ class VitroFallbackReturnTest {
         }
     }
 
+    @Test fun energyTabsKeepTheDateAndComparisonAcrossNowAndBack() {
+        gridMeter()
+        server.energyPrefs!!.getJSONArray("energy_sources").getJSONObject(0).put("stat_rate", "sensor.power")
+        val fb = RecordingEngine()
+        val page = homePanel(fb, summaryPanels + ("home" to "home"))
+        val view = vitroView(page)
+        fun location(tab: String) = "$base/energy/$tab?historyBack=1&backPath=/home"
+        summaryTile(page, "energy").performClick()
+        awaitMain("Summary first") { host.locations.last() == location("overview") }
+        val dated = view.session!!.energyCollection("energy_dashboard")
+        val start = java.time.Instant.parse("2025-01-01T00:00:00Z").toEpochMilli()
+        dated.setPeriod(start, start + 86_400_000L - 1)
+        dated.setCompare(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS)
+        dated.refresh()
+        view.openViewAsTab("electricity")
+        awaitMain("the dated tab") { host.locations.last() == location("electricity") }
+        view.openViewAsTab("now")
+        awaitMain("the live tab") { host.locations.last() == location("now") }
+        after(6_000)
+        assertFalse(dated.isActive)
+        assertTrue(view.session!!.energyCollection("energy_dashboard_now").isActive)
+        page.goBack()
+        awaitMain("Back selects Electricity") { host.locations.last() == location("electricity") }
+        val back = view.session!!.energyCollection("energy_dashboard")
+        assertTrue(back.isActive)
+        assertEquals(start, back.start)
+        assertEquals(dev.glassworks.engine.vitro.energy.CompareMode.PREVIOUS, back.compare)
+        view.header.navigationView!!.performClick()
+        awaitMain("the arrow returns to Home") { host.locations.last() == "$base/home/overview" }
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun coldEnergyKeepsTheConnectingScreenUntilConfigArrives() {
         gridMeter()
         server.otherPanels = summaryPanels
