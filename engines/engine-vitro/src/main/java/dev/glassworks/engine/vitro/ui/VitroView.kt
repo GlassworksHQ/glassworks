@@ -957,7 +957,7 @@ class VitroView(
         // During the initial state wait the Back row sits directly in the host.
         (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
         val cfg = dashboard
-        if (hideHeader || cfg == null) {
+        if (cfg == null || (hideHeader && !header.hasBackArrow)) {
             header.visibility = GONE
             return
         }

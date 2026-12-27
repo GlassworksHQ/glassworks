@@ -432,7 +432,7 @@
       const root = () => {
         const ha = document.querySelector("home-assistant");
         const main = sr(ha)?.querySelector("home-assistant-main");
-        const panel = sr(main)?.querySelector("ha-panel-lovelace") || sr(main)?.querySelector("ha-panel-home");
+        const panel = sr(main)?.querySelector("ha-panel-lovelace, ha-panel-home, ha-panel-energy");
         return sr(panel)?.querySelector("hui-root");
       };
       const close = () => {

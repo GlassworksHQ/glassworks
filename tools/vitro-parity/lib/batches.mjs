@@ -631,7 +631,8 @@ export function planBatches(cases, {
     const load = islandLoad(c);
     if (c.panel) {
       for (const vp of caseViewports(c)) {
-        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0, transition: null, viewport: vp });
+        out.push({ key: `${key}:${vp}`, cases: [c], fixture: mergeIn({}, c.fixture), height: VIEWPORTS[vp].height, islands: 0, area: 0,
+          transition: c.transition ? { ...c.transition.states } : null, viewport: vp });
       }
       continue;
     }
@@ -728,6 +729,15 @@ export function planBatches(cases, {
       ...(vp || zoom ? { canvas: canvasFor(vp, zoom) } : {}), ...(zoom ? { zoom } : {}),
       ...(chromeDashboard ? { chrome_dashboard: chromeDashboard } : {}), ...screenExtras(first) };
   });
+}
+
+/** A panel is one slot on both draws. Cards count each width and a whole view supplies its own count. */
+export function batchSlots(batch, first, slots, slotsBefore) {
+  const widths = batch.onlyWidth ? 1 : WIDTHS.length;
+  const count = (read) => first.view_config ? -1 : batch.cases.filter((id) => read(id) > 0).length * widths;
+  const expectSlots = first.panel || first.chrome || first.toast || first.popup ? 1 : count(slots);
+  const expectBefore = batch.transition ? (first.panel ? 1 : count(slotsBefore)) : null;
+  return { expectSlots, expectBefore };
 }
 
 /**
