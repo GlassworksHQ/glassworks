@@ -21,7 +21,8 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.SettingsSection
-import dev.glassworks.screen.AmbientLight
+import dev.glassworks.screen.Stk3a5xLight
+import dev.glassworks.shellyxl.relay.InputDevices
 import dev.glassworks.shellyxl.relay.RelayDefinition
 import dev.glassworks.update.AppVersion
 import dev.glassworks.update.SilentUpdates
@@ -55,8 +56,7 @@ class ShellyXlFrame(
 
     override val screenButton = ScreenButton()
 
-    /** The STK3A5x, through Android's standard light sensor (it shows in the sensor service; Shelly's launcher reads it there). */
-    override val light = AmbientLight("Glassworks.Screen")
+    override val light = Stk3a5xLight("Glassworks.Screen") { InputDevices.find(it) }
 
     /** RK3566 SoC thermal zone (`/sys/class/thermal/thermal_zone0/type` = `soc-thermal`, verified live). */
     override val cpuThermalZone = "soc-thermal"
