@@ -51,7 +51,7 @@ internal class HaGridLayout(
         private set
 
     /** The view's culling ([ViewportCull]), once it found this grid; null: every child drawn. */
-    override var cull: ViewportCull? = null
+    override var cull: ViewportCull.Column? = null
 
     /**
      * A grid section's cards are culled one by one ([ViewportCull]). The sections grid round them isn't: a section is
@@ -198,11 +198,13 @@ internal class HaGridLayout(
      */
     var onChildFailed: ((child: View) -> Unit)? = null
 
-    private val failedChildren = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>())
+    private var failedChildren: MutableSet<View>? = null
     private val main = Handler(Looper.getMainLooper())
 
     private fun childFailed(child: View, where: String, e: Exception) {
-        if (!failedChildren.add(child)) return
+        val failed = failedChildren ?: java.util.Collections.newSetFromMap(java.util.IdentityHashMap<View, Boolean>())
+            .also { failedChildren = it }
+        if (!failed.add(child)) return
         VitroFailures.report(where, (child as? CardSurface)?.cardType, e)
         val swap = onChildFailed ?: return
         main.post { if (child.parent === this) runCatching { swap(child) } }
@@ -210,7 +212,7 @@ internal class HaGridLayout(
 
     /** [block] for [child], whose throw is contained ([childFailed]). */
     private inline fun guard(child: View, where: String, block: () -> Unit) {
-        if (child in failedChildren) return
+        if (failedChildren?.contains(child) == true) return
         try {
             block()
         } catch (e: Exception) {
@@ -218,9 +220,13 @@ internal class HaGridLayout(
         }
     }
 
+    override fun dispatchDraw(canvas: Canvas) {
+        if (cull?.allSkipped != true) super.dispatchDraw(canvas)
+    }
+
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
-        if (child in failedChildren) return false
-        if (cull?.skips(child) == true) return false
+        if (failedChildren?.contains(child) == true) return false
+        if (cull?.owner?.skips(child) == true) return false
         val saved = canvas.saveCount
         return try {
             super.drawChild(canvas, child, drawingTime)
@@ -233,7 +239,8 @@ internal class HaGridLayout(
 
     override fun onViewRemoved(child: View) {
         super.onViewRemoved(child)
-        failedChildren.remove(child)
+        failedChildren?.let { if (it.remove(child) && it.isEmpty()) failedChildren = null }
+        cull?.removed(child)
     }
 
     // A card placed in its slot (a chunk of a sliced build) may not change the grid's size: the culling looks again.

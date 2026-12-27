@@ -15,7 +15,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import dev.glassworks.engine.vitro.cards.BubbleCardView
-import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.RowBadgePicture
 import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.PICTURE_RETRY_MS
 import dev.glassworks.engine.vitro.cards.PictureFallback
@@ -176,7 +176,7 @@ class SmallPictureTest {
     @Test fun aRowWhosePictureWentLetsGoOfIt() {
         val owner = View(activity)
         activity.setContentView(owner)
-        val row = EntityRowSupport.RowBadgePicture(owner)
+        val row = RowBadgePicture(owner)
         val broken = "data:image/png;base64,BBBB"
         PictureFallback.failed(broken)
         for (next in listOf(broken, null)) {

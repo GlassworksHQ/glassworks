@@ -17,7 +17,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -88,20 +87,35 @@ class UplightViewTest {
         assertFalse(current.isRecycled)
     }
 
-    @Test fun placingTheLampDoesNotMakeAnUnfinishedPictureReady() {
+    @Test fun placingTheLampWaitsOnlyForBothLayersOfTheSketch() = firstLight(prepareFirst = true)
+
+    @Test fun theFirstFrameCanUseASketchPreparedBeforeIt() = firstLight(prepareFirst = false)
+
+    private fun firstLight(prepareFirst: Boolean) {
         val view = Uplight(RuntimeEnvironment.getApplication())
         val jobs = mutableListOf<Runnable>()
         Uplight.bakeOn = { jobs.add(it) }
-        val wash = UplightMath.setup(200f, 100f)
-        view.prepare(wash)
-        assertTrue(view.preparing)
+        val lamp = UplightThrow(200f, 96f, 4f, under = false, thick = 2f, light = LampLight.GLASSWORKS)
+        val wash = UplightMath.setup(200f, 100f).copy(lamp = lamp)
+        if (prepareFirst) { view.prepare(wash); assertTrue(view.preparing) }
         view.layout(0, 0, 200, 100)
         view.lamp(wash, 50f, 100f, 0f)
-        view.frame()
+        if (prepareFirst) assertNull(view.frame()) else view.prepare(wash)
         assertTrue(view.preparing)
+        val layers = mutableListOf<Bitmap>()
+        Uplight.picture = { w, h, bytes ->
+            if (layers.size < 2) assertTrue("the sketch still needs a layer", view.preparing)
+            else {
+                assertFalse("the sketch can draw before the full light", view.preparing)
+                assertSame(layers[1], view.frame()!!.bitmap)
+            }
+            picture(w, h, bytes).also { layers.add(it) }
+        }
         jobs.single().run()
+        assertEquals(4, layers.size)
         assertFalse(view.preparing)
-        assertNotNull(view.frame())
+        assertSame(layers[3], view.frame()!!.bitmap)
+        assertFalse("a previous frame can still be drawing the sketch", layers[1].isRecycled)
     }
 
     @Test fun aLateSetupLightRecyclesBothLayers() {
@@ -116,7 +130,7 @@ class UplightViewTest {
         view.frame()
         view.release()
         jobs.single().run()
-        assertEquals(2, layers.size)
+        assertEquals("a sketch of both and both", 4, layers.size)
         assertTrue(layers.all { it.isRecycled })
     }
 
@@ -201,6 +215,203 @@ class UplightViewTest {
         val two = view.frame()!!
         view.over = null
         assertEquals("a row of lamps keeps its light", view.frame(), two)
+    }
+
+    /** What the view shows right before each picture as large as [w] or larger is there, and how many pictures there were. */
+    private fun Uplight.watch(w: Int): Pair<MutableList<Frame?>, MutableList<Bitmap>> {
+        val seen = mutableListOf<Frame?>()
+        val pictures = mutableListOf<Bitmap>()
+        Uplight.picture = { pw, ph, bytes -> if (pw >= w) seen += frame(); picture(pw, ph, bytes).also { pictures += it } }
+        return seen to pictures
+    }
+
+    @Test fun aSketchIsThereUntilTheLightIs() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 1440, 720)
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        val (seen, pictures) = view.watch(200)
+        fun check(what: String) {
+            assertNull("$what: only the slit until then", view.frame())
+            seen.clear(); pictures.clear()
+            jobs.removeAt(0).run()
+            val rough = seen.single()!!
+            val full = view.frame()!!
+            assertEquals(what, 2, pictures.size)
+            assertTrue("$what: a small part of the work: ${rough.bitmap.width}x${rough.bitmap.height}", rough.bitmap.width * rough.bitmap.height * 36 <= full.bitmap.width * full.bitmap.height)
+            assertSame(pictures[0], rough.bitmap)
+            assertSame(pictures[1], full.bitmap)
+            assertEquals("$what: as large and as bright as the light", full.copy(bitmap = rough.bitmap), rough)
+            assertEquals("$what: then it's gone", full.bitmap.allocationByteCount, view.keeps)
+        }
+        view.lamps(listOf(true))
+        check("offline")
+        val settings = UplightMath.Wash(1000f, 330f, 42f, listOf(UplightMath.Layer(0f, 0f, 500f, 360f, .7f, 0xff38bdf8.toInt())), LampLight.GLASSWORKS, UplightMath.Level(.36f, .3f))
+        view.lamp(settings, 700f, 600f, 200f)
+        check("settings")
+        view.lamp(settings.copy(above = 200f), 700f, 600f, 200f)
+        check("a page with a lower light")
+
+        // Of the same size the old light stays, so nothing else is needed.
+        val before = view.frame()
+        view.lamp(settings.copy(above = 200f, color = LampLight(-1, -1)), 700f, 600f, 200f)
+        assertEquals(before, view.frame())
+        seen.clear(); pictures.clear()
+        jobs.removeAt(0).run()
+        assertEquals(listOf(before), seen)
+        assertEquals(1, pictures.size)
+        assertTrue(jobs.isEmpty())
+    }
+
+    @Test fun aSketchOfAnotherLightIsNeverShown() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 1440, 720)
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        view.lamps(listOf(true))
+        view.frame()
+        view.color = LampLight(-1, -1)
+        view.frame()
+        val (seen, _) = view.watch(200)
+        jobs[0].run()
+        assertEquals("the first color's never came", listOf(null), seen)
+        assertNull(view.frame())
+        jobs[1].run()
+        assertTrue(seen.last() != null && view.frame() != null)
+    }
+
+    private val page = UplightMath.Wash(1000f, 330f, 42f, listOf(UplightMath.Layer(0f, 0f, 500f, 360f, .7f, 0xff38bdf8.toInt())), LampLight.GLASSWORKS, UplightMath.Level(.36f, .3f))
+
+    @Test fun preparingHomeDoesNotHideTheSketchThatIsOnScreen() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        view.layout(0, 0, 200, 100)
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        val brand = UplightMath.setup(200f, 100f)
+        val home = UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt()))
+        view.lamp(brand, 50f, 100f, 0f)
+        assertNull(view.frame())
+        view.prepare(home)
+        // Let the next light finish while the foreground has only a sketch.
+        var prepared = false
+        Uplight.picture = { w, h, bytes ->
+            if (w >= 200 && !prepared) {
+                prepared = true
+                val sketch = view.frame()!!
+                assertFalse("the next color must not hold up this one", view.preparing)
+                jobs[1].run()
+                assertEquals(sketch, view.frame())
+            }
+            picture(w, h, bytes)
+        }
+        jobs[0].run()
+        assertTrue(prepared)
+        view.lamp(home, 50f, 100f, 0f)
+        assertTrue(view.frame() != null)
+        assertEquals(2, jobs.size)
+    }
+
+    @Test fun aSketchForAnotherColorCannotReleaseTheFirstFrame() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        view.layout(0, 0, 200, 100)
+        view.lamp(UplightMath.setup(200f, 100f), 50f, 100f, 0f)
+        assertNull(view.frame())
+        view.prepare(UplightMath.setup(200f, 100f, home = LampLight(0xffff0000.toInt(), 0xff00ffff.toInt())))
+        Uplight.picture = { w, h, bytes ->
+            assertTrue(view.preparing)
+            assertNull(view.frame())
+            picture(w, h, bytes)
+        }
+        jobs.removeAt(1).run()
+        assertTrue("only the next color is ready", view.preparing)
+        Uplight.picture = picture
+        jobs.single().run()
+        assertFalse(view.preparing)
+    }
+
+    @Test fun clearingTheStoreAlsoForgetsLightsStillBeingBaked() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = UplightStore(app).apply { open = true }
+        val view = Uplight(app).apply { this.store = store; layout(0, 0, 1440, 720); lamp(page, 700f, 600f, 200f) }
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        fun leavePage() {
+            assertNull(view.frame())
+            view.release()
+        }
+        leavePage()
+        app.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        jobs.removeAt(0).run()
+        assertEquals(0, store.keeps)
+        leavePage()
+        store.open = false
+        store.open = true
+        jobs.removeAt(0).run()
+        assertEquals(0, store.keeps)
+        leavePage()
+        jobs.single().run()
+        assertTrue(store.keeps > 0)
+        store.open = false
+    }
+
+    @Test fun backOnAPageItsLightIsThereInTheFirstFrame() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = UplightStore(app).apply { open = true }
+        fun lamp(wash: UplightMath.Wash) = Uplight(app).apply { this.store = store; layout(0, 0, 1440, 720); lamp(wash, 700f, 600f, 200f) }
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        val first = lamp(page)
+        first.frame()
+        jobs.removeAt(0).run()
+        val full = first.frame()!!
+        first.release()
+        assertNull("the page itself keeps nothing", first.keeps.takeIf { it > 0 })
+        assertEquals(full, first.frame())
+        assertEquals("nor does another page like it bake", full, lamp(page).frame())
+        assertTrue(jobs.isEmpty())
+        // Another color or size is another light.
+        assertNull(lamp(page.copy(color = LampLight(-1, -1))).frame())
+        assertNull(lamp(page.copy(above = 200f)).frame())
+        assertEquals(2, jobs.size)
+
+        // One that was still baking when its page went is kept too.
+        val left = lamp(page.copy(above = 250f))
+        left.frame()
+        left.release()
+        jobs.removeAt(2).run()
+        val late = left.frame()!!
+        assertFalse(late.bitmap.isRecycled)
+        assertEquals(2, jobs.size)
+
+        store.open = false
+        assertEquals(0, store.keeps)
+        first.release()
+        assertNull(first.frame())
+        assertEquals("closed, it's baked again", 3, jobs.size)
+        val pictures = first.watch(200).second
+        first.release()
+        jobs[2].run()
+        assertTrue("and what comes too late isn't kept", pictures.size == 2 && pictures.all { it.isRecycled })
+        assertEquals(0, store.keeps)
+    }
+
+    @Test fun theStoreKeepsAFewLightsAndNoneWhileMemoryIsShort() {
+        val app = RuntimeEnvironment.getApplication()
+        val store = UplightStore(app).apply { open = true }
+        val view = Uplight(app).apply { this.store = store; layout(0, 0, 1440, 720) }
+        fun show(n: Int): Frame { view.lamp(page.copy(width = 1500f, above = 400f + n), 700f, 600f, 200f); return view.frame()!! }
+        val all = (0..4).map(::show)
+        assertTrue("${store.keeps}", store.keeps in UplightStore.MOST_BYTES * 2 / 3..UplightStore.MOST_BYTES)
+        assertSame("the last ones", all[3].bitmap, show(3).bitmap)
+        assertTrue("the first is gone, but nobody recycled it", show(0).bitmap !== all[0].bitmap && !all[0].bitmap.isRecycled)
+        app.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+        assertTrue(store.keeps > 0)
+        val now = view.frame()
+        app.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(0, store.keeps)
+        assertEquals("what's on screen stays", now, view.frame())
     }
 
     @Test fun turningTheLampOffAndOnKeepsItsLevel() {
@@ -332,8 +543,8 @@ class UplightViewTest {
     @Test fun foregroundAndPreparedLightsRetryIndependentlyAndReleaseForgetsBoth() {
         var tries = 0
         var memory = false
+        Uplight.bakeOn = { tries++; it.run() }
         Uplight.picture = { w, h, _ ->
-            tries++
             if (!memory) throw OutOfMemoryError("test")
             Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         }
@@ -375,7 +586,8 @@ class UplightViewTest {
     @Test fun aLightWithoutMemoryIsTriedAgainOnceWhenThePanelWakes() {
         var tries = 0
         var memory = false
-        Uplight.picture = { w, h, _ -> tries++; if (memory) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else throw OutOfMemoryError("test") }
+        Uplight.bakeOn = { tries++; it.run() }
+        Uplight.picture = { w, h, _ -> if (memory) Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888) else throw OutOfMemoryError("test") }
         val lamp = Uplight(RuntimeEnvironment.getApplication()).apply {
             lamps(listOf(true))
             measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
