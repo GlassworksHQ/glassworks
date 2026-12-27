@@ -290,8 +290,8 @@ internal object MoreInfoSheetLists {
 
 /**
  * `ha-more-info-control-select-container` around [row]: centred and wrapping (at most 450 px wide) where HA's media
- * query holds (`(hover: hover)`, or a window at least 600 × 501 px), else one row that scrolls sideways from the start,
- * running 24 px past the content's sides.
+ * query holds (`(hover: hover)`, or a window at least 600 × 501 px). Otherwise the single row is centered if it
+ * fits and scrolls from the leading edge if it overflows, running 24 px past the content's sides.
  */
 internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
     val screen = ctx.context.resources
@@ -316,16 +316,16 @@ internal fun selectContainer(ctx: VitroCardContext, row: ViewGroup): View {
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
-            // A row that fits starts at the right in RTL (`.controls-scroll` is a flex row whose start is the right),
-            // where the scroller's own gravity would leave it at the left.
-            if (pageRtl(this) && row.width > 0 && row.width <= width - paddingLeft - paddingRight) {
-                row.offsetLeftAndRight(width - paddingRight - row.width - row.left)
+            // .controls centers the whole .controls-scroll. Its flex-start applies inside the row only.
+            val room = width - paddingLeft - paddingRight
+            if (row.width in 1..room) {
+                row.offsetLeftAndRight(paddingLeft + (room - row.width) / 2 - row.left)
             }
             // In RTL, SelectFlow puts the primary menu (Mode) at the far right. Open scrolled to the right end the first
             // time the row overflows (a row that fits first may grow when a state adds menus), then keep whatever
             // scroll position the user moves to across later state updates.
             if (!initialRtlScrollDone && pageRtl(this) && row.width > 0 && width > 0) {
-                val target = row.width + paddingLeft + paddingRight - width
+                val target = row.width - room
                 if (target > 0) {
                     if (scrollX == 0) scrollTo(target, 0)
                     initialRtlScrollDone = true

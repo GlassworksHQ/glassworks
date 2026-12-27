@@ -65,6 +65,18 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         return out.takeIf { it.isNotEmpty() }
     }
 
+    /** All of it as one length in px, of either sign: NaN for one Vitro doesn't work out, null when it's no length. */
+    private fun length(): Float? {
+        if ('%' in css) return null
+        space()
+        if (at == css.length) return null
+        val function = css[at].isLetter()
+        val p = (if (function) function() else number()) ?: return if (tooDeep) Float.NaN else null
+        space()
+        if (at < css.length || p.kind == Kind.NUMBER && (function || p.amount != 0f)) return null
+        return if (unread || p.amount.isInfinite()) Float.NaN else p.amount
+    }
+
     private fun space(): Boolean {
         val from = at
         while (at < css.length && css[at].isWhitespace()) at++
@@ -232,6 +244,9 @@ internal class CssRadiusReader(value: String, private val em: Float) {
         // will make the winner invalid and leave square corners.
         fun validDeclaration(value: String): Boolean =
             value.lowercase(Locale.ROOT) in KEYWORDS || CssRadiusReader(value, CssLength.HA_ROOT_FONT_PX).read() != null
+
+        /** [value] as one length in px, an em being [em] px: written out or a `calc()`, of either sign. NaN for one only the browser works out, null for anything else. */
+        fun length(value: String, em: Float): Float? = CssRadiusReader(value, em).length()
 
         /** Only a fixed radius common to both axes can use the usual round rectangle. */
         fun fixed(value: String, fontScale: Float): Float? {

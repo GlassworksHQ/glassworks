@@ -58,6 +58,10 @@ internal class SetupSky(context: Context) : View(context) {
 
     val glow get() = a
 
+    /** How much of its lights is there: without them it's the plain night Android's launch picture has too. */
+    var lights = 1f
+        set(v) { if (field != v) { field = v; invalidate() } }
+
     fun light(toA: Int, toB: Int) {
         if (a == toA && b == toB) return
         animator?.cancel()
@@ -74,8 +78,8 @@ internal class SetupSky(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         c.drawColor(Glass.BG)
         val r = maxOf(330 * dp, minOf(width, height) * 0.85f)
-        light(c, -0.06f * width, -0.04f * height, r, a, 0.34f)
-        light(c, 1.08f * width, 1.06f * height, r, b, 0.32f)
+        light(c, -0.06f * width, -0.04f * height, r, a, 0.34f * lights)
+        light(c, 1.08f * width, 1.06f * height, r, b, 0.32f * lights)
     }
 
     private fun light(c: Canvas, x: Float, y: Float, r: Float, color: Int, alpha: Float) {

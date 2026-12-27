@@ -777,11 +777,11 @@ object ThemeResolver {
      */
     fun parseBoxShadowElevationDp(raw: String?): Float {
         val value = raw?.trim().orEmpty()
-        if (value.isEmpty() || value.equals("none", ignoreCase = true)) return 0f
+        if (value.isEmpty() || value.equals("none", ignoreCase = true) || CssShadow.kind(value) == CssShadow.Kind.INVALID) return 0f
         val first = splitTopLevelCommas(value).map { it.trim() }.firstOrNull { it.isNotEmpty() && isVisibleOuterShadow(it) } ?: return 0f
         val lengths = SHADOW_LENGTH.findAll(SHADOW_COLOR.replace(first, " ").trim())
-            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList()
-        if (lengths.size < 2) return 0f
+            .mapNotNull { it.groupValues[1].toFloatOrNull() }.toList().takeIf { it.size >= 2 }
+            ?: CssShadow.read(first)?.firstOrNull()?.lengths ?: return 0f // in `em`, or a `calc()`
         val offsetY = lengths[1]
         val blur = lengths.getOrElse(2) { 0f }.coerceAtLeast(0f)
         return (blur / 2f + abs(offsetY)).coerceIn(1f, 12f)
@@ -1003,7 +1003,7 @@ object ThemeResolver {
         // The cascade: the last `!important` one, else the last.
         fun prop(vararg names: String): String? {
             val all = names.filter { it in lowerCss }.flatMap { themeDecl(it).findAll(css) }.sortedBy { it.range.first }.map { it.groupValues[1] }
-                .filter { names.first() != "border-radius" || CssRadiusReader.validDeclaration(it.replace(IMPORTANT, "").trim()) }
+                .filter { CssDropped.keeps(names.first(), it.replace(IMPORTANT, "")) }
             return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
         }
 
@@ -1181,7 +1181,7 @@ object ThemeResolver {
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
-            val values = declList.filter { it.first == name && (name != "border-radius" || CssRadiusReader.validDeclaration(it.second.replace(IMPORTANT, "").trim())) }.map { it.second }
+            val values = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
             return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
@@ -1701,7 +1701,7 @@ object ThemeResolver {
         }
     }
 
-    private fun splitTopLevelSpaces(s: String): List<String> {
+    internal fun splitTopLevelSpaces(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
         val cur = StringBuilder()
@@ -1717,7 +1717,7 @@ object ThemeResolver {
         return out
     }
 
-    private fun splitTopLevelCommas(s: String): List<String> {
+    internal fun splitTopLevelCommas(s: String): List<String> {
         val out = ArrayList<String>()
         var depth = 0
         var start = 0

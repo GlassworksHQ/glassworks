@@ -93,6 +93,16 @@ internal class HaInputLook(private val ctx: VitroCardContext) {
     /** The label, 10 px over a value and 14 px in an empty field, in `--secondary-text-color`. */
     fun label(text: String): TextView = cssText(ctx, 10f, ctx.theme.secondaryTextColor).apply { this.text = text }
 
+    /** Wrap between the two 16 px insets, keeping the longest word whole even in a narrower field. */
+    fun measureLabel(label: TextView, width: Int) {
+        val word = label.text.split(' ').maxOf { ceil(label.paint.measureText(it)).toInt() }
+        val room = max(word, width - 2 * ctx.px(16f))
+        label.measure(
+            View.MeasureSpec.makeMeasureSpec(room, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+    }
+
     /** The `<input>`'s own: 14 px in the primary text color, no box. */
     fun <T : TextView> value(view: T): T = view.apply {
         background = null
@@ -466,9 +476,7 @@ internal class HaInputField(
         } else {
             shown.measure(exactly(w), exactly(minBox))
         }
-        // It wraps in the field's sides, down to its longest word, which runs on past a narrower field.
-        val word = labelText.split(' ').maxOf { ceil(label.paint.measureText(it)).toInt() }
-        label.measure(MeasureSpec.makeMeasureSpec(max(word, w - 2 * ctx.px(16f)), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        look.measureLabel(label, w)
         setMeasuredDimension(w, shown.measuredHeight + ctx.px(8f))
     }
 

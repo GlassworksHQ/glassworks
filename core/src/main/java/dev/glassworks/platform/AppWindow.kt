@@ -24,6 +24,9 @@ internal object AppWindow {
         return true
     }
 
+    /** Android's launch picture has the app's icon in its middle (Android 12), and isn't only the window's background. */
+    val launchesWithIcon: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
     /** The radius of the screen's own corners in pixels, 0 where Android doesn't say (before 12). */
     fun corner(view: View): Float {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return 0f
@@ -38,6 +41,9 @@ internal object AppWindow {
 
     /** ComposeShader checks for new native children after a local matrix change from Android 8 on. */
     val movingShaders: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+
+    /** Android 8's window renderer dithers gradients even where a path has zero coverage (#4709). */
+    val dithersOutsidePaths: Boolean get() = Build.VERSION.SDK_INT in Build.VERSION_CODES.O..Build.VERSION_CODES.O_MR1
 
     /** [turn] can move a view: Android 10 and later. */
     val turns: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

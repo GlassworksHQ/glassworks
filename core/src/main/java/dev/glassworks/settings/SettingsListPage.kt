@@ -20,6 +20,7 @@ import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.StackView
+import dev.glassworks.ui.UplightStore
 import dev.glassworks.ui.Wrap
 
 /**
@@ -27,7 +28,7 @@ import dev.glassworks.ui.Wrap
  * lamp, then every page's name, two to a row. The names and their order are the sidebar's ([SettingsNav]). [done] stays at the
  * top right. Main thread.
  */
-internal class SettingsListPage(context: Context) : LinearLayout(context) {
+internal class SettingsListPage(context: Context, lights: UplightStore? = null) : LinearLayout(context) {
     var onTap: ((String) -> Unit)? = null
 
     /** Holds the menu's Done. */
@@ -36,7 +37,7 @@ internal class SettingsListPage(context: Context) : LinearLayout(context) {
     private val g = Glass(context, SETTINGS_COLORS)
     private val title = g.text(18f, Glass.TX, Inter.MEDIUM)
     private val column = LinearLayout(context).apply { orientation = VERTICAL }
-    private val page = LitPage(context, column).apply {
+    private val page = LitPage(context, column, lights).apply {
         size = LitPage.Light(width = 130f, wide = 520f, high = 156f, under = 28f)
         centre = LAMP_AT
     }

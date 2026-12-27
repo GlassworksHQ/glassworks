@@ -79,6 +79,7 @@ import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
+import dev.glassworks.setup.SetupLamp
 import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
@@ -342,14 +343,23 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** The app is Glassworks Pocket, or a fresh install that may become it: this activity only opened that one ([onCreate]), and nothing of it was made. */
     private var handedOver = false
 
+    /** [handedOver], and only here still until the other one has covered it ([onStop]). Input may still come until then. */
+    private var leavesCovered = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val lampDeadline = SystemClock.uptimeMillis() + 4_000L
+        OpeningTime.mark("activity")
         super.onCreate(savedInstanceState)
         prefs = KioskPrefs(this)
         if (FirstRun.opens(this, intent)) {
             // A fresh install that hasn't been told yet what it is: nothing of a panel is made before that.
             handedOver = true
-            startActivity(Intent(this, PocketSetupActivity::class.java))
-            finish()
+            // In a task of its own (the manifest), which Android would slide in. Its first picture is this one's launch picture,
+            // which stays until then: this draws nothing, and leaves once it's covered. Up to Android 13 the slide, or black,
+            // would come with a finish() here.
+            leavesCovered = true
+            window.decorView.viewTreeObserver.addOnPreDrawListener { false }
+            startActivity(Intent(this, PocketSetupActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
             @Suppress("DEPRECATION") overridePendingTransition(0, 0)
             return
         }
@@ -409,7 +419,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Orientation.ANY -> real.x to real.y
             }
         }
-        Backdrop.prewarm(wide, high)
+        val opening = lastNonConfigurationInstance as? SetupPrefs.Opening ?: SetupPrefs(this).takeOpening()
+        // Bake in parallel with the font read and view construction, in the lamp the plate will use.
+        val warmLamp = if (opening != null && screenLit()) SetupLamp(this).apply { warm(opening.light, wide, high) } else null
+        if (opening == null) Backdrop.prewarm(wide, high)
+        else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
         // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
         val bootRotation = when (orientation) {
             Orientation.PORTRAIT, Orientation.PORTRAIT_FIXED -> ScreenRotation.PORTRAIT
@@ -423,12 +437,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
-        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this)).apply {
+        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this), warmLamp).apply {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
             onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
             onPickHome = ::onPickHome
             onChooseNetwork = { if (!setupPreview && !wifiSetupLocked()) glassworks.setupHotspot?.configured(); openWifiSettings() }
+            mayTakeInput = { !settingsOverlay.isShowing && !threadJoinOverlay.isShowing && !offlineRelays.showing }
             mayChangeWifi = { setupPreview || !wifiSetupLocked().also { if (it) showSettings() } }
             onJoinNetwork = ::onJoinNetwork
             // Whoever chooses here needs the radio: the panel's own Wi-Fi doesn't open by itself under their fingers.
@@ -442,6 +457,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onPanesDone = { if (!setupPreview) refreshSetup() }
             onStepDone = { refreshSetup() }
             page = ::dashboardState
+            onLeaving = {
+                behindPlate?.let(loadingOverlay::show)
+                behindPlate = null
+            }
             takePicture = { done -> dev.glassworks.engine.PageCapture.capture(this@MainActivity.page, done) }
             boot = { loadingOverlay.bootLook() }
             onWelcomed = { loadingOverlay.release() }
@@ -489,18 +508,22 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
-        // Visible from the first frame: the page saying it is drawn ("ready", content.js) or the setup screen replaces it.
-        showLoadingScreen(
-            if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
-            else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
-        )
-        if (welcomeDue) loadingOverlay.hold()
+        val connecting = if (hasNetwork()) LoadingOverlay.State.Connecting(LoadingOverlay.CONNECTING, dashboardHost())
+            else LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false)
+        if (opening == null) {
+            showLoadingScreen(connecting)
+            if (welcomeDue) loadingOverlay.hold()
+        } else behindPlate = connecting
         glassworks.setupShards(this)?.start() // what setup picked and couldn't finish or tell before the app restarted
-        // The app restarted at setup's very end: on with the dashboard opening, over the connecting screen.
-        SetupPrefs(this).takeOpening()?.let { o ->
+        if (opening != null) {
+            // A scene transition keeps Android's starting window away. Its default enter fade
+            // would still hide the whole view hierarchy, including the page we are about to copy.
+            window.enterTransition = null
+            window.transitionBackgroundFadeDuration = 0
             Log.i(TAG, "Setup screen: opening the dashboard after the app's restart")
-            openingAfterRestart = true
-            setupOverlay.resume(setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false), o.light, o.shards)
+            openingAfterRestart = opening
+            val model = setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false)
+            setupOverlay.resume(model, opening.light, opening.shards, opening.name)
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
@@ -538,6 +561,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         glassworks.commandSink = { applyIntent(it, fromNewIntent = true) }
         runtime.panelScreen.picture = pictureOfThis
         runtime.panelScreen.hands = remoteHands
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                // Leave the handoff picture up while the lamp bakes. Never hold a ready page for it.
+                if (openingAfterRestart != null && !pageShown && setupOverlay.waitingForLamp && SystemClock.uptimeMillis() < lampDeadline) return false
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                OpeningTime.mark(if (openingAfterRestart != null) "plate" else "firstFrame")
+                return true
+            }
+        })
         startSession()
         intent?.let { i -> handler.post { applySetupPreview(i) } }
         handler.post(setupTick)
@@ -549,8 +581,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     private fun startSession() {
+        OpeningTime.mark("engine")
         val runs = glassworks.engine.started != null // another activity's, before this one: the address may have changed since
         val p = glassworks.engine.open(this, pageHost, BACKGROUND) // dark, not white, until the page paints
+        OpeningTime.mark("opened")
         root.addView(p.view, 0, android.widget.FrameLayout.LayoutParams(-1, -1))
         page = p
         bottomCover?.let(p::setBottomCover)
@@ -570,6 +604,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * ([dev.glassworks.engine.Page.loadHome]).
      */
     private fun loadDashboard(home: Boolean = false) {
+        OpeningTime.mark("load")
         if (addressing) return
         if (!home) firstDashboardView = null
         awaitingDashboardView = false
@@ -727,7 +762,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
         if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
-        val steps = paneSteps.map { PaneStepFacts(it.id, it.done(), it.reason, wanted = setupOverlay.wanted(it.id)) }
+        val steps = paneSteps.map(setupOverlay::paneFacts)
         val moved = HaAuth.movedAway
         if (moved != movedLogged) {
             movedLogged = moved
@@ -898,11 +933,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             lastSetupStep = stepNow
         }
         // The end of setup, after the restart it made: the sign-in it just had isn't asked about again while the page loads.
-        if (openingAfterRestart && setupOverlay.isShowing && setupOverlay.model?.step == SetupFlow.DONE && (!d.show || d.signinChecking)) {
+        if (openingAfterRestart != null && setupOverlay.isShowing && setupOverlay.model?.step == SetupFlow.DONE && (!d.show || d.signinChecking)) {
             syncSetupScreenStay()
             return
         }
-        openingAfterRestart = false
+        openingAfterRestart = null
         // Up again (the screen's own latch takes over) or nothing left: the login page's pause is over.
         if (d.show || d.step == SetupFlow.DONE) setupHidForLogin = false
         if (d.show) {
@@ -943,13 +978,17 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     /** This process goes on with the end of setup, after the restart that end needed. */
-    private var openingAfterRestart = false
+    private var openingAfterRestart: SetupPrefs.Opening? = null
+    /** The latest connecting screen to put up before setup leaves, if the page still needs cover. */
+    private var behindPlate: LoadingOverlay.State.Connecting? = null
+    private var restartingFromPlate = false
 
     /** Setup is over, and something it changed only a start applies: the next process opens the dashboard. */
     private fun restartIntoDashboard() {
         glassworks.restartAfterSetup = false // only now: setup may come back first (Wi-Fi went), and end again
         // A download it cuts off is taken up again by the next start ([ShardsInSetup.start]).
-        SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0)
+        SetupPrefs(this).markOpening(SetupLight.now, glassworks.setupShards(this)?.added ?: 0, setupOverlay.opens)
+        restartingFromPlate = true
         restartProcess()
     }
 
@@ -1159,9 +1198,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Hides the connecting screen, and says why in the log (one line per reason, for panel runs). */
     private fun hideConnecting(reason: String) {
+        behindPlate = null
         glassworks.afterFirstFrame.reached("connecting screen hidden: $reason")
         hideLoadingBar(reason)
         dropHold(fade = true)
+        if (openingAfterRestart != null) setupOverlay.dashboardReady()
         if (!loadingOverlay.isShowing) return
         val since = if (pageStartedAt > 0) " (${SystemClock.uptimeMillis() - pageStartedAt} ms after the page started)" else ""
         Log.i(TAG, "Connecting screen hidden: $reason$since")
@@ -1189,7 +1230,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun showLoadingScreen(s: LoadingOverlay.State) {
         pageShown = false
         hideLoadingBar(null)
-        loadingOverlay.show(s)
+        // Keep the boot artwork out of the normal handoff. Failures and retries still update a visible screen.
+        behindPlate = if (openingAfterRestart != null && setupOverlay.isShowing && !loadingOverlay.isShowing &&
+            s is LoadingOverlay.State.Connecting) s else null
+        if (behindPlate == null) loadingOverlay.show(s)
         dropHold(fade = false) // under the screen now
     }
 
@@ -1327,7 +1371,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Every setup tick while the no-network text is up: network back -> load now; else keep the text current. */
     private fun refreshOffline() {
-        if (!offlineShown || !loadingOverlay.isShowing) return
+        if (!offlineShown || (!loadingOverlay.isShowing && behindPlate == null)) return
         if (hasNetwork()) {
             offlineShown = false
             handler.removeCallbacks(retryLoad)
@@ -1571,6 +1615,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (handedOver) { // tapped, or started by adb, meanwhile: that one counts
+            setIntent(intent)
+            return recreate()
+        }
         screenExtras(intent, runtime.app::trustsExtras)
         applyIntent(intent, fromNewIntent = true)
         if (intent.hasCategory(Intent.CATEGORY_HOME)) goHome()
@@ -1733,10 +1781,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** Only for the activity that takes this one's place right away. What was typed goes into no saved state: Android keeps that outside the app. */
     @Deprecated("Deprecated in Java")
-    override fun onRetainNonConfigurationInstance(): Any? = if (::setupOverlay.isInitialized) setupOverlay.typed() else null
+    override fun onRetainNonConfigurationInstance(): Any? = if (::setupOverlay.isInitialized && setupOverlay.isShowing) {
+        openingAfterRestart ?: setupOverlay.typed()
+    } else null
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        if (handedOver) return
         outState.putInt(STATE_PID, android.os.Process.myPid())
         // Wi-Fi setup opened past the PIN too: the next activity has it locked, and SetupState hides it there.
         outState.putBoolean(STATE_SETUP_UP, setupCarried || (::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview))
@@ -1754,12 +1805,14 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
+        if (handedOver) return
         focusDue = false
         if (hasFocus) window.hideBars() else extensionLayer?.dismiss()
     }
 
     override fun onResume() {
         super.onResume()
+        if (handedOver) return
         resumed = true
         focusDue = !hasWindowFocus()
         // The menu left open before a sleep closes now, not at its next tick (a PIN locks it).
@@ -1777,6 +1830,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onPause() {
+        if (handedOver) return super.onPause()
         resumed = false
         glassworks.screen.darkenPage()
         extensionLayer?.let {
@@ -1873,6 +1927,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (handedOver) return super.dispatchKeyEvent(event)
         if (wifiSetupUnlocked) wifiSetupTouchedAt = SystemClock.elapsedRealtime()
         return wakesByKey(event) || super.dispatchKeyEvent(event)
     }
@@ -1887,6 +1942,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** [blackout] hears of every touch, whoever takes it: it waits for the end of the one that woke the panel. */
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handedOver) return true // nothing here to touch, and nothing made that could hear of it
         // A browser's gesture doesn't come through here: this is a finger, and it wins. [behind] can end its touch while it's still down.
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> remoteTouch.finger(down = true)
@@ -2109,7 +2165,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // the setup screen comes back first in the new process, so the dashboard never shows in between
         prefs.markSetupUpAtRestart(::setupOverlay.isInitialized && setupOverlay.isShowing && !setupPreview && setupOverlay.model?.step != SetupFlow.DONE)
         val main = PocketMode.activity(this, runtime)
-        val onScreen = resumed && RestartActivity.start(this, main)
+        val plate = if (restartingFromPlate && resumed && screenLit()) setupOverlay.lastPlate() else null
+        val onScreen = resumed && RestartActivity.start(this, main, restartingFromPlate, plate)
         Log.i(TAG, "restarting: ${if (onScreen) "reopened by RestartActivity" else "reopened by an alarm"}")
         if (!onScreen) {
             val pi = PendingIntent.getActivity(
@@ -2121,8 +2178,25 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             (getSystemService(ALARM_SERVICE) as AlarmManager)
                 .set(AlarmManager.RTC, System.currentTimeMillis() + 600, pi)
         }
+        // Let Android put the handoff window on screen before taking ours away. Its own bounded
+        // wait still covers a process that never gets onStop.
+        if (onScreen && restartingFromPlate) {
+            exitWhenCovered = true
+            return
+        }
         finishAffinity()
         exitProcess(0)
+    }
+
+    private var exitWhenCovered = false
+
+    override fun onStop() {
+        super.onStop()
+        if (exitWhenCovered) {
+            finishAffinity()
+            exitProcess(0)
+        }
+        if (leavesCovered && !isChangingConfigurations) finish()
     }
 
     // ---- back: navigate back inside the page; never leave the kiosk
@@ -2269,6 +2343,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         // Not the end of the connecting screen: Home Assistant's first paint is its own white launch
         // screen. The page says when it's drawn ("ready", content.js); this only arms the fallback.
         override fun onFirstPaint() {
+            OpeningTime.mark("paint")
             if (webPageStarted) glassworks.afterFirstFrame.reached("first paint")
             handler.post {
                 handler.removeCallbacks(hideLoading)
@@ -2427,6 +2502,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
 
     /** The page is drawn ([PageMessages.Host.ready]): the connecting screen cross-fades into it, once its frame shows. */
     private fun onPageReady(why: String, settleMs: Long, signInPage: Boolean) {
+        OpeningTime.mark("ready")
         // Home Assistant's sign-in page is no page to keep: the dashboard after it gets the full loading screen.
         val shown = !signInPage
         if (awaitingDashboardView && shown) {
@@ -2438,6 +2514,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             frontendLoading = false
             handler.removeCallbacks(hideLoading)
             nowShown(shown)
+            OpeningTime.mark("settled")
             hideConnecting("ready, ${why.ifEmpty { "page" }}")
             // Vitro's dashboard is drawn, or a page it handed to the web engine: this start got going.
             VitroSentinel.pageDrawn()

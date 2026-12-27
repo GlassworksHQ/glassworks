@@ -17,7 +17,6 @@ import android.util.Log
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.PlatformApi
-import dev.glassworks.update.SilentUpdates
 import java.io.File
 import java.io.IOException
 import java.io.InputStream

@@ -56,7 +56,6 @@ import dev.glassworks.engine.vitro.ui.LayerPool.CardLayers
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.isBigCard
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.movesInside
 import dev.glassworks.engine.vitro.ui.LayerPool.Companion.spillsPastCard
-import dev.glassworks.engine.vitro.ui.LayerPool.LayerCheck
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.DEFAULT_FADE_MS
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.engine.vitro.VitroFailures
@@ -93,17 +92,15 @@ internal fun VitroView.cacheCardAsLayer(cardView: View, card: CardConfig, ctx: V
             else -> LAYER_TYPE_NONE
         }.also { if (it == LAYER_TYPE_NONE) budget.release(v) }
     }
-    // The card's own listener keeps the check alive ([LayerPool.layerChecks] holds it weakly, see there).
-    val check = LayerCheck(budget, want)
-    layerPool.layerChecks[cardView] = java.lang.ref.WeakReference(check)
+    layerPool.watch(cardView, budget, want)
     if (layerPool.cardLayers == CardLayers.ALL) cardView.setLayerType(want(cardView, 0, 0), null)
     // Again when the card's size changes: a big card by its new size, and an island a card made later (an
     // auto-entities child, a conditional's) takes the card off its layer. A card whose size can't change (a fixed
     // grid_options.rows) never hears of that island here: the island lifts the layer itself ([LayerPool.liftLayersAbove]).
     cardView.addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob ->
         if (r - l == or - ol && b - t == ob - ot) return@addOnLayoutChangeListener
-        val want = check.want(v, r - l, b - t)
-        if (v.layerType != want) v.setLayerType(want, null)
+        val layer = want(v, r - l, b - t)
+        if (v.layerType != layer) v.setLayerType(layer, null)
     }
 }
 

@@ -2,11 +2,13 @@ package dev.glassworks.setup
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import dev.glassworks.PanelExtensions
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.ui.Uplight
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +53,108 @@ class SetupShardsInAppTest {
         assertTrue("$what: ${logs("Glassworks").takeLast(12)}", met())
     }
     private fun GeckoPinHarness.tap(text: String) { SetupEyes.button(overlay(), text).performClick(); advance(700) }
+
+    private fun setUpPanel(opening: Boolean, stuckLamp: Boolean = false) = GeckoPinHarness(prefs = { p ->
+        if (stuckLamp) Uplight.bakeOn = {}
+        online()
+        p.urlSetting = "$base/lovelace/0"
+        p.haSeen = true
+        p.silentUpdatesAnswered = true
+        SetupPrefs(app).apply {
+            thisDeviceAnswered = true
+            thisDeviceMigrated = true
+            dashboardAnswered = true
+            extrasAnswered = true
+            if (opening) markOpening(dev.glassworks.ui.SetupLight.BRAND, 0)
+        }
+    })
+
+    @Test fun theFirstFrameAfterSetupHasOnlyTheLastPlate() = setUpPanel(true).use { h ->
+        assertTrue(h.overlay().isShowing)
+        assertEquals(SetupFlow.DONE, h.overlay().model?.step)
+        assertTrue(SetupEyes.sees(h.overlay(), "You're all set"))
+        assertEquals(1f, SetupEyes.stage(h.overlay()).alpha)
+        assertFalse("no boot behind the plate", h.loading.isShowing)
+        assertEquals(null, SetupPrefs(app).takeOpening())
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        assertFalse("nor while the page loads", h.loading.isShowing)
+        h.dashboard()
+        assertFalse(h.loading.isShowing)
+        assertEquals(0, h.count("restart deferred"))
+    }
+
+    @Test fun thePlateTimesOutOntoConnectingUntilThePageIsReady() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        h.advance(29_000)
+        assertTrue(h.overlay().isShowing)
+        assertFalse(h.loading.isShowing)
+        h.advance(2_000)
+        assertFalse(h.overlay().isShowing)
+        assertTrue(h.loading.isShowing)
+        assertTrue((h.loading.state as LoadingOverlay.State.Connecting).host)
+        h.dashboard()
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test fun wifiComingBackReplacesThePageStartBehindThePlate() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).apply {
+            clearAllNetworks()
+            setActiveNetworkInfo(null)
+        }
+        shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_ENABLED)
+        h.progress.onPageStop(h.session, false)
+        assertFalse(h.loading.isShowing)
+        h.overlay().hide()
+        assertTrue(h.loading.isShowing)
+        assertEquals(LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
+            h.loading.state)
+    }
+
+    @Test fun theNormalFallbackAlsoClearsCoverAfterThePlateLeaves() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        h.overlay().hideNow()
+        assertTrue(h.loading.isShowing)
+        h.progress.onPageStop(h.session, true)
+        h.advance(15_100)
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test fun leavingBeforePageStartHasTheInitialConnectingScreen() = setUpPanel(true).use { h ->
+        h.overlay().hideNow()
+        assertTrue(h.loading.isShowing)
+    }
+
+    @Test fun aLampThatNeverBakesCannotHoldTheFirstFrameForever() = setUpPanel(true, stuckLamp = true).use { h ->
+        val observer = h.activity.window.decorView.viewTreeObserver
+        assertTrue("the handoff picture stays up", observer.dispatchOnPreDraw())
+        h.advance(4_100)
+        assertFalse("the plate draws even without its lamp", observer.dispatchOnPreDraw())
+        assertTrue(h.overlay().isShowing)
+    }
+
+    @Test fun anOrdinaryStartStillShowsTheBootScreen() = setUpPanel(false).use { h ->
+        assertTrue(h.loading.isShowing)
+        assertFalse(h.overlay().isShowing)
+    }
+
+    @Test fun aNamedDashboardComesBackByTheSameNameAfterOneRestart() = atTheShards { h, _ ->
+        dev.glassworks.KioskPrefs(app).dashboardsJson = """[{"url_path":"kitchen","title":"Kitchen 2"}]"""
+        SetupPrefs(app).extrasAnswered = true
+        h.until("the dashboard") { h.overlay().model?.step == "dashboard" }
+        h.tap("Faster")
+        h.tap("Continue")
+        h.tap("Kitchen 2")
+        h.tap("Open Kitchen 2")
+        h.until("the restart", 5) { h.count("restart deferred") == 1 }
+        assertTrue(SetupEyes.sees(h.overlay(), "Opening Kitchen 2."))
+        h.controller.recreate()
+        h.idle()
+        assertTrue(SetupEyes.sees(h.overlay(), "Opening Kitchen 2."))
+        h.advance(3_000)
+        assertEquals(1, h.count("restart deferred"))
+        assertEquals(null, SetupPrefs(app).takeOpening())
+    }
 
     /** A new panel at the shards' step, with only the dashboard's after it. */
     private fun atTheShards(test: (GeckoPinHarness, TestShards) -> Unit) {
