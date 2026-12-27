@@ -201,11 +201,16 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
 
     protected abstract fun show(s: EntityState)
 
-    /** HA's _callServiceHelper keeps the selection until a fresh state or two seconds after success. */
+    /**
+     * HA's _callServiceHelper keeps the selection until a fresh state or two seconds after success.
+     * A pick that turns the device off drops waiting +/- steps; any other pick sends waiting steps first so Home
+     * Assistant receives both commands in the order the user made them. An active drag or held key ends without sending.
+     */
     protected fun pick(
         menu: HaControlSelectMenu,
         current: (EntityState) -> Any?,
         offered: (EntityState, String) -> Boolean,
+        turnsOff: (String) -> Boolean = { false },
         command: (String, JSONObject) -> String,
     ) {
         menu.onPick = choose@{ value ->
@@ -217,16 +222,25 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                 if (fresh) bind(s)
                 return@choose
             }
+            if (turnsOff(value)) {
+                frames.forEach { (_, dial) -> dial.cancelEdits() }
+            } else {
+                frames.forEach { (_, dial) -> dial.finishEdits() }
+            }
+            val (after, afterVersion) = ctx.store.stateWithVersion(entityId)
+            if (released || after == null || pendingTarget?.handsOff(after) == true ||
+                after.state == "unavailable" || !offered(after, value)) {
+                if (after != null) bind(after)
+                return@choose
+            }
             val data = JSONObject().put("entity_id", entityId)
             val service = command(value, data)
             val request = Pick(menu, value)
-            pickedVersion = version
+            pickedVersion = afterVersion
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
-            // Drop any queued target steps immediately so closing or debounce expiry cannot write on top of Off/mode.
-            frames.forEach { (_, dial) -> dial.cancelEdits() }
             updateEqualWatch()
-            bind(s)
-            ctx.callServiceThen(s.domain, service, data, null, request::answered)
+            bind(after)
+            ctx.callServiceThen(after.domain, service, data, null, request::answered)
         }
     }
 

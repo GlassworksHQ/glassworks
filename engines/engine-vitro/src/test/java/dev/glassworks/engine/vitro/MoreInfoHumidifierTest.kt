@@ -293,7 +293,8 @@ class MoreInfoHumidifierTest {
         assertEquals(40f, target)
     }
 
-    @Test fun pickingPowerOrModeDropsQueuedStepsBeforeCloseOrTimer() {
+    @Test fun offDropsWaitingStepsWhileOtherPicksSendStepsFirstWithoutFlicker() {
+        // + then power Off: drops waiting step immediately, sends only turn_off.
         open("on", mapOf("humidity" to 50, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"), "mode" to "auto"))
         dial.nudge(1)
         assertEquals(51f, target)
@@ -303,14 +304,31 @@ class MoreInfoHumidifierTest {
         main.idleFor(Duration.ofSeconds(2))
         assertEquals(listOf("""humidifier.turn_off {"entity_id":"$id"}"""), calls)
 
+        // + then mode sleep: sends set_humidity first, then set_mode, without flickering back to 50 or sending a third call.
         calls.clear()
         answers.clear()
         open("on", mapOf("humidity" to 50, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"), "mode" to "auto"))
         dial.nudge(1)
         assertEquals(51f, target)
         menus.last().onPick!!("sleep")
-        assertEquals(50f, target)
+        assertEquals(51f, target)
+        assertEquals(listOf(
+            """humidifier.set_humidity {"entity_id":"$id","humidity":51}""",
+            """humidifier.set_mode {"entity_id":"$id","mode":"sleep"}""",
+        ), calls)
         main.idleFor(Duration.ofSeconds(2))
+        sheet.dismiss()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(2, calls.size)
+
+        // An active drag ends without sending when picking a mode.
+        calls.clear()
+        answers.clear()
+        open("on", mapOf("humidity" to 50, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"), "mode" to "auto"))
+        touch(MotionEvent.ACTION_DOWN, 50.0)
+        touch(MotionEvent.ACTION_MOVE, 60.0)
+        menus.last().onPick!!("sleep")
+        touch(MotionEvent.ACTION_UP, 60.0)
         assertEquals(listOf("""humidifier.set_mode {"entity_id":"$id","mode":"sleep"}"""), calls)
     }
 

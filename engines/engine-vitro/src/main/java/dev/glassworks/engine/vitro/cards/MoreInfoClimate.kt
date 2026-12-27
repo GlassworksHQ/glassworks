@@ -149,7 +149,7 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         fun modeMenu(menu: HaControlSelectMenu, key: String, feature: Int? = null) {
             pick(menu, { if (feature == null) it.state else it.attributes[key] }, offered = { s, value ->
                 (feature == null || s.supports(feature)) && value in MoreInfoSheetLists.list(s, key + "s")
-            }) { value, data ->
+            }, turnsOff = { feature == null && it == "off" }) { value, data ->
                 data.put(key, value)
                 "set_$key"
             }

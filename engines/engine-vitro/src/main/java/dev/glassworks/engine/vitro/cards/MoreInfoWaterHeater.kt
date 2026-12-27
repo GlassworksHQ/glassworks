@@ -60,7 +60,7 @@ private class MoreInfoWaterHeaterView(ctx: VitroCardContext, entityId: String) :
         addMenus(operation, away)
         pick(operation, { it.state }, offered = { s, value ->
             s.supports(MoreInfoWaterHeaterPresenter.OPERATION_MODE) && value in MoreInfoSheetLists.list(s, "operation_list")
-        }) { value, data ->
+        }, turnsOff = { it == "off" }) { value, data ->
             data.put("operation_mode", value)
             "set_operation_mode"
         }

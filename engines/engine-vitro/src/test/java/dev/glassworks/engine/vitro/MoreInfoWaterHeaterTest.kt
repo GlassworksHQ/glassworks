@@ -270,7 +270,8 @@ class MoreInfoWaterHeaterTest {
         assertEquals(40f, target)
     }
 
-    @Test fun pickingOffOrModeDropsQueuedStepsBeforeCloseOrTimer() {
+    @Test fun offDropsWaitingStepsWhileOtherPicksSendStepsFirstWithoutFlicker() {
+        // + then Off: drops waiting step immediately, sends only set_operation_mode(off).
         open("eco", tank)
         dial.nudge(1)
         assertEquals(50.5f, target)
@@ -280,15 +281,51 @@ class MoreInfoWaterHeaterTest {
         main.idleFor(Duration.ofSeconds(2))
         assertEquals(listOf("""water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"off"}"""), calls)
 
+        // + then operation eco: sends set_temperature first, then set_operation_mode(eco), without flicker or third call.
+        calls.clear()
+        answers.clear()
+        open("gas", tank)
+        dial.nudge(1)
+        assertEquals(50.5f, target)
+        menus.first().onPick!!("eco")
+        assertEquals(50.5f, target)
+        assertEquals(listOf(
+            """water_heater.set_temperature {"entity_id":"$id","temperature":50.5}""",
+            """water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"eco"}""",
+        ), calls)
+        main.idleFor(Duration.ofSeconds(2))
+        sheet.dismiss()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(2, calls.size)
+
+        // + then away on: sends set_temperature first, then set_away_mode(true), without flicker or third call.
         calls.clear()
         answers.clear()
         open("eco", tank)
         dial.nudge(1)
         assertEquals(50.5f, target)
-        menus.first().onPick!!("gas")
-        assertEquals(50f, target)
+        menus.last().onPick!!("on")
+        assertEquals(50.5f, target)
+        assertEquals(listOf(
+            """water_heater.set_temperature {"entity_id":"$id","temperature":50.5}""",
+            """water_heater.set_away_mode {"entity_id":"$id","away_mode":true}""",
+        ), calls)
         main.idleFor(Duration.ofSeconds(2))
-        assertEquals(listOf("""water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"gas"}"""), calls)
+        sheet.dismiss()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(2, calls.size)
+
+        // An active drag ends without sending when picking a mode.
+        calls.clear()
+        answers.clear()
+        open("gas", tank)
+        touch(MotionEvent.ACTION_DOWN, 50.0)
+        touch(MotionEvent.ACTION_MOVE, 58.0)
+        menus.first().onPick!!("eco")
+        val now = android.os.SystemClock.uptimeMillis()
+        val up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, dial.width / 2f, dial.height / 2f, 0)
+        try { dial.dispatchTouchEvent(up) } finally { up.recycle() }
+        assertEquals(listOf("""water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"eco"}"""), calls)
     }
 
     @Test fun aDragDoesNotSurviveUnavailableOrSupersededRemovalThroughTheStore() {
