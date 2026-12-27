@@ -54,6 +54,25 @@ class ParityHarnessRetentionTest {
         assertTrue("the unjudged render is still held", bitmap.isRecycled)
     }
 
+    /** A test that draws a case without its entities' states fails; the harness, which collects a new case's inputs that way, doesn't. */
+    @Test
+    fun aCaseWithStatesNeedsItsReferenceButNotToBeCollected() {
+        val root = tmp.root
+        val frame = ParityFrame.load().first { it.id == "s1" }
+        val json = JSONObject("""{"card":{"type":"heading","heading":"Kitchen"},"fixture":{"states":{"light.a":{"state":"on"}}}}""")
+        File(root, "corpus").mkdirs()
+        File(root, "corpus/new-case.json").writeText(json.toString())
+        val case = ParityCase.parse("new-case", json)
+        RuntimeEnvironment.setQualifiers(frame.qualifiers)
+        ParityActivity.use(frame) { activity ->
+            val renderer = ParityRenderer(activity, frame, root, null)
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) { renderer.render(case, null) }
+            assertTrue(e.message, "its fixture has states" in e.message.orEmpty())
+            val result = ParityHarnessCase.run("local", root, frame, case, renderer::renderForHarness, ParityBaseline(File(root, "baseline.json")), ParityOpen(File(root, "open.json")), root, LinkedHashMap())
+            assertEquals(result.reasons.toString(), if (ParityFiles.collect) ParityStatus.COLLECTED else ParityStatus.NO_REFERENCE, result.status)
+        }
+    }
+
     @Test
     fun aFailedStripWriteStillRecyclesBothImages() {
         val side = Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)
@@ -87,7 +106,7 @@ class ParityHarnessRetentionTest {
             val results = cases.map { case ->
                 ParityActivity.use(frame) { activity ->
                     if (first == null) first = WeakReference(activity)
-                    ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared)::render, baseline, open, out, LinkedHashMap())
+                    ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared)::renderForHarness, baseline, open, out, LinkedHashMap())
                 }
             }
             // Off CI every measured case writes its strip (on CI a clean match makes none, and keeps no image).

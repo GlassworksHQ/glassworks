@@ -31,6 +31,84 @@
    "w": 492,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 365.59,
+   "y": 8,
+   "w": 85.05,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 458.64,
+   "y": 8,
+   "w": 107.09,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 573.73,
+   "y": 8,
+   "w": 108.36,
+   "h": 36,
+   "type": "hui-gas-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 690.09,
+   "y": 8,
+   "w": 65.09,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 763.19,
+   "y": 8,
+   "w": 107.22,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 878.41,
+   "y": 8,
+   "w": 36,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +135,123 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Outdoor",
+   "x": 35,
+   "y": 4.8,
+   "w": 37.05,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 35,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Power usage",
+   "x": 35,
+   "y": 4.8,
+   "w": 59.09,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "1.08 kW",
+   "x": 35,
+   "y": 15.8,
+   "w": 44.33,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Gas flow rate",
+   "x": 35,
+   "y": 4.8,
+   "w": 60.36,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "1.2 m³/h",
+   "x": 35,
+   "y": 15.8,
+   "w": 47.08,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "Off",
+   "x": 35,
+   "y": 10.8,
+   "w": 17.09,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "All the water",
+   "x": 35,
+   "y": 4.8,
+   "w": 57.34,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 5,
+   "clipped": false,
+   "text": "30.4 L/min",
+   "x": 35,
+   "y": 15.8,
+   "w": 59.22,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

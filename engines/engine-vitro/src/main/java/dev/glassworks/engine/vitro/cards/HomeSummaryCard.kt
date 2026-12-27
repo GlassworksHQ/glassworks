@@ -38,6 +38,9 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     private val alerts = HomeSummaries.alertEntities(raw.optJSONArray("alert_entities"))
     private val label = HomeSummaries.label(summary) { HaText.ui(it) }
 
+    /** What the maintenance summary last went by ([HomeSummaries.maintenanceEntities]). Read on the store's thread. */
+    @Volatile private var counted: Set<String> = emptySet()
+
     /** The `alerts` summary's; null in any other. */
     private var wash: AlertWash? = null
 
@@ -89,7 +92,8 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
         "persons" -> entityId.startsWith("person.")
         // Each area's temperature sensor.
         "climate" -> HaDisplay.areas.values.any { it.temperatureEntityId == entityId }
-        "maintenance" -> entityId.startsWith("sensor.") || entityId.startsWith("binary_sensor.")
+        // Not every sensor of the home, some of which change each second (#4654).
+        "maintenance" -> HomeSummaries.concernsMaintenance(entityId, ctx.store[entityId], counted)
         "alerts" -> alerts.any { it.entity == entityId }
         // The locks and alarm panels it counts, and the alert entities its warnings come from.
         "security" -> entityId.startsWith("lock.") || entityId.startsWith("alarm_control_panel.") || alerts.any { it.entity == entityId }
@@ -149,8 +153,9 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
     }
 
     private fun render() {
-        val src = HomeSummaries.Sources(ctx.store.ordered(), HaDisplay.registry, HaDisplay.areas.values)
-        afterRead?.invoke()
+        val src = HomeSummaries.Sources.now(ctx.store)
+        // First: one that joins from here on is one of its classes, and is told.
+        if (summary == "maintenance") counted = HomeSummaries.maintenanceEntities(src)
         val loading = summary == "energy" && energy == null
         val state = if (summary == "energy") {
             // `formatConsumptionShort(locale, consumption.total.used_total, "kWh")`; HA's skeleton until the data is there.
@@ -162,6 +167,7 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
                 formatDegrees = { HaFormat.formatNumber(it, options = HaFormat.NumberOptions(1, 1)) },
             )
         }
+        afterRead?.invoke()
         // ha-tile-info draws no secondary line for an empty one.
         setLines(label, state.ifEmpty { null }, loading)
         // Read out as it's drawn: the label and what it says of the home ("Lights, 2 on"), kept up with it.

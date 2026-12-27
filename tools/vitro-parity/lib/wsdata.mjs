@@ -71,7 +71,7 @@ const recorded = (msg) => RECORDED_TYPES.has(msg.type) || (msg.type === 'subscri
  */
 const FIRST_EVENT = new Set(['render_template', 'todo/item/subscribe', 'logbook/event_stream', 'weather/subscribe_forecast', 'calendar/event/subscribe', 'config_entries/flow/subscribe']);
 
-// HA accepts a strict render without report_errors and sends no event when the template fails. Only the fake HA knows
+// HA accepts a render without report_errors and sends no event when the template fails. Only the fake HA knows
 // that no event will come, and says so on its answer (`no_event`, fakehome.py): a wait here couldn't tell it from a slow
 // result. Kept beside the calls, out of the recording.
 const noEventComes = new WeakSet();

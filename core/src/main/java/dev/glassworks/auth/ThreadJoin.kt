@@ -58,7 +58,7 @@ class ThreadJoin(
         class Failed(val reason: String, val shown: (() -> String)? = null) : State() { override fun toString() = "Failed($reason)" }
     }
 
-    /** Hands the dataset to the radio; returns null when accepted, else why not. Set by the service. */
+    /** Hands the dataset to the radio; returns null when accepted, [NOT_WANTED], or else why not. Set by the service. */
     @Volatile var deliver: ((ThreadFetch.Ok) -> String?)? = null
 
     @Volatile var state: State = State.Idle
@@ -158,6 +158,7 @@ class ThreadJoin(
                     if (r.networkName.isEmpty()) T("auth.thread.joining.yours") else T("auth.thread.joining", "network" to r.networkName),
                     notRevoked(T("auth.thread.joining.body")),
                     network = r.networkName.ifEmpty { null }, channel = r.channel)
+                else if (err == NOT_WANTED) Outcome(false, T("auth.thread.page.not_waiting"), notRevoked(T("auth.thread.page.stopped")))
                 else Outcome(false, T("auth.thread.failed"), notRevoked(err))
             }
             ThreadFetch.NotAdmin -> {
@@ -182,7 +183,7 @@ class ThreadJoin(
     private fun finish(r: ThreadFetch.Ok, revoked: Boolean = true): String? {
         val d = deliver
         val err = if (d == null) "the panel's radio isn't running" else d(r)
-        set(if (err == null) State.Joined(r.networkName, revoked) else State.Failed(err))
+        set(when (err) { null -> State.Joined(r.networkName, revoked); NOT_WANTED -> State.Idle; else -> State.Failed(err) })
         return err
     }
 
@@ -195,6 +196,9 @@ class ThreadJoin(
         else "Home Assistant knows ${r.known} Thread network${if (r.known == 1) "" else "s"} but none is preferred (Settings → Devices & services → Thread)"
 
     companion object {
+        /** [deliver]'s answer when somebody has picked something else for the radio meanwhile: the join ends without a word. */
+        const val NOT_WANTED = "not-wanted"
+
         const val PATH = "/thread"
         const val CALLBACK = "/thread/callback"
 

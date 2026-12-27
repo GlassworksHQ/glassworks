@@ -1,0 +1,8 @@
+<!-- The Appearance page's lamps and its choices of two on the Manage page (ManageAppearance, #4449). Each fragment starts at its @name
+     line; {{key}} takes an escaped value, {{key_html}} markup. No words here: every text comes from the catalogs. -->
+<!--@stage--><form class="ths" id="{{id}}" method="post" action="/settings">{{fields_html}}<div class="thr" role="group" aria-label="{{title}}" style="--n:{{count}}">{{themes_html}}</div></form>
+<!--@theme--><button class="th{{on}}" type="submit" name="value" value="{{value}}" aria-pressed="{{picked}}" aria-label="{{said}}" style="{{lights}}">{{lamp_html}}<i class="sl"></i><span>{{name}}</span></button>
+<!--@lamp--><i class="lamp"></i>
+<!--@choice--><div class="row two" id="{{id}}"><div><b>{{title}}</b>{{line_html}}</div><form class="seg" method="post" action="/settings" role="group" aria-label="{{title}}">{{fields_html}}{{options_html}}</form></div>
+<!--@line--><span>{{text}}</span>
+<!--@option--><button type="submit" name="value" value="{{value}}" aria-pressed="{{picked}}"{{fixed_html}}>{{name}}</button>

@@ -36,9 +36,8 @@ data class PixelDiff(
     val regionAt: Rect? = null,
     /** Which samples differ even with the 1 px shift ([tolerant]'s pixels, row by row): the strict gates' input (ParityGates.inkShare). */
     val differs: BooleanArray = BooleanArray(0),
-    /** How far the worst fill's color is from any the other side has near it ([StrayColor]), and where that fill is, in CSS px of the crop. */
-    val stray: Double = 0.0,
-    val strayAt: Rect? = null,
+    /** The worst fill whose color the other side doesn't have near it ([StrayColor]), in CSS px of the crop. HA is the first picture. */
+    val stray: StrayColor.Found = StrayColor.Found(0.0),
 )
 
 /**
@@ -160,8 +159,7 @@ object ParityDiff {
         }
         out.setPixels(px, 0, w, 0, 0, w, h)
         val total = max(1, n).toDouble()
-        val (stray, strayAt) = StrayColor.worst(a, b, w, h, masked)
-        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at, differs, stray, strayAt)
+        return PixelDiff(strict / total, tolerant / total, lumaSum / total, out, region, at, differs, StrayColor.worst(a, b, w, h, masked))
     }
 
     /** Per-channel summed-area table of [p] ([w] x [h]), (w+1) x (h+1). */
@@ -214,8 +212,8 @@ object ParityDiff {
         return worst to at
     }
 
-    /** HA | Vitro | diff, side by side under one caption line, at the references' scale (the diff is scaled up). */
-    fun sideBySide(ref: Bitmap, vitro: Bitmap, diff: Bitmap, caption: String, density: Float, labels: List<String> = listOf("Home Assistant", "Vitro", "Diff")): Bitmap {
+    /** HA | Vitro | diff, side by side under one caption line, at the references' scale (the diff is scaled up). [spot], CSS px, is framed in all three. */
+    fun sideBySide(ref: Bitmap, vitro: Bitmap, diff: Bitmap, caption: String, density: Float, labels: List<String> = listOf("Home Assistant", "Vitro", "Diff"), spot: Rect? = null): Bitmap {
         val gap = (8 * density).roundToInt()
         val head = (22 * density).roundToInt()
         val w = ref.width * 3 + gap * 4
@@ -228,6 +226,11 @@ object ParityDiff {
             val x = gap + i * (ref.width + gap)
             c.drawText(labels[i] + if (i == 2) "  $caption" else "", x.toFloat(), head - 6 * density, p)
             c.drawBitmap(b, null, Rect(x, head, x + ref.width, head + ref.height), Paint().apply { isFilterBitmap = false })
+            spot?.let { s ->
+                val around = 6 * density
+                c.drawRect(x + s.left * density - around, head + s.top * density - around, x + s.right * density + around, head + s.bottom * density + around,
+                    Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2 * density; color = Color.CYAN })
+            }
         }
         return out
     }

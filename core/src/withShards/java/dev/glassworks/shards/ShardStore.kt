@@ -54,6 +54,9 @@ class ShardStore(
     /** One installed shard: its [manifest] and the [dir] its current version is extracted in. */
     class Installed(val manifest: ShardManifest, val dir: File, val enabled: Boolean, val publisher: ShardKey)
 
+    /** Called when a shard was installed, updated or removed, under the store's lock: take the answer elsewhere. */
+    @Volatile var onChanged: () -> Unit = {}
+
     /** The ids of the installed shards. Reads [state] only. */
     @Synchronized fun ids(): Set<String> = allIds().filterTo(sortedSetOf()) { !state.getBoolean("$it.$REMOVING", false) }
 
@@ -72,7 +75,7 @@ class ShardStore(
      */
     @Synchronized fun removeAtNextStart(id: String): Boolean {
         if (id !in allIds()) return false
-        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }
+        return commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { if (it) onChanged() }
     }
 
     /** The ids of the shards turned on. Reads [state] only, so a panel with none on does nothing more at start. */
@@ -223,7 +226,7 @@ class ShardStore(
             val keep = setOfNotNull(folder, state.getString("$id.$PREVIOUS", null))
             if (older != null && older !in keep) File(shardDir, older).deleteRecursively()
             if (previous != null && previous !in keep) File(shardDir, previous).deleteRecursively()
-            return installed(id) ?: throw IOException("$id's files are gone")
+            return (installed(id) ?: throw IOException("$id's files are gone")).also { onChanged() }
         } finally {
             copy.delete()
         }
@@ -282,8 +285,8 @@ class ShardStore(
                 e.putStringSet(INSTALLED, allIds() - id)
                 for (k in listOf(CURRENT, PREVIOUS, STARTED, ENABLED, KEY, LINK, REMOVING)) e.remove("$id.$k")
                 e
-            }) return true
-        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }
+            }) return true.also { onChanged() }
+        if (id in allIds()) commitOrRestore(id) { it.putBoolean("$id.$ENABLED", false).putBoolean("$id.$REMOVING", true) }.also { if (it) onChanged() }
         return false
     }
 

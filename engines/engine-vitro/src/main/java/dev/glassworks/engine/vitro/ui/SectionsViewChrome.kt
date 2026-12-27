@@ -207,7 +207,7 @@ internal fun VitroView.rebuildForColumns(index: Int) {
     // its scroll range, applied once it has laid out with a range to scroll.
     fun range(s: android.widget.ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
     val share = currentScroll()?.let { s -> range(s).takeIf { it > 0 }?.let { s.scrollY.toFloat() / it } } ?: 0f
-    renderView(index, forceRebuild = true, pushHistory = false)
+    renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
     if (share <= 0f) return
     val scroll = currentScroll() ?: return
     scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {

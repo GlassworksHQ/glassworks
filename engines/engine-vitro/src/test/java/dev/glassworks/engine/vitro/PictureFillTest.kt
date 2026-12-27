@@ -101,6 +101,25 @@ class PictureFillTest {
         }
     }
 
+    /** hui-picture-card never reads `aspect_ratio` (#4503); the other two do. */
+    @Test
+    fun aPictureCardHasNoAspectRatio() {
+        val ratio = """, "aspect_ratio": "4:1""""
+        assertEquals(laidOut("picture", png(300, 150)).height, laidOut("picture", png(300, 150), ratio).height)
+        assertTrue(laidOut("picture-glance", png(300, 150)).height > laidOut("picture-glance", png(300, 150), ratio).height)
+    }
+
+    /** Its box's whole px, not cropped to them: GeckoView draws a 480 by 300 one 1006 px wide into 629 px, not 628.75 (#2207). */
+    @Test
+    fun aPictureFillsABoxOfItsOwnShape() {
+        for (type in listOf("picture", "picture-entity", "picture-glance")) {
+            assertEquals(type, ImageView.ScaleType.FIT_XY, image(laidOut(type, png(480, 300))).scaleType)
+        }
+        assertEquals("a box of another shape", ImageView.ScaleType.CENTER_CROP, image(laidOut("picture-entity", png(480, 300), """, "aspect_ratio": "2:1"""")).scaleType)
+        assertEquals("a card of another height", ImageView.ScaleType.CENTER_CROP, image(laidOut("picture-entity", png(480, 300), height = 250)).scaleType)
+        assertEquals("the picture card's keeps its shape there", ImageView.ScaleType.FIT_XY, image(laidOut("picture", png(480, 300), height = 250)).scaleType)
+    }
+
     @Test
     fun aPictureCardKeepsItsPicturesShape() {
         for (given in listOf(200, 60)) {
@@ -153,6 +172,17 @@ class PictureFillTest {
             assertEquals(type, 747f, grid.exactHeightPx, 0.05f)
             assertEquals(type, 747, grid.height)
         }
+    }
+
+    /** The device run's `picture-svg-floorplan-large` at 498 CSS px (#4482): a column of 746.7 px, laid out at 747. */
+    @Test
+    fun aPictureIsAsTallAsItsExactWidthMakesIt() {
+        val card = laidOut("picture", png(320, 200))
+        card.layoutParams = HaGridLayout.LayoutParams(12).apply { exactWidthCss = 746.7f / activity.resources.displayMetrics.density }
+        card.measure(View.MeasureSpec.makeMeasureSpec(747, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        val pad = card.paddingTop + card.paddingBottom
+        assertEquals(Math.round((746.7f - card.paddingLeft - card.paddingRight) / 1.6f) + pad, card.measuredHeight)
+        assertEquals("a px less than at its whole width", Math.round((747f - card.paddingLeft - card.paddingRight) / 1.6f) + pad - 1, card.measuredHeight)
     }
 
     /** The device run's `picture-grid-row-shapes` at 498 CSS px: a 4:1 picture above its card's bottom ends where its exact place rounds to. */

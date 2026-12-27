@@ -41,7 +41,7 @@ import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
 import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
@@ -550,7 +550,7 @@ async function main() {
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
-          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab, ...(current.more_info_tab === 'details-yaml' ? { editorOnly: EDITOR_ONLY } : {}) } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.

@@ -13,9 +13,12 @@ import android.view.View.OnAttachStateChangeListener
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HaStateActive
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HaStateDisplay
+import dev.glassworks.engine.vitro.cards.PageWeight
+import dev.glassworks.engine.vitro.cards.pageWeight
 import dev.glassworks.engine.vitro.cards.applyCardRipple
 import dev.glassworks.engine.vitro.cards.cardRipple
 import dev.glassworks.engine.vitro.cards.cssText
@@ -28,7 +31,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
@@ -61,7 +63,9 @@ internal object ViewBadge {
  * HA's `ha-badge`: a 36 px pill with 12 px sides inside its border, its 18 px icon 4 px into them and 8 px before the text,
  * which is the [name] (10 px on a 10 px line) over the [state] (12 px on 14.4), either alone, or neither.
  */
-internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context) {
+internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinearLayout(ctx.context), UnroundedWidth {
+    final override var widthRest = 0f
+        private set
     private val theme = ctx.theme
     private val dp = ctx.dp
     val icon = MdiIconView(context)
@@ -69,16 +73,28 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
     val corners = (theme.evenCorners("ha-badge-border-radius") ?: 18f) * dp
     /** Its border, an ha-card's, px. */
     private val border = theme.drawnBorderPx(dp)
+    /** What's left over when its icon is centered in whole px: at 1.5, 18 of its 36 px leave 27 of 54. */
+    private val half = (ctx.px(36f) - ctx.px(18f)) % 2
 
     // The badge sets no `direction`: its text takes the page's.
-    private fun line(size: Float, color: Int) = cssText(ctx, size, color, Inter.MEDIUM).apply {
+    private fun line(size: Float, color: Int) = cssText(ctx, size, color, ctx.pageWeight(PageWeight.MEDIUM)).apply {
         maxLines = 1
         setCssLetterSpacing(0.1f / size)
         transformationMethod = PageParagraph
     }
     val name = line(10f, theme.secondaryTextColor)
     val state = line(12f, theme.primaryTextColor).apply { gravity = Gravity.CENTER_VERTICAL }
-    private val texts = LinearLayout(context).apply {
+    private val texts = object : LinearLayout(context) {
+        /** As wide as its longer line to the nearest px, as GeckoView draws the badge around it: a text view's own width is the next one. */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            widthRest = 0f
+            val exact = listOf(name, state).filter { it.visibility != GONE }.maxOfOrNull { CssFlex.width(it) } ?: return
+            if (measuredWidth - exact !in 0f..1f) return
+            setMeasuredDimension(exact.roundToInt(), measuredHeight)
+            widthRest = exact - measuredWidth
+        }
+    }.apply {
         orientation = VERTICAL
         gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
         // The name's letters are taller than its line: the tails of a "g" run into the state's line, as in a browser.
@@ -91,6 +107,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         orientation = HORIZONTAL
         gravity = Gravity.CENTER
         clipToPadding = false // the icon starts 4 px into it
+        clipChildren = false // the text's last fraction of a px
         // ha-badge's `.badge`: ha-card's background and border, painted as ha-card's are (HaCardDrawable).
         val fill = theme.cardBackgroundLayers
         val pill = HaCardDrawable().apply {
@@ -101,7 +118,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         background = if (fill == null) pill else LayerDrawable(arrayOf(CssBackgroundDrawable(fill, dp, corners), pill))
         minimumHeight = ctx.px(36f)
         minimumWidth = ctx.px(36f)
-        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)))
+        // GeckoView centers it on the px after a half, and the row on the one before.
+        addView(icon, LayoutParams(ctx.px(18f), ctx.px(18f)).apply { topMargin = half })
         addView(texts, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
@@ -110,7 +128,8 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
         texts.visibility = if (textShown) VISIBLE else GONE
         // Its padding inside its border, which its 36 px of height hold too but its width adds to.
         val side = if (textShown) ctx.px(12f) + border else 0
-        if (paddingLeft != side) setPadding(side, 0, side, 0)
+        val left = if (textShown || !iconShown) side else half
+        if (paddingLeft != left || paddingRight != side) setPadding(left, 0, side, 0)
         icon.layoutParams = (icon.layoutParams as LayoutParams).apply {
             marginStart = if (textShown) -ctx.px(4f) else 0
             marginEnd = if (textShown) ctx.px(8f) else 0
@@ -130,6 +149,7 @@ internal open class BadgePill(protected val ctx: VitroCardContext) : MirrorLinea
  */
 internal fun VitroView.buildBadge(badge: CardConfig, ctx: VitroCardContext): View? {
     EnergyBadge.of(badge, ctx)?.let { return it }
+    if (badge.type == "entity-filter") return EntityFilterBadge(ctx, badge) { b -> buildBadge(b, ctx)?.let { wrapVisibility(b, it, ctx) } }
     val eid = badge.entity ?: return null
     val theme = ctx.theme
     val showIcon = badge.raw.defaultOn("show_icon")

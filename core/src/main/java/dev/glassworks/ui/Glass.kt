@@ -9,13 +9,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
+import android.view.TouchDelegate
 import android.text.TextUtils
 import android.view.View
+import android.view.ViewGroup
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.brand.Tokens
@@ -92,23 +97,10 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
     fun dot(color: Int) = View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) } }
 
     /**
-     * A pane's status chip, as on the Manage page (#243): a pill with a hairline edge on glass, a dot in the
-     * status colour [color], the [word] in the muted colour.
+     * A sky-to-violet pill switch. [name]: what it turns on, as a screen reader says it; on or off it says itself.
+     * [onChange] runs when it is tapped.
      */
-    fun statusChip(word: String, color: Int) = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        background = surface(999f)
-        val k = Tokens.Chip
-        setPadding(px(k.PAD_START.toFloat()), px(k.PAD_V.toFloat()), px(k.PAD_END.toFloat()), px(k.PAD_V.toFloat()))
-        addView(dot(color), LinearLayout.LayoutParams(px(k.DOT.toFloat()), px(k.DOT.toFloat())).apply { marginEnd = px(k.GAP.toFloat()) })
-        // A backstop: a word longer than any of today's shortens, so the name beside it keeps its room.
-        addView(text(k.TEXT.toFloat(), colors.mu).apply { text = word; setSingleLine(); ellipsize = TextUtils.TruncateAt.END; maxWidth = px(CHIP_WORD_MAX_DP) })
-        contentDescription = "status $word"
-    }
-
-    /** A sky-to-violet pill switch. [onChange] runs when it is tapped. */
-    fun toggle(on: Boolean, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange)
+    fun toggle(on: Boolean, name: CharSequence, onChange: (Boolean) -> Unit = {}) = Toggle(context, on, colors, onChange).apply { contentDescription = name }
 
     /** One choice in a row of chips: lit (sky to violet) when it is the one chosen. */
     fun chip(label: String) = Chip(context, label)
@@ -118,12 +110,88 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val r = RectF()
         var checked = on
-            set(v) { if (field != v) { field = v; contentDescription = if (v) "on" else "off"; invalidate() } }
+            set(v) {
+                if (field == v) return
+                field = v
+                invalidate()
+                // A screen reader on it hears the new state, also when it was changed from elsewhere.
+                sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+            }
 
         init {
-            contentDescription = if (on) "on" else "off"
             isClickable = true
+            isFocusable = true
             setOnClickListener { checked = !checked; onChange(checked) }
+        }
+
+        override fun getAccessibilityClassName(): CharSequence = android.widget.Switch::class.java.name
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            info.isCheckable = true
+            @Suppress("DEPRECATION") info.isChecked = checked
+        }
+
+        override fun onInitializeAccessibilityEvent(event: AccessibilityEvent) {
+            super.onInitializeAccessibilityEvent(event)
+            event.isChecked = checked
+        }
+
+        override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: Rect?) {
+            super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
+            invalidate()
+        }
+
+        /** What passes on the touches just beside this switch ([reach]), while it is on screen. */
+        private var host: ViewGroup? = null
+        private var beside: TouchDelegate? = null
+        private val laidOut = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> aim() }
+
+        /**
+         * A finger near the switch means the switch: [host], which it is in, passes on the touches in the [TOUCH_DP] square around
+         * it (as far as [host] goes) that nothing in there takes. It looks as before. A host has one such switch at a time, and
+         * the switch lets go of it when it leaves the screen: a page's head outlives the switches it shows.
+         */
+        fun reach(host: ViewGroup) {
+            letGo()
+            this.host = host
+            if (isAttachedToWindow) take()
+        }
+
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            take()
+        }
+
+        override fun onDetachedFromWindow() {
+            super.onDetachedFromWindow()
+            letGo()
+        }
+
+        private fun take() {
+            val h = host ?: return
+            h.removeOnLayoutChangeListener(laidOut)
+            h.addOnLayoutChangeListener(laidOut)
+        }
+
+        private fun letGo() {
+            val h = host ?: return
+            h.removeOnLayoutChangeListener(laidOut)
+            // Another switch may have taken its place already.
+            if (h.touchDelegate === beside) h.touchDelegate = null
+            beside = null
+        }
+
+        private fun aim() {
+            val h = host ?: return
+            // A layout under way still calls a listener that was removed during it.
+            if (!isAttachedToWindow) return
+            val r = Rect(0, 0, width, height)
+            h.offsetDescendantRectToMyCoords(this, r)
+            val least = (TOUCH_DP * dp).toInt()
+            r.inset(-((least - r.width()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt(), -((least - r.height()).coerceAtLeast(0) / 2 + EXTRA_DP * dp).toInt())
+            beside = TouchDelegate(r, this)
+            h.touchDelegate = beside
         }
 
         override fun onMeasure(w: Int, h: Int) = setMeasuredDimension((Tokens.Toggle.W * dp).toInt(), (Tokens.Toggle.H * dp).toInt())
@@ -144,9 +212,23 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
                 c.drawRoundRect(r, h / 2, h / 2, paint)
             }
             paint.style = Paint.Style.FILL
-            paint.color = if (checked) Color.WHITE else colors.mu
+            paint.color = if (checked) colors.knob else colors.mu
             val knob = h / 2 - Tokens.Toggle.KNOB_INSET * dp
             c.drawCircle(if (checked) w - h / 2 else h / 2, h / 2, knob, paint)
+            // With a keyboard or a remote: a ring inside its edge, so it shows on a lit and on an unlit one.
+            if (isFocused) {
+                paint.style = Paint.Style.STROKE; paint.color = colors.tx; paint.strokeWidth = RING_DP * dp
+                r.set(0f, 0f, w, h)
+                r.inset(RING_DP * dp / 2, RING_DP * dp / 2)
+                c.drawRoundRect(r, r.height() / 2, r.height() / 2, paint)
+            }
+        }
+
+        private companion object {
+            /** What a finger needs, and a little more, so just beside it still counts. */
+            const val TOUCH_DP = 48f
+            const val EXTRA_DP = 2f
+            const val RING_DP = 2f
         }
     }
 
@@ -189,6 +271,8 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
         val bg: Int, val s1: Int, val s2: Int, val bd: Int,
         val tx: Int, val mu: Int, val fa: Int,
         val primary: Int, val a: Int, val b: Int,
+        /** The switch's knob while it's on. */
+        val knob: Int = Color.WHITE,
     ) {
         companion object {
             /** The panel's own screens: always night. */
@@ -198,12 +282,6 @@ class Glass(val context: Context, val colors: Colors = Colors.NIGHT) {
 
     companion object {
         internal const val BUTTON_SP = 16f
-
-        /**
-         * The widest a chip's word gets (#249): "Can't run", the longest today, is about 53 dp at 12 sp; a
-         * longer word shortens with an ellipsis.
-         */
-        const val CHIP_WORD_MAX_DP = 64f
 
         // The brand's screen ink and glass, from the one source the Manage page reads too ([Tokens], #243).
         val BG = Tokens.Screen.bg.argb

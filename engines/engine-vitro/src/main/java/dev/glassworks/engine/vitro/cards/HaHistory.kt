@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaEntityName
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONArray
@@ -288,13 +289,7 @@ object HaHistory {
     }
 
     /** JavaScript's `parseFloat` as `safeParseFloat` uses it: the leading number, or null when there's none. */
-    fun parseFloatOrNull(s: String): Double? {
-        val m = LEADING_FLOAT.find(s.trimStart()) ?: return null
-        val v = m.value.toDoubleOrNull() ?: return null
-        return v.takeIf { it.isFinite() }
-    }
-
-    private val LEADING_FLOAT = Regex("^[+-]?(\\d+\\.?\\d*|\\.\\d+)([eE][+-]?\\d+)?")
+    fun parseFloatOrNull(s: String): Double? = HaFormat.jsParseFloat(s).takeIf { it.isFinite() }
 }
 
 /** One series of a history line chart: its points (ms, value; NaN for `null`), and whether it's a fill. */

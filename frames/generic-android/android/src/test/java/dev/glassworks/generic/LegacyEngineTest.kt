@@ -42,6 +42,7 @@ import dev.glassworks.update.ReleaseLine
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowPreferences::class,
     ],
 )
 class LegacyEngineTest {
@@ -92,6 +93,18 @@ class LegacyEngineTest {
             assertTrue(KioskPrefs(app).remoteDebugging(false))
             assertTrue("it restarts to apply it", h.logs("Glassworks").any { "restart" in it })
         }
+    }
+
+    /** It holds every page to the origin it started with (#198): another host, port or scheme needs a new process, a path doesn't. */
+    @Test @Config(application = LegacyApp::class)
+    fun anotherAddressRestartsTheLegacyEngine() {
+        for ((next, restarts) in listOf("http://192.0.2.11:8123/" to true, "http://192.0.2.10:8124/lovelace/0" to true, "https://192.0.2.10:8123/lovelace/0" to true, "http://192.0.2.10:8123/lovelace/1" to false))
+            GeckoPinHarness(prefs = { it.urlSetting = DASHBOARD }).use { h ->
+                h.newIntent(Intent().putExtra("url", next))
+                assertEquals(next, restarts, h.logs("Glassworks").any { it.startsWith("restart deferred") })
+                assertFalse("its list stays", h.events.any { it.startsWith("pref ") })
+                assertEquals(next, !restarts, h.events.last() == "s1.load $next")
+            }
     }
 
     @Test fun theLegacyBuildStartsTheEngineWithoutRemoteDebuggingEvenIfTheSettingIsOn() {

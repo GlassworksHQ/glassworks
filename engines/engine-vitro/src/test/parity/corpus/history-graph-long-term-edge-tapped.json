@@ -1,0 +1,50 @@
+{
+ "title": "History graph: a tap nearer to the hour before the graph than to the first one in it has that one, though it's outside (#4429)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "history-graph",
+  "hours_to_show": 1,
+  "entities": [
+   "sensor.attic_temperature"
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.attic_temperature": {
+    "state": "20.63",
+    "last_changed": 0,
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "device_class": "temperature",
+     "state_class": "measurement",
+     "friendly_name": "Attic"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "history": {
+   "sensor.attic_temperature": {
+    "wave": {
+     "min": 17,
+     "max": 24,
+     "period": "5h",
+     "step": "2m",
+     "decimals": 2
+    },
+    "kept": "-6m"
+   }
+  }
+ },
+ "card_tap": {
+  "x": 0.33,
+  "y": 0.5
+ }
+}

@@ -11,6 +11,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.lang.management.ManagementFactory
 
 /** Reading an icon set's script (#3350): made-up icons in the layouts the real sets have, then texts made to break it. */
 class IconSetTextTest {
@@ -131,9 +132,11 @@ class IconSetTextTest {
             "\"a\":{path:\"M1 1\",", "a:{a:{", "\"a\":{\"k\":[\"a\",", "[\"", "[\"f.js\"", "[\"f.js\",", "customIcons", "customIcons[\"", "customIcons[ ", "\\u0061", "\"\\u0061", "\"\\u", "0,", "9", "\"a\":0,",
         )) {
             val text = filled(piece)
-            val start = System.nanoTime()
+            // What this thread worked: other builds on the machine don't count.
+            val clock = ManagementFactory.getThreadMXBean()
+            val start = clock.currentThreadCpuTime
             assertTrue(find(text, names, "zz").registers.isEmpty())
-            val ms = (System.nanoTime() - start) / 1_000_000
+            val ms = (clock.currentThreadCpuTime - start) / 1_000_000
             assertTrue("${piece.take(20)}: $ms ms", ms < 5_000)
         }
     }

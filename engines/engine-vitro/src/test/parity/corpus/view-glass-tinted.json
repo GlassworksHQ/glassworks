@@ -1,0 +1,82 @@
+{
+ "title": "A theme's glass with a color in it over a picture that scrolls along, as visionOS has it (#4227)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "primary-background-color": "#545050",
+  "ha-card-background": "rgba(128, 128, 128, 0.3)",
+  "ha-card-border-radius": "20px",
+  "ha-card-border-width": "0",
+  "ha-card-box-shadow": "none",
+  "ha-card-backdrop-filter": "blur(20px)"
+ },
+ "view_config": {
+  "background": "center / cover no-repeat url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACgAAAAYCAIAAAAH5iiXAAAAOElEQVR42mPQjm4hG53MsiYbMYxaPGrxqMWjFo9aTLTFtlVRZKNqvx6y0ajFoxaPWjxq8ajFRCMAc6iQXUrkKSEAAAAASUVORK5CYII=')",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "entities",
+    "title": "Lamps",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "markdown",
+    "content": "## Behind glass\nThe picture shows through, soft."
+   },
+   {
+    "type": "button",
+    "entity": "light.desk",
+    "name": "Desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

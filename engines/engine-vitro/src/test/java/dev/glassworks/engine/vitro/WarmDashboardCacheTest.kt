@@ -136,7 +136,10 @@ class WarmDashboardCacheTest {
         assertTrue(files().isNotEmpty())
         val panels = app.getSharedPreferences(HaPageData.PANEL_PREFS, android.content.Context.MODE_PRIVATE)
         panels.edit().putString("legacy", "sensor.a").commit()
+        val cameras = HaPageData.prefs(app, HaPageData.CAMERA_PREFS)
+        assertTrue(cameras.edit().putFloat("https://homeassistant.local/camera.door", 16f / 9f).commit())
         assertTrue(HaPageData.forget(app))
+        assertTrue("the factory reset forgets camera aspect ratios", cameras.all.isEmpty())
         assertTrue("the factory reset forgets legacy History records", panels.all.isEmpty())
         assertFalse("the factory reset and sign-out remove the folder", dir.exists())
         // A cache that held them in memory reads nothing back either: the files were the truth.
@@ -220,6 +223,50 @@ class WarmDashboardCacheTest {
         c.putDashboard(key, "wall-test", FakeHaServer.DASHBOARD_JSON)
         assertEquals("an unchanged server record isn't written again (every reconnect sends them)", 5_000, server.lastModified())
         assertTrue(dashBytes.contentEquals(dash.readBytes()))
+    }
+
+    @Test
+    fun reconnectComparesEachAnswerWithTheRecordOnDisk() {
+        val first = cache()
+        first.putThemes(key, themes)
+        first.putUserTheme(key, ProfileTheme("glass", false))
+        first.putResources(key, resources)
+        val c = cache()
+        val stamp = now
+        c.putThemes(key, themes)
+        c.putUserTheme(key, ProfileTheme("glass", false))
+        c.putResources(key, resources)
+        assertEquals("no write on reconnect", stamp, now)
+
+        c.putResources(key, resources.toList())
+        assertFalse(load(cache()).resources!!.bubbleModules)
+        c.putResources(key, resources.reversed())
+        assertEquals(resources.reversed(), load(cache()).resources!!.toList())
+        val updated = themes.copy(haVersion = "2026.12.2")
+        c.putThemes(key, updated)
+        val saved = load(cache())
+        assertEquals(updated, saved.themes)
+        assertEquals(ProfileTheme("glass", false), saved.userTheme)
+        assertEquals(resources.reversed(), saved.resources!!.toList())
+    }
+
+    @Test
+    fun aFailedServerWriteKeepsTheOldAnswerAndRetriesTheSameChange() {
+        val c = cache()
+        c.putThemes(key, themes)
+        val old = ProfileTheme("glass", false)
+        val changed = ProfileTheme("glass", true)
+        c.putUserTheme(key, old)
+        val tmp = File(dir, "s-${key.digest}.json.tmp")
+        assertTrue(tmp.mkdir())
+        c.putUserTheme(key, changed)
+        assertEquals(old, load(c).userTheme)
+        assertEquals(old, load(cache()).userTheme)
+        if (tmp.exists()) assertTrue(tmp.delete())
+        c.putUserTheme(key, changed)
+        val saved = load(cache())
+        assertEquals(changed, saved.userTheme)
+        assertEquals(themes, saved.themes)
     }
 
     @Test

@@ -1,0 +1,80 @@
+{
+ "title": "A theme that paints its cards with a layer behind their content (#4492)",
+ "frames": [],
+ "theme_vars": {
+  "primary-text-color": "#f44638",
+  "ha-card-border-width": "0px",
+  "card-mod-theme": "Parity case theme-card-layer",
+  "card-mod-card": "ha-card {\n  background-color: #f44638;\n  clip-path: inset(0);\n}\n\nha-card::before {\n  content: '';\n  position: absolute;\n  inset: 0;\n  z-index: -1;\n  background: #4a1d1f;\n}\n"
+ },
+ "view_config": {
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.sofa",
+      "features": [
+       {
+        "type": "light-brightness"
+       }
+      ]
+     },
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "entities",
+      "title": "Living room",
+      "entities": [
+       "light.sofa",
+       "light.shelf"
+      ]
+     },
+     {
+      "type": "markdown",
+      "content": "Paper goes out on Monday."
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.sofa": {
+    "state": "on",
+    "last_changed": "-1h",
+    "attributes": {
+     "friendly_name": "Sofa",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "supported_features": 0
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-2h",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

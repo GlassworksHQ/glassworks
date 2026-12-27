@@ -28,6 +28,8 @@ data class ViewBuildTag(
     val serverGen: Int = 0,
     /** The theme of the page the view is on, now: the one the user picked, whatever the view and its cards set. A dialog's ([CardScope.forDialog]). */
     val pageTheme: (() -> ResolvedTheme)? = null,
+    /** Whether this view is currently shown by Home Assistant. Read on the main thread. */
+    val onFrontend: () -> Boolean = { false },
 )
 
 /**
@@ -82,6 +84,22 @@ data class CardScope(
     /** Set for a card in a view beside the page ([IdleBlock]). */
     val beside: Beside? = null,
 ) {
+    /** The card's title as its card_mod has it now. A copy for another card or theme starts anew; one for a font or a gate is the same card's. */
+    internal var title = Title()
+        private set
+
+    /** What a template can change about a card's title, and its size, worked out once ([dev.glassworks.engine.vitro.cards.retitle]). */
+    internal class Title {
+        var vars: Map<String, String> = emptyMap()
+
+        /** The color the title was built in, before [vars] first changed it. */
+        var colorBefore: Int? = null
+
+        /** The size with [sizeOf]: the card's variables and [vars]. Layouts ask each time. */
+        var sizeCss = 0f
+        var sizeOf: Pair<Map<String, String>, Map<String, String>>? = null
+    }
+
     /**
      * A view beside the page. [clear]: its cards have nothing behind them, whatever theme a card picks for itself, and write
      * in these colors ([withoutCardSurface]). [opens] hears before one of them opens something on the page; null when nobody
@@ -129,7 +147,7 @@ data class CardScope(
     private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot }
 
     /** This scope for a card with a height given to it. */
-    fun inFixedSlot(): CardScope = copy().also { it.corners = corners; it.fixedSlot = true }
+    fun inFixedSlot(): CardScope = copy().also { it.corners = corners; it.title = title; it.fixedSlot = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -138,7 +156,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners }
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -151,7 +169,7 @@ data class CardScope(
     }
 
     /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
-    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners }
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()

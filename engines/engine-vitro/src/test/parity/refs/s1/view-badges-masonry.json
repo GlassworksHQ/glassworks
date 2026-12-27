@@ -2,7 +2,7 @@
  "case": "view-badges-masonry",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "6bb435251ccc432b182ba27e69bb161fd500356907c7f40f781355d1f5481870",
+ "pngSha256": "ee7ecb40c9669c3bf4ee2c01a9875357567d117716bfa4324181d7b33db12206",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -31,6 +31,58 @@
    "w": 492,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 296.52,
+   "y": 8,
+   "w": 122.75,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 427.27,
+   "y": 8,
+   "w": 80.3,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 515.56,
+   "y": 8,
+   "w": 103.91,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 627.47,
+   "y": 8,
+   "w": 36,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +109,84 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Heat",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 25.86,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "·",
+   "x": 63.59,
+   "y": 10.8,
+   "w": 3.5,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "19.5 °C",
+   "x": 70.19,
+   "y": 10.8,
+   "w": 39.91,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Garden",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 32.81,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Front door",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 56.59,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

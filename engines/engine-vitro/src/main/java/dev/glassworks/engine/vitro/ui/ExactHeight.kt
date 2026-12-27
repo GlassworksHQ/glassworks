@@ -31,7 +31,26 @@ interface ExactHeight {
      */
     val exactAtPx: Int get() = -1
 
+    /** False while the view knows before its measure that it will report no exact height: a graph without its lines yet. */
+    val willBeExact: Boolean get() = true
+
     companion object {
+        /** Whether [of] can give [view] an exact height once it's measured, as far as that's known before: through the same wrappers. */
+        fun expected(view: View): Boolean {
+            var v: View = view
+            while (true) {
+                if (v is CardSurface) {
+                    if (v.failure != null) return false
+                    if (v.entityNotFoundView != null) return true
+                }
+                if (v is ExactHeight) return v.willBeExact
+                val g = v as? ViewGroup ?: return false
+                if (g.childCount == 0) return true
+                if (g.childCount != 1 || g.getChildAt(0).visibility == View.GONE) return false
+                v = g.getChildAt(0)
+            }
+        }
+
         /**
          * [view]'s exact height, device px, for a [natural] measured height: an [ExactHeight]'s own, inside whole-px
          * wrappers that add only their paddings and margins (a card's visibility wrapper, its containment), when it's
@@ -89,18 +108,21 @@ interface ExactHeight {
          * heights ([mainOf]). [fy] is the stack's own exact-top fraction ([ExactOrigin.ofY]): a stack card in a section
          * at 74.4 px rounds from 0.4 (#2475). Right after the stack's own layout: moves only, no layout, no allocation.
          */
-        fun stack(group: ViewGroup, fy: Float = 0f) {
+        fun stack(group: ViewGroup, fy: Float = 0f) = stackEach(group, fy, View::getTop) { c, by -> if (by != 0) c.offsetTopAndBottom(by) }
+
+        /** [stack], for a parent that lays its children out itself: each one's whole-px top ([topOf]), and how far from it [place] puts it. */
+        internal inline fun stackEach(group: ViewGroup, fy: Float, topOf: (View) -> Int, place: (View, Int) -> Unit) {
             var extra = 0.0
             var pastMain = 0
             var exactRun = true
             for (i in 0 until group.childCount) {
                 val c = group.getChildAt(i)
                 if (c.visibility == View.GONE) continue
-                val top = c.top
+                val top = topOf(c)
                 val exact = if (exactRun) of(c, c.measuredHeight) else Double.NaN
                 if (exact.isNaN()) exactRun = false
                 val by = if (exactRun) ExactOrigin.snap(fy, top + extra) - top else -pastMain
-                if (by != 0) c.offsetTopAndBottom(by)
+                place(c, by)
                 if (exactRun) extra += exact - c.measuredHeight
                 pastMain += c.measuredHeight - mainOf(c, c.measuredHeight)
             }

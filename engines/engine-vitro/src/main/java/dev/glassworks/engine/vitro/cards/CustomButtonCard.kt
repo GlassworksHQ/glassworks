@@ -101,6 +101,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var lastRender: EntityState? = null
     private var drawnVars: Map<String, String> = emptyMap() // the card's own, as last drawn: what a press reads
     private val animKeys = HashMap<ValueAnimator, String?>()
+    private val blinks = ButtonCardBlinks()
     private var rendered = false
 
     /**
@@ -302,7 +303,8 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         imgCell.iconWidth = iconDecls["width"]?.let { css.length(it.value, auto = true) } ?: css.length(size, auto = true)
         imgCell.iconHeight = iconDecls["height"]?.let { css.length(it.value, auto = true) }?.takeIf { !it.isAuto }
         imgCell.fixedCard = cardHeight != null || aspectRatio != null
-        icon.alpha = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
+        val iconOpacity = iconDecls["opacity"]?.let { opacity(it.value) } ?: 1f
+        blinks.beside(icon) { icon.alpha = iconOpacity }
         var animation = iconDecls["animation"]?.value
         if (picUrl != null) {
             icon.visibility = GONE
@@ -311,7 +313,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             // `img#icon`: the icon's styles, then `styles.entity_picture` over them.
             val picDecls = ButtonCardCss.part(raw, configState, "entity_picture")
             picDecls["width"]?.let { css.length(it.value, auto = true) }?.let { imgCell.iconWidth = it }
-            picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: icon.alpha
+            blinks.beside(picture) { picture.alpha = picDecls["opacity"]?.let { opacity(it.value) } ?: iconOpacity }
             imgCell.picturePadding = sides(picDecls["padding"]?.let { css.box(it.value) } ?: ZERO_BOX, picDecls, "padding", cardVars)
             val radius = picDecls["border-radius"]?.value?.trim()
             picture.outlineProvider = if (radius == null) android.view.ViewOutlineProvider.BACKGROUND else object : android.view.ViewOutlineProvider() {
@@ -759,6 +761,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             interpolator = LinearInterpolator()
         }
         animKeys[anim] = key
+        if (spec.name != "rotating") blinks.add(v, anim)
         // Only while it still owns its slot: a later render may have replaced it before this runs.
         post { if (isAttachedToWindow && (anim === cardAnimator || anim === iconAnimator)) runAnimation(anim) }
         return anim
@@ -844,7 +847,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             applying = true
             picture.takeOff()
             try {
-                applyStyleCss(listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n"))
+                blinks.beside(this) { applyStyleCss(listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n")) }
             } finally {
                 applying = false
             }

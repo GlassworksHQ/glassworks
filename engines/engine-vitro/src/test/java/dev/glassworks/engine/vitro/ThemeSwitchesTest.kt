@@ -91,6 +91,18 @@ class ThemeSwitchesTest {
         check(sizes("banana", "10", "30vw"), true, 38, 20, Rect(21, 3, 35, 17))
     }
 
+    /** visionOS sets `--wa-border-width-s: 0px`: no line round its switches (#4227). */
+    @Test
+    fun aRowsSwitchHasTheThemesBorderWidth() {
+        val red = mapOf("ha-switch-border-color" to "#ff0000", "ha-switch-background-color" to "#0000ff", "ha-switch-thumb-border-color" to "#ff0000")
+        fun edge(vararg vars: Pair<String, String>) = switch(false, red + vars).second.let { b -> listOf(0, 1, 2).map { Integer.toHexString(b.getPixel(ROOM + 19, ROOM + it)) } }
+        assertEquals("Home Assistant's 1 px", listOf("ffff0000", "ff0000ff", "ff0000ff"), edge())
+        assertEquals(listOf("ff0000ff", "ff0000ff", "ff0000ff"), edge("wa-border-width-s" to "0px"))
+        assertEquals("the closer name first", listOf("ffff0000", "ffff0000", "ff0000ff"), edge("wa-border-width-s" to "0px", "wa-form-control-border-width" to "2px"))
+        val none = switch(false, red + ("wa-border-width-s" to "0px")).second
+        assertEquals("nor one round the thumb", 0, (0 until none.width).sumOf { x -> (0 until none.height).count { near(none.getPixel(x, it), Color.RED) } })
+    }
+
     @Test
     fun nothingRoundASwitchCutsWhatRunsOutOfIt() {
         fun inARow(vars: Map<String, String>): Bitmap {

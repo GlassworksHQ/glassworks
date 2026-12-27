@@ -57,6 +57,8 @@ class UpdateManager(
     private val runtime: Glassworks,
     /** The update channel the person picked (#605), read at every check; [onChannelChanged] when it changes. */
     private val channel: () -> UpdateChannel = channelOf(context),
+    /** The repo's releases, at each check that worked: shards are released there too ([dev.glassworks.PanelExtensions.Updates]). */
+    private val onListed: (List<GithubRelease>) -> Unit = {},
     private val onChange: () -> Unit,
 ) {
     private val ctx = context.applicationContext
@@ -206,6 +208,9 @@ class UpdateManager(
     /** A frame install queued or running, or its loader still copying after the install gave up waiting: an app install is refused. */
     private fun frameBusy() = frame?.busy == true || frameQueued.get() || frameInstaller?.loaderHolds() == true
 
+    /** The app or the frame updates now, or is about to. Any thread. */
+    fun busy(): Boolean = appBusy() || frameBusy()
+
     private fun refused(begin: FrameUpdateModel.Begin, done: (String?) -> Unit) {
         onChange()
         done((begin as? FrameUpdateModel.Begin.Refused)?.why?.shown)
@@ -352,6 +357,7 @@ class UpdateManager(
                 model.onChecked(result.offer)
                 frame?.onChecked(cachedFrameOffer)
                 problemCleared()
+                runCatching { onListed(cachedList) }.onFailure { Log.w(TAG, "shard updates not looked for", it) }
                 val o = result.offer
                 Log.i(TAG, "check ($reason): latest ${o?.version ?: "none"}, installed ${runtime.build.versionName}" +
                     (if (model.updateAvailable) " -> update available" else "") +

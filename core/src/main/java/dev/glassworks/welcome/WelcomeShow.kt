@@ -89,6 +89,9 @@ abstract class WelcomeShow {
     val lights = FloatArray(4)
     val lit = FloatArray(3)
 
+    /** How much of what's behind the picture shows through where it has no light of its own: setup's lamp ([dev.glassworks.setup.SetupLamp]). */
+    var through = 0f; protected set
+
     companion object {
         const val FLOATS = 21
         const val MOST = 460

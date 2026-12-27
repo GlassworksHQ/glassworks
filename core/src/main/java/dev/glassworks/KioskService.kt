@@ -130,13 +130,14 @@ open class KioskService : Service() {
                 if (shown != null) main.postDelayed({ glassworks.panelCode.expire() }, (shown.untilMs - System.currentTimeMillis()).coerceAtLeast(0) + 500)
             }
         }
-        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
+        identify = dev.glassworks.manage.IdentifyOverlay(this, glassworks.screen, runtime.panelScreen::saysWho, runtime.panelScreen::inControl).also { runtime.panelScreen.show = it::show }
         runtime.panelScreen.banner = dev.glassworks.manage.RemoteBanner(this, touch = glassworks.frame.input == dev.glassworks.frame.Input.TOUCH, screen = glassworks.screen, before = { identify?.hide() }).also { remoteBanner = it }::show
         val d = HaDiscovery(this, UrlConnectionPoster(timeoutMs = 5_000)) { url, source ->
             // Applied by the activity (dashboard URL "auto", or a .local one reached by address: load it, or restart for
             // secure-context hosts).
             main.post { glassworks.commandSink?.invoke(Intent().putExtra("ha_discovered", url).putExtra("ha_source", source)) }
         }
+        d.onHomes = { dev.glassworks.setup.SetupSignals.changed() }
         discovery = d
         glassworks.discovery = d
         // The mDNS browse, and the ESPHome device with its panes (the wake word and microphone, Sendspin, the wall
@@ -176,7 +177,7 @@ open class KioskService : Service() {
         val scanFirst = dev.glassworks.setup.HotspotScanStep(
             scan = { done ->
                 ImprovController.scanFromInstaller { nets ->
-                    done(nets.map { dev.glassworks.setup.WifiNetwork(it.ssid, it.rssi, secure = it.auth != "NO") })
+                    done(nets.map(dev.glassworks.setup.WifiNetwork::of))
                 }
             },
             store = { glassworks.hotspotScan = it },
@@ -203,6 +204,8 @@ open class KioskService : Service() {
             // Rule 1's own start finds Wi-Fi off (the Mirror's driver failed at boot): on first, and the saved network
             // gets its minutes before the hotspot takes the radio.
             switchRadioOn = { WifiRadio.switchedOff(this) && WifiRadio.ensureOn(this) },
+            // With a settings PIN on a touch panel, the hotspot opens only after the PIN (Settings → Network → Set up Wi-Fi).
+            autoStart = { !glassworks.pinLock(this).locksWifiSetup(glassworks.frame.input) },
         )
         glassworks.setupHotspot = hs
         val cb = object : ConnectivityManager.NetworkCallback() {

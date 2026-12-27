@@ -88,15 +88,18 @@ internal fun VitroCardContext.fetchBitmap(
     diagnosticUrl: String = fullUrl,
     onHttpStatus: ((Int) -> Unit)? = null,
     noAnswer: () -> Unit = {},
+    box: PictureBox? = null,
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
+        // Another size can have rejected this SVG since the caller checked, even before we joined the load.
+        if (SvgFallback.reason(diagnosticUrl) != null) return@runCatching null
         val conn = session.http.open(fullUrl, withToken = !public) { snapshot?.track(this) } ?: return@runCatching null
         try {
             val code = conn.responseCode
             onHttpStatus?.invoke(code)
-            // A proxy's word that Home Assistant isn't there (a restart), not an answer of its own.
-            if (code in 502..504) noAnswer()
+            // A proxy's word that Home Assistant isn't there (a restart), not an answer of its own; nor is its 401, while the token is renewed.
+            if (code in 502..504 || code == 401 && VitroCardContext.sameOrigin(conn.url.toString(), haBase)) noAnswer()
             // Bounded before decoding: a picture past [ImageBody.MAX_IMAGE_BYTES] is spooled to a file and decoded
             // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
             // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
@@ -113,9 +116,11 @@ internal fun VitroCardContext.fetchBitmap(
                             fullColor = fullColor,
                             maxDim = maxDim,
                             naturalSizeOut = naturalSizeOut,
+                            box = box,
+                            still = snapshot == null && !VitroCardContext.isLive(fullUrl) && "/api/camera_proxy" !in fullUrl,
                         ) { bytes, length, total ->
                             // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).
-                            SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
+                            SvgPicture.prepare(diagnosticUrl, bytes, length, total, maxDim, declared, box) { url, why -> main.post { session.svgNeedsFrontend(url, why) } }
                                 ?.let(drawSvg)
                             null
                         }

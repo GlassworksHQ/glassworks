@@ -1,0 +1,111 @@
+{
+ "title": "picture-elements: font-style (italic/oblique/normal) and plain-color background on labels, badges, buttons, icons, and images (#3994)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "aspect_ratio": "4:3",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.t",
+    "prefix": "Italic ",
+    "style": {
+     "left": "25%",
+     "top": "16%",
+     "font-style": "italic",
+     "color": "#ffffff",
+     "background": "rgba(33, 150, 243, 0.35)"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.t",
+    "prefix": "Oblique ",
+    "style": {
+     "left": "74%",
+     "top": "16%",
+     "font-style": "oblique",
+     "font-family": "serif",
+     "color": "#ffd54f",
+     "background": "#37474f",
+     "border": "1px solid #90a4ae",
+     "border-radius": "6px"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.t",
+    "prefix": "Order ",
+    "style": {
+     "left": "25%",
+     "top": "42%",
+     "font-style": "normal",
+     "font-smoothing": "antialiased",
+     "-webkit-font-smoothing": "antialiased",
+     "-moz-osx-font-smoothing": "grayscale",
+     "text-rendering": "optimizeLegibility",
+     "color": "#ffffff",
+     "background": "#c62828",
+     "background-color": "#2e7d32"
+    }
+   },
+   {
+    "type": "state-badge",
+    "entity": "sensor.t",
+    "name": "Temp",
+    "style": {
+     "left": "74%",
+     "top": "48%",
+     "font-style": "italic"
+    }
+   },
+   {
+    "type": "service-button",
+    "title": "Italic Btn",
+    "action": "light.toggle",
+    "style": {
+     "left": "25%",
+     "top": "74%",
+     "font-style": "italic"
+    }
+   },
+   {
+    "type": "icon",
+    "icon": "mdi:lamp",
+    "style": {
+     "left": "58%",
+     "top": "80%",
+     "color": "#ffd54f",
+     "background": "rgba(255, 213, 79, 0.25)"
+    }
+   },
+   {
+    "type": "image",
+    "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAYAAACp8Z5+AAAAKElEQVR42mP4r6HxX6Pi////dzT+f/jw4T8DMgckyYDMAUkyIHNAkgA3/C710VReYgAAAABJRU5ErkJggg==",
+    "style": {
+     "left": "82%",
+     "top": "80%",
+     "width": "24px",
+     "padding": "6px",
+     "background": "#455a64",
+     "image-rendering": "pixelated"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.t": {
+    "state": "21",
+    "last_changed": "-12m",
+    "attributes": {
+     "unit_of_measurement": "°C",
+     "friendly_name": "Living Temp"
+    }
+   }
+  }
+ }
+}

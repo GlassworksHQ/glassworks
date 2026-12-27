@@ -82,6 +82,22 @@ internal fun TextView.centerRunAt(center: Float): Float {
 internal fun lineBoxPx(ctx: VitroCardContext, sizeCss: Float, lineHeight: Float): Int =
     Math.round(sizeCss * lineHeight * ctx.dp * ctx.theme.fontScale)
 
+/** [tv]'s line in a `<button>`, px: the browser sets a button's `line-height` back to `normal`, whatever its host has, unless it sets one itself. */
+internal fun buttonLinePx(tv: TextView): Int =
+    tv.paint.fontMetrics.let { CssLineBoxSpan.normalLine(-it.ascent, it.descent, tv.textSize, tv.typeface)[0].toInt() }
+
+/** [tv]'s line in a `<button>`, px, and how much of it is over the baseline: taller where another font draws the text too, as with Hebrew. */
+internal fun buttonLine(tv: TextView): Pair<Int, Float> = normalLineOf(tv).let { (line, above) -> maxOf(buttonLinePx(tv), line) to above }
+
+/** Makes [tv] as high as its line ([buttonLine]). */
+internal fun takeButtonLine(tv: TextView) {
+    val line = buttonLine(tv).first
+    val lp = tv.layoutParams
+    if (lp.height == line) return
+    lp.height = line
+    tv.layoutParams = lp
+}
+
 /**
  * `ha-more-info-state-header`: the state (36 px, `--ha-line-height-condensed`; in the primary color with
  * `stateAccent`) over the time row: when it last changed (16 px / 500, `ha-relative-time capitalize`; a tap shows
@@ -312,6 +328,14 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     private var rtl = false
     var onPick: ((String) -> Unit)? = null
 
+    /** [tv] as high as its text's line on a left-to-right page: with Hebrew or Thai in it higher than its own font's, its baseline where that puts it. */
+    private fun fitLine(tv: TextView) {
+        takeButtonLine(tv)
+        val (line, above) = buttonLine(tv)
+        // Latin letters alone stay as Android centers them, also after a text that needed more.
+        if (tv is GeckoCutText) if (line > buttonLinePx(tv)) tv.setNormalLineBox(line, Math.round(above)) else tv.dropLineBox()
+    }
+
     /**
      * HA's menu anchor is a `<button>`, so both lines use Gecko's `line-height: normal` sized to the full text
      * including fallback faces, even when an RTL cut leaves only Latin glyphs (#2292).
@@ -392,9 +416,9 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         val content = LinearLayout(ctx.context).apply {
             orientation = VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            // line-height 1.4 on both lines in LTR; Gecko's `line-height: normal` in RTL (#2292).
-            addView(labelText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 12f, 1.4f)))
-            addView(valueText, LayoutParams(MATCH_PARENT, lineBoxPx(ctx, 14f, 1.4f)))
+            // Gecko's `line-height: normal`, with every font the text needs (#2292), on a left-to-right page too: [fitLine].
+            addView(labelText, LayoutParams(MATCH_PARENT, buttonLinePx(labelText)))
+            addView(valueText, LayoutParams(MATCH_PARENT, buttonLinePx(valueText)))
         }
         addView(content, if (rtl) 0 else 1, LayoutParams(0, MATCH_PARENT, 1f))
         labelText.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
@@ -405,7 +429,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
         if (rtl) {
             applyNormalLine(labelText, label, 12f)
             applyNormalLine(valueText, "", 14f)
-        }
+        } else fitLine(labelText)
         isClickable = true
         isFocusable = true
         applyHaRipple(this, 12f * ctx.dp, ctx.theme.dark)
@@ -426,7 +450,7 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
     fun setLabel(label: String) {
         labelText.text = label
         contentDescription = label
-        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (hasValue) 12f else 14f)
+        if (rtl) applyNormalLine(labelText as GeckoCutText, label, if (hasValue) 12f else 14f) else fitLine(labelText)
     }
 
     /**
@@ -456,9 +480,8 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
             applyNormalLine(labelText as GeckoCutText, labelText.text ?: "", if (label == null) 14f else 12f)
             applyNormalLine(valueText as GeckoCutText, label.orEmpty(), 14f)
         } else {
-            labelText.layoutParams = (labelText.layoutParams as LayoutParams).apply {
-                height = if (label == null) lineBoxPx(ctx, 14f, 1.4f) else lineBoxPx(ctx, 12f, 1.4f)
-            }
+            fitLine(labelText)
+            fitLine(valueText)
         }
         isEnabled = enabled
         val color = if (enabled) ctx.theme.primaryTextColor else disabledColor(ctx)

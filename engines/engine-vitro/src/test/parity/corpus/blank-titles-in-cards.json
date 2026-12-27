@@ -1,0 +1,67 @@
+{
+ "title": "stack-in-card and vertical-stack-in-card with a space for a title: the header with its padding, and no line in it",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:stack-in-card",
+    "title": " ",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall"
+     }
+    ]
+   },
+   {
+    "type": "custom:vertical-stack-in-card",
+    "title": " ",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.porch"
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

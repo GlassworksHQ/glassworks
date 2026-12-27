@@ -79,10 +79,10 @@ class DashboardZoomTest {
         assertTrue("$large $plain $small columns", large.first < plain.first && small.first >= plain.first)
     }
 
-    @Test fun automaticIsTheActivityItself() {
-        assertSame(activity, at(0f))
-        assertSame("the screen's own too", activity, at(1.5f))
-        assertSame(activity, dashboardContext(activity, null))
+    @Test fun automaticHasTheActivitysOwnResources() {
+        assertSame(activity.resources, at(0f).resources)
+        assertSame("the screen's own too", activity.resources, at(1.5f).resources)
+        assertSame(activity.resources, dashboardContext(activity, null).resources)
     }
 
     @Test fun whatAsksForTheDisplayGetsItAtTheZoom() {

@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.pageRtl
 import kotlin.math.abs
@@ -39,16 +40,21 @@ private fun valueAt(xs: DoubleArray, ys: DoubleArray, time: Double): Double {
 }
 
 /**
- * ECharts' axis pointer: a dashed line in the theme's info color at [time], if the plot shows it, over a dot on each of
- * [points]' values, whose lines are brighter.
+ * ECharts' axis pointer: a dashed line in the theme's info color at [time], over a dot on each of [points]' values, whose
+ * lines are brighter. For the point outside an end of the plot ([inWindow]) it's under the [finger], without a dot
+ * (`processOnAxis`, axisTrigger.ts). The line [under] the finger is brighter as well.
  */
-private fun line(scene: ChartScene, time: Double, theme: ResolvedTheme, points: List<Pair<Int, Double>> = emptyList(), dots: Boolean = false): ChartScene {
+private fun line(
+    scene: ChartScene, time: Double, finger: Float, theme: ResolvedTheme, points: List<Pair<Int, Double>> = emptyList(), dots: Boolean = false,
+    under: Int? = null,
+): ChartScene {
     val over = ChartScene()
-    over.lit = points.map { it.first }.toSet()
+    over.lit = (points.map { it.first } + listOfNotNull(under)).toSet()
     val plot = scene.plot ?: return over
-    val x = scene.xOf(time)
-    if (x < plot.left - 0.5f || x > plot.right + 0.5f) return over
-    for ((color, value) in if (dots) points else emptyList()) {
+    val own = scene.xOf(time)
+    val outside = own < plot.left - 0.5f || own > plot.right + 0.5f
+    val x = if (outside) finger else own
+    for ((color, value) in if (dots && !outside) points else emptyList()) {
         val y = scene.yOf?.invoke(value)?.toFloat() ?: continue
         // As ECharts, none for a value past the axis' own end (`_clipShapeForSymbol`).
         if (y < plot.top - 0.1f || y > plot.bottom + 0.1f) continue
@@ -58,6 +64,9 @@ private fun line(scene: ChartScene, time: Double, theme: ResolvedTheme, points: 
     over.stroke(ChartScene.Stroke(Path().apply { moveTo(at, plot.top); lineTo(at, plot.bottom) }, theme.color("info-color"), 1f, null, floatArrayOf(4f, 2f)))
     return over
 }
+
+/** This line's color for its point at [time]: a statistic's is half as strong, as the line is there (`visualMap`). */
+private fun ChartLine.colorAt(time: Double): Int = if (time < fadedBefore) CardSurface.withAlpha(color, 0.5f) else color
 
 /** `symbolSize: 1`, three times as big under a finger, from the middle out. */
 private const val POINT = 3f
@@ -81,8 +90,8 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val time = nearestTime(said.map { it.xs }, scene.timeAt(x)) ?: return null
         val rows = said.flatMap { rows(it, time) }
         if (rows.isEmpty()) return null
-        val points = said.map { it.color to valueAt(it.xs, it.ys, time) }.filter { !it.second.isNaN() }
-        val marks = line(scene, time, ctx.theme, points, dots = true)
+        val points = said.map { it.colorAt(time) to valueAt(it.xs, it.ys, time) }.filter { !it.second.isNaN() }
+        val marks = line(scene, time, x, ctx.theme, points, dots = true, under = scene.alsoUnder(x, y, spec.linesShown().map { it.color }, points.map { it.first }))
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, listOf(plain(time(time))) + rows))), marks, level = false)
     }
 
@@ -91,7 +100,9 @@ internal class HistoryLineWords(private val ctx: VitroCardContext, private val u
         val (at, value) = valueAt(drawn.xs, drawn.ys, time).takeIf { !it.isNaN() }?.let { time to it } ?: history.before(time) ?: return emptyList()
         val entity = history.entity
         val words = words(entity.entityId, VisibilityCondition.jsNumber(value))
-        val row = if (history.name.isEmpty()) ChartTip.Row(drawn.color, words, null) else ChartTip.Row(drawn.color, history.name, words)
+        // The last number before is told for a series without a point at this time: `dataset.color`, never faded.
+        val color = if (at == time) drawn.colorAt(time) else drawn.color
+        val row = if (history.name.isEmpty()) ChartTip.Row(color, words, null) else ChartTip.Row(color, history.name, words)
         if (entity.statistics.isNullOrEmpty()) return listOf(row)
         val first = entity.states.firstOrNull()?.lastChanged
         val source = if (first == null || at < first) HaText.ui("ui.components.history_charts.source_stats") else HaText.ui("ui.components.history_charts.source_history")
@@ -132,7 +143,8 @@ internal class TimelineWords(
             ChartTip.Row(bar.color, bar.label, null, tight = true), plain(time(bar.start)), plain(time(bar.end)),
             plain("${HaText.ui("ui.components.history_charts.duration")}: ${ButtonCardText.duration(bar.end - bar.start)}"),
         )
-        val marks = if (HaRelease.has(HaChange.TIMELINE_TAP_LINE, ctx.haConfig())) line(scene, time, ctx.theme) else ChartScene()
+        val marks = if (HaRelease.has(HaChange.TIMELINE_TAP_LINE, ctx.haConfig())) line(scene, time, x, ctx.theme) else ChartScene()
+        marks.litBar = scene.rects.lastOrNull { x >= it.rect.left && x <= it.rect.right && y >= it.rect.top && y <= it.rect.bottom }
         return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(name(rows[i]).ifEmpty { null }, said))), marks, level = true)
     }
 
@@ -193,7 +205,8 @@ internal class StatisticsWords(private val ctx: VitroCardContext, private val ou
             rows += ChartTip.Row(d.color, seriesName(id, type), words(id, value), ltr = true)
         }
         if (rows.isEmpty()) return null
-        return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, ctx.theme, points), level = false)
+        val under = if (out.bars == null) scene.alsoUnder(x, y, drawn.map { it.color }, points.map { it.first }) else null
+        return ChartTapWords.Tapped(ChartTip(listOf(ChartTip.Part(null, rows))), line(scene, time, x, ctx.theme, points, under = under), level = false)
     }
 
     private fun seriesName(id: String, type: String): String {

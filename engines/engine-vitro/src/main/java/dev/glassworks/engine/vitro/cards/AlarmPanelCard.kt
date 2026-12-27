@@ -6,7 +6,9 @@ package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.text.InputType
 import android.text.TextUtils
 import android.view.Gravity
@@ -55,10 +57,11 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     // The h1 is slotted into ha-card, whose `::slotted(.card-header)` sets `letter-spacing: -0.012em` (ha-card.ts). The
     // chip's label sits in a `<button>`, which resets it. Without it "House" measured 2.4 device px wider than in
     // GeckoView, and the chip beside it sat that much further along (w150/m-alarm-panel-alarm-control-panel-unavailable).
-    private val titleView = extLabel(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
+    private val titleView = extLabel(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply { tag = CARD_TITLE; setCssLetterSpacing(-0.012f) }
     private val chipIcon = MdiIconView(ctx.context)
     // ha-assist-chip's `.label`: `overflow: hidden; text-overflow: ellipsis; white-space: nowrap` (ha-chip-base.ts:403-407).
-    private val chipLabel = extLabel(ctx, 12.25f, 0xFFFFFFFF.toInt(), Inter.REGULAR, cut = true).apply {
+    private val chipText = ctx.cssVarColor("text-primary-color") ?: ctx.theme.color("text-primary-color")
+    private val chipLabel = extLabel(ctx, 12.25f, chipText, Inter.REGULAR, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -76,6 +79,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private val actionsRow = CenteredWrapRow(ctx.context, this)
     private val codeLabel = extLabel(ctx, 14f, ctx.theme.secondaryTextColor).apply { text = HaText.ui("ui.card.alarm_control_panel.code") }
     private val codeView = extLabel(ctx, 14f, ctx.theme.primaryTextColor).apply { maxLines = 1 }
+    // Both code formats use ha-input. Keep the existing fills without a theme (the light keypad uses #f5f5f5).
+    private val fieldFill = if ("ha-color-form-background" in ctx.cardVars || "ha-color-form-background" in ctx.theme.themeDeclared ||
+        (if (ctx.theme.dark) "ha-color-neutral-20" else "ha-color-neutral-95") in ctx.theme.themeDeclared
+    ) ctx.cssVarColor("ha-color-form-background") ?: ctx.theme.color("ha-color-form-background") else null
     private val codeField = object : MirrorFrameLayout(ctx.context) {
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
@@ -83,10 +90,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         }
     }.apply {
         // ha-input: a filled field, 4 px top corners, a 1 px indicator line along the bottom.
-        background = android.graphics.drawable.LayerDrawable(arrayOf(
+        background = LayerDrawable(arrayOf(
             GradientDrawable().apply {
                 cornerRadii = floatArrayOf(4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 4f * ctx.dp, 0f, 0f, 0f, 0f)
-                setColor(if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
+                setColor(fieldFill ?: if (ctx.theme.dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt())
             },
             GradientDrawable().apply { setColor(if (ctx.theme.dark) 0xFFB1B1B1.toInt() else 0xFF6B6B6B.toInt()) },
         // GeckoView snaps the 1 px line to whole device px, at least one: one row at 1.5x, where 55 px rounded to two (#3075).
@@ -114,12 +121,13 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** HA's masked text field, for an alarm whose `code_format` is `text` (the keypad is for `number` codes). */
     private val textCode = TypingField(ctx.context).apply {
+        setSingleLine(true) // before the type: after it, it would show the code in place of the dots
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        setSingleLine(true)
         takesOneLine()
         hint = HaText.ui("ui.card.alarm_control_panel.code")
         setTextColor(ctx.theme.primaryTextColor)
         setHintTextColor(ctx.theme.secondaryTextColor)
+        fieldFill?.let { background = LayerDrawable(arrayOf(ColorDrawable(it), background)) }
         visibility = GONE
     }
     private val code = StringBuilder()
@@ -180,7 +188,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         col.clipChildren = false
         col.clipToPadding = false
         // h1.card-header: 20 / 16 / 24 px around the title and the chip.
-        header = AlarmHeader(titleView, chip, chipLabel, this).apply {
+        header = AlarmHeader(titleView, chip, chipIcon, chipLabel, this).apply {
             setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(24f))
             clipChildren = false
             // The chip runs past the header's 16 px of padding (`h1.card-header` has no overflow): drawn up to the card's
@@ -254,6 +262,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
     private class AlarmHeader(
         private val title: TextView,
         private val chip: View,
+        private val icon: View,
         private val label: TextView,
         private val card: View,
     ) : android.view.ViewGroup(title.context) {
@@ -324,6 +333,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val left = ExactOrigin.snap(origin, from)
             val chipTop = top(chip)
             chip.layout(left, chipTop, ExactOrigin.snap(origin, from + chipW), chipTop + chip.measuredHeight)
+            placeIcon(chipTop)
             // The label's baseline where GeckoView puts it in the chip (#3075).
             if (label.visibility != GONE && label.lineCount <= 1) {
                 label.offsetTopAndBottom(geckoBaselineIn(label, chip.height) - label.baseline - label.top)
@@ -331,6 +341,23 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             // GeckoView draws the label's glyphs from the chip's exact left, not from the px it rounds the chip's box to.
             (label as? GeckoCutText)?.textOriginPx = if (rtl) 0f else (origin + from - left).toFloat()
         }
+
+        /**
+         * The icon isn't in the chip's middle: its box is (ha-chip-base's `::slotted([slot])`, [CHIP_ICON] px and as large a
+         * font), and in it the svg sits on the middle of a text line, where the strut puts it. The button's `line-height`
+         * is 1 (ha-button.ts). GeckoView draws an svg from a whole px (#4514).
+         */
+        private fun placeIcon(chipTop: Int) {
+            if (icon.visibility == GONE) return
+            val dp = resources.displayMetrics.density
+            strut.set(label.paint)
+            strut.textSize = CHIP_ICON * dp
+            val inBox = SpecialRows.iconOverflowAu(strut, dp, GeckoSnap.au(CHIP_ICON * dp, dp), CHIP_ICON).toDouble() / GeckoSnap.perPx(dp)
+            val top = ExactOrigin.snap(ExactOrigin.ofY(this), chipTop + (chip.height - CHIP_ICON * dp) / 2.0 + inBox)
+            icon.offsetTopAndBottom(top - chipTop - icon.top)
+        }
+
+        private val strut = android.text.TextPaint()
 
         private fun exactWidth(w: Int): Double = exactChildWidth(card, w)
 
@@ -349,6 +376,9 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
         private companion object {
             val WHITESPACE = Regex("\\s+")
+
+            /** `--ha-chip-icon-size`, CSS px. */
+            const val CHIP_ICON = 18f
         }
     }
 
@@ -534,10 +564,10 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     private fun render(s: EntityState?) {
         // HA's hui-alarm-panel-card: formatEntityName, the device and entity names when no `name` is set.
-        val title = config.name(s) ?: s?.displayName ?: "Alarm"
+        val title = (config.name(s) ?: s?.displayName ?: "Alarm").orNoLine()
         if (titleView.text.toString() != title) {
             titleView.text = title
-            if (title.isNotEmpty()) lineBox(ctx, titleView, 24f, 1.2f, gecko = true)
+            if (title.isNotEmpty()) lineBox(ctx, titleView, ctx.titleSize(), 1.2f, gecko = true)
         }
         // `.card-header { display: flex; justify-content: space-between }`: an empty name leaves no text in the header,
         // so the state chip is its only item and sits at its start ([AlarmHeader]).
@@ -545,7 +575,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
         if ((titleView.visibility == VISIBLE) != named) titleView.visibility = if (named) VISIBLE else GONE
         val state = s?.state ?: "unknown"
         chipLabel.text = s?.let { HaDisplay.stateLabel(it) }?.takeIf { it != state } ?: stateLabel(state)
-        chipIcon.setIcon(s?.let { MdiIcons.resolveIconName(null, it) } ?: stateIcon(state), 0xFFFFFFFF.toInt())
+        chipIcon.setIcon(s?.let { MdiIcons.resolveIconName(null, it) } ?: stateIcon(state), chipLabel.currentTextColor)
         chip.background = pillBackground(chipColor(ctx, s), 16f * ctx.dp)
         val codeFormat = s?.attributes?.get("code_format")?.toString()
         // `!code_format || defaultCode`: no field and no keypad.
@@ -566,7 +596,7 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
             val danger = action == "disarm"
             val fg = buttonColor(ctx, if (danger) "danger" else "primary", on = true)
             val bg = buttonColor(ctx, if (danger) "danger" else "primary", on = false)
-            val b = extLabel(ctx, 14f, fg, Inter.MEDIUM, cut = true).apply {
+            val b = extLabel(ctx, 14f, fg, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
                 text = actionLabel(action)
                 gravity = Gravity.CENTER
                 // ha-button `size="s"`: 12 px in inside Web Awesome's transparent 1 px border (CardSurface.borderPx),

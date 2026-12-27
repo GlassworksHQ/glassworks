@@ -31,6 +31,58 @@
    "w": 492,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 442.69,
+   "y": 8,
+   "w": 65.09,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 515.78,
+   "y": 8,
+   "w": 107.09,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 630.88,
+   "y": 8,
+   "w": 117.44,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 756.31,
+   "y": 8,
+   "w": 80.98,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -57,6 +109,84 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Off",
+   "x": 35,
+   "y": 10.8,
+   "w": 17.09,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Power usage",
+   "x": 35,
+   "y": 4.8,
+   "w": 59.09,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "0 W",
+   "x": 35,
+   "y": 15.8,
+   "w": 20.67,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Water flow rate",
+   "x": 35,
+   "y": 4.8,
+   "w": 69.44,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "0",
+   "x": 35,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 35,
+   "y": 10.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

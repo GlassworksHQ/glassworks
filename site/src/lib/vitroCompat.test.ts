@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   AUTO_GENERATED_DASHBOARD_ERROR,
   MATCHED_ROWS_NOTE,
+  NAMED_ICON_NOTE,
   ORIGINAL_STATES_NOTE,
   SAMPLE_DASHBOARD,
   VITRO_COMPAT,
@@ -14,7 +15,7 @@ import {
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
 import { cssPaint } from "./vitroCssPaint";
-import { confirmationNotes } from "./vitroNativeOptions";
+import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
 
 const repo = join(import.meta.dirname, "../../..");
 const python = readFileSync(join(repo, ".agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"), "utf8");
@@ -30,6 +31,12 @@ describe("mixed colors", () => {
     readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-color-mix-cases.json"), "utf8"),
   ).cases;
   const names = new Set<string>(published.nativeOptions.defs.cssNamedOpaque.values);
+
+  it("rejects inherited JavaScript keys as color spaces", () => {
+    for (const space of ["constructor", "__proto__"]) {
+      expect(cssPaint(`color-mix(in ${space}, #fff, #000)`, "mix", names)).toBe(false);
+    }
+  });
 
   it("are read where the engine reads them", () => {
     expect(mixes.length).toBeGreaterThan(350);
@@ -50,6 +57,11 @@ function pythonSet(name: string): string[] {
 }
 
 describe("the published compatibility manifest", () => {
+  it("requires the closing parenthesis of a Kotlin set initializer", () => {
+    expect(kotlinSet("TEST", 'val TEST = setOf("x")')).toEqual(["x"]);
+    expect(() => kotlinSet("TEST", 'val TEST = setOf("x"')).toThrow(/initializer/);
+  });
+
   it("is what the checker uses", () => {
     expect(VITRO_COMPAT).toEqual(published);
     expect(published.version).toBe("0.0.3");
@@ -308,6 +320,13 @@ describe("auditDashboard with JSON", () => {
       { view: "a", path: "a/section[0]/card[2]", type: "map", reasons: ["Home Assistant's frontend draws this view: the built-in `map` card"] },
     ]);
     expect(r.warnings).toEqual(["a/section[0]/card[3]: no `type`, so Vitro draws it as an entities card"]);
+  });
+
+  it("does not give a dashboard with no usable views a native score", () => {
+    for (const views of [[], [null], ["oops", false]]) {
+      expect(auditDashboard(JSON.stringify({ views }))).toMatchObject({ ok: false, isFullyNative: false });
+    }
+    expect(auditDashboard(JSON.stringify({ views: [null, { title: "Empty" }] })).views).toHaveLength(1);
   });
 
   it("reads the lovelace/config websocket response and storage files", () => {
@@ -579,6 +598,16 @@ describe("parseYaml", () => {
     });
   });
 
+  it("preserves relative indentation and the actual line breaks at the end of a block", () => {
+    expect(parseYaml("a: |2\n    x\n")).toEqual({ a: "  x\n" });
+    expect(parseYaml("- a: |+2\n      x\n\n")).toEqual([{ a: "  x\n\n" }]);
+    expect(parseYaml("a: |+\n  x\n")).toEqual({ a: "x\n" });
+    expect(parseYaml("a: |+\n  x")).toEqual({ a: "x" });
+    expect(parseYaml("a: >+\n\n")).toEqual({ a: "\n" });
+    expect(parseYaml("a: |2-\n    x\n  y\nb: z\n")).toEqual({ a: "  x\ny", b: "z" });
+    expect(() => parseYaml("a: |0\n  x\n")).toThrow();
+  });
+
   it("keeps # inside quotes and URLs, and strips real comments", () => {
     expect(parseYaml("a: 'x # y'\nb: http://h/#frag\nc: v # gone\nd: \"q\" # gone\n")).toEqual({
       a: "x # y",
@@ -657,6 +686,15 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(r.isFullyNative).toBe(true);
   });
 
+  it("counts a generated card only once when a malformed explicit entry is skipped", () => {
+    const audit = auditDashboard(JSON.stringify({ views: [{ cards: [{
+      type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      entities: [null], filter: { include: [{ domain: "sensor", options: { type: "custom:apexcharts-card" } }] },
+    }] }] }));
+    expect(audit.triggers.map((t) => t.path)).toEqual(["view_0/card[0].generated"]);
+    expect(audit.totals.tier3).toBe(1);
+  });
+
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
     const island = auditDashboard(
       JSON.stringify({ views: [{ cards: [{ type: "custom:auto-entities", card: { type: "custom:apexcharts-card" } }] }] }),
@@ -696,6 +734,63 @@ describe("auditDashboard and the cards built from a configuration", () => {
     const engine = readFileSync(join(repo, "engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/compat/WebFallback.kt"), "utf8");
     expect(literals(engine, "const val MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
     expect(literals(python, "MATCHED_ROWS_NOTE")).toBe(MATCHED_ROWS_NOTE);
+    expect(literals(python, "GRID_QUERY_NOTE")).toBe(GRID_QUERY_NOTE);
+    expect(literals(python, "GRID_GAP_NOTE")).toBe(GRID_GAP_NOTE);
+  });
+
+  it("notes a layout-card grid that one of its queries sends to Home Assistant", () => {
+    const audit = (view: object) => auditDashboard(JSON.stringify({ views: [view] }));
+    const config = (columns: string) => ({
+      layout: { "grid-template-columns": "1fr 1fr", "grid-template-areas": '"a b"', mediaquery: { "(max-width: 800px)": { "grid-template-areas": columns } } },
+      cards: [{ type: "markdown", content: "Hi", view_layout: { "grid-area": "b" } }],
+    });
+    const grid = (columns: string) => audit({ type: "custom:grid-layout", ...config(columns) });
+    const card = (columns: string) => audit({ cards: [{ type: "vertical-stack", cards: [{ type: "custom:layout-card", layout_type: "grid", ...config(columns) }] }] });
+    expect(card('"a a"').triggers).toEqual([]);
+    expect(card('"a a"').warnings).toEqual([`view_0/card[0].vertical-stack[0]: ${GRID_QUERY_NOTE}`]);
+    expect(card('"b a"').warnings).toEqual([]);
+    const generated = (columns: string) => audit({ cards: [{ type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      filter: { include: [{ domain: "light", options: { type: "custom:layout-card", layout_type: "grid", ...config(columns) } }] } }] });
+    expect(generated('"a a"').triggers).toEqual([]);
+    expect(generated('"a a"').warnings).toEqual([`view_0/card[0].generated: ${GRID_QUERY_NOTE}`, `view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(generated('"b a"').warnings).toEqual([`view_0/card[0]: ${MATCHED_ROWS_NOTE}`]);
+    expect(grid('"a a"').triggers).toEqual([]);
+    expect(grid('"a a"').warnings).toContain(`view_0: ${GRID_QUERY_NOTE}`);
+    expect(grid('"b a"').warnings.join()).not.toContain(GRID_QUERY_NOTE);
+  });
+
+  it("notes a layout-card grid whose gap is a variable", () => {
+    const warnings = (layout: object) => auditDashboard(JSON.stringify({ views: [{ type: "custom:grid-layout", layout, cards: [] }] })).warnings;
+    expect(warnings({ "grid-gap": "calc(var(--g) * 2)" })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px", mediaquery: { "(max-width: 800px)": { "grid-gap": "var(--g)" } } })).toEqual([`view_0: ${GRID_GAP_NOTE}`]);
+    expect(warnings({ "grid-gap": "8px" })).toEqual([]);
+  });
+
+  it("says what a native card with an icon of another set is native on, as the engine's report does", () => {
+    const view = (card: object) => auditDashboard(JSON.stringify({ views: [{ cards: [card] }] }));
+    expect(view({ type: "tile", entity: "light.a", icon: "phu:ceiling" }).warnings).toContain(`view_0/card[0]: ${NAMED_ICON_NOTE}`);
+    expect(view({ type: "tile", entity: "light.a", icon: "mdi:lamp" }).warnings).toEqual([]);
+    const stack = view({ type: "vertical-stack", cards: [{ type: "entities", entities: [{ entity: "light.a", icon: "tst:b" }] }] });
+    expect(stack.warnings).toEqual([expect.stringMatching(/^view_0\/card\[0\]\.vertical-stack\[0\]: /)]);
+    const words = JSON.parse(readFileSync(join(repo, "engines/engine-vitro/src/main/resources/dev/glassworks/i18n/vitro/en.json"), "utf8"));
+    expect(words["vitro.note.namedIcon"]).toBe(NAMED_ICON_NOTE);
+    expect(python.replace(/"\n\s+"/g, "")).toContain(`NAMED_ICON_NOTE = ("${NAMED_ICON_NOTE}")`);
+  });
+
+  it("looks for icons of other sets where the engine draws them", () => {
+    const noted = (dashboard: object) =>
+      auditDashboard(JSON.stringify(dashboard)).warnings.filter((w) => w.endsWith(NAMED_ICON_NOTE)).map((w) => w.split(":")[0]);
+    const tile = { type: "tile", entity: "light.a", icon: "mdi:lamp" };
+    const badge = { type: "entity", entity: "light.a", icon: "phu:ard" };
+    expect(noted({ views: [{ cards: [{ ...tile, icon: "MDI:lamp" }, { ...tile, icon: "Hass:lamp" }, { ...tile, icon: " PHU:Ard " }] }] })).toEqual(["view_0/card[2]"]);
+    expect(noted({ views: [{ cards: [{ ...tile, tap_action: { action: "perform-action", perform_action: "script.a", data: { variables: { icon: "phu:ard" } } } }] }] })).toEqual([]);
+    expect(noted({ views: [{ type: "sections", badges: ["light.b", badge] }] })).toEqual(["view_0/badge[1]"]);
+    expect(noted({ views: [{ type: "panel", cards: [tile], badges: [badge] }] })).toEqual([]);
+    const button = { type: "custom:button-card", entity: "light.a", template: "room" };
+    const templates = { button_card_templates: { room: { icon: "phu:ard" } } };
+    expect(noted({ ...templates, views: [{ cards: [button, { ...button, icon: "mdi:lamp" }] }] })).toEqual(["view_0/card[0]"]);
+    const popUp = { type: "custom:bubble-card", card_type: "pop-up", hash: "#a", icon: "phu:ard", cards: [{ ...tile, icon: "phu:ard" }] };
+    expect(noted({ views: [{ cards: [popUp] }] })).toEqual([]);
   });
 
   it("reports a view with strategy original-states as check-on-panel, ignores its saved cards, and still rejects other strategies and view options", () => {
@@ -844,10 +939,11 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
   });
 
   it("says that a named theme's other card-mod styles aren't drawn", () => {
-    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "tile", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
+    const warnings = (view: object, card: object) => auditDashboard(JSON.stringify({ views: [{ ...view, cards: [{ type: "button", entity: "light.a", ...card }] }] })).warnings.filter((w) => w.includes("card-mod styles from your theme"));
     expect(warnings({}, {})).toEqual([]);
     expect(warnings({}, { theme: "default" })).toEqual([]);
     expect(warnings({}, { theme: "Glass" })).toHaveLength(1);
+    expect(warnings({}, { type: "tile", theme: "Glass" }), "a tile takes no theme").toEqual([]);
     expect(warnings({ theme: "Glass" }, {})).toHaveLength(1);
   });
 
@@ -915,8 +1011,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(50% + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(25% + 2pt)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
@@ -1059,7 +1160,7 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
 
   it("sends the view of a built-in card with an option or content Vitro doesn't draw to HA's frontend", () => {
     frontend({ type: "tile", entity: "light.a", features: [{ type: "custom:clock-feature" }] }, "`features[0].type: custom:clock-feature`");
-    frontend({ type: "entities", entities: [{ type: "custom:multiple-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:multiple-entity-row`");
+    frontend({ type: "entities", entities: [{ type: "custom:template-entity-row", entity: "light.a" }] }, "`entities[0].type: custom:template-entity-row`");
     native({ type: "entities", entities: [{ type: "cast", dashboard: "lovelace" }] });
     frontend({ type: "entities", entities: ["light.a"], footer: { type: "custom:banner" } }, "`footer.type: custom:banner`");
     native({ type: "picture-elements", image: "/local/p.png", elements: [{ type: "image", image: "/local/q.png", style: { left: "50%", top: "50%", width: "25%", transform: "translate(-50%, -50%) rotate(-15deg)" } }] });
@@ -1073,16 +1174,16 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
     frontend(icon({ transform: "scale(2, 1) rotate(45deg)" }), "elements[0].style.transform");
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
-    frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
+    frontend({ type: "markdown", content: "<ha-alert><video></video></ha-alert>" }, "`<video>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
     for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
       for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
-        frontend({ type: "markdown", content }, "Markdown alerts");
+        native({ type: "markdown", content });
       }
     }
     for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
-      frontend({ type: "markdown", content }, "Markdown alerts");
+      native({ type: "markdown", content });
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {

@@ -1,0 +1,52 @@
+{
+ "title": "A tile and an alarm panel whose name is a space: the tile's state is in the middle, the panel's state at its header's start",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "sensor.hall",
+    "name": " "
+   },
+   {
+    "type": "alarm-panel",
+    "entity": "alarm_control_panel.house_alarm",
+    "name": " "
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.hall": {
+    "state": "21.5",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Hall",
+     "unit_of_measurement": "°C",
+     "device_class": "temperature"
+    }
+   },
+   "alarm_control_panel.house_alarm": {
+    "state": "armed_away",
+    "last_changed": "-25m",
+    "attributes": {
+     "code_format": "number",
+     "changed_by": null,
+     "code_arm_required": false,
+     "friendly_name": "House Alarm",
+     "supported_features": 63
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "alarm_control_panel.house_alarm",
+    "pl": "template",
+    "en": "House Alarm"
+   }
+  ]
+ }
+}

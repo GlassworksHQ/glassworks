@@ -1,0 +1,130 @@
+{
+ "title": "Which speakers play along (dialog-join-media-players, dark, dialog, narrow & handset, #4416)",
+ "frames": [],
+ "dark": true,
+ "dialog": "speakers",
+ "device_viewports": [
+  "narrow",
+  "handset"
+ ],
+ "card": {
+  "type": "media-control",
+  "entity": "media_player.kitchen_speaker"
+ },
+ "fixture": {
+  "states": {
+   "media_player.kitchen_speaker": {
+    "state": "playing",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Kitchen speaker",
+     "supported_features": 540677,
+     "volume_level": 0.4,
+     "media_title": "Morning song",
+     "group_members": [
+      "media_player.kitchen_speaker",
+      "media_player.bath_speaker"
+     ]
+    }
+   },
+   "media_player.bath_speaker": {
+    "state": "paused",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bath speaker",
+     "supported_features": 540677,
+     "volume_level": 0.4
+    }
+   },
+   "media_player.long_speaker": {
+    "state": "idle",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Long",
+     "supported_features": 540677,
+     "volume_level": 0.4
+    }
+   },
+   "media_player.den_speaker": {
+    "state": "off",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Den speaker",
+     "supported_features": 540677,
+     "volume_level": 0.4
+    }
+   },
+   "media_player.tv": {
+    "state": "idle",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "TV",
+     "supported_features": 540677,
+     "volume_level": 0.4
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "media_player.kitchen_speaker",
+    "pl": "sonos",
+    "en": "Kitchen speaker",
+    "ai": "kitchen"
+   },
+   {
+    "ei": "media_player.bath_speaker",
+    "pl": "sonos",
+    "en": "Bath speaker",
+    "di": "d_bath",
+    "np": "device",
+    "ai": "bath"
+   },
+   {
+    "ei": "media_player.long_speaker",
+    "pl": "sonos",
+    "en": "The speaker on the shelf over the workbench beside the back door",
+    "di": "d_shed",
+    "np": "device",
+    "ai": "shed"
+   },
+   {
+    "ei": "media_player.den_speaker",
+    "pl": "sonos",
+    "di": "d_den"
+   },
+   {
+    "ei": "media_player.tv",
+    "pl": "cast",
+    "en": "TV"
+   }
+  ],
+  "devices": [
+   {
+    "id": "d_bath",
+    "name": "Move"
+   },
+   {
+    "id": "d_shed",
+    "name": "A second-hand player with a rather long name of its own, bought in the spring"
+   },
+   {
+    "id": "d_den",
+    "name": "Den speaker"
+   }
+  ],
+  "areas": [
+   {
+    "area_id": "kitchen",
+    "name": "Kitchen"
+   },
+   {
+    "area_id": "bath",
+    "name": "Bathroom"
+   },
+   {
+    "area_id": "shed",
+    "name": "Tool shed"
+   }
+  ]
+ }
+}

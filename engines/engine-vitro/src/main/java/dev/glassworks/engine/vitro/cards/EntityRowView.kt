@@ -22,6 +22,7 @@ import android.view.ViewGroup
 import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.ui.IconHost
 import dev.glassworks.engine.vitro.ui.MdiIcons
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.platform.Platform
@@ -75,13 +76,14 @@ internal class EntityRowView(
         }
     private val showingSwitch: Boolean get() = toggle != null
 
-    private val padStart = ctx.px(16f)
-    private val padEnd = ctx.px(16f)
+    // Each from the row's start edge: the padding, the icon's 8 px inset in its badge, the icon, and the 24 px to the name.
+    private val padStart = ctx.span(0f, 16f)
+    private val padEnd = ctx.span(0f, 16f)
     private val minRowHeight = ctx.px(40f)
-    private val iconSize = ctx.px(24f)
-    private val iconMarginStart = ctx.px(8f)
-    private val iconMarginEnd = ctx.px(24f)
-    private val nameMarginEnd = ctx.px(8f)
+    private val iconSize = ctx.span(24f, 48f)
+    private val iconMarginStart = ctx.span(16f, 24f)
+    private val iconMarginEnd = ctx.span(48f, 72f)
+    private val nameMarginEnd = ctx.span(0f, 8f)
 
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var iconName = "home"
@@ -250,6 +252,7 @@ internal class EntityRowView(
      * for the name and the state, never for the row), else asks its parent.
      */
     fun commit() {
+        (parent as? FractionalColumn)?.contentChanged(this)
         val labels = describe()
         if (!TextUtils.equals(contentDescription, labels)) contentDescription = labels
         if (!isLaidOut || isLayoutRequested || width == 0) {
@@ -258,7 +261,8 @@ internal class EntityRowView(
             return
         }
         // Against the size the parent gave it: a row held shorter than its text stays that height, and lays out alone.
-        if (resolveSize(rowHeight(width), lastHeightSpec) != height) {
+        val own = rowHeight(width)
+        if (resolveSize(own, lastHeightSpec) != height || (parent is FractionalColumn && abs(own - height) > 1)) {
             requestLayout()
         } else {
             placedFor = -1
@@ -315,8 +319,8 @@ internal class EntityRowView(
      */
     override fun fractionalHeight(): Float {
         val st = if (showingSwitch) null else state
-        if (st == null || !stateWraps) return measuredHeight.toFloat()
-        val exact = st.lineCount * stateLinePx()
+        val lines = if (st != null && stateWraps) st.lineCount * stateLinePx() else 0f
+        val exact = max(40f * ctx.dp, lines)
         return if (abs(exact - measuredHeight) < 1f) exact else measuredHeight.toFloat()
     }
 
@@ -532,9 +536,13 @@ internal class EntityRowView(
         }
     }
 
+    /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */
+    internal val pictureSize = ctx.span(16f, 56f)
+    internal val pictureLeft: Int get() = if (rtl) iconLeft + iconSize + iconMarginStart - pictureSize else iconLeft - iconMarginStart
+
     /** As [dev.glassworks.engine.vitro.ui.MdiIconView] draws its glyph in its 24 px box, or the 40 px entity picture. */
     private fun drawIcon(canvas: Canvas) {
-        if (badgePicture?.draw(canvas, iconLeft - iconMarginStart, pictureTop, minRowHeight) == true) return
+        if (badgePicture?.draw(canvas, pictureLeft, pictureTop, pictureSize) == true) return
         val src = iconPath ?: MdiIcons.pathFor(iconName).also { iconPath = it }
         val side = iconSize.coerceAtLeast(1).toFloat()
         iconPaint.color = iconTint

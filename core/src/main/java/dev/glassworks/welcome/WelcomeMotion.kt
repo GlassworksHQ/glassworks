@@ -370,8 +370,11 @@ class WelcomeMotion : WelcomeShow() {
         lights[0] = mix(cx, 0f, apart); lights[1] = mix(cy, 0f, apart)
         lights[2] = mix(cx, w, apart); lights[3] = mix(cy, hh, apart)
         val on = if (blown) 1f else 0f
-        lit[0] = on * (0.24f + 0.5f * exp(-1.7f * since))
-        lit[1] = on * (0.25f + 0.5f * exp(-1.7f * since))
+        // The corners' part ends with the burst: as the stack comes together it's the lamp's light, and only that.
+        val corners = 1f - smooth(part(t, HANG, LOCK + 0.7f))
+        lit[0] = on * (0.24f * corners + 0.5f * exp(-1.7f * since))
+        lit[1] = on * (0.25f * corners + 0.5f * exp(-1.7f * since))
+        through = smooth(part(t, BEHIND + 0.1f, LAMP))
         lit[2] = on * (0.10f * (1f - go) + 0.35f * exp(-1.6f * since)) + inhale * (1f - on) * 0.22f
     }
 
@@ -405,6 +408,10 @@ class WelcomeMotion : WelcomeShow() {
         const val READY = 4.94f
         const val STILL = 5.6f
         const val SWEEP = LOCK - 0.25f
+
+        /** Setup's lamp comes on under the stack a moment before it's whole, and shows through this picture from here on. What's behind it is ready a little sooner. */
+        const val LAMP = LOCK - 0.12f
+        const val BEHIND = LAMP - 0.5f
 
         /** An empty layer's outline: how strong, and its half width as a part of the plate's half. Setup's stack draws the same. */
         const val EMPTY = 0.36f

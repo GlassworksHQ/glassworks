@@ -30,6 +30,11 @@ class DeviceFrame(
     val mayHaveBattery: Boolean = true,
     /** Whether the device may auto-rotate with an orientation sensor ([Frame.mayAutoRotate]). */
     val mayAutoRotate: Boolean = true,
+    /**
+     * What the device calls itself ([Frame.namedBy]). [NamedBy.MODEL] for one that ran the generic app, as an ordinary
+     * device, before it had a frame: Home Assistant's actions carry its name (`esphome.<name>_…`), so an update keeps it.
+     */
+    val namedBy: NamedBy = NamedBy.FRAME,
     /** Whether this device frame ships a root frame agent (`frame-agent/`, docs/frame-agent.md) in its Kiln boot image. */
     val hasAgent: Boolean = false,
 ) {
@@ -139,6 +144,8 @@ class DeviceFrame(
             mayHaveBattery = false,
             // G-sensor supports landscape and portrait wall mounting.
             mayAutoRotate = true,
+            // An ordinary app on it, since before the frame: batches without the product's name go by their model code.
+            namedBy = NamedBy.MODEL,
         )
 
         val ALL: List<DeviceFrame> = listOf(LULULEMON_MIRROR, LULULEMON_MIRROR_1_1, APOLOSIGN_CALENDAR)

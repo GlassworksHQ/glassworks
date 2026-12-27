@@ -1,0 +1,130 @@
+{
+ "title": "picture-elements: state-label borders, border-radius, box-shadow, text-align, overflow hidden, and display none",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "picture-elements",
+  "image": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAUAAAAEACAIAAABNqjiRAAACMElEQVR42u3TQQkAAAgEwcvh05f9E5pDGZgEC5vqAY6KBGBgwMCAgcHAgIEBAwMGBgMDBgYMDAYGDAwYGDAwGBgwMGBgwMBgYMDAgIHBwICBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBwcAqgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMGBgMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDg4EBAwMGBgwMBgYMDBgYDAwYGDAwYGAwMGBgwMCAgcHAgIEBA4OBAQMDBgYMDAYGDAwYGAwMGBgwMGBgMDBgYMDAgIHBwICBAQODgQEDAwYGDAwGBgwMGBgwMBgYMDBgYDAwYGDAwICBwcCAgQEDg4FVAAMDBgYMDAYGDAwYGDAwGBgwMGBgMDBgYMDAgIHBwICBAQMDBgYDAwYGDAwGBgwMGBgwMBgYMDBgYMDAYGDAwICBwcCAgQEDAwYGAwMGBgwMBgYMDBgYMDAYGDAwYGDAwGBgwMCAgcHAgIEBAwMGBgMDBgYMDBgYDAwYGDAwGBgwMGBgwMBgYMDAgIEBA4OBAQMDBgYDAwYGDAwYGAwMGBgwMBgYMDBgYMDAYGDAwICBAQODgQEDAwYGAwMGBgwMGBgMDBgYMDBgYDAwYGDAwGBgwMCAgQEDw0cLV+4HVPrVVnUAAAAASUVORK5CYII=",
+  "aspect_ratio": "2:1",
+  "elements": [
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Ink ",
+    "style": {
+     "left": "6%",
+     "top": "10%",
+     "border": "2px solid #ff5252",
+     "border-radius": "8px",
+     "background-color": "#263238",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Mid ",
+    "style": {
+     "left": "6%",
+     "top": "40%",
+     "width": "120px",
+     "border": "1px solid #69f0ae",
+     "text-align": "center",
+     "background-color": "#37474f",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "End ",
+    "style": {
+     "left": "6%",
+     "top": "70%",
+     "width": "120px",
+     "border-left": "4px solid #ffd740",
+     "border-bottom": "2px solid #40c4ff",
+     "text-align": "right",
+     "background-color": "#263238",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Glow ",
+    "style": {
+     "right": "6%",
+     "top": "12%",
+     "width": "110px",
+     "background-color": "#37474f",
+     "border-radius": "6px",
+     "box-shadow": "0 4px 10px rgba(0, 0, 0, 0.55)",
+     "text-align": "center",
+     "color": "#ffffff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "Overflowing ",
+    "style": {
+     "right": "6%",
+     "top": "45%",
+     "width": "72px",
+     "border": "2px solid #ffffff",
+     "border-radius": "6px",
+     "overflow": "hidden",
+     "background-color": "#1c2833",
+     "color": "#80d8ff",
+     "transform": "none"
+    }
+   },
+   {
+    "type": "state-label",
+    "entity": "sensor.printer_black_ink",
+    "prefix": "HIDDEN ",
+    "style": {
+     "right": "6%",
+     "top": "76%",
+     "display": "none",
+     "color": "#ff0000",
+     "transform": "none"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.printer_black_ink": {
+    "state": "74",
+    "last_changed": "-69m",
+    "attributes": {
+     "state_class": "measurement",
+     "unit_of_measurement": "%",
+     "friendly_name": "Office Printer Black ink"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "sensor.printer_black_ink",
+    "pl": "demo",
+    "di": "dev-printer",
+    "en": "Black ink",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-printer",
+    "name": "Office Printer"
+   }
+  ]
+ }
+}

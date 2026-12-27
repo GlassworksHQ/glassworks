@@ -4,6 +4,8 @@
 
 package dev.glassworks.engine.vitro
 
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import android.widget.TextView
 import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
@@ -539,6 +541,24 @@ class TileForecastFeaturesTest {
             runOrientation(rtl = false)
         } finally {
             dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(), notify = false)
+        }
+    }
+
+    /** `.day-label`: a 9 px line in the middle of a 10 px row, its letters where GeckoView's split of the line puts them (#3493). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aLetterStandsInItsLineAsGeckoViewSplitsIt() {
+        for (dpi in listOf(160, 213, 240, 320, 420)) {
+            org.robolectric.RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val dp = activity.resources.displayMetrics.density
+            val row = ForecastLabelsRow(testContext(activity, EntityStore(), session = testSession(store = EntityStore()))).apply { setEqual(listOf("T")) }
+            mount(activity, row, 300)
+            val letter = row.getChildAt(0) as TextView
+            val fm = letter.paint.fontMetrics
+            // The row ends on a whole px, its 10 px reach up from there.
+            val baseline = row.height - 9.5f * dp + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, letter.textSize, 9f * dp)
+            assertEquals("$dpi dpi", baseline, (letter.top + letter.baseline).toFloat(), 0.501f)
         }
     }
 }

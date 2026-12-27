@@ -4,7 +4,9 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -20,6 +22,7 @@ import java.util.concurrent.TimeUnit
  *       ./gradlew :urlcast:testDebugUnitTest --tests '*FcastSenderInteropTest*'
  */
 class FcastSenderInteropTest {
+    @get:Rule val files = TemporaryFolder()
     private val sender = System.getenv("URLCAST_SENDER")
     private val calls = CopyOnWriteArrayList<String>()
     private val senders = CopyOnWriteArrayList<Sender>()
@@ -45,9 +48,19 @@ class FcastSenderInteropTest {
         assumeTrue("URLCAST_SENDER not set", sender != null)
         receiver = UrlcastReceiver("Interop", listener)
         val port = receiver.start(0, InetAddress.getLoopbackAddress())
-        val p = ProcessBuilder(sender, port.toString(), "http://192.0.2.10/clip.mp4").redirectErrorStream(true).start()
-        val log = p.inputStream.bufferedReader().readText()
-        assertTrue("the sender timed out:\n$log", p.waitFor(60, TimeUnit.SECONDS))
+        val output = files.newFile()
+        val p = ProcessBuilder(sender, port.toString(), "http://192.0.2.10/clip.mp4")
+            .redirectErrorStream(true).redirectOutput(output).start()
+        val finished = try {
+            p.waitFor(60, TimeUnit.SECONDS)
+        } finally {
+            if (p.isAlive) {
+                p.destroyForcibly()
+                p.waitFor(5, TimeUnit.SECONDS)
+            }
+        }
+        val log = output.readText()
+        assertTrue("the sender timed out:\n$log", finished)
         assertEquals("the sender failed:\n$log", 0, p.exitValue())
         assertTrue(log, log.contains("step done"))
 

@@ -14,7 +14,7 @@ import kotlin.math.min
 enum class WelcomeShape(private val width: Float, private val height: Float, val mark: Float, val unit: Float, val title: Float, val size: Float, val button: Float, val lines: Boolean,
     val boot: Float, val bootUnit: Float, val word: Float) {
     WIDE(960f, 480f, 158f / 480f, 1.86f, 312f / 480f, 52f, 398f / 480f, false, 176f / 480f, 1.17f, 315f / 480f),
-    SQUARE(560f, 560f, 196f / 560f, 2f, 368f / 560f, 46f, 458f / 560f, false, 216f / 560f, 1.17f, 355f / 560f),
+    SQUARE(560f, 560f, 196f / 560f, 2f, 378f / 560f, 46f, 458f / 560f, false, 216f / 560f, 1.17f, 355f / 560f),
     TALL(390f, 760f, 280f / 760f, 2.2f, 474f / 760f, 46f, 654f / 760f, true, 340f / 760f, 1.25f, 479f / 760f);
 
     /** How large everything is on a screen of [w] by [h] dp. */

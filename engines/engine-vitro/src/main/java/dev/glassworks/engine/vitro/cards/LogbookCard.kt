@@ -223,9 +223,9 @@ class LogbookCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 ctx.navigate(logbookPath(linked(), ctx.now()))
             }
             col.addView(header, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            // The title's lines are 28.8 CSS px (`--ha-line-height-condensed` on 24 px) in Gecko, whole px here: the list
-            // under them starts where the unrounded lines end, from the card's exact top.
-            listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * 24f * ctx.dp * ctx.theme.fontScale) }
+            // The title's lines are 1.2 times its size (`--ha-line-height-condensed`; 28.8 CSS px unless the theme sets another)
+            // in Gecko, whole px here: the list under them starts where the unrounded lines end, from the card's exact top.
+            listOffset = { ExactOrigin.ofY(this) + header.titleLinesRemainder(1.2f * ctx.titleSize() * ctx.dp * ctx.theme.fontScale) }
         }
         // `ha-alert { margin: 8px 16px 0 }`.
         col.addView(warning, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {

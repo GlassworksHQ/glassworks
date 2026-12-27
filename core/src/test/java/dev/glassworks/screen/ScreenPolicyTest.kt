@@ -33,6 +33,9 @@ import java.time.Duration
 class ScreenPolicyTest {
     private val context: Context = RuntimeEnvironment.getApplication()
 
+    /** Android counts its boots from 7 on, and a test hold is only taken up in its own (Robolectric starts without a count). */
+    @org.junit.Before fun aBootThatCounts() = bootCount(7)
+
     private class Settings(
         autoBrightness: Boolean = true,
         manualBrightness: Float = -1f,
@@ -1353,6 +1356,153 @@ class ScreenPolicyTest {
         after.stop()
     }
 
+    private fun bootCount(n: Int?) { AndroidSettings.Global.putString(context.contentResolver, "boot_count", n?.toString()) }
+
+    /** An app killed in the middle of a test, in Android's boot 7, with the test's dashboard on. */
+    private fun killedInATest() {
+        bootCount(7)
+        val before = policy()
+        before.start(context)
+        before.testHold(context, 600)
+        before.setTestDashboard(context, FAKE)
+        kill(before)
+        ShadowLog.clear()
+    }
+
+    /**
+     * #1609: a start while Android doesn't say which boot this is (its settings can't be read yet). The hold isn't lost,
+     * and isn't guessed at: the panel shows its own dashboard until the count is there and is the hold's.
+     */
+    @Test fun aHoldWaitsForItsBootAndResumesOnceItIsTheSame() {
+        killedInATest()
+        bootCount(null)
+        val after = policy()
+        val changes = mutableListOf<String?>()
+        after.onTestDashboard = { changes += it }
+        after.start(context)
+        advance(5_000)
+        assertFalse(after.testHeld)
+        assertEquals("nothing on a guess", null, after.testDashboard)
+        assertEquals("nor for what reads the file itself", null, TestHold.dashboard(context))
+        assertTrue(holdFile.exists())
+        assertEquals(emptyList<String?>(), changes)
+        assertEquals("said once", listOf("test hold kept: Android doesn't say which boot this is, asking again"), testHoldLog())
+
+        bootCount(7)
+        advance(2_000)
+        assertTrue(after.testHeld)
+        assertEquals(FAKE, after.testDashboard)
+        assertEquals("the page hears of it once", listOf<String?>(FAKE), changes)
+        assertEquals(listOf("test dashboard resumed: http://127.0.0.1:8089"), dashboardLog())
+        after.stop()
+    }
+
+    @Test fun aHoldThatWaitedIsDroppedInAnotherBoot() {
+        killedInATest()
+        bootCount(null)
+        val after = policy()
+        val changes = mutableListOf<String?>()
+        after.onTestDashboard = { changes += it }
+        after.start(context)
+        advance(2_000)
+        assertTrue(holdFile.exists())
+        bootCount(8)
+        advance(2_000)
+        assertFalse(after.testHeld)
+        assertEquals(null, after.testDashboard)
+        assertFalse(holdFile.exists())
+        assertEquals(emptyList<String?>(), changes)
+        assertEquals("test hold dropped: it is over, or another boot's", testHoldLog().last())
+        after.stop()
+    }
+
+    /** A test's hold ends when the policy stops, the one that still waits for its boot as well. */
+    @Test fun aHoldThatWaitsEndsWithThePolicy() {
+        killedInATest()
+        bootCount(null)
+        val after = policy()
+        after.start(context)
+        assertTrue(holdFile.exists())
+        after.stop()
+        assertFalse(holdFile.exists())
+        bootCount(7)
+        after.start(context)
+        advance(2_000)
+        assertFalse(after.testHeld)
+        assertEquals(null, after.testDashboard)
+        after.stop()
+    }
+
+    /** Two boots nobody knew are no proof they are the same: such a hold isn't taken up. Android 6 has no count, and its limits do. */
+    @Test fun anUnknownBootIsNeverTakenForAnother() {
+        bootCount(null)
+        val now = android.os.SystemClock.elapsedRealtime()
+        holdFile.writeText("${now + 600_000} -1 $FAKE")
+        val screen = policy()
+        screen.start(context)
+        advance(2_000)
+        assertFalse(screen.testHeld)
+        assertEquals(null, screen.testDashboard)
+        assertFalse(holdFile.exists())
+        screen.stop()
+
+        holdFile.writeText("${now + 600_000} -1 $FAKE")
+        assertEquals(FAKE, TestHoldFile(holdFile).read(now, TestHoldFile.NO_BOOT, 3_600_000, countsBoots = false)?.dashboard)
+        assertEquals(null, TestHoldFile(holdFile).read(now, TestHoldFile.NO_BOOT, 3_600_000, countsBoots = true))
+        assertFalse(holdFile.exists())
+    }
+
+    /** The runner's next hold comes before the boot is known, as in #1609's log: it holds the screen, and the dashboard still waits. */
+    @Test fun aHoldSentMeanwhileKeepsTheDashboardThatWaits() {
+        for ((boot, dashboard) in listOf(7 to FAKE, 8 to null)) {
+            killedInATest()
+            bootCount(null)
+            val after = policy()
+            after.applyTestHoldExtra(context, Intent().putExtra("test_hold", true).putExtra("test_hold_s", 900))
+            after.start(context)
+            advance(2_000)
+            assertTrue("$boot", after.testHeld)
+            assertEquals("$boot: nothing on a guess", null, after.testDashboard)
+            bootCount(boot)
+            advance(2_000)
+            assertTrue("$boot: the new hold goes on", after.testHeld)
+            assertEquals("$boot", dashboard, after.testDashboard)
+            assertEquals("$boot: saved for the next restart", dashboard, TestHold.dashboard(context))
+            assertEquals("$boot", "$boot", holdFile.readText().split(" ")[1])
+            advance(700_000)
+            assertTrue("$boot: for its own time", after.testHeld)
+            after.testHold(context, 0)
+            assertFalse(holdFile.exists())
+            after.stop()
+        }
+    }
+
+    /** The runner's end of the test, before the boot is known, ends what waits too. */
+    @Test fun anEndSentMeanwhileEndsWhatWaits() {
+        killedInATest()
+        bootCount(null)
+        val after = policy()
+        after.applyTestHoldExtra(context, Intent().putExtra("test_dashboard", ""))
+        after.start(context)
+        bootCount(7)
+        advance(2_000)
+        assertTrue("the hold goes on", after.testHeld)
+        assertEquals("without its dashboard", null, after.testDashboard)
+        after.applyTestHoldExtra(context, Intent().putExtra("test_hold", false))
+        kill(after)
+
+        killedInATest()
+        bootCount(null)
+        val next = policy()
+        next.applyTestHoldExtra(context, Intent().putExtra("test_hold", false))
+        next.start(context)
+        bootCount(7)
+        advance(2_000)
+        assertFalse(next.testHeld)
+        assertFalse(holdFile.exists())
+        next.stop()
+    }
+
     /** A runner that died leaves nothing behind: the dashboard ends when the hold expires. */
     @Test fun aTestDashboardEndsWhenTheHoldExpires() {
         val screen = policy()
@@ -1891,7 +2041,8 @@ class ScreenPolicyTest {
         val brighter = brightness.last()
         assertTrue("dim first, then the new light: $brightness", brightness.first() < 0.11f && brighter > 0.3f)
         advance(5_000)
-        assertEquals("nothing older comes after it", brighter, brightness.last(), 0f)
+        assertEquals("nothing older comes after it: $brightness", brightness.sorted(), brightness)
+        assertEquals("and it gets there (#4439)", 1f, brightness.last(), 0f)
         screen.stop()
     }
 
@@ -2016,5 +2167,10 @@ class ScreenPolicyTest {
             advance(4_000)
             assertTrue(screen.blackout)
         } finally { screen.stop() }
+    }
+
+    private companion object {
+        /** Clarity's fake Home Assistant, as run.sh shows it. */
+        const val FAKE = "http://127.0.0.1:8089/clarity-ref/start"
     }
 }

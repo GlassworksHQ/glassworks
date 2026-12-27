@@ -26,8 +26,12 @@ internal class IconSetRun(
     val nowSeen = HashSet<String>()
     val nowUnread = HashSet<String>()
 
+    /** Every script there is now. */
+    var here = emptyList<String>()
+        private set
+
     fun read() {
-        val here = files.scripts()
+        here = files.scripts()
         val moved = known.filterValues { it !in here }.keys
         val names = (asked + used.filter { prefix(it) in moved }).groupBy(::prefix) { it.substringAfter(':') }.mapValues { it.value.toSet() }
         val open = names.keys.toMutableSet()

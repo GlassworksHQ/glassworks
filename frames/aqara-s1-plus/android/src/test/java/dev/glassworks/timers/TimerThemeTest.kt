@@ -110,7 +110,9 @@ class TimerThemeTest {
     }
 
     @Test fun theDefaultIsGlassworksDark() {
-        KioskPrefs(RuntimeEnvironment.getApplication()).overlayTheme = "glassworks/dark"
+        val app = RuntimeEnvironment.getApplication()
+        assertFalse(app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
+        assertEquals("glassworks/dark", KioskPrefs(app).overlayTheme)
         val t = overlay()
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true)))
         t.refresh()

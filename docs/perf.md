@@ -114,7 +114,10 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   and reads the answer: `am` exits 0 even when the kiosk didn't take the intent. If it didn't, the
   runner tries once more, then exits with status 3 and logs the command to send yourself. The hold's
   end ends it too, so a run killed with `SIGKILL` leaves the fake on screen for at most the rest of
-  the hold (30 minutes). The legacy engine (#198), which holds pages to one origin, restarts the app
+  the hold (30 minutes). Before each graded run after the first, the runner sends the hold and the test dashboard
+  again: an app that crashed in between can come back without them, and every later run would then be of the
+  panel's own dashboard (#1609). An app that still has them answers `(already)` and reloads nothing. The report
+  says before which runs they were gone. The legacy engine (#198), which holds pages to one origin, restarts the app
   when the test dashboard starts and ends. The fake's sign-in is stored in the page for its own address
   (`127.0.0.1:8089`) only. Before this, the runner set the kiosk's saved dashboard (`--es url`) and put
   it back after: that moved the panel's Home Assistant address, and since #496 a panel whose Home
@@ -147,7 +150,9 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
   is measured at the night's brightness, as before #240. It changes no setting, and Home
   Assistant sees no setting change. It outlives a restart of the app: the app keeps it in its memory
   and in a file outside its settings and backups (`no_backup/test_hold`), so the new process holds
-  the screen from its start. In the S1's night run (2026-11-16) a hold that died with the process let
+  the screen from its start. The file names the boot it was saved in. While Android doesn't say which boot this is
+  (its settings can't be read yet), the app shows its own dashboard, keeps the file and asks again every second: it
+  takes the hold up once the boot is the same, and deletes it when it isn't. In the S1's night run (2026-11-16) a hold that died with the process let
   the new process's own 20 s night timeout turn the screen off in every graded restart. It ends after
   its time, at `--ez test_hold false`, or at a reboot. The runner sets it first and checks the kiosk's log for its answer
   (`test hold on for 1800 s`). An app that doesn't answer within 15 s is refused, with no fallback.
@@ -192,7 +197,8 @@ tools/perf/run.sh --frame lululemon-mirror --serial <mirror-address>:5555 --pack
 - **Vitro, with `--engine`.** When the engine asked for isn't the one the app runs, the runner switches
   **Settings → Home Assistant & dashboard → Vitro (Beta)** with the app's own `--ez vitro true|false` (the app restarts for it), checks the
   app's answer, and on exit switches it back the same way, after the test dashboard has ended and before the
-  hold does. If that fails, it logs the command to send yourself. See [Vitro](#vitro).
+  hold does. The app may be starting just then, so the runner tries up to three times. If none works, it logs what the
+  app answered last and the command to send yourself, and exits with status 3. See [Vitro](#vitro).
 - **The app is compiled before the graded runs**, as an update compiles it (see
   [The app is compiled first](#the-app-is-compiled-first)): its compiled code changes, as an update would
   leave it, and no setting does. Not with `--no-compile`, and not on Android 6.

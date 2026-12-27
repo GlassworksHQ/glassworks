@@ -91,4 +91,80 @@ class LayoutCardGridRowTest {
         val (_, four) = grid(50, 50, 50, 50, layout = """"grid-template-columns": "repeat(4, 200px)", "grid-gap": "10px"""")
         assertEquals(listOf(18, 18, 18), between(four))
     }
+
+    /** The rows as they're laid out: each shown card's letter in its column, "." for a free one. */
+    private fun rows(view: LayoutCardView, cards: List<View>, cols: Int): List<String> {
+        view.measure(MeasureSpec.makeMeasureSpec(960, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+        val at = cards.withIndex().filter { it.value.visibility != View.GONE }.map { (i, v) ->
+            val row = v.parent as View
+            Triple(row.top, (row.left + v.left - 4) * cols / 952, ('A' + i).toString().repeat(Math.round(v.width * cols / 952f + 0.05f)))
+        }
+        return at.groupBy { it.first }.toSortedMap().values.map { row ->
+            StringBuilder(".".repeat(cols)).apply { for ((_, c, name) in row) replace(c, c + name.length, name) }.toString()
+        }
+    }
+
+    private fun gridOf(columns: String, vararg places: String?): Pair<LayoutCardView, List<View>> {
+        val cards = places.joinToString(",") { p -> """{"type": "tile", "entity": "light.h40"${p?.let { """, "view_layout": {"grid-column": "$it"}""" } ?: ""}}""" }
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "$columns"}, "cards": [$cards]}"""))
+        val built = ArrayList<View>()
+        return LayoutCardView(ctx, cfg, { Block(ctx.context, 40).also { built += it } }, widthDp = 960) to built
+    }
+
+    /** By CSS a hidden card (`display: none`) takes no cell: what's after it moves up, from the next row too. */
+    @Test fun aHiddenCardLeavesNoHole() {
+        val (view, cards) = gridOf("1fr 1fr 1fr", null, null, null, null, null)
+        assertEquals(listOf("ABC", "DE."), rows(view, cards, 3))
+        val moved = ArrayList<Char>()
+        cards.forEachIndexed { i, v ->
+            v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) = Unit
+                override fun onViewDetachedFromWindow(v: View) { moved += 'A' + i }
+            })
+        }
+        org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get().setContentView(view)
+        fun with(hidden: String): List<String> {
+            cards.forEachIndexed { i, v -> v.visibility = if ('A' + i in hidden) View.GONE else View.VISIBLE }
+            return rows(view, cards, 3)
+        }
+        assertEquals(listOf("ACD", "E.."), with("B"))
+        assertEquals("only what changes its row is moved", listOf('D'), moved)
+        assertEquals(listOf("ABC", "DE."), with(""))
+        assertEquals(listOf("BCD", "E.."), with("A"))
+        assertEquals(listOf("AE."), with("BCD"))
+        assertEquals(emptyList<String>(), with("ABCDE"))
+        assertEquals("the rows' own room goes too", 8, view.height)
+        assertEquals(listOf("ABC", "DE."), with(""))
+        // Nothing hidden or shown: nothing is moved, however often it's measured.
+        moved.clear()
+        repeat(3) { view.requestLayout(); rows(view, cards, 3) }
+        assertEquals(emptyList<Char>(), moved)
+    }
+
+    /** A card in a column of its own stays there, and one that spans two takes them where it fits. */
+    @Test fun aHiddenCardMovesNoneOutOfItsOwnColumn() {
+        val (view, cards) = gridOf("1fr 1fr 1fr", null, "2", "3", null, "span 2", null)
+        assertEquals(listOf("ABC", "DEE", "F.."), rows(view, cards, 3))
+        for (i in listOf(0, 3)) cards[i].visibility = View.GONE
+        assertEquals(listOf(".BC", "EEF"), rows(view, cards, 3))
+        for (i in listOf(0, 3)) cards[i].visibility = View.VISIBLE
+        assertEquals(listOf("ABC", "DEE", "F.."), rows(view, cards, 3))
+    }
+
+    /** A hidden card's own width doesn't count for its column either. */
+    @Test fun aHiddenCardAsksForNoWidth() {
+        val wide = object : android.widget.FrameLayout(ctx.context), dev.glassworks.engine.vitro.cards.CssMinContent {
+            override fun minContentWidthPx() = 600
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), 40)
+        }
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type": "custom:layout-card", "layout_type": "custom:grid-layout", "layout": {"grid-template-columns": "1fr 1fr"}, "cards": [{"type": "tile", "entity": "light.h40"}, {"type": "tile", "entity": "light.wide"}, {"type": "tile", "entity": "light.h40"}]}"""))
+        val built = ArrayList<View>()
+        val view = LayoutCardView(ctx, cfg, { c -> (if (c.entity == "light.wide") wide else Block(ctx.context, 40)).also { built += it } }, widthDp = 960)
+        rows(view, built, 2)
+        assertEquals(listOf(336, 600), built.take(2).map { it.width })
+        wide.visibility = View.GONE
+        rows(view, built, 2)
+        assertEquals(listOf(468, 468), listOf(built[0].width, built[2].width))
+    }
 }

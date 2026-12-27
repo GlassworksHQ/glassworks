@@ -114,20 +114,18 @@ internal class WarmDashboardCache(
     }
 
     /** Write-through of `frontend/get_themes` as [catalog] parsed it, with the Home Assistant version it carries. */
-    fun putThemes(key: Key, catalog: ThemeCatalog) = updateServer(key) {
-        put("themes", JSONObject().put("catalog", catalogJson(catalog)).put("ha_version", catalog.haVersion ?: ""))
+    fun putThemes(key: Key, catalog: ThemeCatalog) = updateServer(key, "themes") {
+        JSONObject().put("catalog", catalogJson(catalog)).put("ha_version", catalog.haVersion ?: "")
     }
 
     /** Write-through of the user's theme choice. */
-    fun putUserTheme(key: Key, theme: ProfileTheme) = updateServer(key) {
-        put("user_theme", theme.json())
-    }
+    fun putUserTheme(key: Key, theme: ProfileTheme) = updateServer(key, "user_theme") { theme.json() }
 
     /** Write-through of the Lovelace resources, and whether Bubble Card modules apply. */
-    fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key) {
+    fun putResources(key: Key, resources: List<LovelaceResource>) = updateServer(key, "resources") {
         val items = JSONArray()
         resources.forEach { items.put(JSONObject().put("url", it.url).put("type", it.type)) }
-        put("resources", JSONObject().put("items", items).put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true))
+        JSONObject().put("items", items).put("bubble_modules", (resources as? LovelaceResourceList)?.bubbleModules == true)
     }
 
     /**
@@ -218,13 +216,28 @@ internal class WarmDashboardCache(
         return record
     }
 
-    private fun updateServer(key: Key, change: JSONObject.() -> Unit) = writing(key) {
+    // JSONObject and JSONArray use identity equality. Resource order matters, object key order doesn't.
+    private fun sameValue(a: Any?, b: Any?): Boolean = when {
+        a is JSONObject && b is JSONObject -> a.length() == b.length() &&
+            a.keys().asSequence().all { b.has(it) && sameValue(a.opt(it), b.opt(it)) }
+        a is JSONArray && b is JSONArray -> a.length() == b.length() &&
+            (0 until a.length()).all { sameValue(a.opt(it), b.opt(it)) }
+        else -> a == b
+    }
+
+    private fun updateServer(key: Key, field: String, value: () -> JSONObject) = writing(key) {
         val file = serverFile(key)
         val before = readServer(key)
-        val next = JSONObject(before?.toString() ?: JSONObject().put("v", VERSION).put("key", key.digest).toString())
-        next.change()
-        // The same answer again (every reconnect sends them all): nothing to write.
-        if (before != null && before.toString() == next.toString()) return@writing
+        val answer = value()
+        if (sameValue(before?.opt(field), answer)) return@writing
+        // Replace one whole field. Share the others and keep the old record for retries until the rename succeeds.
+        val next = JSONObject()
+        if (before == null) {
+            next.put("v", VERSION).put("key", key.digest)
+        } else {
+            for (name in before.keys()) next.put(name, before.get(name))
+        }
+        next.put(field, answer)
         val bytes = next.toString().toByteArray(Charsets.UTF_8)
         // Themes past the cap (hundreds of them): this server starts cold rather than read that much first.
         if (bytes.size > MAX_SERVER_BYTES) {

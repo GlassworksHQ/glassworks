@@ -17,10 +17,14 @@ import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.runningRelayPanes
+import dev.glassworks.ui.CountedWindow
+import dev.glassworks.ui.Uplight
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -48,6 +52,12 @@ class OfflineRelaysTest {
     private var called: String? = null
     private var secondCalled: String? = null
     private var under = "dashboard"
+    private var clockMayShow = true
+    private var settings = 0
+    /** The panel's clock: December 25, 2026, 09:41 UTC. */
+    private var wall = 1_798_191_660_000L
+    private var seenAt = 0L
+    private var saves = 0
     private val heard = ArrayList<Boolean>()
     private val states = arrayOf<Boolean?>(true, false)
 
@@ -66,20 +76,30 @@ class OfflineRelaysTest {
         )
     })
     /** In a window: a view outside one holds its delayed work and its taps. */
-    private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let { a -> FrameLayout(a).also(a::setContentView) }
+    private val root = Robolectric.buildActivity(Activity::class.java).setup().get().let(::CountedWindow)
     private val relays = OfflineRelays(root, { panes.runningRelayPanes(definitions) }, { base }, {
         when (under) {
-            "dashboard" -> OfflineStatus("Can't reach Home Assistant", OfflineStatus.Action("Dashboard", aside = true))
-            "loading" -> OfflineStatus("Trying again in 4 s", OfflineStatus.Action("Try now") { retries++ })
-            else -> OfflineStatus("Connecting")
+            "dashboard" -> OfflineStatus(action = OfflineStatus.Action("Dashboard", aside = true))
+            "loading" -> OfflineStatus(action = OfflineStatus.Action("Try now") { retries++ })
+            "wifi-off" -> OfflineStatus("Wi-Fi is off")
+            else -> OfflineStatus()
         }
-    }, { overSetup }, { checks++; up }, { now }, { if (!stuck) it.run() }, { it.run() })
+    }, { overSetup }, { clockMayShow }, ClockTrust({ seenAt }, { seenAt = it; saves++ }, { wall }), openSettings = { settings++ },
+        answers = { checks++; up }, clock = { now }, checks = { if (!stuck) it.run() }, switching = { it.run() })
 
-    private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true) = repeat(seconds / 2) {
+    private val bakeOn = Uplight.bakeOn
+
+    /** The lamp's light is painted in place: from another thread it can come in the next test, and draw this one's window there. */
+    @Before fun setUp() { Uplight.bakeOn = { it.run() } }
+
+    @After fun tearDown() { Uplight.bakeOn = bakeOn }
+
+    private fun run(seconds: Int, network: Boolean = true, screenOn: Boolean = true, lay: Boolean = true) = repeat(seconds / 2) {
         now += 2_000
+        wall += 2_000
         relays.tick(network, screenOn)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
-        layout()
+        if (lay) layout()
     }
 
     private fun layout() {
@@ -354,7 +374,6 @@ class OfflineRelaysTest {
         up = false
         under = "loading"
         run(30)
-        assertTrue(texts().contains("Trying again in 4 s"))
         press("Try now")
         assertEquals(1, retries)
         assertTrue(relays.back())
@@ -392,10 +411,8 @@ class OfflineRelaysTest {
         assertEquals(0, under)
     }
 
-    @Test fun onlyAPanelWithRelaysAndAHomeAssistantChecks() {
+    @Test fun onlyAPanelWithAHomeAssistantChecks() {
         up = false
-        panes = listOf(RelayPane(0))
-        run(40)
         panes = listOf(RelayPane(1))
         base = null
         run(40)
@@ -406,11 +423,11 @@ class OfflineRelaysTest {
         assertTrue("one relay", texts().contains("Relay"))
     }
 
-    @Test fun aRelayPaneThatIsOffShowsNothing() {
+    @Test fun aRelayPaneThatIsOffShowsNoRelays() {
         up = false
+        clockMayShow = false // the time would come instead
         definitions.single().switch.on = false
         run(40)
-        assertEquals(0, checks)
         assertEquals(0, root.childCount)
         definitions.single().switch.on = true
         run(40)
@@ -433,6 +450,180 @@ class OfflineRelaysTest {
         cards()[1].performClick()
         assertEquals(listOf(false, true), after.toList())
         assertEquals("the old pane's relays are left alone", listOf<Boolean?>(true, false), states.toList())
+    }
+
+    // ------------------------------------------------------------------ a panel without relays: the time
+
+    private fun withoutRelays() { panes = emptyList(); up = false }
+
+    @Test fun withoutRelaysTheTimeComesAfterAMinuteAndGoesWhenHomeAssistantAnswers() {
+        withoutRelays()
+        run(50)
+        assertNull("a dashboard that lost its connection stays a while", screen())
+        run(40)
+        assertTrue(texts().toString(), texts().any { Regex("\\d{1,2}:\\d{2}").matches(it) })
+        assertTrue(texts().contains("Your dashboard comes back by itself."))
+        assertTrue(relays.showing)
+        assertTrue("a screensaver may cover it", relays.clockShowing)
+        up = true
+        run(8)
+        assertNull(screen())
+    }
+
+    @Test fun nothingMovesWhileTheScreenIsOff() {
+        fun light() = views().filterIsInstance<dev.glassworks.ui.Uplight>().single()
+        fun dot() = views().filterIsInstance<Pulse>().single()
+        withoutRelays()
+        run(90)
+        assertTrue(light().drifting && dot().beating)
+        run(2, screenOn = false)
+        assertFalse(light().drifting || dot().beating)
+        run(20, screenOn = false)
+        assertFalse(light().drifting || dot().beating)
+        run(2)
+        assertTrue(light().drifting && dot().beating)
+    }
+
+    @Test fun anAnswerForARelayThatWentLeavesTheTimesLampOn() {
+        up = false
+        run(90)
+        assertFalse("the relays aren't the time", relays.clockShowing)
+        cards().first().performClick() // answers with the next message
+        panes = emptyList()
+        relays.tick(true, true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        assertTrue(relays.clockShowing)
+        assertEquals(listOf(true), views().filterIsInstance<dev.glassworks.ui.Uplight>().single().on)
+    }
+
+    /** Frames drawn in [seconds]. Each costs the S1 8 to 19 ms, so ten or twenty a second took a quarter of a core. */
+    private fun frames(seconds: Int, screenOn: Boolean = true): Int {
+        run(2, screenOn = screenOn, lay = false) // the window's own size again
+        root.frames = 0
+        run(seconds, screenOn = screenOn, lay = false)
+        return root.frames
+    }
+
+    @Test fun theTimeDrawsFewerThanAHundredFramesAMinuteAndNoneInTheDark() {
+        withoutRelays()
+        run(120)
+        val n = frames(300)
+        println("the time: ${n / 5f} frames a minute")
+        assertTrue("$n in five minutes", n in 5 * 60..5 * 95)
+        run(4, screenOn = false)
+        val dark = frames(300, screenOn = false)
+        assertTrue("$dark in five dark minutes: the time's text alone", dark <= 5)
+    }
+
+    @Test fun theRelaysDrawTheDotsBreathsAndNothingElse() {
+        up = false
+        run(60)
+        val n = frames(300)
+        println("the relays: ${n / 5f} frames a minute")
+        assertTrue("$n in five minutes", n in 5 * 40..5 * 62)
+    }
+
+    @Test fun aScreenAddedWhileThePanelIsDarkDoesntMoveEither() {
+        withoutRelays()
+        run(120, screenOn = false)
+        assertFalse(views().filterIsInstance<dev.glassworks.ui.Uplight>().single().drifting)
+        assertFalse(views().filterIsInstance<Pulse>().single().beating)
+        run(2)
+        assertTrue(views().filterIsInstance<Pulse>().single().beating)
+    }
+
+    /** A name lookup has no timeout: one that hangs as the network goes must not hold up the way back. */
+    @Test fun aCheckThatHangsAsTheNetworkGoesDoesntHoldUpTheReturn() {
+        run(20)
+        stuck = true
+        run(20) // a check starts and never answers
+        run(30, network = false)
+        assertEquals(2, cards().size)
+        stuck = false
+        run(8)
+        assertNull("the next check answers, and the relays go", screen())
+    }
+
+    @Test fun overRelaysOnlyTheDotMoves() {
+        up = false
+        run(30)
+        assertFalse(views().filterIsInstance<dev.glassworks.ui.Uplight>().single().drifting)
+        assertTrue(views().filterIsInstance<Pulse>().single().beating)
+    }
+
+    @Test fun aFailedDashboardBringsNoTimeAnySooner() {
+        withoutRelays()
+        run(4)
+        relays.pageFailed()
+        run(30)
+        assertNull("the connecting screen is still there", screen())
+    }
+
+    @Test fun theTimeNeverCoversWhatSomeoneHasToActOn() {
+        withoutRelays()
+        clockMayShow = false // setup's Wi-Fi step, or a button to set it up
+        run(120)
+        assertNull(screen())
+        clockMayShow = true
+        run(2)
+        assertTrue(relays.showing)
+        clockMayShow = false
+        run(4)
+        assertNull(screen())
+    }
+
+    @Test fun aPanelThatCantKnowTheTimeShowsNone() {
+        withoutRelays()
+        seenAt = wall
+        wall = 1_500_000_000_000L // no battery for its clock: back in 2017 after a power cut
+        run(120)
+        assertNull("no wrong time on the wall", screen())
+        panes = listOf(RelayPane(2))
+        run(2)
+        assertEquals("the relays need no time", 2, cards().size)
+        assertTrue(texts().toString(), "Offline" in texts())
+        assertFalse(texts().toString(), texts().any { ':' in it })
+    }
+
+    @Test fun theDashboardIsOneTapUnderTheTimeToo() {
+        withoutRelays()
+        run(100)
+        press("Dashboard")
+        assertFalse(relays.showing)
+        run(2, screenOn = false)
+        assertTrue("a screen that slept wakes to the time", relays.showing)
+    }
+
+    @Test fun withoutRelaysItAsksLessOften() {
+        panes = emptyList()
+        run(120)
+        assertEquals(4, checks)
+    }
+
+    // ------------------------------------------------------------------ the strip
+
+    @Test fun itSaysSinceWhenAndAProblemInstead() {
+        up = false
+        run(30)
+        assertTrue(texts().toString(), texts().any { it.startsWith("Offline since ") })
+        under = "wifi-off"
+        run(2)
+        assertTrue(texts().toString(), "Wi-Fi is off" in texts())
+    }
+
+    @Test fun settingsAreOneTapAway() {
+        up = false
+        run(30)
+        views().single { it.contentDescription == "Panel settings" }.performClick()
+        assertEquals(1, settings)
+    }
+
+    @Test fun theClockIsKeptAboutHourlyWhileHomeAssistantAnswers() {
+        run(60)
+        assertEquals(1, saves)
+        now += 3_600_000; wall += 3_600_000
+        run(20)
+        assertEquals(2, saves)
     }
 
     @Test fun aRelayPaneHearsWhenHomeAssistantGoesAndComesBack() {

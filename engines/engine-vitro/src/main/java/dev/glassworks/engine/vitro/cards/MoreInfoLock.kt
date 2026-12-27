@@ -6,7 +6,6 @@ package dev.glassworks.engine.vitro.cards
 
 import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.view.Gravity
@@ -388,7 +387,8 @@ internal class MoreInfoLockView(private val host: MoreInfoHost, private val enti
 /**
  * An `ha-control-button` with a text label (`more-info-lock`'s: 14 px / 500, 60 px tall, `--ha-border-radius-3xl`
  * corners): its fill (`--control-button-background-color`, the disabled color by default) at 20 %, its text in the
- * primary text color at 95 %; disabled, the disabled color and the disabled text color.
+ * primary text color; disabled, the disabled color and the disabled text color. The fill is a positioned `::before`,
+ * which paints over the text too; the 95 % of `::slotted(*)` is for elements, not for a bare text (#4408).
  */
 @SuppressLint("ViewConstructor")
 internal class TextControlButton(private val ctx: VitroCardContext, radiusDp: Float) : FrameLayout(ctx.context) {
@@ -423,8 +423,9 @@ internal class TextControlButton(private val ctx: VitroCardContext, radiusDp: Fl
     }
 
     private fun paint() {
-        fill.setColor(CardSurface.withAlpha(if (isEnabled) color else disabledColor(ctx), 0.2f))
+        val tint = if (isEnabled) color else disabledColor(ctx)
+        fill.setColor(CardSurface.withAlpha(tint, 0.2f))
         val text = if (isEnabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
-        label.setTextColor(CardSurface.withAlpha(text, 0.95f * Color.alpha(text) / 255f))
+        label.setTextColor(ButtonCardColors.mixColors(text, tint, 20f))
     }
 }

@@ -41,11 +41,10 @@ class CatalogInstaller(
     val working: String? get() = current.get()
 
     /** Reserve the installer for the whole selection. Only a settings action supplies [restart]. */
-    @Suppress("TooGenericExceptionCaught")
     fun install(entries: List<OfficialCatalog.Entry>, update: Boolean, restart: () -> Unit, done: (String?) -> Unit) {
         val first = entries.firstOrNull() ?: return done(null)
         if (!current.compareAndSet(null, first.id)) return done(T("shards.add.busy"))
-        try {
+        runCatching {
             background {
                 val why = try {
                     entries.firstNotNullOfOrNull { entry ->
@@ -57,9 +56,10 @@ class CatalogInstaller(
                 }
                 done(why)
             }
-        } catch (e: RuntimeException) {
+        }.onFailure {
+            // Also when the system has no thread left, which is an Error.
             current.set(null)
-            throw e
+            throw it
         }
     }
 

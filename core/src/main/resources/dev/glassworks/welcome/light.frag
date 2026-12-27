@@ -2,8 +2,8 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 // Everything over the night: the corners' light, the glass, T, and what's soft, G (glow.frag). BURST adds the rings, which
-// bend what's behind them, the flare and the flash; SPLIT parts the colors behind a ring.
-in vec2 v; out vec4 o; uniform sampler2D T, G; uniform vec2 Z, C; uniform float I, F, X, M; uniform vec4 N[4], L; uniform vec3 J;
+// bend what's behind them, the flare and the flash; SPLIT parts the colors behind a ring. B lets what's behind the picture through.
+in vec2 v; out vec4 o; uniform sampler2D T, G; uniform vec2 Z, C; uniform float I, F, X, M, B; uniform vec4 N[4], L; uniform vec3 J;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 vec2 uv(vec2 p) { return vec2(p.x, Z.y - p.y) / Z; }
 void main() {
@@ -29,5 +29,9 @@ void main() {
   c += (hash(p + M) - .5) * .012;
   c *= X; float t = max(c.r, max(c.g, c.b));
   if (t > .8) { float k = .8 + .2 * (1. - exp(-(t - .8) / .5)); c = mix(c * k / t, vec3(k), clamp((t - 1.15) * .55, 0., .8)); }
-  o = vec4(c, 1.);
+  // B: over what's behind, which has the same night. It shows as far as there's no light here, so the two never add up to more.
+  // Premultiplied glass over night must give c, with every channel at most alpha.
+  vec3 night = vec3(.0392, .0431, .0588), over = (c - night) / (1. - night);
+  float a = mix(1., clamp(max(over.r, max(over.g, over.b)), 0., 1.), B);
+  o = vec4(clamp(c - night * (1. - a), 0., a), a);
 }

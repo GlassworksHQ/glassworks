@@ -1,0 +1,88 @@
+{
+ "title": "Cards whose name is a space, as people write one to have none: CSS collapses it, so no card has a line for it",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "gauge",
+    "entity": "sensor.tank",
+    "color": null,
+    "name": " "
+   },
+   {
+    "type": "light",
+    "entity": "light.kitchen_pendant",
+    "name": " "
+   },
+   {
+    "type": "plant-status",
+    "entity": "plant.fern",
+    "name": " "
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "sensor.tank": {
+    "state": "65",
+    "attributes": {
+     "friendly_name": "Tank",
+     "unit_of_measurement": "%"
+    }
+   },
+   "light.kitchen_pendant": {
+    "state": "on",
+    "last_changed": "-285m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Kitchen Pendant",
+     "supported_features": 0
+    }
+   },
+   "plant.fern": {
+    "state": "ok",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Fern",
+     "problem": "none",
+     "sensors": {
+      "moisture": "sensor.fern_moisture"
+     },
+     "unit_of_measurement_dict": {
+      "moisture": "%"
+     },
+     "moisture": 40
+    }
+   },
+   "sensor.fern_moisture": {
+    "state": "40",
+    "last_changed": -600,
+    "attributes": {
+     "friendly_name": "Fern moisture",
+     "unit_of_measurement": "%"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.kitchen_pendant",
+    "pl": "demo",
+    "di": "dev-kitchen",
+    "en": "Pendant",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-kitchen",
+    "name": "Kitchen"
+   }
+  ]
+ }
+}

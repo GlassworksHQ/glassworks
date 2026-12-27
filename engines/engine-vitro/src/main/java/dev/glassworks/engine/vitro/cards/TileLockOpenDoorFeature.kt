@@ -19,7 +19,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.guardedRunnable
-import dev.glassworks.ui.Inter
 
 private enum class OpenDoor { NORMAL, CONFIRM, DONE }
 
@@ -39,7 +38,7 @@ internal fun TileCardView.buildLockOpenDoorFeature(entityId: String): View {
         gravity = Gravity.CENTER
         visibility = INVISIBLE
         addView(MdiIconView(ctx.context).apply { setIcon("mdi:check", green) }, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginEnd = ctx.px(8f) })
-        addView(cssLine(ctx, 14f, green, Inter.MEDIUM).apply { text = HaText.ui("ui.card.lock.open_door_done") }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        addView(cssLine(ctx, 14f, green, ctx.pageWeight(PageWeight.MEDIUM)).apply { text = HaText.ui("ui.card.lock.open_door_done") }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
     val holder = FrameLayout(ctx.context).apply {
         addView(group, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

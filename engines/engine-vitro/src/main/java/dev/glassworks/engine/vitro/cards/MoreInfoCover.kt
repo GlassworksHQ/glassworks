@@ -1033,9 +1033,11 @@ internal class CoverFavoritesView(private val ctx: VitroCardContext) : ViewGroup
             val v = values[i]
             val pill = getChildAt(i) as TextView
             val on = current != null && current == v
-            (pill.background as GradientDrawable).setColor(CardSurface.withAlpha(if (on) active else disabledColor(ctx), 0.2f))
+            // Its fill, a positioned `::before`, paints over the bare text too (#4466).
+            val tint = if (on && !disabled) active else disabledColor(ctx)
+            (pill.background as GradientDrawable).setColor(CardSurface.withAlpha(tint, 0.2f))
             pill.isEnabled = !disabled
-            pill.setTextColor(if (disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor)
+            pill.setTextColor(ButtonCardColors.mixColors(if (disabled) ctx.theme.disabledTextColor else ctx.theme.primaryTextColor, tint, 20f))
             pill.contentDescription = HaText.ui(
                 if (mode == CoverMode.TILT) "ui.dialogs.more_info_control.cover.favorite_tilt_position.set"
                 else "ui.dialogs.more_info_control.cover.favorite_position.set",

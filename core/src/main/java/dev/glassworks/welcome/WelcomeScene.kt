@@ -115,6 +115,32 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         visibility = GONE
     }
 
+    // ---- the lamp under it, which is setup's own
+
+    /** From now on what's behind this picture may show through: the night, and the lamp once it's on. */
+    var onBehind: (() -> Unit)? = null
+
+    /** The stack is about to be whole: its lamp comes on. [still]: it's just there. */
+    var onLamp: ((still: Boolean) -> Unit)? = null
+
+    private var behind = false
+    private var lampOn = false
+
+    private fun lampFrom(t: Float) {
+        if (t >= WelcomeMotion.BEHIND && !behind) { behind = true; glass?.isOpaque = false; onBehind?.invoke() }
+        if (t >= WelcomeMotion.LAMP) lampComes(still = false)
+    }
+
+    private fun lampComes(still: Boolean) {
+        if (lampOn) return
+        if (!behind) { behind = true; onBehind?.invoke() }
+        lampOn = true
+        onLamp?.invoke(still)
+    }
+
+    /** The lamp passes where the next scene's words come: they wait for it. */
+    var wordsWait = false
+
     // ---- showing
 
     private enum class Stage { WAITING, PREPARING, GLASS, COMING, THERE, LEAVING }
@@ -146,6 +172,15 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         this.boot = boot
         this.only = only
         told = false
+        behind = false
+        lampOn = false
+        ran = null
+        plainFor = when {
+            still -> "already-there"
+            !Motion.animatorsOn(context) -> "animations-off"
+            GlassTry.failed(context) -> "last-try-crashed"
+            else -> "no-opengl-es3"
+        }
         drawsAll = !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
         if (!drawsAll) { cool(); GlassTry.forgive(context) }
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
@@ -179,10 +214,38 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var warmed: WelcomeGlass? = null
     private fun cool() { warmed?.free(); warmed = null }
 
+    /** The screen is off, or it's on again. */
+    private var rests = false
+
+    /**
+     * The screen went off ([on] false): nothing is drawn, and what moves waits where it is. On again, it goes on from there.
+     * The way on never waits: [leave] takes no time in the dark, and a [leave] that's under way is over.
+     */
+    fun screen(on: Boolean) {
+        if (rests == !on) return
+        rests = !on
+        when (stage) {
+            Stage.WAITING -> if (on && visibility == VISIBLE) requestLayout()
+            Stage.LEAVING -> if (rests) finish()
+            Stage.GLASS -> if (rests) { vsync.removeFrameCallback(frames); glass?.rest() } else glassGoesOn()
+            Stage.COMING -> if (rests) clock.pause() else { last = SystemClock.uptimeMillis(); clock.resume() }
+            else -> {}
+        }
+        if (!rests) bar.invalidate()
+    }
+
+    private fun glassGoesOn() {
+        lastT = -1f // it only stood still
+        glass?.play()
+        vsync.postFrameCallback(frames)
+    }
+
     /** Nothing of it is left: it can be shown again. */
     fun gone() {
+        if (stage != Stage.WAITING) ran()
         after = null
         removeCallbacks(stuck)
+        removeCallbacks(nextDue)
         cool()
         stop()
         dropGlass()
@@ -195,15 +258,16 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * one takes its place: [arriving] gets how much of the next one is there, 0 to 1. Without [to] it fades where it is.
      * [next] is the time for the next scene's words, while the mark is on its way; [done] when nothing of this is left.
      */
-    fun leave(to: PlateStack.Place?, arriving: (Float) -> Unit = {}, next: () -> Unit = {}, done: () -> Unit) {
+    fun leave(to: PlateStack.Place?, going: (Float) -> Unit = {}, arriving: (Float) -> Unit = {}, next: () -> Unit = {}, done: () -> Unit) {
         if (stage == Stage.LEAVING) return
         start.isEnabled = false
         val was = stage
         stop()
         val glass = glass
-        if (!moving() || was == Stage.WAITING || was == Stage.PREPARING) { gone(); next(); arriving(1f); done(); return }
+        if (rests || !moving() || was == Stage.WAITING || was == Stage.PREPARING) { gone(); next(); arriving(1f); done(); return }
         stage = Stage.LEAVING
         onArriving = arriving
+        onGoing = going
         after = done
         onNext = next
         if (glass != null && was == Stage.GLASS) {
@@ -212,10 +276,11 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             if (untilGone == Float.MAX_VALUE) postDelayed(stuck, STUCK_MS)
             return
         }
+        lampComes(still = false)
         target = to
         for (i in 0..2) { fromPose[i].set(stack.plates[i].pose); fromLook[i].set(stack.plates[i].look) }
         for (i in words.indices) wordsFrom[i] = words[i].alpha
-        next()
+        if (wordsWait) postDelayed(nextDue, (WAITS_AT * 1000).toLong()) else nextDue.run()
         run(OUT_MS)
         postDelayed(stuck, STUCK_MS)
     }
@@ -224,9 +289,11 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private val stuck = Runnable { if (stage == Stage.LEAVING) { Log.w(WelcomeGlass.TAG, "stuck on its way out"); finish() } }
 
     private var onNext: (() -> Unit)? = null
+    private val nextDue = Runnable { onNext?.also { onNext = null }?.invoke() }
 
     private var target: PlateStack.Place? = null
     private var onArriving: (Float) -> Unit = {}
+    private var onGoing: (Float) -> Unit = {}
     private var after: (() -> Unit)? = null
 
     /** On a window: Android still says so while it's being taken off one. */
@@ -270,8 +337,22 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (counts > 0) (bar.background as Countdown).run(counts)
         // Beside the event log's times of the boot (tools/perf/welcome.py).
         Log.i(WelcomeGlass.TAG, "its words are there at ${SystemClock.uptimeMillis()}")
+        ran()
         onReady?.invoke()
     }
+
+    /** Which scene this is, in one line of the log: the glass, or the plain one and why ([plainFor], a token). Again only if that changes. */
+    private fun ran() {
+        val now = when {
+            stage == Stage.WAITING || stage == Stage.PREPARING -> "nothing:over-before-its-first-picture"
+            !drawsAll -> "plain:$plainFor"
+            else -> "glass:${glass?.level ?: return}"
+        }
+        if (now != ran) { ran = now; Log.i(WelcomeGlass.TAG, "ran as $now") }
+    }
+
+    private var ran: String? = null
+    private var plainFor = ""
 
     /** Holds still where it is: nothing comes of the move it was in. */
     private fun stop() { runs = false; clock.cancel() }
@@ -284,6 +365,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         runs = true
         clock.duration = (ms * SLOWEST).toLong()
         clock.start()
+        if (rests) clock.pause()
     }
 
     private fun ended() {
@@ -302,7 +384,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         clock.cancel()
         cool()
         // Whoever waited for its way out goes with this window: nothing starts from here any more.
-        if (stage == Stage.LEAVING) gone() else if (glass != null) plain()
+        if (stage == Stage.LEAVING) gone() else if (glass != null) plain("off-its-window")
         super.onDetachedFromWindow()
     }
 
@@ -312,6 +394,9 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /** Where its mark stands over the words, in this view's pixels, once it's laid out. */
     val mark: PlateStack.Place get() = box
+
+    /** On a square or upright panel the lamp sits between the mark and the first line, even if the title wraps. */
+    val lampLimit: Float get() = title.top - 14f * dp
 
     /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. A phone has no wordmark. */
     private fun ownBoot(): Boot {
@@ -391,7 +476,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             paint.color = Glass.TX
             if (k > 0f) c.drawRoundRect(0f, 0f, max(bounds.width() * k, 2 * r), 2 * r, r, r, paint)
             // Animations off: it only says that it goes on.
-            if (k > 0f && k < 1f && Motion.animatorsOn(context)) bar.postInvalidateOnAnimation()
+            if (k > 0f && k < 1f && !rests && Motion.animatorsOn(context)) bar.postInvalidateOnAnimation()
         }
         override fun setAlpha(alpha: Int) = Unit
         override fun setColorFilter(filter: ColorFilter?) = Unit
@@ -415,11 +500,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         y = min(y, h - edge - tall)
         top = min(top, y - APART * dp - words)
         // The mark takes what the words leave, up to its size, and goes where that's too little to see it by.
-        val room = top - (EDGE + MARK_GAP) * dp
+        val gap = if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        val room = top - (EDGE + gap) * dp
         val whole = shape.unit * scale * dp
         val unit = min(whole, room / TALL)
         val shown = unit * TALL >= 56f * dp
-        val middle = min(h * shape.mark, top - MARK_GAP * dp - (TOP + TALL - BOX / 2f) * unit)
+        val middle = min(h * shape.mark, top - gap * dp - (TOP + TALL - BOX / 2f) * unit)
         box = PlateStack.Place(w / 2f - BOX / 2f * unit, middle - BOX / 2f * unit, unit.coerceAtLeast(0.01f))
         stack.visibility = if (shown && !drawsAll) VISIBLE else INVISIBLE
         fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w - v.measuredWidth) / 2f).toInt() + v.measuredWidth, top.toInt() + v.measuredHeight)
@@ -428,7 +514,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         put(bar, y + tall / 2f - bar.measuredHeight / 2f)
         poses(w)
         when (stage) {
-            Stage.WAITING -> if (visibility == VISIBLE && w > 0) begin()
+            Stage.WAITING -> if (!rests && visibility == VISIBLE && w > 0) begin()
             Stage.COMING -> at(time)
             Stage.THERE -> at(IN_MS)
             Stage.PREPARING, Stage.GLASS -> glass?.moved(space()) // another size, or larger letters
@@ -499,22 +585,23 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 lastT = -1f
                 letters.visibility = VISIBLE
                 letters.at(WelcomeMotion.START)
-                glass.play()
+                if (!rests) glassGoesOn()
                 Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - asked} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
-                vsync.postFrameCallback(frames)
             }
             bake()
-            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain() } }
-            glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain() }
+            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
+            glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain(glass.why) }
         }
     }
 
-    /** Without the glass: the plain one from its start, or its finished picture where the scene was already on its way. */
-    private fun plain() {
+    /** Without the glass, for [why]: the plain one from its start, or its finished picture where the scene was already on its way. */
+    private fun plain(why: String) {
+        plainFor = why
         val under = stage == Stage.GLASS
         dropGlass()
         drawsAll = false
         stack.visibility = VISIBLE
+        if (told) ran()
         onPlain?.invoke()
         if (under || !here) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
         requestLayout()
@@ -547,11 +634,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val x = glass.gone
             val ms = SystemClock.uptimeMillis()
             if (t != lastT || x != lastX || t >= until) { lastT = t; lastX = x; ticked = ms }
-            else if (ms - ticked > HANGS_MS && stage == Stage.GLASS) { Log.w(WelcomeGlass.TAG, "its thread hangs"); return plain() }
+            else if (ms - ticked > HANGS_MS && stage == Stage.GLASS) { Log.w(WelcomeGlass.TAG, "its thread hangs"); return plain("no-frames-on-its-thread") }
             vsync.postFrameCallback(this)
             // Over the boot's own last picture, which it starts from.
             glass.alpha = if (x < GONE_AT) WelcomeMotion.part(t, WelcomeMotion.START, WelcomeMotion.START + 0.24f) else 1f - WelcomeMotion.part(x, GONE_AT, GONE_AT + FADES)
-            letters?.at(t)
+            // They fly in its flash: a frame before the glass has it, they would light up on the dark.
+            letters?.at(glass.shown)
+            lampFrom(t)
             val out = if (x < 0f) 0f else WelcomeMotion.smooth(WelcomeMotion.part(x, 0f, 0.17f))
             comes(title, t - WelcomeMotion.TITLE, 0.28f, out)
             comes(name, t - WelcomeMotion.TITLE - 0.05f, 0.28f, out)
@@ -564,7 +653,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             }
             if (c >= 0.3f) readyOnce()
             if (x < 0f) return
-            if (x >= NEXT_AT) onNext?.also { onNext = null }?.invoke()
+            onGoing(x)
+            if (x >= if (wordsWait) WAITS_AT else NEXT_AT) onNext?.also { onNext = null }?.invoke()
             onArriving(WelcomeMotion.part(x, GONE_AT - 0.15f, GONE_AT + 0.1f))
             if (x >= GONE_AT + FADES) finish()
         }
@@ -666,6 +756,8 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 }
             }
         }
+        // The lamp comes on as the last one lands.
+        if (ms >= FOLD_AT[0] + FOLD_MS - 120f) lampComes(still = !moving())
         // The last one has landed: a ring goes out from under it, and the light runs up through the plates once.
         ring = part(ms, FOLD_AT[0] + FOLD_MS + 90f, 900f)
         val run = part(ms, LIGHT_AT, LIGHT_MS)
@@ -765,6 +857,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
         // The glass's way out, seconds after the tap: the next scene's words, and its own stack.
         private const val NEXT_AT = 0.38f
+        private const val WAITS_AT = 0.66f
         private const val GONE_AT = 0.86f
         private const val FADES = 0.2f
 
@@ -782,9 +875,10 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         private const val HANGS_MS = 3_000L
         private const val SLOWEST = 4f
 
-        private const val SIDES = 24f
+        private const val SIDES = 20f
         private const val EDGE = 20f
         private const val MARK_GAP = 8f
+        private const val LAMP_GAP = 32f
         private const val APART = 16f
         private const val BAR_W = 120f
         private const val BAR_H = 3f

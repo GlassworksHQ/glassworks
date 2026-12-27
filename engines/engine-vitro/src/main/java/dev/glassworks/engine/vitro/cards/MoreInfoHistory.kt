@@ -472,7 +472,7 @@ internal class MoreInfoHistoryView(
             shown[0].says(taps, "timeline") { TimelineWords(ctx, rows, bars, showNames = false) }
         }
         for ((i, spec) in specs.withIndex()) {
-            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding, windowStart = spec.windowStart)
+            val padded = LineChartSpec(spec.lines, spec.xMin, spec.xMax, spec.unit, spec.heightCss, false, null, null, padding)
             val host = shown[i + if (rows.isEmpty()) 0 else 1]
             host.draw(padded.heightCss) { z, w, h, pan -> HaLineChart.scene(padded.at(z, pan = pan), w, ctx, h) }
             host.says(taps, history.line[i].unit) { z -> HistoryLineWords(ctx, history.line[i], padded.at(z)) }

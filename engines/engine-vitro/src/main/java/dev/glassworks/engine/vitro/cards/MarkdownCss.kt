@@ -30,6 +30,7 @@ class MdStyle {
     var letterSpacing = 0f
     var textTransform: String? = null
     var textAlign = "start"
+    internal var forceLtr = false
     var color = 0xFFFFFFFF.toInt()
     var opacity = 1f
     var underline = false
@@ -489,6 +490,8 @@ object MdCascade {
         """
         ha-markdown-element > *:first-child { margin-top: 0 }
         ha-markdown-element > *:last-child { margin-bottom: 0 }
+        ha-alert { display: block; margin: var(--ha-space-1) 0 }
+        ha-alert > ul { margin: 0; padding-inline-start: 20px }
         a { color: var(--markdown-link-color, var(--primary-color)) }
         img { background-color: var(--markdown-image-background-color); border-radius: var(--markdown-image-border-radius); max-width: 100% }
         p:first-child > img:first-child { vertical-align: top }
@@ -556,6 +559,13 @@ object MdCascade {
 
     private fun walk(node: MdNode, ctx: Ctx) {
         val ps = node.style!!
+        // ha-alert's shadow .main-content and .issue-type.ltr set what the slotted nodes inherit.
+        if (node.tag == "ha-alert") {
+            ps.lineHeight = -1f
+            ps.lineHeightFactor = -1f
+            ps.textAlign = if (ctx.rtl) "right" else "left"
+            ps.forceLtr = ps.forceLtr || !MarkdownAlerts.inheritsDirection(node.attrs["title"].orEmpty())
+        }
         // A clamp counts the lines of the block's in-flow content. When that is one block (the paragraph in a clamped
         // `ha-markdown-element`), its lines are the clamped ones: the clamp passes to it. Across several blocks it isn't
         // drawn yet.
@@ -625,13 +635,21 @@ object MdCascade {
             if (d.name.startsWith("--")) continue
             // A failed substitution makes the declaration `unset`, for each longhand of a shorthand too.
             val v = resolveVars(d.value, s.custom, ctx.themeVars) ?: "unset"
-            expand(d.name, v, ctx.rtl).forEach { (n, value) ->
+            expand(d.name, v, ctx.rtl && !parent.forceLtr).forEach { (n, value) ->
                 if (d.origin == 0) browser[n] = value
                 specified[n] = if (d.origin > 0 && value.trim().equals("revert", ignoreCase = true)) browser[n] ?: "unset" else value
             }
         }
         applySpecified(s, parent, specified)
         return s
+    }
+
+    /** A title is plain text in the alert's shadow tree. Never parse it as HTML or match card selectors on it. */
+    internal fun alertTitle(parent: MdStyle, text: String) = MdNode(MdNode.TEXT, text = text).apply {
+        style = MdStyle().also {
+            inherit(it, parent)
+            it.fontWeight = 700
+        }
     }
 
     private fun inherit(s: MdStyle, p: MdStyle) {
@@ -644,6 +662,7 @@ object MdCascade {
         s.letterSpacing = p.letterSpacing
         s.textTransform = p.textTransform
         s.textAlign = p.textAlign
+        s.forceLtr = p.forceLtr
         s.color = p.color
         s.whiteSpacePre = p.whiteSpacePre
         s.noWrap = p.noWrap

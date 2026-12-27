@@ -4,7 +4,8 @@
  "dark": true,
  "dialog": "confirm",
  "device_viewports": [
-  "narrow"
+  "narrow",
+  "handset"
  ],
  "card": {
   "type": "tile",

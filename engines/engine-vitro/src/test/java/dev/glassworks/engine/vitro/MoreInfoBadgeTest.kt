@@ -77,12 +77,21 @@ class MoreInfoBadgeTest {
         return all(sheet).filterIsInstance<MoreInfoBadge>().single()
     }
 
-    /** Waits for [path] to be asked for, and its answer drawn. */
-    private fun settle(path: String) {
+    private fun until(done: () -> Boolean) {
         val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (asked.none { it.startsWith(path) } && System.nanoTime() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+        while (!done() && System.nanoTime() < end) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
+    }
+
+    /** Waits for [path] to be asked for, and until the badge shows it: a busy machine takes its time (#4450). */
+    private fun MoreInfoBadge.settle(path: String) {
+        asks(path)
+        until { !icon() }
+        assertTrue("$path is shown", !icon())
+    }
+
+    private fun asks(path: String) {
+        until { asked.any { it.startsWith(path) } }
         assertTrue("$path in $asked", asked.any { it.startsWith(path) })
-        repeat(30) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
     }
 
     private fun View.pixel(x: Int, y: Int): Int = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }.getPixel(x, y)
@@ -93,10 +102,9 @@ class MoreInfoBadgeTest {
         val b = badge("sensor.a", "2026.12.0", "entity_picture" to "/a.png", "entity_picture_local" to "/local-a.png")
         assertTrue("the icon until it comes", b.icon())
         answers.countDown()
-        settle("/local-a.png")
+        b.settle("/local-a.png")
         assertTrue("the local one first", asked.none { it.startsWith("/a.png") })
         assertEquals(Color.RED, b.pixel(20, 20))
-        assertTrue(!b.icon())
         // 12 px corners: (1, 1) is outside, (6, 6) inside.
         assertEquals(0, b.pixel(1, 1))
         assertEquals(Color.RED, b.pixel(6, 6))
@@ -104,23 +112,25 @@ class MoreInfoBadgeTest {
 
     @Test fun itsShapeIsTheDomainsAndTheReleases() {
         val update = badge("update.b", "2026.12.0", "entity_picture" to "/b.png", "supported_features" to 0)
-        settle("/b.png")
+        update.settle("/b.png")
         assertEquals("square", Color.RED, update.pixel(0, 0))
         val old = badge("sensor.c", "2026.10.4", "entity_picture" to "/c.png")
-        settle("/c.png")
+        old.settle("/c.png")
         assertEquals("a circle", 0, old.pixel(4, 4))
         assertEquals(Color.RED, old.pixel(8, 8))
     }
 
     @Test fun aNumbersRowHasItToo() {
         val b = badge("number.d", "2026.12.0", "entity_picture" to "/d.png", "min" to 0, "max" to 100, "mode" to "slider")
-        settle("/d.png")
+        b.settle("/d.png")
         assertEquals(Color.RED, b.pixel(20, 20))
     }
 
     @Test fun aPictureThatDoesntComeLeavesTheIcon() {
         val b = badge("sensor.e", "2026.12.0", "entity_picture" to "/missing")
-        settle("/missing")
+        asks("/missing")
+        // Nothing tells when it won't come: a moment more, and the icon is still there.
+        repeat(30) { ShadowLooper.idleMainLooper(); Thread.sleep(10) }
         assertTrue(b.icon())
         assertEquals(0, b.pixel(2, 20))
     }

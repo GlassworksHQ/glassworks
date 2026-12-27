@@ -8,10 +8,7 @@ import android.graphics.Canvas
 import android.view.Gravity
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.data.EntityState
-import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.model.EntityRowConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -40,15 +37,7 @@ internal class MoreInfoBadge(private val ctx: VitroCardContext, private val enti
         // `--state-inactive-color: initial` keeps an inactive state (a skipped update is off) in that.
         val tint = s?.let { HaStateColor.of(ctx, it, inactiveDefault = false) } ?: ctx.theme.stateIconColor
         icon.setIcon(MdiIcons.resolveIconName(null, s), tint)
-        picture.bind(ctx, EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = entityId), s), corners())
-    }
-
-    /** `getClass`: an update's picture is square and a media player's has 8 %; any other takes the theme's picture corners. */
-    private fun corners(): Float = when (entityId.substringBefore('.')) {
-        "update", "media_player" -> EntityRowSupport.badgeCorners(entityId)
-        else -> if (HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())) {
-            ThemeResolver.parseDimensionDp(ctx.theme.vars["ha-picture-border-radius"], 12f).coerceIn(0f, 20f)
-        } else 20f
+        picture.bind(ctx, EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = entityId), s), EntityRowSupport.badgeCorners(ctx, entityId))
     }
 
     override fun onDraw(canvas: Canvas) {

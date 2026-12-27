@@ -114,6 +114,7 @@ class SignInServerTest {
         assertEquals(200, landing)
         assertTrue(page, page.contains("Sign in to this panel") && page.contains("href=\"${SignInServer.CONTINUE}\""))
         assertTrue(page, page.contains("never sees your password"))
+        assertTrue(page, page.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
         val (code, location, _) = get(SignInServer.CONTINUE)
         assertEquals(302, code)
         assertNotNull(location)
@@ -157,6 +158,105 @@ class SignInServerTest {
         // Refresh with the stored token and client_id.
         val r = HaTokenClient(UrlConnectionPoster()).refresh(auth) as TokenResult.Ok
         assertEquals("AT2", r.accessToken)
+    }
+
+    // ---- what the panel's own screen hears of the phone
+
+    private val phone = Collections.synchronizedList(ArrayList<SignInServer.Phone>())
+
+    /** A server the panel's screen listens to; [now] is its clock, [done] whether the panel is signed in. */
+    private fun heard(now: () -> Long = System::currentTimeMillis, done: () -> Boolean = { false }) =
+        SignInServer(0, { "$haBase/" }, HaTokenClient(UrlConnectionPoster()), { auth, ok -> signedIn = auth to ok },
+            states = StateStore(clock = now), bindAddress = loopback, signedIn = done, onPhone = { phone += it }, onScreen = { shown })
+
+    /** What the code on the panel's screen has at its end. */
+    private var shown = "k7f2m9"
+
+    private fun SignInServer.get(path: String, method: String = "GET"): SignInServer.Response {
+        val q = path.substringAfter('?', "")
+        return handle(SignInServer.Request(method, path.substringBefore('?'), OAuth.parseQuery(q), mapOf("host" to "192.0.2.41:8099")))
+    }
+
+    /** Continue on the phone that scanned the panel's code, or somewhere else ([then]): what Home Assistant is asked for. */
+    private fun SignInServer.asks(then: String = "?c=$shown") = OAuth.parseQuery(URI(get(SignInServer.CONTINUE + then).headers.getValue("Location")).rawQuery)
+
+    @Test
+    fun thePanelHearsOfAPhoneThatOpenedItsCode() {
+        val s = heard()
+        s.get("/signin", "HEAD")
+        s.get("/")
+        s.get("/favicon.ico")
+        s.get("/setup")
+        s.get("/signin")
+        s.get("/signin?abcdef")
+        s.get("/?$shown")
+        assertEquals("only the code that's on the screen", emptyList<SignInServer.Phone>(), phone)
+        val page = s.get("/signin?$shown").body.toString(Charsets.UTF_8)
+        assertEquals(listOf(SignInServer.Phone.OPENED), phone)
+        assertTrue("its button goes on from there", "${SignInServer.CONTINUE}?c=$shown\"" in page)
+        val q = s.asks()
+        issueCode("c0de", q)
+        assertEquals(200, s.get("/callback?code=c0de&state=${OAuth.enc(q["state"]!!)}").status)
+        assertEquals("a sign-in that worked says so itself", 1, phone.size)
+    }
+
+    /** It says only what the screen shows: whoever has no code, or an older one, signs in just the same. */
+    @Test
+    fun withoutTheCodesEndTheSignInIsTheSame() {
+        for (from in listOf("", "?c=abcdef")) {
+            val s = heard()
+            signedIn = null
+            val page = s.get("/signin").body.toString(Charsets.UTF_8)
+            assertTrue("${SignInServer.CONTINUE}\"" in page)
+            val q = s.asks(from)
+            issueCode("c0de", q)
+            assertEquals(200, s.get("/callback?code=c0de&state=${OAuth.enc(q["state"]!!)}").status)
+            assertTrue("signed in", signedIn != null)
+        }
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
+    }
+
+    /** Anybody on the network can call the page back with something made up, and what an earlier code began is over for the screen. */
+    @Test
+    fun whatIsntTheScreensCodeChangesNothingThere() {
+        var now = 1_000_000L
+        val s = heard({ now })
+        s.get("/callback?error=access_denied&state=made-up")
+        s.get("/callback?error=access_denied&state=${OAuth.enc(s.asks("")["state"]!!)}")
+        val old = s.asks()["state"]!!
+        shown = "p3x8vd"
+        s.get("/callback?error=access_denied&state=${OAuth.enc(old)}")
+        val late = s.asks()["state"]!!
+        now += 10 * 60_000L // the panel's own clock says that one
+        assertEquals(400, s.get("/callback?code=c0de&state=${OAuth.enc(late)}").status)
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
+    }
+
+    @Test
+    fun aSignInThatWasRefusedFailed() {
+        val s = heard()
+        s.get("/callback?error=access_denied&state=${OAuth.enc(s.asks()["state"]!!)}")
+        s.get("/callback?state=${OAuth.enc(s.asks()["state"]!!)}")
+        assertEquals(listOf(SignInServer.Phone.FAILED, SignInServer.Phone.FAILED), phone)
+        ha.stop(0)
+        s.get("/callback?code=c0de&state=${OAuth.enc(s.asks()["state"]!!)}")
+        assertEquals("nor could the panel reach Home Assistant", 3, phone.count { it == SignInServer.Phone.FAILED })
+    }
+
+    /** The setup page and Kiln say themselves how their sign-in went, and nobody looks at the panel's code then. */
+    @Test
+    fun aSignInFromTheSetupPageOrKilnIsNotThePanelsCode() {
+        val s = heard()
+        for (then in listOf("?then=setup", "?then=kiln")) s.get("/callback?error=access_denied&state=${OAuth.enc(s.asks(then)["state"]!!)}")
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
+    }
+
+    @Test
+    fun aPanelThatIsSignedInHearsNothing() {
+        val s = heard(done = { true })
+        s.get("/signin")
+        s.get("/callback?error=access_denied&state=made-up")
+        assertEquals(emptyList<SignInServer.Phone>(), phone)
     }
 
     /**
@@ -311,6 +411,7 @@ class SignInServerTest {
             join.arm()
             // The QR code's page says who must sign in and why it's safe, then Continue (#63).
             val (landing, _, page) = get(s, ThreadJoin.PATH)
+            assertTrue(page, page.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
             assertEquals(200, landing)
             assertTrue(page, page.contains("administrator") && page.contains("href=\"${SignInServer.THREAD_CONTINUE}\""))
             val (code, location, _) = get(s, SignInServer.THREAD_CONTINUE)
@@ -365,11 +466,12 @@ class SignInServerTest {
         assertTrue(html.contains("prefers-color-scheme:light")) // dark and light follow the device
         assertTrue(html.contains("<svg")) // the mark is inline
         assertTrue(html.contains("Glassworks Panel"))
+        assertTrue("in Inter", html.contains("src:url(${dev.glassworks.web.PageShell.FONT})"))
         for (external in listOf("<script", "<link", "src=", "@import", "url(http")) assertTrue(external, !html.contains(external))
         // ... and the browser enforces it, through the shell every page shares: only the page's own inline
-        // style, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
+        // style and the panel's font, no forms (the QR pages have none), no framing, no sniffing, no referrer to other sites.
         val shell = dev.glassworks.web.PageShell.securityHeaders(formAction = "'none'")
-        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+        assertEquals("default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
             r.headers["Content-Security-Policy"])
         for ((h, v) in shell) assertEquals(h, v, r.headers[h])
         // same-origin, not no-referrer: with no-referrer Chromium sends "Origin: null" on the Manage page's own forms.

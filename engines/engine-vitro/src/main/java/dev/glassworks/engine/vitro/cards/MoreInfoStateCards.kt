@@ -265,7 +265,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
      */
     @SuppressLint("ViewConstructor")
     private inner class PressButton : FrameLayout(ctx.context) {
-        private val label = cssText(ctx, 14f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        /** The fill, a positioned `::before`, paints over the bare text too (#4408). */
+        private val label = cssText(ctx, 14f, ButtonCardColors.mixColors(theme.primaryTextColor, disabledColor(ctx), 20f), Inter.MEDIUM).apply {
             text = HaText.ui("ui.card.button.press")
             maxLines = 1
             gravity = Gravity.CENTER

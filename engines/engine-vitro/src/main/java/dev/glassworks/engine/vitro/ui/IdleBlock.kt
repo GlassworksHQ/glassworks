@@ -250,8 +250,9 @@ internal class IdleBlock(
         h.viewport = page.viewport // its cards stand over the page: its conditions are the page's, not this block's size
         page.viewport.roots += h
         h.session = session
-        // Setting it said that sheets open over the block: they open over the page.
+        // Setting it said that sheets open over the block, and that its builds share their frames with the graphs: the page's do.
         session.stateDraws.sheetOpen = { page.sheetOpen }
+        session.graphTurns.frames = page.scheduler
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)

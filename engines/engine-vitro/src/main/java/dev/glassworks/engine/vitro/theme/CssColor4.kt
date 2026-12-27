@@ -36,6 +36,9 @@ internal object CssColor4 {
         }
     }
 
+    /** A CSS number, or null. */
+    fun number(s: String): Double? = parseCssNumber(s)
+
     private fun parseRgb(inner: String): Int? {
         if (',' in inner) {
             // Legacy comma syntax: slash is forbidden with commas.
@@ -111,7 +114,7 @@ internal object CssColor4 {
         return scaled.roundToInt().coerceIn(0, 255)
     }
 
-    private fun parseHue(tok: String, allowNone: Boolean): Double? {
+    fun parseHue(tok: String, allowNone: Boolean): Double? {
         if (allowNone && tok == "none") return 0.0
         val (numStr, mult) = when {
             tok.endsWith("grad") -> tok.dropLast(4) to 0.9
@@ -152,7 +155,7 @@ internal object CssColor4 {
         return s.toDoubleOrNull()?.takeIf { it.isFinite() }
     }
 
-    private fun isCssSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000c'
+    fun isCssSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000c'
 
     fun trimCss(s: String): String {
         var start = 0

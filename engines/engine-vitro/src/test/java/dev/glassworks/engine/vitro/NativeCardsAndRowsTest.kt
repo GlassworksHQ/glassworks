@@ -136,6 +136,18 @@ class NativeCardsAndRowsTest {
 
     private fun entities(vararg rows: String) = EntitiesCardView(ctx(), card("""{"type": "entities", "entities": [${rows.joinToString(",")}]}"""))
 
+    /** `text-align: end` moves only a text that fits: a cut one begins at its box's own start (`entities-special-rows`, #4482). */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aCutTextOfATextRowBeginsWhereItsBoxDoes() {
+        val row = entities("""{"type": "text", "name": "Guest Wi-Fi", "text": "Garden", "icon": "mdi:wifi"}""")
+        val value = all(row).filterIsInstance<TextView>().single { it.text.toString() == "Garden" }
+        fun left(wDp: Int): Float { layout(row, wDp); return value.layout.getLineLeft(0) }
+        assertTrue("it fits: at the end", left(400) > 10f)
+        assertEquals("cut", 0f, left(130), 1f)
+        assertTrue("and back", left(400) > 10f)
+    }
+
     @Test fun aButtonRowRunsItsActionFromItsButtonOnly() {
         put("light.desk", "off", "friendly_name" to "Desk")
         val c = entities("""{"type": "button", "entity": "light.desk"}""", """{"type": "button", "name": "Bed time", "action_name": "Go", "icon": "mdi:bed", "tap_action": {"action": "navigate", "navigation_path": "/lovelace/night"}}""")
@@ -894,10 +906,13 @@ class NativeCardsAndRowsTest {
     @Test fun sidebarWidthsAreCssFlexbox() {
         val dp = 1
         // Content wider than the room: the sidebar keeps 380, the main column takes the rest.
-        assertEquals(572 to 380, SidebarColumnsLayout.widths(952, 2000, 2000, 1620 * dp, 380 * dp))
+        assertEquals(572.0 to 380.0, SidebarColumnsLayout.widths(952.0, 2000.0, 2000.0, 1620.0 * dp, 380.0 * dp))
         // Room to spare: shared 2 : 1, the sidebar capped at 380 and the main column taking what's over.
-        assertEquals(572 to 380, SidebarColumnsLayout.widths(952, 300, 300, 1620, 380))
-        assertEquals(601 to 351, SidebarColumnsLayout.widths(952, 300, 200, 1620, 380))
+        assertEquals(572.0 to 380.0, SidebarColumnsLayout.widths(952.0, 300.0, 300.0, 1620.0, 380.0))
+        SidebarColumnsLayout.widths(952.0, 300.0, 200.0, 1620.0, 380.0).let { (main, side) ->
+            assertEquals(601.333, main, 0.001)
+            assertEquals(350.667, side, 0.001)
+        }
     }
 
     @Test @Config(qualifiers = "w960dp-h480dp")

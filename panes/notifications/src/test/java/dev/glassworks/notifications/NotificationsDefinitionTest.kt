@@ -44,7 +44,7 @@ class NotificationsDefinitionTest {
         assertTrue(d.switch.on)
         assertTrue(NotificationsPrefs(file).enabled)
         assertTrue(d.setupChoice!!.on())
-        assertEquals("Notifications" to "On-screen alerts", d.setupChoice!!.let { it.title to it.detail })
+        assertEquals("Notifications" to "Alerts from your home", d.setupChoice!!.let { it.title to it.detail })
     }
 
     @Test

@@ -72,7 +72,7 @@ internal object EntityRowControls {
     class Control(
         val view: View,
         val hideName: Boolean = false,
-        val rowHeightDp: Float? = null,
+        val rowHeightDp: (() -> Float)? = null,
         /**
          * The row's host is a block (`hui-input-number-entity-row`, `hui-number-entity-row`: `:host { display: block }`),
          * which the card's `#states > div > * { overflow: clip visible }` clips at its end edge, where the control runs
@@ -84,7 +84,7 @@ internal object EntityRowControls {
         /** What goes under the name whatever the row's `secondary_info` asks for (`secondaryText`). */
         val secondary: ((EntityState?) -> String)? = null,
         /** A line of its own under the row. */
-        val below: View? = null,
+        val below: MediaPlayerRow.VolumeLine? = null,
         /** It draws past its box at both sides, inside the row's padding (a slider's thumb, a word too wide for it). */
         val spills: Boolean = false,
         /** The row is the control alone: it takes no tap of its own. */
@@ -96,8 +96,8 @@ internal object EntityRowControls {
         val update: (EntityState?) -> Unit,
     )
 
-    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a slider-entity-row. */
-    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isSlider
+    /** Whether [build] makes a control for [row]: its domain is one HA draws a control for, or it's a custom row Vitro draws. */
+    fun hasControl(row: EntityRowConfig): Boolean = row.rowType == "entity" && row.entity.substringBefore('.') in DOMAINS || row.isCustom
 
     /**
      * The control for [row]'s domain, or null when it isn't one of [DOMAINS]. [name] is the row's name as HA's
@@ -106,7 +106,9 @@ internal object EntityRowControls {
      * its padding, which `hui-generic-entity-row`'s flex layout shares between the name and a slider.
      */
     fun build(ctx: VitroCardContext, row: EntityRowConfig, name: () -> String, rowContentWidth: () -> Int): Control? =
-        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth) else when (row.entity.substringBefore('.')) {
+        if (row.isSlider) SliderEntityRow.build(ctx, row, name, rowContentWidth)
+        else if (row.isMulti) return MultiEntityRow.build(ctx, row, rowContentWidth)
+        else when (row.entity.substringBefore('.')) {
             "input_number", "number" -> numberControl(ctx, row, name, rowContentWidth)
             "input_select", "select" -> selectControl(ctx, row, name, rowContentWidth)
             "script" -> scriptControl(ctx, row, name, rowContentWidth)
@@ -155,8 +157,8 @@ internal object EntityRowControls {
     /** An `ha-input`'s end slot (the unit): neutral 80 dark, 40 light. */
     private fun unitText(ctx: VitroCardContext) = if (ctx.theme.dark) 0xFFCCCCCC.toInt() else 0xFF5E5E5E.toInt()
 
-    /** A field's floating label: 60 % white on dark, 60 % black on light. */
-    private fun labelText(ctx: VitroCardContext) = if (ctx.theme.dark) 0x99FFFFFF.toInt() else 0x99000000.toInt()
+    /** A dropdown's label over its value (`ha-combo-box-item`'s overline): by default 60 % white on dark, 60 % black on light. */
+    private fun labelText(ctx: VitroCardContext) = ctx.theme.color("mdc-select-label-ink-color")
 
     /** `--disabled-color`: an `ha-slider`'s track. */
     internal fun sliderTrack(ctx: VitroCardContext) =
@@ -190,7 +192,7 @@ internal object EntityRowControls {
      */
     // ha-button's `.label` is `overflow: hidden; text-overflow: ellipsis` (ha-button.ts:289-292) in a `white-space:
     // nowrap` button.
-    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), Inter.MEDIUM, view = RowButtonLabel(ctx.context)).apply {
+    private fun plainButton(ctx: VitroCardContext): TextView = text(ctx, 14f, brandText(ctx), ctx.pageWeight(PageWeight.MEDIUM), view = RowButtonLabel(ctx.context)).apply {
         gravity = Gravity.CENTER
         // 12 px in (`size="s"`) inside a transparent 1 px border that GeckoView lays out in whole device px, as the
         // button row's pill does ([SpecialRows.buttonRow]): 19 device px a side at 1.5, not the 20 that 13 px round to
@@ -475,7 +477,7 @@ internal object EntityRowControls {
                 choose(ctx, row.entity, value, showAtOnce = s.domain == "select")
             }
         }
-        return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
+        return Control(field, hideName = true, rowHeightDp = { 56f }, update = { s ->
             current = s
             // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
             field.label.text = if (row.nameFor(s) == "") "" else name()
@@ -652,7 +654,7 @@ internal object EntityRowControls {
         val holder = NumberHolder(ctx.context).apply { clipChildren = false }
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
-        val control = Control(holder, clipsRowEnd = true, update = { s ->
+        val control = Control(holder, clipsRowEnd = true, rowHeightDp = { if (box.visibility == View.VISIBLE) 64f else 0f }, update = { s ->
             val asSlider = showsSlider(s)
             slider.visibility = if (asSlider) View.VISIBLE else View.GONE
             box.visibility = if (asSlider) View.GONE else View.VISIBLE

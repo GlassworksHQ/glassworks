@@ -131,7 +131,7 @@ internal object LayoutCardTracks {
     /** CSS `grid-template-columns` as tracks: `1fr 2fr`, `200px 1fr`, `auto`, `repeat(3, 1fr)`, `repeat(auto-fill, minmax(200px, 1fr))`. */
     fun parseColumns(
         template: String,
-        widthDp: Int,
+        widthDp: Float,
         gapDp: Float = 0f,
         emFontDp: Float = CssLength.HA_ROOT_FONT_PX,
     ): List<LayoutCardView.Track> {
@@ -154,7 +154,7 @@ internal object LayoutCardTracks {
         return out
     }
 
-    private fun parseTrack(tok: String, widthDp: Int, emFontDp: Float): LayoutCardView.Track {
+    private fun parseTrack(tok: String, widthDp: Float, emFontDp: Float): LayoutCardView.Track {
         Regex("""^minmax\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)?.let { m ->
             val lo = parseTrack(m.groupValues[1].trim(), widthDp, emFontDp)
             val hi = parseTrack(m.groupValues[2].trim(), widthDp, emFontDp)

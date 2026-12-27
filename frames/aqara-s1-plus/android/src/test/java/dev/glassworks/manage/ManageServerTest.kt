@@ -63,7 +63,7 @@ class ManageServerTest {
         b.get("/log")
         b.post("/manage/code", mapOf("next" to "/"))
         assertEquals("/", b.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code)).headers["Location"])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
         assertTrue("others still get the QR sign-in", f.Browser().get("/").text().contains("QR /"))
     }
 
@@ -99,7 +99,7 @@ class ManageServerTest {
         val r = b.get("/", mapOf("sec-fetch-site" to "cross-site"))
         assertTrue(r.text().contains("http-equiv=\"refresh\""))
         b.cookies[ManageServer.SESSION] = cookie!!
-        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Running"))
+        assertTrue(b.get("/", mapOf("sec-fetch-site" to "same-origin")).text().contains("Everything's working"))
     }
 
     @Test fun onlyThePanelsOwnNamesAreServed() {
@@ -231,7 +231,7 @@ class ManageServerTest {
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
         b.signInWithHa()
         assertNotEquals("chosen-by-an-attacker-0123456789", b.cookies[ManageServer.SESSION])
-        assertTrue(b.get("/").text().contains("Running"))
+        assertTrue(b.get("/").text().contains("Everything's working"))
     }
 
     @Test fun sessionsEndWhenThePanelsHaAddressChanges() {
@@ -426,7 +426,23 @@ class ManageServerTest {
         val other = f.sessions.list(f.haBase).first { it.browser == "Chrome on Windows" }
         assertEquals(303, a.post("/security/signout", mapOf("csrf" to a.csrf(), "id" to other.id)).status)
         assertTrue(b.get("/").text().contains("Manage this panel</h1>"))
-        assertTrue(a.get("/").text().contains("Running"))
+        assertTrue(a.get("/").text().contains("Everything's working"))
+    }
+
+    /** A warning has a dot and its word for a screen reader, not a color alone; the picked level says it's the one. */
+    @Test fun theLogSaysWhichLinesAreWarnings() {
+        val b = f.Browser()
+        b.signInWithHa()
+        f.log.append(LogEntry(f.now, LogEntry.Level.WARNING, "Radio", "ZHA <disconnected>"))
+        f.log.append(LogEntry(f.now, LogEntry.Level.ERROR, "my.Thing", "gone"))
+        val all = b.get("/log").text()
+        assertTrue(all.contains("""<b><i class="dot work" role="img" aria-label="Warning"></i>Radio</b><span lang="en">ZHA &lt;disconnected&gt;</span>"""))
+        assertTrue("an unknown source is a name, in English", all.contains("""<b lang="en"><i class="dot bad" role="img" aria-label="Error"></i>my.Thing</b>"""))
+        assertTrue(all.contains("""<a href="/log" aria-current="true">All</a><a href="/log?level=warning">Warnings</a>"""))
+        val errors = b.get("/log?level=error&q=gone").text()
+        assertTrue("a search keeps the level", errors.contains("""<input type="hidden" name="level" value="error">"""))
+        assertTrue("a level keeps the search", errors.contains("""<a href="/log?level=error&amp;q=gone" aria-current="true">Errors</a>"""))
+        assertFalse(errors.contains("disconnected"))
     }
 
     @Test fun theDiagnosticsFileHasNoTokensOrKeys() {

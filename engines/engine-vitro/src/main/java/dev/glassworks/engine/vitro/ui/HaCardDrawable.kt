@@ -13,6 +13,7 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import dev.glassworks.platform.Platform
 
 /**
@@ -152,7 +153,29 @@ class HaCardDrawable : GradientDrawable {
         solidStroke = solid
     }
 
+    /** Counts the changes of the corners and the shape, which a shadow drawn elsewhere follows ([CardShadows]). */
+    internal var shaped = 0
+        private set
+
+    internal var surfaceCorners: SurfaceCorners? = null
+        set(value) {
+            field = value
+            if (value != null && !bounds.isEmpty) resolveCorners(value, bounds)
+        }
+
+    private fun resolveCorners(corners: SurfaceCorners, box: Rect) {
+        val values = corners.radii(box)
+        val even = values.uniformRadius()
+        if (even != null) round(even) else setCornerRadii(values)
+    }
+
     override fun setCornerRadius(radius: Float) {
+        surfaceCorners = null
+        round(radius)
+    }
+
+    private fun round(radius: Float) {
+        if (radius != this.radius || radii != null) shaped++
         this.radius = radius
         radii = null
         pathsDirty = true
@@ -160,6 +183,7 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun setCornerRadii(radii: FloatArray?) {
+        if (!radii.contentEquals(this.radii)) shaped++
         this.radii = radii?.copyOf()
         if (radii == null) radius = 0f
         pathsDirty = true
@@ -167,6 +191,7 @@ class HaCardDrawable : GradientDrawable {
     }
 
     override fun setShape(shape: Int) {
+        if (rectangle != (shape == RECTANGLE)) shaped++
         rectangle = shape == RECTANGLE
         pathsDirty = true
         super.setShape(shape)
@@ -195,6 +220,7 @@ class HaCardDrawable : GradientDrawable {
     override fun onBoundsChange(r: Rect) {
         pathsDirty = true
         super.onBoundsChange(r)
+        surfaceCorners?.let { resolveCorners(it, r) }
     }
 
     /** The card's `box-shadow`, drawn here while nothing fills the card ([castShadow]). */
@@ -215,13 +241,60 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
-    /** Whether this draws [boxShadows], round its box. */
-    internal val drawsShadow: Boolean
-        get() = boxShadows != null && solidFill && rectangle &&
-            (Color.alpha(fill) == 0 || drawOpaqueBoxShadows && boxShadows?.shows == true)
+    private val again = Runnable { invalidateSelf() }
+
+    /** The shadow was drawn for a size the card may be passing through: drawn once more when it hasn't changed for a while. */
+    private fun shadowAgain() {
+        unscheduleSelf(again)
+        scheduleSelf(again, SystemClock.uptimeMillis() + BoxShadows.SETTLED_MS)
+    }
+
+    /** The fill is drawn behind the card, in its glass ([CardGlass]): not here too. */
+    internal var fillElsewhere = false
+        set(v) {
+            if (field == v) return
+            field = v
+            invalidateSelf()
+        }
+
+    /** The card draws its own color over its glass: a neighbor's shadow lies between the two ([CardShadows]). */
+    internal var fillsItself = false
+
+    /** The see-through color a piece of glass takes over, or null for a surface that has none or has no known shape. */
+    internal val glassFill: Int? get() = fill.takeIf { solidFill && rectangle && (radii == null || surfaceCorners != null) && Color.alpha(it) < 255 }
+    internal val glassRadius: Float get() = radius
+
+    /** Whether this draws [boxShadows], round its box: not where the panel can't show them, which would cost the card its layer for nothing. */
+    internal val drawsShadow: Boolean get() = !shadowElsewhere && canCast && (surfaceCorners != null || Color.alpha(fill) == 0 || drawOpaqueBoxShadows)
+
+    /** Nothing fills the card, so an elevation, which is as strong as the fill, would show nothing. */
+    internal val seeThrough: Boolean get() = solidFill && rectangle && Color.alpha(fill) == 0
+
+    /** What the card stands on draws its shadow ([CardShadows]): not this, nor Android. */
+    internal var shadowElsewhere = false
+
+    /** Whether [castAt] can draw the card's shadow on this panel. */
+    internal val canCast: Boolean get() = (solidFill || surfaceCorners != null) && rectangle && boxShadows?.shows == true
+
+    /** Draws the shadow of the card at [box] ([BoxShadows.draw]). */
+    internal fun castAt(canvas: Canvas, box: RectF, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: () -> Unit) {
+        val (w, h) = box.width().toInt() to box.height().toInt()
+        if (bounds.width() != w || bounds.height() != h) setBounds(0, 0, w, h + bottomInset)
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        boxShadows?.draw(canvas, RectF(ringOuter).apply { offset(box.left, box.top) }, ringOuterRadii, only, except, alpha, settle)
+    }
 
     /** The radius of all four corners as drawn, px, or null when they differ. */
     internal val evenRadius: Float? get() = if (radii?.distinct()?.let { it.size > 1 } == true) null else minOf(radii?.firstOrNull() ?: radius, bounds.width() / 2f, bounds.height() / 2f)
+
+    /** The border's inside edge in a child's coordinates, including unequal sides and any padding. */
+    internal fun innerPath(into: Path, left: Int, top: Int): Path {
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        into.rewind()
+        if (!ringInner.isEmpty) into.addRoundRect(ringInner, ringInnerRadii, Path.Direction.CW)
+        into.offset(-left.toFloat(), -top.toFloat())
+        return into
+    }
 
     /** Keeps what [canvas] draws next inside the border box's corners. */
     internal fun clip(canvas: Canvas) {
@@ -232,14 +305,14 @@ class HaCardDrawable : GradientDrawable {
     override fun draw(canvas: Canvas) {
         if (drawsShadow && !bounds.isEmpty) {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
-            boxShadows?.draw(canvas, ringOuter, ringOuterRadii)
+            boxShadows?.draw(canvas, ringOuter, ringOuterRadii, settle = ::shadowAgain)
         }
         if (sided && !borderHidden) {
             drawSided(canvas)
             return
         }
         if (!css) {
-            super.draw(canvas)
+            if (!fillElsewhere) super.draw(canvas)
             return
         }
         val b = bounds
@@ -248,7 +321,7 @@ class HaCardDrawable : GradientDrawable {
         if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return
         val a = alpha
         val filter = colorFilter
-        if (Color.alpha(fill) > 0) {
+        if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
@@ -325,7 +398,7 @@ class HaCardDrawable : GradientDrawable {
         val filter = colorFilter
         if (!solidFill) {
             super.draw(canvas)
-        } else if (Color.alpha(fill) > 0) {
+        } else if (Color.alpha(fill) > 0 && !fillElsewhere) {
             fillPaint.color = modulate(fill, a)
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)

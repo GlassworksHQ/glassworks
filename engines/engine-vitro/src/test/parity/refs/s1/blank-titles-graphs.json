@@ -1,0 +1,702 @@
+{
+ "case": "blank-titles-graphs",
+ "frame": "s1",
+ "source": "fakeha",
+ "pngSha256": "ae1694a06db78ba96f66d64ddfe0448e566502d4a6b55e5e5082a3519e2a894e",
+ "captureEnv": 4,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 960,
+  "height": 480,
+  "density": 1.5,
+  "touch": true
+ },
+ "clip": {
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 933
+ },
+ "docSize": {
+  "width": 960,
+  "height": 965
+ },
+ "slots": [
+  {
+   "x": 230,
+   "y": 24,
+   "w": 500,
+   "h": 916.78,
+   "type": "hui-vertical-stack-card"
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Attic",
+   "x": 232.8,
+   "y": 315.59,
+   "w": 24.77,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "20.6 °C",
+   "x": 261.56,
+   "y": 315.8,
+   "w": 38.64,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 420.59,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Today · November 12, 2026",
+   "x": 17,
+   "y": 428.59,
+   "w": 170.61,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pressed",
+   "x": 53,
+   "y": 459.78,
+   "w": 50.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "6:38:00 AM",
+   "x": 390.2,
+   "y": 460.97,
+   "w": 60.8,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Yesterday · November 11, 2026",
+   "x": 17,
+   "y": 506.98,
+   "w": 195.34,
+   "h": 16,
+   "size": 14,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Pressed",
+   "x": 53,
+   "y": 538.17,
+   "w": 50.63,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "2:08:00 PM",
+   "x": 390.47,
+   "y": 539.36,
+   "w": 60.53,
+   "h": 14,
+   "size": 12,
+   "weight": 400,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "10",
+   "x": 166.77,
+   "y": 836.59,
+   "w": 72.75,
+   "h": 75,
+   "size": 64,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "08",
+   "x": 260.48,
+   "y": 836.59,
+   "w": 72.75,
+   "h": 75,
+   "size": 64,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "button.doorbell_test": {
+   "s": "2026-11-12T14:40:00+00:00",
+   "a": {
+    "friendly_name": "Test chime"
+   },
+   "lc": 1794496080,
+   "lu": 1794496080
+  },
+  "sensor.attic_temperature": {
+   "s": "20.6",
+   "a": {
+    "unit_of_measurement": "°C",
+    "device_class": "temperature",
+    "state_class": "measurement",
+    "friendly_name": "Attic"
+   },
+   "lc": 1794499200,
+   "lu": 1794499200
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [
+   {
+    "ei": "button.doorbell_test",
+    "en": "Test chime",
+    "ai": "hall"
+   },
+   {
+    "ei": "sensor.attic_temperature",
+    "pl": "demo",
+    "en": "Attic"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ],
+  "requested": {
+   "domains": [
+    "button",
+    "sensor"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "button": {
+     "_": {
+      "default": "mdi:button-pointer"
+     }
+    },
+    "sensor": {
+     "_": {
+      "default": "mdi:eye"
+     },
+     "temperature": {
+      "default": "mdi:thermometer"
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.sensor.entity_component._.state.off": "Off",
+    "component.sensor.entity_component._.state.on": "On",
+    "component.sensor.entity_component._.state_attributes.last_reset.name": "Last reset",
+    "component.sensor.entity_component._.state_attributes.options.name": "Possible states",
+    "component.sensor.entity_component._.state_attributes.state_class.name": "State class",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement": "Measurement",
+    "component.sensor.entity_component._.state_attributes.state_class.state.measurement_angle": "Measurement angle",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total": "Total",
+    "component.sensor.entity_component._.state_attributes.state_class.state.total_increasing": "Total increasing",
+    "component.sensor.entity_component.temperature.name": "Temperature"
+   },
+   "entity": {}
+  }
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "history/stream",
+    "entity_ids": [
+     "sensor.attic_temperature"
+    ],
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "minimal_response": true,
+    "significant_changes_only": true,
+    "no_attributes": true
+   },
+   "events": [
+    {
+     "states": {
+      "sensor.attic_temperature": [
+       {
+        "s": "20.8",
+        "lu": 1794413280
+       },
+       {
+        "s": "20.4",
+        "lu": 1794414600
+       },
+       {
+        "s": "21.3",
+        "lu": 1794416400
+       },
+       {
+        "s": "22.0",
+        "lu": 1794418200
+       },
+       {
+        "s": "21.8",
+        "lu": 1794420000
+       },
+       {
+        "s": "22.3",
+        "lu": 1794421800
+       },
+       {
+        "s": "23.0",
+        "lu": 1794425400
+       },
+       {
+        "s": "22.5",
+        "lu": 1794427200
+       },
+       {
+        "s": "23.2",
+        "lu": 1794429000
+       },
+       {
+        "s": "22.9",
+        "lu": 1794430800
+       },
+       {
+        "s": "23.1",
+        "lu": 1794432600
+       },
+       {
+        "s": "23.6",
+        "lu": 1794434400
+       },
+       {
+        "s": "23.1",
+        "lu": 1794436200
+       },
+       {
+        "s": "23.8",
+        "lu": 1794438000
+       },
+       {
+        "s": "23.4",
+        "lu": 1794439800
+       },
+       {
+        "s": "22.7",
+        "lu": 1794441600
+       },
+       {
+        "s": "23.1",
+        "lu": 1794443400
+       },
+       {
+        "s": "23.0",
+        "lu": 1794445200
+       },
+       {
+        "s": "22.0",
+        "lu": 1794447000
+       },
+       {
+        "s": "21.7",
+        "lu": 1794448800
+       },
+       {
+        "s": "21.9",
+        "lu": 1794450600
+       },
+       {
+        "s": "21.4",
+        "lu": 1794452400
+       },
+       {
+        "s": "20.5",
+        "lu": 1794454200
+       },
+       {
+        "s": "20.6",
+        "lu": 1794456000
+       },
+       {
+        "s": "20.1",
+        "lu": 1794457800
+       },
+       {
+        "s": "19.3",
+        "lu": 1794459600
+       },
+       {
+        "s": "19.2",
+        "lu": 1794461400
+       },
+       {
+        "s": "19.4",
+        "lu": 1794463200
+       },
+       {
+        "s": "19.2",
+        "lu": 1794465000
+       },
+       {
+        "s": "18.4",
+        "lu": 1794466800
+       },
+       {
+        "s": "17.8",
+        "lu": 1794470400
+       },
+       {
+        "s": "17.3",
+        "lu": 1794472200
+       },
+       {
+        "s": "17.9",
+        "lu": 1794474000
+       },
+       {
+        "s": "17.1",
+        "lu": 1794475800
+       },
+       {
+        "s": "18.0",
+        "lu": 1794477600
+       },
+       {
+        "s": "17.2",
+        "lu": 1794479400
+       },
+       {
+        "s": "17.9",
+        "lu": 1794481200
+       },
+       {
+        "s": "17.8",
+        "lu": 1794483000
+       },
+       {
+        "s": "17.4",
+        "lu": 1794484800
+       },
+       {
+        "s": "17.8",
+        "lu": 1794486600
+       },
+       {
+        "s": "18.4",
+        "lu": 1794488400
+       },
+       {
+        "s": "18.7",
+        "lu": 1794490200
+       },
+       {
+        "s": "18.4",
+        "lu": 1794492000
+       },
+       {
+        "s": "18.8",
+        "lu": 1794493800
+       },
+       {
+        "s": "19.2",
+        "lu": 1794495600
+       },
+       {
+        "s": "19.8",
+        "lu": 1794497400
+       },
+       {
+        "s": "20.6",
+        "lu": 1794499200
+       }
+      ]
+     },
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "recorder/statistics_during_period",
+    "start_time": "2026-11-11T15:08:00.000Z",
+    "end_time": "2026-11-12T16:08:00.000Z",
+    "statistic_ids": [
+     "sensor.attic_temperature"
+    ],
+    "period": "hour",
+    "types": [
+     "mean",
+     "state"
+    ]
+   },
+   "events": [],
+   "result": {
+    "sensor.attic_temperature": [
+     {
+      "start": 1794409200000,
+      "end": 1794412800000,
+      "mean": 19.75
+     },
+     {
+      "start": 1794412800000,
+      "end": 1794416400000,
+      "mean": 20.6
+     },
+     {
+      "start": 1794416400000,
+      "end": 1794420000000,
+      "mean": 21.65
+     },
+     {
+      "start": 1794420000000,
+      "end": 1794423600000,
+      "mean": 22.05
+     },
+     {
+      "start": 1794423600000,
+      "end": 1794427200000,
+      "mean": 22.65
+     },
+     {
+      "start": 1794427200000,
+      "end": 1794430800000,
+      "mean": 22.85
+     },
+     {
+      "start": 1794430800000,
+      "end": 1794434400000,
+      "mean": 23
+     },
+     {
+      "start": 1794434400000,
+      "end": 1794438000000,
+      "mean": 23.35
+     },
+     {
+      "start": 1794438000000,
+      "end": 1794441600000,
+      "mean": 23.6
+     },
+     {
+      "start": 1794441600000,
+      "end": 1794445200000,
+      "mean": 22.9
+     },
+     {
+      "start": 1794445200000,
+      "end": 1794448800000,
+      "mean": 22.5
+     },
+     {
+      "start": 1794448800000,
+      "end": 1794452400000,
+      "mean": 21.8
+     },
+     {
+      "start": 1794452400000,
+      "end": 1794456000000,
+      "mean": 20.95
+     },
+     {
+      "start": 1794456000000,
+      "end": 1794459600000,
+      "mean": 20.35
+     },
+     {
+      "start": 1794459600000,
+      "end": 1794463200000,
+      "mean": 19.25
+     },
+     {
+      "start": 1794463200000,
+      "end": 1794466800000,
+      "mean": 19.3
+     },
+     {
+      "start": 1794466800000,
+      "end": 1794470400000,
+      "mean": 18.4
+     },
+     {
+      "start": 1794470400000,
+      "end": 1794474000000,
+      "mean": 17.55
+     },
+     {
+      "start": 1794474000000,
+      "end": 1794477600000,
+      "mean": 17.5
+     },
+     {
+      "start": 1794477600000,
+      "end": 1794481200000,
+      "mean": 17.6
+     },
+     {
+      "start": 1794481200000,
+      "end": 1794484800000,
+      "mean": 17.85
+     },
+     {
+      "start": 1794484800000,
+      "end": 1794488400000,
+      "mean": 17.6
+     },
+     {
+      "start": 1794488400000,
+      "end": 1794492000000,
+      "mean": 18.55
+     },
+     {
+      "start": 1794492000000,
+      "end": 1794495600000,
+      "mean": 18.6
+     },
+     {
+      "start": 1794495600000,
+      "end": 1794499200000,
+      "mean": 19.5
+     }
+    ]
+   }
+  },
+  {
+   "request": {
+    "type": "config/auth/list"
+   },
+   "events": [],
+   "result": [
+    {
+     "id": "parity-user",
+     "name": "Sam",
+     "is_owner": true,
+     "is_admin": true,
+     "credentials": [
+      {
+       "auth_provider_type": "homeassistant",
+       "auth_provider_id": null
+      }
+     ],
+     "mfa_modules": [],
+     "system_generated": false,
+     "group_ids": [
+      "system-admin"
+     ],
+     "username": "parity",
+     "is_active": true,
+     "local_only": false
+    }
+   ]
+  },
+  {
+   "request": {
+    "type": "logbook/event_stream",
+    "start_time": "2026-11-11T16:08:00.000Z",
+    "end_time": "2027-11-12T16:08:00.000Z",
+    "entity_ids": [
+     "button.doorbell_test"
+    ]
+   },
+   "events": [
+    {
+     "events": [
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-11T20:08:00+00:00",
+       "when": 1794427680
+      },
+      {
+       "entity_id": "button.doorbell_test",
+       "state": "2026-11-12T12:38:00+00:00",
+       "when": 1794487080
+      }
+     ],
+     "start_time": 1794413280,
+     "end_time": 1794499680,
+     "partial": true
+    },
+    {
+     "events": [],
+     "start_time": 1794413280,
+     "end_time": 1794499680
+    }
+   ],
+   "result": null
+  }
+ ]
+}

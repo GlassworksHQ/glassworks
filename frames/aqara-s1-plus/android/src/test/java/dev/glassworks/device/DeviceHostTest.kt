@@ -4,10 +4,12 @@ import android.app.Application
 import dev.glassworks.Glassworks
 import dev.glassworks.PanelExtensions
 import dev.glassworks.esphome.DeviceIdentity
+import dev.glassworks.esphome.UpdateEntity
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.platform.AppBuild
+import dev.glassworks.update.GithubRelease
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -93,6 +95,31 @@ class DeviceHostTest {
             original.stop()
             replacement.stop()
         }
+    }
+
+    /** The installed shards' update entities (#4415) are the panel's own, and their link ends with the device. */
+    @Test fun theExtensionsUpdatesAreAmongTheEntitiesUntilTheDeviceStops() {
+        var stopped = 0
+        var given: PanelExtensions.UpdatesLink? = null
+        val entity = UpdateEntity("update_shard_chime", "Chime update", get = { null }, onCommand = {})
+        val shared = object : Glassworks by runtime {
+            override val extensions = object : PanelExtensions by requireNotNull(runtime.extensions) {
+                override fun updates(context: android.content.Context, link: PanelExtensions.UpdatesLink) = object : PanelExtensions.Updates {
+                    init { given = link }
+                    override fun entities() = listOf(entity)
+                    override fun listed(releases: List<GithubRelease>) = Unit
+                    override fun stop() { stopped++ }
+                }
+            }
+        }
+        val own = PanelDevice(app, shared, { emptyList() }, onApiHello = { _, _ -> }, exec = exec, mdns = RecordingMdns(), apiPort = 0,
+            apiBindAddress = InetAddress.getLoopbackAddress())
+        own.start()
+        exec.runDue()
+        assertTrue(entity in own.entityList())
+        assertEquals("nothing is updating", false, given!!.busy())
+        own.stop()
+        assertEquals(1, stopped)
     }
 
     @Test fun cancellingVoiceRunsWhatThePanesLeftOnTheDevicesThread() {

@@ -345,7 +345,7 @@ internal class IslandCoordinator(private val view: VitroView, islandBudget: Int)
             val after = HaMasonry.place(c.cards, width, states, v.sidebar.docked).let { (p, n) -> p.toList() to n }
             if (after == before[i]) continue
             Log.i(TAG, "View '${i + 1}': ${logCardType(card.type)} weighs $size (its getCardSize): its masonry columns are placed again")
-            if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false) else v.viewCache.staleViews += i
+            if (i == v.currentViewIndex && v.webViewIndex == null) v.renderView(i, forceRebuild = true, pushHistory = false, inPlace = true) else v.viewCache.staleViews += i
         }
     }
 

@@ -8,7 +8,6 @@ import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.keyed
-import java.time.Instant
 import java.util.TimeZone
 
 private val T = Catalog("s1")
@@ -59,7 +58,7 @@ class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
         fun twin(p: TimeZonePane, choices: TimeZoneChoices, match: HomeAssistantZoneMatch): List<SettingsItem> {
             fun current() = choices.name(p.kept.ifEmpty { TimeZone.getDefault().id })
             fun options(): List<Pair<String, String>> {
-                val now = Instant.now()
+                val now = p.now()
                 return choices.regions.flatMap { r ->
                     choices.zones(r).map { (id, name) -> id to if (r == TimeZoneChoices.UTC) name else "$name · ${TimeZoneChoices.offset(id, now)}" }
                 }
@@ -75,15 +74,15 @@ class TimeZoneDefinition(file: SharedPreferences) : PaneDefinition {
                 ZONE, ::picked, ::options,
                 group = choices::regionOf,
                 // As the panel's page says it: the zone's current name.
-                line = { TimeZoneChoices.line(choices.name(it), Instant.now()) },
+                line = { TimeZoneChoices.line(choices.name(it), p.now()) },
             ) { id, done -> done(p.keep(id)) }.keyed("Time zone") // copied by its English title (Manage)
             val kept = SettingsItem.Info({ TimeZoneChoices.kept(p.status).first }, { TimeZoneChoices.kept(p.status).second })
             val ha = p.homeAssistantRule?.let { match.get(it, current()) }
             val home = when (ha) {
                 null -> null
                 is TimeZoneChoices.HomeAssistantZone.Like ->
-                    SettingsItem.Action(HOME_ASSISTANT, { ha.line(Instant.now()) }, T("s1.zone.use_it")) { done -> done(p.keep(ha.zone)) }.keyed("Home Assistant's time zone")
-                else -> SettingsItem.Info({ HOME_ASSISTANT }, { ha.line(Instant.now()) })
+                    SettingsItem.Action(HOME_ASSISTANT, { ha.line(p.now()) }, T("s1.zone.use_it")) { done -> done(p.keep(ha.zone)) }.keyed("Home Assistant's time zone")
+                else -> SettingsItem.Info({ HOME_ASSISTANT }, { ha.line(p.now()) })
             }
             return listOfNotNull(zone, kept, home)
         }

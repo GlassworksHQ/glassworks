@@ -117,7 +117,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
             if (!still && !AppWindow.launchesWithIcon) { alpha = 0f; animate().alpha(1f).setDuration(200).start() }
         }
         addView(over, underSheet, fill())
-        over.onReady = ::dropLaunch // it has long been covered
+        // The glass turns transparent before its words are ready. Let it reveal the sky, never a second mark.
+        over.onBehind = { dropLaunch(); sky.lights = 1f }
         over.onPlain = { plain(false) }
         over.show(button = true, boot = { WelcomeScene.Boot(launched) })
         if (!over.drawsAll) plain(still)
@@ -139,6 +140,8 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     }
 
     private val underSheet get() = sheet?.let(::indexOfChild)?.takeIf { it >= 0 } ?: childCount
+
+    fun screen(on: Boolean) { welcome?.screen(on) }
 
     fun dropWelcome() {
         val over = welcome ?: return

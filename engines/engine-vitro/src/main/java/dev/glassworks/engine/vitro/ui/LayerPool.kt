@@ -217,11 +217,19 @@ internal class LayerPool(context: Context) {
          * ([CardSurface.contentSpills]): a hardware layer is the card's size and would cut what spills.
          */
         fun spillsPastCard(v: View): Boolean =
-            (v as? CardSurface)?.paintsPastEdges == true ||
+            // Its shadow too, drawn by itself or, with an elevation, by Android.
+            (v as? CardSurface)?.let { it.paintsPastEdges || !cardLayerWanted(0f, it.elevation) } == true ||
                 // layout-card's grid and columns are `overflow: visible` boxes: a `1fr` track at its card's min-content, or
                 // a column wider than the card, paints past it (HA: layout-card at 150 px holding a 254 px tile).
                 v is SpillsPastEdges ||
                 (v is android.view.ViewGroup && (0 until v.childCount).any { spillsPastCard(v.getChildAt(it)) })
+
+        /**
+         * Whether a card in [v] moves or fades just now, as a button-card in its container does while it blinks: a layer of [v] would be painted
+         * anew in each frame. One that moves as a whole keeps its layer, which makes that cheap.
+         */
+        fun movesInside(v: View): Boolean =
+            v is android.view.ViewGroup && (0 until v.childCount).any { i -> v.getChildAt(i).let { (it as? CardSurface)?.movesNow == true || movesInside(it) } }
 
         /** The share of the dashboard's area from which a card gets its own layer. */
         const val BIG_CARD_SHARE = 0.07f

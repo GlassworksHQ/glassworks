@@ -110,8 +110,8 @@ public object ZipListing {
         f.seek(cdOffset)
         f.readFully(cd)
         var p = 0
-        List(count) {
-            if (p + CDH_SIZE > cd.size || le32(cd, p) != CDH_SIG) throw Refused(Reason.BAD_DIRECTORY, BAD)
+        val entries = List(count) {
+            if (cd.size - p < CDH_SIZE || le32(cd, p) != CDH_SIG) throw Refused(Reason.BAD_DIRECTORY, BAD)
             val madeBy = le16(cd, p + 4)
             val flags = le16(cd, p + 8)
             val method = le16(cd, p + 10)
@@ -120,17 +120,23 @@ public object ZipListing {
             val extraLen = le16(cd, p + 30)
             val commentLen = le16(cd, p + 32)
             val external = le32(cd, p + 38)
-            val end = p + CDH_SIZE + nameLen + extraLen + commentLen
-            if (end > cd.size) throw Refused(Reason.BAD_DIRECTORY, BAD)
+            val recordSize = CDH_SIZE + nameLen + extraLen + commentLen
+            if (recordSize > cd.size - p) throw Refused(Reason.BAD_DIRECTORY, BAD)
             val raw = cd.copyOfRange(p + CDH_SIZE, p + CDH_SIZE + nameLen)
             if (raw.isEmpty() || raw.any { it < 0x21 || it > 0x7e }) throw Refused(Reason.NAME_NOT_ASCII, "an entry name that isn't plain ASCII")
-            p = end
+            p += recordSize
             Entry(
                 String(raw, Charsets.US_ASCII), flags, method, size,
                 unixMode = if (madeBy ushr 8 == HOST_UNIX) (external ushr 16).toInt() else null,
                 dosAttributes = (external and 0xFF).toInt(),
             )
         }
+        // Only the optional central directory digital signature may follow the file headers (APPNOTE 4.3.12).
+        val left = cd.size - p
+        if (left != 0 && (left < 6 || le32(cd, p) != DIGITAL_SIGNATURE || le16(cd, p + 4) != left - 6)) {
+            throw Refused(Reason.BAD_DIRECTORY, BAD)
+        }
+        entries
     }
 
     private const val BAD = "the zip's directory doesn't add up"
@@ -142,6 +148,7 @@ public object ZipListing {
     private const val EOCD_SIZE = 22
     private const val CDH_SIG = 0x02014b50L
     private const val CDH_SIZE = 46
+    private const val DIGITAL_SIGNATURE = 0x05054b50L
     private const val HOST_UNIX = 3
     private const val S_IFMT = 0xF000
     private const val S_IFREG = 0x8000

@@ -16,7 +16,9 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.data.HaText
@@ -30,7 +32,6 @@ import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
-import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -47,13 +48,12 @@ import dev.glassworks.engine.vitro.ui.bindDoubleTapAction
 import dev.glassworks.engine.vitro.ui.hasConfiguredAction
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import java.util.Locale
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import kotlin.math.abs
 import dev.glassworks.engine.vitro.ui.cssTypeface
-import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.PageParagraph
-import org.json.JSONArray
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 
 /**
  * Native HA `picture`, `picture-entity`, and `picture-glance` card.
@@ -66,7 +66,7 @@ import org.json.JSONArray
 class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutInDefiniteHeight {
     private val fitMode: String? =
         if (config.type == "picture-entity" || config.type == "picture-glance") config.raw.text("fit_mode") else null
-    private val img = ImageView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
+    private val img: ImageView = PhotoView(ctx.context).apply { scaleType = scaleTypeFor(fitMode) }
     /** The bar over the picture and what's in it, HA's own colors unless a theme sets them. */
     private val barFill = ctx.cssVarColor("ha-picture-card-background-color") ?: 0x4D000000
     private val barText = ctx.cssVarColor("ha-picture-card-text-color") ?: Color.WHITE
@@ -88,8 +88,10 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
+    /** `--ha-font-size-l`: a footer's name and state, and picture-glance's title on a line twice as high. */
+    private val largeCss = ctx.pageSize(PageSize.L)
     /** The footer's state, at the end when the name shows too. */
-    private val stateCaption = textView(ctx, 16f, barText, Inter.REGULAR).apply {
+    private val stateCaption = textView(ctx, largeCss, barText, Inter.REGULAR).apply {
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL or Gravity.END
         transformationMethod = PageParagraph
@@ -111,6 +113,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val isLive = cameraImage != null
     private var latestPicture: String? = null
     private val filtered = CssFilteredImage(img)
+
+    /** The card's picture, read at the size it has in the card; a camera's comes from its [feed]. */
+    private val sized = SizedPicture(ctx, img) {
+        // Without a ratio of its own, each picture's shape makes the height, and the one before it may have had another.
+        val height = if (naturalAspect && !coversSlot) 0 else img.height
+        val across = ExactOrigin.exactWidthOf(this)?.let { it - paddingLeft - paddingRight }?.takeIf { abs(it - img.width) < 1f } ?: img.width.toFloat()
+        PictureBox(img.width, height, fills = fitMode != "contain", most = resources.displayLongerPx, across = across)
+    }
     /** The live players' views, over [img] and under the caption bar. */
     private val streamHost = FrameLayout(ctx.context)
     private val feed: LiveCameraFeed? = cameraImage?.let { id ->
@@ -119,7 +129,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             stream = stream,
             host = streamHost,
             fitMode = fitMode,
-            onVideoSize = { w, h -> takeAspect(w, h) },
+            onVideoSize = { w, h -> takeAspect(w.toFloat() / h) },
             cardType = config.type,
             still = img,
         ) { bmp -> showBitmap(bmp) }
@@ -145,6 +155,15 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
     private val placeholder = cameraImage?.let { cameraPlaceholder(ctx) }
     private var cameraUnavailable = false
 
+    /** In place of a picture-entity's or picture-glance's picture that can't be loaded; hui-picture-card has a plain `<img>`. */
+    private val broken = if (config.type == "picture") null else BrokenPicture(ctx, this) { placeholder ?: if (isLive) streamHost else img }
+
+    /** [url] isn't there: its box, and no earlier picture under it. */
+    private fun refuse(url: String) { sized.clear(); filtered.show(null); broken?.show(url) }
+
+    /** Whether the gray box of a picture that couldn't be loaded shows. Tests. */
+    internal val brokenShownForTests: Boolean get() = broken?.shown == true
+
     private fun setCameraUnavailable(unavailable: Boolean, picture: String?) {
         if (unavailable == cameraUnavailable) return
         cameraUnavailable = unavailable
@@ -156,8 +175,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (unavailable) feed?.stop() else followShown()
     }
 
-    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. */
-    private val configuredAspect: Float? = PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
+    /** Width / height from `aspect_ratio` when it is a string HA's `parseAspectRatio` accepts, else null. A picture card has no such option (#4503). */
+    private val configuredAspect: Float? = if (config.type == "picture") null else PictureAspect.parseOrNull(config.raw.opt("aspect_ratio"))
     /** Width / height fallback before a natural-aspect image loads (HA's 56.25% / 16:9). */
     private val aspect: Float = configuredAspect ?: PictureAspect.DEFAULT
     /** `state_filter`: a CSS filter per state. */
@@ -168,6 +187,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
      */
     private val naturalAspect = configuredAspect == null
     private var imageAspect: Float? = null
+
+    /** The picture covers a card whose height something else gives (a stack that stretches it, a panel, a slot): not its own shape. */
+    private var coversSlot = false
 
     /**
      * In a section's slot of a fixed number of rows (`layout === "grid"`, and the rows hui-card reads: `grid_options.rows`
@@ -221,14 +243,14 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
 
     private fun showBitmap(bmp: android.graphics.Bitmap) {
         if (!cameraUnavailable) placeholder?.visibility = GONE
+        broken?.hide()
         filtered.show(bmp)
-        takeAspect(bmp.width, bmp.height)
+        takeAspect(VitroImageCache.ratioOf(bmp))
     }
 
     /** Without `aspect_ratio` the card takes the picture's shape: the still's, then the live video's. */
-    private fun takeAspect(width: Int, height: Int) {
-        if (!naturalAspect || width <= 0 || height <= 0) return
-        val a = width.toFloat() / height
+    private fun takeAspect(a: Float) {
+        if (!naturalAspect || !(a > 0f) || a.isInfinite()) return
         if (imageAspect == null || kotlin.math.abs(imageAspect!! - a) > 0.01f) {
             imageAspect = a
             requestLayout()
@@ -252,8 +274,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         if (config.type == "picture-entity" && (showName || showState)) {
             // hui-picture-entity-card's footer: 16 px white text on rgba(0,0,0,.3), 16 px padding; name and state
             // spread apart, or one of them centered (`.single`).
-            caption.textSize = ctx.scaledSp(16f)
-            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(16f))
+            caption.textSize = ctx.scaledSp(largeCss)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, ctx.scaledSp(largeCss))
             caption.gravity = Gravity.CENTER_VERTICAL or if (showName && showState) Gravity.START else Gravity.CENTER_HORIZONTAL
             val bar = if (showName && showState) {
                 // `.footer.both`: the footer's ellipsis is on a flex container, which never draws one; its name and
@@ -274,8 +296,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             // 40 with a title alone, #3707); the title 16 px / 500 on a 32 px line 8 px in; then the entities' 40 px icon
             // buttons in two rows, the ones that open More Info and the ones that toggle, spread out as the box's
             // `justify-content: space-between` does.
-            caption.textSize = ctx.scaledSp(16f)
-            caption.cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(16f))
+            caption.textSize = ctx.scaledSp(largeCss)
+            caption.cssTypeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(largeCss))
             val forceDialog = config.raw.optBoolean("force_dialog", false)
             val cardShowState = config.raw.opt("show_state") == true
             val (toggles, dialogs) = glanceEntities.partition { !forceDialog && it.entity.substringBefore('.') in ActionConfig.DOMAINS_TOGGLE }
@@ -285,7 +307,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 VitroAccess.notAControl(this)
                 setBackgroundColor(barFill)
                 setPadding(ctx.px(16f), ctx.px(4f), ctx.px(8f), ctx.px(4f))
-                if (!glanceTitle.isNullOrEmpty()) minimumHeight = ctx.px(8f + 32f * ctx.theme.fontScale)
+                if (!glanceTitle.isNullOrEmpty()) minimumHeight = ctx.px(8f + 2f * largeCss * ctx.theme.fontScale)
                 addView(caption, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(dialogs, dialog = true, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
                 addView(buildGlanceIcons(toggles, dialog = false, cardShowState), ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
@@ -302,6 +324,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                 var mediaGen = 0
                 var shownMediaUrl: String? = null
                 var loadingMediaUrl: String? = null
+                var askedMediaUrl: String? = null
                 observe(mediaImageEntity) { s ->
                     val target = MediaSourceResolver.imageEntityUrl(mediaImageEntity, s)
                         ?: if (s == null && !ctx.store.isMissing(mediaImageEntity)) {
@@ -310,18 +333,23 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                             ++mediaGen
                             loadingMediaUrl = null
                             shownMediaUrl = null
+                            sized.clear()
+                            broken?.asked(null)
                             filtered.show(null)
                             return@observe
                         }
                     if (target == loadingMediaUrl) return@observe
                     val gen = ++mediaGen
-                    if (target == shownMediaUrl) {
+                    // Asked for again after another was, as [StateImageLoader] does.
+                    if (target == shownMediaUrl && target == askedMediaUrl) {
                         loadingMediaUrl = null
                         return@observe
                     }
                     loadingMediaUrl = target
-                    ctx.loadImage(target, this) { bmp ->
-                        if (gen != mediaGen) return@loadImage
+                    askedMediaUrl = target
+                    broken?.asked(target)
+                    sized.load(target, refused = { if (gen == mediaGen) { shownMediaUrl = null; loadingMediaUrl = null; refuse(target) } }) { bmp ->
+                        if (gen != mediaGen) return@load
                         loadingMediaUrl = null
                         if (bmp != null) {
                             shownMediaUrl = target
@@ -330,7 +358,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
                     }
                 }
             } else {
-                ctx.loadImage(staticImage, this) { bmp -> if (bmp != null) showBitmap(bmp) }
+                sized.load(staticImage, refused = { refuse(staticImage) }) { bmp -> if (bmp != null) showBitmap(bmp) }
             }
         }
         // HA's picture-glance labels its bar with `title` alone (its `entity` only sets the image, the state filter and
@@ -345,16 +373,20 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
             latestPicture = pic
+            broken?.asked(pic)
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
             if (isLive || cameraUnavailable) return
             if (pic == null) {
+                sized.clear()
                 filtered.show(null)
                 return
             }
-            ctx.loadImage(pic, this) { bmp -> if (bmp != null && generation == pictureGeneration) showBitmap(bmp) }
+            sized.load(pic, refused = { if (generation == pictureGeneration) refuse(pic) }) { bmp ->
+                if (bmp != null && generation == pictureGeneration) showBitmap(bmp)
+            }
         }
         if (config.type == "picture") bindImageEntity(imageEntity, staticImage, ::showPicture)
-        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, this, map, { ownCardImage(config.type, it, staticImage) }) { if (it != null) showBitmap(it) else filtered.show(null) } }
+        val byState = stateImages?.takeIf { cameraImage == null }?.let { map -> StateImageLoader(ctx, sized, map, { ownCardImage(config.type, it, staticImage) }, broken) { if (it != null) showBitmap(it) else filtered.show(null) } }
         if (byState != null) config.raw.stateImages().mapNotNull { MediaSourceResolver.imageEntityId(MediaSourceResolver.extractImageUrl(it)) }.forEach { id -> observe(id) { byState.update(ctx.store[config.entity.orEmpty()]) } }
         if (cameraImage != null && cameraImage != eid) observe(cameraImage) { s -> showPicture(s?.entityPicture) }
         if (config.entity == null) applyStateFilter(null)
@@ -457,13 +489,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             }
             showPicture(pic)
         }
-    }
-
-    /** The last path segment of [url] ("kitchen.jpg"), decoded; null for a `data:` image, which has no file. */
-    private fun pictureFileName(url: String?): String? {
-        if (url == null || url.trimStart().startsWith("data:")) return null
-        val name = url.substringBefore('#').substringBefore('?').trimEnd('/').substringAfterLast('/')
-        return runCatching { java.net.URLDecoder.decode(name, "UTF-8") }.getOrDefault(name).ifBlank { null }
     }
 
     /**
@@ -574,7 +599,8 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
             return
         }
         // hui-image takes the card's width inside its border: the picture's height comes from that, then the border.
-        val inner = (width - paddingLeft - paddingRight).coerceAtLeast(1)
+        // A column's exact width, where it's known: 746.7 px and not the 747 it's laid out at, which made it a px too tall (#4482).
+        val inner = ((ExactOrigin.exactWidthOf(this, width) ?: width.toFloat()) - paddingLeft - paddingRight).coerceAtLeast(1f)
         val content = Math.round(inner / (imageAspect ?: aspect)).coerceAtLeast(1)
         val naturalHeight = content + paddingTop + paddingBottom
         // `ha-card { height: 100% }`: a card its container stretches (a grid's row, a horizontal stack, a section's slot)
@@ -592,21 +618,26 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val loaded = imageAspect != null
         val covers = config.type != "picture" && slotAspect == null &&
             (loaded && ctx.cardLayout == "grid" || given != null && (loaded || fixedRowsSlot))
+        coversSlot = covers && given != null
         val box = when {
             covers || height == naturalHeight -> MATCH_PARENT
             else -> slotAspect?.let { Math.round(inner / it).coerceAtLeast(1) } ?: content
         }
+        img.fitBox(ownShape = loaded && slotAspect == null && (height == naturalHeight || box == content), fitMode)
         changesInDefiniteHeight = loaded && naturalHeight < ctx.px(minHeightCss) && slotAspect == null && ctx.cardLayout != "grid"
         for (v in listOfNotNull(img, streamHost, placeholder)) v.layoutParams?.height = box
+        // Before any picture has loaded, hui-image's `.ratio` box, in a slot of any height too.
+        broken?.view?.layoutParams?.height = if (loaded || box != MATCH_PARENT) box else Math.round(inner / (slotAspect ?: PictureAspect.DEFAULT)).coerceAtLeast(1).takeIf { it < height - paddingTop - paddingBottom } ?: MATCH_PARENT
         super.measureCard(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
         captionsOnTheirLine(ctx.dp, caption, stateCaption)
-        for (v in arrayOf(img, streamHost, placeholder)) {
+        for (v in arrayOf(img, streamHost, placeholder, broken?.view)) {
             if (v == null || v.parent !== this) continue
-            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight) else pictureEnd?.let(v::endAt)
+            if (v.layoutParams.height == MATCH_PARENT) v.reachDown(bottom - top - measuredHeight)
+            else if (v !== broken?.view || slotAspect != null || configuredAspect == null) pictureEnd?.let(v::endAt)
         }
     }
 
@@ -654,7 +685,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        guarded("camera") { f.setOnScreen(on) }
+        guarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
     }
 
     /**
@@ -710,13 +741,6 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         private const val GLANCE_INACTIVE = 0xFFA9A9A9.toInt()
         private const val GLANCE_ACTIVE = Color.WHITE
 
-        /** hui-image's `fit_mode` (`hui-image.ts:294-339`, `485-516`): `cover` (default), `contain`, or `fill`. */
-        internal fun scaleTypeFor(fitMode: String?): ImageView.ScaleType = when (fitMode) {
-            "contain" -> ImageView.ScaleType.FIT_CENTER
-            "fill" -> ImageView.ScaleType.FIT_XY
-            else -> ImageView.ScaleType.CENTER_CROP
-        }
-
         /**
          * picture-glance's per-icon `tap_action`: the configured one, else what its row does, `more-info` in the
          * [dialog] row (every domain outside HA's DOMAINS_TOGGLE, or all of them with `force_dialog`), `toggle` in the other.
@@ -738,43 +762,3 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         }
     }
 }
-
-internal object PictureCardSpec : CardSpec(
-    type = "picture",
-    build = { PictureCardView(ctx, card) },
-    masonry = MasonrySize.Static { 5 },
-    // Measured in HA: the picture cards span the section's full width at their image's height.
-    gridDefaults = { HaGridSize(12, null) },
-    fullHeight = true,
-    configError = { if (!truthy("image") && !truthy("image_entity")) "Image required" else null },
-)
-
-internal object PictureEntityCardSpec : CardSpec(
-    type = "picture-entity",
-    build = { PictureCardView(ctx, card) },
-    masonry = MasonrySize.Static { 3 },
-    // Measured in HA: the picture cards span the section's full width at their image's height.
-    gridDefaults = { HaGridSize(12, null) },
-    fullHeight = true,
-    configError = {
-        when {
-            !truthy("entity") -> "Entity must be specified"
-            domainOf("entity") !in setOf("camera", "image", "person") && !truthy("image") && !truthy("state_image") &&
-                !truthy("camera_image") && !truthy("show_entity_picture") -> "No image source configured"
-            else -> null
-        }
-    },
-)
-
-internal object PictureGlanceCardSpec : CardSpec(
-    type = "picture-glance",
-    build = { PictureCardView(ctx, card) },
-    masonry = MasonrySize.Static { 3 },
-    // Measured in HA: the picture cards span the section's full width at their image's height.
-    gridDefaults = { HaGridSize(12, null) },
-    fullHeight = true,
-    configError = {
-        val e = raw.opt("entities")
-        if (e !is JSONArray || !hasImage(raw, ::truthy)) "Invalid configuration" else processConfigEntities(e)
-    },
-)

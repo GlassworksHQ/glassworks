@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.Paint
+import android.graphics.drawable.BitmapDrawable
 import android.widget.ImageView
 import java.util.Locale
 import kotlin.math.cos
@@ -137,6 +138,14 @@ internal class CssFilteredImage(private val view: ImageView) {
             render()
         }
 
+    /** CSS `image-rendering: pixelated | crisp-edges`: disable bilinear filtering when scaling bitmaps (#3994). */
+    var nearestNeighbor: Boolean = false
+        set(value) {
+            if (value == field) return
+            field = value
+            render()
+        }
+
     /** Shows [bitmap], or nothing. */
     fun show(bitmap: Bitmap?) {
         source = bitmap
@@ -144,11 +153,21 @@ internal class CssFilteredImage(private val view: ImageView) {
     }
 
     private fun render() {
-        val src = source
+        // Freed since, once the card went back to a small copy ([SharpPictures]): nothing to filter.
+        val src = source?.takeUnless { it.isRecycled }
         val old = filtered
         filtered = if (src != null && steps.size > 1) CssFilter.applySteps(src, steps, reuse = old) else null
         view.colorFilter = steps.singleOrNull()?.let { ColorMatrixColorFilter(it) }
-        if (src == null) view.setImageDrawable(null) else view.setImageBitmap(filtered ?: src)
+        if (src == null) {
+            view.setImageDrawable(null)
+        } else {
+            val out = filtered ?: src
+            if (nearestNeighbor) {
+                view.setImageDrawable(BitmapDrawable(view.resources, out).apply { isFilterBitmap = false })
+            } else {
+                view.setImageBitmap(out)
+            }
+        }
         if (old != null && old !== filtered) old.recycle()
     }
 }

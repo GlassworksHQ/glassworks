@@ -12,9 +12,11 @@ import android.graphics.Paint
 import android.view.View
 import android.view.WindowManager
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
+import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.device.VitroDump
@@ -157,6 +159,26 @@ class DeviceActionDialogReportTest {
         val visible = (0 until texts.length()).map { texts.getJSONObject(it).getString("visible") }
         assertTrue("expected Unlock title/button in dump: $visible", visible.any { it == "Unlock" })
         assertTrue("expected Cancel button in dump: $visible", visible.any { it == "Cancel" })
+    }
+
+    @Test
+    fun vitroDumpEmitsTheSpeakersDialog() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val (vv, ctx) = testCardContext(activity)
+        ctx.store.putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den", "supported_features" to 524288)))
+        GroupSpeakersDialog.show(ctx, "media_player.den")
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        layoutDialog(GroupSpeakersDialog.lastView!!)
+        val dump = VitroDump.dump(vv, density = 1f, dialog = true, dialogKind = "speakers")
+        val slot = dump.getJSONArray("slots").getJSONObject(0)
+        assertEquals("GroupSpeakersDialog" to "dialog", slot.getString("type") to slot.getString("mode"))
+        val names = dump.getJSONArray("regions").let { r -> (0 until r.length()).map { r.getJSONObject(it).getString("name") }.toSet() }
+        assertEquals(setOf("header", "footer"), names)
+        val said = dump.getJSONArray("texts").let { t -> (0 until t.length()).map { t.getJSONObject(it).getString("visible") } }
+        assertTrue(said.toString(), said.containsAll(listOf("Media players", "Select all", "Den", "Cancel", "Apply")))
+        assertSame(GroupSpeakersDialog.lastShown!!.window!!.decorView, VitroDump.captureWindowView(vv, "speakers"))
+        GroupSpeakersDialog.lastShown!!.dismiss()
+        assertSame("closed: the page's window", vv, VitroDump.captureWindowView(vv, "speakers"))
     }
 
     /** The run waits (`dialogPending`) until the detail has all it reads, so no picture has the spinner or a missing state. */

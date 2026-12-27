@@ -60,7 +60,6 @@ private const val GRID_BOTTOM_CSS = 4f
 
 /** `.entity`'s `margin-bottom`. */
 private const val ITEM_BOTTOM_CSS = 12f
-private const val TITLE_SIZE_CSS = 24f
 private const val TITLE_TOP_CSS = 20f
 private const val TITLE_LINE_HEIGHT = 1.2f
 
@@ -94,12 +93,12 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         root.orientation = LinearLayout.VERTICAL
         // A word of the title wider than the card stays whole and runs past the title's box ([CssBlockText]).
         header = titleText?.let {
-            cssBlockText(ctx.headerText(), TITLE_SIZE_CSS, ctx.theme.primaryTextColor).apply {
+            cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = it
                 setCssLetterSpacing(-0.012f)
                 setPadding(ctx.px(16f), ctx.px(TITLE_TOP_CSS), ctx.px(16f), ctx.px(24f))
-                lineBox(ctx, this, TITLE_SIZE_CSS, TITLE_LINE_HEIGHT, gecko = true)
+                lineBox(ctx, this, ctx.titleSize(), TITLE_LINE_HEIGHT, gecko = true)
             }
         }
         if (header != null) {
@@ -114,8 +113,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // `.no-header` padding.
         grid = GlanceGrid(ctx, showName, showIcon, showState) {
             if (header == null) 16f * ctx.dp else {
-                val line = TITLE_SIZE_CSS * TITLE_LINE_HEIGHT * ctx.theme.fontScale
-                (TITLE_TOP_CSS + 24f + line * header.lineCount.coerceAtLeast(1)) * ctx.dp
+                val line = ctx.titleSize() * TITLE_LINE_HEIGHT * ctx.theme.fontScale
+                (TITLE_TOP_CSS + 24f + if (titleText.orEmpty().collapses()) 0f else line * header.lineCount.coerceAtLeast(1)) * ctx.dp
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
@@ -202,6 +201,10 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         cornerRadius = 4f * ctx.dp
                         setColor(withAlpha(haWarningColor(ctx), 0.12f))
                     } else cellRipple
+                    // `.warning::before` is positioned: it lies over the texts too (#4408).
+                    val textColor = ctx.theme.primaryTextColor.let { if (missing) ButtonCardColors.mixColors(it, haWarningColor(ctx), 12f) else it }
+                    name.setTextColor(textColor)
+                    state.setTextColor(textColor)
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
@@ -237,7 +240,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     }
                     // Set with a picture too, which it shows until one comes.
                     icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tint)
-                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(e.entity))
+                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), EntityRowSupport.badgeCorners(ctx, e.entity))
                     val label = e.nameFor(s) ?: s?.displayName ?: e.entity
                     // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
                     name.setTextIfChanged(label)
@@ -271,7 +274,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
     }
 
     private fun snapTitle() {
-        val title = header ?: return
+        val title = header?.takeUnless { titleText.orEmpty().collapses() } ?: return
         val dp = ctx.dp
         val start = GeckoSnap.au(ExactOrigin.ofY(this) + TITLE_TOP_CSS * dp, dp)
         if (title.lineCount == 1) {

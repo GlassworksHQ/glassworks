@@ -4,6 +4,7 @@
   python3 tools/vitro-parity/fixture_images.py     # writes engines/engine-vitro/src/test/parity/fixtures/images/*.png and plan.svg
 
   python3 tools/vitro-parity/fixture_images.py photos   # writes its photo-*.jpg, which need Pillow: photos stored turned, with an EXIF orientation
+  python3 tools/vitro-parity/fixture_images.py large    # writes photo-large.jpg, with Pillow too
 
 Touches: only those files. The fake HA serves them at /local/vitro-harness-fixtures/images/ (a fixture's
 entity_picture), and Vitro's fixture server hands them over from the same folder.
@@ -132,6 +133,35 @@ def photos():
             f.write(out.getvalue())
 
 
+def large():
+    """1920 x 1080, as large as a camera's or a wallpaper: thin lines, which are lost at a third of the size (#4153)."""
+    import math
+    from PIL import Image, ImageDraw
+
+    w, h = 1920, 1080
+    im = Image.new("RGB", (w, h))
+    d = ImageDraw.Draw(im)
+    for y in range(h):
+        d.line([(0, y), (w, y)], fill=(40 + 90 * y // h, 90 + 60 * y // h, 150 - 60 * y // h))
+    ridge = [(x, int(760 + 70 * math.sin(x / 210) + 30 * math.sin(x / 57))) for x in range(0, w + 1, 8)]
+    d.polygon([(0, 820)] + ridge + [(w, h), (0, h)], fill=(44, 92, 60))
+    d.rectangle((620, 430, 1300, 860), fill=(214, 196, 164))
+    d.polygon([(580, 430), (960, 210), (1340, 430)], fill=(150, 62, 48))
+    for x in range(620, 1300, 12):
+        d.line((x, 430, x, 860), fill=(186, 166, 134), width=2)
+    for x in range(680, 1280, 150):
+        d.rectangle((x, 520, x + 90, 640), fill=(60, 80, 110))
+        for k in range(1, 6):
+            d.line((x + k * 15, 520, x + k * 15, 640), fill=(230, 230, 230), width=2)
+            d.line((x, 520 + k * 20, x + 90, 520 + k * 20), fill=(230, 230, 230), width=2)
+    for degrees in range(0, 360, 6):
+        a = math.radians(degrees)
+        d.line((1620, 220, 1620 + int(150 * math.cos(a)), 220 + int(150 * math.sin(a))), fill=(250, 226, 120), width=2)
+    for x in range(0, w, 24):
+        d.line((x, 1000, x + 12, 1040), fill=(230, 230, 210), width=2)
+    im.save(os.path.join(OUT, "photo-large.jpg"), quality=82, optimize=True)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     for name, (w, h, fn) in {"album.png": (300, 300, album), "person.png": (160, 160, person), "camera.png": (480, 270, camera), "banner.png": (960, 64, banner),
@@ -146,4 +176,4 @@ def main():
 
 if __name__ == "__main__":
     import sys
-    photos() if sys.argv[1:] == ["photos"] else main()
+    {"photos": photos, "large": large}.get("".join(sys.argv[1:]), main)()

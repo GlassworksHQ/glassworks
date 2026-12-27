@@ -338,7 +338,7 @@ class MoreInfoRtlMirrorTest {
         assertEquals(29, drawnBaseline(autoLabel, autoRoot))
         assertEquals(56, drawnBaseline(autoValue, autoRoot))
 
-        // LTR menu stays completely unchanged (1.4 line box, zero textOriginPx).
+        // An LTR menu has the lines of its font (a button's `line-height` is `normal`) and no textOriginPx.
         val enCtx = ctx("en")
         val enMenu = HaControlSelectMenu(enCtx, "mdi:fan", "Fan mode")
         enMenu.setLabel("Fan mode")
@@ -348,8 +348,8 @@ class MoreInfoRtlMirrorTest {
         activity.setContentView(enHost)
         layout(enHost, enCtx.px(120f), enCtx.px(48f))
         val (enLabel, enValue) = all(enMenu).filterIsInstance<GeckoCutText>()
-        assertEquals(25, enLabel.height)
-        assertEquals(29, enValue.height)
+        assertEquals(24, enLabel.height)
+        assertEquals(28, enValue.height)
         assertEquals(0f, enLabel.textOriginPx, 0f)
         assertEquals(0f, enValue.textOriginPx, 0f)
     }

@@ -307,7 +307,10 @@ class ShardStoreTest {
         s.install(gwp("1.0.0").inputStream())
         s.setEnabled("hello", true)
         prefsGo = false
+        var told = 0
+        s.onChanged = { told++ }
         assertFalse(s.remove("hello"))
+        assertEquals("it's hidden from now on, so whoever lists it hears", 1, told)
         assertEquals("not forgotten while its secrets may be left", setOf("hello"), s.removing())
         assertEquals(emptySet<String>(), s.enabledIds())
         prefsGo = true

@@ -200,6 +200,7 @@ class WelcomeRenderer {
         GLES30.glUniform4fv(p["L"], 1, m.lights, 0)
         GLES30.glUniform3fv(p["J"], 1, m.lit, 0)
         GLES30.glUniform1f(p["X"], m.exposure)
+        GLES30.glUniform1f(p["B"], m.through)
         GLES30.glUniform1f(p["M"], (grain % 97).toFloat())
         if (bursting) {
             GLES30.glUniform1f(p["I"], m.flare)

@@ -6,6 +6,7 @@ package dev.glassworks.bluetoothproxy
 
 import dev.glassworks.frame.Capability
 import android.content.SharedPreferences
+import dev.glassworks.pane.PaneChoice
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.pane.PaneState
@@ -49,7 +50,9 @@ class BluetoothProxyDefinition(
         objectId = "bluetooth_proxy", entityName = "Bluetooth proxy", icon = "mdi:bluetooth", inSetup = true,
     )
 
-    override val setupChoice get() = if (radio.unavailable() == ScanFailure.NO_BLE) null else switch.choice()
+    override val setupChoice get() = if (radio.unavailable() == ScanFailure.NO_BLE) null else switch.choice().run {
+        PaneChoice({ title }, detail, on, apply, icon, setupTitleProvider = { proxyText("bluetooth-proxy.setup.title") })
+    }
 
     /** The running pane, for the page. Set by [pane]; the device builds one per run. */
     @Volatile private var live: BluetoothProxyPane? = null

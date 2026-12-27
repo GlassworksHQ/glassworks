@@ -7,12 +7,25 @@ package dev.glassworks.engine.vitro
 import android.net.Uri
 import android.os.Handler
 import android.os.SystemClock
+import android.util.Log
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
 
-/** One pending return from HA's frontend, superseded by the next location or an explicit navigation. */
-internal class DashboardHandBack(private val main: Handler, private val hasHistory: () -> Boolean) {
-    private class Visit(val view: String, target: String) {
+/**
+ * One pending return from HA's frontend, superseded by the next location or an explicit navigation.
+ *
+ * HA's dialog can also lead on to another page, a device's say (#4302). HA closes the dialog first and goes there a moment later,
+ * so for that moment its address says "closed". Where it goes is [turnsBack]'s to decide, whatever comes first: the page's word
+ * for it ([closed], from the extension) or the page's new address ([location]). [sidebarInView]: Home Assistant's settings are in
+ * reach on this panel anyway. [isPanel]: a path is one of Home Assistant's panels, though it looks like a dashboard's. [back]
+ * shows the native view again: the address HA's page was at, and the dialog's view.
+ */
+internal class DashboardHandBack(
+    private val main: Handler, private val sidebarInView: () -> Boolean, private val isPanel: (path: String) -> Boolean,
+    private val back: (url: String, closedDialogView: String?) -> Unit, private val hasHistory: () -> Boolean,
+) {
+    private class Visit(val view: String, target: String, val number: Int) {
         private val initial = Uri.parse(target)
         val entity = initial.getQueryParameter(ENTITY)
         val tab = initial.getQueryParameter(TAB)
@@ -20,7 +33,13 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         var shown = false
         var deadline = 0L
         var document: PagePort? = null
+
+        /** HA's page has said how the dialog ended: only closed, or on its way to another page ([leaving]). */
+        var ended = false
+        var leaving = false
     }
+
+    private var visits = 0
 
     private var pending: Runnable? = null
     private var visit: Visit? = null
@@ -30,7 +49,7 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
 
     fun openDialog(view: String, target: String) {
         clear()
-        visit = Visit(view, target)
+        visit = Visit(view, target, ++visits)
     }
 
     fun connect(port: PagePort) {
@@ -40,19 +59,68 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         val link = Uri.parse(url)
         if (link.getQueryParameter(ENTITY) != dialog.entity || link.getQueryParameter(TAB) != dialog.tab) return
         dialog.document = port
-        port.post(JSONObject().put("type", "watchMoreInfo"))
+        port.post(JSONObject().put("type", "watchMoreInfo").put("visit", dialog.number))
     }
 
     // A restored History URL can be identical to the initial deep link, which Gecko
     // also reports twice on a fresh load. HA's close event disambiguates the two.
-    fun closed(port: PagePort) {
+    /** [message]: which dialog has closed, and the path HA goes on `to`, if any. Of an earlier dialog, or another page: nobody's. */
+    fun closed(port: PagePort, message: JSONObject) {
         val dialog = visit ?: return
-        if (dialog.document !== port) return
+        if (dialog.document !== port || message.optInt("visit") != dialog.number) return
         dialog.shown = true
+        dialog.ended = true
+        val to = if (message.isNull("to")) null else message.optString("to")
+        if (to != null) {
+            if (keepsOut(to)) return turnBack(dialog, to)
+            // Its new address comes next, and ends the visit. If it never does, the return isn't lost ([schedule]).
+            dialog.leaving = true
+            pending?.let { main.removeCallbacks(it); main.postDelayed(it, WORD_MS) }
+            return
+        }
         pending?.let {
             main.removeCallbacks(it)
             main.post(it)
         }
+    }
+
+    /**
+     * True when HA's page has gone from the dialog on to [url], out of the dashboards, and this panel keeps it from there: the
+     * native view is back already.
+     */
+    fun turnsBack(url: String?): Boolean {
+        val path = url?.let { Uri.parse(it).path }
+        turning?.let { view ->
+            // Gecko reports an address more than once. One that's allowed is newer than what the return was for, and goes first.
+            if (url == null || path == null || samePage(view, url) || keepsOut(path)) return true
+            clear()
+            return false
+        }
+        val dialog = visit?.takeIf { it.arrived } ?: return false
+        if (url == null || path == null) return false
+        if (samePage(dialog.view, url) || !keepsOut(path)) return false
+        turnBack(dialog, path)
+        return true
+    }
+
+    /** Home Assistant's own sign-in, once its session has ended, is nobody's way out. */
+    private fun keepsOut(path: String) = !sidebarInView() && !path.startsWith("/auth/") && (!likeADashboard(path) || isPanel(path))
+    private fun likeADashboard(path: String) = LovelaceParser.isDashboardUrl("http://ha$path")
+
+    /** The view it's on the way back to ([turnBack]). */
+    private var turning: String? = null
+
+    private fun turnBack(dialog: Visit, path: String) {
+        // Only what kind of page: its path names a device or an automation, and a panel's is the owner's own word.
+        val kind = if (likeADashboard(path)) "…" else path.trim('/').substringBefore('/')
+        Log.i("VitroHandBack", "Home Assistant's dialog led to /$kind, out of reach without the sidebar: back to the dashboard")
+        clear()
+        turning = dialog.view
+        // Kept, so that a navigation that comes in between ends it ([clear]).
+        pending = Runnable {
+            clear()
+            back(dialog.view, dialog.view)
+        }.also(main::post)
     }
 
     /** True if navigation left a dialog's page, so Back should remember the new destination. */
@@ -80,7 +148,7 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         return false
     }
 
-    fun schedule(url: String, load: (closedDialogView: String?) -> Unit) {
+    fun schedule(url: String) {
         val dialog = visit?.takeIf { samePage(it.view, url) }
         // Start at the first stripped URL. Duplicate locations cannot extend a failed import.
         val now = SystemClock.uptimeMillis()
@@ -95,19 +163,27 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
                     return
                 }
                 clear()
-                load(dialog?.view)
+                back(url, dialog?.view)
             }
         }
         pending = task
         // more-info-mixin.ts:39–72 temporarily strips the query. Allow an idle page
         // that never restored it to recover even if the helper didn't connect.
-        if (dialog != null && !dialog.shown) main.postAtTime(task, minOf(now + IDLE_CHECK_MS, dialog.deadline))
-        else main.post(task)
+        when {
+            dialog == null -> main.post(task)
+            !dialog.shown -> main.postAtTime(task, minOf(now + IDLE_CHECK_MS, dialog.deadline))
+            // Without the sidebar every way leads back here: there's nothing to wait for.
+            dialog.ended && !dialog.leaving || !sidebarInView() -> main.post(task)
+            // The page says in a moment whether it goes on. An engine without the extension (the legacy one, Android 6 and 7)
+            // never does: a short wait covers what HA needs as a rule, but nothing makes sure of it there.
+            else -> main.postDelayed(task, if (dialog.document != null) WORD_MS else NO_WORD_MS)
+        }
     }
 
     private fun cancelPending() {
         pending?.let(main::removeCallbacks)
         pending = null
+        turning = null
     }
 
     fun clear() {
@@ -121,5 +197,9 @@ internal class DashboardHandBack(private val main: Handler, private val hasHisto
         const val TAB = "more-info-view"
         const val IDLE_CHECK_MS = 60_000L
         const val OPEN_LIMIT_MS = 90_000L
+
+        /** How long a closed dialog's page has to say where it goes. It takes a few turns of its event loop. */
+        const val WORD_MS = 1_000L
+        const val NO_WORD_MS = 150L
     }
 }

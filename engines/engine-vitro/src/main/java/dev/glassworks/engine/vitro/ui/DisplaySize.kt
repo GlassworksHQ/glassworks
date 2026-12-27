@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.view.ContextThemeWrapper
 import dev.glassworks.engine.EngineSettings
+import dev.glassworks.engine.vitro.R
 
 /*
  * The display's size, for what isn't laid out in the dashboard's page (#4159): dialogs, which are windows of their own over
@@ -21,8 +22,9 @@ import dev.glassworks.engine.EngineSettings
 @Volatile private var screenDensity = 0f
 
 /**
- * What the dashboard is drawn with: [activity] at the density the app's Zoom asks for (#4239), as GeckoView's
- * `devPixelsPerPx` does for a web page. Automatic, or a Zoom that is the screen's own, is the activity itself.
+ * What the dashboard is drawn with: [activity] with Vitro's own few styles over its theme (`VitroTheme`), at the density the
+ * app's Zoom asks for (#4239), as GeckoView's `devPixelsPerPx` does for a web page. Automatic, or a Zoom that is the screen's
+ * own, has the activity's own resources.
  *
  * It follows the activity's turns and its day and night: only the density is set here.
  */
@@ -30,9 +32,12 @@ internal fun dashboardContext(activity: Activity, settings: EngineSettings?): Co
     val own = activity.resources.displayMetrics
     val dpi = settings?.densityDpi?.takeIf { it > 0 && it != own.densityDpi }
     screenDensity = if (dpi != null) own.density else 0f
-    if (dpi == null) return activity
+    if (dpi == null) return ContextThemeWrapper(activity, R.style.VitroTheme)
     val theme = runCatching { activity.packageManager.getActivityInfo(activity.componentName, 0).themeResource }.getOrDefault(0)
-    return ContextThemeWrapper(activity, theme).apply { applyOverrideConfiguration(densityAlone(dpi)) }
+    return ContextThemeWrapper(activity, theme).apply {
+        applyOverrideConfiguration(densityAlone(dpi))
+        this.theme.applyStyle(R.style.VitroTheme, true)
+    }
 }
 
 /** On Android 6 a new Configuration says a font scale of 1, which would take the place of the panel's own: 0 leaves that alone. */
@@ -40,6 +45,9 @@ internal fun densityAlone(dpi: Int) = Configuration().apply { densityDpi = dpi; 
 
 internal val Resources.displayWidthPx: Int get() = displayMetrics.widthPixels
 internal val Resources.displayHeightPx: Int get() = displayMetrics.heightPixels
+
+/** The most px a picture can need on a side ([PictureBox.most]), whichever way the screen is turned. */
+internal val Resources.displayLongerPx: Int get() = maxOf(displayWidthPx, displayHeightPx)
 
 /** As media queries see it, whole CSS px. */
 internal val Resources.displayWidthDp: Int get() = atDensity(configuration.screenWidthDp)

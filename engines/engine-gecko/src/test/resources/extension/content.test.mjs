@@ -946,7 +946,58 @@ test("More Info reports Close only for a Vitro hand-off in the top document", ()
   assert.equal(reports().length, 0, "a card cannot close a dialog that is still loading");
   close(p);
   close(p);
-  assert.deepEqual(reports(), [{ type: "moreInfoClosed" }]);
+  for (let i = 0; i < 5; i++) p.advance(4);
+  assert.deepEqual(reports(), [{ type: "moreInfoClosed", to: null }]);
+});
+
+test("a closed More Info says whether Home Assistant goes on to another page", () => {
+  const start = () => {
+    const p = page({ search: "?more-info-entity-id=light.desk", pathname: "/wall/0" });
+    p.send({ type: "watchMoreInfo", visit: 7 });
+    return p;
+  };
+  const close = (p) => p.emit("dialog-closed", { dialog: "ha-more-info-dialog" }, "ha-more-info-dialog");
+  const pass = (p, ms) => { for (let t = 0; t < ms; t += 4) p.advance(4); };
+  const said = (p) => p.posted.filter((m) => m.type === "moreInfoClosed");
+  const go = (p, path) => { p.location.pathname = path; p.fire("location-changed", {}); };
+  // HA's own entry for the dialog goes a moment after it closed (navigate.ts, ensureDialogsClosed).
+  const entry = (p, dialog) => { p.window.wrappedJSObject.history.state = dialog ? { dialog: "ha-more-info-dialog" } : null; };
+
+  const plain = start();
+  entry(plain, true);
+  close(plain);
+  pass(plain, 20);
+  assert.deepEqual(said(plain), [], "HA hasn't decided yet");
+  entry(plain, false);
+  pass(plain, 20);
+  assert.deepEqual(said(plain), [{ type: "moreInfoClosed", visit: 7, to: null }]);
+  go(plain, "/config/devices/device/a");
+  assert.equal(said(plain).length, 1, "what comes later is no part of it");
+
+  const on = start();
+  entry(on, true);
+  close(on);
+  pass(on, 20);
+  go(on, "/wall/0"); // the dialog's query goes: the same page
+  assert.deepEqual(said(on), []);
+  entry(on, false);
+  go(on, "/config/devices/device/a");
+  pass(on, 1_000);
+  assert.deepEqual(said(on), [{ type: "moreInfoClosed", visit: 7, to: "/config/devices/device/a" }]);
+
+  const silent = start();
+  entry(silent, true);
+  close(silent);
+  silent.location.pathname = "/history";
+  pass(silent, 20);
+  assert.equal(said(silent)[0].to, "/history", "seen without the event too");
+
+  const stuck = start();
+  entry(stuck, true);
+  close(stuck);
+  pass(stuck, 700);
+  pass(stuck, 20);
+  assert.deepEqual(said(stuck), [{ type: "moreInfoClosed", visit: 7, to: null }], "an entry that never goes doesn't hold it for ever");
 });
 
 test("the app may take the page back only once nothing of the user's is open in it", () => {

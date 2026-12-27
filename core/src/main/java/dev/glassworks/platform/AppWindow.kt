@@ -35,9 +35,12 @@ internal object AppWindow {
 
     /**
      * Animations run in this process now. A battery saver may end them all while the setting says they're on: Android 8's
-     * own does ([dev.glassworks.ui.Motion] reads only the setting). Cheap enough for every frame.
+     * own does. Cheap enough for every frame.
      */
     val animates: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
+
+    /** ComposeShader checks for new native children after a local matrix change from Android 8 on. */
+    val movingShaders: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
     /** [turn] can move a view: Android 10 and later. */
     val turns: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q

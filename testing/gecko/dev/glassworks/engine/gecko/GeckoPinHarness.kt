@@ -22,6 +22,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.provisioning.ImprovController
+import dev.glassworks.ui.Uplight
 import java.time.Duration
 
 /**
@@ -39,6 +40,9 @@ class GeckoPinHarness(
     /** The app's own activity class (its subclass at the name its manifest declares, #22). */
     private val main: Class<out MainActivity> get() = app.glassworks.components.mainActivity
     val controller: ActivityController<out MainActivity>
+
+    /** The light is baked in place: on a thread of its own it now and then ended the test run, in Robolectric's native code. */
+    private val bakeOn = Uplight.bakeOn.also { Uplight.bakeOn = { it.run() } }
 
     init {
         GeckoShadows.reset()
@@ -180,6 +184,7 @@ class GeckoPinHarness(
     override fun close() {
         haAuthPrefs()?.auth = null
         controller.pause().stop().destroy()
+        Uplight.bakeOn = bakeOn
     }
 
     companion object {

@@ -158,6 +158,17 @@ class AreaCameraTest {
         settle()
     }
 
+    /** The header's tint belongs to the icon: none beside a camera's placeholder, and it's back with the icon (#4466). */
+    @Test fun aCameraHasNoTintBehindIt() {
+        val card = show(""""display_type":"camera"""", state = "unavailable")
+        val header = AreaCardView::class.java.getDeclaredField("header").apply { isAccessible = true }.get(card) as View
+        assertNull(header.background)
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[]}"""))
+        store.renotifyAll()
+        settle()
+        assertNotNull("the icon's", header.background)
+    }
+
     @Test
     fun snapshotsEveryTenSecondsReadTheCurrentPictureWithoutOpeningAStream() {
         show(""""display_type":"camera","camera_view":"auto"""")

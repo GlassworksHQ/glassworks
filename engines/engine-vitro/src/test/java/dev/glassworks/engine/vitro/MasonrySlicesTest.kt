@@ -785,6 +785,101 @@ class MasonrySlicesTest {
         assertEquals(80, attached(columns(vv)).sum())
     }
 
+    /** [test] with a frame that takes its 16 ms: else each one that's asked for comes at once, and many of them in one step. */
+    private fun withFrames(test: ((Int) -> Unit) -> Unit) {
+        activity.window
+        ShadowChoreographer.setFrameDelay(java.time.Duration.ofMillis(16))
+        ShadowChoreographer.setPaused(true)
+        try {
+            test { n -> repeat(n) { ShadowLooper.idleMainLooper(16, java.util.concurrent.TimeUnit.MILLISECONDS) } }
+        } finally {
+            ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    private fun built(vv: VitroView, frames: (Int) -> Unit, each: () -> Unit = {}) {
+        var guard = 0
+        while (vv.buildInProgress && guard++ < 500) { frames(1); each() }
+        assertFalse("the build ends", vv.buildInProgress)
+    }
+
+    /** A graph's turn ([dev.glassworks.engine.vitro.ui.GraphTurns]) and a build share the frames: the build first, never two asked for at once. */
+    @Test
+    fun aGraphsTurnWaitsForTheBuildAndTheyAskForOneFrameAtATime() = withFrames { frames ->
+        var asked = 0
+        var most = 0
+        val log = ArrayList<String>()
+        val vv = vitroView(dashboard("heavy" to 80), sliced = true, realScheduler = true) { v ->
+            val real = v.scheduler.postFrame
+            v.scheduler.postFrame = { asked++; real(it) }
+            v.scheduler.onChunk = { log += "chunk" }
+        }
+        assertTrue(vv.buildInProgress)
+        asked = 0
+        vv.scheduler.afterFrame { log += "graph" }
+        assertEquals("the build has asked already", 0, asked)
+        built(vv, frames) {
+            most = maxOf(most, asked)
+            asked = 0
+        }
+        assertEquals("one a frame, for the last chunk's too", 1, most)
+        assertTrue("chunks: $log", log.size > 3 && log.all { it == "chunk" })
+        frames(3)
+        assertEquals("after the last chunk, once", listOf("graph"), log.filter { it != "chunk" })
+        asked = 0
+        frames(3)
+        assertEquals("nothing at rest", 0, asked)
+    }
+
+    /** A graph's frame is asked for as a view starts to be built: the build goes first. And a graph that goes has no turn any more. */
+    @Test
+    fun aBuildThatStartsGoesBeforeAWaitingGraphAndOneThatsGoneIsntDrawn() = withFrames { frames ->
+        val vv = vitroView(dashboard("small" to 2, "heavy" to 80), sliced = true, realScheduler = true)
+        built(vv, frames)
+        frames(3)
+        val turns = vv.session!!.graphTurns
+        val (a, b) = List(2) { View(activity).also(turns::join) }
+        val drawn = ArrayList<String>()
+        turns.ask(a) { drawn += "a" }
+        assertEquals("at rest at once", listOf("a"), drawn)
+        turns.ask(a) { drawn += "a again" }
+        turns.ask(b) { drawn += "b" }
+        vv.navigateToView("heavy")
+        assertTrue(vv.buildInProgress)
+        assertTrue(turns.leave(b))
+        built(vv, frames) { if (vv.buildInProgress) assertEquals("not while a view is built", 1, drawn.size) }
+        frames(4)
+        assertEquals("the one that's still there", listOf("a", "a again"), drawn)
+        turns.ask(a) { drawn += "a" }
+        turns.ask(a) { drawn += "gone" }
+        turns.leave(a)
+        frames(4)
+        assertEquals(listOf("a", "a again", "a"), drawn)
+    }
+
+    /** The graph's frame has come, and its message is on its way behind it, as a view starts to be built: the build goes first all the same. */
+    @Test
+    fun aBuildThatStartsInAGraphsFrameGoesFirstToo() = withFrames { frames ->
+        val vv = vitroView(dashboard("small" to 2, "heavy" to 80), sliced = true, realScheduler = true)
+        built(vv, frames)
+        frames(3)
+        val real = vv.scheduler.postFrame
+        vv.scheduler.postFrame = { frame ->
+            vv.scheduler.postFrame = real
+            real(android.view.Choreographer.FrameCallback { at ->
+                frame.doFrame(at)
+                vv.navigateToView("heavy")
+            })
+        }
+        val whileBuilt = ArrayList<Boolean>()
+        vv.scheduler.afterFrame { whileBuilt += vv.buildInProgress }
+        frames(1)
+        assertTrue("the view is being built", vv.buildInProgress)
+        built(vv, frames)
+        frames(3)
+        assertEquals("once, after the last chunk", listOf(false), whileBuilt)
+    }
+
     // A card that takes long to make starts a chunk: after other cards it would run their budget over.
     @Test
     fun aHeavyCardStartsAChunk() {

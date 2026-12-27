@@ -299,11 +299,16 @@ internal class MoreInfoDetailsView(override val ctx: VitroCardContext, private v
         ctx.main.post(near)
     }
 
-    /** One more piece under each text that ends less than a page below what's on screen; its layout asks again. */
+    /** One more piece under each text that ends less than a page below what's on screen; its layout asks again. Of the YAML what's near. */
     private fun grow() {
         val scroll = generateSequence(parent) { it.parent }.firstOrNull { it is ScrollView } as? ScrollView ?: return
         if (scroll.height == 0 || isLayoutRequested) return
-        for (g in listOfNotNull<Grows>(yaml) + values) {
+        yaml?.takeIf { it.isAttachedToWindow }?.let { y ->
+            val at = android.graphics.Rect()
+            scroll.offsetDescendantRectToMyCoords(y, at)
+            y.show(scroll.scrollY - scroll.height - at.top, scroll.scrollY + 2 * scroll.height - at.top)
+        }
+        for (g in values) {
             if (!g.more || !g.end.isAttachedToWindow) continue
             val at = android.graphics.Rect(0, g.end.height, 0, g.end.height)
             scroll.offsetDescendantRectToMyCoords(g.end, at)

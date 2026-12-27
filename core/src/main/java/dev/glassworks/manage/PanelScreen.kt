@@ -24,6 +24,12 @@ interface PanelScreen {
      */
     fun controlled(who: String?, stop: () -> Unit): String? = manageText("manage.screen.none")
 
+    /**
+     * As [controlled], for someone who only looks at the screen as it changes ([ManageRemote]): it says so until [controlled] is
+     * called with null. The panel's screen is neither woken nor kept on for it, and no touch lands.
+     */
+    fun watched(who: String, stop: () -> Unit): String? = manageText("manage.screen.none")
+
     /** Plays [gesture] on the screen as a finger would; [done] once it's over, with null or why not. */
     fun touch(gesture: ManageRemote.Gesture, done: (String?) -> Unit) = done(manageText("manage.screen.none"))
 
