@@ -2,8 +2,8 @@
 function mountRecovery(svg, labels, frame) {
   labels.replaceChildren(...frame.steps.map((step, i) => {
     const chip = document.createElement('span');
-    chip.textContent = `${i + 1} · ${frame.labels?.[step] || KilnRecovery.LABELS[step] || step}`;
+    chip.textContent = `${i + 1} · ${frame.labels?.[step] || window.KilnRecovery.LABELS[step] || step}`;
     return chip;
   }));
-  return KilnRecovery.mount(svg, frame);
+  return window.KilnRecovery.mount(svg, frame);
 }
