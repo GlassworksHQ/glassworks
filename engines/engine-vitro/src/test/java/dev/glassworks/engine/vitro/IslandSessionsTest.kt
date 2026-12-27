@@ -2591,4 +2591,116 @@ class IslandSessionsTest {
         assertEquals("showing the parent restores the surface", View.VISIBLE, svOff.visibility)
         offscreen.release()
     }
+
+    @Test
+    @Config(sdk = [23, 28])
+    fun curtainReleaseAfterGeckoMadeSurfaceVisibleRequestsFrame() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val page = islandPages().single()
+        val card = islandCards(p).single()
+        val sv = LoadWhenSized.surfaceIn(page.view)!!
+        val load = IslandLoad.of(page.view)!!
+        val frames = mutableListOf<JSONObject>()
+        slots(engines.single().islandServer).values.single().onConnected { msg ->
+            if (msg.optString("type") == "frame") frames += msg
+        }
+        idle()
+        val surfaces = IslandSurfaces()
+        surfaces.hide(card)
+        assertEquals(View.INVISIBLE, sv.visibility)
+        assertFalse(load.surfaceShown)
+        val genBefore = load.surfaceGen
+        frames.clear()
+
+        // GeckoView.requestNewSurface toggles visibility back to VISIBLE while held, and the curtain releases
+        // before the watcher's posted hide runnable runs.
+        sv.visibility = View.VISIBLE
+        shadowOf(sv).fakeSurfaceHolder.callbacks.toList().forEach { it.surfaceCreated(sv.holder) }
+        surfaces.show()
+        idle()
+
+        assertEquals(View.VISIBLE, sv.visibility)
+        assertTrue("surface must be marked shown on release", load.surfaceShown)
+        assertEquals("exactly one new surface generation", genBefore + 1, load.surfaceGen)
+        assertEquals("a frame must be requested for the new generation", 1, frames.size)
+        assertEquals(load.surfaceGen, frames.single().getInt("id"))
+        assertTrue("card stays covered until the frame arrives", load.covered)
+        load.frame(load.surfaceGen)
+        assertFalse("frame reply lifts cover", load.covered)
+    }
+
+    @Test
+    @Config(sdk = [23, 28])
+    fun curtainReleaseOnAlreadyShownVisibleSurfaceKeepsGenerationAndFrameCount() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val page = islandPages().single()
+        val card = islandCards(p).single()
+        val sv = LoadWhenSized.surfaceIn(page.view)!!
+        val load = IslandLoad.of(page.view)!!
+        val frames = mutableListOf<JSONObject>()
+        slots(engines.single().islandServer).values.single().onConnected { msg ->
+            if (msg.optString("type") == "frame") frames += msg
+        }
+        idle()
+        val surfaces = IslandSurfaces()
+        surfaces.hide(card)
+        sv.visibility = View.VISIBLE
+        IslandLoad.surfaceShown(sv, true)
+        assertTrue(load.surfaceShown)
+        val genBefore = load.surfaceGen
+        val framesBefore = frames.size
+        assertEquals("initial show requested one frame", 1, framesBefore)
+
+        surfaces.show()
+        idle()
+
+        assertEquals(View.VISIBLE, sv.visibility)
+        assertTrue(load.surfaceShown)
+        assertEquals("no new generation when already shown and VISIBLE", genBefore, load.surfaceGen)
+        assertEquals("no second frame request when already shown and VISIBLE", framesBefore, frames.size)
+    }
+
+    @Test
+    @Config(sdk = [23, 28])
+    fun curtainReleaseLeavesGoneSurfaceNotShown() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val page = islandPages().single()
+        val card = islandCards(p).single()
+        val sv = LoadWhenSized.surfaceIn(page.view)!!
+        val load = IslandLoad.of(page.view)!!
+        val frames = mutableListOf<JSONObject>()
+        slots(engines.single().islandServer).values.single().onConnected { msg ->
+            if (msg.optString("type") == "frame") frames += msg
+        }
+        idle()
+        val surfaces = IslandSurfaces()
+        surfaces.hide(card)
+        assertFalse(load.surfaceShown)
+        val genBefore = load.surfaceGen
+        frames.clear()
+
+        sv.visibility = View.GONE
+        surfaces.show()
+        idle()
+
+        assertEquals(View.GONE, sv.visibility)
+        assertFalse("a GONE surface must stay not shown", load.surfaceShown)
+        assertEquals("a GONE surface must not bump generation", genBefore, load.surfaceGen)
+        assertTrue("a GONE surface must not request a frame", frames.isEmpty())
+    }
 }

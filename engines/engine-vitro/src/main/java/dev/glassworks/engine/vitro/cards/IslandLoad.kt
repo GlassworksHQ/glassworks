@@ -95,7 +95,8 @@ internal class IslandLoad private constructor(
     private var recoveryRemaining = 0L
     private var recoveryStarted = 0L
     private var deferred = false
-    private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
+    internal var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
+        private set
     private var hiddenByCard = hiddenByCard
     private var surfaceWaiting = waitingSurface
     private var compositePending = pendingComposite
@@ -201,10 +202,10 @@ internal class IslandLoad private constructor(
         val wantVisible = host.coverHostView.isShown && !held
         if (wantVisible) {
             hiddenByCard = false
-            if (sv.visibility == View.INVISIBLE) {
+            if (sv.visibility == View.INVISIBLE || sv.visibility == View.VISIBLE) {
                 // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
                 onSurfaceShown(true)
-                sv.visibility = View.VISIBLE
+                if (sv.visibility == View.INVISIBLE) sv.visibility = View.VISIBLE
             }
         } else if (!held) {
             hiddenByCard = true
