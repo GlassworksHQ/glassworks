@@ -39,13 +39,13 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
     }
 
     /** The last answer, and the theme it's for. */
-    private var known: Pair<DashboardThemes, List<Web>>? = null
+    private var known: Pair<Any, List<Web>>? = null
 
     fun web(themes: DashboardThemes): List<Web> {
         if (cards.isEmpty()) return emptyList()
-        known?.let { (asked, answer) -> if (asked === themes) return answer }
+        known?.let { (asked, answer) -> if (asked === themes.identity) return answer }
         return cards.filter { unreadable(it, themes) }
-            .map { Web(it.around.last(), it.where) }.also { known = themes to it }
+            .map { Web(it.around.last(), it.where) }.also { known = themes.identity to it }
     }
 
     private fun unreadable(c: Themed, themes: DashboardThemes): Boolean {

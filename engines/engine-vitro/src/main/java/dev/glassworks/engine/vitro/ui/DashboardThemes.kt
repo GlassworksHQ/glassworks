@@ -7,7 +7,10 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ElementThemes
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ViewImageBackground
+import java.lang.ref.WeakReference
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 
@@ -20,11 +23,19 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
     private data class ViewKey(val name: String?, val background: String?, val image: String?)
 
     // The parent and the inherited card-mod variables live as long as the card's scope. Never hash a whole theme.
-    private class CardKey(val parent: ResolvedTheme, val name: String, val vars: Map<String, String>) {
-        override fun hashCode() = (System.identityHashCode(parent) * 31 + name.hashCode()) * 31 + vars.hashCode()
-        override fun equals(other: Any?) = other is CardKey && parent === other.parent && name == other.name && vars == other.vars
+    private class CardKey(parent: ResolvedTheme, val name: String, val vars: Map<String, String>) {
+        private val from = WeakReference(parent)
+        private val hash = (System.identityHashCode(parent) * 31 + name.hashCode()) * 31 + vars.hashCode()
+        override fun hashCode() = hash
+        override fun equals(other: Any?): Boolean {
+            if (other === this) return true
+            val parent = from.get() ?: return false
+            return other is CardKey && parent === other.from.get() && name == other.name && vars == other.vars
+        }
     }
 
+    // A cached routing decision can remember this identity without retaining the dashboard.
+    val identity = Any()
     private val views = Recent<ViewKey>(8)
     private val cards = Recent<CardKey>(32)
     private val rules = mutableMapOf<String, Map<String, String>>()
@@ -37,11 +48,19 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
     fun view(name: String?, background: String? = null, image: JSONObject? = null): ResolvedTheme {
         if (name.isNullOrEmpty() && background == null && image == null) return profile
         return views.getOrPut(ViewKey(name, background, image?.toString())) {
-            if (name.isNullOrEmpty() || declarations(name).isEmpty()) {
-                if (background == null && image == null) profile
-                else ThemeResolver.resolve(catalog, dark, user, background, image)
-            } else ElementThemes.resolve(profile, name, declarations(name), emptyMap(), background, image)
+            val local = name?.let(::declarations).orEmpty()
+            if (name != null && local.isNotEmpty()) ElementThemes.resolve(profile, name, local, emptyMap(), background, image)
+            else withBackground(background, image)
         }
+    }
+
+    private fun withBackground(css: String?, image: JSONObject?): ResolvedTheme {
+        val color = profile.backgroundColor
+        val picture = image?.let { ViewImageBackground.parseObject(it, color) }
+        val spec = css?.takeIf(String::isNotBlank) ?: profile.backgroundCss
+        if (picture == null && spec == profile.backgroundCss) return profile
+        val paint = picture?.let { ThemeBackground.ImageUrl(it.image, color, it) } ?: ThemeResolver.parseBackground(spec, color)
+        return profile.copy(background = paint, backgroundCss = spec)
     }
 
     fun card(parent: ResolvedTheme, name: String, vars: Map<String, String> = emptyMap()): ResolvedTheme {

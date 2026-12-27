@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.KeptViews
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.forEachCard
@@ -404,9 +405,11 @@ class KeptViewsTest {
     fun cardModLetsGoOfTheThemesOfEvictedViews() {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession()
-        // Different backgrounds force different themes. Unstyled views now share the profile.
+        // Unstyled views now share one profile. More than eight named themes force real evictions.
+        vv.setThemes(ThemeCatalog(themes = (0..9).associate { "Room $it" to
+            ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#00000$it")) }))
         val views = (0..9).joinToString(",") {
-            """{"path":"v$it","background":"#00000$it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
+            """{"path":"v$it","theme":"Room $it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
         }
         val themes = ArrayList<WeakReference<ResolvedTheme>>()
         val maps = ArrayList<WeakReference<Map<String, String>>>()
