@@ -40,6 +40,10 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
         restart()
     }
 
+    fun followReport(value: Double?) {
+        if (target != null) target = value
+    }
+
     fun restart() {
         hold()
         if (waiting) main.postDelayed(due, waitMs)

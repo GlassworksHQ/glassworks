@@ -105,6 +105,7 @@
  "ui.card.humidifier.currently": "Сейчас",
  "ui.card.humidifier.drying": "{name}: осушение",
  "ui.card.humidifier.humidifying": "{name}: увлажнение",
+ "ui.card.humidifier.mode": "Режим",
  "ui.card.humidifier.on_entity": "{name} включено",
  "ui.card.humidifier.state": "Состояние",
  "ui.card.humidifier.target_humidity_entity": "Целевая влажность {name}",

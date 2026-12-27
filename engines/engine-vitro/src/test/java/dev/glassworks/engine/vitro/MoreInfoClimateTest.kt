@@ -281,14 +281,16 @@ class MoreInfoClimateTest {
     }
 
     @Test
-    fun aMenuWithoutAValueInheritsTheAnchorTracking() {
+    fun aMenuWithoutAValueInheritsTheButtonSizeAndTracking() {
         // ha-control-select-menu .select-no-value .label inherits the anchor's 0.25px spacing.
         val menu = HaControlSelectMenu(ctx(), "mdi:fan", "Fan mode")
         val label = all(menu).filterIsInstance<TextView>().first()
         val modes = listOf("low" to "Low")
         menu.bind(modes, null, true)
-        assertEquals(0.25f / 14f, label.letterSpacing, 0.0001f)
+        assertEquals(40f / 3f * ctx().dp, label.textSize, 0.01f)
+        assertEquals(0.25f / (40f / 3f), label.letterSpacing, 0.0001f)
         menu.bind(modes, "low", true)
+        assertEquals(12f * ctx().dp, label.textSize, 0.01f)
         assertEquals(0.4f / 12f, label.letterSpacing, 0.0001f)
     }
 

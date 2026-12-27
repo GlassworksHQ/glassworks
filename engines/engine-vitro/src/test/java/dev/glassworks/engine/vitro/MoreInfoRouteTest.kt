@@ -38,12 +38,25 @@ class MoreInfoRouteTest {
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
         listOf("person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
-            "calendar.home", "group.all", "humidifier.bedroom", "date.day", "time.at",
+            "calendar.home", "group.all", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
             // HA 2026.12's timer list.
             "timer_list.kitchen",
         ).forEach { web(it) }
         assertNotNull(MoreInfoRoute.handOff("person.alex", null))
+    }
+
+    @Test
+    fun humidifierOffersPowerAndOptionalModesButNoUnknownControls() {
+        val id = "humidifier.bedroom"
+        native(id)
+        native(id, "supported_features" to 1)
+        native(id, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"))
+        web(id, "supported_features" to 3)
+        web(id, "supported_features" to 1, "available_modes" to listOf("auto", 4))
+        web(id, "min_humidity" to 40, "max_humidity" to 20)
+        web(id, "target_humidity_step" to 0)
+        web(id, "custom_ui_more_info" to "custom-humidity")
     }
 
     @Test

@@ -105,6 +105,7 @@
  "ui.card.humidifier.currently": "Ist",
  "ui.card.humidifier.drying": "{name} Entfeuchtungsbetrieb",
  "ui.card.humidifier.humidifying": "{name} Befeuchtungsbetrieb",
+ "ui.card.humidifier.mode": "Modus",
  "ui.card.humidifier.on_entity": "{name} eingeschaltet",
  "ui.card.humidifier.state": "Zustand",
  "ui.card.humidifier.target_humidity_entity": "Soll-Luftfeuchtigkeit von {name}",

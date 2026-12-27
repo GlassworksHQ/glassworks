@@ -105,6 +105,7 @@
  "ui.card.humidifier.currently": "כעת",
  "ui.card.humidifier.drying": "{name} ייבוש",
  "ui.card.humidifier.humidifying": "{name} לחות",
+ "ui.card.humidifier.mode": "מצב",
  "ui.card.humidifier.on_entity": "{name} דולק",
  "ui.card.humidifier.state": "מצב",
  "ui.card.humidifier.target_humidity_entity": "{name} לחות היעד",

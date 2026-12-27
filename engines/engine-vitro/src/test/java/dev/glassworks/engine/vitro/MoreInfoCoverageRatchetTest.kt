@@ -21,9 +21,7 @@ import java.io.File
  *
  * - Every domain a [MoreInfoPresenter][dev.glassworks.engine.vitro.cards.MoreInfoPresenter] draws ([MoreInfoPresenters],
  *   the sheet's presenters and the ones split out of it) has at least one corpus case with `more_info` on an entity of
- *   that domain, or is in [UNCOVERED]: today's hand-built dialogs with none. A presenter that hands its whole dialog to
- *   HA's frontend ([WHOLE_HANDOFF], the humidifier's) draws nothing to compare, and is left out; the test checks it
- *   hands off in every state it probes.
+ *   that domain, or is in [UNCOVERED]: today's hand-built dialogs with none.
  * - HA's default dialog ([MoreInfoPresenters.fallback]) has a case for some domain without a presenter of its own.
  * - [UNCOVERED] only shrinks: an entry whose domain has a case now, or no presenter any more, fails until it's removed.
  * - Every `supported_features` bit HA's dialog for a drawn domain branches on ([FEATURE_BRANCHES], read from HA's
@@ -42,8 +40,7 @@ class MoreInfoCoverageRatchetTest {
             .groupingBy { it }.eachCount()
     }
 
-    /** The domains whose dialog the sheet draws: every presenter's but [WHOLE_HANDOFF]'s. */
-    private val drawn: Set<String> by lazy { MoreInfoPresenters.domains.filterTo(sortedSetOf()) { it !in WHOLE_HANDOFF } }
+    private val drawn: Set<String> by lazy { MoreInfoPresenters.domains.toSortedSet() }
 
     /** States that reach a presenter's branches: plain, unavailable, every feature bit, members, a custom element aside. */
     private fun probes(d: String) = listOf(
@@ -53,19 +50,9 @@ class MoreInfoCoverageRatchetTest {
     ).flatMap { attrs -> listOf("on", "off", "unavailable").map { EntityState("$d.probe", it, attrs) } }
 
     @Test
-    fun aPresenterListedAsAWholeHandOffHandsOffInEveryState() {
-        // Declared, not inferred from one state (Codacy on #1925): a listed presenter hands off whatever the state,
-        // and one that draws for none of the probes but isn't listed is named, to list it or give it a case.
-        for (d in WHOLE_HANDOFF) {
-            val p = MoreInfoPresenters[d]
-            assertTrue("$d is in WHOLE_HANDOFF but has no presenter", p != null)
-            val drawing = probes(d).filter { p!!.handOff("$d.probe", it) == null }
-            assertTrue("$d is in WHOLE_HANDOFF but the sheet draws it for $drawing", drawing.isEmpty())
-        }
-        val unlisted = MoreInfoPresenters.domains.filter { d ->
-            d !in WHOLE_HANDOFF && probes(d).all { MoreInfoPresenters[d]!!.handOff("$d.probe", it) != null }
-        }
-        assertTrue("presenters that hand off in every probed state: list them in WHOLE_HANDOFF: $unlisted", unlisted.isEmpty())
+    fun eachPresenterDrawsAtLeastOneProbedState() {
+        val missing = drawn.filter { d -> probes(d).all { MoreInfoPresenters[d]!!.handOff("$d.probe", it) != null } }
+        assertTrue("presenters that hand off in every probed state: $missing", missing.isEmpty())
     }
 
     @Test
@@ -200,9 +187,6 @@ class MoreInfoCoverageRatchetTest {
     private companion object {
         const val CORPUS = "src/test/parity/corpus"
 
-        /** Presenters that hand the whole dialog to HA's frontend: the humidifier's (more-info-humidifier is HA's). */
-        val WHOLE_HANDOFF = setOf("humidifier")
-
         /**
          * The dialogs the sheet draws with no parity case on 2026-12-11 (main at 96b726a78): all hand-built before the
          * "port from HA's source, test from HA's branches" rule, each to be ported (or handed off feature by feature)
@@ -256,6 +240,7 @@ class MoreInfoCoverageRatchetTest {
                 "TURN_OFF" to FeatureBranch(16) { available && has(1) && fanSpeeds > 6 },
                 "TURN_ON" to FeatureBranch(32) { available && has(1) && fanSpeeds > 6 },
             ),
+            "humidifier" to mapOf("MODES" to FeatureBranch(1) { true }),
             "input_boolean" to emptyMap(),
             "input_button" to emptyMap(),
             "input_select" to emptyMap(),

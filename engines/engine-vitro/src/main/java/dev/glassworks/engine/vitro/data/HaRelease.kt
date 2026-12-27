@@ -62,6 +62,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A light group's members get a color slider while its More Info is in color mode; before, no control. */
     LIGHT_GROUP_MEMBER_COLOR(2026, 11),
 
+    /** More Info's dial labels and PendingValueSync for target changes. */
+    MORE_INFO_DIAL_SYNC(2026, 11),
+
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 

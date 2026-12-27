@@ -105,6 +105,7 @@
  "ui.card.humidifier.currently": "Actuellement",
  "ui.card.humidifier.drying": "{name} séchage",
  "ui.card.humidifier.humidifying": "{name} humidification",
+ "ui.card.humidifier.mode": "Mode",
  "ui.card.humidifier.on_entity": "{name} allumé",
  "ui.card.humidifier.state": "État",
  "ui.card.humidifier.target_humidity_entity": "Humidité cible de {name}",

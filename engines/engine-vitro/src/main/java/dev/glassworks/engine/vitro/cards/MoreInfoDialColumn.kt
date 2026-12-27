@@ -14,7 +14,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -202,6 +204,80 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         }
     }
 
+    /**
+     * ha-state-control-humidifier-humidity.ts:54–104 (October), 62–130 (November and December).
+     * DialSteps owns the one-second debounce. From November, keep the sent value as well, until the
+     * latest call fails or HA reports a state after it succeeds. A missing target is never writable.
+     */
+    protected inner class DialTarget(
+        private val dial: ThermostatDialView,
+        private val presenter: MoreInfoPresenter,
+        private val limits: (EntityState) -> ClosedFloatingPointRange<Double>,
+        private val attribute: String,
+        service: String,
+        private val read: (EntityState) -> Number?,
+    ) {
+        private val guarded = HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())
+        private val sync = PendingValueSync()
+        private var latest: Double? = null
+        private var reported: EntityState? = null
+
+        fun reset() {
+            sync.reset()
+            latest = null
+            reported = null
+        }
+
+        private fun live(): EntityState? {
+            val state = ctx.store[entityId]
+            if (state == null || presenter.handOff(entityId, state) != null) {
+                reset()
+                dial.clearControl()
+                return null
+            }
+            return state
+        }
+
+        init {
+            dial.refresh = {
+                // Detach flushes real presses, even when the sheet has already released this binding.
+                live()?.let { show(it) }
+                dial.discardOutOfRangeSteps()
+            }
+            dial.onCommit = commit@{ next ->
+                val s = live() ?: return@commit
+                if (s.state == "unavailable" || read(s) == null || next !in limits(s)) {
+                    show(s)
+                    return@commit
+                }
+                val value: Number = if (next % 1.0 == 0.0) next.toInt() else next
+                val data = JSONObject().put("entity_id", entityId).put(attribute, value)
+                latest = next
+                sync.run({ answer ->
+                    // A canceled drag restores the bound target. A key release compares against it.
+                    if (guarded) show(s)
+                    ctx.callServiceThen(s.domain, service, data, null, answer)
+                }) {
+                    latest = null
+                    bind(ctx.store[entityId])
+                }
+            }
+        }
+
+        fun value(s: EntityState): Double? {
+            val target = read(s)?.toDouble()?.takeUnless { s.state == "unavailable" }
+            if (target == null) sync.reset()
+            // Rebinding the same state (clock tick or menu pick) is not a report from Home Assistant.
+            if (target == null || s !== reported && sync.synced) latest = null
+            if (!guarded && s !== reported) dial.followReport(target)
+            reported = s
+            dial.sliderDescription = if (guarded && target != null) { number ->
+                HaDisplay.attributeName(s, attribute) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
+            } else null
+            return if (guarded) latest ?: target else target
+        }
+    }
+
     private val dialHeight: Float
         get() = frames.firstOrNull { it.first.visibility == VISIBLE }?.first?.measuredHeight
             ?.takeIf { it < ctx.px(320f) }?.toFloat() ?: 320f * ctx.dp
@@ -331,7 +407,12 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                 isClickable = true
                 applyHaRipple(this, 999f, ctx.theme.dark)
                 if (humidityKeys) {
-                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                    contentDescription = if (HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())) {
+                        HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                    } else {
+                        // October has no dedicated humidity labels. Keep both buttons named for TalkBack.
+                        HaText.ui(if (sign > 0) "ui.components.number-buttons.increment" else "ui.components.number-buttons.decrement")
+                    }
                 }
                 setOnGuardedClick { dial.nudge(sign) }
             }

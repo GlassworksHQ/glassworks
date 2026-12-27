@@ -60,11 +60,7 @@ internal object MoreInfoRoute {
     /** A domain HA has a dialog of its own for, which the sheet doesn't draw: HA's frontend, after [customUi]. */
     fun haDialog(domain: String, s: EntityState?): String? = customUi(s) ?: "$domain's dialog"
 
-    /**
-     * HA's `DOMAINS_WITH_MORE_INFO` with no presenter: the sheet has no view for them. Humidifier's is decided by its
-     * presenter ([MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE]), vacuum's and update's by their
-     * features.
-     */
+    /** HA's `DOMAINS_WITH_MORE_INFO` with no presenter of their own. */
     internal val HA_DIALOGS = setOf(
         "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
         "lawn_mower", "person", "remote", "sun", "time",

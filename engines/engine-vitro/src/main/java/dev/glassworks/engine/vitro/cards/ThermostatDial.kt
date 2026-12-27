@@ -62,6 +62,7 @@ internal class ThermostatDialView(
     private val ctx: VitroCardContext,
     unit: String,
     private val showCurrentInDial: Boolean = true,
+    private val humidifierDialog: Boolean = false,
 ) : View(ctx.context), DragControl {
     private val dp = ctx.dp
     /** ha-control-circular-slider: a 24 / 320 ring at radius 145 / 320 of the dial's size. */
@@ -76,7 +77,7 @@ internal class ThermostatDialView(
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     /** The texts in the dial's middle ([DialInfo]). */
     private val info = DialInfo(ctx, unit, showCurrentInDial, object : DialReadings {
-        override val target get() = this@ThermostatDialView.target
+        override val target get() = this@ThermostatDialView.target ?: readOnlyTarget
         override val low get() = this@ThermostatDialView.low
         override val high get() = this@ThermostatDialView.high
         override val step get() = this@ThermostatDialView.step
@@ -84,6 +85,7 @@ internal class ThermostatDialView(
         override val stateLabel get() = this@ThermostatDialView.stateLabel
         override val waterHeater get() = this@ThermostatDialView.waterHeater
         override val humidifier get() = this@ThermostatDialView.humidifier
+        override val climateHumidity get() = humidifier && !showCurrentInDial && !humidifierDialog
         override val rtl get() = pageRtl(this@ThermostatDialView)
     })
 
@@ -104,7 +106,7 @@ internal class ThermostatDialView(
      * side, the current humidity after a water-percent icon, blue while on, the arc from the start (to the end for
      * a dehumidifier).
      */
-    var humidifier = false
+    var humidifier = humidifierDialog
 
     /** A humidifier's `device_class`, or null: a climate's target humidity has none, and an entity needn't have one. */
     var deviceClass: String? = null
@@ -170,7 +172,7 @@ internal class ThermostatDialView(
      */
     private fun describe() {
         val cur = current
-        val t = target
+        val t = target ?: readOnlyTarget
         val parts = ArrayList<String>(5)
         val lo = low
         val hi = high
@@ -186,6 +188,7 @@ internal class ThermostatDialView(
             parts += info.targetText(hi)
             if (cur != null && showCurrentInDial) parts += info.curText(cur)
         } else if (t == null) {
+            if (humidifierDialog && mode != "unavailable") label?.takeIf { it.isNotEmpty() }?.let { parts += it }
             if (stateLabel.isNotEmpty()) parts += stateLabel
             if (cur != null && showCurrentInDial) parts += info.offCurText(cur)
         } else {
@@ -202,6 +205,12 @@ internal class ThermostatDialView(
     private var step = 0.5
     private var current: Double? = null
     private var target: Double? = null
+    /** An unavailable humidifier may still report a target to print, without a thumb or a slider action. */
+    private var readOnlyTarget: Double? = null
+    var sliderDescription: ((Double) -> String)? = null
+
+    /** October's dial reads the live target again even while a button press waits for its timer. */
+    fun followReport(value: Double?) = steps.followReport(value)
 
     /** The ends of a heat/cool range, as shown (a drag or a key moves them before HA hears about it). */
     private var low: Double? = null
@@ -355,7 +364,9 @@ internal class ThermostatDialView(
         low: Double? = null,
         high: Double? = null,
         hvacModes: List<String> = emptyList(),
+        readOnlyTarget: Double? = null,
     ) {
+        this.readOnlyTarget = readOnlyTarget
         val wasRange = isRange
         this.hvacModes = hvacModes
         this.stateLabel = stateLabel
@@ -725,12 +736,13 @@ internal class ThermostatDialView(
                 // HA's third control with the entity unavailable (or a water heater with no target): the state as the
                 // label (grey while unavailable), no big value.
                 val labelColor = if (unavailable) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
-                info.draw(canvas, stateLabel, labelColor, null, cur, ctx.theme.primaryTextColor)
+                info.draw(canvas, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, ctx.theme.primaryTextColor)
                 return
             }
             // ha-state-control-climate-temperature with no target: an empty label, the state (`.primary-state`, 36 px at
             // every size) and the current temperature, in the info's column as any other.
-            info.draw(canvas, "", ctx.theme.primaryTextColor, DialInfo.Primary.STATE, cur, ctx.theme.primaryTextColor)
+            val actionLabel = if (humidifierDialog) label.orEmpty() else ""
+            info.draw(canvas, actionLabel, actionTint ?: ctx.theme.primaryTextColor, DialInfo.Primary.STATE, cur, ctx.theme.primaryTextColor)
             return
         }
         val tint = actionTint ?: ctx.theme.primaryTextColor
@@ -1141,6 +1153,7 @@ internal class ThermostatDialView(
         super.onInitializeAccessibilityNodeInfo(info)
         val t = target
         if (isRange || t == null) return
+        sliderDescription?.let { info.contentDescription = it(t) }
         info.className = SEEK_BAR
         info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_FLOAT, min.toFloat(), max.toFloat(), t.toFloat())
         if (t < max) info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD)
