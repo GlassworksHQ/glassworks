@@ -7,6 +7,9 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+### Added
+- **Structured shard diagnostics.** `ShardContext.diagnostics`, a `ShardDiagnostics` host: `publish(Snapshot)` and `clear()` for redacted, bounded machine-readable status exposed through the local Manage API (`apiVersion` 2, #4812).
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

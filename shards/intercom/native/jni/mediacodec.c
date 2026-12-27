@@ -19,6 +19,7 @@ struct renderer {
 	struct tmr drain;
 	unsigned pending;
 	uint64_t last_output;
+	bool first_frame_reported;
 };
 
 struct renderer *renderer_open(ANativeWindow *window, const char *id)
@@ -43,6 +44,7 @@ static void stop(struct renderer *r)
 		r->codec = NULL;
 	}
 	r->pending = 0;
+	r->first_frame_reported = false;
 }
 
 void renderer_close(struct renderer *r)
@@ -113,6 +115,10 @@ static void drain(struct renderer *r)
 		if (index < 0 || AMediaCodec_releaseOutputBuffer(r->codec, (size_t)index, true) != AMEDIA_OK) {
 			stop(r);
 			return;
+		}
+		if (!r->first_frame_reported && info.size > 0 && !(info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM)) {
+			r->first_frame_reported = true;
+			intercom_video_frame(r->id);
 		}
 		if (r->pending) --r->pending;
 		r->last_output = tmr_jiffies();

@@ -100,7 +100,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
 | 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). If Home Assistant stops answering, the relays fill the screen by themselves, one large card each: tap a card to switch it. Name them under Settings → Wall base, or from Home Assistant with the *Base relay N name* entities (off until you enable them); the names stay on the panel, so they're there during an outage too. |
-| 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
+| 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub (to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack) and `glassworks.dev` (to refresh the static shard catalog when checking updates or opening Shards). |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
 <p align="center">
@@ -294,7 +294,7 @@ Not through Aqara's hub software, which Glassworks disables. Instead, you can ru
 <details>
 <summary><b>Does the panel still contact Aqara's cloud?</b></summary>
 
-No. Glassworks stops Aqara's cloud daemon shortly after boot and disables Aqara's apps and updater. The panel only contacts GitHub to download wake word models on first use and to check for Glassworks updates roughly once a day (plus Silicon Labs' GitHub once if you opt into the Zigbee2MQTT stack). Everything else stays strictly on your local network.
+No. Glassworks stops Aqara's cloud daemon shortly after boot and disables Aqara's apps and updater. The panel only contacts GitHub (to download wake word models on first use and check for Glassworks updates roughly once a day, plus Silicon Labs' GitHub once if you opt into the Zigbee2MQTT stack) and `glassworks.dev` (to refresh the static shard catalog when checking updates or opening Shards). Everything else stays strictly on your local network.
 </details>
 
 <details>

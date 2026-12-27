@@ -635,4 +635,59 @@ class IntercomShardTest {
         assertTrue("about a second, not four", System.currentTimeMillis() - before < 3_000)
         shard.stop()
     }
+
+    @Test fun `structured diagnostics distinguish missing offer, zero packets, display failure and first frame without credentials`() {
+        prefs.edit().putString("server", "192.0.2.10").putString("account", "panel-door").apply()
+        secrets.put("account", "super-secret-sip-password")
+        shard.start(context)
+        settle()
+
+        // 1. SIP registration reported without exposing credentials.
+        sip.listener(SipEvent.Registered("200 OK"))
+        waitFor("registered diagnostics") { context.diagnostics.current?.fields?.get("sip_registration") == "registered" }
+        val regSnap = context.diagnostics.current!!
+        assertFalse(regSnap.fields.values.any { "super-secret-sip-password" in it })
+
+        // 2. Call with audio and NO video offer.
+        sip.listener(SipEvent.Incoming("call-no-offer", "sip:door@192.0.2.10", "Front Gate", media = Media.NONE))
+        waitFor("ringing") { context.diagnostics.current?.fields?.get("call_state") == "ringing" }
+        sip.listener(SipEvent.Established("call-no-offer", media = Media.NONE))
+        waitFor("missing offer diagnosis") { context.diagnostics.current?.fields?.get("video_diagnosis") == "no_video_offer" }
+        val noOffer = context.diagnostics.current!!
+        assertEquals("false", noOffer.fields["video_offered"])
+        assertEquals("true", noOffer.fields["audio_established"])
+        assertFalse("caller name is not leaked into diagnostics", noOffer.fields.values.any { "Front Gate" in it })
+        sip.listener(SipEvent.Closed("call-no-offer", "Normal"))
+        waitFor("retained after hang-up") { context.diagnostics.current?.fields?.get("call_scope") == "last" }
+        assertEquals("no_video_offer", context.diagnostics.current!!.fields["video_diagnosis"])
+
+        // 3. Call with video offer, 0 packets received.
+        val recvVideo = Media(receiving = true, sending = false, canSend = false, maxPixels = 640 * 480)
+        sip.listener(SipEvent.Incoming("call-no-pkts", "sip:door@192.0.2.10", "Door", media = recvVideo))
+        sip.listener(SipEvent.Established("call-no-pkts", media = recvVideo))
+        waitFor("no packets diagnosis") { context.diagnostics.current?.fields?.get("video_diagnosis") == "no_packets_received" }
+        assertEquals("true", context.diagnostics.current!!.fields["video_offered"])
+        assertEquals("0", context.diagnostics.current!!.fields["video_packets_received"])
+        assertEquals(dev.glassworks.shard.ShardStatus.State.PROBLEM, context.diagnostics.current!!.state)
+
+        // 4. Packets arrive, then fail to display (packets dropped / no surface or no rendered frame).
+        sip.listener(SipEvent.VideoStats("call-no-pkts", packetsReceived = 35, packetsDropped = 35))
+        waitFor("packets received recorded") { context.diagnostics.current?.fields?.get("video_packets_received") == "35" }
+        assertEquals("35", context.diagnostics.current!!.fields["video_packets_dropped"])
+        assertEquals("false", context.diagnostics.current!!.fields["video_first_frame_displayed"])
+        assertTrue(context.diagnostics.current!!.fields["video_diagnosis"] in setOf("surface_not_attached", "packets_dropped", "display_failed"))
+
+        // 5. Decoder configures and displays first frame -> diagnosis becomes "displayed".
+        sip.listener(SipEvent.VideoSize("call-no-pkts", 1280, 720))
+        sip.listener(SipEvent.VideoFrameDisplayed("call-no-pkts"))
+        waitFor("first frame displayed") { context.diagnostics.current?.fields?.get("video_diagnosis") == "displayed" }
+        val okSnap = context.diagnostics.current!!
+        assertEquals("true", okSnap.fields["video_first_frame_displayed"])
+        assertEquals("1280", okSnap.fields["video_width"])
+        assertEquals("720", okSnap.fields["video_height"])
+        assertEquals(dev.glassworks.shard.ShardStatus.State.OK, okSnap.state)
+
+        sip.listener(SipEvent.Closed("call-no-pkts", "Normal"))
+        shard.stop()
+    }
 }

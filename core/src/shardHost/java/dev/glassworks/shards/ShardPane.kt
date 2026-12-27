@@ -22,6 +22,7 @@ import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.ShardDiagnostics
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.ShardSdk
 import dev.glassworks.shard.ShardStatus
@@ -140,6 +141,12 @@ class ShardPane(
     /** The shard's status line (#2492), for the Shards pages; none while it isn't running. */
     private val status = ShardStatusLine(main)
     val statusLine: ShardStatusLine.Line? get() = if (running) status.current else null
+
+    /** Structured, redacted diagnostics contributed by the shard (#4812); none while it isn't running. */
+    private val diagnosticsStore = ShardDiagnosticsStore()
+    val diagnosticsSnapshot: ShardDiagnosticsStore.Stored? get() = if (running) diagnosticsStore.current else null
+    /** Whether [start] has completed and [stop] has not yet run. */
+    internal val isRunning: Boolean get() = running
     private var starting = false
 
     override fun start() {
@@ -186,6 +193,7 @@ class ShardPane(
         session.fullScreen.stop()
         session.mediaPlayers.stop()
         speaker.release()
+        diagnosticsStore.stop()
         checked = emptyList()
         settingItems = emptyList()
         buttonLines.clear()
@@ -212,6 +220,7 @@ class ShardPane(
             session.mediaPlayers.stop()
             speaker.release()
             status.stop()
+            diagnosticsStore.stop()
             buttonLines.clear()
         }
     }
@@ -382,6 +391,7 @@ class ShardPane(
         )
         override val settings: SettingsHost get() = settingsHost
         override val status: ShardStatus get() = this@ShardPane.status
+        override val diagnostics: ShardDiagnostics get() = this@ShardPane.diagnosticsStore
         private val panelControls = services.panel?.Controls(loaded.id) { deliver(it) }
         override val panel: dev.glassworks.shard.PanelControls = panelControls ?: NoPanel
 

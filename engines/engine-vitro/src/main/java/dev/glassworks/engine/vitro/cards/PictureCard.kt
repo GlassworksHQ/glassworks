@@ -135,6 +135,9 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         ) { bmp -> showBitmap(bmp) }
     }
 
+    /** Whether this card runs a live camera stream (`camera_view: live`). */
+    internal val hasLiveCamera: Boolean get() = stream
+
     /** Its camera's feed, or null. Tests. */
     internal val feedForTests: LiveCameraFeed? get() = feed
 

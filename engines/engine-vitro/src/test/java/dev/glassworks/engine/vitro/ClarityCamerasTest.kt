@@ -405,4 +405,27 @@ class ClarityCamerasTest {
         assertEquals(3, w.getInt("found"))
         assertTrue(cams.allPlaying(VIEW, names, WEB_RTC, 1000.0))
     }
+
+    @Test
+    fun allActiveSinceRequiresAnOpenStreamWithAFrameAtOrAfterSince() {
+        val names = listOf("camera.clarity_cam_0", "camera.clarity_cam_1")
+        val a = open(names[0], WEB_RTC, 1100.0)
+        val b = open(names[1], WEB_RTC, 1100.0)
+        play(a, 1500.0, 5000.0)
+        play(b, 1500.0, 5000.0)
+        // Camera 1 rested and closed before repositioning at 20 s; camera 0 stayed open with rendering off.
+        t = 12_000.0
+        b.close()
+        t = 20_000.0
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Camera 0 draws a fresh frame once back on screen, but camera 1 has only reopened with no frame yet.
+        val b2 = open(names[1], WEB_RTC, 20_100.0)
+        t = 20_150.0
+        inner(a).listener!!.onFrameRendered()
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Once camera 1's woken stream renders its first frame, both are active since 20 s.
+        t = 20_600.0
+        inner(b2).listener!!.onFirstFrame(500)
+        assertTrue(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+    }
 }
