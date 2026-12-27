@@ -218,7 +218,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             usePanelLogin = false
             signedOutHere = false
             if (setupPreview) closeSetupPreview()
-            if (!testing) loadDashboard()
+            if (!testing) {
+                page?.onSignInChanged()
+                loadDashboard()
+            }
         } else {
             Log.i(TAG, "Signed out; showing the sign-in screen")
             pageAuth.redirectGuard.reset()

@@ -244,6 +244,8 @@ class VitroSession(
      */
     val followWhile: (entityIds: Set<String>) -> () -> Unit = { ids -> ids.forEach(watchEntity); { } },
     val openAssist: (startListening: Boolean, pipelineId: String) -> Unit = { _, _ -> },
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`); null when untracked in standalone card tests. */
+    val currentSignIn: (() -> Long)? = null,
 ) {
     /** The page's window ([VitroView.viewport], which sets it here), which media queries, `vw` and `vh` ask for; null for a card outside a page (tests). */
     internal var viewport: HostViewport? = null

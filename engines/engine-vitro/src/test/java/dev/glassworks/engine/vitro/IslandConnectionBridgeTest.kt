@@ -318,4 +318,66 @@ class IslandConnectionBridgeTest {
         assertEquals("second-token", sent.ofType("auth").last().getString("token"))
         assertEquals("the reply names its request", 7, sent.ofType("auth").last().getInt("rid"))
     }
+
+    @Test fun bridgeDropsServiceWsSubscribeMoreInfoActionAndNavigateAfterSignInChange() {
+        var currentGen = 1L
+        val services = ArrayList<String>()
+        val wsCalls = ArrayList<String>()
+        val moreInfos = ArrayList<String>()
+        val navs = ArrayList<String>()
+        val session = dev.glassworks.engine.vitro.ui.VitroSession(
+            haBase = "http://192.0.2.10:8123",
+            store = EntityStore(),
+            accessToken = { token },
+            callService = { d, s, _, _ -> services += "$d.$s" },
+            callWs = { msg, done -> wsCalls += msg.optString("type"); done(true, JSONObject(), null) },
+            navigate = { navs += it },
+            openMoreInfo = { moreInfos += it },
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+            islandServer = islands,
+            openIslandPage = { RecordingPage(activity) },
+            subscribeWsStarted = { msg, onStarted, onEvent, onError ->
+                val sub = Sub(msg, onStarted, onEvent, onError)
+                subs += sub
+                onStarted()
+                ({ sub.cancelled = true })
+            },
+            currentSignIn = { currentGen },
+        )
+        val ctx = VitroCardContext(session, dev.glassworks.engine.vitro.ui.CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true)))
+        val view = WebIslandCardView(ctx, card())
+        activity.setContentView(view)
+        idle()
+        val sent = ArrayList<JSONObject>()
+        val send: (JSONObject) -> Unit = { synchronized(sent) { sent += it } }
+        slot().onConnected(send)
+
+        // While sign-in 1 is active, bridge messages execute normally.
+        view.handleIslandMessage(JSONObject().put("type", "callService").put("domain", "light").put("service", "turn_on"), send)
+        assertEquals(listOf("light.turn_on"), services)
+
+        // Queue main-thread actions (moreInfo, action, navigate) while signIn == 1, then switch signIn to 2 before main runs.
+        view.handleIslandMessage(JSONObject().put("type", "moreInfo").put("entity_id", "light.queued"), send)
+        view.handleIslandMessage(JSONObject().put("type", "action").put("action", JSONObject().put("action", "more-info")).put("entity", "light.queued_act"), send)
+        view.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "/queued"), send)
+        currentGen = 2L
+        idle()
+        assertTrue("queued moreInfo must be dropped after sign-in change", moreInfos.isEmpty())
+        assertTrue("queued navigate must be dropped after sign-in change", navs.isEmpty())
+
+        // Messages paused before dispatch and resumed after sign-in change are all dropped at the single dispatch gate.
+        view.handleIslandMessage(JSONObject().put("type", "callService").put("domain", "lock").put("service", "unlock"), send)
+        view.handleIslandMessage(JSONObject().put("type", "callWs").put("id", 1).put("msg", JSONObject().put("type", "get_states")), send)
+        view.handleIslandMessage(subscribe(1, "scheduler/subscribe"), send)
+        view.handleIslandMessage(JSONObject().put("type", "moreInfo").put("entity_id", "light.after"), send)
+        view.handleIslandMessage(JSONObject().put("type", "action").put("action", JSONObject().put("action", "call-service").put("service", "lock.unlock")), send)
+        view.handleIslandMessage(JSONObject().put("type", "navigate").put("path", "/after"), send)
+        idle()
+        assertEquals("no service call after sign-in change", listOf("light.turn_on"), services)
+        assertTrue("no WS call after sign-in change", wsCalls.isEmpty())
+        assertTrue("no subscription after sign-in change", subs.isEmpty())
+        assertTrue("no moreInfo after sign-in change", moreInfos.isEmpty())
+        assertTrue("no navigate after sign-in change", navs.isEmpty())
+    }
 }

@@ -54,6 +54,7 @@ import java.util.concurrent.atomic.AtomicInteger
 class VitroSignInTest {
     @get:Rule val mainThread = MainThreadChecks()
     @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+    @get:Rule val lockOrder = LockOrderChecks()
 
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
@@ -518,9 +519,176 @@ class VitroSignInTest {
         assertEquals(3L, ok.signIn)
         assertFalse("never logged", ok.toString().contains("made-up"))
         // A sign-in the core deleted (HA answered `invalid_grant`), or none at all: the sign-in.
-        assertEquals(HaToken.SignedOut("invalid_grant"), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("invalid_grant", signedOut = true)))
+        assertEquals(HaToken.SignedOut("invalid_grant", signIn = 3L), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("invalid_grant", signedOut = true, signIn = 3L)))
         // Anything else (a timeout, no network, a 5xx) may pass: tried again.
-        assertEquals(HaToken.Transient("network"), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("network", signedOut = false)))
+        assertEquals(HaToken.Transient("network", signIn = 3L), HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("network", signedOut = false, signIn = 3L)))
+    }
+
+    @Test fun activityRecreationAfterUserChangeNeverReplaysUserAsPostAsUserB() {
+        val inFlight = java.util.concurrent.CountDownLatch(1)
+        val releaseA = java.util.concurrent.CountDownLatch(1)
+        val seenAuths = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val backend = dev.glassworks.web.HttpServer(0, { req ->
+            seenAuths += req.headers["authorization"]
+            if (req.headers["authorization"] == "Bearer token-A") {
+                inFlight.countDown()
+                releaseA.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                dev.glassworks.web.HttpResponse.text(401, "401: Unauthorized")
+            } else {
+                dev.glassworks.web.HttpResponse.text(200, """{"ok":true}""")
+            }
+        }, java.net.InetAddress.getLoopbackAddress()).also { it.start() }
+        try {
+            val haBase = "http://127.0.0.1:${backend.localPort}"
+            val haDash = "$haBase/wall-test/living"
+            val haSettings = EngineSettings(secureHosts = listOf("127.0.0.1"), zoom = 1f, remoteDebugging = false, dashboard = haDash)
+            var signInGen = 1L
+            var curTok: HaToken = HaToken.Ok("token-A", signIn = 1L)
+            server.acceptedTokens = setOf("token-A", "token-B", "token-B-fresh")
+            val e = VitroEngine(
+                fallback = fallback, settings = { haSettings },
+                tokenProvider = { _, done -> done(curTok) },
+                socketFactory = server::connect,
+                testDashboard = { null },
+                signedInBase = { haBase },
+                signInNumber = { signInGen },
+            ).also { engine = it }
+            val p1 = e.open(activity, host, Color.BLACK).also { page = it; idle() }
+            p1.load(haDash)
+            awaitMain("page 1 ready as user A") { host.messages("ready").isNotEmpty() }
+
+            val islandOrigin = e.islandOrigin(activity)
+            val postUrl = "$islandOrigin${e.islandServer.capPath}/api/services/lock/unlock"
+            val postReply = java.util.concurrent.CompletableFuture<Int>()
+            Thread {
+                val conn = java.net.URL(postUrl).openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.outputStream.use { it.write("""{"entity_id":"lock.front"}""".toByteArray()) }
+                postReply.complete(conn.responseCode)
+                conn.disconnect()
+            }.start()
+            assertTrue("user A POST reached HA", inFlight.await(5, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Sign out A, sign in as B with a new process-wide sign-in number, and recreate the Activity (new VitroPage).
+            signInGen = 2L
+            p1.onSignedOut()
+            signInGen = 3L
+            curTok = HaToken.Ok("token-B", signIn = 3L)
+            val activity2 = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val readyBefore = host.messages("ready").size
+            val p2 = e.open(activity2, host, Color.BLACK).also { page = it; idle() }
+            p2.load(haDash)
+            awaitMain("recreated page 2 ready as user B") { host.messages("ready").size > readyBefore }
+
+            releaseA.countDown()
+            assertEquals("user A POST gets 401 instead of replaying as B", 401, postReply.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals("user B token was never sent for A's POST", listOf("Bearer token-A"), seenAuths.toList())
+
+            // Same sign-in across activity recreation (ordinary token renewal for user B) still retries once.
+            seenAuths.clear()
+            curTok = HaToken.Ok("token-A", signIn = 3L)
+            val activity3 = Robolectric.buildActivity(Activity::class.java).setup().get()
+            val readyBefore3 = host.messages("ready").size
+            val p3 = e.open(activity3, host, Color.BLACK).also { page = it; idle() }
+            p3.load(haDash)
+            awaitMain("recreated page 3 ready on same sign-in 3") { host.messages("ready").size > readyBefore3 }
+            curTok = HaToken.Ok("token-B-fresh", signIn = 3L)
+            val conn2 = java.net.URL(postUrl).openConnection() as java.net.HttpURLConnection
+            conn2.requestMethod = "POST"
+            conn2.doOutput = true
+            conn2.outputStream.use { it.write("""{"entity_id":"light.lamp"}""".toByteArray()) }
+            assertEquals("same sign-in retries after 401", 200, conn2.responseCode)
+            conn2.disconnect()
+            assertEquals(listOf("Bearer token-A", "Bearer token-B-fresh"), seenAuths.toList())
+        } finally {
+            releaseA.countDown()
+            backend.stop()
+        }
+    }
+
+    @Test fun delayedSignedOutCannotClosePanelLoginPageOrNewSignIn() {
+        val authExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val holdLookup = java.util.concurrent.CountDownLatch(1)
+        val lookupStarted = java.util.concurrent.CountDownLatch(1)
+        var signInGen = 1L
+        var holdNext = false
+        try {
+            val e = VitroEngine(
+                fallback = fallback, settings = { settings },
+                tokenProvider = { force, done ->
+                    authExec.execute {
+                        if (holdNext) {
+                            lookupStarted.countDown()
+                            holdLookup.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                        done(if (force) refreshed else cached)
+                    }
+                },
+                socketFactory = server::connect,
+                testDashboard = { null },
+                signInNumber = { signInGen },
+            ).also { engine = it }
+            val p = e.open(activity, host, Color.BLACK).also { page = it; idle() }
+            cached = HaToken.Ok(FakeHaServer.TOKEN, signIn = 1L)
+            refreshed = cached
+            p.load(living)
+            awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+
+            // Sign out, post-sign-out load starts an async lookup, then user opens panel login (/auth/authorize).
+            signInGen = 2L
+            cached = HaToken.SignedOut("not signed in", signIn = 2L)
+            refreshed = cached
+            holdNext = true
+            p.onSignedOut()
+            p.load(living)
+            idle()
+            assertTrue("post-sign-out lookup started", lookupStarted.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val loginUrl = "$base/auth/authorize?client_id=http%3A%2F%2F192.0.2.20%3A8099%2F"
+            p.load(loginUrl)
+            idle()
+            val loginFallback = fallback.pages.last()
+            assertTrue("panel login opened in fallback", loginFallback.loads.contains(loginUrl))
+            assertFalse("panel login is open", loginFallback.closed)
+
+            // Release the held SignedOut answer: it must NOT close the login page the user just opened.
+            holdLookup.countDown()
+            runFor(250)
+            assertFalse("delayed SignedOut must not close panel login page", loginFallback.closed)
+
+            // Also verify a stale SignedOut carrying an old sign-in number cannot close user B's new session.
+            holdNext = false
+            signInGen = 3L
+            server.acceptedTokens = setOf(FakeHaServer.TOKEN, "token-B")
+            cached = HaToken.Ok("token-B", signIn = 3L)
+            refreshed = cached
+            val readyBefore = host.messages("ready").size
+            p.onSignInChanged()
+            p.load(living)
+            awaitMain("user B ready") { host.messages("ready").size > readyBefore }
+            // Periodic check delivers a stale SignedOut with old signIn=2 while signInGen is 3.
+            cached = HaToken.SignedOut("not signed in", signIn = 2L)
+            refreshed = cached
+            client(p)!!.refreshToken(force = false) {}
+            runFor(250)
+            assertNotNull("stale SignedOut with old signIn must not close user B's dashboard", vitroView(p).dashboard)
+            assertNotNull("user B's client stays alive", client(p))
+        } finally {
+            holdLookup.countDown()
+            authExec.shutdownNow()
+        }
+    }
+
+    @Test fun signOutDismissesOpenToasts() {
+        val p = readyPage()
+        val vv = vitroView(p)
+        vv.showToast(dev.glassworks.engine.vitro.ui.HaToast("Failed to perform action", durationMs = 10_000L))
+        idle()
+        assertEquals(listOf("Failed to perform action"), vv.toastMessages)
+        p.onSignedOut()
+        idle()
+        assertTrue("open toasts must be dismissed on sign-out: ${vv.toastMessages}", vv.toastMessages.isEmpty())
     }
 
     /**

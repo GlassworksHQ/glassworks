@@ -111,6 +111,8 @@ class VitroEngine(
     },
     /** The Home Assistant the panel's sign-in is for ([HaAuth.signedInBase]): its token goes to that origin only. */
     private val signedInBase: () -> String? = { dev.glassworks.auth.HaAuth.signedInBase },
+    /** Process-wide monotonic sign-in number (`HaAuth.signInGeneration`); null only for synthetic test providers. */
+    private val signInNumber: (() -> Long)? = if (tokenProvider === HaToken.panel) ({ dev.glassworks.auth.HaAuth.signInGeneration }) else null,
 ) : Engine {
 
     @Volatile private var activeInProcess: Boolean? = null
@@ -723,8 +725,8 @@ class VitroEngine(
         @Volatile private var pendingViewPath: String? = null
         @Volatile var cachedToken: String? = null
 
-        /** Origin, token, and sign-in epoch published as one value so 401 retries never cross sign-ins. */
-        private val signInEpoch = java.util.concurrent.atomic.AtomicLong(0L)
+        /** Origin, token, and process-wide sign-in number published as one value so 401 retries never cross sign-ins. */
+        @Volatile private var pageSignIn: Long? = null
         @Volatile private var cachedSession: Triple<String, String, Long>? = null
 
         fun resourceUrls(): List<String> = vitroView.resourcesList.map { it.url }
@@ -824,7 +826,7 @@ class VitroEngine(
             },
             pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
             showToast = { toast -> vitroView.showToast(toast) },
-            openAssist = vitroView::openAssist,
+            openAssist = vitroView::openAssist, currentSignIn = signInNumber,
         ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
 
         private val history = ArrayDeque<String>()
@@ -1080,7 +1082,7 @@ class VitroEngine(
             vitroView.showStatus("Connecting to Home Assistant…")
             client?.close()
             val generation = retireClient()
-            val clientEpoch = signInEpoch.incrementAndGet()
+            pageSignIn = signInNumber?.invoke()
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
             val signInWatch = VitroSignIn.Watch()
@@ -1089,43 +1091,25 @@ class VitroEngine(
             val listener = WsListener(generation, origin, dashPath, refusals)
             val wsClient = HaDashboardClient(
                 haBase = origin,
-                tokenProvider = { force, done ->
-                    // The panel's token is for the Home Assistant it is set to: never hand it to another origin.
-                    if (!tokenAllowed(origin)) {
-                        if (withheldLogged.compareAndSet(false, true)) {
-                            Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's")
+                tokenProvider = VitroSignIn.clientTokens(
+                    origin = origin, provider = refusals.wrap(tokenProvider), tokenAllowed = { tokenAllowed(origin) },
+                    onWithheld = { if (withheldLogged.compareAndSet(false, true)) Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's") },
+                    onMovedAway = { Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant") },
+                    isCurrent = { generation == clientGeneration }, signInNumber = signInNumber, watch = signInWatch, warm = listener.warm,
+                    onValid = { tok, sn ->
+                        VitroCardContext.noteToken(tok)
+                        val changed = cachedSession?.first != origin || cachedSession?.second != tok || cachedSession?.third != sn
+                        cachedToken = tok; cachedSession = Triple(origin, tok, sn)
+                        if (changed) tokenWatchers.forEach { runCatching { it() } }
+                    },
+                    onClearSession = { cachedToken = null; cachedSession = null },
+                    onSignInChanged = { main.post { if (generation == clientGeneration && !disposed) signInChanged() } },
+                    onSignedOut = { sn ->
+                        main.post {
+                            if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) signedOut(origin)
                         }
-                        done(HaToken.Withheld("another origin than the panel's"))
-                    } else {
-                        refusals.wrap(tokenProvider)(force) given@{ result ->
-                            // Checked again on delivery: the panel's Home Assistant may have changed while the token
-                            // was on its way, and then this token is the next one's, not this client's.
-                            if (!tokenAllowed(origin)) {
-                                Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
-                                done(HaToken.SignedOut("the panel moved to another Home Assistant"))
-                                return@given
-                            }
-                            if (result is HaToken.Ok && generation == clientGeneration) {
-                                if (signInWatch.changed(result)) {
-                                    cachedToken = null; cachedSession = null
-                                    main.post { if (generation == clientGeneration && !disposed) signInChanged() }
-                                } else {
-                                    val tok = result.token
-                                    VitroCardContext.noteToken(tok)
-                                    val changed = cachedSession?.first != origin || cachedSession?.second != tok
-                                    cachedToken = tok; cachedSession = Triple(origin, tok, clientEpoch)
-                                    if (changed) tokenWatchers.forEach { runCatching { it() } }
-                                }
-                            }
-                            if (generation == clientGeneration && result !is HaToken.Transient) listener.warm.token((result as? HaToken.Ok)?.token)
-                            if (result is HaToken.SignedOut && generation == clientGeneration) {
-                                cachedToken = null; cachedSession = null
-                                main.post { if (generation == clientGeneration && !disposed) signedOut(origin) }
-                            }
-                            done(result)
-                        }
-                    }
-                },
+                    },
+                ),
                 store = store,
                 connect = socketFactory,
                 listener = listener,
@@ -1365,6 +1349,10 @@ class VitroEngine(
 
         override fun onSignedOut() { if (!disposed) clearForSignOut(currentOrigin) }
 
+        override fun onSignInChanged() {
+            if (!disposed && pageSignIn != null && (signInNumber == null || pageSignIn != signInNumber.invoke())) clearForSignOut(currentOrigin)
+        }
+
         private fun closeDialogs() {
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity); dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
             dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView); dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
@@ -1372,7 +1360,7 @@ class VitroEngine(
 
         /** Drops the active session, views, Assist, fallback, dialogs and back history on sign-out (#4789). */
         private fun clearForSignOut(base: String?) {
-            signInEpoch.incrementAndGet()
+            pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
             assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
             fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
@@ -1387,14 +1375,17 @@ class VitroEngine(
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
             val historyPanel = NativePanels.isOpen(vitroView); val reloadUrl = currentUrl
-            signInEpoch.incrementAndGet()
+            pageSignIn = null
             handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null; assist.close()
             dropClient(currentOrigin ?: return); forgetServer(); displayedDashboard = null
             if (nativeActive || historyPanel) reloadUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
 
         /** Periodic check saw SignedOut while connected (#4789): clear everything and hand off to sign-in. */
-        private fun signedOut(base: String) { clearForSignOut(base); host.onLocationChange("$base/auth/authorize") }
+        private fun signedOut(base: String) {
+            if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) return
+            clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
+        }
 
         /** With no client the request could never be sent. Report it immediately with HA's toast. */
         private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
@@ -1468,6 +1459,7 @@ class VitroEngine(
          */
         private fun openInFallback(rawUrl: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
             val url = linkState.takeFallbackUrl(rawUrl).also { if (it != rawUrl) currentUrl = it }
+            if (FrontendUrls.isAuthorizePage(url, currentOrigin ?: OAuth.origin(url))) { follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null }
             recorder.frontend(url, newDocument = true)
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
@@ -1591,7 +1583,7 @@ class VitroEngine(
                 cache = if (warmStart) WarmDashboardCache.of(activity) else null, origin = origin, firstPath = firstPath,
                 view = vitroView, current = { generation == clientGeneration && !disposed }, client = { ownClient }, post = ::post,
                 viewPath = { pendingViewPath }, follow = { path, config -> ownClient?.let { followFirstView(it, path, config) } },
-                show = { path, config -> showConfig(path, config, kept = true) },
+                show = { path, config -> showConfig(path, config, kept = true) }, currentSignIn = signInNumber,
             )
 
             override fun onAccessKnown() {
