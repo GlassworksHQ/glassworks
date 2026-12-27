@@ -47,7 +47,7 @@ class PictureElementsIconTest {
     fun anIconElementIsCentredWithTheLineItSitsOn() {
         val ctx = testContext(activity, EntityStore())
         val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject(
-            """{"type": "picture-elements", "image": "/x.png", "elements": [{"type": "icon", "icon": "mdi:lightbulb-off", "style": {"left": "75%", "top": "40%"}}]}""")))
+            """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [{"type": "icon", "icon": "mdi:lightbulb-off", "style": {"left": "75%", "top": "40%"}}]}""")))
         activity.setContentView(card)
         idleMainLooper()
         val icon = all(card).filterIsInstance<MdiIconView>().single()
@@ -68,7 +68,7 @@ class PictureElementsIconTest {
         val store = EntityStore()
         store.markSnapshot(emptySet())
         fun card(more: String) = PictureElementsCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
-            """{"type": "picture-elements", "image": "/x.png", "elements": [{"type": "icon", "icon": "mdi:lamp"$more, "style": {"left": "50%", "top": "50%"}}]}""")))
+            """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [{"type": "icon", "icon": "mdi:lamp"$more, "style": {"left": "50%", "top": "50%"}}]}""")))
             .also { activity.setContentView(it); idleMainLooper() }
         fun seen(card: View): Pair<List<Int>, Bitmap> {
             idleMainLooper()
@@ -95,7 +95,7 @@ class PictureElementsIconTest {
         store.markSnapshot(emptySet())
         fun read(more: String): String? {
             val card = PictureElementsCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(
-                """{"type": "picture-elements", "image": "/x.png", "elements": [{"type": "icon", "icon": "mdi:lamp"$more, "style": {"left": "50%", "top": "50%"}}]}""")))
+                """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [{"type": "icon", "icon": "mdi:lamp"$more, "style": {"left": "50%", "top": "50%"}}]}""")))
             activity.setContentView(card)
             idleMainLooper()
             return (all(card).filterIsInstance<MdiIconView>().single().parent as View).contentDescription?.toString()

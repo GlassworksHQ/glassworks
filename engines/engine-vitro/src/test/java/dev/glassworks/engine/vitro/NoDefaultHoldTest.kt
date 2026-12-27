@@ -52,9 +52,10 @@ class NoDefaultHoldTest {
     private val events = ArrayList<String>()
     private val looper get() = shadowOf(Looper.getMainLooper())
 
+    // These tests press the card with its entity on or locked. No picture needs to load.
     private val cards = listOf(
-        """"type": "picture-entity", "entity": "light.a", "image": "/local/a.png"""",
-        """"type": "picture-glance", "entity": "light.a", "image": "/local/a.png", "entities": []""",
+        """"type": "picture-entity", "entity": "light.a", "state_image": {"off": "/local/a.png"}""",
+        """"type": "picture-glance", "entity": "light.a", "state_image": {"off": "/local/a.png"}, "entities": []""",
         """"type": "gauge", "entity": "sensor.a"""",
         """"type": "weather-forecast", "entity": "weather.a"""",
         """"type": "entity", "entity": "sensor.a"""",
@@ -286,7 +287,7 @@ class NoDefaultHoldTest {
     fun aPictureGlancesBarTakesItsTouches() {
         // `.box` lies beside the image that has the actions, not in it.
         store.putLocal(EntityState("lock.front", "locked", emptyMap()))
-        val glance = """"type": "picture-glance", "title": "Front", "entity": "lock.front", "image": "/local/a.png", "entities": []"""
+        val glance = """"type": "picture-glance", "title": "Front", "entity": "lock.front", "state_image": {"off": "/local/a.png"}, "entities": []"""
         for (ms in listOf(40L, long)) {
             press(shown(glance, """, "tap_action": {"action": "toggle"}"""), ms, x = 30f, y = 285f)
             assertEquals("the title after $ms ms", emptyList<String>(), events)

@@ -52,7 +52,7 @@ class PictureElementsConditionalTest {
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store, now = { now },
             haUser = { JSONObject().put("id", userId) }, openMoreInfo = { opened += it }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card

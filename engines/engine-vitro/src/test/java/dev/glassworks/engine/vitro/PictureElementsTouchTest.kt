@@ -67,7 +67,7 @@ class PictureElementsTouchTest {
                 calls += "$d.$s"
                 entities += (target?.opt("entity_id") ?: data?.opt("entity_id")).toString()
             }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", $extra"elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", $extra"elements": [$elements]}""")))
         if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(card)
         idleMainLooper()

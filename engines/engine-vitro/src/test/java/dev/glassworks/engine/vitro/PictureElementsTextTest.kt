@@ -57,7 +57,7 @@ class PictureElementsTextTest {
 
     private fun card(elements: String, themeVars: Map<String, String> = emptyMap()): PictureElementsCardView {
         val theme = testTheme().let { it.copy(vars = it.vars + themeVars) }
-        val card = PictureElementsCardView(testContext(activity, store, theme = theme), LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(testContext(activity, store, theme = theme), LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card

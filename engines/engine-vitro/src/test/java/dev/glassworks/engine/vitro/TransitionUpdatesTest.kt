@@ -257,7 +257,7 @@ class TransitionUpdatesTest {
         answered("light.kitchen", "switch.patio")
         store.putLocal(light())
         store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
-        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "image": "/local/floor.png", "entities": ["light.kitchen", "switch.patio"]}"""))
+        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "camera_image": "camera.floor_plan", "entities": ["light.kitchen", "switch.patio"]}"""))
         idle()
         val icons = all(glance).filterIsInstance<MdiIconView>().filter { it.shownIn(glance) }
         assertEquals(2, icons.size)

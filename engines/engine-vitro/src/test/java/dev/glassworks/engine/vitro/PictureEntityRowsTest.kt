@@ -54,7 +54,7 @@ class PictureEntityRowsTest {
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections",
             "sections": [{"type": "grid", "cards": [
-                {"type": "picture-entity", "entity": "sensor.porch", "image": "/local/porch.jpg" $options},
+                {"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/porch.jpg"} $options},
                 {"type": "tile", "entity": "sensor.porch", "grid_options": {"columns": 12}}]}]}]}""")), null)
         vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1280, 800)
@@ -163,7 +163,7 @@ class PictureEntityRowsTest {
                         {"type": "conditional",
                          "conditions": [{"condition": "state", "entity": "input_boolean.show", "state": "on"}],
                          "grid_options": {"rows": 2, "columns": 6},
-                         "card": {"type": "picture-entity", "entity": "sensor.porch", "image": "/local/porch.jpg",
+                         "card": {"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/porch.jpg"},
                              "aspect_ratio": "1:1", "grid_options": {"rows": 2, "columns": 6}}}]}]}]}""",
                 ),
             ),

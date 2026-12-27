@@ -52,7 +52,7 @@ class PictureServiceButtonTest {
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store,
             callServiceThen = { domain, service, data, target, done -> calls += "$domain.$service $data $target"; pending += done }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card

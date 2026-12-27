@@ -403,7 +403,7 @@ class PictureElementsPart2Test {
         val fallbackCard = buildCard(
             """{
                 "type": "picture-elements",
-                "image": "/x.png",
+                "camera_image": "camera.floor_plan",
                 "elements": [
                     {"type": "state-label", "entity": "sensor.t", "prefix": "U ", "style": {"left": "20%", "top": "20%", "font-family": "NoSuchFont"}},
                     {"type": "state-label", "entity": "sensor.t", "prefix": "I ", "style": {"left": "20%", "top": "50%", "font-family": "inherit"}},
@@ -428,7 +428,7 @@ class PictureElementsPart2Test {
         val beforeLocale = HaLocale.current
         HaLocale.set(FrontendLocale(language = "ka"), notify = false)
         try {
-            val kaCard = buildCard("""{"type":"picture-elements","image":"/x.png","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","font-family":"NoSuchFont"}}]}""")
+            val kaCard = buildCard("""{"type":"picture-elements","camera_image":"camera.floor_plan","elements":[{"type":"state-label","entity":"sensor.t","style":{"left":"50%","top":"50%","font-family":"NoSuchFont"}}]}""")
             assertEquals(Typeface.create(Typeface.SERIF, Typeface.NORMAL), all(kaCard).filterIsInstance<TextView>().single().typeface)
         } finally {
             HaLocale.set(beforeLocale, notify = false)
@@ -453,7 +453,7 @@ class PictureElementsPart2Test {
                         "views": [{
                             "cards": [{
                                 "type": "picture-elements",
-                                "image": "/x.png",
+                                "camera_image": "camera.floor_plan",
                                 "elements": [
                                     {"type": "state-label", "entity": "sensor.t", "prefix": "L ", "style": {"left": "25%", "top": "30%", "font-family": "LateFont, sans-serif"}},
                                     {"type": "state-badge", "entity": "sensor.t", "style": {"left": "60%", "top": "30%", "font-family": "LateFont, sans-serif"}},
@@ -498,7 +498,7 @@ class PictureElementsPart2Test {
         val card = buildCard(
             """{
                 "type": "picture-elements",
-                "image": "/x.png",
+                "camera_image": "camera.floor_plan",
                 "elements": [
                     {"type": "state-label", "entity": "sensor.t", "prefix": "It ", "style": {"left": "25%", "top": "20%", "font-style": "italic"}},
                     {"type": "state-label", "entity": "sensor.t", "prefix": "Ob ", "style": {"left": "25%", "top": "50%", "font-style": "oblique", "font-family": "serif"}},
@@ -553,7 +553,7 @@ class PictureElementsPart2Test {
         val card = buildCard(
             """{
                 "type": "picture-elements",
-                "image": "/x.png",
+                "camera_image": "camera.floor_plan",
                 "elements": [
                     {"type": "state-label", "entity": "sensor.t", "style": {"left": "15%", "top": "20%", "background": "#c62828", "background-color": "#2e7d32"}},
                     {"type": "state-label", "entity": "sensor.t", "style": {"left": "40%", "top": "20%", "background-color": "#2e7d32", "background": "#1565c0"}},
@@ -638,7 +638,7 @@ class PictureElementsPart2Test {
                         "views": [{
                             "cards": [{
                                 "type": "picture-elements",
-                                "image": "/x.png",
+                                "camera_image": "camera.floor_plan",
                                 "elements": [
                                     {"type": "state-badge", "entity": "sensor.p1", "style": {"left": "30%", "top": "50%", "font-family": "PacificoBadge, sans-serif"}},
                                     {"type": "state-badge", "entity": "sensor.p2", "style": {"left": "70%", "top": "50%", "font-family": "PacificoBadge, sans-serif"}}

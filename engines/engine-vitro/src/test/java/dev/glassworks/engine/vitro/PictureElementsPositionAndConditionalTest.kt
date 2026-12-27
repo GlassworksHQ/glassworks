@@ -67,7 +67,7 @@ class PictureElementsPositionAndConditionalTest {
             val card = PictureElementsCardView(
                 ctx,
                 LovelaceParser.parseCard(
-                    JSONObject("""{"type":"picture-elements","image":"/x.png","aspect_ratio":"2:1","elements":[$elements]}"""),
+                    JSONObject("""{"type":"picture-elements","camera_image":"camera.floor_plan","aspect_ratio":"2:1","elements":[$elements]}"""),
                 ),
             )
             val host = FrameLayout(activity).apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }

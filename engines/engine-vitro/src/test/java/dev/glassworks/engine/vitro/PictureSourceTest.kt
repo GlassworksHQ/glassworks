@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.util.Base64
 import android.view.View
 import android.widget.ImageView
+import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.vitro.cards.GlanceBar
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.compat.WebFallback
@@ -19,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -32,6 +34,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 import java.io.ByteArrayOutputStream
+import java.net.InetSocketAddress
 
 /**
  * What hui-picture-entity-card and hui-picture-glance-card hand to hui-image, and what it draws of it (frontend
@@ -54,8 +57,18 @@ class PictureSourceTest {
 
     private fun put(id: String, state: String, attrs: Map<String, Any?> = emptyMap()) = store.putLocal(EntityState(id, state, attrs))
 
-    private fun card(json: String) = PictureCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject(json)))
-        .also { activity.setContentView(it) }
+    // The two proxy tests inspect the URL. Let those requests finish with a local 404.
+    private val proxy = lazy { HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { start() } }
+
+    @After fun stopProxy() {
+        if (proxy.isInitialized()) proxy.value.stop(0)
+    }
+
+    private fun card(json: String, imageProxy: Boolean = false): PictureCardView {
+        val base = if (imageProxy) "http://127.0.0.1:${proxy.value.address.port}" else FakeHaServer.BASE
+        val ctx = testContext(activity, store, session = testSession(store, haBase = base))
+        return PictureCardView(ctx, LovelaceParser.parseCard(JSONObject(json))).also { activity.setContentView(it) }
+    }
 
     private fun image(card: PictureCardView) = (0 until card.childCount).map { card.getChildAt(it) }.filterIsInstance<ImageView>().first()
 
@@ -123,7 +136,7 @@ class PictureSourceTest {
     fun anImageEntityShowsItsOwnPictureNotTheCardsImage() {
         for (type in listOf("picture-entity", "picture-glance")) {
             put("image.door", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
-            val card = card("""{"type": "$type", "entity": "image.door", "image": "${png(Color.RED)}", "entities": []}""")
+            val card = card("""{"type": "$type", "entity": "image.door", "image": "${png(Color.RED)}", "entities": []}""", imageProxy = true)
             idleMainLooper()
             assertEquals(type, "/api/image_proxy/image.door?token=t1&state=2026-12-22T00:00:00+00:00", card.pictureForTests)
             // A new picture keeps the token: its new state is what asks for it.
@@ -146,7 +159,7 @@ class PictureSourceTest {
     fun aGlanceOfAnImageEntityHaDoesntHaveShowsTheCardsImage() {
         // hui-image: `stateObj && computeDomain(...) === "image"`, else the image it was given.
         store.markSnapshot(emptySet())
-        val card = card("""{"type": "picture-glance", "entity": "image.gone", "image": "${png(Color.RED)}", "entities": []}""")
+        val card = card("""{"type": "picture-glance", "entity": "image.gone", "image": "${png(Color.RED)}", "entities": []}""", imageProxy = true)
         assertEquals(Color.RED, awaitColor(card))
         put("image.gone", "2026-12-22T00:00:00+00:00", mapOf("access_token" to "t1"))
         idleMainLooper()
