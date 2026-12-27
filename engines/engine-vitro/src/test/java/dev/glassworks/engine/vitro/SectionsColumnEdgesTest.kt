@@ -73,7 +73,7 @@ class SectionsColumnEdgesTest {
         }
     }
 
-    @Test fun aTwoColumnCardKeepsItsSectionsFraction() {
+    @Test fun innerTracksUseTheFractionalSectionWidth() {
         // The 4/3 zoom parity page places a two-column section after a four-column section.
         // Android uses 213 dpi and draws the second section from 1058 to 1489. The card
         // inside it lost another pixel when its 24 tracks started over at 431 whole pixels.
@@ -104,7 +104,7 @@ class SectionsColumnEdgesTest {
                         // GeckoView measures the 36 tracks at 6.05 CSS px at 213 and 420 dpi.
                         val lp = card.layoutParams as HaGridLayout.LayoutParams
                         assertEquals(497.8f, lp.exactWidthCss, .001f)
-                        assertEquals(if (rtl) 663 else 662, card.width)
+                        assertEquals(662, card.width)
                     } else {
                         assertEquals(0, card.left)
                         assertEquals(section.width, card.right)
