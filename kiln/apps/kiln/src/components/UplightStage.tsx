@@ -9,6 +9,7 @@ import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
 import { Recovery } from '../recovery/Recovery';
 import type { RecoveryData, RecoveryPose } from '../recovery/player';
+import type { DeviceStageSpec } from '../wizard/truth';
 import { COMPACT_STAGE, poseFromModel, type StageBounds } from './deviceMorph';
 import m from './DeviceMorphStage.module.css';
 import { GlassworksMark } from './Mark';
@@ -333,4 +334,43 @@ export function DevicePreviewStage({ frameId, dim = false, off = false, label }:
       </div>
     </UplightStageFrame>
   );
+}
+
+/** Shared renderer mapping a `DeviceStageSpec` from `wizard/truth.ts` onto the Uplight stage components. */
+export function DeviceStage({ spec, frameId, recovery }: {
+  spec: DeviceStageSpec;
+  frameId: string;
+  recovery?: RecoveryData;
+}) {
+  const t = useKilnT();
+  if (spec.kind === 'recovery') {
+    if (!recovery) return <DevicePreviewStage frameId={frameId} dim={spec.off} off={spec.off} />;
+    return (
+      <RecoveryStage
+        data={recovery}
+        lamp={spec.off ? { off: true } : { height: spec.wait ? 0.55 : 0.72 }}
+        dim={spec.off}
+        pose={spec.wait ? 'waiting' : spec.off ? 'stopped' : 'play'}
+      />
+    );
+  }
+  if (spec.kind === 'panel') {
+    const asideLabel = spec.asideLabel === 'not-kept' ? t('stage.notKept') : t('stage.yourOriginal');
+    const lamp: LampSpec = spec.lamp === 'off' ? { off: true } : { height: spec.lamp === 'cool' ? 1 : 0.72, cool: spec.lamp === 'cool' };
+    return <PanelStage frameId={frameId} awake={spec.awake} lamp={lamp} aside={spec.aside} asideLabel={asideLabel} />;
+  }
+  if (spec.kind === 'stack') {
+    const origLabel = t('stage.yourOriginal');
+    return (
+      <StackStage
+        lamp={spec.off ? { off: true } : { height: spec.undoReturn === 'done' ? 0.85 : 0.72 }}
+        ember={spec.ember}
+        coolTop={spec.coolTop}
+        originalInStack={spec.undoReturn ? { at: spec.undoReturn === 'done' ? 'bottom' : 'mid', label: origLabel } : undefined}
+        aside={spec.aside}
+        asideLabel={origLabel}
+      />
+    );
+  }
+  return <DevicePreviewStage frameId={frameId} dim={spec.dim} off={spec.off} />;
 }

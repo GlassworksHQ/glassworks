@@ -6,7 +6,7 @@
 import { Outcome } from '../components/Outcome';
 import { fmtSize, type DeviceFrame } from '@glassworks/kiln-core';
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { BuiltOn, Credit, stepCredits } from '../components/Credit';
 import { Recovery } from '../recovery/Recovery';
 import type { RailMark, RailStep } from '../wizard/state';
@@ -19,7 +19,7 @@ import { ImageKeep, KeyOutcome, keyHeld } from './KeepScreens';
 import { lines, rich as frameRich } from './rich';
 import { totalTime, word } from './words';
 import { InPlaceNotice, ReceiveScreen, RestorePointScreen, type InPlaceWords } from './InPlaceScreens';
-import { Foot, StartOverDialog } from '../components/Nav';
+import { Foot, NavContext, StartOverDialog } from '../components/Nav';
 import { BrowserAsk, ClockGlyph, Details, DriverNote, Hands, Instructions, Note, Problem, Progress, Wait, rowsAt, useForward, type ProgressRow } from '../components/Kit';
 import type { FlowActionSpec } from '../components/Shell';
 import { ManagePageRow } from '../wizard/screens';
@@ -276,14 +276,18 @@ export function ImageImage({ f, s, m, ms, d = f.frame }: P) {
 /** Fastboot by hand: the drawing, the numbered steps to tick off, what to watch for, then the browser's list. */
 function ByHandFastboot({ d, cover }: { d: DeviceFrame; cover?: string }) {
   const t = useKilnT();
+  const { uplight } = useContext(NavContext);
   const note = word(d, 'fastboot.byHandNote');
+  const steps = <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />;
   return (
     <>
-      {/* the drawing beside the steps on a computer, so the steps stay in the first screen; above them on a phone */}
-      <div className="howto">
-        <div className="howto-art"><Recovery data={d.recovery} /></div>
-        <Instructions steps={lines(d.words['fastboot.byHandSteps']).map((x) => frameRich(x))} label={t('image.fastboot.byHand')} />
-      </div>
+      {/* On Uplight, RecoveryStage renders the drawing on the fixed lit line in the stage column. */}
+      {uplight ? steps : (
+        <div className="howto">
+          <div className="howto-art"><Recovery data={d.recovery} /></div>
+          {steps}
+        </div>
+      )}
       {note && <Note tone="info">{note}</Note>}
       {cover && <Note tone="turn" title={t('image.fastboot.coverOff')}>{cover}</Note>}
     </>

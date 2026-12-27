@@ -26,7 +26,7 @@ import { kilnText } from '../src/i18n/kiln';
 import { ENGLISH, madeFrom, upperFirst } from '../src/i18n/made';
 import { explain, type Written } from '../src/wizard/explain';
 import { firingSteps, initial, milestones, reduce, type Action, type Changed, type Flow, type WizardState } from '../src/wizard/state';
-import { backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, undoTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
+import { appStageTruth, backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, imageStageTruth, onDeviceStageTruth, undoTruth, usbStageTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
 import { frame as s1PlusFrame } from './s1-frame';
 
 const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
@@ -766,5 +766,37 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
     expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASSWORKS_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
     expect(choiceTruth(GLASS_PANES_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+  });
+
+  it('imageStageTruth, appStageTruth, usbStageTruth, and onDeviceStageTruth enforce stage & backup-plate honesty', () => {
+    const baseImg = {
+      screen: 'confirm' as const,
+      round: 1 as const,
+      connecting: false,
+    };
+    // Confirm before restore point is saved -> never claims "Your original"
+    expect(imageStageTruth(baseImg, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    // Restore point saving vs ready vs error
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'saving', digest: null, downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'missing', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'ready', digest: 'abc', downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'kept', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'error', digest: null, downloaded: false, error: 'e', filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: true });
+    // Community working keeps Glassworks stack empty
+    expect(imageStageTruth({ ...baseImg, screen: 'working', work: { step: 'flash-system', x: 0.5 } }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'stack', ember: [0, 0, 0], aside: 'none' });
+    // In-place undo refused never shows "No copy yet"
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
+    // Fastboot by hand uses RecoveryStage when frame has recovery data; wrong fastboot turns lamp off
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot' }, GLASSWORKS_IN_PLACE, undefined, true)).toEqual({ kind: 'recovery', off: false, wait: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', fastboot: { ok: false, checks: [], userdataBytes: 0, info: [] } }, GLASSWORKS_IN_PLACE, undefined, true)).toEqual({ kind: 'device', dim: true, off: true });
+
+    // AppFlow, UsbPage, OnDevicePage stage specs
+    expect(appStageTruth({ screen: 'off', flow: 'install' })).toEqual({ kind: 'device', dim: true, off: true });
+    expect(appStageTruth({ screen: 'working', flow: 'undo' })).toMatchObject({ kind: 'stack', undoReturn: 'mid', off: false });
+    expect(usbStageTruth({ screen: 'working', flow: 'install', granted: { grants: [], silentUpdates: { state: 'allowed', line: '' } } })).toMatchObject({ kind: 'stack', ember: [1, 1, 1], off: false });
+    expect(usbStageTruth({ screen: 'done', flow: 'install' })).toEqual({ kind: 'panel', awake: true, lamp: 'cool', aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'undo' })).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
+    expect(onDeviceStageTruth('too-old', false)).toEqual({ kind: 'device', dim: true, off: true });
+    expect(onDeviceStageTruth('setup', false)).toEqual({ kind: 'panel', awake: true, lamp: 'cool', aside: 'none' });
+    expect(onDeviceStageTruth('get', true)).toEqual({ kind: 'device', dim: true, off: true });
   });
 });

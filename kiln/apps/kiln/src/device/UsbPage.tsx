@@ -27,8 +27,10 @@ import { Browser } from '../wizard/screens';
 import type { Entry } from '../wizard/registry';
 import { appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
-import { Foot } from '../components/Nav';
+import { Foot, NavContext } from '../components/Nav';
+import { usbStageTruth } from '../wizard/truth';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
 import { FRAMES, MEASURED, RENDERS } from '../frames/catalog';
@@ -186,12 +188,13 @@ function Find({ s, session, base }: { s: UsbState; session: UsbSession; base?: s
   const t = useKilnT();
   const tx = useText();
   const dev = useDevice();
+  const { uplight } = useContext(NavContext);
   const apk = onDeviceHref(dev, base);
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{s.flow === 'undo' ? t('usb.find.undoTitle', { the: dev.the }) : t('usb.find.title', { the: dev.the })}</h2>
       <p className="lede">{dev.prepared ? dev.prepared.intro : s.flow === 'undo' ? t('usb.find.undoLede', { the: dev.the }) : t('usb.find.cable', { the: dev.the })}</p>
-      <UsbGuide />
+      {!uplight && <UsbGuide />}
       <ApkField s={s} session={session} />
       {s.flow === 'install' && dev.prepared && <p className="small">{t('usb.find.prepared')}</p>}
       {s.flow === 'install' && !dev.prepared && <p className="small">{t('usb.find.needs', { needs: s.release ? dev.needs.release : dev.needs.local })} {t('usb.whatKilnDoes')}</p>}
@@ -608,9 +611,20 @@ export function Screens({ session, base }: { session: UsbSession; base?: string 
   const turn = rail(s).some((x) => x.mark === 'turn');
   useEffect(() => { document.title = turn ? t('wizard.title.ask', { name: dev.name }) : t('wizard.title', { name: dev.name }); }, [turn, dev, t]);
   const p = { s, session };
+  const usbSpec = usbStageTruth(s);
+  const stageFrameId = frameOf(s.identified)?.id ?? dev.id;
+  const stage = chip?.kind === 'bad'
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+    : s.screen === 'find'
+      ? (
+        <UplightStageFrame lamp={usbSpec.kind === 'device' && usbSpec.off ? { off: true } : { height: 0.72 }}>
+          <UsbGuide />
+        </UplightStageFrame>
+      )
+      : <DeviceStage spec={usbSpec} frameId={stageFrameId} />;
   return (
     <UsbFrameContext.Provider value={dev}>
-      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip}>
+      <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={rail(s)} level={level(s)} error={s.screen === 'error'} chip={chip} stage={stage}>
         {chip?.kind === 'bad' ? <Browser>{onDeviceHref(dev, base) && <Link className="btn ghost" href={onDeviceHref(dev, base)!}>{t('usb.downloadApk')}</Link>}</Browser>
           : s.screen === 'off' ? <Off />
           : s.screen === 'find' ? <Find {...p} base={base} />

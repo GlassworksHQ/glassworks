@@ -370,9 +370,7 @@ export function WrongFrameScreen({
         </button>
       </div>
       <div className={x.footRow}>
-        <Link className={x.quietLink} href="/" onClick={onHome}>
-          {t('wrongFrame.chooseAnother')}
-        </Link>
+        <BackButton go={{ href: '/' }} onDone={onHome} label={t('wrongFrame.chooseAnother')} />
       </div>
     </section>
   );
@@ -1246,7 +1244,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         </Collapsible.Content>
       </Collapsible.Root>
       <div className={`${x.footRow} ${x.failureFootRow}`}>
-        {!f.wrote && <Link className={x.quietLink} href="/">{t('wrongFrame.chooseAnother')}</Link>}
+        {!f.wrote && <BackButton go={{ href: '/' }} label={t('wrongFrame.chooseAnother')} />}
         <TroubleReport />
       </div>
     </section>

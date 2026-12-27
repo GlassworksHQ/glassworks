@@ -7,6 +7,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { Children, Fragment, createContext, isValidElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
+import d from './DialogSheet.module.css';
 
 /** Where a step or Back goes: a route (the picker, a set-up step) or something the session does. */
 export type Go = { href: string } | { run: () => void };
@@ -52,9 +53,9 @@ export function GoControl({ go, className, children, onDone, ...rest }: { go: Go
 }
 
 /** Back, as a button: always in the same place, the left of the foot. */
-export function BackButton({ go, label, disabled }: { go: Go; label?: string; disabled?: boolean }) {
+export function BackButton({ go, label, disabled, onDone }: { go: Go; label?: string; disabled?: boolean; onDone?: () => void }) {
   const t = useSetupT();
-  return <GoControl go={go} className="btn back" disabled={disabled}><Chevron />{label ?? t('nav.back')}</GoControl>;
+  return <GoControl go={go} className="btn back" disabled={disabled} onDone={onDone}><Chevron />{label ?? t('nav.back')}</GoControl>;
 }
 
 function useCompactFoot(): boolean {
@@ -142,7 +143,7 @@ export function StartOverDialog({ open, onOpenChange, onConfirm, resets, keeps, 
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet dialog">
+        <Dialog.Content className={`sheet dialog ${d.sheet}`}>
           <Dialog.Title asChild><h3>{t('nav.startOver.title')}</h3></Dialog.Title>
           <Dialog.Description>{t('nav.startOver.body', { the })}</Dialog.Description>
           <div className="dlg-cols">

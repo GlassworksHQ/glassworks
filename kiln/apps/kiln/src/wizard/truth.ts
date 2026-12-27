@@ -3,6 +3,10 @@
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { translator } from '@glassworks/i18n';
 import type { ImageRecipe, KilnFrame } from '@glassworks/kiln-core';
+import type { AppState } from '../device/appSession';
+import type { ImageState } from '../device/imageSession';
+import type { TabletScreen } from '../device/onDevice/model';
+import type { UsbState } from '../device/usbSession';
 import en from '../i18n/catalogs/kiln/en.json';
 import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
@@ -295,6 +299,191 @@ export function choiceTruth(
     community: Boolean(recipe.community),
     stageAside: fromReplaced ? 'none' : keepsSystem ? 'kept' : 'missing',
   };
+}
+
+export type DeviceStageSpec =
+  | { kind: 'device'; dim: boolean; off: boolean }
+  | { kind: 'recovery'; off: boolean; wait: boolean }
+  | { kind: 'panel'; awake: boolean; lamp: 'warm' | 'cool' | 'off'; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original' | 'not-kept' }
+  | { kind: 'stack'; ember: readonly [number, number, number]; off: boolean; aside: 'kept' | 'missing' | 'none'; asideLabel?: 'original'; coolTop?: boolean; undoReturn?: 'mid' | 'done' };
+
+/**
+ * Single source of truth for the stage across every screen of an image/in-place device flow.
+ * Never claims a saved restore point before `restorePoint.status === 'ready'`, never shows `"No copy yet"` beside a
+ * refused restore point, and keeps the Glassworks layer stack empty for community images.
+ */
+export function imageStageTruth(
+  s: Pick<ImageState, 'screen' | 'resumed' | 'round' | 'work' | 'fastboot' | 'restarted' | 'connectError' | 'connecting' | 'receive' | 'restorePoint' | 'undo' | 'key'>,
+  recipe: Pick<ImageRecipe, 'mode' | 'community'>,
+  from?: Pick<ImageRecipe, 'mode' | 'community'>,
+  hasRecovery = false,
+): DeviceStageSpec {
+  const inPlace = recipe.mode === 'in-place';
+  const savedRestore = inPlace && s.restorePoint?.status === 'ready';
+
+  if (s.resumed) {
+    return {
+      kind: 'stack',
+      ember: s.resumed === 'flashed' ? [1, 1, 0] : [1, 0, 0],
+      off: false,
+      aside: savedRestore ? 'kept' : 'none',
+      asideLabel: 'original',
+    };
+  }
+
+  switch (s.screen) {
+    case 'choose': {
+      const ct = choiceTruth(recipe, from);
+      return {
+        kind: 'panel',
+        awake: true,
+        lamp: 'warm',
+        aside: ct.stageAside,
+        asideLabel: ct.keepsSystem ? 'original' : 'not-kept',
+      };
+    }
+    case 'image':
+    case 'download':
+      return { kind: 'device', dim: false, off: false };
+    case 'keep': {
+      const unreachable = s.key?.state === 'unreachable' && !s.key.restarted;
+      return { kind: 'device', dim: unreachable || Boolean(s.connectError), off: unreachable || Boolean(s.connectError) };
+    }
+    case 'fastboot': {
+      if (s.fastboot && !s.fastboot.ok) return { kind: 'device', dim: true, off: true };
+      const again = inPlace && s.round === 2;
+      if (!s.restarted && !again && hasRecovery) {
+        return { kind: 'recovery', off: Boolean(s.connectError), wait: Boolean(s.connecting) };
+      }
+      return { kind: 'device', dim: Boolean(s.connectError), off: Boolean(s.connectError) };
+    }
+    case 'confirm':
+      return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' };
+    case 'receive': {
+      const st = s.receive?.stage ?? 'waiting-boot';
+      if (st === 'error' || st === 'lna-denied' || st === 'wifi-unreachable') {
+        return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      }
+      if (st === 'transferring' || st === 'verifying' || st === 'cache-hit' || st === 'connecting') {
+        return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none' };
+      }
+      return { kind: 'device', dim: st === 'unverified', off: false };
+    }
+    case 'restore-point': {
+      const st = s.restorePoint?.status ?? 'saving';
+      if (st === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      return {
+        kind: 'stack',
+        ember: [1, 0, 0],
+        off: false,
+        aside: st === 'ready' ? 'kept' : 'missing',
+        asideLabel: 'original',
+      };
+    }
+    case 'working': {
+      if (recipe.community) return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' };
+      const step = s.work?.step ?? '';
+      const ember: readonly [number, number, number] = step === 'app-install' || step === 'first-boot' || step === 'hand-back'
+        ? [1, 1, 1]
+        : step.startsWith('flash') || step === 'restart'
+          ? [1, 1, 0]
+          : [1, 0, 0];
+      return { kind: 'stack', ember, off: false, aside: savedRestore ? 'kept' : 'none', asideLabel: 'original' };
+    }
+    case 'adb': {
+      if (recipe.community) return { kind: 'device', dim: Boolean(s.connectError), off: Boolean(s.connectError) };
+      return {
+        kind: 'panel',
+        awake: false,
+        lamp: s.connectError ? 'off' : 'warm',
+        aside: savedRestore ? 'kept' : 'none',
+        asideLabel: 'original',
+      };
+    }
+    case 'done':
+      return { kind: 'device', dim: false, off: false };
+    case 'undo': {
+      const u = s.undo ?? { at: 'start' as const };
+      if (u.at === 'done') return { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' };
+      if (u.at === 'working') return { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' };
+      if (u.refused) return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+      if (u.at === 'error') return { kind: 'stack', ember: [0, 0, 0], off: true, aside: u.source ? 'kept' : 'none', asideLabel: 'original' };
+      if (u.at === 'fastboot') {
+        const failed = Boolean(u.error || s.connectError);
+        if (!u.restarted && hasRecovery) return { kind: 'recovery', off: failed, wait: Boolean(s.connecting) };
+        return { kind: 'device', dim: failed, off: failed };
+      }
+      return {
+        kind: 'stack',
+        ember: [0, 0, 0],
+        off: false,
+        coolTop: true,
+        aside: u.source ? 'kept' : 'missing',
+        asideLabel: 'original',
+      };
+    }
+    default:
+      return { kind: 'stack', ember: [0, 0, 0], off: true, aside: savedRestore ? 'kept' : 'none', asideLabel: 'original' };
+  }
+}
+
+/** Single source of truth for the stage across every screen of the app-only flow. */
+export function appStageTruth(s: Pick<AppState, 'screen' | 'flow' | 'report' | 'connectError'>): DeviceStageSpec {
+  switch (s.screen) {
+    case 'off':
+      return { kind: 'device', dim: true, off: true };
+    case 'pick':
+      return { kind: 'device', dim: Boolean(s.connectError), off: Boolean(s.connectError) };
+    case 'checks': {
+      const bad = Boolean(s.report && !s.report.ok);
+      return { kind: 'device', dim: bad, off: bad };
+    }
+    case 'working':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' }
+        : { kind: 'stack', ember: [1, 1, 0], off: false, aside: 'none' };
+    case 'done':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' }
+        : { kind: 'panel', awake: true, lamp: 'cool', aside: 'none' };
+    default:
+      return { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+  }
+}
+
+/** Single source of truth for the stage across every screen of the USB-debugging flow. */
+export function usbStageTruth(s: Pick<UsbState, 'screen' | 'flow' | 'granted' | 'findError' | 'connectError' | 'own'>): DeviceStageSpec {
+  switch (s.screen) {
+    case 'off':
+      return { kind: 'device', dim: true, off: true };
+    case 'find':
+    case 'named':
+    case 'brand':
+    case 'debug':
+    case 'allow': {
+      const failed = Boolean(s.findError || s.connectError);
+      return { kind: 'device', dim: failed, off: failed };
+    }
+    case 'working':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [1, 0, 0], off: false, aside: 'none', undoReturn: 'mid' }
+        : { kind: 'stack', ember: s.granted ? [1, 1, 1] : [1, 1, 0], off: false, aside: 'none' };
+    case 'done':
+      return s.flow === 'undo'
+        ? { kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none', undoReturn: 'done' }
+        : { kind: 'panel', awake: true, lamp: 'cool', aside: 'none' };
+    default:
+      return s.own
+        ? { kind: 'device', dim: true, off: true }
+        : { kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' };
+  }
+}
+
+/** Single source of truth for the stage across the on-device tablet flow. */
+export function onDeviceStageTruth(screen: TabletScreen, releaseFailed: boolean): DeviceStageSpec {
+  if (screen === 'too-old') return { kind: 'device', dim: true, off: true };
+  if (screen === 'setup' || screen === 'kiln') return { kind: 'panel', awake: true, lamp: 'cool', aside: 'none' };
+  return { kind: 'device', dim: releaseFailed, off: releaseFailed };
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */

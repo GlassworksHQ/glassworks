@@ -15,8 +15,8 @@ import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalSt
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
-import { PanelStage, StackStage } from '../components/UplightStage';
-import { choiceTruth } from '../wizard/truth';
+import { DeviceStage, StackStage } from '../components/UplightStage';
+import { appStageTruth, imageStageTruth } from '../wizard/truth';
 import { standardOfDevice } from '../standard/frame';
 import { StandardSession } from '../standard/session';
 import { StandardRoutes } from '../standard/StandardWizard';
@@ -703,22 +703,12 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
   const community = image.recipes.find((x) => x.community);
   const fromRecipe = s.from ? image.recipeOf(s.from) : undefined;
-  const cTruth = choiceTruth(image.recipe, fromRecipe);
-  const stage = s.screen === 'choose'
-    ? (chip?.kind === 'bad'
-      ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
-      : (
-        <PanelStage
-          frameId={f.id}
-          awake
-          lamp={{ height: 0.72 }}
-          aside={cTruth.stageAside}
-          asideLabel={cTruth.keepsSystem ? t('stage.yourOriginal') : t('stage.notKept')}
-        />
-      ))
-    : undefined;
+  const spec = imageStageTruth(s, image.recipe, fromRecipe, Boolean(f.recovery));
+  const stage = chip?.kind === 'bad'
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+    : <DeviceStage spec={spec} frameId={f.id} recovery={f.recovery} />;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip} stage={stage}>
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip} stage={stage} howto={chip?.kind !== 'bad' && spec.kind === 'recovery'}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
       {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}
@@ -738,8 +728,12 @@ export function AppFlow({ session, toImage, base }: { session: AppSession; toIma
   }, [s, f, t]);
   const p = { s, session, f };
   const appNav = appNavOf(session);
+  const appSpec = appStageTruth(s);
+  const appStage = chip?.kind === 'bad'
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+    : <DeviceStage spec={appSpec} frameId={f.id} />;
   return (
-    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip}>
+    <Shell bench={{ log: s.log, phase: s.phases.at(-1)?.step ?? s.screen }} diagnostic={appDiagnostic(s)} steps={appNav(s)} level={level(s, f)} error={s.screen === 'error'} chip={chip} stage={appStage}>
       {chip?.kind === 'bad' ? <Browser />
         : s.screen === 'off' ? <Off f={f} />
         : s.screen === 'pick' ? <Pick {...p} />
