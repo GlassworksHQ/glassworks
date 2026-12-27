@@ -35,6 +35,8 @@ import kotlin.math.floor
  * them, 48 px; the gaps share what's left of the column, half over the dial; `.buttons` sits 10 px over the dial's
  * bottom, 48 px tall, its border box snapped to the nearest device px.
  */
+// The menu now contributes its measured line heights to the space above and below the dial.
+@org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "tvdpi")
 class MoreInfoClimateSteppersTest {
