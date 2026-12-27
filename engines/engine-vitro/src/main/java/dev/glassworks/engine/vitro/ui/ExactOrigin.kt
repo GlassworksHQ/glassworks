@@ -110,15 +110,27 @@ internal object ExactOrigin {
         return 0f
     }
 
-    /** What [view]'s whole px lack of the exact height it's stretched to ([CarrierY.exactHeightPx]), device px: NaN when nobody tells. */
-    private fun lostHeightPx(view: View): Float {
+    /**
+     * The exact height [view] is stretched to by an enclosing [CarrierY] cell (device px), or NaN when none stretches
+     * it to that height. Stops at [ExactStackColumn] and enclosing [CardSurface]s (a vertical stack or stack-in-card
+     * keeps its child's own height even when both round to the same whole px), and requires the cell's exact height to
+     * match [view]'s laid-out height within 1 px (so a card_mod `height:` override never inherits the slot's height).
+     */
+    internal fun exactCellHeightPx(view: View): Float {
         var v: View? = view
         while (v != null && v !is VitroView && v.height == view.height) {
-            (v.layoutParams as? CarrierY)?.let { return it.exactHeightPx - view.height }
+            if (v !== view && (v is ExactStackColumn || v is CardSurface)) return Float.NaN
+            (v.layoutParams as? CarrierY)?.let { c ->
+                val exact = c.exactHeightPx
+                return if (!exact.isNaN() && kotlin.math.abs(exact - view.height) < 1f) exact else Float.NaN
+            }
             v = v.parent as? View
         }
         return Float.NaN
     }
+
+    /** What [view]'s whole px lack of the exact height it's stretched to ([exactCellHeightPx]), device px: NaN when nobody tells. */
+    private fun lostHeightPx(view: View): Float = exactCellHeightPx(view) - view.height
 
     /**
      * Places [child] [exactOffsetPx] (device px, a fraction of one at times) past [parent]'s left: the whole px it's
@@ -194,11 +206,14 @@ internal object ExactOrigin {
 
     /**
      * Lays the [LaysOutFromOriginY] readers in [v] out again at their bounds ([LaysOutFromOriginY.layOutFromOriginY]),
-     * for a parent that gave [v] a new fraction without measuring it in that pass. Layout only, nothing measured.
+     * for a parent that gave [v] a new fraction or cell exact height without measuring it in that pass. Layout only,
+     * nothing measured. When [heightOnly] is true, stops at [ExactStackColumn] and enclosing [CardSurface]s whose
+     * children are not stretched vertically by the cell; origin-fraction changes still descend through every container.
      */
-    fun layOutReaders(v: View) {
+    fun layOutReaders(v: View, heightOnly: Boolean = false) {
         if (v is LaysOutFromOriginY) return v.layOutFromOriginY()
-        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i))
+        if (heightOnly && (v is ExactStackColumn || v is CardSurface)) return
+        if (v is ViewGroup) for (i in 0 until v.childCount) layOutReaders(v.getChildAt(i), heightOnly)
     }
 
     /**
