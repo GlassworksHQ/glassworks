@@ -9,14 +9,21 @@ package dev.glassworks.engine.vitro.theme
  *
  * Matches CSS Syntax Level 3: function names (`var(`, `url(`) are ASCII case-insensitive and must not continue a
  * preceding identifier (`my-var(` is not `var(`), custom property names (`--Foo`) keep their exact case, and text
- * inside quoted strings, CSS comments, and `url(...)` tokens is left untouched. Single-pass with no allocations on
- * the fast path when no `var(` is present.
+ * inside quoted strings, CSS comments, and `url(...)` tokens is left untouched. Scans once per call with no
+ * allocations when no `var(` is found.
  */
 internal object CssVarCalls {
     private fun isCssSpace(c: Char): Boolean = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u000c'
+    private fun isCssNewline(c: Char): Boolean = c == '\n' || c == '\r' || c == '\u000c'
+    private fun isHexDigit(c: Char): Boolean = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+    private fun hexValue(c: Char): Int = when (c) {
+        in '0'..'9' -> c - '0'
+        in 'a'..'f' -> c - 'a' + 10
+        else -> c - 'A' + 10
+    }
 
     private fun isIdentChar(c: Char): Boolean =
-        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || c >= '\u0080'
+        c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '-' || (c >= '\u0080' && !c.isWhitespace())
 
     /** True when [s] starts with ASCII case-insensitive `var(` at [offset]. */
     fun startsWith(s: CharSequence, offset: Int = 0): Boolean =
@@ -63,7 +70,7 @@ internal object CssVarCalls {
         while (i < end) {
             val c = s[i]
             when {
-                isCssSpace(c) -> i++
+                c.isWhitespace() -> i++
                 c == '/' && i + 1 < end && s[i + 1] == '*' -> i = skipComment(s, i).coerceAtMost(end)
                 else -> break
             }
@@ -91,17 +98,15 @@ internal object CssVarCalls {
             }
             return i
         }
-        // Unquoted url(...): comments and quotes aren't special, only backslash escapes and parentheses.
-        var depth = 1
-        while (i < len && depth > 0) {
+        // Unquoted url(...): CSS Syntax 3 §4.3.6 / §4.3.14 ends at the first unescaped ')'.
+        while (i < len) {
             when (s[i]) {
                 '\\' -> i += 2
-                '(' -> { depth++; i++ }
-                ')' -> { depth--; i++ }
+                ')' -> return i + 1
                 else -> i++
             }
         }
-        return i.coerceAtMost(len)
+        return len
     }
 
     /** True when [s] contains a CSS `var(` call outside strings, comments, and `url(...)`. */
@@ -168,25 +173,60 @@ internal object CssVarCalls {
     }
 
     /**
+     * Reads `--<ident>` starting at [start] within `[start, end)`, accepting CSS `\` escapes (decoding simple
+     * non-hex escapes like `\.` and 1-6 hex-digit escapes). Returns `(nameWithoutDashes, endIndex)` or null.
+     */
+    private fun readCustomName(s: CharSequence, start: Int, end: Int): Pair<String, Int>? {
+        if (start + 2 >= end || s[start] != '-' || s[start + 1] != '-') return null
+        var i = start + 2
+        var sb: StringBuilder? = null
+        while (i < end) {
+            val c = s[i]
+            if (isIdentChar(c)) {
+                sb?.append(c)
+                i++
+            } else if (c == '\\' && i + 1 < end && !isCssNewline(s[i + 1])) {
+                val out = sb ?: StringBuilder(end - start).apply { append(s, start + 2, i); sb = this }
+                val next = s[i + 1]
+                if (isHexDigit(next)) {
+                    var hexEnd = i + 1
+                    var cp = 0
+                    while (hexEnd < end && hexEnd < i + 7 && isHexDigit(s[hexEnd])) {
+                        cp = (cp shl 4) or hexValue(s[hexEnd])
+                        hexEnd++
+                    }
+                    if (hexEnd < end && isCssSpace(s[hexEnd])) hexEnd++
+                    if (cp in 1..0x10FFFF && cp !in 0xD800..0xDFFF) out.appendCodePoint(cp) else out.append('\uFFFD')
+                    i = hexEnd
+                } else {
+                    out.append(next)
+                    i += 2
+                }
+            } else {
+                break
+            }
+        }
+        if (i == start + 2) return null
+        return (sb?.toString() ?: s.substring(start + 2, i)) to i
+    }
+
+    /**
      * Custom property name (without `--`, preserving exact case) if `s[start until end]` contains only `--<ident>`
      * surrounded by CSS whitespace/comments, or null.
      */
     fun customPropertyName(s: CharSequence, start: Int = 0, end: Int = s.length): String? {
         val nameStart = skipSpaceAndComments(s, start, end)
-        if (nameStart + 2 >= end || s[nameStart] != '-' || s[nameStart + 1] != '-') return null
-        var nameEnd = nameStart + 2
-        while (nameEnd < end && isIdentChar(s[nameEnd])) nameEnd++
-        if (nameEnd == nameStart + 2) return null
-        return if (skipSpaceAndComments(s, nameEnd, end) == end) s.substring(nameStart + 2, nameEnd) else null
+        val (name, nameEnd) = readCustomName(s, nameStart, end) ?: return null
+        return if (skipSpaceAndComments(s, nameEnd, end) == end) name else null
     }
 
     /** Custom property name (without `--`, preserving exact case) if [s] is solely `var(--name)`, or null. */
     fun singleName(s: CharSequence): String? {
         val len = s.length
         var start = 0
-        while (start < len && isCssSpace(s[start])) start++
+        while (start < len && s[start].isWhitespace()) start++
         var end = len
-        while (end > start && isCssSpace(s[end - 1])) end--
+        while (end > start && s[end - 1].isWhitespace()) end--
         if (!startsWith(s, start) || end - start < 7 || s[end - 1] != ')') return null
         return customPropertyName(s, start + 4, end - 1)
     }
@@ -195,12 +235,9 @@ internal object CssVarCalls {
     fun nameAt(s: CharSequence, offset: Int = 0): String? {
         if (!startsWith(s, offset)) return null
         val start = skipSpaceAndComments(s, offset + 4)
-        if (start + 2 >= s.length || s[start] != '-' || s[start + 1] != '-') return null
-        var end = start + 2
-        while (end < s.length && isIdentChar(s[end])) end++
-        if (end == start + 2) return null
+        val (name, end) = readCustomName(s, start, s.length) ?: return null
         val after = skipSpaceAndComments(s, end)
-        return if (after < s.length && (s[after] == ',' || s[after] == ')')) s.substring(start + 2, end) else null
+        return if (after < s.length && (s[after] == ',' || s[after] == ')')) name else null
     }
 
     /** Visits every custom property name (without `--`, preserving exact case) referenced by `var(...)` in [s], including nested fallbacks. */
@@ -210,15 +247,13 @@ internal object CssVarCalls {
             val at = indexOf(s, i)
             if (at < 0) return
             val start = skipSpaceAndComments(s, at + 4)
-            if (start + 2 < s.length && s[start] == '-' && s[start + 1] == '-') {
-                var end = start + 2
-                while (end < s.length && isIdentChar(s[end])) end++
-                if (end > start + 2) {
-                    val after = skipSpaceAndComments(s, end)
-                    if (after == s.length || s[after] == ',' || s[after] == ')') action(s.substring(start + 2, end))
-                    i = end
-                    continue
-                }
+            val read = readCustomName(s, start, s.length)
+            if (read != null) {
+                val (name, end) = read
+                val after = skipSpaceAndComments(s, end)
+                if (after == s.length || s[after] == ',' || s[after] == ')') action(name)
+                i = end
+                continue
             }
             i = at + 4
         }

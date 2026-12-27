@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.theme.CssPaint
 import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.CssVarCalls
+import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.headerBorder
@@ -101,6 +102,45 @@ class CssVarCaseTest {
         assertFalse(CssVarCalls.contains("\"VAR(--accent-color)\""))
         assertFalse(CssVarCalls.contains("url(VAR(--img))"))
         assertFalse(CssVarCalls.contains("my-var(--accent-color)"))
+        // Bad unquoted url() ends at the first unescaped ')', so later var() calls still resolve.
+        assertEquals(
+            "url(/local/a(1.png); color: #ff9800",
+            ThemeResolver.resolveValue("url(/local/a(1.png); color: var(--accent-color)", vars, 0),
+        )
+        assertEquals(
+            "url(/local/a(1.png); color: #ff9800",
+            ThemeResolver.resolveValue("url(/local/a(1.png); color: VAR(--accent-color)", vars, 0),
+        )
+    }
+
+    @Test
+    fun escapedCustomPropertyNamesKeepFallbackAndMissingDetection() {
+        assertEquals("red", ThemeResolver.resolveValue("""var(--my\.color, red)""", emptyMap(), 0))
+        assertEquals("#123456", ThemeResolver.resolveValue("""VAR(--my\.color, red)""", mapOf("my.color" to "#123456"), 0))
+        assertEquals("#654321", ThemeResolver.resolveValue("""Var(--a\2e b, red)""", mapOf("a.b" to "#654321"), 0))
+        assertTrue(ThemeResolver.needsMissing("""var(--my\.color)""") { false })
+        assertFalse(ThemeResolver.needsMissing("""var(--my\.color)""") { it == "my.color" })
+        assertFalse(ThemeResolver.needsMissing("""var(--my\.color, red)""") { false })
+        assertEquals("my.color", CssVarCalls.nameAt("""VAR(--my\.color, red)"""))
+        val seen = ArrayList<String>()
+        CssVarCalls.forEachName("""var(--my\.color, VAR(--other\:one))""") { seen += it }
+        assertEquals(listOf("my.color", "other:one"), seen)
+        // Shared native-options whitespace contract: NBSP trims like Kotlin trim(), BOM and NEL do not.
+        assertEquals("red", ThemeResolver.resolveValue("var(\u00a0--x, red)", emptyMap(), 0))
+        assertEquals("var(\ufeff--x, red)", ThemeResolver.resolveValue("var(\ufeff--x, red)", emptyMap(), 0))
+        assertEquals("var(\u0085--x, red)", ThemeResolver.resolveValue("var(\u0085--x, red)", emptyMap(), 0))
+    }
+
+    @Test
+    fun parseBackgroundRefusesUnquotedUrlWithOpenParen() {
+        val fallback = 0xFF112233.toInt()
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("url(var(--bg)) center / cover", fallback))
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("url(var(--bg, /local/a.png))", fallback))
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("url(var(--bg)", fallback))
+        assertEquals(ThemeBackground.Solid(fallback), ThemeResolver.parseBackground("URL(VAR(--bg)) center / cover", fallback))
+        // Quoted URLs containing parentheses still work.
+        val quoted = ThemeResolver.parseBackground("url('/local/a(1).png') center / cover", fallback) as ThemeBackground.ImageUrl
+        assertEquals("/local/a(1).png", quoted.url)
     }
 
     @Test
