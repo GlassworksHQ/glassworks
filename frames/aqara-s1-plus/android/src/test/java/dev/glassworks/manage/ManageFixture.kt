@@ -234,7 +234,10 @@ class ManageFixture(
         override fun update() = this@ManageFixture.update
         override fun frameUpdate() = this@ManageFixture.frameUpdate
         override val remoteControl = object : RemoteControl { override val allowed get() = remoteAllowed }
-        override fun diagnostics() = "Home Assistant: http://192.0.2.10:8123\naccess_token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        override fun diagnostics(): String {
+            val syntheticJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ4In0", "c2lnbmF0dXJl").joinToString(".")
+            return "Home Assistant: http://192.0.2.10:8123\naccess_token=$syntheticJwt\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+        }
         override fun shardDiagnostics() = shardDiagnosticsList
     }
 

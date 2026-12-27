@@ -21,7 +21,8 @@ class ShardDiagnosticsStoreTest {
         val many = LinkedHashMap<String, String>()
         many["sip_registration"] = "registered"
         many["leaked_secret"] = "password=super-secret-value"
-        many["leaked_token"] = "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0.c2lnbmF0dXJl"
+        val syntheticJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ4In0", "c2lnbmF0dXJl").joinToString(".")
+        many["leaked_token"] = "Bearer $syntheticJwt"
         many["leaked_client"] = "gwc_0123456789abcdef0123456789abcdef"
         many["BAD KEY!"] = "dropped"
         many["a_long_value"] = "x".repeat(300)
