@@ -83,6 +83,7 @@ internal class HandoffCurtain(
 
     /** True while the native view still covers HA's page on its way out: the page is loading behind it. */
     val covering: Boolean get() = step == Step.OPENING || step == Step.REVEALING
+    val returning: Boolean get() = step == Step.RETURNING
 
     /** The veil, while one is up (tests and mockups). */
     internal var veil: HandoffVeil? = null
@@ -495,6 +496,32 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
  */
 internal class IslandSurfaces {
     private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
+    private val loads = LinkedHashSet<IslandLoad>()
+
+    /** True from right before Home Assistant's fallback page shows until its view is actually hidden. */
+    var fallbackVisible: Boolean = false
+        private set
+
+    fun prepare(page: View, hide: Boolean = false) {
+        page.setTag(R.id.vitro_island_surfaces, this)
+        if (hide) hide(page)
+    }
+    fun track(load: IslandLoad) { loads += load }
+    fun untrack(load: IslandLoad) { loads -= load }
+
+    fun fallbackShowing() {
+        if (fallbackVisible) return
+        fallbackVisible = true
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
+    }
+
+    fun fallbackHidden() {
+        if (!fallbackVisible) return
+        fallbackVisible = false
+        if (loads.isEmpty()) return
+        loads.toList().forEach { it.fallbackChanged() }
+    }
 
     fun hide(root: View) {
         if (root is SurfaceView && root.visibility == View.VISIBLE) {
@@ -521,14 +548,22 @@ internal class IslandSurfaces {
     fun show() = release(restore = true)
 
     /** Another server's surfaces, or a page that's gone. */
-    fun forget() = release(restore = false)
+    fun forget(clearFallback: Boolean = false) {
+        if (clearFallback) fallbackHidden()
+        release(restore = false)
+    }
 
     private fun release(restore: Boolean) {
         for ((view, callback) in hidden) {
             view.holder.removeCallback(callback)
             if (restore) {
-                if (view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
-                IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+                if (view.visibility == View.INVISIBLE) {
+                    // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
+                    IslandLoad.surfaceShown(view, true)
+                    view.visibility = View.VISIBLE
+                } else {
+                    IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+                }
             }
         }
         hidden.clear()
@@ -536,4 +571,6 @@ internal class IslandSurfaces {
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size
+    /** How many live island loads are tracked (tests). */
+    internal val trackedCount: Int get() = loads.size
 }
