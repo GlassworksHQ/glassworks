@@ -47,9 +47,11 @@ it('gives the next source a new deadline when the first response body stalls', a
   vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadline.signal);
   request.mockImplementationOnce(async (_, { signal }) => ({
     ok: true,
-    arrayBuffer: () => new Promise((_, reject) => {
-      signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-      deadline.abort();
+    body: new ReadableStream({
+      pull(controller) {
+        signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
+        deadline.abort();
+      },
     }),
   })).mockResolvedValueOnce(new Response(bytes));
   expect((await downloadPinned(pin)).data).toEqual(bytes);
@@ -61,7 +63,7 @@ it('gives the next source a new deadline when the first response body stalls', a
 it('retries transient failures for assets with a single source', async () => {
   request.mockRejectedValueOnce(new TypeError('fetch failed'))
     .mockResolvedValueOnce(new Response(bytes));
-  const single = { name: 'example', url: 'https://example.org/file', sha256 };
+  const single = { name: 'example', url: 'https://github.com/example/file', sha256 };
   expect((await downloadPinned(single)).data).toEqual(bytes);
   expect(request.mock.calls.map(([url]) => url)).toEqual([single.url, single.url]);
 });
@@ -70,4 +72,61 @@ it('fails closed after three unsuccessful sources, even when every HTTP status i
   request.mockImplementation(async () => new Response('wrong bytes'));
   await expect(downloadPinned(pin)).rejects.toThrow(/verified copy of keyboard-apk/);
   expect(request).toHaveBeenCalledTimes(3);
+});
+
+it.each([
+  'http://github.com/release', 'https://github.com.example.org/file', 'https://github.com:8443/file',
+  'https://user@github.com/file', 'https://release-assets.githubusercontent.com/file',
+  'https://example.org/file', 'blob:https://github.com/file',
+])('rejects the initial source %s before any request', async (url) => {
+  await expect(downloadPinned({ ...pin, url })).rejects.toThrow(/untrusted/i);
+  expect(request).not.toHaveBeenCalled();
+});
+
+it.each(['objects.githubusercontent.com', 'release-assets.githubusercontent.com'])('checks GitHub redirects to %s', async (host) => {
+  const url = 'https://github.com/org/repo/releases/download/tag/name';
+  const location = `https://${host}/file?download=1`;
+  request.mockResolvedValueOnce(Response.redirect(location)).mockResolvedValueOnce(new Response(bytes));
+  expect((await downloadPinned({ ...pin, url })).data).toEqual(bytes);
+  expect(request.mock.calls.map(([u]) => String(u))).toEqual([url, location]);
+  for (const [, options] of request.mock.calls) expect(options.redirect).toBe('manual');
+  expect(request.mock.calls[0][1].signal).toBe(request.mock.calls[1][1].signal);
+});
+
+it('checks each hop, refusing an untrusted destination before connecting', async () => {
+  request.mockResolvedValueOnce(Response.redirect('https://f-droid.org/repo/next'))
+    .mockResolvedValueOnce(Response.redirect('https://f-droid.org.example.org/elsewhere'))
+    .mockResolvedValueOnce(new Response(bytes));
+  expect((await downloadPinned(pin)).data).toEqual(bytes);
+  expect(request.mock.calls.map(([u]) => new URL(u).host)).toEqual(['f-droid.org', 'f-droid.org', 'plug-mirror.rcac.purdue.edu']);
+});
+
+it('keeps F-Droid redirects out of the GitHub release hosts', async () => {
+  request.mockResolvedValueOnce(Response.redirect('https://release-assets.githubusercontent.com/file'))
+    .mockResolvedValueOnce(new Response(bytes));
+  expect((await downloadPinned(pin)).data).toEqual(bytes);
+  expect(request.mock.calls.map(([u]) => new URL(u).host)).toEqual(['f-droid.org', 'plug-mirror.rcac.purdue.edu']);
+});
+
+it('bounds redirect loops before trying the next source', async () => {
+  request.mockImplementation(async (url) => url === pin.url ? Response.redirect(url) : new Response(bytes));
+  expect((await downloadPinned(pin)).data).toEqual(bytes);
+  expect(request).toHaveBeenCalledTimes(5);
+});
+
+it('cancels an oversized stream without a Content-Length and tries the next mirror', async () => {
+  const cancel = vi.fn();
+  const chunk = new Uint8Array(1024 * 1024);
+  let sent = 0;
+  const body = new ReadableStream({
+    pull(controller) {
+      controller.enqueue(chunk);
+      if (++sent === 16) controller.close();
+    },
+    cancel,
+  });
+  request.mockResolvedValueOnce(new Response(body)).mockResolvedValueOnce(new Response(bytes));
+  expect((await downloadPinned(pin)).data).toEqual(bytes);
+  expect(cancel).toHaveBeenCalledTimes(1);
+  expect(request).toHaveBeenCalledTimes(2);
 });
