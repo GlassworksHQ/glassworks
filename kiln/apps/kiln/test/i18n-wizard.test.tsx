@@ -35,7 +35,7 @@ function wizard(de: boolean) {
 describe('the wizard in German', () => {
   it('names its rail and Connect screen in German, and stays English without a provider', () => {
     const s = wizard(true);
-    expect(screen.getByRole('heading', { name: 'Versetze das Panel in den Wiederherstellungsmodus' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Versetzen wir dein Panel in den Wiederherstellungsmodus' })).toBeTruthy();
     expect(screen.getAllByText('Installieren').length).toBeGreaterThan(0);
     expect(screen.getByRole('button', { name: 'Verbinden' })).toBeTruthy();
     s.close();
@@ -50,8 +50,8 @@ describe('the wizard in German', () => {
     const failure = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none');
     expect(failure.title).toBe("Kiln can't see your panel");
     act(() => s.store.dispatch({ type: 'fail', failure }));
-    expect(screen.getByRole('heading', { name: 'Kein Panel im Wiederherstellungsmodus' })).toBeTruthy();
-    expect(screen.getByText('Es wurde nichts geschrieben.')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kiln sieht dein Panel nicht' })).toBeTruthy();
+    expect(screen.getByText('Keine Sorge, es wurde nichts auf dein Panel geschrieben.')).toBeTruthy();
     s.close();
   });
 });
