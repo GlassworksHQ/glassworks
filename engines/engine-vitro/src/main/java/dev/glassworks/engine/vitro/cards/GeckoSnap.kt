@@ -42,9 +42,9 @@ internal object GeckoSnap {
      * and descent in whole device px ([CssLineBoxSpan.geckoAscentDescent]), the leading split evenly with integer
      * division (`nsLineLayout`).
      */
-    fun baselineInLine(paint: Paint, lineAu: Int, dp: Float, typeface: Typeface? = null): Int {
+    fun baselineInLine(paint: Paint, lineAu: Int, dp: Float, typeface: Typeface? = null, scale: Float = 1f): Int {
         val fm = paint.primaryMetrics()
-        val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize, typeface)
+        val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent * scale, fm.descent * scale, paint.textSize * scale, typeface)
         val per = perPx(dp)
         return (lineAu - (a + d) * per) / 2 + a * per
     }
