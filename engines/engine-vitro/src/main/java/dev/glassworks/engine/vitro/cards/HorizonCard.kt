@@ -5,8 +5,11 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Paint
+import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
+import android.text.style.LineHeightSpan
 import android.text.style.RelativeSizeSpan
 import android.util.TypedValue
 import android.view.Gravity
@@ -129,29 +132,35 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        val contentWidth = (width - paddingLeft - paddingRight).coerceAtLeast(0)
+        val inset = (em / 2).roundToInt()
         val inner = (width - paddingLeft - paddingRight - em).coerceAtLeast(0f)
-        val span = MeasureSpec.makeMeasureSpec(inner.roundToInt(), MeasureSpec.EXACTLY)
+        val rowSpan = MeasureSpec.makeMeasureSpec(contentWidth, MeasureSpec.EXACTLY)
+        val graphSpan = MeasureSpec.makeMeasureSpec(inner.roundToInt(), MeasureSpec.EXACTLY)
         val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-        header.measure(span, free)
-        footer.measure(span, free)
+        header.insetPx = inset
+        footer.insetPx = inset
+        header.measure(rowSpan, free)
+        footer.measure(rowSpan, free)
         val chart = inner * 150 / 550
-        graphView.measure(span, MeasureSpec.makeMeasureSpec(chart.roundToInt(), MeasureSpec.EXACTLY))
+        graphView.measure(graphSpan, MeasureSpec.makeMeasureSpec(chart.roundToInt(), MeasureSpec.EXACTLY))
         // Half-em padding and 1em margins. The header and footer rows each reclaim .3em.
+        // <svg> is inline inside .horizon-card-graph, so standards-mode line layout adds a 1em baseline strut below it.
         graphTop = paddingTop + 2.2f * em + header.exact
-        footerTop = graphTop + chart + em
+        footerTop = graphTop + chart + footer.inlineStrut + em
         exactHeightPx = footerTop + footer.exact + 1.2f * em + paddingBottom
         setMeasuredDimension(width, resolveSize(exactHeightPx.roundToInt(), heightMeasureSpec))
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val x = paddingLeft + (em / 2).roundToInt()
-        fun place(child: View, start: Float) {
-            val y = start.roundToInt()
-            child.layout(x, y, x + child.measuredWidth, y + child.measuredHeight)
+        fun place(child: View, startX: Int, startY: Float) {
+            val y = startY.roundToInt()
+            child.layout(startX, y, startX + child.measuredWidth, y + child.measuredHeight)
         }
-        place(header, paddingTop + 1.5f * em)
-        place(graphView, graphTop)
-        place(footer, footerTop)
+        place(header, paddingLeft, paddingTop + 1.5f * em)
+        place(graphView, x, graphTop)
+        place(footer, paddingLeft, footerTop)
     }
 
     private companion object {
@@ -162,16 +171,25 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
     }
 }
 
-/** A flex row with space-around. Names may wrap at spaces, but the time keeps its minimum width. */
+/** A flex row with space-around. Names and times wrap at spaces; overflowing rows align to flex-start. */
 private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, private val flip: Boolean) : ViewGroup(ctx.context) {
     private val nameHeight = (ctx.cssVarLine("ha-line-height-normal", em / ctx.dp) ?: (em / ctx.dp * 1.6f)) * ctx.dp
     private val timeHeight = em * 1.2f * 1.1f
     private val columns = IntArray(labels.size)
     private val minimum = IntArray(labels.size)
+    var insetPx = 0
     var exact = 0f
         private set
 
+    /** Descent plus half-leading of a 1em line box (the baseline strut beneath an inline <svg>). */
+    val inlineStrut: Float
+        get() = (getChildAt(0) as TextView).paint.fontMetrics.let { fm ->
+            (nameHeight + fm.ascent + fm.descent) / 2f
+        }
+
     init {
+        clipChildren = false
+        clipToPadding = false
         fun label(size: Float, color: Int) = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.NORMAL), size / ctx.dp)
@@ -193,49 +211,105 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
             val value = getChildAt(2 * i + 1) as TextView
             if (value.text.toString() == text) continue
             val digits = clock.find(text)?.range
-            value.text = if (digits == null) text else SpannableString(text).apply {
+            value.text = if (digits == null || (digits.first == 0 && digits.last == text.lastIndex)) text else SpannableString(text).apply {
                 if (digits.first > 0) setSpan(RelativeSizeSpan(.7f), 0, digits.first, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 if (digits.last < text.lastIndex) setSpan(RelativeSizeSpan(.7f), digits.last + 1, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val fm = value.paint.fontMetricsInt
+                setSpan(StrutSpan(fm.ascent, fm.descent), 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
         }
     }
 
+    private fun minWordWidth(tv: TextView): Float {
+        val s = tv.text
+        var best = 0f
+        var start = 0
+        for (idx in 0..s.length) {
+            if (idx == s.length || s[idx] == ' ') {
+                if (idx > start) best = maxOf(best, Layout.getDesiredWidth(s, start, idx, tv.paint))
+                start = idx + 1
+            }
+        }
+        return best
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val totalWidth = MeasureSpec.getSize(widthMeasureSpec)
+        val width = (totalWidth - 2 * insetPx).coerceAtLeast(0)
         for (i in columns.indices) {
             val name = getChildAt(i * 2) as TextView
             val time = getChildAt(i * 2 + 1) as TextView
-            val text = name.text.toString()
-            val timeWidth = android.text.Layout.getDesiredWidth(time.text, time.paint)
-            minimum[i] = ceil(maxOf(timeWidth, text.split(' ').maxOf { name.paint.measureText(it) })).toInt()
-            columns[i] = ceil(maxOf(timeWidth, name.paint.measureText(text))).toInt()
+            val timeWidth = Layout.getDesiredWidth(time.text, time.paint)
+            val nameWidth = Layout.getDesiredWidth(name.text, name.paint)
+            minimum[i] = ceil(maxOf(minWordWidth(time), minWordWidth(name))).toInt()
+            columns[i] = ceil(maxOf(timeWidth, nameWidth)).toInt()
         }
-        // Flex shrink freezes each item at its min-content size.
+        // CSS Flexbox shrink: proportional to each item's max-content base, clamped at its min-content width.
+        val base = columns.copyOf()
+        val frozen = BooleanArray(columns.size)
         while (columns.sum() > width) {
-            val widest = columns.indices.maxByOrNull { columns[it] - minimum[it] } ?: break
-            if (columns[widest] <= minimum[widest]) break
-            columns[widest]--
+            val deficit = columns.sum() - width
+            var weight = 0L
+            for (i in columns.indices) if (!frozen[i]) weight += base[i]
+            if (weight == 0L) break
+            var frozeAny = false
+            var shrunk = 0
+            for (i in columns.indices) {
+                if (frozen[i]) continue
+                val cut = ((deficit.toLong() * base[i]) / weight).toInt().coerceAtLeast(1)
+                val next = (columns[i] - cut).coerceAtLeast(minimum[i])
+                shrunk += columns[i] - next
+                columns[i] = next
+                if (next == minimum[i]) {
+                    frozen[i] = true
+                    frozeAny = true
+                }
+            }
+            if (shrunk == 0) break
+            if (!frozeAny && columns.sum() > width) {
+                for (i in columns.indices.sortedByDescending { base[it] }) {
+                    if (columns.sum() <= width) break
+                    if (!frozen[i] && columns[i] > minimum[i]) columns[i]--
+                }
+            }
         }
         exact = 0f
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         for (i in columns.indices) {
             val name = getChildAt(i * 2) as TextView
             val time = getChildAt(i * 2 + 1) as TextView
             val w = MeasureSpec.makeMeasureSpec(columns[i], MeasureSpec.EXACTLY)
-            name.measure(w, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            name.measure(w, free)
+            name.gravity = if (name.lineCount > 1) Gravity.START or Gravity.CENTER_VERTICAL else Gravity.CENTER
             val height = nameHeight * name.lineCount
             name.measure(w, MeasureSpec.makeMeasureSpec(height.roundToInt(), MeasureSpec.EXACTLY))
-            time.measure(w, MeasureSpec.makeMeasureSpec(timeHeight.roundToInt(), MeasureSpec.EXACTLY))
-            exact = maxOf(exact, height + timeHeight)
+            // A 0.7em AM/PM span inherits the parent's 1.1em line-height length, expanding the line box below the baseline.
+            val secondaryExtra = if (time.text is Spanned) {
+                time.paint.fontMetrics.let { fm -> (-0.15f * (fm.ascent + fm.descent)).coerceAtLeast(0f) }
+            } else 0f
+            val timeLineH = timeHeight + secondaryExtra
+            time.setLineSpacing(timeLineH - time.paint.fontSpacing, 1f)
+            time.measure(w, free)
+            val lines = time.lineCount.coerceAtLeast(1)
+            val drawnTimeH = timeHeight + (lines - 1) * timeLineH
+            time.measure(w, MeasureSpec.makeMeasureSpec(drawnTimeH.roundToInt(), MeasureSpec.EXACTLY))
+            exact = maxOf(exact, height + timeLineH * lines)
         }
-        setMeasuredDimension(width, exact.roundToInt())
+        setMeasuredDimension(totalWidth, exact.roundToInt())
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-        val remaining = width - columns.sum()
+        val innerWidth = (width - 2 * insetPx).coerceAtLeast(0)
+        val remaining = innerWidth - columns.sum()
         val space = maxOf(0, remaining).toFloat() / columns.size
-        var x = if (remaining < 0) remaining / 2f else space / 2
+        val rtl = pageRtl(this)
+        var x = insetPx + when {
+            remaining >= 0 -> space / 2
+            rtl -> remaining.toFloat()
+            else -> 0f
+        }
         for (i in columns.indices) {
-            val j = if (flip != pageRtl(this)) columns.lastIndex - i else i
+            val j = if (flip != rtl) columns.lastIndex - i else i
             val name = getChildAt(2 * j)
             val time = getChildAt(2 * j + 1)
             val left = x.roundToInt()
@@ -243,6 +317,15 @@ private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, pri
             name.layout(left, 0, right, name.measuredHeight)
             time.layout(left, name.bottom, right, name.bottom + time.measuredHeight)
             x += columns[j] + space
+        }
+    }
+
+    private class StrutSpan(private val ascent: Int, private val descent: Int) : LineHeightSpan {
+        override fun chooseHeight(text: CharSequence, start: Int, end: Int, spanstartv: Int, lineHeight: Int, fm: Paint.FontMetricsInt) {
+            if (fm.ascent > ascent) fm.ascent = ascent
+            if (fm.top > ascent) fm.top = ascent
+            if (fm.descent < descent) fm.descent = descent
+            if (fm.bottom < descent) fm.bottom = descent
         }
     }
 
