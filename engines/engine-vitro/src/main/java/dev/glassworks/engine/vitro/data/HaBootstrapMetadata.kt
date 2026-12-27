@@ -103,9 +103,11 @@ internal class HaBootstrapMetadata(
         haVersion = authOk.optString("ha_version", "")
     }
 
-    // A refused auth/current_user still answers the access check, with no user or privileges.
+    // This connection's confirmed auth/current_user answer (null while disconnected or pending).
     @Volatile private var account: HomeAccess? = null
-    val currentUser: JSONObject get() = account?.user ?: JSONObject()
+    // Kept across short disconnects of the same sign-in so visible headers and views do not flicker; cleared on close().
+    @Volatile private var lastAccount: HomeAccess? = null
+    val currentUser: JSONObject get() = (account ?: lastAccount)?.user ?: JSONObject()
     val knownUserId: String? get() = account?.userId
 
     /**
@@ -600,7 +602,7 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        clearUser()
+        clearConnectionAccess()
         registryLock.locked { displayCount.reset(); displayChanged.set(false) }
         generated.connectionEnded()
     }
@@ -733,7 +735,7 @@ internal class HaBootstrapMetadata(
      * the client's startup). The client subscribes the entities (5) and then calls [onAuthenticatedAfterEntities].
      */
     fun onAuthenticatedBeforeEntities() {
-        clearUser()
+        clearConnectionAccess()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -800,10 +802,12 @@ internal class HaBootstrapMetadata(
         transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
             if (isTransportError(res)) return@request
             val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
+            val confirmed = HomeAccess(user ?: JSONObject(), connection)
             accessLock.locked {
                 // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
-                if (closed.get()) return@request
-                account = HomeAccess(user ?: JSONObject(), connection)
+                if (closed.get() || connection != transport.generation) return@request
+                account = confirmed
+                lastAccount = confirmed
             }
             if (user != null) listener.onCurrentUser(user)
             releaseHeldForAccess()
@@ -913,17 +917,22 @@ internal class HaBootstrapMetadata(
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
 
-    /** No permission, queued answer or panel list carries over to another connection. */
-    fun clearUser() = accessLock.locked {
+    /** Drops this connection's confirmation while keeping the last confirmed user and panels on screen. */
+    private fun clearConnectionAccess() = accessLock.locked {
         account = null
-        panels = null
         panelsAnswered = false
         heldForAccess.clear()
     }
 
-    /** The client closed: the Bubble Card probe stops. */
+    /** The client closed: no user, role or panel list carries over, and the Bubble Card probe stops. */
     fun close() {
-        clearUser()
+        accessLock.locked {
+            account = null
+            lastAccount = null
+            panels = null
+            panelsAnswered = false
+            heldForAccess.clear()
+        }
         bubbleProbeExecutor.shutdownNow()
     }
 

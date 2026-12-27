@@ -199,6 +199,45 @@ class WarmStartTest {
     private fun homeClient(page: Page) =
         page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
 
+    @Test fun shortDisconnectWithSameRoleKeepsViewsAndHeaderWithoutRebuild() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        dashboardUrl = "$base/home/overview"
+        val page = open(engine())
+        val view = vitroView(page)
+        view.hideHeader = false
+        page.load(dashboardUrl)
+        awaitMain("overview built") { view.viewCache[0] != null }
+        val overviewView = view.viewCache[0]!!
+        page.load("$base/home/areas-empty")
+        awaitMain("admin room built") { roomButtons(view) == 2 && view.viewCache[1] != null }
+        val roomView = view.viewCache[1]!!
+        val shownChild = view.contentHost.getChildAt(0)
+        val client = homeClient(page)
+        server.holdTypes += "auth/current_user"
+        server.dropConnection()
+        awaitMain("reconnecting") { server.commands("auth/current_user").size == 2 }
+        assertEquals("room stays on screen during short drop", 2, roomButtons(view))
+        assertFalse("no loading screen on short drop", view.statusShowing)
+        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(view, false).buttons)
+        assertTrue(HeaderAction.ADD in HeaderActions.forView(view, false).buttons)
+        assertTrue(overviewView === view.viewCache[0])
+        assertTrue(roomView === view.viewCache[1])
+        assertTrue(shownChild === view.contentHost.getChildAt(0))
+        assertNull(client.knownUserId)
+        assertFalse(client.accessKnown())
+        server.release("auth/current_user")
+        awaitMain("reconnected and regenerated") { server.answered.count { it == "get_states" } == 2 && client.accessKnown() }
+        settle()
+        assertTrue("same overview view object stays", overviewView === view.viewCache[0])
+        assertTrue("same room view object stays", roomView === view.viewCache[1])
+        assertTrue("same attached view stays", shownChild === view.contentHost.getChildAt(0))
+        assertEquals(2, roomButtons(view))
+        assertFalse(view.statusShowing)
+        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(view, false).buttons)
+    }
+
     @Test fun adminBecomesMemberOnReconnect() = reconnectRoom(true, false)
     @Test fun memberBecomesAdminOnReconnect() = reconnectRoom(false, true)
     @Test fun sameUserOnANewConnectionCannotOverwriteTheNewSavedRoom() = reconnectRoom(true, true)
@@ -219,25 +258,39 @@ class WarmStartTest {
         val previous = view.dashboard!!
         val client = homeClient(page)
         val receiver = HaDashboardClient::class.java.getDeclaredField("listener").apply { isAccessible = true }.get(client)
+        val roleChanged = before != after || nextId != "wall-user"
         server.holdTypes += "auth/current_user"
+        if (roleChanged) server.holdTypes += "get_states"
         server.currentUser = JSONObject(first.toString()).put("id", nextId).put("is_admin", after)
         server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"New name"}]""")
         server.dropConnection()
         awaitMain("reconnecting") { server.commands("auth/current_user").size == 2 }
-        assertEquals(0, view.session!!.haUser().length())
+        assertTrue("last confirmed user stays on screen until reconnect answers", view.session!!.haUser().has("id"))
+        assertNull(client.knownUserId)
+        assertFalse(client.accessKnown())
         assertFalse(client.mayOpen("not-in-panels"))
-        assertNull("no previous room in the view tree", roomButtons(view))
-        assertTrue(view.statusShowing)
-        for (narrow in listOf(false, true)) {
-            val actions = HeaderActions.forView(view, narrow)
-            assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
-        }
-        view.header.invokeAction(HeaderAction.EDIT_AREA)
-        view.header.invokeAction(HeaderAction.DEVICE)
-        idle()
-        assertTrue(fallback.opens.isEmpty())
+        assertEquals("previous room stays until new role answers", if (before) 2 else 0, roomButtons(view))
+        assertFalse(view.statusShowing)
         server.release("auth/current_user")
-        awaitMain("new room") { roomButtons(view) == if (after) 2 else 0 }
+        if (roleChanged) {
+            awaitMain("role changed: old room cleared at once") { roomButtons(view) == null && client.accessKnown() }
+            assertTrue(view.statusShowing)
+            if (!after) {
+                for (narrow in listOf(false, true)) {
+                    val actions = HeaderActions.forView(view, narrow)
+                    assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
+                }
+                view.header.invokeAction(HeaderAction.EDIT_AREA)
+                view.header.invokeAction(HeaderAction.DEVICE)
+                idle()
+                assertTrue("the demoted user cannot run old actions", fallback.opens.isEmpty())
+            }
+            server.release("get_states")
+        }
+        awaitMain("new room") {
+            roomButtons(view) == (if (after) 2 else 0) &&
+                view.dashboard?.views?.singleOrNull { it.path == "areas-empty" }?.title == "New name"
+        }
         assertFalse(view.statusShowing)
         val newRoom = view.contentHost.getChildAt(0)
         assertEquals(after, HeaderAction.EDIT_AREA in HeaderActions.forView(view, false).buttons)
@@ -257,6 +310,74 @@ class WarmStartTest {
         assertTrue("the old room must not replace the new view", newRoom === view.contentHost.getChildAt(0))
         assertEquals(2, server.commands("get_states").size)
         assertNull(server.eventSubscriptionId("user_updated"))
+    }
+
+    @Test fun restartWithAnAdminRoomOpenClearsViewsBeforeEarlyThemeUpdate() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        dashboardUrl = "$base/home/areas-empty"
+        val fallback = RecordingEngine()
+        val page = open(engine(fallback = fallback))
+        val view = vitroView(page)
+        view.hideHeader = false
+        page.load(dashboardUrl)
+        awaitMain("admin room") { roomButtons(view) == 2 }
+        server.holdTypes += "auth/current_user"
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        page.restart()
+        awaitMain("restarted connection waiting for user") { server.commands("auth/current_user").size == 2 }
+        assertNull("admin room cleared on restart", roomButtons(view))
+        assertNull(view.dashboard)
+        assertTrue(view.statusShowing)
+        for (narrow in listOf(false, true)) {
+            val actions = HeaderActions.forView(view, narrow)
+            assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
+        }
+        view.header.invokeAction(HeaderAction.EDIT_AREA)
+        view.header.invokeAction(HeaderAction.DEVICE)
+        idle()
+        assertTrue(fallback.opens.isEmpty())
+        // An early theme update arriving before auth/current_user must not redraw the old admin room.
+        view.setThemes(ThemeCatalog(themes = mapOf("Night" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#112233")))))
+        view.setUserTheme("Night", true)
+        view.applyThemeConfig(JSONObject())
+        idle()
+        assertNull("theme update cannot redraw cleared admin room", roomButtons(view))
+        assertNull(view.dashboard)
+        assertTrue(view.statusShowing)
+        server.release("auth/current_user")
+        awaitMain("member room after restart") { roomButtons(view) == 0 }
+        assertFalse(view.statusShowing)
+    }
+
+    @Test fun serverSwitchAfterRestartClearsAdminRoomBeforeEarlyThemeUpdate() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        dashboardUrl = "$base/home/areas-empty"
+        val page = open(engine())
+        val view = vitroView(page)
+        view.hideHeader = false
+        page.load(dashboardUrl)
+        awaitMain("admin room on first server") { roomButtons(view) == 2 }
+        val former = homeClient(page)
+        server.holdTypes += "auth/current_user"
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        // MainActivity.leaveOldAddress calls restart() before loading the new server URL.
+        dashboardUrl = "http://192.0.2.11:8123/home/areas-empty"
+        page.restart()
+        page.load(dashboardUrl)
+        awaitMain("new server waiting for user") { homeClient(page) !== former && server.commands("auth/current_user").size >= 2 }
+        assertEquals(0, former.currentUser.length())
+        assertNull("old admin room cleared on server switch", roomButtons(view))
+        assertNull(view.dashboard)
+        view.setThemes(ThemeCatalog(themes = mapOf("Other" to ThemeCatalog.ThemeDefinition(mapOf("primary-color" to "#334455")))))
+        view.setUserTheme("Other", false)
+        idle()
+        assertNull("theme update on new server cannot redraw old admin room", roomButtons(view))
+        server.release("auth/current_user")
+        awaitMain("member room on new server") { roomButtons(view) == 0 }
     }
 
     @Test fun anotherServerWithTheSameUserAndConnectionNumberCannotReuseAnAdminRoom() {

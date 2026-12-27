@@ -938,8 +938,8 @@ class VitroView(
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
     fun userChanged() = refreshHeader()
 
-    /** Header choices and generated Home views belong to the connection that just ended. */
-    internal fun userDisconnected() {
+    /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
+    internal fun clearHomeViews() {
         if (dashboard?.homeAccess == null) return refreshHeader()
         header.menu.close()
         closeMoreInfo()

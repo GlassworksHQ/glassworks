@@ -174,9 +174,9 @@ internal class GeneratedDashboards(
             alertIds = emptyList()
             alertStates.clear()
             alertsKnown = false
-            // The old Home watcher would hear the next connection's registries before its
-            // dashboard is ready. The next Home start installs its own watcher.
-            if (livePath != HomeDashboardStrategy.PANEL) return
+            // The old Home or original-states watcher would hear the next connection's registries before its
+            // dashboard and role are ready. The reconnect's refetch installs its own watcher.
+            if (livePath in StrategyPanels.ALL) return
             // A read started after the generation bump still reports an unqueued request.
             energy?.takeUnless { it.connection == transport.generation }?.cancel()
             running = false
@@ -415,6 +415,9 @@ internal class GeneratedDashboards(
     ) {
         val panel = StrategyPanels.of(raw, urlPath)
         val overview = panel == null && HomeDashboardStrategy.uses(raw)
+        // Home and original-states depend on this connection's confirmed user role.
+        val account = if (panel == null) access() else null
+        if (panel == null && !overview && account == null) return
         val read = lock.locked {
             if (epoch != mine) return
             if (running) { again = true; return }
@@ -425,8 +428,6 @@ internal class GeneratedDashboards(
         }
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
-        // The energy deadline may finish this generation after the socket has reconnected.
-        val account = if (overview) access() else null
         fun finish(config: JSONObject?, error: String?) {
             val text = if (home) config?.toString() else null
             var same = false
@@ -447,8 +448,11 @@ internal class GeneratedDashboards(
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
-                    if (!overview) deliver(parsed)
-                    else if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
+                    when {
+                        overview -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
+                        panel == null -> if (account === access()) deliver(parsed)
+                        else -> deliver(parsed)
+                    }
                 }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
@@ -456,7 +460,7 @@ internal class GeneratedDashboards(
         when {
             panel != null -> readPanel(panel, mine, ::finish)
             read != null -> readHome(mine, raw, read, account?.admin == true) { config, error -> inHomeOrder { finish(config, error) } }
-            else -> read { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
+            else -> read(account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
 
@@ -646,7 +650,7 @@ internal class GeneratedDashboards(
             StrategyPanels.of(raw, urlPath) != null
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
-    private fun read(done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun read(isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         val config = haConfig()
         val energy = config.optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "energy" } } == true
         val commands = linkedMapOf(
@@ -662,16 +666,16 @@ internal class GeneratedDashboards(
         for ((key, msg) in commands) {
             val sent = transport.request(msg) { res ->
                 synchronized(results) { results[key] = res }
-                if (left.decrementAndGet() == 0) finish(results, done)
+                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
             }
             if (sent < 0) {
                 synchronized(results) { results[key] = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED)) }
-                if (left.decrementAndGet() == 0) finish(results, done)
+                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
             }
         }
     }
 
-    private fun finish(results: Map<String, JSONObject>, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun finish(results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         // The energy card is left out when its preferences can't be read, as HA does; any other read must succeed.
         for (key in listOf("states", "entities", "devices", "areas")) {
             val res = results.getValue(key)
@@ -690,7 +694,7 @@ internal class GeneratedDashboards(
             titles = titles,
             running = config.optString("state", "RUNNING") != "NOT_RUNNING",
             recoveryMode = config.optBoolean("recovery_mode", false),
-            isAdmin = access()?.admin == true,
+            isAdmin = isAdmin,
             energyPrefs = energy,
             titlesInHass = titlesLoaded,
         )

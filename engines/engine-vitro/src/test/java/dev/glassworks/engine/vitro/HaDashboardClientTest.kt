@@ -1357,7 +1357,7 @@ class HaDashboardClientTest {
         server.refuseConnections = true
         server.dropConnection()
         awaitCondition("nobody known while it's down") { c.knownUserId == null }
-        assertEquals(0, c.currentUser.length())
+        assertTrue("the last record stays, for what may show it", c.currentUser.has("id"))
         assertFalse(c.mayOpen("not-in-panels"))
         assertFalse(c.accessKnown())
     }
@@ -3950,6 +3950,27 @@ class HaDashboardClientTest {
         assertEquals(0, c.currentUser.length())
         assertNull(c.knownUserId)
         assertFalse(c.accessKnown())
+    }
+
+    @Test fun originalStatesDoesNotDeliverAMemberViewBeforeTheRoleAnswersOnReconnect() {
+        server.initialEntities = JSONObject()
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = JSONArray()
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        val c = started("wall-test")
+        awaitCondition("initial admin original-states") { listener.configs.size == 1 }
+        assertEquals(1, listener.configs.single().second.views.single().cards.single().raw.getJSONArray("buttons").length())
+        server.holdTypes += "auth/current_user"
+        server.dropConnection()
+        awaitCondition("registries answered on reconnect before auth/current_user") {
+            server.commands("auth/current_user").size == 2 &&
+                server.answered.count { it == "config/entity_registry/list_for_display" } >= 2
+        }
+        c.roundTrip()
+        assertEquals("no member empty state before the new connection confirms the role", 1, listener.configs.size)
+        server.release("auth/current_user")
+        awaitCondition("admin original-states after role confirmed") { listener.configs.size == 2 }
+        assertEquals(1, listener.configs.last().second.views.single().cards.single().raw.getJSONArray("buttons").length())
     }
 
     @Test fun aRenameWhileConnectingGeneratesHomeOnceWithTheNewRoom() {

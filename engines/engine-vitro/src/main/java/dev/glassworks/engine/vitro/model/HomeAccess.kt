@@ -17,4 +17,9 @@ class HomeAccess internal constructor(internal val user: JSONObject, private val
     internal val admin get() = isAdmin == true
 
     internal fun matches(answer: JSONObject?, generation: Int?) = user === answer && connection == generation
+
+    internal fun sameRole(other: JSONObject?): Boolean =
+        userId == (other?.opt("id") as? String)?.takeIf { it.isNotBlank() } &&
+            isAdmin == (other?.opt("is_admin") as? Boolean) &&
+            isOwner == (other?.opt("is_owner") as? Boolean)
 }

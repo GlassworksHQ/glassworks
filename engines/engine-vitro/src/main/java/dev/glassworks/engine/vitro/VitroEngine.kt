@@ -1291,9 +1291,11 @@ class VitroEngine(
             // The island server stays up: a locked-down fallback allows its port, and only it, for the process.
             follows.settle()
             retireClient()
+            vitroView.clearHomeViews()
+            clearTransientState()
             client?.close()
             client = null
-            currentOrigin = null
+            displayedDashboard = null
             currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
 
@@ -1358,16 +1360,20 @@ class VitroEngine(
             client?.close(); client = null
         }
 
-        /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
-        private fun forgetServer() {
-            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
-            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
-            client?.close()
+        private fun clearTransientState() {
             cachedToken = null; cachedSession = null
             islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             frontendDashboards.clear(); overviewHome = null; edited.forget()
+        }
+
+        /** Nothing of the last Home Assistant or sign-in carries over; its client closes first, so the clears stick. */
+        private fun forgetServer() {
+            if (currentOrigin != null) { vitroView.resetForServer(); dev.glassworks.engine.vitro.data.HaDisplay.reset() }
+            currentOrigin?.let { dev.glassworks.engine.vitro.cards.HaConfirmDialog.forgetServer(activity, it) }
+            client?.close()
+            clearTransientState()
         }
 
         /**
@@ -1559,10 +1565,19 @@ class VitroEngine(
                 show = { path, config -> showConfig(path, config, kept = true) },
             )
 
+            private fun dropStaleHome() {
+                val shown = vitroView.dashboard?.homeAccess ?: return
+                if (!shown.sameRole(ownClient?.currentUser)) {
+                    pendingHome = null
+                    vitroView.clearHomeViews()
+                    forgetDisplayed(HomeDashboardStrategy.PANEL)
+                }
+            }
+
             override fun onAccessKnown() {
                 warm.onAccessKnown(currentDashboardPath)
                 pageWatchers.forEach { it() } // the panel's name came with them
-                post { vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
+                post { dropStaleHome(); vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
             }
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
@@ -1599,7 +1614,8 @@ class VitroEngine(
                 post {
                     // Its reader has stopped: a load starts a new client. Still signed in, the page tries again itself.
                     dropClient(base)
-                    vitroView.userDisconnected()
+                    vitroView.clearHomeViews()
+                    forgetDisplayed(HomeDashboardStrategy.PANEL)
                     host.onLocationChange("$base/auth/authorize")
                     if (tokenAllowed(base)) signIn.afterHandoff(tokenProvider) {
                         if (!disposed && nativeActive && client == null && currentOrigin == base) currentUrl?.let { signInRetry = true; try { loadPage(it, PageVisit.LOAD, keepPending = true) } finally { signInRetry = false } }
@@ -1632,6 +1648,7 @@ class VitroEngine(
                 if (generation == clientGeneration) tokenWatchers.forEach { runCatching { it() } }
                 // A view's `visible` follows the user: which tabs show.
                 post {
+                    dropStaleHome()
                     vitroView.userChanged()
                     if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
                 }
@@ -1810,7 +1827,6 @@ class VitroEngine(
                 connectionIs(false, generation)
                 post {
                     pendingHome = null
-                    vitroView.userDisconnected()
                     if (firstPaintReported) {
                         vitroView.setConnectionBanner("Connection lost. Reconnecting…")
                     } else if (nativeActive) {

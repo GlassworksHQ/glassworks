@@ -231,10 +231,7 @@ class HaDashboardClient(
 
             override fun onAuthRequired() = listener.onAuthRequired()
 
-            override fun onDisconnected(reason: String) {
-                metadata.clearUser()
-                listener.onDisconnected(reason)
-            }
+            override fun onDisconnected(reason: String) = listener.onDisconnected(reason)
 
             override fun onGenerationEnded(gen: Int) = generationEnded(gen)
 
@@ -299,7 +296,7 @@ class HaDashboardClient(
     /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
     val currentUser: JSONObject get() = metadata.currentUser
 
-    /** [currentUser]'s `id` while a connection that has named the user lasts. */
+    /** [currentUser]'s `id` while a connection that has named the user lasts; [currentUser] keeps the last confirmed record. */
     val knownUserId: String? get() = metadata.knownUserId
 
     /**
