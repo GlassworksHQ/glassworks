@@ -8,13 +8,13 @@ import org.json.JSONObject
 
 /**
  * Routes registry replies to native display data and the registry feed in [HaBootstrapMetadata].
- * Call [fetch], [stopFeed] and [connectionEnded] under [registryLock]. [entitiesChanged] also runs
- * from event callbacks and takes the lock itself. Replies close the join window under the same lock
- * before calling either consumer.
+ * Call [fetch], [stopFeed] and [connectionEnded] under [registryLock].
+ * Replies close the join window under the same lock before calling either consumer.
  */
 internal class RegistryReads(
     private val transport: HaWsTransport,
     private val registryLock: OrderedLock,
+    private val bursts: RegistryBursts,
     private val displayCount: DisplayCount,
     private val settleDisplay: (Int) -> Unit,
     private val onDisplay: (kind: HassRegistries.Kind, gen: Int, result: JSONObject) -> Unit,
@@ -24,13 +24,24 @@ internal class RegistryReads(
     private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean)
     private var initialEntities: RegistryRead? = null
     private var lastEntityRefresh = -1
+    private var followedGen = -1
 
     fun stopFeed(epoch: Int) {
         if (initialEntities?.epoch == epoch) initialEntities = null
     }
 
-    fun entitiesChanged(gen: Int) {
-        registryLock.locked { if (initialEntities?.gen == gen) initialEntities = null }
+    /** HA registers subscribe_events synchronously. Queue it before either consumer takes the first snapshot. */
+    private fun followEntities(gen: Int): Boolean {
+        if (followedGen == gen) return true
+        val kind = HassRegistries.Kind.ENTITIES
+        val sub = JSONObject().put("type", "subscribe_events").put("event_type", kind.event)
+        val sent = transport.subscribe(sub, expectedGen = gen) {
+            registryLock.locked { if (initialEntities?.gen == gen) initialEntities = null }
+            bursts.refetch(kind, gen)
+        }
+        if (sent <= 0) return false
+        followedGen = gen
+        return true
     }
 
     fun connectionEnded() {
@@ -45,7 +56,7 @@ internal class RegistryReads(
     fun fetch(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean, initial: Boolean = false) {
         if (display && !displayCount.count(gen)) return
         val read = RegistryRead(gen, epoch, display)
-        val share = initial && kind == HassRegistries.Kind.ENTITIES
+        val share = initial && kind == HassRegistries.Kind.ENTITIES && followEntities(gen)
         if (share) {
             val waiting = initialEntities
             if (waiting != null && waiting.gen == gen && waiting.display != display) {

@@ -4195,10 +4195,38 @@ class HaDashboardClientTest {
         awaitCondition("refused display read settled") { displayPending(c) == 0 }
         assertEquals(0, sets.single().getJSONObject("entities").length())
         assertEquals(1, server.commands(entityList).size)
+        assertTrue(server.eventSubscriptionId("entity_registry_updated")!! < server.commands(entityList).single().getInt("id"))
         withRegistries()
         server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject())
         awaitCondition("recovered after edit") { sets.size == 2 && HaDisplay.platform("light.lounge_lamp") == "hue" }
         assertTrue(sets.last().getJSONObject("entities").has("light.lounge_lamp"))
+    }
+
+    @Test
+    fun anEditBetweenTheEntitySnapshotAndItsReplyReachesDisplayAndTheFeed() {
+        withRegistries()
+        server.holdTypes += entityList
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val c = newClient(connect = { url ->
+            SpySocket(server.connect(url), after = { msg ->
+                if (msg.optString("type") == entityList && server.commands(entityList).size == 1) {
+                    // Still inside the first send. HA can only deliver an edit to a subscription already on the wire.
+                    server.eventSubscriptionId("entity_registry_updated")?.let { server.pushEvent(it, JSONObject()) }
+                    server.release(entityList) // The snapshot taken before the edit.
+                    // The same writer handles the refetch, so it sees the edited list.
+                    server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.lounge_lamp","pl":"demo"}]}""")
+                }
+            })
+        })
+        c.watchRegistries { sets += it }
+        c.start(null)
+        awaitCondition("the edit reached both consumers") {
+            HaDisplay.platform("light.lounge_lamp") == "demo" &&
+                sets.lastOrNull()?.optJSONObject("entities")?.optJSONObject("light.lounge_lamp")?.optString("platform") == "demo"
+        }
+        assertEquals(2, server.commands(entityList).size)
+        assertEquals(1, server.commands("subscribe_events").count { it.optString("event_type") == "entity_registry_updated" })
+        awaitCondition("the snapshot and refresh settled") { displayPending(c) == 0 }
     }
 
     @Test

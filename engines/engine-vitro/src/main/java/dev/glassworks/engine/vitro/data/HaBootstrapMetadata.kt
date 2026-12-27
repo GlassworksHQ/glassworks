@@ -487,25 +487,25 @@ internal class HaBootstrapMetadata(
         registryGen = gen
         val epoch = ++registryEpoch
         registryParts.clear()
-        // The registries native cards draw with have their events on every connection ([watchDisplayRegistries]), and
+        // The registries native cards draw with have their events on every connection, and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
         registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event), expectedGen = gen) {
-                refetchRegistry(kind, gen)
+                bursts.refetch(kind, gen)
             }
         }.filter { it > 0 }
         for (kind in HassRegistries.Kind.values()) registryReads.fetch(kind, gen, epoch, display = false, initial = true)
     }
 
     /**
-     * The entity, device and area registries' update events, on every connection: native cards draw names, display
-     * precision, translated states and areas from them ([HaDisplay]), and HA's frontend follows them all the time
-     * (`subscribeEntityRegistryDisplay`, the device and area collections). Each change reads that registry again.
+     * Follow device and area changes for native names and areas on every connection. [RegistryReads] already
+     * follows entity changes before either consumer reads the entity registry.
      */
     private fun watchDisplayRegistries() {
         val gen = transport.generation
         for (kind in DISPLAY_REGISTRIES) {
-            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { refetchRegistry(kind, gen) }
+            if (kind == HassRegistries.Kind.ENTITIES) continue // RegistryReads follows these before the snapshot.
+            transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", kind.event)) { bursts.refetch(kind, gen) }
         }
     }
 
@@ -515,7 +515,7 @@ internal class HaBootstrapMetadata(
     /**
      * Floor names, for a card `name` that names its entity's floor (HA's name picker): read and followed on connection
      * [gen] once an area is on a floor (at startup, or when an area update puts one there), never otherwise. A floor's
-     * change reads them again ([refetchRegistry]).
+     * change reads them again ([RegistryBursts.refetch]).
      */
     private fun followFloorsIfNeeded(gen: Int) {
         if (HaDisplay.areas.values.none { it.floorId != null }) return
@@ -523,7 +523,7 @@ internal class HaBootstrapMetadata(
             if (gen != transport.generation || floorsFollowedGen == gen) return
             floorsFollowedGen = gen
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
-                refetchRegistry(HassRegistries.Kind.FLOORS, gen)
+                bursts.refetch(HassRegistries.Kind.FLOORS, gen)
             }
             registryReads.fetch(HassRegistries.Kind.FLOORS, gen, -1, display = true)
         }
@@ -539,8 +539,11 @@ internal class HaBootstrapMetadata(
         registriesNow = null
     }
 
+    /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
+    private val bursts = RegistryBursts(transport, ::readRegistryAgain)
+
     private val registryReads = RegistryReads(
-        transport, registryLock, displayCount, ::settleDisplay, ::applyRegistryDisplay, ::deliverRegistry,
+        transport, registryLock, bursts, displayCount, ::settleDisplay, ::applyRegistryDisplay, ::deliverRegistry,
     )
 
     private fun applyRegistryDisplay(kind: HassRegistries.Kind, gen: Int, res: JSONObject) {
@@ -571,15 +574,6 @@ internal class HaBootstrapMetadata(
             built to registryWatchers.toList()
         }
         watchers.forEach { it(set) }
-    }
-
-    /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
-    private val bursts = RegistryBursts(transport, ::readRegistryAgain)
-
-    /** A registry changed: read it again once its burst of events is over ([RegistryBursts.refetch]). */
-    private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
-        if (kind == HassRegistries.Kind.ENTITIES) registryReads.entitiesChanged(gen)
-        bursts.refetch(kind, gen)
     }
 
     /** [kind]'s burst on connection [gen] is over: read it once, for whoever still wants it there. */
@@ -870,7 +864,7 @@ internal class HaBootstrapMetadata(
                 settleDisplay(gen)
             }
         }
-        // ... and each of the three read again when it changes.
+        // Follow devices and areas too. The entity subscription already precedes its first read.
         watchDisplayRegistries()
         // 8. The registries web islands read, when one does (they ask on first read): again on every connection.
         registryLock.locked { startRegistries() }
