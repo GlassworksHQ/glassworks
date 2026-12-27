@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.HomeAreaAccess
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
@@ -56,7 +57,8 @@ class HaDashboardClientTest {
 
 
     /** Records what the client tells its listener; [mark] puts connects and drops on the server's timeline too. */
-    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener {
+    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener, HomeAreaAccess.Host {
+        override lateinit var homeAreas: HomeAreaAccess
         val connected = CopyOnWriteArrayList<String>()
         val authRequired = AtomicInteger(0)
         val dashboards = CopyOnWriteArrayList<List<DashboardSummary>>()
@@ -3362,11 +3364,11 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // For this admin both the area and Other devices still need HA's frontend.
+        // Only Other devices needs HA's in-place assignment dialog.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertEquals(listOf("areas-lounge", "other-devices"), views.filter { it.strategy }.map { it.path })
+        assertEquals(listOf("other-devices"), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -3912,6 +3914,75 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
         awaitCondition("the device's new area") { cards().any { it.raw.optString("heading") == "Den" } }
         assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
+    }
+
+    @Test fun homeAreaAccessFollowsReconnectAndStopsOnLeavingTheRoom() {
+        server.otherPanels = mapOf("home" to "home")
+        val client = connected(dashboardPath = "home")
+        val admin = server.currentUser
+        server.holdTypes += "auth/current_user"
+        listener.homeAreas.selectHomeArea("areas-lounge")
+        awaitCondition("admin watch and role check") {
+            server.eventSubscriptionId("user_updated") != null && server.commands("auth/current_user").size == 2
+        }
+        assertFalse(listener.homeAreas.areaAdmin)
+        server.release("auth/current_user")
+        awaitCondition("role checked") { listener.homeAreas.areaAdmin }
+        server.currentUser = wallUser
+        server.dropConnection()
+        awaitConnection(2, "no admin on new connection") { !client.currentUser.optBoolean("is_admin") && client.accessKnown() }
+        assertFalse(listener.homeAreas.areaAdmin)
+        assertEquals(1, server.commands("subscribe_events").count { it.optString("event_type") == "user_updated" })
+        server.currentUser = admin
+        server.dropConnection()
+        awaitConnection(3, "admin watch restored") {
+            server.commands("subscribe_events").count { it.optString("event_type") == "user_updated" } == 2
+        }
+        val watch = server.commands("subscribe_events").last { it.optString("event_type") == "user_updated" }.getInt("id")
+        listener.homeAreas.selectHomeArea(null)
+        assertFalse(listener.homeAreas.areaAdmin)
+        awaitCondition("watch stopped on leaving the room") { server.commands("unsubscribe_events").any { it.optInt("subscription") == watch } }
+    }
+
+    @Test fun octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels() {
+        server.haConfig.put("version", "2026.10.4")
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"light.desk":{"s":"on","a":{"friendly_name":"Lounge: desk light"}},
+            "light.door":{"s":"off","a":{"friendly_name":"Door"}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.desk","ai":"lounge"},{"ei":"light.door","ai":"lounge"}],"entity_categories":{}}""")
+        connected(dashboardPath = "home")
+        val room = listener.configs.last().second.views.single { it.path == "areas-lounge" }
+        val cards = room.sections.single().cards
+        val tiles = cards.drop(1).associateBy { it.raw.getString("entity") }
+        assertEquals("Desk light", tiles.getValue("light.desk").raw.getString("name"))
+        assertFalse(tiles.getValue("light.door").raw.has("name"))
+        val badges = cards.first().raw.getJSONArray("badges")
+        assertFalse(badges.getJSONObject(0).has("label"))
+        assertFalse(badges.getJSONObject(1).has("label"))
+    }
+
+    @Test fun adminRoomLinksOnlyRealDevicesAndOffersBothActionsWhenEmpty() {
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"scene.calm":{"s":"on","a":{}},"switch.desk":{"s":"on","a":{}},
+            "switch.loose":{"s":"off","a":{}},"automation.dusk":{"s":"on","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"scene.calm","ai":"lounge"},{"ei":"switch.desk","di":"desk"},
+            {"ei":"switch.loose","ai":"lounge"},{"ei":"automation.dusk","ai":"lounge"}],"entity_categories":{}}""")
+        server.deviceRegistry = JSONArray("""[{"id":"desk","name":"Desk","area_id":"lounge"}]""")
+        connected(dashboardPath = "home")
+        fun room() = listener.configs.last().second.views.single { it.path == "areas-lounge" }
+        assertFalse(room().strategy)
+        assertEquals(listOf("/config/scene/dashboard", null, "/config/devices/device/desk", null, "/config/automation/dashboard"),
+            room().sections.map { it.cards.first().raw.optJSONObject("tap_action")?.getString("navigation_path") })
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("empty area") { listener.configs.last().second.views.any { it.path == "areas-empty" } }
+        val card = listener.configs.last().second.views.single { it.path == "areas-empty" }.cards.single()
+        val buttons = card.raw.getJSONArray("buttons")
+        assertEquals(2, buttons.length())
+        val add = buttons.getJSONObject(0).getJSONObject("tap_action")
+        assertEquals("fire-dom-event", add.getString("action"))
+        assertEquals("add_integration", add.getJSONObject("home_panel").getString("type"))
+        assertEquals("/home/other-devices", buttons.getJSONObject(1).getJSONObject("tap_action").getString("navigation_path"))
     }
 
     @Test

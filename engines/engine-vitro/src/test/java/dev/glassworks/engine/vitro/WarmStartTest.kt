@@ -166,6 +166,19 @@ class WarmStartTest {
         server.holdTypes += "frontend/get_system_data"
     }
 
+    @Test fun savedAdminRoomIsExpandedWhileLiveHomeIsPending() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        saveHome()
+        val page = open(engine())
+        val vv = vitroView(page)
+        page.load("$base/home/areas-empty")
+        awaitMain("saved room") { vv.dashboard?.views?.getOrNull(vv.currentViewIndex)?.path == "areas-empty" }
+        val room = vv.dashboard!!.views[vv.currentViewIndex]
+        assertFalse(room.strategy)
+        assertEquals(2, room.cards.single().raw.getJSONArray("buttons").length())
+        server.release("frontend/get_system_data")
+    }
+
     @Test fun savedHomeWaitsForUserAndPanelAndBuildsOnceWhenLiveMatches() {
         saveHome()
         server.holdTypes += "auth/current_user"

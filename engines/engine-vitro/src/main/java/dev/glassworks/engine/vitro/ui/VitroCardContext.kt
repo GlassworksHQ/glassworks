@@ -308,12 +308,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         // HA's handleAction: `exemptions` lists the users it never asks (`e.user === hass.user?.id`).
         if (prompt != null && action.action != "none" && asks(prompt)) {
             dev.glassworks.engine.vitro.cards.HaConfirmDialog.ask(this, action, prompt) { guarded { runAction(action, defaultEntityId) } }
-            return
-        }
-        runAction(action, defaultEntityId)
+        } else runAction(action, defaultEntityId)
     }
 
     private fun runAction(action: ActionConfig, defaultEntityId: String?) {
+        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.areaAdmin()) return
         // HA's handleAction tells in a toast when an action has nothing to act on.
         fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
         when (action.action) {

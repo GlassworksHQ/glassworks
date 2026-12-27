@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import org.json.JSONObject
@@ -488,11 +489,11 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview stays native. An admin opening an area gets HA's editor in place.
+     * The Home panel's overview stays native. An admin opening Other devices gets HA's assignment dialog in place.
      * HA's page going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun anAdminOpensAnAreaFromNativeHomeWithoutReloadingTheFrontend() {
+    @Test fun anAdminOpensOtherDevicesFromNativeHomeWithoutReloadingTheFrontend() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
@@ -505,11 +506,10 @@ class WebFallbackTest {
         assertNull("the overview drawn natively: ${pageFallback()?.loads} ${vv.dashboard?.views?.firstOrNull()?.let { WebFallback.viewReason(it) }}", pageFallback())
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
-        // An area's view: HA's frontend, once.
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        p.load("$base/home/other-devices")
+        awaitMain("Other devices in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/home/areas-lounge"), fp.loads.toList())
+        assertEquals(listOf("$base/home/other-devices"), fp.loads.toList())
         assertEquals(View.GONE, vv.visibility)
         for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
             "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
@@ -519,7 +519,7 @@ class WebFallbackTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         Thread.sleep(300)
         idle()
-        assertEquals("loaded once, never again", listOf("$base/home/areas-lounge"), fp.loads.toList())
+        assertEquals("loaded once, never again", listOf("$base/home/other-devices"), fp.loads.toList())
         assertEquals("never restarted", 0, fp.restarts)
         assertEquals(View.GONE, vv.visibility)
     }
@@ -560,16 +560,39 @@ class WebFallbackTest {
         val view = vitroView(p).let { it.dashboard!!.views[it.currentViewIndex] }
         assertEquals("areas-lounge", view.path)
         assertEquals("Desk", view.sections.last().cards.first().raw.getString("heading"))
+        assertFalse(view.sections.last().cards.first().raw.has("tap_action"))
+        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vitroView(p), true).overflow)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
-    /** An admin starting on the same area gets HA's in-place editor once the views are known. */
-    @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
-        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
-        val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
-        assertEquals(listOf("$base/home/areas-lounge"), pageFallback()!!.loads.toList())
-        assertEquals(View.GONE, vitroView(p).visibility)
+    @Test fun areaFollowsAdminLossAndChecksAgainOnReentry() {
+        val url = "$base/home/areas-empty"
+        server.otherPanels = mapOf("home" to "home")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        val admin = server.currentUser!!
+        val p = page(settings.copy(dashboard = url))
+        p.load(url)
+        val vv = vitroView(p)
+        fun buttons() = vv.dashboard?.views?.singleOrNull { it.path == "areas-empty" }?.cards?.singleOrNull()?.raw?.has("buttons")
+        awaitMain("native admin room") { buttons() == true && server.eventSubscriptionId("user_updated") != null }
+        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
+        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
+        val watch = server.eventSubscriptionId("user_updated")!!
+        server.currentUser = JSONObject(admin.toString()).put("is_admin", false)
+        server.pushEvent(watch, JSONObject().put("event_type", "user_updated").put("data", JSONObject().put("user_id", admin.getString("id"))))
+        awaitMain("member room, subscription stopped") {
+            buttons() == false && server.commands("unsubscribe_events").any { it.optInt("subscription") == watch }
+        }
+        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
+        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
+        vv.header.invokeAction(HeaderAction.EDIT_AREA)
+        assertNull(pageFallback())
+        p.load("$base/home/overview")
+        awaitMain("overview") { vv.dashboard!!.views[vv.currentViewIndex].path == "overview" }
+        server.currentUser = admin
+        p.load(url)
+        awaitMain("admin again") { buttons() == true && HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons }
+        assertNull(pageFallback())
     }
 
     /** Recovery mode from a cold start: the Home panel's recovery-mode view is HA's frontend's, as on a load once known. */

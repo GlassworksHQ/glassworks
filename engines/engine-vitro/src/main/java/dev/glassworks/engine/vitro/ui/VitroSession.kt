@@ -73,6 +73,8 @@ class VitroSession(
     val haUser: () -> JSONObject = { JSONObject() },
     /** The `id` of the user this connection has named, for what only some users may skip; null until it has. */
     val knownUserId: () -> String? = { null },
+    /** A fresh check on opening a room, invalidated on a role event or a disconnect. */
+    val areaAdmin: () -> Boolean = { knownUserId() != null && haUser().optBoolean("is_admin") },
     /**
      * The players a live camera can use ([CameraPlayers]: HLS and MJPEG, and WebRTC once its player registers).
      * Null (tests, no engine): no player, so live cameras poll snapshots.

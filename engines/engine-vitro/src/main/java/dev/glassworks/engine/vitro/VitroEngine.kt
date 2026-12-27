@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.CardModPanel
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.HomeAreaAccess
 import dev.glassworks.engine.vitro.data.ServiceCallFailure
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
@@ -252,7 +253,12 @@ class VitroEngine(
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
+        private var homeAreas: HomeAreaAccess? = null
         @Volatile private var client: HaDashboardClient? = null
+            set(value) {
+                field = value
+                if (value == null) homeAreas = null
+            }
         private val signIn = VitroSignIn(main)
 
         /** Tokens HA refused, kept across the page's sign-in retries ([signInRetry]): any other load forgets them. */
@@ -557,7 +563,13 @@ class VitroEngine(
         private var currentUrl: String? = null
         @Volatile var currentOrigin: String? = null
         @Volatile private var currentDashboardPath: String? = null
-            set(value) { if (field != value) vitroView.scheduler.routeLog.invalidate(replan = false); field = value }
+            set(value) {
+                if (field != value) {
+                    if (field == HomeDashboardStrategy.PANEL) homeAreas?.selectHomeArea(null)
+                    vitroView.scheduler.routeLog.invalidate(replan = false)
+                }
+                field = value
+            }
 
         /** The origin and dashboard path of the config [vitroView] shows, set when it arrives. */
         private var displayedDashboard: Pair<String?, String?>? = null
@@ -772,6 +784,7 @@ class VitroEngine(
             watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
             cardModPanel = { view -> cardModPanel(view.viewIndex) },
             haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
+            areaAdmin = { homeAreas?.areaAdmin == true },
             callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
             watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
             // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
@@ -914,6 +927,7 @@ class VitroEngine(
                 }
                 subscribeSelectedView()
                 if (!ownsRoute()) return@selected
+                homeAreas?.selectHomeArea(v.path?.takeIf { currentDashboardPath == HomeDashboardStrategy.PANEL && it.startsWith("areas-") })
                 // A reload comes back to this view, even when it was selected after the initial load.
                 val selectedPath = v.path ?: v.index.toString()
                 pendingViewPath = selectedPath
@@ -935,6 +949,8 @@ class VitroEngine(
                 val again = visit.action != null && rereads()
                 if (disposed || !nativeActive || !(ownsRoute() || again)) return@bindFrontend
                 val v = visit.view.takeUnless { again }
+                if (visit.action == HeaderAction.EDIT_AREA && (homeAreas?.areaAdmin != true ||
+                    v?.path?.startsWith("areas-") != true || currentDashboardPath != HomeDashboardStrategy.PANEL)) return@bindFrontend
                 val path = v?.let { it.path ?: it.index.toString() }.orEmpty()
                 val url = (if (again) currentUrl?.let(FrontendLinks::withoutFragment) else buildViewUrl(currentOrigin, currentDashboardPath, path)) ?: return@bindFrontend
                 leaveNativeDashboard()
@@ -1142,6 +1158,7 @@ class VitroEngine(
                 configRetryMs = configRetryMs,
             )
             listener.ownClient = wsClient
+            homeAreas = listener.homeAreas
             client = wsClient
             follows.source = wsClient::followWhile
             configured = listener::onDashboardConfig
@@ -1534,35 +1551,18 @@ class VitroEngine(
         /** The listener of the client of [generation]; once that client is replaced or closed, its calls do nothing. */
         private inner class WsListener(
             private val generation: Int, private val origin: String, firstPath: String?, private val refusals: VitroSignIn.Refused.Client,
-        ) : HaDashboardClient.Listener {
+        ) : HaDashboardClient.Listener, HomeAreaAccess.Host {
+            override lateinit var homeAreas: HomeAreaAccess
+
             /**
              * The client this listens to, set once it's made (its calls on the socket's thread use it). Not named
              * `client`: that's the page's own, which the callbacks below close and clear.
              */
             @Volatile var ownClient: HaDashboardClient? = null
 
-            /**
-             * Socket thread. Follows what the page will follow for [config]'s first view ([subscribeSelectedView] from
-             * onViewSelected), if this client follows nothing yet ([HaDashboardClient.followEntitiesIfUnscoped]): on
-             * the S1 the main thread got to the config 600-900 ms after it landed (2026-11-28), and only then asked for
-             * the states its first build waits for. A dashboard HA's frontend draws follows nothing.
-             */
             private fun followFirstView(c: HaDashboardClient, urlPath: String?, config: DashboardConfig) {
-                // Read off the main thread, as the warm-up above reads the view: the main thread's own call puts right
-                // whatever a change meanwhile made stale.
                 if (disposed || urlPath != currentDashboardPath || WebFallback.dashboardReason(config) != null) return
-                val path = pendingViewPath
-                val view = config.views.getOrNull(config.viewIndex(path, c.currentUser.optString("id", "").ifEmpty { null })) ?: return
-                val (follow, first) = when {
-                    CardRouter.followsAllEntities(view) -> null to emptySet<String>()
-                    else -> {
-                        val refs = CardRouter.referencedEntities(view)
-                        CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
-                    }
-                }
-                if (c.followEntitiesIfUnscoped(follow, first)) {
-                    Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
-                }
+                c.followFirstView(config, pendingViewPath, logTag)
             }
 
             /** This client's warm start ([firstPath]: the dashboard it was made for, the one the kept config is of). */
@@ -1640,11 +1640,23 @@ class VitroEngine(
                 post { vitroView.setThemes(catalog) }
             }
 
+            private var wasAdmin = false
+
             // The islands' hass.user follows it as it arrives, which may be after the token (and after their connect).
             override fun onCurrentUser(user: JSONObject) {
                 if (generation == clientGeneration) tokenWatchers.forEach { runCatching { it() } }
                 // A view's `visible` follows the user: which tabs show.
-                if (generation == clientGeneration) post { vitroView.userChanged(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
+                post {
+                    val admin = user.optBoolean("is_admin")
+                    if (wasAdmin && !admin && displayedDashboard == (origin to HomeDashboardStrategy.PANEL)) {
+                        pendingHome = null
+                        displayedDashboard = null
+                        vitroView.discardAdminHome()
+                    }
+                    wasAdmin = admin
+                    vitroView.userChanged()
+                    if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
+                }
             }
 
             // The islands' hass.config follows it: a page made before it arrived has none.
@@ -1665,12 +1677,14 @@ class VitroEngine(
             }
 
             override fun onDashboardConfig(urlPath: String?, config: DashboardConfig) {
+                val homeUser = if (urlPath == HomeDashboardStrategy.PANEL) ownClient?.currentUser else null
                 val home = warm.liveConfig(urlPath)
                 // Route the cards off the UI thread while the config waits for it to build the view.
                 CompatWarmup.start(config, pendingViewPath)
                 // A cold start: the view about to be built asks for its states now, not once the main thread gets to it.
                 if (generation == clientGeneration) ownClient?.let { followFirstView(it, urlPath, config) }
                 post {
+                    if (homeUser != null && homeUser !== ownClient?.currentUser) return@post
                     edited.shown(urlPath)
                     // An older request's answer for a dashboard the page has left must not replace the current one.
                     if (urlPath != currentDashboardPath) return@post

@@ -938,6 +938,16 @@ class VitroView(
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
     fun userChanged() = refreshHeader()
 
+    /** Drop the previous administrator's cards immediately, even if the new Home is still waiting for HA. */
+    internal fun discardAdminHome() {
+        closeMoreInfo()
+        header.menu.close()
+        header.clear()
+        dashboard = null
+        viewBackStack.clear()
+        dropBuiltViews(keepIslands = false)
+    }
+
     /** get_panels title for hui-root when the first view has no title. */
     internal var panelTitle: () -> String? = { null }
 

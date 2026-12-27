@@ -6,6 +6,12 @@ Vitro draws a dashboard the way Home Assistant's own page does, and a difference
 
 What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https://www.glassworks.dev/vitro#vitro-check) says that for your dashboard. Home Assistant quirks that Vitro copies are in [vitro-upstream-bugs.md](research/vitro-upstream-bugs.md).
 
+## Home areas
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Edit area in a room's header | HA 2026.10 through 2026.12 offer it to members too (read in `ha-panel-home.ts`, not tried) | Only an administrator sees Edit area. HA opens its own editor. | A member cannot save the change. | #1893, `WebFallbackTest.areaFollowsAdminLossAndChecksAgainOnReentry` |
+
 ## Questions before an action
 
 | What | Home Assistant | Vitro | Why | Issue and test |

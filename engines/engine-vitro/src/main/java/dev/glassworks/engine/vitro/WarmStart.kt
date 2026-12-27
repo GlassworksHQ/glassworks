@@ -4,10 +4,12 @@
 
 package dev.glassworks.engine.vitro
 
+import android.util.Log
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
@@ -214,5 +216,21 @@ internal class WarmStart(
     private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
         val k = key ?: return
         if (current()) cache?.block(k)
+    }
+}
+
+/** Follow the first view off the UI thread before its cards request their states. The selection on the UI thread
+ * corrects anything that changed in the meantime. Only an unscoped client needs this head start. */
+internal fun HaDashboardClient.followFirstView(config: DashboardConfig, path: String?, logTag: String) {
+    val view = config.views.getOrNull(config.viewIndex(path, currentUser.optString("id", "").ifEmpty { null })) ?: return
+    val (follow, first) = when {
+        CardRouter.followsAllEntities(view) -> null to emptySet<String>()
+        else -> {
+            val refs = CardRouter.referencedEntities(view)
+            CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
+        }
+    }
+    if (followEntitiesIfUnscoped(follow, first)) {
+        Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
     }
 }
