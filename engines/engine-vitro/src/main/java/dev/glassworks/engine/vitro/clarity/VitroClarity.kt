@@ -12,13 +12,10 @@ import android.util.Log
 import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
-import dev.glassworks.engine.vitro.cards.PictureCardView
-import dev.glassworks.engine.vitro.cards.PictureImageElement
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
@@ -1120,43 +1117,16 @@ class VitroClarity internal constructor(
     private class CamPlan(val cameras: List<String>, val expected: Int, val path: String, val nav: Double)
 
     /**
-     * harness.js camCount and pathOf: the cameras tiers.json gives the view (a list in it is a grid of them), and the
-     * path they are graded on (`CAMERA.path`, WebRTC; HLS on a fallback copy).
-     */
-    private fun cameraCount(tier: String): Int {
-        val fallback = c.optJSONObject("FALLBACK")
-        val list = c.optJSONObject("CAMERAS")?.optJSONArray(fallback?.optString(tier)?.ifEmpty { null } ?: tier) ?: return 0
-        return (0 until list.length()).sumOf { (list.opt(it) as? JSONArray)?.length() ?: 1 }
-    }
-
-    private fun cameraPath(tier: String): String =
-        if (c.optJSONObject("FALLBACK")?.has(tier) == true) "hls" else c.getJSONObject("CAMERA").getString("path")
-
-    /** The live cameras of the view's cards, in card order (a grid's in its order): `camera_view: live` pictures. */
-    private fun cameraEntities(): List<String> = onMain {
-        val out = ArrayList<String>()
-        fun walk(o: JSONObject) {
-            if (o.optString("camera_view") == "live") {
-                (o.optString("camera_image").ifEmpty { null } ?: o.optString("entity").ifEmpty { null })
-                    ?.takeIf { it.startsWith("camera.") && it !in out }?.let { out += it }
-            }
-            o.optJSONArray("cards")?.let { a -> for (i in 0 until a.length()) a.optJSONObject(i)?.let(::walk) }
-        }
-        for ((cfg, _) in currentCards().values) walk(cfg.raw)
-        out
-    }
-
-    /**
      * harness.js trackCameras, then camerasStart: waits up to [CAMERA_FIND_MS] from [nav] for every camera of the view to
      * show a picture on its path, before the interaction tasks. Null when the view has no cameras, or this build's streams
      * don't report ([ClarityCameras.wired]): then no camera line goes out and the task is not measured.
      */
     private fun cameraPlan(nav: Double): CamPlan? {
-        val expected = cameraCount(v.tier)
+        val expected = ClarityCameras.expectedCount(c, v.tier)
         if (expected == 0 || !ClarityCameras.wired) return null
-        val path = cameraPath(v.tier)
+        val path = ClarityCameras.pathFor(c, v.tier)
         val kind = ClarityCameras.kindOf(path) ?: return null
-        val list = cameraEntities()
+        val list = onMain { ClarityCameras.entitiesOf(currentCards().values) }
         val end = nav + CAMERA_FIND_MS
         while (now() < end) {
             if (list.size >= expected && onMain { cameras.allPlaying(view.currentViewIndex, list, kind, nav) }) break
@@ -1167,23 +1137,6 @@ class VitroClarity internal constructor(
 
     private var cameraCheck: (() -> Unit)? = null
 
-    /** The built card/element view for each live camera in [entities], including cameras nested inside a grid card. */
-    private fun cameraCards(entities: List<String>): Map<String, View> {
-        val want = entities.toSet()
-        val out = LinkedHashMap<String, View>()
-        fun walk(v: View) {
-            when {
-                v is PictureCardView && v.hasLiveCamera ->
-                    v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
-                v is PictureImageElement && v.hasLiveCamera ->
-                    v.cameraForTests?.takeIf { it in want && it !in out }?.let { out[it] = v }
-            }
-            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-        for ((_, card) in currentCards().values) walk(card)
-        return out
-    }
-
     /** Check actual player views (including each grid child) on every draw, not just at the two ends. */
     private fun cameraWindow(p: CamPlan, interact: () -> Unit) {
         val cam = c.getJSONObject("CAMERA")
@@ -1191,25 +1144,17 @@ class VitroClarity internal constructor(
         val index = onMain { view.currentViewIndex }
         val rect = Rect()
         fun visible(v: View) = v.isShown && v.getGlobalVisibleRect(rect)
-        val separate = onMain {
-            val cards = cameraCards(p.cameras)
+        fun targets(): List<View> {
+            val cards = ClarityCameras.cardsOf(currentCards().values, p.cameras)
             val active = cameras.players(index, kind, p.nav)
-            p.cameras.any { id ->
-                val target = cards[id] ?: active[id]
-                target != null && !visible(target)
-            }
+            return p.cameras.mapNotNull { cards[it] ?: active[it] }
         }
+        val separate = onMain { targets().any { !visible(it) } }
         if (separate) {
             interact()
             val positionedAt = onMain { now() }
-            val targets = onMain {
-                val cards = cameraCards(p.cameras)
-                val active = cameras.players(index, kind, p.nav)
-                p.cameras.mapNotNull { cards[it] ?: active[it] }
-            }
-            positionGroup(targets, cameras = true)
-            // Rested off-screen cameras wake when scrolled back into view; wait briefly for their reopened streams
-            // to draw a frame so the playback window measures live video instead of the reconnect.
+            positionGroup(onMain { targets() }, cameras = true)
+            // Rested off-screen cameras wake when scrolled back into view; wait for live frames before t0.
             val wakeEnd = positionedAt + CAMERA_FIND_MS
             while (now() < wakeEnd) {
                 if (onMain { cameras.allActiveSince(index, p.cameras, kind, p.nav, positionedAt) }) break
@@ -1219,8 +1164,7 @@ class VitroClarity internal constructor(
         val occluded = mutableSetOf<String>()
         val seenPlayers = mutableSetOf<String>()
         fun checkVisibility() {
-            val active = cameras.players(index, kind, p.nav)
-            for ((id, player) in active) {
+            for ((id, player) in cameras.players(index, kind, p.nav)) {
                 seenPlayers += id
                 if (!visible(player)) occluded += id
             }
