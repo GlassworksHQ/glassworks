@@ -257,4 +257,14 @@ class MoreInfoHumidifierTest {
         main.idle()
         assertEquals(40f, target)
     }
+
+    @Test fun closingDoesNotFlushAReplacementReadingAsAPressInOctober() {
+        open("on", mapOf("humidity" to 50), "2026.10.1")
+        dial.nudge(1)
+        update(47)
+        assertEquals(47f, target)
+        (sheet.parent as ViewGroup).removeView(sheet)
+        main.idleFor(Duration.ofSeconds(2))
+        assertTrue(calls.isEmpty())
+    }
 }
