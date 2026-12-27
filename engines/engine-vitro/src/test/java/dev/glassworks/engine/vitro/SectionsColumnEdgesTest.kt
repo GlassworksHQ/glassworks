@@ -68,6 +68,41 @@ class SectionsColumnEdgesTest {
         }
     }
 
+    @Test fun fullCardsEndAtTheSamePixelAsTheirSection() {
+        // The 4/3 zoom parity page places a two-column section after a four-column section.
+        // Android uses 213 dpi and draws the second section from 1058 to 1489. The card
+        // inside it lost another pixel when its 24 tracks started over at 431 whole pixels.
+        val saved = HaLocale.current
+        try {
+            RuntimeEnvironment.setQualifiers("+213dpi")
+            val context = RuntimeEnvironment.getApplication()
+            val dp = 213 / 160f
+            for (rtl in listOf(false, true)) {
+                HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+                val grid = HaGridLayout(context, 6, 24 * dp, 31, stretch = false)
+                val page = SectionsViewLayout(context, 24 * dp, 31, 150 * dp, grid, null, null)
+                page.columnCount = 6
+                for (span in listOf(4, 2, 3, 1)) {
+                    val section = HaGridLayout(context, span * 12, 8 * dp, 10, stretch = true)
+                    section.addView(View(context), HaGridLayout.LayoutParams(span * 12, fixedHeight = 70))
+                    grid.addView(section, HaGridLayout.LayoutParams(span))
+                }
+                page.measure(MeasureSpec.makeMeasureSpec(1620, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                page.layout(0, 0, 1620, page.measuredHeight)
+                val second = grid.getChildAt(1)
+                assertEquals(if (rtl) 131 else 1058, grid.left + second.left)
+                assertEquals(431, second.width)
+                for (i in 0 until grid.childCount) {
+                    val section = grid.getChildAt(i) as HaGridLayout
+                    assertEquals(0, section.getChildAt(0).left)
+                    assertEquals(section.width, section.getChildAt(0).right)
+                }
+            }
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
+    }
+
     @Test fun eachSpanEndsAtItsOwnEdge() {
         val saved = HaLocale.current
         try {

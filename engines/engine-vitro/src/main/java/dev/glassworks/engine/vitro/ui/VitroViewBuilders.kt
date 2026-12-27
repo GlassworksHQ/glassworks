@@ -462,7 +462,7 @@ internal fun VitroView.buildSection(
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = HaGridLayout(context, columns, colGap * dp, px(rowGap), stretch = true).apply { cullsChildren = true }
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.

@@ -360,9 +360,11 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
-        contentPx = if (sectionWidth.isNaN()) content.toFloat() else sectionWidth
+        contentPx = if (sectionWidth.isNaN()) content.toFloat() else
+            (sectionWidth - paddingLeft - paddingRight).coerceIn(0f, maxContentWidth.toFloat())
         rtl = pageRtl(this)
-        gap = if (columns > 1) minOf(colGap, contentPx / (columns - 1)) else colGap
+        val spacing = if (sectionWidth.isNaN() && stretch) colGap.toInt().toFloat() else colGap
+        gap = if (columns > 1) minOf(spacing, contentPx / (columns - 1)) else spacing
         colWidth = (contentPx - (columns - 1) * gap).coerceAtLeast(0f) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
         // one quantity for the exact width, where cells start and where they end. Ties go up.
@@ -409,6 +411,11 @@ internal class HaGridLayout(
                 ExactOrigin.relayout(child)
             }
             ExactOrigin.place(this, child, cellStart(col, span))
+            // Each section divides its span again into 12 tracks per column. Dividing
+            // the snapped width and then adding its origin again lost a pixel at 213 dpi.
+            if (!sectionWidth.isNaN() && child is HaGridLayout) {
+                child.sectionBounds(0.0, span * trackPx + (span - 1) * gap)
+            }
             val ws = MeasureSpec.makeMeasureSpec(cellWidth(col, span, origin), MeasureSpec.EXACTLY)
             val whole: Int
             val exact: Double
