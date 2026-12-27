@@ -180,6 +180,8 @@ open class AppManage(
         usb = computers?.let { ManageUsbDebugging(it, ManagePages()::time, ::adbEvent, panelAddress = { PanelAddress.now(app) }) },
         shards = shards,
         pin = runtime.pinLock(app),
+        clients = ClientStore(File(dir, "clients.json")),
+        idempotency = ApiIdempotency(File(dir, "api-idempotency.json")),
     )
 
     /**
@@ -317,6 +319,8 @@ open class AppManage(
             val v = f.offer?.takeIf { it.bundle != null && f.installed.olderThan(it.version) }?.version?.toString()
             PanelUpdate(v, f.busy)
         }
+
+        override fun shardDiagnostics(): List<ShardDiagnostic> = runtime.extensions?.diagnostics(app).orEmpty()
 
         override fun diagnostics(): String = buildString {
             val s = status()

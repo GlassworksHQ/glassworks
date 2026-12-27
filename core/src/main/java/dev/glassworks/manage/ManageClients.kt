@@ -1,0 +1,515 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.manage
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
+
+/**
+ * Least-privilege permissions for an enrolled local Manage API client (#4812).
+ *
+ * Scopes are additive and intentionally exclude physically-gated actions (reboot, factory reset, Wi-Fi, PIN, ADB,
+ * third-party shard uploads, shard removal) and write-only credentials.
+ */
+enum class ManageScope(val wire: String) {
+    /** Read-only capabilities, health, settings metadata/values (redacted), logs, diagnostics, shard diagnostics, backup. */
+    DIAGNOSTICS("diagnostics"),
+
+    /** Preview and apply allowed non-local-only settings changes through Core's shared validation and confirmation flow. */
+    SETTINGS("settings"),
+
+    /** Safe operational actions: reload dashboard, restart app, identify panel. Never reboot or factory reset. */
+    ACTIONS("actions"),
+
+    /** Check/install app updates and install/update official catalog shards. Never third-party uploads or removal. */
+    SOFTWARE("software"),
+
+    /** Capture screen snapshots (`POST /manage/api/screen`). Kept separate because dashboards may show private state. */
+    SCREEN("screen"),
+    ;
+
+    companion object {
+        val ALL: Set<ManageScope> = entries.toSet()
+
+        fun fromWire(value: String): ManageScope? =
+            entries.firstOrNull { it.wire == value.trim().lowercase() }
+
+        /** Parses a list of scope names; returns null when empty or containing any unknown scope. */
+        fun parse(values: Collection<String>): Set<ManageScope>? {
+            if (values.isEmpty()) return null
+            val out = LinkedHashSet<ManageScope>()
+            for (v in values) {
+                val scope = fromWire(v) ?: return null
+                out += scope
+            }
+            return out.takeIf { it.isNotEmpty() }
+        }
+    }
+}
+
+/**
+ * One enrolled local Manage API client, bound to this panel and its Home Assistant instance.
+ *
+ * Only the SHA-256 hash of its bearer token ([key]) is kept in memory and on disk — never the raw token.
+ */
+data class ManageClient(
+    val key: String,
+    val id: String,
+    val name: String,
+    val scopes: Set<ManageScope>,
+    val service: String,
+    val approvedBy: String,
+    val createdMs: Long,
+    val lastUsedMs: Long,
+    val expiresMs: Long,
+    val haBase: String?,
+) {
+    fun has(scope: ManageScope): Boolean = scope in scopes
+
+    fun json(): JSONObject = JSONObject()
+        .put("id", id)
+        .put("name", name)
+        .put("scopes", JSONArray(scopes.map { it.wire }.sorted()))
+        .put("service", service)
+        .put("approved_by", approvedBy)
+        .put("created_at", isoUtc(createdMs))
+        .put("last_used_at", isoUtc(lastUsedMs))
+        .put("expires_at", isoUtc(expiresMs))
+}
+
+/**
+ * Persistent store of enrolled per-panel Manage API clients (`manage/clients.json`), modelled on [SessionStore].
+ *
+ * Tokens start with [TOKEN_PREFIX] so [ManageApi] verifies them locally without contacting Home Assistant (preserving
+ * access during HA outages) and never forwards a panel client token to HA. Every client is bound to the panel's
+ * normalized [haBase]: changing the panel's HA address invalidates clients created for the old address, and factory
+ * reset ([revokeAll]) clears all clients. Thread-safe.
+ */
+class ClientStore(
+    private val file: File?,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val random: SecureRandom = SecureRandom(),
+    private val maxClients: Int = MAX_CLIENTS,
+) {
+    sealed class Lookup {
+        class Ok(val client: ManageClient) : Lookup()
+        data object Expired : Lookup()
+        data object Revoked : Lookup()
+        data object AddressChanged : Lookup()
+        class ServiceMismatch(val expected: String) : Lookup()
+        data object Unknown : Lookup()
+    }
+
+    private val clients = LinkedHashMap<String, ManageClient>()
+    /** Bounded set of recently revoked token hashes so immediate retries get a distinct `token_revoked` code. */
+    private val recentlyRevoked = LinkedHashSet<String>()
+
+    init { load() }
+
+    /**
+     * Enrolls a new client for [haBase] and returns `(rawToken, client)`. The raw token is returned once and never
+     * stored; only its SHA-256 hash is kept.
+     */
+    @Synchronized
+    fun create(
+        name: String,
+        scopes: Set<ManageScope>,
+        approvedBy: String,
+        haBase: String?,
+        ttlMs: Long = DEFAULT_TTL_MS,
+        service: String = DEFAULT_SERVICE,
+    ): Pair<String, ManageClient> {
+        val cleanName = sanitizeName(name)
+        require(cleanName != null)
+        require(scopes.isNotEmpty())
+        val cleanService = sanitizeService(service)
+        require(cleanService != null)
+        val normalizedHa = normalizeHa(haBase)
+        endOthers(normalizedHa)
+        val now = clock()
+        val boundedTtl = ttlMs.coerceIn(MIN_TTL_MS, MAX_TTL_MS)
+        val raw = TOKEN_PREFIX + randomToken(32)
+        val client = ManageClient(
+            key = SessionStore.hash(raw),
+            id = randomToken(6),
+            name = cleanName,
+            scopes = scopes.toSet(),
+            service = cleanService,
+            approvedBy = approvedBy.trim().take(80).ifEmpty { "admin" },
+            createdMs = now,
+            lastUsedMs = now,
+            expiresMs = now + boundedTtl,
+            haBase = normalizedHa,
+        )
+        clients[client.key] = client
+        while (clients.size > maxClients) {
+            clients.remove(clients.values.minByOrNull { it.lastUsedMs }!!.key)
+        }
+        save()
+        return raw to client
+    }
+
+    /** Verifies a bearer [token] locally for [haBase] and optional [requiredService]. */
+    @Synchronized
+    fun lookup(token: String?, haBase: String?, requiredService: String? = null): Lookup {
+        if (token.isNullOrEmpty() || !token.startsWith(TOKEN_PREFIX) || token.length > MAX_TOKEN_LENGTH) return Lookup.Unknown
+        val hash = SessionStore.hash(token)
+        val normalizedHa = normalizeHa(haBase)
+        val existing = clients[hash]
+        if (existing != null && existing.haBase != normalizedHa) {
+            endOthers(normalizedHa)
+            return Lookup.AddressChanged
+        }
+        endOthers(normalizedHa)
+        if (hash in recentlyRevoked) return Lookup.Revoked
+        val client = clients[hash] ?: return Lookup.Unknown
+        val now = clock()
+        if (now >= client.expiresMs) {
+            clients.remove(hash)
+            save()
+            return Lookup.Expired
+        }
+        if (requiredService != null && client.service != requiredService) {
+            return Lookup.ServiceMismatch(client.service)
+        }
+        val updated = client.copy(lastUsedMs = now)
+        clients[hash] = updated
+        if (now - client.lastUsedMs > LAST_USED_SAVE_MS) save()
+        return Lookup.Ok(updated)
+    }
+
+    /** Active non-expired clients for [haBase], most recently used first. */
+    @Synchronized
+    fun list(haBase: String?): List<ManageClient> {
+        val normalizedHa = normalizeHa(haBase)
+        endOthers(normalizedHa)
+        val now = clock()
+        if (clients.values.removeAll { now >= it.expiresMs }) save()
+        return clients.values.sortedByDescending { it.lastUsedMs }
+    }
+
+    /** Revokes client [id] immediately in memory and on disk. */
+    @Synchronized
+    fun revoke(id: String): SessionStore.Revoked {
+        val target = clients.values.firstOrNull { it.id == id } ?: return SessionStore.Revoked.NONE
+        clients.remove(target.key)
+        rememberRevoked(target.key)
+        return if (saveOrDelete()) SessionStore.Revoked.DONE else SessionStore.Revoked.NOT_SAVED
+    }
+
+    /** Revokes every enrolled client (factory reset). */
+    @Synchronized
+    fun revokeAll(): Pair<Set<String>, SessionStore.Revoked> {
+        val ids = clients.values.mapTo(HashSet()) { it.id }
+        for (k in clients.keys) rememberRevoked(k)
+        clients.clear()
+        return ids to if (saveOrDelete()) SessionStore.Revoked.DONE else SessionStore.Revoked.NOT_SAVED
+    }
+
+    private fun rememberRevoked(hash: String) {
+        recentlyRevoked += hash
+        while (recentlyRevoked.size > MAX_REVOKED_MEMORY) recentlyRevoked.remove(recentlyRevoked.first())
+    }
+
+    private fun endOthers(normalizedHa: String?) {
+        val removed = clients.values.filter { it.haBase != normalizedHa }
+        if (removed.isEmpty()) return
+        for (c in removed) clients.remove(c.key)
+        saveOrDelete()
+    }
+
+    private fun saveOrDelete(): Boolean {
+        if (save()) return true
+        val f = file ?: return true
+        return runCatching { !f.exists() || f.delete() }.getOrDefault(false)
+    }
+
+    private fun load() {
+        val f = file ?: return
+        if (!f.exists()) return
+        try {
+            val arr = JSONArray(f.readText())
+            val now = clock()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val rawScopes = o.optJSONArray("scopes") ?: continue
+                val scopeNames = (0 until rawScopes.length()).mapNotNull { rawScopes.optString(it).ifEmpty { null } }
+                val scopes = ManageScope.parse(scopeNames) ?: continue
+                val client = ManageClient(
+                    key = o.getString("key"),
+                    id = o.getString("id"),
+                    name = o.getString("name"),
+                    scopes = scopes,
+                    service = o.optString("service").ifEmpty { DEFAULT_SERVICE },
+                    approvedBy = o.optString("approvedBy").ifEmpty { "admin" },
+                    createdMs = o.getLong("created"),
+                    lastUsedMs = o.getLong("used"),
+                    expiresMs = o.getLong("expires"),
+                    haBase = o.optString("ha").ifEmpty { null },
+                )
+                if (now < client.expiresMs) clients[client.key] = client
+            }
+        } catch (_: Exception) {
+            clients.clear()
+        }
+    }
+
+    private fun save(): Boolean {
+        val f = file ?: return true
+        val arr = JSONArray()
+        for (c in clients.values) {
+            arr.put(
+                JSONObject()
+                    .put("key", c.key)
+                    .put("id", c.id)
+                    .put("name", c.name)
+                    .put("scopes", JSONArray(c.scopes.map { it.wire }))
+                    .put("service", c.service)
+                    .put("approvedBy", c.approvedBy)
+                    .put("created", c.createdMs)
+                    .put("used", c.lastUsedMs)
+                    .put("expires", c.expiresMs)
+                    .put("ha", c.haBase ?: ""),
+            )
+        }
+        return try {
+            f.parentFile?.mkdirs()
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(arr.toString())
+            tmp.renameTo(f) || (f.delete() && tmp.renameTo(f))
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun randomToken(bytes: Int): String {
+        val b = ByteArray(bytes)
+        random.nextBytes(b)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+    }
+
+    companion object {
+        const val TOKEN_PREFIX = "gwc_"
+        const val DEFAULT_SERVICE = "manage-api"
+        const val MIN_TTL_MS = 5 * 60_000L
+        const val DEFAULT_TTL_MS = 30L * 24 * 3600 * 1000
+        const val MAX_TTL_MS = 90L * 24 * 3600 * 1000
+        const val MAX_CLIENTS = 32
+        private const val MAX_TOKEN_LENGTH = 128
+        private const val LAST_USED_SAVE_MS = 3600_000L
+        private const val MAX_REVOKED_MEMORY = 64
+        private val SERVICE = Regex("^[a-z][a-z0-9._-]{0,31}$")
+
+        fun isClientToken(token: String?): Boolean = token != null && token.startsWith(TOKEN_PREFIX)
+
+        fun normalizeHa(haBase: String?): String? = haBase?.trim()?.trimEnd('/')?.ifEmpty { null }
+
+        fun sanitizeName(raw: String?): String? {
+            val clean = raw.orEmpty().replace(Regex("\\s+"), " ").trim()
+            if (clean.isEmpty() || clean.length > 64 || clean.any { it.isISOControl() }) return null
+            return clean
+        }
+
+        fun sanitizeService(raw: String?): String? {
+            val clean = raw?.trim()?.lowercase()?.ifEmpty { DEFAULT_SERVICE } ?: DEFAULT_SERVICE
+            return clean.takeIf { SERVICE.matches(it) }
+        }
+    }
+}
+
+/**
+ * In-memory pending client enrollment requests awaiting explicit owner approval on Manage → Security (#4812).
+ *
+ * Clients initiate a request with their display name and requested scopes, receive a short verification code and a
+ * secret poll token, and poll until the owner approves or denies the request on the panel's Security page. Approved
+ * tokens are delivered once and immediately cleared from memory.
+ */
+class PendingEnrollments(
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val random: SecureRandom = SecureRandom(),
+    private val ttlMs: Long = ENROLL_TTL_MS,
+    private val pickupMs: Long = PICKUP_TTL_MS,
+    private val maxPending: Int = MAX_PENDING,
+) {
+    enum class State { PENDING, APPROVED, DENIED }
+
+    data class PublicRequest(
+        val id: String,
+        val name: String,
+        val scopes: Set<ManageScope>,
+        val service: String,
+        val ttlMs: Long,
+        val verificationCode: String,
+        val remote: String,
+        val createdMs: Long,
+        val expiresMs: Long,
+    )
+
+    private class Entry(
+        val id: String,
+        val pollHash: String,
+        val name: String,
+        val scopes: Set<ManageScope>,
+        val service: String,
+        val ttlMs: Long,
+        val verificationCode: String,
+        val remote: String,
+        val createdMs: Long,
+        var expiresMs: Long,
+        var state: State = State.PENDING,
+        var issuedClient: ManageClient? = null,
+        var issuedToken: String? = null,
+    )
+
+    sealed class PollResult {
+        class Pending(val expiresMs: Long) : PollResult()
+        class Approved(val client: ManageClient, val token: String) : PollResult()
+        data object Denied : PollResult()
+        data object Expired : PollResult()
+        data object Unauthorized : PollResult()
+    }
+
+    private val entries = LinkedHashMap<String, Entry>()
+
+    /** Starts a new pending enrollment request. Returns `(publicRequest, pollToken)`. */
+    @Synchronized
+    fun start(
+        name: String,
+        scopes: Set<ManageScope>,
+        ttlMs: Long,
+        service: String,
+        remote: String,
+    ): Pair<PublicRequest, String> {
+        prune()
+        while (entries.size >= maxPending) {
+            entries.remove(entries.values.minByOrNull { it.createdMs }!!.id)
+        }
+        val now = clock()
+        val id = randomToken(12)
+        val pollToken = randomToken(24)
+        val code = verificationCode()
+        val entry = Entry(
+            id = id,
+            pollHash = SessionStore.hash(pollToken),
+            name = name,
+            scopes = scopes.toSet(),
+            service = service,
+            ttlMs = ttlMs.coerceIn(ClientStore.MIN_TTL_MS, ClientStore.MAX_TTL_MS),
+            verificationCode = code,
+            remote = remote,
+            createdMs = now,
+            expiresMs = now + this.ttlMs,
+        )
+        entries[id] = entry
+        return entry.toPublic() to pollToken
+    }
+
+    /** Pending requests awaiting owner decision on Manage → Security. */
+    @Synchronized
+    fun pending(): List<PublicRequest> {
+        prune()
+        return entries.values.filter { it.state == State.PENDING }.sortedByDescending { it.createdMs }.map { it.toPublic() }
+    }
+
+    /** Owner approved [requestId]; issues a scoped client in [store] and holds the raw token briefly for one-shot pickup. */
+    @Synchronized
+    fun approve(
+        requestId: String,
+        store: ClientStore,
+        approvedBy: String,
+        haBase: String?,
+        scopesOverride: Set<ManageScope>? = null,
+    ): ManageClient? {
+        prune()
+        val entry = entries[requestId]?.takeIf { it.state == State.PENDING } ?: return null
+        val granted = scopesOverride?.takeIf { it.isNotEmpty() } ?: entry.scopes
+        val (raw, client) = store.create(entry.name, granted, approvedBy, haBase, entry.ttlMs, entry.service)
+        entry.state = State.APPROVED
+        entry.issuedClient = client
+        entry.issuedToken = raw
+        entry.expiresMs = clock() + pickupMs
+        return client
+    }
+
+    /** Owner denied [requestId]. */
+    @Synchronized
+    fun deny(requestId: String): PublicRequest? {
+        prune()
+        val entry = entries[requestId]?.takeIf { it.state == State.PENDING } ?: return null
+        entry.state = State.DENIED
+        entry.expiresMs = clock() + pickupMs
+        return entry.toPublic()
+    }
+
+    /** Client polls for approval status using its secret [pollToken]. Approved token is delivered once and cleared. */
+    @Synchronized
+    fun poll(requestId: String, pollToken: String): PollResult {
+        val now = clock()
+        val entry = entries[requestId] ?: return PollResult.Expired
+        if (!MessageDigest.isEqual(SessionStore.hash(pollToken).toByteArray(), entry.pollHash.toByteArray())) {
+            return PollResult.Unauthorized
+        }
+        if (now >= entry.expiresMs) {
+            entries.remove(requestId)
+            return PollResult.Expired
+        }
+        return when (entry.state) {
+            State.PENDING -> PollResult.Pending(entry.expiresMs)
+            State.DENIED -> {
+                entries.remove(requestId)
+                PollResult.Denied
+            }
+            State.APPROVED -> {
+                val client = entry.issuedClient
+                val token = entry.issuedToken
+                entries.remove(requestId)
+                if (client != null && token != null) PollResult.Approved(client, token) else PollResult.Expired
+            }
+        }
+    }
+
+    /** Clears all pending requests (on factory reset or HA address change). */
+    @Synchronized
+    fun clear() {
+        entries.clear()
+    }
+
+    private fun prune() {
+        val now = clock()
+        entries.values.removeAll { now >= it.expiresMs }
+    }
+
+    private fun Entry.toPublic() = PublicRequest(id, name, scopes, service, ttlMs, verificationCode, remote, createdMs, expiresMs)
+
+    private fun randomToken(bytes: Int): String {
+        val b = ByteArray(bytes)
+        random.nextBytes(b)
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(b)
+    }
+
+    /** Six unambiguous uppercase characters (`ABC-DEF`) for human comparison between client and Manage → Security. */
+    private fun verificationCode(): String {
+        val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        val out = CharArray(7)
+        for (i in 0 until 6) out[if (i < 3) i else i + 1] = chars[random.nextInt(chars.length)]
+        out[3] = '-'
+        return String(out)
+    }
+
+    companion object {
+        const val ENROLL_TTL_MS = 10 * 60_000L
+        const val PICKUP_TTL_MS = 2 * 60_000L
+        const val MAX_PENDING = 16
+    }
+}
+
+internal fun isoUtc(ms: Long): String =
+    java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.ROOT).apply {
+        timeZone = java.util.TimeZone.getTimeZone("UTC")
+    }.format(java.util.Date(ms))

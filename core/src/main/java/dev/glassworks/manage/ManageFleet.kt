@@ -56,14 +56,27 @@ class ManageFleet(
 
     fun takes(path: String) = path in PATHS
 
-    fun handle(req: HttpRequest, who: String): Answer = when {
+    /** The [ManageScope] required to call [req] on this fleet handler. */
+    fun requiredScope(req: HttpRequest, fields: Map<String, String> = req.form): ManageScope = when (req.path) {
+        HEALTH, BACKUP -> ManageScope.DIAGNOSTICS
+        SCREEN -> ManageScope.SCREEN
+        IDENTIFY -> ManageScope.ACTIONS
+        SHARDS -> ManageScope.SOFTWARE
+        ACTION -> when (fields["action"]) {
+            OverviewAction.UPDATE.key, INSTALL -> ManageScope.SOFTWARE
+            else -> ManageScope.ACTIONS
+        }
+        else -> ManageScope.DIAGNOSTICS
+    }
+
+    fun handle(req: HttpRequest, who: String, fields: Map<String, String> = req.form): Answer = when {
         req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status()))
         req.path == BACKUP && req.method == "GET" -> backup(who)
-        req.path == SCREEN && req.method == "POST" -> picture(if (req.form["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
-        req.path == IDENTIFY && req.method == "POST" -> identify(req.form["name"].orEmpty(), who)
-        req.path == ACTION && req.method == "POST" -> action(req.form["action"].orEmpty(), who)
-        req.path == SHARDS && req.method == "POST" -> shard(req.form["id"].orEmpty(), req.form["offer"].orEmpty(), req.form["uses"].orEmpty(), who)
-        else -> problem(405, manageText("manage.error.notAllowed"))
+        req.path == SCREEN && req.method == "POST" -> picture(if (fields["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
+        req.path == IDENTIFY && req.method == "POST" -> identify(fields["name"].orEmpty(), who)
+        req.path == ACTION && req.method == "POST" -> action(fields["action"].orEmpty(), who)
+        req.path == SHARDS && req.method == "POST" -> shard(fields["id"].orEmpty(), fields["offer"].orEmpty(), fields["uses"].orEmpty(), who)
+        else -> problem(405, manageText("manage.error.notAllowed"), "method_not_allowed")
     }
 
     // ------------------------------------------------------------------ how it's doing
@@ -99,8 +112,8 @@ class ManageFleet(
     /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageRemote]). [awake]: only of a
      * screen that's on, not what a dark one would show. */
     fun picture(maxSide: Int, who: String?, awake: Boolean = false): Answer {
-        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
-        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"), "screen_unavailable")
+        val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), "screen_busy", mapOf("Retry-After" to "1"))
         val shot = AtomicReference<PanelScreen.Shot>()
         val drawn = CountDownLatch(1)
         screen.picture(maxSide) {
@@ -110,23 +123,23 @@ class ManageFleet(
         }
         drawn.await(pictureMs, TimeUnit.MILLISECONDS)
         return when (val s = shot.get()) {
-            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark")) else {
+            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark"), "screen_dark") else {
                 who?.let { log("$it looked at the panel's screen") }
                 Answer(200, bytes = s.jpeg, type = "image/jpeg", headers = mapOf(ASLEEP to if (s.asleep) "1" else "0"))
             }
-            PanelScreen.Shot.Private -> problem(409, manageText("manage.screen.private"))
-            PanelScreen.Shot.Nothing -> problem(409, manageText("manage.screen.nothing"))
-            null -> problem(503, manageText("manage.screen.slow"))
+            PanelScreen.Shot.Private -> problem(409, manageText("manage.screen.private"), "screen_private")
+            PanelScreen.Shot.Nothing -> problem(409, manageText("manage.screen.nothing"), "screen_empty")
+            null -> problem(503, manageText("manage.screen.slow"), "screen_timeout")
         }
     }
 
     private fun identify(name: String, who: String): Answer {
-        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
+        val screen = host.screen ?: return problem(409, manageText("manage.screen.none"), "screen_unavailable")
         // Drawn as text on the panel: one line, no control characters, never longer than it can show.
         val shown = name.filter { !it.isISOControl() }.trim().take(PanelScreen.MAX_NAME).ifEmpty { host.name }
         val why = screen.identify(shown)
         log(if (why == null) "$who had the panel show which one it is" else "$who asked the panel to show which one it is: $why")
-        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why, "action_unavailable")
     }
 
     // ------------------------------------------------------------------ its settings as a file, and its actions
@@ -144,23 +157,25 @@ class ManageFleet(
             OPEN_SETUP -> PanelActions::openSetup.takeIf { host.actions.canControlSetup }
             CLOSE_SETUP -> PanelActions::closeSetup.takeIf { host.actions.canControlSetup }
             else -> null
-        } ?: return problem(404, manageText("manage.error.notFound"))
+        } ?: return problem(404, manageText("manage.error.notFound"), "action_not_found")
         return when (val why = run(host.actions)) {
-            null -> { log("$who ran $name"); Answer(200, JSONObject().put("ok", true)) }
-            pending -> { log("$who ran $name (still starting)"); Answer(202, JSONObject().put("pending", true)) }
-            else -> { log("$who couldn't run $name: $why"); problem(409, why) }
+            null -> { log("$who ran $name"); Answer(200, JSONObject().put("ok", true).put("action", name)) }
+            pending -> { log("$who ran $name (still starting)"); Answer(202, JSONObject().put("pending", true).put("action", name)) }
+            else -> { log("$who couldn't run $name: $why"); problem(409, why, "action_unavailable") }
         }
     }
 
     // ------------------------------------------------------------------ official shards
 
     /** The official shards this panel's Shards page lists ("Add a shard"); none where it takes no packages. */
-    private fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
+    internal fun offered(s: PanelStatus): List<ShardCatalogRows.Card> =
         if (refusesShardPost("/$SHARDS_PAGE")) emptyList()
         else (s.sections.firstOrNull { it.id == SHARDS_PAGE }?.items as? ShardCatalogRows)?.cards.orEmpty()
 
     /** What [card]'s button does now: install it, or update it; null when there's nothing to do, or it can't run here. */
-    private fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
+    internal fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
+
+    internal fun shardJson(card: ShardCatalogRows.Card): JSONObject = shard(card)
 
     private fun shard(card: ShardCatalogRows.Card): JSONObject {
         val offer = offer(card)
@@ -177,16 +192,17 @@ class ManageFleet(
      */
     private fun shard(id: String, title: String, uses: String, who: String): Answer {
         val card = offered(host.status()).firstOrNull { it.id == id }
-        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"))
-        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"))
+        val offer = card?.let(::offer) ?: return problem(409, manageText("manage.shards.notOffered"), "shard_not_offered")
+        if (offer.title != title || card.usesLine != uses) return problem(409, manageText("manage.shards.changed"), "shard_offer_changed")
         return when (val why = apply(offer, SettingsItem.Action.RUN)) {
-            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true)) }
-            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true)) }
-            else -> { log("$who: $title failed: $why"); problem(409, why) }
+            null -> { log("$who: $title"); Answer(200, JSONObject().put("ok", true).put("status", "applied")) }
+            pending -> { log("$who: $title (still going)"); Answer(202, JSONObject().put("pending", true).put("status", "pending")) }
+            else -> { log("$who: $title failed: $why"); problem(409, why, "apply_failed") }
         }
     }
 
-    private fun problem(status: Int, why: String, headers: Map<String, String> = emptyMap()) = Answer(status, JSONObject().put("problem", why), headers = headers)
+    private fun problem(status: Int, why: String, code: String? = null, headers: Map<String, String> = emptyMap()) =
+        Answer(status, JSONObject().put("problem", why).also { if (code != null) it.put("code", code) }, headers = headers)
 
     companion object {
         const val HEALTH = "/manage/api/health"

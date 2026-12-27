@@ -129,6 +129,41 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
     /** Shard [id]'s status line now (#2492), for the Shards page: none unless it's running. */
     protected fun statusOf(id: String) = active.firstOrNull { it.shardId == id }?.statusLine
 
+    /** Builds a [dev.glassworks.manage.ShardDiagnostic] for shard [id] combining manifest metadata with live status/diagnostics. */
+    protected fun shardDiagnostic(
+        id: String, name: String, version: String, enabled: Boolean, uses: List<String>,
+    ): dev.glassworks.manage.ShardDiagnostic {
+        val pane = active.firstOrNull { it.shardId == id }
+        val line = pane?.statusLine
+        val snap = pane?.diagnosticsSnapshot
+        fun stateWord(s: dev.glassworks.shard.ShardStatus.State) = when (s) {
+            dev.glassworks.shard.ShardStatus.State.OK -> "ok"
+            dev.glassworks.shard.ShardStatus.State.WORKING -> "working"
+            dev.glassworks.shard.ShardStatus.State.PROBLEM -> "problem"
+        }
+        return dev.glassworks.manage.ShardDiagnostic(
+            id = id,
+            name = name,
+            version = version,
+            installed = true,
+            enabled = enabled,
+            running = pane != null,
+            uses = uses,
+            statusState = line?.let { stateWord(it.state) },
+            statusText = line?.text,
+            snapshot = snap?.let {
+                dev.glassworks.manage.ShardDiagnostic.Snapshot(
+                    schemaVersion = it.schemaVersion,
+                    state = stateWord(it.state),
+                    summary = it.summary,
+                    fields = it.fields,
+                    updatedAtMs = it.updatedAtMs,
+                    truncated = it.truncated,
+                )
+            },
+        )
+    }
+
     override fun screensavers() = active.mapNotNull { it.screensaver?.let { host -> host.id to host.name } }
     override fun settings() = active.mapNotNull { it.section() }
 

@@ -127,4 +127,39 @@ interface ManageHost {
 
     /** What the update service knows about a self-installing frame update; null when none applies. */
     fun frameUpdate(): PanelUpdate? = null
+
+    /**
+     * Structured status and redacted diagnostics for installed/running shards, keyed by shard id.
+     * Empty where the frame or test does not host shards.
+     */
+    fun shardDiagnostics(): List<ShardDiagnostic> = emptyList()
+}
+
+/**
+ * Redacted status and optional structured diagnostics contributed by a shard, for the Manage API.
+ * Never carries credentials, media, or private user content.
+ */
+data class ShardDiagnostic(
+    val id: String,
+    val name: String,
+    val version: String,
+    val installed: Boolean = true,
+    val enabled: Boolean,
+    val running: Boolean,
+    val uses: List<String> = emptyList(),
+    /** One-line status state (`"ok"`, `"working"`, `"problem"`), or null when unset. */
+    val statusState: String? = null,
+    /** One-line redacted status text, or null when unset. */
+    val statusText: String? = null,
+    /** Structured diagnostics snapshot from `ShardContext.diagnostics`, or null when none published. */
+    val snapshot: Snapshot? = null,
+) {
+    data class Snapshot(
+        val schemaVersion: Int,
+        val state: String,
+        val summary: String,
+        val fields: Map<String, String> = emptyMap(),
+        val updatedAtMs: Long = 0L,
+        val truncated: Boolean = false,
+    )
 }
