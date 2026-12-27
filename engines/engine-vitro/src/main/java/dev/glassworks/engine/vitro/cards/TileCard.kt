@@ -363,16 +363,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
                 // Keep the whole text run at the CSS start edge. The feature track snaps to the
                 // view, but the handle inside it snaps independently from the original edges.
                 if (!verticalInfo) {
-                    val pad = 10f * ctx.dp
-                    val afterIcon = (36f * ctx.dp - ctx.px(36f)) + (pad - ctx.px(10f))
-                    val start = when {
-                        dev.glassworks.engine.vitro.ui.pageRtl(this) -> far - over
-                        afterIcon == 0f -> over - near
-                        // alignTileText supplies the fraction of the icon's start. When the icon and
-                        // gap take fractional space too, carry it from that snapped start (#4339).
-                        else -> Math.round(over + pad) - near - ctx.px(10f) + afterIcon
-                    }
-                    (titleView.parent as TileLabelColumn).startOffsetPx = start
+                    val rtl = dev.glassworks.engine.vitro.ui.pageRtl(this)
+                    (titleView.parent as TileLabelColumn).placeStart(ctx, over, near, far, rtl)
                     if (minContentPx > 0 && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) giveLinesExactRoom(MeasureSpec.getSize(widthMeasureSpec))
                 }
                 for (i in 1 until column.childCount) {
