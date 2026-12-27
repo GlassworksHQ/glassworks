@@ -270,19 +270,41 @@ internal class LogbookDetailView(
         row(row, minHeight = 56f, padBlock = 8f, holder)
     }
 
+    /** Exact screen top and height of an uncapped panel; null while scrolling (capped). */
+    private fun uncappedPanel(containerHeight: Int): Pair<Float, Float>? {
+        if (content.childCount == 0) return null
+        val exact = 92f * ctx.dp + content.exactHeight - content.paddingBottom
+        val free = containerHeight - exact
+        return when {
+            wide && free >= 80f * ctx.dp -> free / 2 to exact
+            !wide && free >= maxOf(containerHeight * 0.1f, 48f * ctx.dp) -> free to exact
+            else -> null
+        }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val (start, exact) = uncappedPanel(measuredHeight) ?: return
+        val snappedHeight = Math.round(start + exact) - Math.round(start)
+        if (panel.measuredHeight != snappedHeight) {
+            panel.measure(
+                MeasureSpec.makeMeasureSpec(panel.measuredWidth, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(snappedHeight, MeasureSpec.EXACTLY),
+            )
+        }
+    }
+
     /** Place both frames from the same unrounded panel top. The header and bottom padding
      * occupy 68 and 24 CSS px. A capped panel keeps its actual screen position while scrolling. */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        val dp = ctx.dp
-        val body = content.exactHeight - content.paddingBottom
-        val free = height - 92f * dp - body
-        val start = when {
-            wide && free >= 80f * dp -> free / 2
-            !wide && free >= maxOf(height * 0.1f, 48f * dp) -> free
-            else -> panel.top.toFloat()
+        val uncapped = uncappedPanel(height)
+        val start = uncapped?.first ?: panel.top.toFloat()
+        if (uncapped != null) {
+            val snappedTop = Math.round(start)
+            if (panel.top != snappedTop) panel.offsetTopAndBottom(snappedTop - panel.top)
         }
-        content.placeFrom(start - panel.top + 68f * dp - headerChromeView.height) { child, y, _ ->
+        content.placeFrom(start - panel.top + 68f * ctx.dp - headerChromeView.height) { child, y, _ ->
             when (child) {
                 is DialogColumn -> child.placeFrom(y - child.top, ::placeRow)
                 is TextView -> placeLine(child, y)

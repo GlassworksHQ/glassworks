@@ -129,6 +129,8 @@ class DialogDensityTest {
             val borders = 5 * frame
             val panelHeight = (start - 8f + 3 * (16f + twoLines) + 24f) * dp + 6 * frame
             val panelTop = (view.height - panelHeight) / 2
+            assertEquals("Activity panel top $dp × $scale", Math.round(panelTop), view.panel.top)
+            assertEquals("Activity panel height $dp × $scale", Math.round(panelTop + panelHeight) - Math.round(panelTop), view.panel.height)
             val rowHeight = (16f + twoLines) * dp
             for ((index, name) in names.withIndex()) {
                 val label = labels.single { it.text.toString() == name }
@@ -239,6 +241,30 @@ class DialogDensityTest {
             }
         } finally {
             HaLocale.set(before, notify = false)
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-240dpi")
+    fun narrowActivitySheetMatchesGeckoPanelHeightAndTop() {
+        val ctx = testContext(activity, theme = testTheme())
+        val entry = LogbookEntry("light.ceiling", null, null, "on", 1_794_499_680.5)
+        val view = LogbookDetailView(ctx, entry, { HaLogbook.Users.NONE }, {}, {}, {}, { null })
+        try {
+            val names = listOf("Hall motion", "Lights on when someone comes", "Ceiling")
+            view.show(LogbookDetailWords.Facts("Ceiling", "Lounge", entry.entityId, "Off", "On", null), true,
+                names.map { LogbookDetailWords.Step(it, "Hall", "Detected", entry.whenSec, entry.entityId) }, false, false)
+            val w = (720 * dp).roundToInt()
+            val h = (1280 * dp).roundToInt()
+            repeat(2) {
+                view.requestLayout()
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, h)
+            }
+            // GeckoView 1.5x narrow/dialog-logbook-chain-light: exact height 711.60 px pinned at 1920 -> top 1208, height 712.
+            assertEquals(1208, view.panel.top)
+            assertEquals(712, view.panel.height)
+        } finally {
+            view.stop()
         }
     }
 }
