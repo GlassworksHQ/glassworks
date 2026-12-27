@@ -606,11 +606,16 @@ ${foot(viewer)}"""
     }
 
     /**
-     * The signed-in browsers, then the core's Security section (#33's drawing 07: setup over the network, the factory reset),
-     * then [more]: a frame's own cards, such as "Allow a new computer". [dialog] and [problem] as on a settings page ([section]).
+     * The signed-in browsers, API clients, then the core's Security section (#33's drawing 07: setup over the network,
+     * the factory reset), then [more]: a frame's own cards, such as "Allow a new computer". [dialog] and [problem] as on
+     * a settings page ([section]).
      */
-    fun security(s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
-                 dialog: Dialog? = null, problem: String? = null): String {
+    fun security(
+        s: PanelStatus, v: Viewer, sessions: List<Session>, mine: String, notice: String?, more: String = "",
+        dialog: Dialog? = null, problem: String? = null,
+        clients: List<ManageClient> = emptyList(),
+        pendingClients: List<PendingEnrollments.PublicRequest> = emptyList(),
+    ): String {
         val rows = sessions.joinToString("") { x ->
             val me = x.id == mine
             val detail = if (x.remember) manageText("manage.security.remembered", "date" to day(x.expiresMs)) else manageText("manage.security.last", "time" to ago(x.lastUsedMs))
@@ -618,9 +623,39 @@ ${foot(viewer)}"""
             """<div class="row static"><div><b>${esc(browserLabel(x.browser))}${if (me) """ · <span class="me">${esc(manageText("manage.security.current"))}</span>""" else ""}</b><span>${esc(detail + who)}</span></div>
 <form method="post" action="/security/signout">${csrf(v)}<input type="hidden" name="id" value="${esc(x.id)}"><button class="pill sm" type="submit">${esc(manageText("manage.nav.signOut"))}</button></form></div>"""
         }
+        val pendingCard = if (pendingClients.isEmpty()) "" else {
+            val items = pendingClients.joinToString("") { req ->
+                val scopes = req.scopes.map { it.wire }.sorted().joinToString(", ")
+                val extras = buildList {
+                    add(manageText("manage.security.clientCode", "code" to req.verificationCode))
+                    add(manageText("manage.security.clientScopes", "scopes" to scopes))
+                    add(manageText("manage.security.clientExpires", "date" to duration(req.ttlMs)))
+                    if (req.service != ClientStore.DEFAULT_SERVICE) add(req.service)
+                }
+                val detail = extras.joinToString(" · ")
+                val approve = if (v.homeAssistant) {
+                    CLIENTS.fill("approve", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientApprove"))
+                } else {
+                    CLIENTS.fill("note", "text" to manageText("manage.security.clientAdminApprove"))
+                }
+                val deny = CLIENTS.fill("deny", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientDeny"))
+                CLIENTS.fill("pending", "name" to req.name, "detail" to detail, "approve_html" to approve, "deny_html" to deny)
+            }
+            CLIENTS.fill("card", "title" to manageText("manage.security.clientsPending"), "rows_html" to items)
+        }
+        val clientsCard = if (clients.isEmpty()) "" else {
+            val items = clients.joinToString("") { c ->
+                val scopes = c.scopes.map { it.wire }.sorted().joinToString(", ")
+                val detail = manageText("manage.security.clientScopes", "scopes" to scopes) + " · " +
+                    manageText("manage.security.clientApprovedBy", "user" to c.approvedBy) + " · " +
+                    manageText("manage.security.clientExpires", "date" to day(c.expiresMs))
+                CLIENTS.fill("client", "name" to c.name, "detail" to detail, "csrf" to v.csrf, "id" to c.id, "label" to manageText("manage.security.clientRevoke"))
+            }
+            CLIENTS.fill("card", "title" to manageText("manage.security.clients"), "rows_html" to items)
+        }
         val err = problem?.let { """<p class="err" role="alert">${esc(it)}</p>""" }.orEmpty()
         val main = """<h1 class="ph">${esc(manageText("manage.nav.security"))}</h1><p class="sub">${esc(manageText("manage.security.intro"))}</p>$err
-<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>${ownCard(v, s, SECURITY)}$more"""
+<section class="card list"><div class="lh hd"><h2>${esc(manageText("manage.security.browsers"))}</h2></div>$rows</section>$pendingCard$clientsCard${ownCard(v, s, SECURITY)}$more"""
         val sec = s.sections.firstOrNull { it.id == SECURITY }
         val overlay = if (dialog != null && sec != null) dialog(v, "/$SECURITY", sec, dialog) else ""
         return frame(s, "/$SECURITY", manageText("manage.nav.security"), v, main, notice, overlay)
@@ -715,6 +750,7 @@ ${if (ha == null) "" else """<script src="$PANELS_BOOT" async></script><script t
         private val SHEET = Fragments("/dev/glassworks/manage/sheet.html")
         private val LOG = Fragments("/dev/glassworks/manage/log.html")
         private val PANELS_HEAD = Fragments("/dev/glassworks/manage/panels.html")
+        private val CLIENTS = Fragments("/dev/glassworks/manage/clients.html")
 
         /** The Security page's id; the core's section of that id draws on it ([security]). */
         const val SECURITY = "security"

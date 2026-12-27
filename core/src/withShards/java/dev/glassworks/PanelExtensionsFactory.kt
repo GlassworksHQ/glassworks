@@ -80,4 +80,13 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         val updates = host.updates(links) { work -> Thread(work, "gw-shard-updates").apply { isDaemon = true }.start() }
         return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart)
     }
+
+    override fun diagnostics(context: Context): List<dev.glassworks.manage.ShardDiagnostic> {
+        val store = host(context).store
+        return store.ids().mapNotNull { id ->
+            val inst = store.installed(id) ?: return@mapNotNull null
+            val m = inst.manifest
+            shardDiagnostic(m.id, m.name, m.version, inst.enabled, m.uses)
+        }
+    }
 }
