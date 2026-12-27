@@ -46,11 +46,10 @@ Wi-Fi 6 / Bluetooth 5.0.
 
 ## Status
 
-**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, patched boot install with 4-orientation
-`RSCE` splashes, app provisioning, reboot persistence, overlays, dual active-high relays, sensors, and full
-end-to-end Undo (back to stock Shelly Stargate with `shellyCloudDeviceKey` intact) are verified on a real
-X2i (`vJenna.7e9d5e6`, shipping Shelly `2.7.4`). Only the cold-boot 240 kΩ `DOWN`-pin recovery path remains
-untested on hardware.
+**Alpha (experimental).** Stock backup, stock U-Boot Copy-A restore, cold-boot 220 kΩ `DOWN`-pin RockUSB
+Loader entry, full Kiln WebUSB install with 4-orientation `RSCE` splashes, app provisioning, reboot
+persistence, overlays, dual active-high relays, sensors, and full end-to-end Undo (back to stock Shelly
+Stargate with `shellyCloudDeviceKey` intact) are all verified on a real X2i (`vJenna.7e9d5e6`).
 
 ### Entering RockUSB Loader (no disassembly)
 
@@ -65,11 +64,11 @@ is hardware `nRESET` and the front glass is glued. Two non-invasive paths exist 
    During Undo, Kiln queues a detached graceful `svc power reboot loader` atomically with re-enabling
    Stargate so `PackageManagerService` flushes `package-restrictions.xml` and the reboot survives Stargate
    disabling ADB on `2.8.6+`.
-2. **Cold hardware `DOWN` pin (U-Boot disassembly verified; cold boot untested on hardware):** Disassembly of
-   stock U-Boot found a factory download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin
-   power-base connector (`1.42`–`1.52 V`, ~`220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in
-   USB-A→USB-C, with the mains power base detached). Because this cold-boot resistor path has not yet been
-   bench-tested end-to-end, treat X2i recovery from a non-booting image as **unproven** during alpha.
+2. **Cold hardware `DOWN` pin (verified on hardware with a 220 kΩ resistor):** Stock U-Boot checks a factory
+   download trigger on `SARADC CH1` wired to the `DOWN` pin of the rear 12-pin power-base connector
+   (`1.42`–`1.52 V`, `220`–`270 kΩ` resistor between `DOWN` and `GND` while plugging in USB-A→USB-C, with the
+   mains power base detached; `220 kΩ` verified end-to-end into RockUSB Loader and Kiln install). This path
+   works on any firmware version (including `2.8.6+`) and recovers the panel even if Android won't boot.
 
 ### One-time setup for your computer
 
