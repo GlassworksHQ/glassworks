@@ -77,7 +77,7 @@ class WebIslandCardView(
      * page and slot instead of opening a new page, and restyles it to its own theme. Null opens a new page.
      */
     adopted: Island? = null,
-) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, CssMinContent, FollowsViewport, RunsPastSlot {
+) : WebIslandBridge(ctx, config, adopted?.watchedEntities.orEmpty()), IslandCard, IslandCoverHost, CssMinContent, FollowsViewport, RunsPastSlot {
 
     override val islandConfig: CardConfig get() = config
 
@@ -123,6 +123,7 @@ class WebIslandCardView(
         internal val answerOwed: Boolean = false,
     ) {
         fun close() {
+            IslandLoad.of(page.view)?.leave(release = true)
             server.unregisterSlot(slotId)
             page.close()
         }
@@ -150,6 +151,7 @@ class WebIslandCardView(
     /** The island's slot on the island server (the last part of its page's address); null without a page. */
     internal val islandSlotId: String? get() = slotId
     private var islandPage: Page? = null
+    internal val islandPageView get() = islandPage?.view
 
     /** The island's address on the island server, and whether its document ever ran there (a bridge connected). */
     private var islandUrl = ""
@@ -223,7 +225,14 @@ class WebIslandCardView(
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
     private var loading: IslandLoad? = null
-    internal val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    override val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    override val coverSurfaceColor get() = surfaceColor
+    override val coverFillColor get() = coldColor
+    override val drawsCoverFill get() = true
+    override val requestsFrame get() = true
+    @Volatile private var bridgeEpoch = 0
+    override val bridgeGeneration get() = bridgeEpoch
+    override val coverHostView get() = this
     private val waitingError get() = loading?.tile
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
     private var waitingMessage = ""
@@ -450,6 +459,7 @@ class WebIslandCardView(
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send
+                        bridgeEpoch++
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
@@ -462,7 +472,7 @@ class WebIslandCardView(
                         }
                         // What earlier cards spill onto the island, drawn now for this page, under its card
                         // ([IslandSpill]): rendered on the main thread, sent to every page of the slot.
-                        ctx.main.post { spill.pageConnected() }
+                        ctx.main.post { spill.pageConnected(); loading?.bridgeConnected() }
                     }
                     // The document runs, so its load is over: the page is asked to show again if this card shows it
                     // ([showPageAgain]), in case the browser dropped the surface's request while it loaded.
@@ -652,6 +662,7 @@ class WebIslandCardView(
             }
             // The late script arrived: the page makes the card, which takes the error card's place.
             "cardDefined" -> report { scriptArrived() }
+            "frame" -> report { loading?.frame(msg.optInt("id")) }
             // The page's document went hidden or visible (island-bridge.js, vitroReportVisibility). Hidden while this
             // card shows it, it paints nothing and its island keeps its last frame: it's asked to show again.
             "visibility" -> {
@@ -843,7 +854,7 @@ class WebIslandCardView(
         val error = waitingError ?: return
         ctx.main.removeCallbacks(giveUpWaiting)
         // Until the card reports its size, the page holds the error card's: no jump in the column.
-        val h = loading?.resume() ?: return
+        val h = loading?.resume(inline = !fillViewport) ?: return
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
@@ -899,7 +910,7 @@ class WebIslandCardView(
         loading?.fill?.draw(canvas, this)
     }
 
-    internal fun cancelPageGesture(cancel: MotionEvent) {
+    override fun cancelPageGesture(cancel: MotionEvent) {
         gestureAxis = AXIS_NONE
         super.requestDisallowInterceptTouchEvent(false)
         super.dispatchTouchEvent(cancel)
@@ -908,18 +919,20 @@ class WebIslandCardView(
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
         loading?.interceptKey(event) != true && super.dispatchKeyEvent(event)
 
-    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
-        loading?.blocksInput != true && super.dispatchHoverEvent(event)
-
-    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
-        loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
-
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean = loading?.blocksInput != true && super.dispatchHoverEvent(event)
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean = loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
 
+    override fun requestFrame(id: Int, height: Int, frames: Int): Int {
+        val msg = JSONObject().put("type", "frame").put("id", id).put("height", height).put("frames", frames)
+        return synchronized(seedLock) { if (senders.isEmpty()) 0 else { senders.forEach { it(msg) }; bridgeEpoch } }
+    }
+
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        if (loading?.beforeLayout() == false) return
         super.layoutCard(changed, left, top, right, bottom)
-        loading?.laidOut()
+        loading?.afterLayout()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -986,17 +999,9 @@ class WebIslandCardView(
     internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
     internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
-    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
-        super.onVisibilityChanged(changedView, visibility)
-        loading?.visibility()
-    }
-    override fun onWindowVisibilityChanged(visibility: Int) {
-        super.onWindowVisibilityChanged(visibility)
-        loading?.visibility()
-    }
-    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
-        if (isAttachedToWindow) loading?.surface()
-    }
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); loading?.visibility() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); loading?.visibility() }
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) { if (isAttachedToWindow) loading?.surface() }
 
     /** Only a connected, active inline card can show an earlier card's spill. */
     internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()
@@ -1107,12 +1112,7 @@ class WebIslandCardView(
      * The bridge message that restyles the island to this card's theme, and to stack-in-card's style on its cards when
      * it is one of them (`stack`, null otherwise).
      */
-    private fun themeMessage(): JSONObject = JSONObject()
-        .put("type", "theme")
-        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
-        .put("dark", ctx.theme.dark)
-        .put("name", ctx.theme.name)
-        .put("stack", stackKeep ?: JSONObject.NULL)
+    private fun themeMessage(): JSONObject = WebIslandPage.themeMessage(ctx, fillViewport, inheritedVars, backdrop, stackKeep)
 
     // vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:229-278): box-shadow and border off, the fill and the
     // corners kept, but `border-radius: 0` on a card whose `ha-card` isn't in a shadow root (island-bridge.js).
