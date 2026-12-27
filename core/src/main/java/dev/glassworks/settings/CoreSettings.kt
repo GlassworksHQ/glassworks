@@ -144,9 +144,9 @@ class CoreSettings(
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
         // The panel's own screens over the dashboard (#691): voice, timers, notifications and setup.
         SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, appearance()),
-        // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
+        // Wi-Fi after setup (#660): Manage re-checks HA admin status (or asks for a panel code on offline sessions).
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
-        // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
+        // Security actions (#33's drawing 07): Manage re-checks HA admin status (or asks for a panel code on offline sessions).
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
