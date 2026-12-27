@@ -22,4 +22,5 @@
     <item name="vitro_control_fade" type="id" />
     <!-- Marks the editor's in-place fallback font watcher. -->
     <item name="vitro_editor_fallback" type="id" />
+    <item name="vitro_colors" type="id" />
 </resources>

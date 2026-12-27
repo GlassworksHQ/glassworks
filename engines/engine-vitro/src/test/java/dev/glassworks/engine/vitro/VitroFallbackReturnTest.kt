@@ -1369,6 +1369,35 @@ class VitroFallbackReturnTest {
 
     // ---- Home Assistant's own More Info dialog ----
 
+    @Config(sdk = [30])
+    @Test fun theFallbackReleasesItsSurfaceAndWaitsForTheNewSizeWhenReopened() {
+        val fb = RecordingEngine(surfaces = true, sized = false)
+        val page = readyPage(fb)
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        val fp = fb.fallbackPage()
+        val surface = (fp.view as ViewGroup).getChildAt(0) as SurfaceView
+        fun sized() {
+            val holder = shadowOf(surface).fakeSurfaceHolder
+            holder.callbacks.toList().forEach { it.surfaceChanged(holder, 1, 1080, 1920) }
+            idle()
+        }
+        sized()
+        assertEquals(1, fp.loads.size)
+        page.goBack()
+        idle()
+        settleHandoff()
+        assertNative(page, fp)
+        assertEquals(View.INVISIBLE, surface.visibility)
+
+        vitroView(page).openMoreInfo("person.alex")
+        idle()
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(1, fp.loads.size)
+        sized()
+        assertEquals(2, fp.loads.size)
+    }
+
     @Test fun homeAssistantsPageWaitsForTheFallbacksSurfaceToHaveASize() {
         // #2884: HA's frontend opens a deep link's dialog as it boots, and in a window it measures at 0×0 that's a
         // full-window bottom sheet. The first hand-off creates the fallback's view in the same pass that loads the page.

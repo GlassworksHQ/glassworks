@@ -20,6 +20,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.view.View
 import android.view.animation.LinearInterpolator
+import dev.glassworks.welcome.WelcomeMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.min
@@ -133,7 +134,7 @@ class PlateStack(
 
     /** What a plate is made of, each part 0 (none) to 1. They add up, so a plate can turn from one into another. */
     class Look {
-        internal val v = FloatArray(9)
+        internal val v = FloatArray(10)
 
         /** A solid outline in the light ink: a plate of the stack that isn't lit. */
         var line get() = v[0]; set(x) { v[0] = x }
@@ -161,6 +162,9 @@ class PlateStack(
 
         /** Which way the light crosses [glass]: 0 as on a plate that lies back, 1 as on one that stands front on. */
         var standing get() = v[8]; set(x) { v[8] = x }
+
+        /** A thin solid outline: a plate that isn't there yet, as the welcome leaves it ([WelcomeMotion]). */
+        var empty get() = v[9]; set(x) { v[9] = x }
 
         fun set(from: Look) = apply { from.v.copyInto(v) }
         fun mix(a: Look, b: Look, t: Float) = apply { for (i in v.indices) v[i] = a.v[i] + (b.v[i] - a.v[i]) * t }
@@ -360,11 +364,12 @@ class PlateStack(
         val look = plate.look
         val k = if (climbing > 0f) climbing * (0.5f + 0.5f * sin(phase - LAG[i])) else 0f
         val line = if (look.line > 0f) look.line + LIGHT[i] * k * min(1f, look.line / REST[i]) else 0f
-        if (look.ghost > SEEN || look.trouble > SEEN || line > SEEN) {
+        if (look.ghost > SEEN || look.trouble > SEEN || look.empty > SEEN || line > SEEN) {
             edge.rewind()
             pose.addTo(edge)
             val u = pose.v[8]
             if (line > SEEN) outline(c, INK, line, LINE * u, null)
+            if (look.empty > SEEN) outline(c, INK, look.empty, THIN * u, null)
             if (look.ghost > SEEN) outline(c, INK, look.ghost, DASHED * u, dashes(u))
             if (look.trouble > SEEN) outline(c, Glass.ROSE, look.trouble, DASHED * u, dashes(u))
         }
@@ -436,6 +441,7 @@ class PlateStack(
         const val GAP = 19f
         private const val LINE = 5f
         private const val DASHED = 4f
+        private const val THIN = WelcomeMotion.EMPTY_WIDTH * SIDE
         private const val RIM = 1.8f
 
         /** What's lit is glass of this color underneath. */

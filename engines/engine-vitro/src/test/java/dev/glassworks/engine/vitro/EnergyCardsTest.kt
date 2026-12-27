@@ -413,13 +413,15 @@ class EnergyCardsTest {
             // One that goes while the card shows leaves HA's warning in its place.
             ctx.store.putLocal(EntityState("sensor.fossil", "40", mapOf("unit_of_measurement" to "%")))
             val c = card("""{"type": "energy-carbon-consumed-gauge", "collection_key": "energy_b"}""")
-            show(c, h = 400)
+            show(c, h = ViewGroup.LayoutParams.WRAP_CONTENT)
+            assertTrue((c as EnergyGaugeCardView).exactHeightPx.isFinite())
             assertTrue("${texts(c)}", "Low-carbon electricity consumed" in texts(c))
             ctx.store.resetSnapshot(this)
             ctx.store.markSnapshot(setOf("sensor.fossil"), this)
             ctx.store.applyCompressedEvent(JSONObject().put("r", JSONArray().put("sensor.fossil")))
             idle()
             assertEquals(1f, c.alpha)
+            assertTrue(c.exactHeightPx.isNaN())
             assertTrue("${texts(c)}", c.entityNotFoundView != null && "Low-carbon electricity consumed" !in texts(c))
         } finally {
             dev.glassworks.engine.vitro.data.HaDisplay.reset()

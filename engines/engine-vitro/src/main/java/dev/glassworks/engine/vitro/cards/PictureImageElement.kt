@@ -267,11 +267,11 @@ internal class PictureImageElement(
         val sx = abs(scaleX).takeIf { it > 0f } ?: 1f
         val sy = abs(scaleY).takeIf { it > 0f } ?: 1f
         return if (aspectRatio != null) {
-            PictureBox((w * sx).roundToInt(), (imageView.height * sy).roundToInt(), fills = true, most = resources.displayLongerPx)
+            PictureBox((w * sx).roundToInt(), (imageView.height * sy).roundToInt(), fills = true, most = resources.displayLongerPx, filterPng = true)
         } else {
             // Without aspect_ratio, each picture's own shape makes the height (height = 0), so a wide state_image
             // after a tall one isn't read by the tall one's height.
-            PictureBox((w * maxOf(sx, sy)).roundToInt(), 0, fills = true, most = resources.displayLongerPx)
+            PictureBox((w * maxOf(sx, sy)).roundToInt(), 0, fills = true, most = resources.displayLongerPx, filterPng = true)
         }
     }
 

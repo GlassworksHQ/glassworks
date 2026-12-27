@@ -720,6 +720,7 @@ class VitroEngine(
             dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
             dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
             islandSurfaces.forget()
+            fallbackSurfaces.forget()
             signIn.cancel()
             retireClient()
             cachedToken = null; cachedSession = null // a picture still in a queue asks for it as it goes out
@@ -1442,6 +1443,7 @@ class VitroEngine(
                 // Ask while Gecko still has a surface. The native view already covers it.
                 if (left) recorder.leave {
                     if (!disposed && !fallbackInFront() && fallbackPage === fp) {
+                        fallbackSurfaces.hide(fp.view)
                         fp.view.visibility = View.GONE
                         if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
@@ -1452,6 +1454,7 @@ class VitroEngine(
 
         /** The islands' surfaces, hidden while HA's frontend shows a page ([IslandSurfaces]). */
         private val islandSurfaces = IslandSurfaces()
+        private val fallbackSurfaces = IslandSurfaces()
 
         /**
          * Shows [url] in the fallback engine, as it is: a Home Assistant page loads from Home Assistant, the legacy
@@ -1482,6 +1485,7 @@ class VitroEngine(
                 islandSurfaces.hide(vitroView)
             }
             fp.view.visibility = View.VISIBLE
+            fallbackSurfaces.show()
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
             if (!fallbackFresh) fp.restart()
             fallbackFresh = false

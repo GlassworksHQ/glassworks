@@ -114,8 +114,8 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
         if (nothing || dial.visibility != View.VISIBLE || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
         // Snap the bottom from this row's exact top. A later section with charts needs the whole height too.
         val width = ExactOrigin.exactWidthOf(this) ?: measuredWidth.toFloat()
-        val available = (width - measuredWidth + dial.measuredWidth).coerceAtLeast(0f)
-        exactHeightPx = measuredHeight - dial.measuredHeight + gaugeLineHeightPx(available / ctx.dp, ctx.dp)
+        val available = ((width - paddingLeft - paddingRight) / ctx.dp - 2 * 16f).coerceAtLeast(0f)
+        exactHeightPx = paddingTop + paddingBottom + (2 * 16f + 8f) * ctx.dp + gaugeLineHeightPx(available, ctx.dp) + name.measuredHeight
         val height = ExactOrigin.snap(ExactOrigin.ofY(this), exactHeightPx.toDouble())
         setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
     }
@@ -168,7 +168,10 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
                 if (to == null) say(word("self_consumed_solar_could_not_calc"))
                 else percent(EnergySums.solarConsumed("to_battery" in sums.series || "from_battery" in sums.series, sums), "self_consumed_solar_energy", "not_produced_solar_energy")
             Kind.CARBON -> {
-                if (showEntityNotFound(d.co2SignalEntity!!, ctx.store[d.co2SignalEntity])) return
+                if (showEntityNotFound(d.co2SignalEntity!!, ctx.store[d.co2SignalEntity])) {
+                    exactHeightPx = Float.NaN
+                    return
+                }
                 val fossil = d.fossilEnergyConsumption?.values?.sum()
                 val all = (from ?: 0.0) + max(0.0, (solar ?: 0.0) - (to ?: 0.0))
                 // `round(…)`: two decimals before the gauge writes none.
