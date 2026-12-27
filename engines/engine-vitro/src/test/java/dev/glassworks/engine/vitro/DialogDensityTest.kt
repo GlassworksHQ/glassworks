@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import org.json.JSONArray
@@ -49,8 +50,11 @@ class DialogDensityTest {
     private fun place(view: View) {
         val w = (1080 * dp).roundToInt()
         val h = (1800 * dp).roundToInt()
-        view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-        view.layout(0, 0, w, h)
+        repeat(2) {
+            view.requestLayout()
+            view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            view.layout(0, 0, w, h)
+        }
     }
 
     private fun texts(v: View): List<TextView> = when (v) {
@@ -84,8 +88,13 @@ class DialogDensityTest {
     @Test @Config(qualifiers = "w1080dp-h1800dp-420dpi") fun twoAndFiveEighths() = checkDialogs()
     @Test @Config(qualifiers = "w1080dp-h1800dp-480dpi") fun three() = checkDialogs()
 
+    @Test @Config(qualifiers = "w1080dp-h1800dp-280dpi") fun oneAndThreeQuarters() = checkDialogs()
+    @Test @Config(qualifiers = "w1080dp-h1800dp-360dpi") fun twoAndAQuarter() = checkDialogs()
+    @Test @Config(qualifiers = "w1080dp-h1800dp-520dpi") fun threeAndAQuarter() = checkDialogs()
+    @Test @Config(qualifiers = "w1080dp-h1800dp-560dpi") fun threeAndAHalf() = checkDialogs()
+
     private fun checkDialogs() {
-        for (scale in listOf(1f, 1.6f)) {
+        for (scale in listOf(1f, 1.6f, 2f)) {
             activityDetails(scale)
             speakers(scale)
         }
@@ -117,14 +126,23 @@ class DialogDensityTest {
             val firstList = 24f + twoLines + maxOf(40f, 16f + 22.4f * scale) +
                 16f + (22.4f * dateLines + 19.2f) * scale
             val start = 68f + firstList + 16f + 22.4f * scale + 4f + 8f
-            val borders = 5 * CardSurface.borderPx(1f, dp)
+            val borders = 5 * frame
+            val panelHeight = (start - 8f + 3 * (16f + twoLines) + 24f) * dp + 6 * frame
+            val panelTop = (view.height - panelHeight) / 2
+            val rowHeight = (16f + twoLines) * dp
             for ((index, name) in names.withIndex()) {
                 val label = labels.single { it.text.toString() == name }
-                val baseline = GeckoSnap.topIn(label, view.panel) + label.drawnBaseline
+                val baseline = GeckoSnap.topIn(label, view) + label.drawnBaseline
                 val line = GeckoSnap.lineAu(label.paint, dp)
-                val above = GeckoSnap.baselineInLine(label.paint, line, dp).toFloat() / GeckoSnap.perPx(dp)
-                val expected = ((start + index * (16f + twoLines)) * dp + above).roundToInt() + borders
-                assertEquals("Activity $dp × $scale $name", expected.toDouble(), baseline.toDouble(), 1.0)
+                val top = panelTop + start * dp + index * rowHeight + borders
+                val expected = GeckoSnap.snap(GeckoSnap.au(top, dp) + GeckoSnap.baselineInLine(label.paint, line, dp), dp)
+                assertEquals("Activity $dp × $scale $name", expected.toDouble(), baseline.toDouble(), 0.5)
+                val row = label.parent.parent as ViewGroup
+                val icon = row.getChildAt(0)
+                val rowTop = top - 8f * dp
+                assertEquals("row $dp × $scale $name", rowTop.toDouble(), GeckoSnap.topIn(row, view).toDouble(), 0.5)
+                assertEquals("node $dp × $scale $name", (rowTop + rowHeight / 2 - 16f * dp).toDouble(),
+                    GeckoSnap.topIn(icon, view).toDouble(), 0.5)
                 fits(label, view.panel)
             }
         } finally {
@@ -152,14 +170,21 @@ class DialogDensityTest {
             place(view)
             val rows = view.rows.values.toList()
             assertEquals(4, rows.size)
+            // The speaker list starts 92 CSS pixels below the top, plus one header divider.
+            val divider = CardSurface.borderPx(1f, dp)
+            val heights = rows.map { it.fractionalHeight() }
+            var y = (view.height - 168f * dp - divider - heights.sum()) / 2 + 84f * dp + divider
             for ((index, row) in rows.withIndex()) {
                 assertEquals(index < 3, row.place.visibility == View.VISIBLE)
                 val switch = row.switch
-                val y = GeckoSnap.topIn(switch, view.panel)
-                val textTop = GeckoSnap.topIn(row.name, view.panel)
-                val last = if (index < 3) row.place else row.name
-                val textBottom = GeckoSnap.topIn(last, view.panel) + last.height
-                assertEquals("Speaker $index at $dp × $scale", (textTop + textBottom) / 2.0, y + switch.height / 2.0, 1.0)
+                val center = y + heights[index] / 2
+                val actual = GeckoSnap.topIn(switch, view)
+                val tag = "Speaker $index at $dp × $scale"
+                assertEquals("$tag top", (center - 12f * dp).toDouble(), actual.toDouble(), 0.5)
+                assertEquals("$tag bottom", (center + 12f * dp).toDouble(), (actual + switch.height).toDouble(), 0.5)
+                val box = row.name.parent as View
+                if (index < 3) assertTrue("$tag place bottom ${row.place.bottom} in ${box.height}", row.place.bottom <= box.height)
+                y += heights[index]
                 fits(row.name, view.panel)
                 if (index < 3) fits(row.place, view.panel)
             }
@@ -170,6 +195,50 @@ class DialogDensityTest {
             }
         } finally {
             view.release()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h1800dp-384dpi")
+    fun wrappedNamesAndAMarkedPlaceFitAfterAddingASpeakerInRtl() {
+        val before = HaLocale.current
+        val store = EntityStore()
+        val id = "media_player.hall"
+        val other = "media_player.desk"
+        val features = mapOf("supported_features" to MediaControlCardView.GROUPING)
+        val name = "Living room speaker by the bookcase next to the large window in the dining room"
+        fun register(ids: List<String>) {
+            val registry = JSONArray()
+            for (key in ids) {
+                registry.put(JSONObject().put("ei", key).put("pl", "sonos").put("en", name).put("ai", "hall"))
+                store.putLocal(EntityState(key, "idle", features))
+            }
+            HaDisplay.applyRegistry(JSONObject().put("entities", registry))
+            store.renotifyAll()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+        }
+        HaLocale.set(before.copy(language = "he"), notify = false)
+        try {
+            HaDisplay.applyAreas(JSONArray("""[{"area_id":"hall","name":"ห้องนั่งเล่น"}]"""))
+            register(listOf(id))
+            val view = GroupSpeakersDialog.Speakers(testContext(activity, store, theme = testTheme().copy(fontScale = 2f)), id, {})
+            try {
+                place(view)
+                assertEquals(1, view.rows.size)
+                register(listOf(id, other))
+                place(view)
+                assertEquals(2, view.rows.size)
+                for (row in view.rows.values) {
+                    assertTrue(row.name.lineCount > 1)
+                    assertTrue(row.switch.left < (row.name.parent as View).left)
+                    assertEquals("ห้องนั่งเล่น", row.place.text.toString())
+                    fits(row.place, view.panel)
+                    assertTrue(row.place.bottom <= (row.place.parent as View).height)
+                }
+            } finally {
+                view.release()
+            }
+        } finally {
+            HaLocale.set(before, notify = false)
         }
     }
 }
