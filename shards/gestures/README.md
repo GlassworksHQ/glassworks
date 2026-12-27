@@ -7,6 +7,12 @@
   </a>
 </p>
 
+<h1 align="center">Gestures</h1>
+
+<p align="center">
+  <b>Touch gestures that tell Home Assistant, change the view, or start Assist</b>
+</p>
+
 <p align="center">
   <a href="https://www.glassworks.dev/shards">
     <picture>
@@ -22,7 +28,7 @@
   </a>
 </p>
 
-# Gestures
+---
 
 Gestures is a shard for Glassworks panels with a touchscreen. A deliberate gesture tells Home Assistant, and can also
 change the dashboard's view, start Assist or keep the screen on. It needs a Glassworks version with shard SDK

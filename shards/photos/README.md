@@ -7,6 +7,12 @@
   </a>
 </p>
 
+<h1 align="center">Photos</h1>
+
+<p align="center">
+  <b>Your photos and Immich videos as the panel's screensaver, with a clock and a night mode</b>
+</p>
+
 <p align="center">
   <a href="https://www.glassworks.dev/shards">
     <picture>
@@ -22,7 +28,7 @@
   </a>
 </p>
 
-# Photos
+---
 
 Photos is a screensaver shard for Glassworks on Android 8 and later. It shows photos from **Home Assistant's My media**
 or an **Immich** album, with an optional clock, or just a large clock on a black screen. It has no native libraries and opens no browser.

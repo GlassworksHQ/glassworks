@@ -7,6 +7,12 @@
   </a>
 </p>
 
+<h1 align="center">Intercom</h1>
+
+<p align="center">
+  <b>Voice and video calls between panels and SIP door stations</b>
+</p>
+
 <p align="center">
   <a href="https://www.glassworks.dev/shards">
     <picture>
@@ -22,7 +28,7 @@
   </a>
 </p>
 
-# Intercom
+---
 
 **Beta.** The Intercom shard turns your Glassworks panel into an intercom. Panels call each other out of the box, with
 no server to set up, and with a SIP account a panel also rings when your door station calls. You answer on the
