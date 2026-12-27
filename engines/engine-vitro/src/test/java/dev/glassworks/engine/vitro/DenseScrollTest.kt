@@ -44,6 +44,8 @@ class DenseScrollTest {
     private var layers = 0
 
     private inner class Card : View(activity) {
+        override fun equals(other: Any?): Boolean = this === other
+
         override fun hashCode(): Int {
             hashes++
             return super.hashCode()
