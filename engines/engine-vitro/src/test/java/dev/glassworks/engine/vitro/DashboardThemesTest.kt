@@ -208,10 +208,12 @@ class DashboardThemesTest {
     }
 
     @Test fun defaultAndMissingNamesShareRulesAndOldNamedRulesAreEvicted() {
-        val custom = (1..40).associate { "Edge $it" to ThemeCatalog.ThemeDefinition(mapOf("edge" to "${it}px")) }
+        val custom = (1..40).associate { "Edge $it" to ThemeCatalog.ThemeDefinition(mapOf("edge" to "${it}px")) } +
+            ("Empty" to ThemeCatalog.ThemeDefinition(emptyMap()))
         val cache = DashboardThemes(ThemeCatalog(themes = custom), true, null)
         val first = cache.view("Edge 1").localRules
         val defaults = cache.view("default").localRules
+        assertSame(defaults, cache.view("Empty").localRules)
         for (i in 1..40) assertSame(defaults, cache.view("missing $i").localRules)
         for (i in 2..40) cache.view("Edge $i")
         assertNotSame(first, cache.view("Edge 1").localRules)

@@ -40,14 +40,16 @@ internal class CssVariables(
             })
         }
 
-        fun cascade(parent: Map<String, String>, rules: Map<String, String>): Map<String, String> {
-            if (rules.isEmpty() || rules.values.none { "var(" in it }) return rules
+        fun cascade(parent: Map<String, String>, rules: Map<String, String>, theme: Boolean = false): Map<String, String> {
+            if (rules.isEmpty() || !theme && rules.values.none { "var(" in it }) return rules
             val invalid = ThemeResolver.invalidNames(rules) { it in parent }
             val raw = CssVariables(parent, if (invalid.isEmpty()) rules else rules.mapValues { (k, v) ->
                 if (k in invalid) "initial" else v
             })
-            return rules.mapValues { (name, _) ->
-                raw[name]?.let { ThemeResolver.resolveValue(it, raw, 0) } ?: "initial"
+            return rules.mapValues { (name, source) ->
+                if (theme && name == "card-mod-card") return@mapValues source
+                val value = raw[name]?.let { ThemeResolver.resolveValue(it, raw, 0) } ?: return@mapValues "initial"
+                if (theme) CssColorFrom.fillIn(value) else value
             }
         }
     }

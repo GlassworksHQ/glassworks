@@ -41,7 +41,8 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
     private val rules = Recent<String, Map<String, String>>(8)
     private fun declarations(name: String): Map<String, String> {
         if (name.isEmpty()) return emptyMap()
-        val key = if (name in catalog.themes) name else "default"
+        val def = catalog.themes[name]
+        val key = if (def == null || def.base.isEmpty() && (if (dark) def.dark else def.light).isEmpty()) "default" else name
         return rules.getOrPut(key) { ElementThemes.rules(catalog, dark, key) }
     }
     val profile by lazy { ThemeResolver.resolve(catalog, dark, user) }

@@ -1203,7 +1203,7 @@ object ThemeResolver {
             if (name.startsWith("border")) return name to resolveValue(value, scope, 0)
             val result = computed(name, value) ?: return null
             // If substitution invalidates the winner, its color resets. A gradient still has its own layers.
-            if ((name == "background" || name == "background-color") && "var(" in value &&
+            if ((name == "background" || name == "background-color") && "var(" in value && !JINJA_PATTERN.containsMatchIn(css) &&
                 !result.equals("currentcolor", true) && CssColors.parse(result) == null && !needsMissing(value) { it in scope } &&
                 (name == "background-color" || CssBackground.parse(result) == null)
             ) return name to "none"

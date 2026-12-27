@@ -69,8 +69,9 @@ internal object ElementThemes {
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = CssVariables(parent.elementInputs, around)
-        val own = local.filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
-        val computed = CssVariables.cascade(inherited, own).mapValues { CssColorFrom.fillIn(it.value) }
+        fun inherits(value: String) = value.equals("inherit", true) || value.equals("unset", true)
+        val own = if (local.values.none(::inherits)) local else local.filterValues { !inherits(it) }
+        val computed = CssVariables.cascade(inherited, own, theme = true)
         val scope = CssVariables(inherited, computed)
         val resolved = scope.toMutableMap()
         // card-mod looks up the raw stylesheet by the selected name. Only its ordinary variables

@@ -9,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
-import dev.glassworks.engine.vitro.theme.CssColorFrom
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -30,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.styleVars
 internal class LiveColors(
     private val parent: LiveColors?,
     private var own: Map<String, String>,
+    // Only a named theme layer has a parent but no base of its own.
     private val theme: ResolvedTheme? = null,
 ) {
     private var inherited: Map<String, String>? = null
@@ -39,7 +39,7 @@ internal class LiveColors(
         val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
         if (inherited !== outer) {
             inherited = outer
-            resolved = CssVariables(outer, CssVariables.cascade(outer, own).mapValues { CssColorFrom.fillIn(it.value) })
+            resolved = CssVariables(outer, CssVariables.cascade(outer, own, theme = theme == null))
         }
         return resolved
     }
@@ -66,7 +66,8 @@ internal class LiveColors(
         val applied = view.cardTheme.cardShape
         val base = view.cardScope.theme
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
-        if (changed || CardShape.NAMES.any { applied[it] != (mod.declarations[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
+        val ownShape = mod.declarations
+        if (changed || CardShape.NAMES.any { applied[it] != (ownShape[it] ?: live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
