@@ -81,7 +81,7 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
 
     private fun wire() {
         temperature.onCommit = commit@{ t ->
-            val s = ctx.store[entityId]?.temperatureControl()
+            val s = live(temperature)?.temperatureControl()
             // Only while the store still holds a single target (HA's state, not the dial's last bind).
             if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
             val limits = s.limits()
@@ -90,27 +90,25 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
                 return@commit
             }
             ctx.callOptimistic(ClimateTargets.withValue(s, t), "climate", "set_temperature", JSONObject().put("entity_id", entityId).put("temperature", t))
-            ctx.store[entityId]?.let(::bindTemperatureDial)
+            bind(ctx.store[entityId])
         }
         temperature.onRangeCommit = commit@{ handle, low, high ->
-            val s = ctx.store[entityId] ?: return@commit
+            val s = live(temperature) ?: return@commit
             val limits = s.limits()
-            if (s.state == "unavailable" || limits.start >= limits.endInclusive) return@commit
+            // Reject an edited end outside the live limits. The untouched end comes from the store.
+            if (s.state == "unavailable" || limits.start >= limits.endInclusive ||
+                handle != ClimateHandle.HIGH && low !in limits || handle != ClimateHandle.LOW && high !in limits) {
+                bind(ctx.store[entityId])
+                return@commit
+            }
             ClimateTargets.rangeToSend(handle, low, high, s.temperatureControl())?.let { (lo, hi) ->
                 ctx.callOptimistic(ClimateTargets.withRange(s, lo, hi), "climate", "set_temperature", ClimateTargets.rangeData(entityId, lo, hi))
+                bind(ctx.store[entityId])
             }
-        }
-        temperature.refresh = {
-            ctx.store[entityId]?.let(::bindTemperatureDial)
-            temperature.discardOutOfRangeSteps()
-        }
-        humidity.refresh = {
-            ctx.store[entityId]?.let(::bindHumidityDial)
-            humidity.discardOutOfRangeSteps()
         }
         temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
         humidity.onCommit = commit@{ target ->
-            val s = ctx.store[entityId] ?: return@commit
+            val s = live(humidity) ?: return@commit
             val limits = s.limits(humidity = true)
             if (s.state == "unavailable" || !s.supports(TARGET_HUMIDITY) || s.attributes["humidity"] !is Number ||
                 limits.start >= limits.endInclusive || target !in limits) {
@@ -120,23 +118,25 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
             val value: Number = if (target % 1.0 == 0.0) target.toInt() else target
             ctx.callOptimistic(s.copy(attributes = s.attributes + ("humidity" to value)), "climate", "set_humidity",
                 JSONObject().put("entity_id", entityId).put("humidity", value))
-            ctx.store[entityId]?.let(::bindHumidityDial)
+            bind(ctx.store[entityId])
         }
         toggle.onPick = { picked ->
             control = picked
             bind(ctx.store[entityId])
         }
-        fun pick(menu: HaControlSelectMenu, current: (EntityState) -> Any?, service: String, key: String) {
-            pick(menu, current) { value, data ->
+        fun modeMenu(menu: HaControlSelectMenu, key: String, feature: Int? = null) {
+            pick(menu, { if (feature == null) it.state else it.attributes[key] }, offered = { s, value ->
+                (feature == null || s.supports(feature)) && value in MoreInfoSheetLists.list(s, key + "s")
+            }) { value, data ->
                 data.put(key, value)
-                service
+                "set_$key"
             }
         }
-        pick(mode, { it.state }, "set_hvac_mode", "hvac_mode")
-        pick(preset, { it.attributes["preset_mode"] }, "set_preset_mode", "preset_mode")
-        pick(fan, { it.attributes["fan_mode"] }, "set_fan_mode", "fan_mode")
-        pick(swing, { it.attributes["swing_mode"] }, "set_swing_mode", "swing_mode")
-        pick(swingHorizontal, { it.attributes["swing_horizontal_mode"] }, "set_swing_horizontal_mode", "swing_horizontal_mode")
+        modeMenu(mode, "hvac_mode")
+        modeMenu(preset, "preset_mode", PRESET_MODE)
+        modeMenu(fan, "fan_mode", MoreInfoGaps.CLIMATE_FAN_MODE)
+        modeMenu(swing, "swing_mode", MoreInfoGaps.CLIMATE_SWING_MODE)
+        modeMenu(swingHorizontal, "swing_horizontal_mode", MoreInfoGaps.CLIMATE_SWING_HORIZONTAL_MODE)
     }
 
     override fun show(s: EntityState) {

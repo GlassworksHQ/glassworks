@@ -359,6 +359,7 @@ internal class EnterCodeView(
         if (showing) {
             showing = false
             codeInput.inputType = codeInputType()
+            paintEye(eye.parent as View)
         }
         codeInput.setText("")
     }
@@ -366,7 +367,7 @@ internal class EnterCodeView(
     /** The keypad's digit: `_numberClick`, appended to what's in the field. */
     fun press(value: String) {
         when (value) {
-            "clear" -> codeInput.setText("")
+            "clear" -> forgetCode()
             "submit" -> onSubmit(code)
             else -> codeInput.append(value)
         }
@@ -411,7 +412,9 @@ internal class EnterCodeView(
             includeFontPadding = false
             setPaddingRelative(ctx.px(16f), ctx.px(24f), ctx.px(if (numeric) 64f else 16f), ctx.px(6f))
             inputType = codeInputType()
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSaveEnabled = false
+            Platform.noAutofill(this)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)

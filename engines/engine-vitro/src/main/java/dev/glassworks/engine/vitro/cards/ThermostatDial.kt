@@ -143,7 +143,7 @@ internal enum class SliderMode { START, END, FULL }
  */
 internal class ThermostatDialView(
     private val ctx: VitroCardContext,
-    private val unit: String,
+    unit: String,
     private val showCurrentInDial: Boolean = true,
 ) : View(ctx.context), DragControl {
     private val dp = ctx.dp
@@ -471,6 +471,12 @@ internal class ThermostatDialView(
         invalidate()
     }
 
+    /** A value chosen in one temperature unit cannot be reused in another. */
+    fun changeUnit(unit: String) {
+        clearControl()
+        info.unit = unit
+    }
+
     /** A missing entity must not leave an edit behind for its replacement. */
     fun clearControl() {
         steps.clear()
@@ -609,11 +615,16 @@ internal class ThermostatDialView(
         describe()
     }
 
-    override fun onDetachedFromWindow() {
+    /** Finish a dialog's pending press before its exit animation. Detach can happen much later. */
+    fun finishEdits() {
         finger.stop()
         if (keyPending) dropEdit()
         // HA's timer outlives its card and dialog, so what was pressed is still sent.
         sendSteps()
+    }
+
+    override fun onDetachedFromWindow() {
+        finishEdits()
         targetAnimator?.cancel()
         targetAnimator = null
         shownTarget = target
@@ -1010,10 +1021,14 @@ internal class ThermostatDialView(
                 info.highRect.contains(event.x, event.y) -> ClimateHandle.HIGH
                 else -> null
             }
-            if (pressedNumber != null) return true
+            if (pressedNumber != null) {
+                if (keyPending) dropEdit()
+                return true
+            }
             if (target == null && !isRange) return false
             val away = fromThumb(event.x, event.y)
             if (if (inCard) !RingTouch.holds(away, boxSize, dp) else !onRing(event.x, event.y)) return false
+            if (keyPending) dropEdit()
             finger.start(event, sets = !inCard || RingTouch.sets(away, boxSize))
             return true
         }
@@ -1100,6 +1115,7 @@ internal class ThermostatDialView(
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (finger.down || pressedNumber != null) return super.onKeyDown(keyCode, event)
         if (isRange) {
             if (isConfirmKey(keyCode)) {
                 // Enter moves the − and + (and the arrow keys) to the other end of the range.

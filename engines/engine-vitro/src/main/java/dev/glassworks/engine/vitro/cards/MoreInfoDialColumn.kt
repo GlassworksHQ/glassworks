@@ -26,7 +26,8 @@ import org.json.JSONObject
 
 /** The current readings, centered dials, optional toggle and wrapping menus of HA's More Info controls. */
 internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), MoreInfoBinding {
-    protected val unit = ThermostatCardView.temperatureUnit(ctx)
+    protected var unit = ThermostatCardView.temperatureUnit(ctx)
+        private set
     protected val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
@@ -64,6 +65,10 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         frame.addView(steps, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = stepsMargin
         })
+        dial.refresh = {
+            bind(ctx.store[entityId])
+            dial.discardOutOfRangeSteps()
+        }
         frames += Triple(frame, dial, steps)
         controls.addView(frame, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         return frame
@@ -84,14 +89,39 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     override fun bind(state: EntityState?) {
         if (released) return
         if (state !== pickedOn) clearPicks()
+        val nextUnit = ThermostatCardView.temperatureUnit(ctx)
+        if (unit != nextUnit) {
+            unit = nextUnit
+            frames.forEach { (_, dial) -> if (!dial.humidifier) dial.changeUnit(unit) }
+        }
         visibility = if (state == null) GONE else VISIBLE
         if (state == null) {
+            HaSelectMenuBox.closeOptionsUnder(this)
             frames.forEach { (_, dial) -> dial.clearControl() }
             onMissing()
         } else show(state)
     }
 
     protected open fun onMissing() {}
+
+    /** Check the live store even when its posted bind has not arrived yet. */
+    protected fun live(dial: ThermostatDialView): EntityState? {
+        if (released) return null
+        val state = ctx.store[entityId]
+        if (state == null || !dial.humidifier && unit != ThermostatCardView.temperatureUnit(ctx)) {
+            bind(state)
+            return null
+        }
+        return state
+    }
+
+    override fun onReconnected() {
+        if (released) return
+        clearPicks()
+        frames.forEach { (_, dial) -> dial.clearControl() }
+        onMissing()
+        bind(ctx.store[entityId])
+    }
 
     private fun clearPicks() {
         pending.values.forEach { ctx.main.removeCallbacks(it) }
@@ -100,6 +130,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     }
 
     override fun release() {
+        if (released) return
+        frames.forEach { (_, dial) -> dial.finishEdits() }
         released = true
         clearPicks()
     }
@@ -130,7 +162,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     protected fun pick(
         menu: HaControlSelectMenu,
         current: (EntityState) -> Any?,
-        offered: (EntityState, String) -> Boolean = { _, _ -> true },
+        offered: (EntityState, String) -> Boolean,
         command: (String, JSONObject) -> String,
     ) {
         menu.onPick = choose@{ value ->
@@ -143,7 +175,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val request = Pick(menu, value)
             pickedOn = s
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
-            show(s)
+            bind(s)
             ctx.callServiceThen(s.domain, service, data, null, request::answered)
         }
     }

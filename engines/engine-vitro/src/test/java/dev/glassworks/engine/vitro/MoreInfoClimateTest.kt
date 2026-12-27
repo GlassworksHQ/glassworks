@@ -515,10 +515,7 @@ class MoreInfoClimateTest {
     @Test fun aSecondKeyCanUndoTheFirstBeforeThePostedBind() {
         val sheet = open("supported_features" to 1)
         val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
-        for (key in listOf(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_LEFT)) {
-            dial.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
-            dial.onKeyUp(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key))
-        }
+        keys(dial)
         assertEquals(listOf(23.5, 23.0), services.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
     }
 
@@ -588,8 +585,9 @@ class MoreInfoClimateTest {
         val sheet = open("supported_features" to 1)
         val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
         menus(sheet).single().onPick!!("auto")
-        (column.parent as ViewGroup).removeView(column)
-        (sheet as ViewGroup).addView(column)
+        val parent = column.parent as ViewGroup
+        parent.removeView(column)
+        parent.addView(column)
         column.bind(store[AC])
         assertTrue("Cool" in texts(column))
     }
