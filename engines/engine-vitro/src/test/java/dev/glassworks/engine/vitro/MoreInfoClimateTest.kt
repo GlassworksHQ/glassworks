@@ -463,6 +463,7 @@ class MoreInfoClimateTest {
         assertTrue(services.isEmpty())
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun theDialFitsAPhoneAndBothLinesFitTheirMenuAtLargeSizes() {
         val s = EntityState(AC, "cool", mapOf("temperature" to 23, "supported_features" to 1, "hvac_modes" to listOf("cool", "auto")))
         for (scale in listOf(1f, 1.5f, 2f)) {
@@ -478,6 +479,7 @@ class MoreInfoClimateTest {
                 assertEquals(dial.width, dial.height)
                 val menu = all(view).filterIsInstance<HaControlSelectMenu>().first()
                 val labels = all(menu).filterIsInstance<TextView>()
+                if (scale == 1f) assertEquals(ctx.px(48f), menu.height) else assertTrue(menu.height > ctx.px(48f))
                 assertTrue("menu at $scale: ${menu.height}, lines ${labels.map { it.height }}", menu.height - menu.paddingTop - menu.paddingBottom >= labels.sumOf { it.height })
             }
         }
