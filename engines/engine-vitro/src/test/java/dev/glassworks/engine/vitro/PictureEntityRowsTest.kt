@@ -37,6 +37,8 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-mdpi")
 class PictureEntityRowsTest {
+    @get:Rule val pictures = PictureLoads()
+
     @get:Rule val mainThread = MainThreadChecks()
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
