@@ -98,66 +98,77 @@ class HaAuthLockOrderTest {
         // Order 1: DashboardCompatibility.results() calls HaAuth.checkDashboards() -> homeLock while another thread holds checks monitor
         // and calls HaAuth.openHome() (which clears DashboardCompatibility only AFTER releasing homeLock).
         val holdingChecks = CountDownLatch(1)
-        val openHomeEntered = CountDownLatch(1)
+        val openHomeBlocked = CountDownLatch(1)
         val openHomeDone = CountDownLatch(1)
         val homeLockFreeDuringClear = CountDownLatch(1)
+        val homeLockFreeOk = java.util.concurrent.atomic.AtomicBoolean(false)
 
         val holder = Thread {
             synchronized(checksMonitor()) {
                 holdingChecks.countDown()
-                // Wait until openHome has finished its homeLock section and is waiting on checksMonitor in DashboardCompatibility.clear().
-                assertTrue(openHomeEntered.await(5, TimeUnit.SECONDS))
-                // While checksMonitor is held and openHome is trying to clear DashboardCompatibility, homeLock MUST NOT be held!
-                val probe = Thread { synchronized(homeLock()) { homeLockFreeDuringClear.countDown() } }.apply { isDaemon = true; start() }
-                assertTrue("openHome must release homeLock before acquiring CompatibilityChecks monitor", homeLockFreeDuringClear.await(2, TimeUnit.SECONDS))
-                probe.join(2_000)
+                if (openHomeBlocked.await(5, TimeUnit.SECONDS)) {
+                    // While checksMonitor is held and openHome is blocked on checksMonitor in DashboardCompatibility.clear(),
+                    // homeLock MUST NOT be held.
+                    val probe = Thread { synchronized(homeLock()) { homeLockFreeDuringClear.countDown() } }.apply { isDaemon = true; start() }
+                    homeLockFreeOk.set(homeLockFreeDuringClear.await(2, TimeUnit.SECONDS))
+                    probe.join(2_000)
+                }
             }
         }.apply { isDaemon = true; start() }
 
         val switcher = Thread {
-            assertTrue(holdingChecks.await(5, TimeUnit.SECONDS))
-            // Run openHome: it acquires homeLock, switches home, releases homeLock, then calls DashboardCompatibility.clear().
-            val t = Thread { HaAuth.openHome(home2); openHomeDone.countDown() }.apply { isDaemon = true; start() }
-            // Give openHome a brief moment to pass homeLock and block on checksMonitor.
-            Thread.sleep(50)
-            openHomeEntered.countDown()
-            t.join(5_000)
+            if (holdingChecks.await(5, TimeUnit.SECONDS)) {
+                val t = Thread { HaAuth.openHome(home2); openHomeDone.countDown() }.apply { isDaemon = true; start() }
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                while (t.state != Thread.State.BLOCKED && openHomeDone.count > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+                openHomeBlocked.countDown()
+                t.join(5_000)
+            }
         }.apply { isDaemon = true; start() }
 
         assertTrue("openHome must complete once checksMonitor is released", openHomeDone.await(5, TimeUnit.SECONDS))
         holder.join(2_000); switcher.join(2_000)
+        assertTrue("openHome must release homeLock before acquiring CompatibilityChecks monitor", homeLockFreeOk.get())
 
         // Order 2: Thread A holds homeLock while Thread B runs DashboardCompatibility.results(dashboards).
         // Because results() releases checksMonitor before calling request -> HaAuth.checkDashboards -> homeLock,
         // a third thread calling DashboardCompatibility.clear() completes immediately while Thread B waits on homeLock.
         HaAuth.openHome(home1)
         val holdingHome = CountDownLatch(1)
+        val resultsBlocked = CountDownLatch(1)
         val clearFinished = CountDownLatch(1)
         val resultsFinished = CountDownLatch(1)
+        val clearFinishedOk = java.util.concurrent.atomic.AtomicBoolean(false)
         val dashboards = listOf(Dashboard("work-room", "Room"))
 
         val homeHolder = Thread {
             synchronized(homeLock()) {
                 holdingHome.countDown()
-                assertTrue("DashboardCompatibility.clear() must not block while results() waits on homeLock", clearFinished.await(3, TimeUnit.SECONDS))
+                clearFinishedOk.set(clearFinished.await(3, TimeUnit.SECONDS))
             }
         }.apply { isDaemon = true; start() }
 
         val resultsThread = Thread {
-            assertTrue(holdingHome.await(5, TimeUnit.SECONDS))
-            DashboardCompatibility.results(dashboards)
-            resultsFinished.countDown()
+            if (holdingHome.await(5, TimeUnit.SECONDS)) {
+                DashboardCompatibility.results(dashboards)
+                resultsFinished.countDown()
+            }
         }.apply { isDaemon = true; start() }
 
         val clearer = Thread {
-            assertTrue(holdingHome.await(5, TimeUnit.SECONDS))
-            Thread.sleep(50)
-            DashboardCompatibility.clear()
-            clearFinished.countDown()
+            if (holdingHome.await(5, TimeUnit.SECONDS)) {
+                val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
+                while (resultsThread.state != Thread.State.BLOCKED && resultsFinished.count > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+                resultsBlocked.countDown()
+                DashboardCompatibility.clear()
+                clearFinished.countDown()
+            }
         }.apply { isDaemon = true; start() }
 
         assertTrue("results() must finish once homeLock is released", resultsFinished.await(5, TimeUnit.SECONDS))
         homeHolder.join(2_000); resultsThread.join(2_000); clearer.join(2_000)
+        assertTrue("results() must reach homeLock before clear() runs", resultsBlocked.await(1, TimeUnit.SECONDS))
+        assertTrue("DashboardCompatibility.clear() must not block while results() waits on homeLock", clearFinishedOk.get())
     }
 
     @Test fun workerNeverPostsOrCallsDashboardListenersWhileHoldingHomeLock() {
