@@ -38,6 +38,7 @@
 #                            (Android 8.x: zygote's idmap --scan reads only the top level of /vendor/overlay)
 #   HN_LIVE_LIST             Android 8.x: zygote's overlays.list (/data/resource-cache/overlays.list), read for
 #                            whether the hotspot-name overlay is on instead of `cmd overlay list`
+#   ANIM_DST                 boot animation target mounted by the loader (default /system/media/bootanimation.zip)
 
 BOOT=${BOOT:-${GW_BOOT:-${0%/*}}}
 DIR=${DIR:-${GWA_DIR:-/data/glassworks/agent}}
@@ -47,6 +48,7 @@ VERIFY=${VERIFY:-${GWA_VERIFY:-$BOOT/glassworks_verify}}
 RBUNDLE=${RBUNDLE:-${GW_BUNDLE:-}}
 SOURCE=${SOURCE:-${GW_SOURCE:-boot}}
 DEV=${DEV:-${GW_DEV:-}}
+ANIM_DST=${ANIM_DST:-${GW_ANIM_DST:-/system/media/bootanimation.zip}}
 APP_UID=""
 TAKE_MTIME=0
 APP_FILE_REQUIRE_VERIFY=${APP_FILE_REQUIRE_VERIFY:-0}
@@ -79,7 +81,9 @@ gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, a
   fi
 }
 
-gw_magisk_path() { # resolves this boot's Magisk tmpfs path once at start (works when BOOT=/dev/glassworks_boot on NSPanel 120)
+# Resolves this boot's Magisk tmpfs path once at agent startup (works when BOOT=/dev/glassworks_boot
+# on NSPanel 120). Tries up to four candidate paths with a 1 s timeout each, falling back to $BOOT.
+gw_magisk_path() {
   mp_=""
   for mb_ in "$BOOT/magisk" magisk /debug_ramdisk/magisk /sbin/magisk; do
     case "$mb_" in
@@ -1044,14 +1048,15 @@ gw_is_shutdown() {
   esac
 }
 
-# init sends TERM to the service group on shutdown. The helper itself is bounded to 2 s
-# total (0.5 s max wait for magiskd exit, 1 s per umount); any foreground command running
-# before TERM arrives (or zr_stop on NSPanels) precedes this bound.
+# init sends TERM to the service group on shutdown. gw_is_shutdown (getprop sys.powerctl)
+# and any foreground command running before TERM arrives (or zr_stop on NSPanels) precede
+# the outer timeout. Inside the timeout, the helper is bounded to 2 s total (0.5 s uptime
+# cap for magiskd exit plus one final look, 1 s per umount).
 gw_shutdown() {
   gw_is_shutdown || return 0
   [ -x "$OV_MAGISK_BB" ] || return 0
   mpath_=${GW_MAGISK_PATH:-${BOOT:-}}
-  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" <<'SHUTDOWN' 2>/dev/null
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" "${ANIM_DST:-}" <<'SHUTDOWN' 2>/dev/null
 bb=$1
 module=$2
 part=$3
@@ -1059,7 +1064,9 @@ entries=$4
 flat=$5
 mpath=${6%/}
 kmsg=$7
+anim=$8
 case "$mpath" in /*) ;; *) mpath="" ;; esac
+case "$anim" in /*) ;; *) anim="" ;; esac
 proc=/proc
 data_root=/data
 dst_root=""
@@ -1071,8 +1078,8 @@ case "$t0_ms" in ''|*[!0-9]*) t0_ms=0 ;; esac
 klog() {
   now_ms=$(uptime_ms)
   case "$now_ms" in ''|*[!0-9]*) now_ms=$t0_ms ;; esac
-  dt_ms=$((now_ms - t0_ms))
-  [ "$dt_ms" -lt 0 ] && dt_ms=0
+  dt_ms=$("$bb" awk -v a="$t0_ms" -v b="$now_ms" 'BEGIN{d=b-a; if(d<0)d=0; printf "%.0f", d}' 2>/dev/null)
+  case "$dt_ms" in ''|*[!0-9]*) dt_ms=0 ;; esac
   echo "glassworks_agent: shutdown $1 elapsed_ms=$dt_ms" >> "$kmsg" 2>/dev/null || :
 }
 ns=$(readlink "$proc/self/ns/mnt") && [ -n "$ns" ] && [ "$ns" = "$(readlink "$proc/1/ns/mnt")" ] || {
@@ -1091,18 +1098,18 @@ case "$data_st" in ''|*[!0-9]*)
   exit 0 ;;
 esac
 
-# A bind's root in mountinfo is relative to the filesystem, not to /data. Match both ends
-# against the frame's own overlay layout (including //deleted after ov_apply swaps/removes
-# an overlay before restart). Skip stacks and anything with child mounts.
+# A bind's root in mountinfo is relative to the filesystem, not to /data. Match only the
+# bundle bootanimation on this frame's configured destination and the frame's own overlay
+# layout (including //deleted after ov_apply swaps/removes an overlay before restart).
+# Skip stacks and anything with child mounts.
 owned() {
-  "$bb" awk -v dev="$dev" -v mod="$module" -v part="$part" -v entries="$entries" -v flat="$flat" '
+  "$bb" awk -v dev="$dev" -v mod="$module" -v part="$part" -v entries="$entries" -v flat="$flat" -v anim="$anim" '
     BEGIN { n=split(entries,e," ") }
     { paths[$5]++ }
     $3==dev {
       root=$4; del=0
       if (sub(/\/\/deleted$/, "", root)) del=1
-      if ((root=="/glassworks/bundle/current/bootanimation.zip" || root=="/glassworks/dev/bootanimation.zip") &&
-          $5 ~ /^\/(system|odm|product|oem)\/media\/bootanimation[.]zip$/) { own[$5]=root; isdel[$5]=del }
+      if (anim != "" && root == "/glassworks/bundle/current/bootanimation.zip" && $5 == anim) { own[$5]=root; isdel[$5]=del }
       for (i=1;i<=n;i++) {
         split(e[i],pair,":")
         name=pair[2]
@@ -1188,6 +1195,8 @@ done
 
 alive=0
 if [ "$killed" -gt 0 ]; then
+  t_kill=$(uptime_ms)
+  case "$t_kill" in ''|*[!0-9]*) t_kill=$t0_ms ;; esac
   i=0
   while [ "$i" -lt 10 ]; do
     alive=0
@@ -1195,9 +1204,18 @@ if [ "$killed" -gt 0 ]; then
       is_magiskd "$p" && alive=$((alive + 1))
     done
     [ "$alive" -eq 0 ] && break
+    now_ms=$(uptime_ms)
+    case "$now_ms" in ''|*[!0-9]*) break ;; esac
+    "$bb" awk -v a="$t_kill" -v b="$now_ms" 'BEGIN{exit !(b - a >= 500)}' 2>/dev/null && break
     "$bb" sleep 0.05 2>/dev/null || break
     i=$((i + 1))
   done
+  if [ "$alive" -ne 0 ]; then
+    alive=0
+    for p in $kill_pids; do
+      is_magiskd "$p" && alive=$((alive + 1))
+    done
+  fi
 fi
 gone=$((killed - alive))
 

@@ -25,6 +25,7 @@ OV_ENTRIES="hotspot-name.apk:GlassworksHotspotName"
 OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.mirror11.overlay.framework
 HN_OVERLAY_NAME=GlassworksHotspotName
+ANIM_DST=/product/media/bootanimation.zip
 
 if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
   # shellcheck disable=SC1090

@@ -1164,7 +1164,7 @@ for f in backup_nvm router_bridge children_ok num_in take_app_dataset thread_lea
   check "old helper's $f is the agent's, names aside" test -n "$a" -a "$a" = "$b"
 done
 # Less the computers over USB adb (adb_*): the agent's alone, the old helper never had them.
-a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | grep -v '^  adb_' | grep -v '^  aq_apply ' | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g')
+a=$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/glassworks_agent.sh" | grep -v '^  adb_' | grep -v '^  aq_apply ' | sed 's/glassworks/s1kiosk/g; s/GWA_/S1R_/g; s/the agent/the helper/g; s/gw_sleep /sleep /g')
 check "...and its main loop is the agent's" test -n "$a" -a "$a" = "$(sed -n '/^while true; do/,$p' "$R/frames/aqara-s1-plus/tools/radio/s1kiosk_radio.sh")"
 
 # ------------------------------------------------------------------------------- app updates

@@ -790,7 +790,12 @@ case "$cmd" in
     echo "$*" >> "$T/actions"
     if [ "$1" = -KILL ] && [ -f "$T/real_kill" ]; then /bin/kill "$@" 2>/dev/null || true; fi
     if [ "$1" = -KILL ] && [ ! -f "$T/stay" ]; then rm -rf "$T/proc/$2"; fi ;;
-  sleep) exec sleep 0.01 ;;
+  sleep)
+    if [ -f "$T/tick_uptime" ]; then
+      awk '{printf "%.2f %.2f\n", $1 + 0.30, $2}' "$T/proc/uptime" > "$T/proc/uptime.tmp" && mv "$T/proc/uptime.tmp" "$T/proc/uptime"
+      echo tick >> "$T/ticks"
+    fi
+    exec sleep 0.01 ;;
   timeout)
     sig=""
     if [ "${1:-}" = -s ]; then sig="-s $2"; shift 2; fi
@@ -838,6 +843,7 @@ OV_MOD_ID=${GW_TEST_MOD:-glassworks_xl_overlays}
 OV_PART_DIR=${GW_TEST_PART:-system/product/overlay}
 OV_ENTRIES=${GW_TEST_ENTRIES:-"hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings"}
 OV_FLAT=${GW_TEST_FLAT:-}
+ANIM_DST=${GW_TEST_ANIM:-/odm/media/bootanimation.zip}
 CONTRACT=1
 . "$T/lib"
 loops_stop() { echo loops >> "$T/stopped"; }
@@ -847,23 +853,35 @@ if [ -f "$T/nspanel_trap" ]; then
   zr_stop() { echo radio >> "$T/stopped"; }
   . "$T/nspanel_trap"
 fi
-if [ -f "$T/s1_flash" ]; then
+if [ -f "$T/s1_real_fns" ]; then
   FW_DIR="$T/s1fw"; mkdir -p "$FW_DIR"; echo "stock abc 1" > "$FW_DIR/in-progress"
+  APP_FW_REQ=fw-request
+  TAKE_MTIME=$(date +%s)
+  take_app_file() { printf 'stock 0123456789abcdef\n' > "$3"; return 0; }
+  fwstat() { :; }
+  fw_targets() { :; }
   fw_do() {
     touch "$T/ready"
     sleep 0.2
     echo flashed > "$T/flashed"
   }
-  trap - TERM
-  fw_do
-  trap gw_agent_term TERM
-  echo restored > "$T/restored"
+  fw_recover() {
+    touch "$T/ready"
+    sleep 0.2
+    echo recovered > "$T/recovered"
+  }
+  . "$T/s1_real_fns"
+  if [ -f "$T/s1_run_recover" ]; then
+    fw_init
+  else
+    fw_request
+  fi
   touch "$T/ready_after"
   gw_sleep 20
   exit 0
 fi
 if [ -f "$T/subshell_test" ]; then
-  ( touch "$T/sub_ready"; sleep 20 ) &
+  ( touch "$T/sub_ready"; sleep 20 & wait "$!" ) &
   echo "$!" > "$T/sub_pid"
   touch "$T/ready"
   gw_sleep 20
@@ -998,11 +1016,15 @@ eq "shutdown still handles owned binds without magiskd" "$(cat "$T/actions")" "$
 has "absent magiskd kmsg records killed=0 gone=0 skipped=0" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=0 gone=0 skipped=0 plain=3 lazy=0 elapsed_ms="
 reset_xl_procs
 printf '391\n' > "$T/pids"
-touch "$T/stay"
+touch "$T/stay" "$T/tick_uptime"
+: > "$T/ticks"
+echo "100.50 0.00" > "$T/proc/uptime"
 shutdown_trial shutdown direct
 eq "lingering magiskd still proceeds to unmount owned binds" "$(cat "$T/actions")" "$(printf '%s\n' '-KILL 391' "$expected_mounts")"
 has "lingering magiskd kmsg records killed=1 gone=0" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=1 gone=0 skipped=0 plain=3 lazy=0 elapsed_ms="
-rm -f "$T/stay"
+eq "lingering magiskd wait stops at 500 ms uptime cap rather than 10 polls" "$(wc -l < "$T/ticks" | tr -d ' ')" "2"
+rm -f "$T/stay" "$T/tick_uptime" "$T/ticks"
+echo "100.50 0.00" > "$T/proc/uptime"
 : > "$T/pids"
 touch "$T/busy_first"
 shutdown_trial shutdown direct
@@ -1036,13 +1058,40 @@ sub_parent=$!
 for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f "$T/sub_ready" ] && [ -s "$T/sub_pid" ] && break; sleep 0.05; done
 setp sys.powerctl shutdown
 sub_child=$(cat "$T/sub_pid")
-kill -TERM "$sub_child" 2>/dev/null || true
-sleep 0.1
+sub_sent=0
+kill -TERM "$sub_child" 2>/dev/null && sub_sent=1
+sub_gone=0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if ! kill -0 "$sub_child" 2>/dev/null; then sub_gone=1; break; fi
+  sleep 0.05
+done
+eq "background subshell receives TERM and exits" "$sub_sent:$sub_gone" "1:1"
 eq "background subshell does not run gw_shutdown on TERM" "$(cat "$T/actions")" ""
 eq "background subshell writes no shutdown kmsg on TERM" "$(grep -c 'glassworks_agent: shutdown' "$T/kmsg" 2>/dev/null || true)" "0"
 kill -KILL "$sub_parent" "$sub_child" 2>/dev/null || true
 wait "$sub_parent" 2>/dev/null || true
 rm -f "$T/subshell_test" "$T/sub_ready" "$T/sub_pid"
+
+# Boot-animation ownership: refuse dev zip and non-configured destinations; verify all 7 frames match glassworks_frame.sh.
+reset_xl_fs; : > "$T/pids"
+mkfile "$T/data/glassworks/dev/bootanimation.zip"
+mkfile "$T/fs/system/media/bootanimation.zip"
+cat > "$T/proc/self/mountinfo" <<'EOF'
+1 0 179:15 / /data rw - ext4 fake rw
+2 0 179:15 /glassworks/dev/bootanimation.zip /odm/media/bootanimation.zip ro - ext4 fake ro
+3 0 179:15 /glassworks/bundle/current/bootanimation.zip /system/media/bootanimation.zip ro - ext4 fake ro
+EOF
+shutdown_trial shutdown direct
+eq "dev bootanimation and non-configured bootanimation destinations are refused" "$(cat "$T/actions")" ""
+for fdir in "$FA_DIR"/../frames/*/tools/*; do
+  [ -f "$fdir/glassworks_agent.sh" ] || continue
+  froot="${fdir%/tools/*}/tools/root/glassworks_frame.sh"
+  [ -f "$froot" ] || continue
+  want_anim=$(sed -n 's/^ANIM_DEFAULT=//p' "$froot" | tail -1)
+  have_anim=$(sed -n 's/^ANIM_DST=//p' "$fdir/glassworks_agent.sh" | tail -1)
+  [ -n "$have_anim" ] || have_anim=/system/media/bootanimation.zip
+  eq "ANIM_DST matches ANIM_DEFAULT for ${fdir##*/frames/}" "$have_anim" "$want_anim"
+done
 
 # Negative safety-guard checks (removing any guard turns a check red).
 # 1) Mount namespace mismatch
@@ -1146,28 +1195,29 @@ for model in 120 gen2; do
 done
 rm -f "$T/nspanel_trap"
 
-# 7) S1 wraps fw_do and fw_recover in trap - TERM so TERM during radio flash matches main's default signal behavior.
+# 7) S1 real fw_request and fw_init disable TERM during fw_do/fw_recover and restore gw_agent_term afterwards.
 s1="$FA_DIR/../frames/aqara-s1-plus/tools/radio/glassworks_agent.sh"
-has "S1 fw_request disables TERM trap around fw_do" "$(grep -A2 'trap - TERM' "$s1")" 'fw_do "$id_" "$sha_"'
-has "S1 fw_init disables TERM trap around fw_recover" "$(grep -A2 'trap - TERM' "$s1")" 'fw_recover'
-touch "$T/s1_flash"
-rm -f "$T/flashed" "$T/restored" "$T/ready_after"
-shutdown_trial reboot direct "" term
-eq "S1 TERM during fw_do terminates before write without running gw_shutdown" "$(test -e "$T/flashed" && echo flashed || echo stopped)" "stopped"
-eq "S1 TERM during fw_do leaves mounts alone" "$(cat "$T/actions")" ""
-eq "S1 TERM during fw_do keeps in-progress recovery marker" "$(test -s "$T/s1fw/in-progress" && echo kept || echo gone)" "kept"
-# After fw_do returns normally, gw_agent_term is restored and handles shutdown TERM.
-rm -f "$T/flashed" "$T/restored" "$T/ready" "$T/ready_after"
-setp sys.powerctl ""
-: > "$T/actions"
-GW_KMSG="$T/kmsg" GWA_MAGISK_BB="$T/bin/bb" "$SH" "$T/bundle/services/agent.sh" &
-s1_p=$!
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f "$T/ready_after" ] && break; sleep 0.05; done
-setp sys.powerctl shutdown
-kill -TERM "$s1_p" 2>/dev/null || true
-wait "$s1_p" 2>/dev/null || true
-eq "S1 restores gw_agent_term after fw_do completes" "$(cat "$T/actions")" "$expected_mounts"
-rm -f "$T/s1_flash" "$T/flashed" "$T/restored" "$T/ready_after"
+awk '/^fw_request\(\)/,/^}/ { print } /^fw_init\(\)/,/^}/ { print }' "$s1" > "$T/s1_real_fns"
+for s1_case in request recover; do
+  rm -f "$T/flashed" "$T/recovered" "$T/ready_after" "$T/s1_run_recover"
+  [ "$s1_case" = recover ] && touch "$T/s1_run_recover"
+  shutdown_trial reboot direct "" term
+  eq "S1 real $s1_case TERM terminates before flash completes" "$(test -e "$T/flashed" -o -e "$T/recovered" && echo ran || echo stopped)" "stopped"
+  eq "S1 real $s1_case TERM leaves mounts alone" "$(cat "$T/actions")" ""
+  eq "S1 real $s1_case TERM keeps in-progress recovery marker" "$(test -s "$T/s1fw/in-progress" && echo kept || echo gone)" "kept"
+  # After real fw_request/fw_init returns normally, gw_agent_term must be restored (removing trap gw_agent_term TERM turns this red).
+  rm -f "$T/flashed" "$T/recovered" "$T/ready" "$T/ready_after"
+  setp sys.powerctl ""
+  : > "$T/actions"
+  GW_KMSG="$T/kmsg" GWA_MAGISK_BB="$T/bin/bb" "$SH" "$T/bundle/services/agent.sh" &
+  s1_p=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -f "$T/ready_after" ] && break; sleep 0.05; done
+  setp sys.powerctl shutdown
+  kill -TERM "$s1_p" 2>/dev/null || true
+  wait "$s1_p" 2>/dev/null || true
+  eq "S1 real $s1_case restores gw_agent_term after returning" "$(cat "$T/actions")" "$expected_mounts"
+done
+rm -f "$T/s1_real_fns" "$T/s1_run_recover" "$T/flashed" "$T/recovered" "$T/ready_after"
 
 # 8) Unchanged loader: dev/override runs directly on both dash & mksh; signed bundle survives group TERM under mksh.
 mkdir -p "$T/root-owned/gw/dev"
