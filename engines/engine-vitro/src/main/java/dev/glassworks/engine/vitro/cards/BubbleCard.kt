@@ -633,7 +633,7 @@ internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boole
 }
 
 private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
-    ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+    ThemeResolver.parseDimensionDp(ctx.cardVars[name]?.takeUnless { it.equals("initial", true) } ?: ctx.theme.vars[grid], default)
 
 /** `--row-height`, which only a sections view sets. */
 internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null

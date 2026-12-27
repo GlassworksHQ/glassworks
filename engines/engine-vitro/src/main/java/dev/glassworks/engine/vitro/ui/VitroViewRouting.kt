@@ -216,7 +216,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     currentViewIndex = index
     hideStatus()
 
-    val theme = ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject)
+    val theme = viewTheme(viewCfg)
     VitroFonts.family = VitroFonts.familyFor(theme)
     val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
     if (!scrollImageBg) applyBackdrop(theme)
