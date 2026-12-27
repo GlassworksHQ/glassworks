@@ -8,6 +8,11 @@ import android.widget.TextView
 import dev.glassworks.camera.CameraDefinition
 import dev.glassworks.pane.PaneChoice
 import dev.glassworks.radio.FixedReadout
+import dev.glassworks.radio.RadioController
+import dev.glassworks.s1.radio.RadioHelper
+import dev.glassworks.s1.frame.S1Agent
+import dev.glassworks.radio.TestInit
+import dev.glassworks.radio.TestReadout
 import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.radioDefinition
 import dev.glassworks.s1.PanePrefs
@@ -36,6 +41,76 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupWaysBackTest {
     @get:Rule val lightInPlace = LightInPlace()
+    @get:Rule val tmp = org.junit.rules.TemporaryFolder()
+
+    @Test fun aRadioReopenedFromTheDashboardDoesNotAskAboutPanesAgain() = reopenRadio(askedWithPanes = true)
+
+    @Test fun afterTheRadioAnUnansweredShardQuestionStillComesBeforeTheDashboard() = reopenRadio(askedWithPanes = false)
+
+    private fun reopenRadio(askedWithPanes: Boolean) {
+        val a = Mockup.activity()
+        val mode = RadioMode.ZIGBEE_TCP
+        val init = TestInit(helper = true).apply {
+            props[RadioHelper.PROP_MODE] = mode.id
+            props[RadioHelper.PROP_STATUS] = "ok zigbee_tcp: listening"
+        }
+        val prefs = PanePrefs(a).radio
+        prefs.mode = mode.id
+        val c = RadioController(S1Agent(init), load = { prefs.mode }, store = { prefs.mode = it }, inline = true, log = {}, filesDir = tmp.root)
+        c.start()
+        try {
+            val radio = radioDefinition(a, TestReadout(c, dev.glassworks.KioskPrefs(a))).apply { stepDone = true }
+            val dashboard = DashboardStep({ DashboardChoices("vitro", listOf("Home", "Kitchen"), "Home", mapOf("Home" to 0)) }, { false }, {}) { _, _ -> null }
+            val panes = listOf(SetupPane(PaneChoice("Music", "", on = { true }, apply = { null }), emptyList()),
+                SetupPane(radio.setupChoice, radio.setupSteps, "radio"))
+            val shards = ShardsInSetup({ TestShards.BOTH }, { _, _ -> error("nothing picked") })
+            if (askedWithPanes) shards.askedWithPanes()
+            val own = listOf(ShardsStep(shards, { false }, {}), dashboard)
+            val next = if (askedWithPanes) "Familiar or faster?" else "Add a little extra?"
+            val s = SetupOverlay(a, TestFrames.s1(), panes, own, shards = shards)
+            a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
+            val screens = mutableListOf<String>()
+            fun record() {
+                val title = SetupEyes.shown(s).first { it.isAccessibilityHeading }.text
+                screens += "$title / ${SetupEyes.go(s)?.text}"
+            }
+            fun refresh() {
+                val facts = HaOrderCases.all.first { it.first == "both" }.second.copy(
+                    panesChosen = s.panesChosen,
+                    paneSteps = listOf(s.paneFacts(radio.step)),
+                    ownSteps = own.map { PaneStepFacts(it.id, it.done(), it.reason) })
+                s.render(HaOrderCases.model(facts))
+                record()
+            }
+            s.onStepDone = { refresh() }
+            s.onPanesDone = { refresh() }
+            refresh()
+            assertTrue(s.back())
+            record()
+            SetupEyes.go(s)!!.performClick()
+            record()
+            val end = System.nanoTime() + 5_000_000_000L
+            while (!radio.followUpOpen && System.nanoTime() < end) {
+                Thread.sleep(10)
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250))
+            }
+            assertTrue(radio.followUpOpen)
+            record()
+            refresh() // MainActivity's next setup tick
+            refresh()
+            assertEquals(listOf("$next / Continue", "Got smart lights or sensors? / Continue", "Got smart lights or sensors? / Turning it on",
+                "Zigbee coordinator is on / Continue", "Zigbee coordinator is on / Continue", "Zigbee coordinator is on / Continue"), screens)
+            SetupEyes.go(s)!!.performClick()
+            assertEquals("$next / Continue", screens.last())
+            assertTrue("the radio page did not apply Panes", !s.panesChosen)
+            prefs.mode = null
+            radio.stepDone = false
+            refresh()
+            assertEquals("a genuinely unanswered step still needs Panes", SetupFlow.PANES, s.model?.step)
+        } finally {
+            c.stop()
+        }
+    }
 
     private val applied: MutableList<String> = Collections.synchronizedList(ArrayList())
     private val on = mutableMapOf("Voice" to true, "Music" to false, "Bluetooth proxy" to true)
