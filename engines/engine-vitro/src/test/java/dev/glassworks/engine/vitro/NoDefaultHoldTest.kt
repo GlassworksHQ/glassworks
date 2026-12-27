@@ -330,7 +330,7 @@ class NoDefaultHoldTest {
         store.putLocal(EntityState("image.a", "2026-12-22T00:00:00+00:00", emptyMap()))
         val bare = listOf(
             """"type": "picture-glance", "camera_image": "camera.a", "entities": []""" to "camera.a",
-            """"type": "picture", "image_entity": "image.a", "image": "/local/a.png"""" to "image.a",
+            """"type": "picture", "image_entity": "image.a", "image": "about:a.png"""" to "image.a",
         )
         for ((card, id) in bare) {
             press(shown(card, """, "tap_action": {"action": "toggle"}"""), 40)

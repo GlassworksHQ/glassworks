@@ -211,7 +211,7 @@ class PictureEntityRowsTest {
         // its img are `height: 100%`. In a masonry column the card's height is auto (only `min-height: 75px`), so the
         // percentage is auto: a 15:1 picture keeps its natural height at the top and the card shows below it. A
         // sections slot stretches the card (a grid item's height is definite), so there the picture fills the card.
-        val card = """{"type": "picture-entity", "entity": "sensor.porch", "image": "/local/banner.png"}"""
+        val card = """{"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/banner.png"}}"""
         val masonry = loaded("""{"title": "Home", "cards": [$card]}""", 960, 64)
         val inner = masonry.width - masonry.paddingLeft - masonry.paddingRight
         val natural = Math.round(inner / 15f)
