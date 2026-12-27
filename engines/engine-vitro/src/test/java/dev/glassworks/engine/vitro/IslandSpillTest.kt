@@ -348,6 +348,40 @@ class IslandSpillTest {
     }
 
     @Test
+    fun aPageThatReconnectsWhilePausedGetsTheSameSpillOnWake() {
+        val s = scene(context())
+        val first = connect(s.island)
+        settle(s.root)
+        assertEquals(RED, spillOf(first)?.getPixel(50, 50))
+
+        s.island.setShown(false)
+        val next = connect(s.island)
+        idle() // The bridge opens and clears its spill. No pre-draw while paused.
+        assertNull(lastSpill(next))
+
+        s.island.setShown(true)
+        settle(s.root)
+        assertEquals(RED, spillOf(next)?.getPixel(50, 50))
+    }
+
+    @Test
+    fun aSpillClearedByANeighborsRedrawWhilePausedReturnsOnWake() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertEquals(RED, spillOf(sent)?.getPixel(50, 50))
+
+        s.island.setShown(false)
+        draw(s.tile)
+        idle() // The tile's watcher runs without a pre-draw of the island.
+        assertNull(spillOf(sent))
+
+        s.island.setShown(true)
+        settle(s.root)
+        assertEquals(RED, spillOf(sent)?.getPixel(50, 50))
+    }
+
+    @Test
     fun onlyTheCardsBeforeTheIslandAreGivenToIt() {
         // A card after the island lies over it as it is: nothing to draw again.
         val first = scene(context(), islandFirst = true) { it.applyStyleCss("ha-card { background: none; }") }

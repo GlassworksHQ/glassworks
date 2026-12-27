@@ -189,6 +189,7 @@ internal class IslandSpill(private val island: WebIslandCardView) {
      * how its card is drawn ([setCover]), its card is taken as letting everything through. Main thread.
      */
     fun pageConnected() {
+        signature = 0
         forget()
         cover = null
         schedule()
@@ -315,7 +316,11 @@ internal class IslandSpill(private val island: WebIslandCardView) {
         lastRender = SystemClock.uptimeMillis()
         if (off) return
         val bitmap = try {
-            if (island.isShown && island.spillWanted()) paint() else null
+            if (island.isShown && island.spillWanted()) paint() else {
+                // A redraw can clear the spill while pre-draw is asleep. Recheck even unchanged cards on wake.
+                signature = 0
+                null
+            }
         } catch (e: Exception) {
             fail(e)
             null
