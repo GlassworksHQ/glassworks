@@ -383,10 +383,10 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     expect(mirrorStage).not.toContain('Your original');
   });
 
-  it('Undo with refused backup suppresses "Your original" and shows "No copy yet"', async () => {
+  it('Undo with refused backup shows no copy beside the stack: there is one, but it can’t be used', async () => {
     await show('undo-refused');
     const stageText = document.querySelector('aside')?.textContent ?? '';
-    expect(stageText).toContain('No copy yet');
+    expect(stageText).not.toContain('No copy yet');
     expect(stageText).not.toContain('Your original');
   });
 

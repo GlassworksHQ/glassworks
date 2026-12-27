@@ -175,7 +175,7 @@ function wizardStage(
         lamp={{ height: showKept ? 0.42 : 0.24 }}
         ember={[0, 0, 0]}
         coolTop
-        aside={showKept ? 'kept' : 'missing'}
+        aside={showKept ? 'kept' : undoRefused ? 'none' : 'missing'}
         asideLabel={undoPassedCheck && canProveOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
