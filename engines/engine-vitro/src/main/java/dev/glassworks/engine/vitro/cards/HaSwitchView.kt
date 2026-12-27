@@ -45,6 +45,7 @@ internal class HaSwitchView(
     private val full: Boolean = false,
     /** `hui-entities-toggle`'s, in a card's header: as large as a row's, and not a theme's to size. */
     header: Boolean = false,
+    private val snappedTrack: Boolean = false,
 ) : View(ctx.context) {
     private val sized = !full && !header
 
@@ -159,7 +160,8 @@ internal class HaSwitchView(
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat()
-        val h = minOf(height, ctx.px(heightCss)).toFloat()
+        // A full switch has no oversized thumb. Its row may have snapped the two edges independently.
+        val h = if (snappedTrack) height.toFloat() else minOf(height, ctx.px(heightCss)).toFloat()
         val trackTop = floor((height - h) / 2f)
         val p = progress
         val c = colors()

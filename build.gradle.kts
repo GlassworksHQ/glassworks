@@ -239,6 +239,16 @@ subprojects {
             packaging.resources.excludes += "/META-INF/dev.glassworks/**"
             // As before: any other dependency's META-INF/LICENSE-* stays out of the APK too.
             packaging.resources.excludes += "/META-INF/LICENSE-*"
+            // Bouncy Castle's bcprov JAR bundles unused post-quantum Picnic lookup tables (~1.21 MB) and X.509
+            // CertPathReviewer message bundles (~13 kB) as Java resources; R8 strips the unused classes from DEX,
+            // but AGP copies JAR resources into every app unless excluded here.
+            packaging.resources.excludes += "/org/bouncycastle/pqc/crypto/picnic/**"
+            packaging.resources.excludes += "/org/bouncycastle/x509/CertPathReviewerMessages*.properties"
+            // Kotlin compiler metadata (.kotlin_builtins) is only read by kotlin-reflect, which no app ships.
+            packaging.resources.excludes += "/kotlin/*.kotlin_builtins"
+            packaging.resources.excludes += "/kotlin/**/*.kotlin_builtins"
+            // Duplicate AndroidX Apache-2.0 text (already shipped in assets/licenses/texts/Apache-2.0.txt).
+            packaging.resources.excludes += "/META-INF/androidx/**/LICENSE.txt"
         }
     }
 }

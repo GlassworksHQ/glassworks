@@ -75,6 +75,8 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
+    val homeAccess: HomeAccess? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -97,9 +99,7 @@ data class DashboardConfig(
     fun viewIndex(path: String?, userId: String?): Int {
         if (views.isEmpty()) return 0
         if (path.isNullOrBlank()) return views.indexOfFirst { it.visibleTo(userId) }.coerceAtLeast(0)
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        return viewIndex(path)
     }
 }
 
@@ -206,7 +206,7 @@ data class ViewConfig(
             }
             CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
         }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
+        CardRouter.viewRoots(this).forEach { walk(it.card, null) }
         colors
     }
 

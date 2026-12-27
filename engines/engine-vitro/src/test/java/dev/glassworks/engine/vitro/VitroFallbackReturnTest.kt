@@ -2200,11 +2200,23 @@ class VitroFallbackReturnTest {
     @Test fun homeAreaAdminsKeepHAsInPlaceAreaEditor() {
         val fb = RecordingEngine()
         val page = openLounge(fb, admin = true)
+        assertTrue("admin starts in native Lounge", fb.opens.isEmpty())
+        val native = vitroView(page)
+        awaitMain("room drawn") { native.currentViewOnScreen }
+        val generations = server.commands("get_states").size
+        assertFalse(native.dashboard!!.views[native.currentViewIndex].strategy)
+        native.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT_AREA)
         awaitMain("HA's area editor is available") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
         assertEquals(listOf("$base/home/areas-lounge"), fb.fallbackPage().loads.toList())
-        val area = vitroView(page).dashboard!!.views.single { it.path == "areas-lounge" }
-        val reason = vitroView(page).fallbackReason(area)
-        assertTrue("names the in-place area editor: $reason", reason?.contains("Edit area") == true)
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"lounge","name":"Reading room"}]""")
+        page.goBack()
+        awaitMain("renamed room on return") {
+            native.isShown && native.dashboard?.views?.getOrNull(native.currentViewIndex)?.title == "Reading room"
+        }
+        assertEquals("$base/home/areas-lounge", host.locations.last())
+        assertEquals(generations + 1, server.commands("get_states").size)
+        assertEquals(1, server.commands("auth/current_user").size)
+        assertEquals(1, fb.fallbackPage().loads.size)
     }
 
     /**

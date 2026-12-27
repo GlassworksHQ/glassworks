@@ -137,6 +137,7 @@ class PocketSetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         adding = intent?.getBooleanExtra(ADD_HOME, false) == true && PocketMode.on(this)
         if (!adding && !FirstRun.open(this)) { // an old entry in Recents: the app has long been told what it is
             handedOver = true
@@ -165,7 +166,7 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun showWelcome() {
-        val w = WelcomeScene(this)
+        val w = WelcomeScene(this, fitTitleWords = true)
         w.onStart = { if (step == Step.WELCOME) begin() }
         // Its glass gets ready beside the app's own start.
         @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also(windowManager.defaultDisplay::getRealMetrics)

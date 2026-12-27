@@ -27,6 +27,7 @@ import dev.glassworks.engine.vitro.cards.takeCorners
 import dev.glassworks.engine.vitro.theme.CardModBorderSides
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.platform.Platform
@@ -515,6 +516,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         try {
             if (outlineClip && (ScrollPath.contentClip || surfaceCorners != null)) applyOutlineClip()
             surfaceCorners?.drawReplacedShadow(canvas, this)
+            drawBehindSurface(canvas)
             super.draw(canvas)
             // Recorded again (anything in the card changed): the islands this card spills onto draw it for their pages again.
             replayWatchers?.let { w -> if (!IslandSpill.replaying) for (i in w.indices) w[i].run() }
@@ -610,14 +612,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         super.setPadding(left + b[0], top + b[1], right + b[2], bottom + b[3])
     }
 
-    /**
-     * The one color the card's surface fills with now, its alpha included (transparent: no fill), or null when it isn't
-     * one color (a gradient, background layers) or can't be read (a GradientDrawable's fill before Android 7). An
-     * island inside the card paints it under its own card ([dev.glassworks.engine.vitro.cards.WebIslandCardView]).
-     */
+    protected open fun drawBehindSurface(canvas: Canvas) {}
+
+    /** The actual solid fill including alpha, or null for layers, gradients and unreadable drawables. */
     internal fun surfaceFill(): Int? = when (val d = background) {
         null -> Color.TRANSPARENT
         is android.graphics.drawable.ColorDrawable -> withAlpha(d.color, Color.alpha(d.color) * d.alpha / 255f / 255f)
+        is HaCardDrawable -> d.solidColor?.let { withAlpha(it, Color.alpha(it) * d.alpha / 255f / 255f) }
         is GradientDrawable -> if (!Platform.hasGradientDrawableGetters || d.colors != null) null
             else (d.color?.defaultColor ?: Color.TRANSPARENT).let { withAlpha(it, Color.alpha(it) * d.alpha / 255f / 255f) }
         else -> null
@@ -834,8 +835,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
         fun apply(css: String?, answered: Boolean = false) {
-            withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let(::applyStyleCss)
-            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties)
+            val before = activeCardMod.textColor
+            val live = if (answered) ctx.scope.colors?.surrounding() else null
+            withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let { applyStyleCss(it, live) }
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != activeCardMod.textColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
@@ -859,30 +862,26 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var restyled = false
 
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
-    fun applyStyleCss(css: String) {
-        // A template's answer that changes nothing: what it styled stays as it is, undrawn. Not once something else changed the
-        // surface since: a stack that took it, or a picture behind it that was put on or off.
+    internal fun applyStyleCss(css: String, live: CssVariables? = null) {
+        // An enclosing template can change a variable while this card's CSS stays the same.
         val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
-        if (untouched && css == activeCardCss) return
-        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
+        if (live == null && untouched && css == activeCardCss) return
+        val mod = ThemeResolver.parseCardMod(css, live ?: ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
-        val same = untouched && !borderless && mod.sameAs(previous)
         activeCardMod = mod
+        ctx.scope.surfaceColor = mod.textColor
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        if (same) return onCardModApplied(mod)
-        // Its own variables as they are now. What it was built with is already in the card's theme, and changes nothing.
-        val shape = if (mod.customProperties.isEmpty()) emptyMap() else mod.customProperties.filterKeys { it in CardShape.NAMES }
-        val theme = ctx.theme.withCardShape(shape)
+        val theme = CardShape.styled(ctx.theme, mod.declarations, live)
+        if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
         if (theme !== cardTheme) requestLayout()
         NestedOutline.restyled(this)
         cardTheme = theme
-        val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
-            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderRadiusCss != null || mod.borderSides != null || shaped
+        val restyle = shaped || mod.stylesSurface()
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip

@@ -238,7 +238,8 @@ class HaDashboardClientTest {
     @Test
     fun httpsBecomesWssAndAPortAndPathAreDropped() {
         newClient(haBase = "https://homeassistant.local:8443/dashboard/ignored").start(null)
-        awaitCondition("connect") { server.connectUrls.isNotEmpty() }
+        // The fake records the URL before it returns the socket. Let the client own it before teardown.
+        awaitCondition("connected") { listener.connected.isNotEmpty() }
         assertEquals(listOf("wss://homeassistant.local:8443/api/websocket"), server.connectUrls.toList())
     }
 
@@ -1359,6 +1360,8 @@ class HaDashboardClientTest {
         server.dropConnection()
         awaitCondition("nobody known while it's down") { c.knownUserId == null }
         assertTrue("the last record stays, for what may show it", c.currentUser.has("id"))
+        assertFalse(c.mayOpen("not-in-panels"))
+        assertFalse(c.accessKnown())
     }
 
     @Test
@@ -3474,11 +3477,11 @@ class HaDashboardClientTest {
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "RUNNING")
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("generated again once started") { paths() == listOf("overview", "areas-lounge", "media-players", "other-devices") }
-        // For this admin both the area and Other devices still need HA's frontend.
+        // Only Other devices needs HA's in-place assignment dialog.
         val views = listener.configs.last().second.views
         assertFalse("the overview generated: ${views.first().raw}", views.first().strategy)
         assertEquals("overview", views.first().path)
-        assertEquals(listOf("areas-lounge", "other-devices"), views.filter { it.strategy }.map { it.path })
+        assertEquals(listOf("other-devices"), views.filter { it.strategy }.map { it.path })
         assertTrue("the home system data's favorite, pinned: ${overview()}", "\"entity\":\"light.lounge_lamp\"" in overview())
 
         // A registry change that leaves the views as they are: generated, and nothing delivered.
@@ -3755,7 +3758,9 @@ class HaDashboardClientTest {
 
     @Test fun aNewGenerationCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = true)
 
-    private fun homeDeliveryOrder(regenerate: Boolean) {
+    @Test fun aTimerFromTheOldConnectionCannotDeliverAfterDisconnect() = homeDeliveryOrder(regenerate = false, disconnect = true)
+
+    private fun homeDeliveryOrder(regenerate: Boolean, disconnect: Boolean = false) {
         homeWithEnergy()
         server.holdTypes += "energy/get_prefs"
         server.holdTypes += "usage_prediction/common_control"
@@ -3787,6 +3792,12 @@ class HaDashboardClientTest {
         timer.start()
         try {
             assertTrue("timer reached delivery", entered.await(10, TimeUnit.SECONDS))
+            if (disconnect) {
+                server.refuseConnections = true
+                server.dropConnection()
+                awaitCondition("disconnected during delivery") { c.connection == null }
+                return
+            }
             server.release("energy/get_prefs")
             if (regenerate) {
                 server.holdTypes += "usage_prediction/common_control"
@@ -3802,6 +3813,7 @@ class HaDashboardClientTest {
         } finally {
             resume.countDown()
             timer.join(10_000)
+            if (disconnect) assertTrue("old timer discarded", listener.configs.isEmpty())
         }
         awaitCondition("Home including energy") { listener.configs.size == 2 }
         assertFalse(listener.configs.first().second.source!!.contains("/energy?"))
@@ -4026,6 +4038,125 @@ class HaDashboardClientTest {
         server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
         awaitCondition("the device's new area") { cards().any { it.raw.optString("heading") == "Den" } }
         assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
+    }
+
+    @Test fun aLateUserReplyCannotReinstateAnAdministrator() {
+        server.holdCurrentUser = true
+        val c = started("home")
+        awaitCondition("initial user read") { server.lastId("auth/current_user") != null }
+        val oldId = server.lastId("auth/current_user")!!
+        val admin = server.currentUser!!
+        server.currentUser = wallUser
+        server.holdCurrentUser = false
+        server.dropConnection()
+        awaitConnection(2, "member confirmed") { c.accessKnown() }
+        server.sockets.last().push(JSONObject().put("id", oldId).put("type", "result").put("success", true).put("result", admin))
+        c.roundTrip()
+        assertFalse(c.currentUser.getBoolean("is_admin"))
+        assertFalse(c.mayOpen("not-in-panels"))
+        assertEquals(1, listener.users.size)
+    }
+
+    @Test fun aClosedClientCannotKeepItsUser() {
+        val c = connected()
+        assertTrue(c.currentUser.getBoolean("is_admin"))
+        c.close()
+        assertEquals(0, c.currentUser.length())
+        assertNull(c.knownUserId)
+        assertFalse(c.accessKnown())
+    }
+
+    @Test fun originalStatesDoesNotDeliverAMemberViewBeforeTheRoleAnswersOnReconnect() {
+        server.initialEntities = JSONObject()
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray()).put("entity_categories", JSONObject())
+        server.deviceRegistry = JSONArray()
+        server.dashboardConfig = JSONObject().put("strategy", JSONObject().put("type", "original-states"))
+        val c = started("wall-test")
+        awaitCondition("initial admin original-states") { listener.configs.size == 1 }
+        c.roundTrip()
+        assertEquals(1, listener.configs.single().second.views.single().cards.single().raw.getJSONArray("buttons").length())
+        val beforeEntities = server.answered.count { it == "config/entity_registry/list_for_display" }
+        val beforeDevices = server.answered.count { it == "config/device_registry/list" }
+        val beforeAreas = server.answered.count { it == "config/area_registry/list" }
+        val beforeStates = server.commands("get_states").size
+        server.holdTypes += "auth/current_user"
+        server.dropConnection()
+        awaitCondition("reconnect's own registries answered before auth/current_user") {
+            server.commands("auth/current_user").size == 2 &&
+                server.answered.count { it == "config/entity_registry/list_for_display" } > beforeEntities &&
+                server.answered.count { it == "config/device_registry/list" } > beforeDevices &&
+                server.answered.count { it == "config/area_registry/list" } > beforeAreas
+        }
+        c.roundTrip()
+        assertEquals("no member empty state before the new connection confirms the role", 1, listener.configs.size)
+        assertEquals("get_states waits for the reconnect's role too", beforeStates, server.commands("get_states").size)
+        server.release("auth/current_user")
+        awaitCondition("admin original-states after role confirmed") { listener.configs.size == 2 }
+        assertEquals(1, listener.configs.last().second.views.single().cards.single().raw.getJSONArray("buttons").length())
+        assertEquals(true, listener.configs.last().second.homeAccess?.admin)
+    }
+
+    @Test fun aRenameWhileConnectingGeneratesHomeOnceWithTheNewRoom() {
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        server.holdTypes += "auth/current_user"
+        val client = started("home")
+        awaitCondition("connecting") { server.commands("auth/current_user").size == 1 && server.eventSubscriptionId("area_registry_updated") != null }
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Renamed"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        client.roundTrip()
+        assertTrue(listener.configs.isEmpty())
+        server.release("auth/current_user")
+        awaitCondition("renamed room") { listener.configs.any { cfg -> cfg.second.views.any { it.title == "Renamed" } } }
+        client.roundTrip()
+        assertEquals(1, listener.configs.size)
+        assertEquals(1, server.commands("get_states").size)
+        assertNull(server.eventSubscriptionId("user_updated"))
+    }
+
+    @Test fun octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels() {
+        server.haConfig.put("version", "2026.10.4")
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"light.desk":{"s":"on","a":{"friendly_name":"Lounge: desk light"}},
+            "light.door":{"s":"off","a":{"friendly_name":"Door"}},"light.phone":{"s":"on","a":{"friendly_name":"Lounge iPhone"}},
+            "light.lounge_null":{"s":"off","a":{"friendly_name":null}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"light.desk","ai":"lounge"},{"ei":"light.door","ai":"lounge"},
+            {"ei":"light.phone","ai":"lounge"},{"ei":"light.lounge_null","ai":"lounge"}],"entity_categories":{}}""")
+        connected(dashboardPath = "home")
+        val room = listener.configs.last().second.views.single { it.path == "areas-lounge" }
+        val cards = room.sections.single().cards
+        val tiles = cards.drop(1).associateBy { it.raw.getString("entity") }
+        assertEquals("Desk light", tiles.getValue("light.desk").raw.getString("name"))
+        assertFalse(tiles.getValue("light.door").raw.has("name"))
+        assertEquals("iPhone", tiles.getValue("light.phone").raw.getString("name"))
+        assertFalse(tiles.getValue("light.lounge_null").raw.has("name"))
+        val badges = cards.first().raw.getJSONArray("badges")
+        assertFalse(badges.getJSONObject(0).has("label"))
+        assertFalse(badges.getJSONObject(1).has("label"))
+    }
+
+    @Test fun adminRoomLinksOnlyRealDevicesAndOffersBothActionsWhenEmpty() {
+        server.otherPanels = mapOf("home" to "home")
+        server.initialEntities = JSONObject("""{"scene.calm":{"s":"on","a":{}},"switch.desk":{"s":"on","a":{}},
+            "switch.loose":{"s":"off","a":{}},"automation.dusk":{"s":"on","a":{}}}""")
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"scene.calm","ai":"lounge"},{"ei":"switch.desk","di":"desk"},
+            {"ei":"switch.loose","ai":"lounge"},{"ei":"automation.dusk","ai":"lounge"}],"entity_categories":{}}""")
+        server.deviceRegistry = JSONArray("""[{"id":"desk","name":"Desk","area_id":"lounge"}]""")
+        connected(dashboardPath = "home")
+        fun room() = listener.configs.last().second.views.single { it.path == "areas-lounge" }
+        assertFalse(room().strategy)
+        assertEquals(listOf("/config/scene/dashboard", null, "/config/devices/device/desk", null, "/config/automation/dashboard"),
+            room().sections.map { it.cards.first().raw.optJSONObject("tap_action")?.getString("navigation_path") })
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
+        awaitCondition("empty area") { listener.configs.last().second.views.any { it.path == "areas-empty" } }
+        val card = listener.configs.last().second.views.single { it.path == "areas-empty" }.cards.single()
+        val buttons = card.raw.getJSONArray("buttons")
+        assertEquals(2, buttons.length())
+        val add = buttons.getJSONObject(0).getJSONObject("tap_action")
+        assertEquals("fire-dom-event", add.getString("action"))
+        assertEquals("add_integration", add.getJSONObject("home_panel").getString("type"))
+        assertEquals("/home/other-devices", buttons.getJSONObject(1).getJSONObject("tap_action").getString("navigation_path"))
     }
 
     @Test
@@ -4924,6 +5055,31 @@ class HaDashboardClientTest {
         awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         Thread.sleep(200)
         assertEquals(1, server.commands("acme/unknown_subscribe").size)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun aRefusedTemplateSubscriptionReportsErrorOnceAndIsNotSentAgain() {
+        val c = connected()
+        val rendered = LinkedBlockingQueue<String>()
+        val errors = CopyOnWriteArrayList<JSONObject?>()
+        // A transient disconnect does not trigger onError.
+        val stopGood = c.subscribeTemplate("{{ now() }}", { rendered.put(it) }, { errors += it })
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        server.dropConnection()
+        awaitConnection(2)
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        assertTrue("disconnect is not a template error", errors.isEmpty())
+        stopGood()
+        // A server refusal reports onError once and is not resent after a later reconnect.
+        server.failTemplate = true
+        c.subscribeTemplate("{{ bad() }}", { rendered.put(it) }, { errors += it })
+        awaitCondition("refused template") { errors.size == 1 }
+        assertEquals("template_error", errors.single()?.optString("code"))
+        server.dropConnection()
+        awaitConnection(3, "entities subscribed again") { server.commands("subscribe_entities").size == 3 }
+        Thread.sleep(200)
+        assertEquals(1, server.commands("render_template").count { it.optString("template") == "{{ bad() }}" })
         assertEquals(1, errors.size)
     }
 

@@ -41,8 +41,8 @@ internal fun mushroomDangerColor(ctx: VitroCardContext): Int =
 internal fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
     for (name in names) {
         rgbTriple(ctx.cssVar(name))?.let { return it }
-        // An invalid card override drops the whole triple. The theme can still supply this name.
-        if (name in ctx.cardVars) rgbTriple(ctx.theme.vars[name])?.let { return it }
+        // An invalid card override drops the whole triple. The theme can still supply this name unless masked.
+        if (ctx.cardVars[name]?.let { !it.equals("initial", true) } == true) rgbTriple(ctx.theme.vars[name])?.let { return it }
     }
     return default
 }

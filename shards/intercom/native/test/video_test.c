@@ -202,6 +202,24 @@ static void unit(void)
 	assert(!SEND(3, 3, true, 0x65,1,2,3));
 	assert(sink.frames == 5);
 	mem_deref(rx);
+
+	/* A bare H264 offer with in-band SPS/PPS and fragmented slices. Only FU-A gets this exception. */
+	rx = avc_alloc(NULL, false);
+	assert(rx);
+	assert(SEND(1, 1, true, 0x78,0,2,0x67,1) == EPROTO);
+	assert(!SEND(2, 2, true, 0x67,1));
+	assert(!SEND(3, 3, true, 0x68,2));
+	assert(!SEND(4, 4, false, 0x7c,0x85,1));
+	assert(SEND(6, 4, true, 0x7c,0x45,3) == EPROTO);
+	assert(!SEND(7, 5, false, 0x7c,0x85,1));
+	assert(!SEND(8, 5, true, 0x7c,0x45,2,3));
+	assert(sink.frames == 6);
+	mem_deref(rx);
+
+	rx = avc_alloc("packetization-mode=0", false);
+	assert(rx);
+	assert(SEND(1, 1, false, 0x7c,0x85,1) == EPROTO);
+	mem_deref(rx);
 }
 
 static void turning(void)
@@ -276,7 +294,7 @@ static void fingerprints(void)
 	assert(!proves("", good, good) && !proves("", "", ""));
 
 	/* A call keeps the first it's given, a second call has its own, and none stands in for another's. */
-	int first, second, others[3];
+	int first = 0, second = 0, others[3] = {0};
 	struct sdp_session *a = offered(good, "", ""), *b = offered(bad, "", ""), *none = offered("", good, ""),
 		*mixed = offered(good, bad, "");
 	assert(!fingerprint_same(&first, a) && !fingerprint_same(NULL, a));

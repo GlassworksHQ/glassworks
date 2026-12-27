@@ -1,0 +1,203 @@
+/* One hardware body standing on Kiln's Uplight lamp: real-geometry morph, zero layout shift. */
+.stage {
+  position: relative;
+  width: 100%;
+  height: 300px;
+  overflow: visible;
+  contain: layout style;
+  pointer-events: none;
+  user-select: none;
+}
+
+.stage.compact {
+  height: 186px;
+}
+
+.stage.dimmed .body {
+  opacity: 0.22;
+}
+
+.hairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% - 14px);
+  height: 1px;
+  margin-top: -0.5px;
+  background: var(--edge);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.compact .hairline {
+  top: calc(100% - 10px);
+  opacity: 1;
+}
+
+.lampWrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lampPos {
+  --x: 50%;
+  --y: calc(100% - 14px);
+  --gw: 940px;
+  --gh: 340px;
+  --u: 44px;
+  will-change: transform;
+}
+
+.compact .lampPos {
+  --y: calc(100% - 10px);
+  --gw: 560px;
+  --gh: 210px;
+  --u: 30px;
+}
+
+/* The hardware body itself: always anchored cleanly above the lit line, centered horizontally. */
+.body {
+  position: absolute;
+  left: 50%;
+  bottom: 42px;
+  transform: translateX(-50%);
+  background: var(--night);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 24%, transparent);
+  overflow: hidden;
+  contain: layout style paint;
+  will-change: width, height, border-radius;
+  z-index: 1;
+  transition: opacity 0.28s ease;
+}
+
+.compact .body {
+  bottom: 30px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .body {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 18%, transparent);
+  }
+}
+
+/* Reflective silvered glass finish layer (cross-melts smoothly with obsidian glass). */
+.silvered {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    150deg,
+    color-mix(in srgb, var(--s-fg) 16%, var(--night)),
+    var(--night) 45%,
+    color-mix(in srgb, var(--s-fg) 11%, var(--night))
+  );
+  opacity: 0;
+}
+
+/* Light porcelain bezel layer for frames whose frame.json specifies a light front face. */
+.lightFace {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--s-fg) 92%, var(--ember-a));
+  opacity: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .lightFace {
+    background: color-mix(in srgb, var(--s-fg) 84%, var(--night));
+  }
+}
+
+/* Kiln glass heat layer: warms the glass edges as it softens and flows, then cools to 0 at rest. */
+.heatEdge {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  /* light mode: crisp warm rim only, no halo bloom */
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--lamp-a) 78%, var(--fg));
+}
+
+@media (prefers-color-scheme: dark) {
+  .heatEdge {
+    background:
+      linear-gradient(to top, color-mix(in srgb, var(--lamp-a) 22%, transparent), transparent 42%),
+      radial-gradient(90% 80% at 50% 100%, color-mix(in srgb, var(--lamp-core) 18%, transparent), transparent 65%);
+    box-shadow:
+      inset 0 0 0 1.5px color-mix(in srgb, var(--lamp-pa) 76%, transparent),
+      inset 0 0 20px color-mix(in srgb, var(--lamp-a) 42%, transparent);
+  }
+}
+
+/* Subtle glass reflection across the front face */
+.sheen {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  background: linear-gradient(
+    120deg,
+    transparent 26%,
+    color-mix(in srgb, var(--s-fg) 4%, transparent) 44%,
+    color-mix(in srgb, var(--s-fg) 8%, transparent) 50%,
+    transparent 64%
+  );
+}
+
+/* Real screen inset inside the bezels */
+.screen {
+  position: absolute;
+  background: var(--night);
+  overflow: hidden;
+  z-index: 2;
+}
+
+.screen.silveredScreen {
+  -webkit-mask-image: linear-gradient(var(--s-fg) 88%, transparent);
+  mask-image: linear-gradient(var(--s-fg) 88%, transparent);
+}
+
+.render {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  display: block;
+}
+
+/* Physical bezel buttons (frame.json model.parts kind: "button") */
+.btnPart {
+  position: absolute;
+  z-index: 2;
+  background: color-mix(in srgb, var(--s-fg) 16%, var(--night));
+  box-shadow:
+    inset 0 0.5px 0 color-mix(in srgb, var(--s-fg) 14%, transparent),
+    inset 0 -0.5px 0 color-mix(in srgb, var(--night) 70%, transparent),
+    0 0 0 0.5px color-mix(in srgb, var(--night) 80%, transparent);
+  overflow: hidden;
+}
+
+.btnDot {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--night) 65%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .body {
+    transition: none;
+  }
+}

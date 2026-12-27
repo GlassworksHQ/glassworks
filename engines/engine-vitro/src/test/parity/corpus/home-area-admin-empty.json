@@ -1,0 +1,53 @@
+{
+ "title": "Home area for an administrator: an empty room with its own icon (HA's generated view)",
+ "expect": {},
+ "view_config": {
+  "type": "panel",
+  "cards": [
+   {
+    "type": "empty-state",
+    "icon": "mdi:sofa",
+    "content_only": true,
+    "title": "This is a blank canvas",
+    "content": "Add your smart lights, switches, or sensors to this area to get started.",
+    "buttons": [
+     {
+      "icon": "mdi:plus",
+      "text": "Add new device",
+      "appearance": "plain",
+      "variant": "brand",
+      "tap_action": {
+       "action": "fire-dom-event",
+       "home_panel": {
+        "type": "add_integration"
+       }
+      }
+     },
+     {
+      "icon": "mdi:home-plus",
+      "text": "Assign existing device",
+      "appearance": "plain",
+      "variant": "brand",
+      "tap_action": {
+       "action": "navigate",
+       "navigation_path": "/home/other-devices"
+      }
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "den",
+    "name": "Den",
+    "icon": "mdi:sofa"
+   }
+  ],
+  "floors": []
+ }
+}

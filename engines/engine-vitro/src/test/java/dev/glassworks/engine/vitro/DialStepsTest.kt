@@ -425,4 +425,74 @@ class DialStepsTest {
         ShadowLooper.idleMainLooper()
         assertEquals(true, "26.0 °C, 26.0 °C" in said(d))
     }
+
+    @Test fun releaseSendsBeforeTheNextDialogCanWrite() {
+        val a = sheet(heat(20.0))
+        val old = dialIn(a)
+        old.nudge(1)
+        a.dismiss()
+        assertEquals(listOf(single("20.5")), calls)
+        old.onCommit(21.0)
+        val b = dialIn(sheet(heat(20.5)))
+        b.onCommit(19.0)
+        after(2000)
+        assertEquals(listOf(single("20.5"), single("19")), calls)
+    }
+
+    @Test fun aTouchCancelsTheHeldKeyEvenWhenTheTouchIsCancelled() {
+        val d = dialIn(sheet(heat(20.0)))
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        hold(d, 22.0)
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(emptyList<String>(), calls)
+        touch(d, MotionEvent.ACTION_UP, 22.0)
+        assertEquals(listOf(single("22")), calls)
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        hold(d, 23.0)
+        touch(d, MotionEvent.ACTION_CANCEL, 23.0)
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(listOf(single("22")), calls)
+    }
+
+    @Test fun keysCannotCommitDuringADrag() {
+        val d = dialIn(sheet(heat(20.0)))
+        hold(d, 21.0)
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(emptyList<String>(), calls)
+        touch(d, MotionEvent.ACTION_UP, 22.0)
+        assertEquals(listOf(single("22")), calls)
+    }
+
+    @Test fun tappingARangeNumberCancelsAHeldKeyAndBlocksKeysWhileHeld() {
+        val s = sheet(range(20.0, 24.0))
+        val d = dialIn(s)
+        val size = 320
+        d.measure(View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY))
+        d.layout(0, 0, size, size)
+        d.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888)))
+        val info = d.javaClass.getDeclaredField("info").apply { isAccessible = true }.get(d)
+        val highRect = info.javaClass.getDeclaredField("highRect").apply { isAccessible = true }.get(info) as android.graphics.RectF
+        val lowRect = info.javaClass.getDeclaredField("lowRect").apply { isAccessible = true }.get(info) as android.graphics.RectF
+        assertEquals(false, highRect.isEmpty || lowRect.isEmpty)
+        fun tapNumber(action: Int, rect: android.graphics.RectF) {
+            val now = SystemClock.uptimeMillis()
+            MotionEvent.obtain(now, now, action, rect.centerX(), rect.centerY(), 0).also { d.dispatchTouchEvent(it); it.recycle() }
+        }
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        // Touching a center range number cancels a held D-pad key edit.
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        tapNumber(MotionEvent.ACTION_DOWN, highRect)
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        tapNumber(MotionEvent.ACTION_UP, highRect)
+        assertEquals(emptyList<String>(), calls)
+        // Holding a center range number blocks D-pad key edits.
+        tapNumber(MotionEvent.ACTION_DOWN, lowRect)
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        tapNumber(MotionEvent.ACTION_UP, lowRect)
+        assertEquals(emptyList<String>(), calls)
+    }
 }

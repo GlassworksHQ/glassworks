@@ -457,6 +457,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
   - Copyright: Home Assistant contributors
   - Upstream: https://github.com/home-assistant/frontend (tag `20261125.1`)
+- `dev/glassworks/engine/vitro/theme/ha-element-vars.json` (a Java resource in APKs with Vitro) records the
+  **Home Assistant frontend** CSS variables that a theme sets on a view or card in light and dark mode.
+  `tools/vitro-parity/ha-element-vars.mjs` records the declarations for each supported frontend.
+  - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
+  - Copyright: Home Assistant contributors
+  - Upstream: https://github.com/home-assistant/frontend (tags `20260930.5`, `20261028.8`, `20261125.5`)
 - `dev/glassworks/engine/vitro/ui/HaBrandIcons.kt` (in APKs that carry the Vitro engine): the **Home Assistant
   frontend**'s five icon paths that its `ha-icon` draws in place of Material Design Icons' (`home-assistant`,
   `music-assistant`, `esphome`, `matter`, `mqtt`), the path data of `src/resources/*-logo-svg.ts` at frontend
@@ -647,6 +653,18 @@ The Ed25519 + SLH-DSA checker that `frame-agent/verify/build.sh --pq` builds, pu
 The serial-to-TCP bridge for the NSPanel Pro 120's Zigbee coordinator mode, built by
 [`frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh`](frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh)
 and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
+
+### Rockchip `rkbin` PX30 MaskROM RAM helpers (`px30_ddr_333MHz_v2.12.bin`, `px30_usbplug_v1.42.bin`)
+
+- Licence: Rockchip Electronics binary licence (`LicenseRef-Rockchip-rkbin`, Copyright © 2017-2023,
+  Rockchip Electronics Co., Ltd.; permits use, copying, and unmodified distribution).
+- Source: https://github.com/rockchip-linux/rkbin at commit
+  `3e288fe814e059dd06833495f845cab04ac20a5c`:
+  - `bin/rk33/px30_ddr_333MHz_v2.12.bin` (sha256 `285a87e7…cb7e`)
+  - `bin/rk33/px30_usbplug_v1.42.bin` (sha256 `3886c155…b362`)
+- Pinned by SHA-256 in [`kiln/assets.lock.json`](kiln/assets.lock.json) for the Dahua VTH5341G-W
+  MaskROM RAM handoff into stock U-Boot Loader; neither binary is vendored in this repository or
+  written to device flash.
 
 - `frames/sonoff-nspanel-pro-120/tools/serial-bridge/glassworks_serial_bridge.c`: this project, MIT.
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.

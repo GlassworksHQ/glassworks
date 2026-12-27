@@ -31,6 +31,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -47,6 +48,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class TransitionUpdatesTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = ArrayList<String>()
@@ -254,7 +257,7 @@ class TransitionUpdatesTest {
         answered("light.kitchen", "switch.patio")
         store.putLocal(light())
         store.putLocal(EntityState("switch.patio", "on", mapOf("friendly_name" to "Patio")))
-        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "image": "/local/floor.png", "entities": ["light.kitchen", "switch.patio"]}"""))
+        val glance = PictureCardView(ctx, card("""{"type": "picture-glance", "camera_image": "camera.floor_plan", "entities": ["light.kitchen", "switch.patio"]}"""))
         idle()
         val icons = all(glance).filterIsInstance<MdiIconView>().filter { it.shownIn(glance) }
         assertEquals(2, icons.size)
@@ -286,7 +289,7 @@ class TransitionUpdatesTest {
     @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {
         answered("light.kitchen")
         store.putLocal(light())
-        val card = PictureElementsCardView(ctx, card("""{"type": "picture-elements", "image": "/local/floor.png", "elements": [
+        val card = PictureElementsCardView(ctx, card("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
             {"type": "state-icon", "entity": "light.kitchen", "style": {"left": "50%", "top": "50%"},
              "tap_action": {"action": "perform-action", "perform_action": "light.turn_off"},
              "hold_action": {"action": "perform-action", "perform_action": "light.turn_on"}}]}"""))

@@ -27,10 +27,10 @@ concurrency:
   cancel-in-progress: false
   queue: max
 
-# As in pr.yml: a checkout that gets no answer is tried again.
+# As in pr.yml: a checkout that gets no answer is tried again within a short per-try limit.
 env:
   GIT_HTTP_LOW_SPEED_LIMIT: 1000
-  GIT_HTTP_LOW_SPEED_TIME: 60
+  GIT_HTTP_LOW_SPEED_TIME: 30
 
 jobs:
   comment:
@@ -38,7 +38,15 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - id: checkout
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
+        continue-on-error: true
+        with:
+          persist-credentials: false
+      - if: steps.checkout.outcome != 'success'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        timeout-minutes: 2
         with:
           persist-credentials: false
 

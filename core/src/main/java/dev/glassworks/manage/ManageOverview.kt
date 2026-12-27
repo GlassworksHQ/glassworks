@@ -15,7 +15,8 @@ import kotlin.math.roundToInt
 
 /**
  * The Overview's body (Uplight, #4449): the panel hangs over its lamp, high when everything works and low when something
- * doesn't, and then what to fix comes first. Its panes are below, each with its switch. The markup is overview.html's.
+ * doesn't, and then what to fix comes first. Its panes are below, each with its switch. The markup is overview-page.html's
+ * (not overview.html, which AGP's default resource excludes strip from APKs as a Javadoc file).
  */
 internal class ManageOverview(private val s: PanelStatus, private val update: PanelUpdate?, private val screen: Screen = Screen.DRAWN, private val csrf: String = "") {
 
@@ -99,7 +100,7 @@ internal class ManageOverview(private val s: PanelStatus, private val update: Pa
     private fun dot(tone: String) = """<i class="dot $tone"></i>"""
 
     companion object {
-        private val OVERVIEW = Fragments("/dev/glassworks/manage/overview.html")
+        private val OVERVIEW = Fragments("/dev/glassworks/manage/overview-page.html")
 
         /** The form field that says a switch was on [page], to come back to. */
         fun from(page: String): String = OVERVIEW.fill("from", "name" to ManagePages.FROM, "page" to page)

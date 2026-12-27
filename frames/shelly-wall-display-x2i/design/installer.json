@@ -9,7 +9,7 @@
   "flows": {
     "install": {
       "steps": [
-        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4). Cold recovery via a ~240 kΩ resistor between DOWN and GND on the rear 12-pin power-base connector is disassembly-verified in U-Boot but untested on hardware (recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "RockUSB Loader (2207:330d) is reached without opening the glued display via adb reboot loader (verified on shipping 2.7.4) or cold-booting with a 220 kΩ resistor (220–270 kΩ) between DOWN and GND on the rear 12-pin power-base connector (verified end-to-end on real hardware 2026-12-27; recovery.json)." }, "checks": ["chip", "layout", "loader-copies"], "backup": true, "downloads": ["magisk", "x2i-rc", "x2i-frame-sh", "shelly-stargate-lib-sh", "loader-sh", "agent-lib-sh", "x2i-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
         { "id": "unlock", "route": "install", "title": "Install", "transport": "rockusb", "checks": ["copy-a-read-back", "copy-b-stock"], "writes": true, "reboots": true },
         { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["x2i-bootanimation", "x2i-splash"] },
         { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, masks Stargate's owner templates, closes TCP ADB, and enforces ro.adb.secure=1 before adbd starts." } },
@@ -74,12 +74,12 @@
       },
       {
         "id": "bridge",
-        "title": "Any firmware version (requires a 240 kΩ resistor)",
-        "detail": "Works on 2.8.6+ or if Android won't start. Bridges DOWN and GND on the rear 12-pin connector (disassembly-verified, untested on hardware).",
+        "title": "Any firmware version (requires a 220 kΩ resistor)",
+        "detail": "Works on 2.8.6+ or if Android won't start. Bridges DOWN and GND on the rear 12-pin connector.",
         "showRecovery": true,
         "steps": [
           "**Detach the display from its power base** so only USB powers the panel (do not use bottom pinhole G — it is hardware reset only).",
-          "**Hold a 240 kΩ resistor** (220–270 kΩ) between the **DOWN** and **GND** pins on the rear 12-pin power-base connector.",
+          "**Hold a 220 kΩ resistor** (220–270 kΩ) between the **DOWN** and **GND** pins on the rear 12-pin power-base connector.",
           "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port while holding the resistor in place.",
           "**Wait ~2 seconds, then remove the resistor.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
         ]
@@ -88,7 +88,7 @@
     "recoverySteps": [
       "**Detach the display from its power base** so only USB powers the panel.",
       "**Plug a USB-C to USB-A data cable** from this computer into the right-edge USB-C port.",
-      "**Enter RockUSB Loader:** on Shelly firmware before 2.8.6 enable USB debugging (tap **F H F F H F H H** before 2.8.4, or **H F H H F F F F** on 2.8.4–2.8.5) and click **Restart into Loader**, or bridge **DOWN** to **GND** with a **240 kΩ resistor** (untested on hardware).",
+      "**Enter RockUSB Loader:** on Shelly firmware before 2.8.6 enable USB debugging (tap **F H F F H F H H** before 2.8.4, or **H F H H F F F F** on 2.8.4–2.8.5) and click **Restart into Loader**, or bridge **DOWN** to **GND** with a **220 kΩ resistor** (220–270 kΩ).",
       "**Wait ~2 seconds.** The screen stays dark in Rockchip Loader (`2207:330d`), which is normal."
     ],
     "felPick": "Rockchip Loader (2207:330d)",
@@ -141,11 +141,12 @@
     }
   },
   "picker": {
+    "label": "X2i",
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables will not enumerate the panel)",
-      "Shelly firmware before 2.8.6 (USB only), or a 240 kΩ resistor for 2.8.6+ (disassembly-verified, untested on hardware)"
+      "Shelly firmware before 2.8.6 (USB only), or a 220 kΩ resistor (220–270 kΩ) for 2.8.6+ or cold recovery"
     ],
     "wayBack": "Kiln backs up the panel before writing anything, and Undo reboots gracefully into Loader to restore stock Shelly software with cloud provisioning intact (verified end-to-end on real X2i).",
-    "why": "The picker's What you'll need bar: adb reboot loader and live DOWN/SARADC CH1 2 kΩ calibration verified on a real X2i on 2026-12-25; 240 kΩ cold-boot resistor path is disassembly-verified only (untested)."
+    "why": "The picker's What you'll need bar: adb reboot loader verified on 2026-12-25, and cold-boot DOWN/GND 220 kΩ resistor entry into RockUSB Loader + full Kiln install verified on real X2i on 2026-12-27."
   }
 }

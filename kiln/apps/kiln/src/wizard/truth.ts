@@ -1,0 +1,541 @@
+// One pure module for what is actually true about backup state, identification, and failure advice,
+// shared by the wizard screens, stage illustrations, failure log exports, and live announcements so they never disagree.
+import { INSTALLERS } from '@glassworks/frames/catalog';
+import { translator } from '@glassworks/i18n';
+import type { ImageRecipe, KilnFrame } from '@glassworks/kiln-core';
+import en from '../i18n/catalogs/kiln/en.json';
+import { madeFrom } from '../i18n/made';
+import type { useKilnT } from '../i18n/kiln';
+import type { useText } from '../i18n/I18n';
+import type { DoneState, WizardState } from './state';
+
+export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
+export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
+export type UndoPrimaryAction = 'continue' | 'choose-file' | 'by-hand';
+
+type KilnT = ReturnType<typeof useKilnT>;
+type TextFn = ReturnType<typeof useText>;
+export type TruthFrame = Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods' | 'recipe' | 'short'>;
+
+const EN_KEY_BY_TEXT = new Map<string, string>(
+  Object.entries(en as Record<string, string>).map(([k, v]) => [v, k]),
+);
+
+const { t: enTranslator } = translator('en', en, en);
+/** Non-registering English lookup for offline text exports (e.g. failureLog in registry.ts). */
+export const englishKilnT = ((key: string, args?: Parameters<typeof enTranslator>[1]) => enTranslator(key, args)) as unknown as KilnT;
+
+/** Return the Kiln catalog key a string came from without registering anything in made.ts. */
+function madeKey(s: string | undefined): string | undefined {
+  if (!s) return undefined;
+  const m = madeFrom(s);
+  if (m && m.ns === 'kiln') return m.key;
+  return EN_KEY_BY_TEXT.get(s);
+}
+
+/** Detect client OS from navigator.userAgent (never called during SSR render). */
+export function detectClientOs(ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): ClientOs {
+  if (/CrOS/i.test(ua)) return 'cros';
+  if (/Windows/i.test(ua)) return 'win';
+  if (/Android/i.test(ua)) return 'other';
+  if (/Linux/i.test(ua)) return 'linux';
+  if (/Mac OS X|Macintosh/i.test(ua)) return 'mac';
+  return 'other';
+}
+
+/** True when a frame's restore list includes `boot`, so `bootWasPatched` proves factory-original status. */
+export function canProveOriginal(frame?: Pick<KilnFrame, 'recipe'>): boolean {
+  return frame ? frame.recipe.backup.restore.includes('boot') : true;
+}
+
+/** True while Kiln is still identifying / catching the panel over USB or UART before chip/prompt verification passes (install & Undo). */
+export function isIdentifying(s: Pick<WizardState, 'screen' | 'progress'>): boolean {
+  return s.screen === 'firing' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01;
+}
+
+/** True when `felPick` uniquely identifies a single Kiln frame across the catalog (rather than a shared loader VID:PID). */
+export function hasUniqueLoaderPick(felPick: string): boolean {
+  let count = 0;
+  for (const inst of Object.values(INSTALLERS)) {
+    const pick = (inst.words as { felPick?: string } | undefined)?.felPick;
+    if (pick === felPick) count++;
+  }
+  return count === 1;
+}
+
+/** True when Failure represents a cancelled / empty recovery chooser (NotFoundError), never an empty-message SecurityError or USB refusal. */
+export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['flow'] = 'install'): boolean {
+  const pickAt = flow === 'undo' ? 2 : 1;
+  return Boolean(f && f.connectHelp && f.at === pickAt && !f.wrote && !f.raw && madeKey(f.title) === 'explain.notFound.title');
+}
+
+/**
+ * Before a frame's temporary loader is written, Kiln saves a copy of the panel's own (kiln-core's bootFromFel). When that
+ * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
+ * The sentences are matched whole: a recipe that refuses the chosen backup's loader ends its own with "Nothing was written." too.
+ */
+const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
+export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
+  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw));
+}
+
+export interface BackupTruth {
+  status: BackupStatus;
+  canProveOriginal: boolean;
+  hasFullBackup: boolean;
+  isProvedOriginal: boolean;
+  /** True only while Undo is actively verifying written partitions, never while starting the loader or waiting for reconnect. */
+  undoVerifying: boolean;
+}
+
+/**
+ * Single source of truth for backup state during Firing, Failure, and stage rendering.
+ * Distinguishes no backup, loader-only checkpoint, active backup read, and confirmed full backup.
+ */
+export function backupTruth(
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask'>,
+  frame?: Pick<KilnFrame, 'recipe'>,
+): BackupTruth {
+  const proveOrig = canProveOriginal(frame);
+  const hasFullBackup = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
+  const writesLoader = Boolean(frame?.recipe.fel.writes);
+  const hasCheckpoint = Boolean(frame?.recipe.fel.checkpoint);
+
+  let status: BackupStatus = 'none';
+  if (hasFullBackup) {
+    status = 'saved';
+  } else if (s.flow === 'install' && s.progress.phase === 'backup' && s.progress.overall > 0.05) {
+    status = 'in-progress';
+  } else if (
+    s.backup?.checkpoint
+    || (s.flow === 'install' && writesLoader && hasCheckpoint && (s.touched || s.wrote || s.progress.phase === 'flash' || s.progress.overall > 0.01))
+  ) {
+    status = 'loader-only';
+  }
+
+  return {
+    status,
+    canProveOriginal: proveOrig,
+    hasFullBackup,
+    isProvedOriginal: hasFullBackup && proveOrig && !s.backup?.bootWasPatched,
+    undoVerifying: s.flow === 'undo' && !s.ask && s.progress.phase === 'verify' && s.progress.overall < 0.98,
+  };
+}
+
+/**
+ * Safety reassurance line shown on Firing, derived solely from `backupTruth` and frame recipe flags.
+ * Loader-writing frames stay loader-aware through the entire backup phase until `status === 'saved'`.
+ */
+export function firingSafetyNote(
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask'>,
+  frame: Pick<KilnFrame, 'recipe' | 'short'>,
+  t: KilnT,
+): { text: string; warn: boolean; truth: BackupTruth } {
+  const truth = backupTruth(s, frame);
+  if (s.flow === 'undo') {
+    return { text: t('firing.note.undo'), warn: false, truth };
+  }
+  if (truth.status === 'saved') {
+    return { text: t('firing.note.saved'), warn: false, truth };
+  }
+  const writesLoader = Boolean(frame.recipe.fel.writes);
+  const hasCheckpoint = Boolean(frame.recipe.fel.checkpoint);
+  if (writesLoader) {
+    if (truth.status === 'in-progress') {
+      return {
+        text: hasCheckpoint ? t('firing.note.loaderBackupCheckpoint') : t('firing.note.loaderBackup'),
+        warn: true,
+        truth,
+      };
+    }
+    return {
+      text: hasCheckpoint ? t('firing.note.checkpoint') : t('firing.note.loader'),
+      warn: true,
+      truth,
+    };
+  }
+  return { text: t('firing.note.backup', { short: frame.short }), warn: true, truth };
+}
+
+/**
+ * Backup download hint for Installing, Done, and Failure.
+ * Replaces "Your original software is backed up" with a neutral hint for frames whose metadata cannot prove factory-original status.
+ */
+export function backupHint(
+  backup: NonNullable<DoneState['backup']>,
+  proveOriginal: boolean,
+  t: KilnT,
+  tx: TextFn,
+): string {
+  if (!proveOriginal && !backup.diagnostic) {
+    const key = madeKey(backup.hint);
+    if (key === 'done.backup.original' || key === 'backup.demoHint') {
+      return t('done.backup.savedNeutral');
+    }
+  }
+  return tx(backup.hint);
+}
+
+/**
+ * Done screen heading, shared by Done and announce().
+ * Never claims "Original software is restored." on frames that cannot prove factory-original status.
+ */
+export function doneTitle(
+  d: Pick<DoneState, 'title'>,
+  proveOriginal: boolean,
+  t: KilnT,
+  tx: TextFn,
+): string {
+  if (!proveOriginal && madeKey(d.title) === 'undo.restored.title') {
+    return t('undo.restored.title.neutral');
+  }
+  return tx(d.title);
+}
+
+export interface UndoTruth {
+  canProveOriginal: boolean;
+  refused: boolean;
+  usable: boolean;
+  unreadable: boolean;
+  badFile: boolean;
+  locked: boolean;
+  appsBack: boolean;
+  /** Eyebrow state: "App step done" only when appsBack is true; locked without appsBack stays "Restore from backup". */
+  eyebrow: 'clean' | 'changed' | 'apps-done';
+  /** True when an earlier attempt or Remove Glassworks already changed the panel (never say "Nothing written yet"). */
+  panelAlreadyChanged: boolean;
+  /** True only when the backup note itself should render the file picker button (never alongside a card that already shows it). */
+  fileButtonInNote: boolean;
+  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused backup. */
+  stageAside: 'kept' | 'missing' | 'none';
+  /** True only when a restorable backup passed verification AND the frame restores `boot`. */
+  labelAsOriginal: boolean;
+  /** Single ember action on Undo step 1 (Backup). */
+  primaryAction: UndoPrimaryAction;
+}
+
+/**
+ * Single source of truth for Undo & Remove screens, stage plates, and headings across every wizard frame.
+ */
+export function undoTruth(
+  s: Pick<WizardState, 'screen' | 'changed' | 'wrote' | 'touched' | 'undo'>,
+  frame?: Pick<KilnFrame, 'recipe'>,
+): UndoTruth {
+  const proveOrig = canProveOriginal(frame);
+  const u = s.undo;
+  const refused = Boolean(u.note?.kind === 'err' && !u.note.usable);
+  const usable = Boolean(u.ready && !refused && !u.checking);
+  const unreadable = Boolean(!u.ready && !u.checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
+  const badFile = Boolean(u.source === 'file' && !u.ready && !u.checking && u.file);
+  const locked = Boolean(u.locked);
+  const appsBack = Boolean(u.appsBack);
+  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
+  const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const hasBackupCard = Boolean(
+    (u.source === 'browser' && u.inBrowser)
+    || (u.source === 'file' && u.ready && u.file)
+    || u.checking
+    || badFile
+    || !u.note,
+  );
+  const fileButtonInNote = Boolean(!locked && !hasBackupCard && (unreadable || (!u.source && refused)));
+  const passedCheck = Boolean(
+    usable && (
+      s.screen === 'undo-remove'
+      || s.screen === 'connect'
+      || s.screen === 'firing'
+      || s.screen === 'done'
+      || appsBack
+      || locked
+      || u.note?.kind === 'ok'
+    ),
+  );
+  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : 'missing';
+  const labelAsOriginal = Boolean(proveOrig && (s.screen === 'firing' || s.screen === 'done' || passedCheck));
+  const primaryAction: UndoPrimaryAction = usable ? 'continue' : locked ? 'by-hand' : 'choose-file';
+
+  return {
+    canProveOriginal: proveOrig,
+    refused,
+    usable,
+    unreadable,
+    badFile,
+    locked,
+    appsBack,
+    eyebrow,
+    panelAlreadyChanged,
+    fileButtonInNote,
+    stageAside,
+    labelAsOriginal,
+    primaryAction,
+  };
+}
+
+export interface ChoiceTruth {
+  /** True when the recipe keeps the maker's system and saves a restore point before changing it. */
+  keepsSystem: boolean;
+  /** True when this is a community image maintained outside Glassworks. */
+  community: boolean;
+  /** Stage aside indicator: silver plate when a restore point keeps the original system, dashed outline when not kept, or none when `from` already replaced the maker's system. */
+  stageAside: 'kept' | 'missing' | 'none';
+}
+
+/**
+ * Single source of truth for the image choice screen and stage from the recipe's own flags (`choices.ts`).
+ */
+export function choiceTruth(
+  recipe: Pick<ImageRecipe, 'mode' | 'community'>,
+  from?: Pick<ImageRecipe, 'mode' | 'community'>,
+): ChoiceTruth {
+  const keepsSystem = recipe.mode === 'in-place';
+  const fromReplaced = Boolean(from && from.mode !== 'in-place');
+  return {
+    keepsSystem,
+    community: Boolean(recipe.community),
+    stageAside: fromReplaced ? 'none' : keepsSystem ? 'kept' : 'missing',
+  };
+}
+
+/** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */
+export function notFoundStepTexts(
+  t: KilnT,
+  os: ClientOs,
+  frame?: Partial<Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>>,
+): { step1: string; step2: string; step3: string; showGuide: boolean } {
+  const isUart = Boolean(frame?.recovery?.uart);
+  const step1 = isUart ? t('failure.notPicked.step1.uart') : t('failure.notPicked.step1');
+  const step2 = isUart
+    ? t('failure.notPicked.step2.uart')
+    : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
+      ? t('failure.notPicked.step2.adb')
+      : frame?.recovery?.button?.bridge
+        ? t('failure.notPicked.step2.bridge')
+        : t('failure.notPicked.step2.button');
+  if (isUart) {
+    if (os === 'win' && frame?.drivers?.win) return { step1, step2, step3: frame.drivers.win, showGuide: true };
+    if (os === 'linux' && frame?.drivers?.linux) return { step1, step2, step3: frame.drivers.linux, showGuide: true };
+    return { step1, step2, step3: t('failure.notPicked.step3.uartOther'), showGuide: false };
+  }
+  if (os === 'win') {
+    return {
+      step1,
+      step2,
+      step3: frame?.drivers?.winHelp ?? t('failure.notPicked.step3.win'),
+      showGuide: true,
+    };
+  }
+  if (os === 'linux') {
+    return { step1, step2, step3: t('failure.notPicked.step3.linux'), showGuide: true };
+  }
+  if (os === 'cros') {
+    return { step1, step2, step3: t('failure.notPicked.step3.cros'), showGuide: false };
+  }
+  if (os === 'mac') {
+    return { step1, step2, step3: t('failure.notPicked.step3.mac'), showGuide: false };
+  }
+  return { step1, step2, step3: t('failure.notPicked.step3.other'), showGuide: false };
+}
+
+export interface FailureAdvice {
+  connectNotFound: boolean;
+  wroteBeforeBackup: boolean;
+  primaryAction: FailurePrimaryAction;
+  secondaryUndo: boolean;
+  secondaryRetry: boolean;
+  /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
+  secondaryByHand: boolean;
+  title: string;
+  /** What happened, in the words of this flow: an undo never writes the new software, and a verified write may be the temporary loader only. */
+  happened: string;
+  fix: string;
+  announceBody: string;
+  driver?: string;
+  driverOs: 'win' | 'linux' | 'other';
+  notFoundSteps: { step1: string; step2: string; step3: string; showGuide: boolean };
+  tips: [string, string][];
+}
+
+/**
+ * Single source of truth for Failure screen copy, driver note, More help tips, primary CTA, failure log export, and
+ * live announcement. Never registers anything in made.ts so repeated evaluations in any language stay identical.
+ */
+export function failureAdvice(
+  s: Pick<WizardState, 'flow' | 'progress' | 'backup' | 'backupSavedThisRun' | 'touched' | 'wrote' | 'ask' | 'failure'> & {
+    undo?: Partial<Pick<WizardState['undo'], 'ready' | 'locked'>>;
+  },
+  os: ClientOs,
+  frame: Partial<TruthFrame> | undefined,
+  t: KilnT,
+  tx: TextFn,
+  canUndo = false,
+): FailureAdvice {
+  const f = s.failure;
+  const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
+  const notFoundSteps = notFoundStepTexts(t, os, frame);
+  if (!f) {
+    return {
+      connectNotFound: false,
+      wroteBeforeBackup: false,
+      primaryAction: 'retry',
+      secondaryUndo: false,
+      secondaryRetry: false,
+      secondaryByHand: false,
+      title: '',
+      happened: '',
+      fix: '',
+      announceBody: '',
+      driverOs,
+      notFoundSteps,
+      tips: [],
+    };
+  }
+
+  const pickAt = s.flow === 'undo' ? 2 : 1;
+  const titleKey = madeKey(f.title);
+  const happenedKey = madeKey(f.happened);
+  const fixKey = madeKey(f.fix);
+
+  const happened = s.flow === 'undo' && happenedKey === 'explain.said.written' ? t('failure.undo.written')
+    : s.flow === 'undo' && happenedKey === 'explain.said.maybe' ? t('failure.undo.maybe')
+    : tx(f.happened ?? '');
+
+  const connectNotFound = isConnectNotFound(f, s.flow);
+  const isDenied = titleKey === 'explain.denied.title';
+  const isClaimed = titleKey === 'explain.claimed.title';
+  const loaderCopyRefused = isLoaderCopyRefused(f);
+  // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
+  const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
+  const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
+  const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
+  const isWipeFailed = titleKey === 'explain.wipeFailed.title';
+  const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
+  const serialRefused = isSerialConnect && (isDenied || isClaimed);
+
+  const bTruth = backupTruth(s, frame?.recipe ? { recipe: frame.recipe } : undefined);
+  // A backup taken after an earlier install can't undo it: checkRestorable refuses it, so it never counts as the way back.
+  const patchedBackup = Boolean(s.backup && !s.backup.checkpoint && s.backup.bootWasPatched);
+  const hasRunFullBackup = Boolean((f.backup && !f.backup.diagnostic) || bTruth.hasFullBackup) && !patchedBackup;
+  const patchedThisRun = bTruth.hasFullBackup && patchedBackup;
+  const hasStoredFullBackup = Boolean(s.backup && !s.backup.checkpoint && !patchedBackup);
+  const hasUndoBackup = Boolean(s.flow === 'undo' && s.undo?.ready && !isBackupRefused);
+  // An earlier try wrote and this one didn't: its full backup came first on frames that don't write a loader first.
+  const earlierOnly = happenedKey === 'explain.said.earlierWrote' || happenedKey === 'explain.said.earlierApps';
+  const earlierGuaranteedBackup = Boolean(earlierOnly && !frame?.recipe?.fel.writes && !patchedBackup);
+  const backupKnown = hasRunFullBackup || hasStoredFullBackup || hasUndoBackup || earlierGuaranteedBackup;
+  const wroteBeforeBackup = Boolean(f.wrote && !backupKnown);
+
+  // Driver note: suppress Windows Fastboot/WinUSB note on a serial-port refusal so it never contradicts serial advice.
+  const driver = f.connectHelp && frame?.drivers && driverOs !== 'other' && !(serialRefused && driverOs === 'win')
+    ? (driverOs === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
+    : undefined;
+
+  // Resolve fix text without registering anything in made.ts:
+  // 1) Refused backup / refused wipe / failed wipe keep their own specific instructions.
+  // 2) Serial-port refusals use serial advice (never WinUSB); missing-driver refusals replace only the driver sentence.
+  // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
+  let fix = tx(f.fix ?? '');
+  if (isBackupRefused) {
+    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fixUndo');
+  } else if (copyRefused) {
+    fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
+  } else if (isWipeRefused) {
+    fix = t('explain.wipeRefused.fix');
+  } else if (isWipeFailed) {
+    fix = t('explain.wipeFailed.fix');
+  } else {
+    if (isDenied) {
+      const replacement = isSerialConnect
+        ? t('explain.denied.fixSerial')
+        : !driver
+          ? t('explain.denied.fixNoDriver')
+          : undefined;
+      if (replacement) {
+        const genericDriverText = t('explain.denied.fix');
+        if (fixKey === 'explain.denied.fix') {
+          fix = replacement;
+        } else if (genericDriverText && fix.includes(genericDriverText)) {
+          fix = fix.replace(genericDriverText, replacement);
+        }
+      }
+    } else if (isSerialConnect && isClaimed && (fixKey === 'explain.claimed.fix' || fixKey === 'explain.otherProgram.fix')) {
+      fix = t('explain.denied.fixSerial');
+    }
+    if (wroteBeforeBackup && (fixKey === 'explain.fix.undo' || fixKey === 'explain.fix.thenUndo')) {
+      fix = patchedThisRun ? t('explain.fix.retryPatched') : t('explain.fix.retryNoBackup');
+    }
+  }
+
+  // Tips in "More help": replace WinUSB tip for serial ports and saved-backup tips when no backup exists or was refused.
+  const tips: [string, string][] = f.tips.map(([title, body]) => {
+    const tk = madeKey(title);
+    if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
+      return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
+    }
+    if (isBackupRefused) {
+      if (tk === 'explain.tips.written.recovery.title') {
+        return [tx(title), t('explain.tips.written.recoveryRefused.body')];
+      }
+      if (tk === 'explain.tips.written.backup.title') {
+        return [t('explain.tips.written.backupRefused.title'), t('explain.tips.written.backupRefused.body')];
+      }
+    }
+    if (wroteBeforeBackup || (copyRefused && s.flow === 'install')) {
+      if (tk === 'explain.tips.written.recovery.title') {
+        return [tx(title), t('explain.tips.written.recoveryRetry.body')];
+      }
+      if (tk === 'explain.tips.written.backup.title') {
+        return patchedThisRun
+          ? [t('explain.tips.written.backupRefused.title'), t('explain.tips.written.backupRefused.body')]
+          : [t('explain.tips.written.noBackup.title'), t('explain.tips.written.noBackup.body')];
+      }
+    }
+    return [tx(title), tx(body)];
+  });
+
+  let primaryAction: FailurePrimaryAction;
+  let secondaryUndo = false;
+  let secondaryRetry = false;
+  let secondaryByHand = false;
+
+  if (isBackupRefused) {
+    if (s.undo?.locked) {
+      primaryAction = 'by-hand';
+    } else {
+      primaryAction = 'choose-backup';
+      secondaryByHand = true;
+    }
+  } else if (isWipeRefused) {
+    primaryAction = 'choose-undo';
+  } else if (copyRefused) {
+    primaryAction = 'retry';
+    secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
+  } else {
+    primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
+    secondaryUndo = wroteBeforeBackup && canUndo;
+    secondaryRetry = primaryAction === 'undo';
+  }
+
+  const announceBody = connectNotFound
+    ? `${happened} ${notFoundSteps.step1} ${notFoundSteps.step2} ${notFoundSteps.step3}`.trim()
+    : f.happened && fix
+      ? `${happened} ${fix}`.trim()
+      : tx(f.body);
+
+  return {
+    connectNotFound,
+    wroteBeforeBackup,
+    primaryAction,
+    secondaryUndo,
+    secondaryRetry,
+    secondaryByHand,
+    title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
+    happened,
+    fix,
+    announceBody,
+    driver,
+    driverOs,
+    notFoundSteps,
+    tips,
+  };
+}

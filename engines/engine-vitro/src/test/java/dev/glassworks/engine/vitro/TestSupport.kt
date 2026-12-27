@@ -291,6 +291,7 @@ class FakeHaServer {
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
+    @Volatile var failTemplate = false
 
     val todoItems = org.json.JSONArray()
 
@@ -740,7 +741,7 @@ class FakeHaServer {
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
-            "render_template" -> {
+            "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("result", templateResult))
             }
@@ -974,6 +975,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
     /** The last [setActive], or true (a new page is active). */
     val active: Boolean get() = actives.lastOrNull() ?: true
 
+    var surfaceFill: Int? = null
+    override fun setSurfaceColor(color: Int?) { surfaceFill = color }
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
     override fun load(url: String) {
@@ -987,7 +990,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
 
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
-    override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+    var captures = 0
+    override fun capture(done: (android.graphics.Bitmap?) -> Unit) { captures++; done(picture) }
 }
 
 /**

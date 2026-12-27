@@ -14,7 +14,7 @@ static const uint8_t start[] = {0, 0, 0, 1};
 struct avc_rx {
 	struct mbuf *au;
 	struct avc_sets config;
-	bool mode1, synced, have_seq, damaged, idr, picture;
+	bool mode1, no_fmtp, synced, have_seq, damaged, idr, picture;
 	uint16_t next;
 	uint32_t ts;
 	uint8_t fragment;
@@ -48,6 +48,7 @@ struct avc_rx *avc_alloc(const char *fmtp, bool mode1)
 	rx->au = mbuf_alloc(8192);
 	if (!rx->au) return mem_deref(rx);
 	rx->mode1 = mode1;
+	rx->no_fmtp = !str_isset(fmtp);
 
 	/* Some stations only send the parameter sets in SDP. In-band sets
 	 * supersede these and can recover from a missing or broken sprop. */
@@ -127,7 +128,9 @@ static int unpack(struct avc_rx *rx, struct mbuf *mb)
 	h264_nal_header_decode_buf(&hdr, p);
 	if (hdr.f || (rx->fragment && hdr.type != H264_NALU_FU_A)) return EPROTO;
 	if (hdr.type < H264_NALU_STAP_A) return single(rx, p, n);
-	if (!rx->mode1) return EPROTO;
+	/* Some door stations (Dahua VTO2211G-P) offer just H264/90000, then fragment slices.
+	 * Accept FU-A on that bare offer only. Keep explicit mode 0 strict and send as negotiated. */
+	if (!rx->mode1 && !(rx->no_fmtp && hdr.type == H264_NALU_FU_A)) return EPROTO;
 
 	if (hdr.type == H264_NALU_STAP_A) {
 		for (size_t i = 1; i < n;) {

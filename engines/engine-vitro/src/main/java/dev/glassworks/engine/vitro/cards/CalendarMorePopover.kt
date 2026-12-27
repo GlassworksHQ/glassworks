@@ -20,6 +20,7 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
@@ -76,7 +77,7 @@ internal class CalendarMorePopover(
     fun show(cardHost: View, cellRect: Rect, alignTop: Int) {
         if (open != null || !OpenWindows.canOpen(ctx.context, cardHost)) return
         val rtl = pageRtl(cardHost)
-        val window = PopupWindow(ctx.context).apply { asksForInput(ctx.context) }
+        val window = PopupWindow(ctx.context)
         val container = object : FrameLayout(ctx.context) {
             override fun dispatchKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_UP && (event.keyCode == KeyEvent.KEYCODE_BACK || event.keyCode == KeyEvent.KEYCODE_ESCAPE)) {
@@ -97,6 +98,7 @@ internal class CalendarMorePopover(
         mountCard(container, window, cardHost, cellRect, alignTop)
 
         window.contentView = container
+        window.asksForInput(ctx.context)
         window.width = MATCH_PARENT
         window.height = MATCH_PARENT
         window.isFocusable = true
@@ -111,7 +113,7 @@ internal class CalendarMorePopover(
             shownCell = null
             open = null
         }
-        window.showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0)
+        window.showForPanel(ctx.context) { showAtLocation(cardHost, Gravity.NO_GRAVITY, 0, 0) }
         cardHost.addOnAttachStateChangeListener(this)
         OpenWindows.add(OpenWindows.Window(ctx.context, cardHost, showing = window::isShowing, close = window::dismiss))
     }

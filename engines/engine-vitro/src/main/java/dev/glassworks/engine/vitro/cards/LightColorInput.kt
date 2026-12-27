@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -49,7 +50,7 @@ internal fun showLightColorInput(ctx: VitroCardContext, initial: Int, apply: (In
         .setView(ScrollView(ctx.context).apply { addView(body) })
         .setNegativeButton(android.R.string.cancel, null)
         .setPositiveButton(android.R.string.ok) { d, _ -> if ((d as AlertDialog).isShowing) selected()?.let(apply) }
-        .show()
+        .showForPanel(ctx.context)
     dialog.window?.asksForInput(ctx.context)
     field.addTextChangedListener(object : TextWatcher {
         override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit

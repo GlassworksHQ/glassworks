@@ -75,7 +75,7 @@ internal class CameraStreamInfo(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
                 if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
@@ -158,12 +158,11 @@ internal class CameraStreamInfo(
         }
         dialog.setContentView(root)
         dialog.window?.apply {
-            keepPanelFullscreen(ctx.context)
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             setLayout(MATCH_PARENT, MATCH_PARENT)
         }
-        dialog.show()
+        dialog.showPanelDialog(ctx.context)
         val components = ctx.haConfig().optJSONArray("components")
         if (components != null && (0 until components.length()).any { components.opt(it) == "cloud" }) {
             ctx.callWs(JSONObject().put("type", "cloud/status")) { ok, result, _ ->
