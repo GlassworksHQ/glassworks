@@ -2,13 +2,13 @@
   "update.silent.step": "Tysta uppdateringar",
   "update.silent.continue": "Fortsätt",
   "update.silent.not_now": "Inte nu",
-  "update.silent.allow.title": "Tillåta automatiska uppdateringar?",
-  "update.silent.allow.body": "Tillåt ”Installera okända appar” för Glassworks så att uppdateringar från Home Assistant installeras automatiskt. Glassworks installerar bara sina egna signerade uppdateringar.",
-  "update.silent.off": "Av just nu — varje uppdatering ber om bekräftelse på den här skärmen.",
-  "update.silent.on": "På — uppdateringar från Home Assistant installeras automatiskt.",
-  "update.silent.no_settings": "Kunde inte öppna den sidan automatiskt. Aktivera det i Androids inställningar → Appar → Glassworks → Installera okända appar.",
+  "update.silent.allow.title": "Alltid uppdaterad?",
+  "update.silent.allow.body": "Låt panelen installera nya versioner själv. Android kallar det ”Installera okända appar”. Glassworks installerar bara sina egna signerade uppdateringar.",
+  "update.silent.off": "Av just nu: varje uppdatering frågar dig först.",
+  "update.silent.on": "På: nya versioner installeras av sig själva.",
+  "update.silent.no_settings": "Android öppnade inte sidan. Den finns i Androids inställningar, under Appar, Glassworks, ”Installera okända appar”.",
   "update.silent.open_settings": "Öppna Androids inställningar",
-  "update.silent.owner.title": "Uppdateringar kräver ett tryck",
+  "update.silent.owner.title": "Uppdateringar frågar dig först",
   "update.silent.optional": "Valfritt",
   "update.silent.checking.title": "Kontrollerar uppdateringar",
   "update.silent.checking.body": "Kontrollerar om uppdateringar kan installeras automatiskt på den här enheten…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "Framen är aktuell.",
   "update.frame.app_busy": "en appuppdatering installeras. Försök igen när den är klar.",
   "update.frame.service_busy": "panelens pakettjänst är upptagen. Försök igen om en minut.",
-  "update.frame.no_loader": "panelens laddare har inte skrivit sin post. Försök igen efter en omstart."
+  "update.frame.no_loader": "panelens laddare har inte skrivit sin post. Försök igen efter en omstart.",
+  "update.silent.owner.short": "När det finns en ny version säger panelen till och du trycker för att installera. Vill du att det sker automatiskt, anslut den till en dator och öppna Kiln en gång.",
+  "update.silent.more": "Varför den frågar"
 }

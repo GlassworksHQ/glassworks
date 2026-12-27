@@ -9,7 +9,7 @@
   "bluetooth-proxy.connect": "Escuchar y conectar",
   "bluetooth-proxy.connectDetail": "Incluye cerraduras y otros dispositivos a los que Home Assistant necesita conectarse. Hasta {slots} a la vez.",
   "bluetooth-proxy.connections": "Conexiones",
-  "bluetooth-proxy.detail": "Para sensores BLE",
+  "bluetooth-proxy.detail": "Recibe sensores cercanos",
   "bluetooth-proxy.devices": "Dispositivos y autorización",
   "bluetooth-proxy.enable": "Activa el Bluetooth para escuchar",
   "bluetooth-proxy.enableDetail": "El proxy usa el Bluetooth del panel. Activarlo no empareja nada.",
@@ -55,5 +55,6 @@
   "bluetooth-proxy.unsupported": "Sin Bluetooth LE",
   "bluetooth-proxy.unused": "Ninguna en uso",
   "bluetooth-proxy.waiting": "Esperando a Home Assistant",
-  "bluetooth-proxy.waitingDetail": "Esperando a Home Assistant. La radio permanecerá inactiva hasta que Home Assistant empiece a escuchar."
+  "bluetooth-proxy.waitingDetail": "Esperando a Home Assistant. La radio permanecerá inactiva hasta que Home Assistant empiece a escuchar.",
+  "bluetooth-proxy.setup.title": "Bluetooth"
 }

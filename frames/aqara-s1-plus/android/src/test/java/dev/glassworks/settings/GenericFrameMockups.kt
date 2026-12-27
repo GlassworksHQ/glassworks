@@ -30,8 +30,10 @@ import dev.glassworks.s1.manage.S1Manage
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.WifiSetupStatus
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.io.File
+import org.junit.Rule
 
 /**
  * Mock-ups of what differs on the generic Android frame (#23): the menu's device-settings link, the rail's
@@ -45,6 +47,8 @@ import java.io.File
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GenericFrameMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val app = RuntimeEnvironment.getApplication()
 
     @Before fun aPixelTablet() {

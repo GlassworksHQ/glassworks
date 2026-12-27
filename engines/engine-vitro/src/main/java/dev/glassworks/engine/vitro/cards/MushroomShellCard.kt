@@ -22,6 +22,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.LaysOutFromOriginY
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
@@ -94,8 +95,7 @@ internal data class MushroomAppearance(
  * `fill_container`, `tap_action`, `hold_action` and `icon_tap_action` read as in Mushroom. Subclasses build their
  * controls in their own `init`, then call [start].
  */
-abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config: CardConfig) : CardSurface(ctx) {
-    // HA's tile and Mushroom's cards lay their content out from the card's outer edge.
+abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config: CardConfig) : CardSurface(ctx), LaysOutFromOriginY {
     override val contentInsideBorder: Boolean get() = false
     /** Mushroom 5.3.0 `--mush-*` theme sizes read while the card is built (#3802). */
     internal val sizes = MushroomSizes(ctx)
@@ -364,9 +364,14 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.layoutCard(changed, left, top, right, bottom)
-        if (appearance.noContent) return
+        layOutFromOriginY()
+    }
+
+    override fun layOutFromOriginY() {
+        if (appearance.noContent || failure != null) return
         val (over, under) = uncutPaddingsPx(ctx).let { it.first + hostOver to it.second + hostOver }
-        val centre = (container as MushroomShellColumn).headerCentre(over, height - borderPastTopPx(BORDER_BOTTOM) - over - under, controlRows, horizontal)
+        val slotHeight = exactFeatureSlot(this).toFloat().takeIf { kotlin.math.abs(it - height) < 1f } ?: height.toFloat()
+        val centre = (container as MushroomShellColumn).headerCentre(over, slotHeight - borderPastTopPx(BORDER_BOTTOM) - over - under, controlRows, horizontal)
         alignMushroomLines(ctx, sizes, appearance, this, centre, primary, secondary)
         if (!vertical) return
         val slot = shape.parent as? View ?: return
@@ -377,8 +382,7 @@ abstract class MushroomShellCardView(ctx: VitroCardContext, protected val config
     }
 
     // mushroom-state-info sets explicit `--card-primary-font-size` (14 px) and `--card-secondary-font-size` (12 px),
-    // so `ha-card { font-size }` never scales the card's name or state (#3310). Subclasses with controls that inherit
-    // `ha-card`'s font size (`mushroom-input-number`'s `.value`) override `onCardModApplied` themselves.
+    // so `ha-card { font-size }` never scales the name or state (#3310). Controls can override `onCardModApplied`.
 
     /** Subscribes to the card's entity (or renders once without one). Call last in the subclass `init`. */
     protected fun start() {

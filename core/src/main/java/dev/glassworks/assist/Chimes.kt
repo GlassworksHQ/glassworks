@@ -46,11 +46,17 @@ object Chimes {
 
     /**
      * Makes both chimes now, on a background thread of their own. Making one takes tens of milliseconds here and
-     * a few hundred on a slow panel, so the device does this at start, and the first wake word chimes on time.
+     * a few hundred on a slow panel, so the device does this at start while voice is on, and when it's turned on, and the
+     * first wake word chimes on time.
      */
     fun prepare() {
+        asked++
         Thread({ wake; timer }, "chimes").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
+
+    /** How often [prepare] was asked (tests). */
+    @Volatile var asked = 0
+        private set
 
     internal fun makeWake() = render(1.1, listOf(Strike(0.0, 1.0, 1.0)), peak = 0.20, fadeOut = 0.25, seed = 27)
 

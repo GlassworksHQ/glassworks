@@ -7,12 +7,18 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.GlassworksRuntime
 import dev.glassworks.KioskPrefs
 import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerOverlay
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.frame.Capability
+import dev.glassworks.frame.Frame
 import dev.glassworks.glassworksRuntime
+import dev.glassworks.s1.frame.AqaraS1Plus
+import dev.glassworks.timers.TimerDoneView
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.voice.VoiceEvent
@@ -74,7 +80,7 @@ class VoiceRunScreenTest {
     }
 
     /** The S1 app's overlays in an activity, and its screen policy started with [look] and the overlay [overlay]. */
-    private fun panel(look: String, overlay: Boolean = true): S1Panes {
+    private fun panel(look: String, overlay: Boolean = true, runtime: GlassworksRuntime = this.runtime): S1Panes {
         KioskPrefs(app).apply {
             screenMode = "presence"
             idleOffSec = IDLE_S
@@ -99,6 +105,28 @@ class VoiceRunScreenTest {
         ShadowLog.clear()
         advance(50)
         return parts
+    }
+
+    @Test fun aFrameWithoutAMicrophonePreparesNeitherOrbEvenWithVoiceOnByDefault() {
+        val s1 = AqaraS1Plus()
+        val frame = object : Frame by s1 {
+            override val provides = s1.provides - Capability.MICROPHONE
+        }
+        val noMic = KioskApp.runtime(frame, build = runtime.build)
+        assertTrue(noMic.paneDefinitions(app).single { it.id == "assist" }.switch == null)
+        try {
+            panel(KioskPrefs.ASSIST_ORB, runtime = noMic)
+            advance(5_000)
+            val views = overlays.map { it.view }
+            val timer = views.filterIsInstance<TimerOverlay>().single()
+            val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
+            val orbs = listOf(views.filterIsInstance<VoiceOverlay>().single(), done)
+            assertEquals(listOf(false, false), orbs.map {
+                it.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(it)
+            })
+        } finally {
+            noMic.screen.stop()
+        }
     }
 
     /** The idle sleeps the screen policy logged so far. */

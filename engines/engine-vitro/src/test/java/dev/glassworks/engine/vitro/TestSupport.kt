@@ -463,6 +463,8 @@ class FakeHaServer {
     /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
     @Volatile var floorRegistryError: String = "unknown_command"
 
+    @Volatile var energyPrefs: JSONObject? = null
+
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
      * then, on the connection that sent them, as a Home Assistant slow to work them out would.
@@ -744,6 +746,7 @@ class FakeHaServer {
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
+            "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
@@ -1021,9 +1024,10 @@ internal fun graphWorkLeft(): Int {
     val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
     while (GraphWork.pending.get() > graphJobsLost) {
         if (System.nanoTime() > until) fail("an earlier test's graph jobs have been starting new ones for 30 s")
-        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1)
-        getThrough(GraphWork.lines, 1)
-        getThrough(ImagePool.executor, ImagePool.THREADS)
+        getThrough(ReflectionHelpers.getField(GraphWork, "executor"), 1, until)
+        getThrough(GraphWork.lines, 1, until)
+        getThrough(GraphWork.labels, 1, until)
+        getThrough(ImagePool.executor, ImagePool.THREADS, until)
         if (main.isIdle) { graphJobsLost = GraphWork.pending.get(); break }
         main.idle()
     }
@@ -1031,10 +1035,20 @@ internal fun graphWorkLeft(): Int {
 }
 
 /** Waits until [on], [threads] threads that take their jobs in order, is done with all it had: each of them holds an empty job at once then. */
-private fun getThrough(on: Executor, threads: Int) {
+private fun getThrough(on: Executor, threads: Int, until: Long) {
     val all = CountDownLatch(threads)
-    repeat(threads) { on.execute { all.countDown(); all.await(30, TimeUnit.SECONDS) } }
-    if (!all.await(30, TimeUnit.SECONDS)) fail("a graph or picture job of an earlier test has been running for 30 s")
+    // Only the caller can release a worker. Otherwise a worker that times out could take a second
+    // place at the barrier while another thread is still busy with an earlier test.
+    val release = CountDownLatch(1)
+    try {
+        repeat(threads) { on.execute { all.countDown(); release.await() } }
+        val remaining = until - System.nanoTime()
+        if (remaining <= 0 || !all.await(remaining, TimeUnit.NANOSECONDS)) {
+            fail("an earlier test's graph or picture jobs have not finished within 30 s")
+        }
+    } finally {
+        release.countDown()
+    }
 }
 
 /** Those known to be lost, so that only the first test after one asks the threads. */

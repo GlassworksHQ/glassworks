@@ -27,6 +27,11 @@ object Mockup {
 
     val dir: String? get() = System.getProperty("s1.mockupDir")
 
+    /** Keeps a page a test got, as `rest/<name>.html` in [dir], to draw in a browser. */
+    fun page(name: String, html: String) {
+        dir?.let { java.io.File(it, "rest").apply { mkdirs() }.resolve("$name.html").writeText(html) }
+    }
+
     /** `-Ps1MockupLang=<tag>`: the panel's language for the mock-ups (#2130), else the test's own. */
     val lang: String? get() = System.getProperty("s1.mockupLang")?.takeIf { it.isNotBlank() }
 

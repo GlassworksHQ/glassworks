@@ -1,0 +1,8 @@
+<!-- The Manage page's Log (ManagePages, #4449). Each fragment starts at its @name line; {{key}} takes an escaped value, {{key_html}}
+     markup. No words here: every text comes from the catalogs, apart from the log's own lines, which stay English (docs/i18n.md). -->
+<!--@page--><div class="lt"><div><h1 class="ph">{{title}}</h1><p class="sub">{{kept}}</p></div><div class="dl"><a class="pill" href="/log/diagnostics.txt" download>{{download}}</a><small>{{redacted}}</small></div></div><div class="filters"><div class="seg" role="group" aria-label="{{title}}">{{levels_html}}</div><form class="search" method="get" action="/log">{{level_html}}<input type="search" name="q" value="{{search}}" placeholder="{{find}}" aria-label="{{findlabel}}"></form></div>{{own_html}}<section class="logs">{{lines_html}}</section>
+<!--@level--><a href="{{to}}"{{on_html}}>{{name}}</a>
+<!--@keep--><input type="hidden" name="level" value="{{level}}">
+<!--@empty--><p class="empty">{{text}}</p>
+<!--@line--><div class="lr"><time>{{time}}</time><b{{english_html}}>{{dot_html}}{{source}}</b><span lang="en">{{text}}</span></div>
+<!--@dot--><i class="dot {{tone}}" role="img" aria-label="{{word}}"></i>

@@ -90,8 +90,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
      */
     fun around(over: Float, near: Int, far: Int, lostTop: Float = 0f, lostBottom: Float = 0f) {
         val px = 2 * over - near - far + lostTop + lostBottom
-        shiftPx = over - near + lostTop
-        if (px == lostAroundPx) return
+        val shift = over - near + lostTop
+        if (px == lostAroundPx && shift == shiftPx) return
+        shiftPx = shift
         lostAroundPx = px
         requestLayout()
     }
@@ -148,9 +149,8 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
         super.onLayout(changed, l, t, r, b)
         // Rows in the middle of a height that isn't theirs: what the sizes over and under them lost cancels out.
         if (stretched && centred) return
-        // From where the column really starts, when its margins in the card lost a part of a px ([around]).
-        val from = if (lostAroundPx != 0f) shiftPx else 0f
-        var lost = lostTopPx.toDouble()
+        // The top still shifts when the bottom cancels its rounding error in the total height.
+        var lost = lostTopPx.toDouble() + shiftPx
         for (i in 0 until childCount) {
             val c = getChildAt(i)
             if (c.visibility == View.GONE) continue
@@ -158,9 +158,9 @@ internal open class CssColumn(context: Context) : LinearLayout(context), ExactHe
             lost += lp?.lostAbovePx ?: 0f
             val top = c.top
             val exact = exactOf(c)
-            if (lost + from != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost + from) - top)
-            lp?.startsPx = (top + lost + shiftPx - c.top).toFloat()
-            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + from + exact))
+            if (lost != 0.0) c.offsetTopAndBottom(ExactOrigin.roundHalfUp(top + lost) - top)
+            lp?.startsPx = (top + lost - c.top).toFloat()
+            if (exact != c.measuredHeight.toDouble()) c.endAt(ExactOrigin.roundHalfUp(top + lost + exact))
             lost += exact - c.measuredHeight + (lp?.lostBelowPx ?: 0f)
         }
     }
