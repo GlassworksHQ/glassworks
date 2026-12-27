@@ -1,6 +1,6 @@
 # Shards
 
-**Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. None of the libraries is on Maven Central yet: they're published with 1.2. Authors start at [Writing a shard](../../shards-authoring.md).
+**Status: built** for v1.2, in beta (tracking [#940](https://github.com/GlassworksHQ/glassworks/issues/940)). Every step in [How it gets built](#how-it-gets-built) is in: the SDK ([`libs/shard-sdk`](../../../libs/shard-sdk/README.md)), the package format ([`libs/shard-format`](../../../libs/shard-format/README.md)), the Gradle plugin ([`libs/shard-gradle-plugin`](../../../libs/shard-gradle-plugin/README.md)), Core's store, loader and hosts, the Shards pages, and the first shards. The Shard SDK libraries (`0.1.0`) are live on Maven Central. Authors start at [Writing a shard](../../shards-authoring.md).
 
 **Distribution.** The Google Play version of the Android app loads no shard package: Play's policy lets an app run
 only code that came with it from Play (#2286). Instead it carries the official shards, Photos, Intercom and Gestures, compiled

@@ -5,9 +5,8 @@
   The interfaces a shard implements, and the ones a Glassworks panel gives it.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Panels on the 1.2 line install and run shards from the Manage page. The SDK can still change before 1.2 ships, and
-> nothing is on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); panels on the 1.2 line
+> install and run shards from the Manage page, and `dev.glassworks:shard-sdk:0.1.0` is live on Maven Central.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks and adds a feature Glassworks doesn't have, such as an intercom or a photo screensaver. This is the

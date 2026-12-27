@@ -5,8 +5,8 @@
   Builds an Android library module into a signed <code>.gwp</code> Glassworks shard.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> Nothing is on Maven Central or the Gradle Plugin Portal yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); published on Maven
+> Central as `dev.glassworks:shard-gradle-plugin:0.1.0`.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks. This plugin builds one. [Writing a shard](../../docs/shards-authoring.md) walks through it end to

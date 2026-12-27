@@ -6,6 +6,11 @@ start with 0, a minor version may change the commands. Releases are cut from `np
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-27
+
+### Changed
+- **Documentation updated for published Shard SDK.** Removed the pre-publish Maven Central notice from the README now that the Shard SDK libraries and Gradle plugin are live on Maven Central (`0.1.0`).
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
