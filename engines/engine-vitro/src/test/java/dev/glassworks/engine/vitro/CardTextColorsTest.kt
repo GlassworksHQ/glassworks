@@ -214,9 +214,11 @@ class CardTextColorsTest {
     }
 
     @Test fun aThemedCardMasksTheStackVariableWithInitialBeforeComputingItsAlias() {
-        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Inner":{"brand":"initial","primary-text-color":"var(--brand, lime)"}}}""")))
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Inner":{"brand":"initial","primary-text-color":"var(--brand, var(--outer, lime))"}}}""")))
         val root = stack("""{"type":"entities","title":"Inner","theme":"Inner","entities":[]}""")
-        answer("shade", ":host { --brand: red; }")
+        answer("shade", ":host { --brand: red; --outer: cyan; }")
+        assertEquals(Color.CYAN, root.text("Inner"))
+        answer("shade", "")
         assertEquals(Color.GREEN, root.text("Inner"))
     }
 
