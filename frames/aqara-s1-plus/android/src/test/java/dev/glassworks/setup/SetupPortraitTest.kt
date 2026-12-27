@@ -2,11 +2,10 @@ package dev.glassworks.setup
 
 import dev.glassworks.s1.frame.TestFrames
 import android.app.Application
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -16,15 +15,18 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The setup screen on a screen that stands portrait and takes no tap: the lululemon Mirror's 1080×1920 (#412). The
- * card stacks into one column, so the QR code shows whole and the title wraps between words.
+ * words are under the stack, so the QR code shows whole and the title wraps between words.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w540dp-h960dp-port-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // real text measurement, so the title wraps as on a device
 class SetupPortraitTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val ip = "192.0.2.10"
@@ -47,34 +49,21 @@ class SetupPortraitTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
-    /** The QR code's tile: the shown image with a bitmap, and the rounded white tile around it. */
-    private fun qrTile(s: View): View =
-        views(s).filterIsInstance<ImageView>().single { it.isShown && it.drawable is BitmapDrawable }.parent as View
-
-    /** True when [v] lies inside each of its parents up to [root], so nothing clips it. */
-    private fun whole(v: View, root: View): Boolean {
-        var child = v
-        while (child !== root) {
-            val parent = child.parent as ViewGroup
-            if (child.left < 0 || child.top < 0 || child.right > parent.width || child.bottom > parent.height) return false
-            child = parent
-        }
-        return true
-    }
-
     @Test fun theQrCodeShowsWholeAndFullSizeOnEveryStepThatHasOne() {
         for (step in listOf(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN, SetupFlow.PANES)) {
             val s = screen(step, wifi = if (step == SetupFlow.WIFI) offline else online)
-            val tile = qrTile(s)
-            assertTrue("$step: the QR code is clipped", whole(tile, s))
-            assertTrue("$step: the QR code keeps its size, ${tile.width}px", tile.width >= 180 * s.resources.displayMetrics.density)
-            assertEquals(tile.width, tile.height)
+            assertTrue("$step: there's a code", SetupEyes.code(s) != null)
+            val code = SetupEyes.held(s)!!
+            assertTrue("$step: the code $code is on the screen", code.left >= 0 && code.top >= 0 && code.right <= 1080 && code.bottom <= 1920)
+            assertTrue("$step: the code keeps its size, ${code.width()} px", code.width() >= 180 * s.resources.displayMetrics.density)
+            assertEquals(code.width().toFloat(), code.height().toFloat(), 1f)
+            SetupEyes.assertWhole(step, s, 1080, 1920)
         }
     }
 
     @Test fun theTitleWrapsBetweenWords() {
         val s = screen(SetupFlow.WIFI, wifi = offline, panelIp = null)
-        val title = Mockup.label(s, "Waiting for Wi-Fi")
+        val title = Mockup.label(s, "Let's get you online")
         val text = title.text.toString()
         val layout = title.layout
         for (line in 0 until layout.lineCount - 1) {
@@ -95,14 +84,13 @@ class SetupPortraitTest {
         val s = screen(SetupFlow.HA)
         val body = views(s).filterIsInstance<TextView>().first { it.isShown && it.text.contains("http://$ip:8099/setup") }
         fun at(v: View) = IntArray(2).also(v::getLocationInWindow)
-        fun qrUnderText() = at(qrTile(s))[1] >= at(body)[1] + body.height
-        assertTrue("portrait: the QR code under the text", qrUnderText())
-        assertTrue("and both under the stack", at(body)[1] > s.height / 4)
+        fun under() = at(body)[1] >= SetupEyes.held(s)!!.bottom
+        assertTrue("portrait: the words under the code", under())
         Mockup.layout(s, 1920, 1080)
-        assertTrue("landscape: the words beside the stack", at(body)[0] >= s.width / 2)
-        assertTrue("landscape: the QR code is clipped", whole(qrTile(s), s))
+        assertTrue("landscape: the words beside it", at(body)[0] >= SetupEyes.held(s)!!.right)
+        SetupEyes.assertWhole("landscape", s, 1920, 1080)
         Mockup.layout(s, 1080, 1920)
-        assertTrue("portrait again: the QR code under the text", qrUnderText())
-        assertTrue("portrait again: the QR code is clipped", whole(qrTile(s), s))
+        assertTrue("portrait again: the words under the code", under())
+        SetupEyes.assertWhole("portrait again", s, 1080, 1920)
     }
 }

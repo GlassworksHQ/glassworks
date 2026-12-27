@@ -103,11 +103,12 @@ class SilentUpdatesStep(
                 }
                 s is SilentUpdates.OldAndroid || s is SilentUpdates.TargetTooLow || s == SilentUpdates.NoRootService -> {
                     card.title(OWNER_TITLE)
-                    card.body(when (s) {
+                    card.body(T("update.silent.owner.short"))
+                    card.more(T("update.silent.more"), listOf("" to when (s) {
                         is SilentUpdates.OldAndroid -> ownerBody(s.android)
                         is SilentUpdates.TargetTooLow -> targetBody(s)
                         else -> BOOT_IMAGE_BODY
-                    })
+                    }))
                     card.qr(KILN)
                     card.status(OPTIONAL)
                     card.primary(T("update.silent.continue")) { done() }

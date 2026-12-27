@@ -32,8 +32,9 @@ object Soft {
     }
 }
 
-/** Triangular (TPDF) dither noise in (-1, 1) LSB from a deterministic xorshift32 generator. */
-class Dither(seed: Int = 0x2545F491) {
+/** Triangular (TPDF) dither noise in (-1, 1) LSB from a deterministic xorshift32 generator, or [amount] of it. */
+class Dither(seed: Int = 0x2545F491, amount: Float = 1f) {
+    private val unit = amount / 256f
     private var s = if (seed == 0) 1 else seed
     private var bits = 0
     private var left = 0
@@ -56,7 +57,7 @@ class Dither(seed: Int = 0x2545F491) {
     }
 
     /** `rand() - rand()`, each uniform on [0, 1) in 1/256 steps: triangular on (-1, 1), mean 0. */
-    fun noise(): Float = (byte() - byte()) / 256f
+    fun noise(): Float = (byte() - byte()) * unit
 
     /** [v] on the 0..255 scale, rounded after adding dither noise, clamped to 0..255. */
     fun quantize(v: Float): Int = (v + noise()).roundToInt().coerceIn(0, 255)

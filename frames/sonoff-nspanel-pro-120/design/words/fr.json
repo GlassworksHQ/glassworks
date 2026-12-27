@@ -43,6 +43,10 @@
       "title": "Garde le secteur débranché",
       "body": "Laisse le boîtier d’alimentation arrière débranché tant que le boîtier est ouvert. Alimente le panneau uniquement par le câble micro-USB interne relié à cet ordinateur."
     },
+    "recoveryHelp": {
+      "title": "L’écran a affiché le logo SONOFF ou un robot Android (« No command ») ?",
+      "body": "Le panneau a manqué le pont UBOOT–GND ou n’a pas détecté de connexion de données USB depuis cet ordinateur. Boîtier d’alimentation arrière détaché, débranche l’USB, essaie un autre câble de données micro-USB ou un autre port de l’ordinateur, puis ponte UBOOT et GND en rebranchant."
+    },
     "recoverySteps": [
       "**Débranche toute alimentation**, USB compris.",
       "**Retire les quatre vis** du capot arrière.",
@@ -53,8 +57,9 @@
       "**Retire le pont après 3 à 5 secondes.** L’écran reste noir en RockUSB Loader."
     ],
     "drivers": {
-      "win": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), donne-lui une fois le pilote WinUSB avec Zadig, puis débranche-le et rebranche-le. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
-      "linux": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), ajoute une fois une règle udev pour 2207:330d, puis débranche-le et rebranche-le."
+      "win": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), donne-lui une fois le pilote WinUSB avec Zadig, puis (boîtier d’alimentation arrière détaché) débranche le micro-USB et ponte UBOOT et GND en le rebranchant. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
+      "winHelp": "Une fois que l’écran reste éteint en mode de récupération, ouvre Zadig (zadig.akeo.ie), active Options → List All Devices, choisis le périphérique avec USB ID 2207 330D, sélectionne WinUSB et clique sur Install Driver (ou Replace Driver). Puis, boîtier d’alimentation arrière détaché, débranche le micro-USB et ponte UBOOT et GND en le rebranchant. Cela remplace le pilote de Rockchip : RKDevTool ne voit plus le panneau tant que tu ne l’as pas rétabli.",
+      "linux": "Commence par chercher le panneau : clique sur Se connecter et cherche Rockchip Loader (2207:330d). S’il n’apparaît pas (ou ne s’ouvre pas), ajoute une fois une règle udev pour 2207:330d, puis (boîtier d’alimentation arrière détaché) débranche le micro-USB et ponte UBOOT et GND en le rebranchant."
     },
     "undo": {
       "factory": {

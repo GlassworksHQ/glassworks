@@ -27,6 +27,7 @@ import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.PaneIcon
 import dev.glassworks.ui.StackView
+import dev.glassworks.ui.UplightStore
 import dev.glassworks.ui.Wrap
 import kotlin.math.roundToInt
 
@@ -35,7 +36,7 @@ import kotlin.math.roundToInt
  * glass stack over the lamp with the facts beside it, and each pane as a card with its switch. The lamp is high while everything
  * works and sinks when something doesn't. Everything is from the Manage page's own [PanelStatus] and [PanelActions]. Main thread.
  */
-class OverviewPage(context: Context) : FrameLayout(context) {
+class OverviewPage(context: Context, lights: UplightStore? = null) : FrameLayout(context) {
 
     /**
      * How the page is laid out, all in dp: its padding, the stage's height, whether the facts stand beside the lamp ([beside]),
@@ -76,7 +77,7 @@ class OverviewPage(context: Context) : FrameLayout(context) {
 
     private val g = Glass(context, SETTINGS_COLORS)
     private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val page = LitPage(context, column)
+    private val page = LitPage(context, column, lights)
     private var actions: PanelActions? = null
     /** What the page was drawn from: drawn again when it changes. */
     private var drawn: List<Any?>? = null

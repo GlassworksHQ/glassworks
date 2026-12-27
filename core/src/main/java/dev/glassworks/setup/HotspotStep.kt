@@ -26,9 +26,9 @@ object HotspotStep {
 
         /** Its button's words, in the panel's language. */
         val label: String get() = when (this) {
-            OPEN -> T("onboarding.hotspot.action.open")
+            OPEN -> T("onboarding.wifi.phone")
             ALLOW -> T("onboarding.hotspot.action.allow")
-            STOP -> T("onboarding.hotspot.action.stop")
+            STOP -> T("onboarding.wifi.here")
             RETRY -> T("onboarding.hotspot.action.retry")
             WIFI_SETTINGS -> T("onboarding.hotspot.action.wifi_settings")
         }
@@ -50,6 +50,8 @@ object HotspotStep {
         val status: String? = null,
         val tone: Tone = Tone.MUTED,
         val action: Action? = null,
+        /** Why it failed, for whoever asks. */
+        val why: String? = null,
     )
 
     /**
@@ -85,8 +87,11 @@ object HotspotStep {
             permission is HotspotPermission.Step.Explain -> Card(status = permission.why, tone = Tone.AMBER, action = Action.ALLOW)
             asked && view.error != null && view.error != HotspotFailure.NO_PERMISSION -> Card(
                 title = T("onboarding.hotspot.failed.title"),
-                status = if (view.error == HotspotFailure.FAILED) T("onboarding.hotspot.failed.unknown") else view.error.text,
+                body = T("onboarding.hotspot.failed.body"),
+                // What somebody can do something about is said at once.
+                status = view.error.text.takeIf { view.error in TO_DO },
                 tone = Tone.ROSE,
+                why = view.error.text,
                 action = if (view.error == HotspotFailure.WIFI_OFF) Action.WIFI_SETTINGS else Action.RETRY,
             )
             view.error == HotspotFailure.WIFI_OFF -> Card(status = view.error.text, tone = Tone.ROSE, action = Action.WIFI_SETTINGS)
@@ -102,8 +107,15 @@ object HotspotStep {
         }
     }
 
-    // "within": Android may close it sooner when nobody joins (10 minutes on the S1's Android 10).
-    private fun label(on: SetupHotspot.View.On) = T("onboarding.hotspot.closes", "count" to wholeMinutes(on.leftMs))
+    /** The hotspot's one tap, on any card that offers it. */
+    val OPENS = setOf(Action.OPEN, Action.ALLOW, Action.RETRY)
+
+    private val TO_DO = setOf(HotspotFailure.LOCATION_OFF, HotspotFailure.TETHERING_ON, HotspotFailure.WIFI_OFF)
+
+    /** Only in its last minutes. */
+    private fun label(on: SetupHotspot.View.On) = wholeMinutes(on.leftMs).takeIf { it <= SOON_MIN }?.let { T("onboarding.hotspot.closes", "count" to it) }
+
+    private const val SOON_MIN = 2
 
     /** Whole minutes, in words ("1 minute"): see [wholeMinutes]. */
     fun minutes(ms: Long): String = T("onboarding.hotspot.minutes", "count" to wholeMinutes(ms))

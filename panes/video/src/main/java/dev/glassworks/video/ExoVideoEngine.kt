@@ -35,8 +35,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEngine {
     private val app = context.applicationContext
     private var player: ExoPlayer? = null
-    /** The request headers of the item playing (an FCast sender's), sent with every request for it. */
-    private val headers = HashMap<String, String>()
     private var http: DefaultHttpDataSource.Factory? = null
     private var surface: SurfaceView? = null
     private var master = 1f
@@ -112,7 +110,6 @@ class ExoVideoEngine(context: Context, private val userAgent: String) : VideoEng
     @androidx.annotation.OptIn(UnstableApi::class)
     override fun load(url: String, startMs: Long, headers: Map<String, String>, mimeType: String?) {
         val p = player()
-        this.headers.clear(); this.headers.putAll(headers)
         http?.setDefaultRequestProperties(headers)
         recoveries = 0
         liveSeen = false

@@ -23,8 +23,7 @@
   "panel.no_wifi_settings": "Aucun paramètre Wi-Fi sur cet appareil",
   "panel.find.preview": "Aperçu : rien n’a été enregistré.",
   "panel.find.starting": "Glassworks est encore en cours de démarrage. Réessaie dans un instant.",
-  "panel.find.found": "Home Assistant détecté à l’adresse {url}",
-  "panel.find.none": "Aucun Home Assistant n’a répondu à {url}.",
+  "panel.find.none": "Home Assistant n'a pas répondu à cette adresse. Vérifie-la et réessaie.",
   "panel.dock.docked": "Sur le dock",
   "panel.dock.on_its_dock": "Sur son dock",
   "panel.dock.not_docked": "Hors du dock",
@@ -41,5 +40,8 @@
   "panel.http.too_many": "Trop de connexions ouvertes. Réessaie dans un instant.",
   "panel.http.busy": "Le panneau est occupé. Réessaie dans un instant.",
   "panel.screensaver.name": "Écran de veille",
-  "panel.screensaver.close": "fermer"
+  "panel.screensaver.close": "fermer",
+  "panel.find.not_saved": "Le panneau n'a pas pu l'enregistrer. Réessaie.",
+  "panel.find.not_one": "Ça ne ressemble pas à une adresse. Essaie par exemple 192.168.1.20.",
+  "panel.find.no_local_names": "Cet Android ne trouve pas les noms qui finissent par .local. Saisis plutôt les chiffres, par exemple 192.168.1.20."
 }

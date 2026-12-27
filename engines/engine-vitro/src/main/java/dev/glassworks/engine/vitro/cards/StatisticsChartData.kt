@@ -241,59 +241,50 @@ object StatisticsChartData {
             val isBandTop: (String) -> Boolean = { t -> drawBands && t == bandTop && bandTop != bandBottom && "$id-$bandBottom" !in hidden }
             // Points per type: each stat at its start, gaps where a stat doesn't start where the last one ended,
             // then the last one's end. A band's top also keeps its bottom edge and its height at the same rows.
-            val xs = types.associateWith { ArrayList<Double>() }
-            val ys = types.associateWith { ArrayList<Double>() }
-            val heights = types.associateWith { ArrayList<Double>() }
-            val bottoms = types.associateWith { ArrayList<Double>() }
-            fun push(t: String, x: Double, y: Double, bottom: Double, height: Double) {
-                xs.getValue(t) += x; ys.getValue(t) += y
-                if (isBandTop(t)) { bottoms.getValue(t) += bottom; heights.getValue(t) += height }
-            }
-            var prevStart: Double? = null
-            var prevEnd: Double? = null
-            var prevVals: Map<String, Double>? = null
+            // Duplicate types share a column, just as they share a key in the legend.
+            val columns = types.distinct().associateWith { Column(it, stats.size + 2, isBandTop(it)) }
+            val series = Array(types.size) { columns.getValue(types[it]) }
+            var prevStart = Double.NaN
+            var prevEnd = Double.NaN
             var prevBottom = Double.NaN
             var prevHeight = Double.NaN
-            // A cumulative `sum` starts at zero in the window (its first value is the baseline).
-            var firstSum: Double? = null
+            var firstSum = Double.NaN
             for (st in stats) {
                 val start = StatisticsGraphCardView.rowTime(st.opt("start")) ?: continue
                 if (prevStart == start) continue
                 val rowEnd = StatisticsGraphCardView.rowTime(st.opt("end")) ?: continue
                 prevStart = start
-                // pushData's limit: a bucket ends at its end or at the chart's end, whichever comes first.
                 if (start > limit) continue
-                val end = min(rowEnd, limit)
-                fun value(t: String) = if (st.has(t) && !st.isNull(t)) st.optDouble(t) else Double.NaN
-                val vals = types.associateWith { t ->
-                    val v = value(t)
-                    if (t != "sum") v
-                    else if (firstSum == null) { firstSum = v.takeIf { !it.isNaN() }; 0.0 }
-                    else (if (v.isNaN()) 0.0 else v) - firstSum!!
-                }
-                // The band's top row is [|top - bottom|, top]: LTTB chooses by the height. A bucket missing either
-                // edge has none, so it stays a null for LTTB and the gap Vitro draws there survives sampling.
-                val bottom = value(bandBottom)
-                val topValue = value(bandTop)
-                val height = if (topValue.isNaN() || bottom.isNaN()) Double.NaN else abs(topValue - bottom)
-                if (input.bars) {
-                    val at = input.barTime(start, rowEnd)
-                    for (t in types) push(t, at, vals.getValue(t), bottom, height)
-                    continue
-                }
-                if (prevEnd != null && prevVals != null && prevEnd != start) {
-                    for (t in types) {
-                        push(t, prevEnd, prevVals.getValue(t), prevBottom, prevHeight)
-                        push(t, prevEnd, Double.NaN, Double.NaN, Double.NaN)
+                // Hold the last value up to the gap, then break the line.
+                if (!prevEnd.isNaN() && prevEnd != start) {
+                    for (s in series) {
+                        s.push(prevEnd, s.last, prevBottom, prevHeight)
+                        s.push(prevEnd, Double.NaN, Double.NaN, Double.NaN)
                     }
                 }
-                for (t in types) push(t, start, vals.getValue(t), bottom, height)
-                prevEnd = end
-                prevVals = vals
-                prevBottom = bottom
-                prevHeight = height
+                fun value(t: String) = if (st.has(t) && !st.isNull(t)) st.optDouble(t) else Double.NaN
+                // LTTB samples a band by its height. A missing edge stays a gap.
+                val bottom = if (drawBands) value(bandBottom) else Double.NaN
+                val top = if (drawBands) value(bandTop) else Double.NaN
+                val height = if (top.isNaN() || bottom.isNaN()) Double.NaN else abs(top - bottom)
+                for (s in series) {
+                    val v = value(s.type)
+                    // A cumulative sum starts at zero at the first known value in the window.
+                    s.last = when {
+                        s.type != "sum" -> v
+                        firstSum.isNaN() -> { firstSum = v; 0.0 }
+                        else -> (if (v.isNaN()) 0.0 else v) - firstSum
+                    }
+                }
+                val at = if (input.bars) input.barTime(start, rowEnd) else start
+                for (s in series) s.push(at, s.last, bottom, height)
+                if (!input.bars) {
+                    prevEnd = min(rowEnd, limit)
+                    prevBottom = bottom
+                    prevHeight = height
+                }
             }
-            if (prevEnd != null && prevVals != null) for (t in types) push(t, prevEnd, prevVals.getValue(t), prevBottom, prevHeight)
+            if (!prevEnd.isNaN()) for (s in series) s.push(prevEnd, s.last, prevBottom, prevHeight)
             // The current state at now when the statistics reach within 10 minutes of it, in the chart's unit (or
             // when either is unknown): a live value in another unit isn't converted.
             val current = input.current[id]
@@ -301,24 +292,24 @@ object StatisticsChartData {
             val sameUnit = input.unit == null || statUnit == null || input.unit == statUnit
             if (nowD - limit <= 600_000 && current != null && sameUnit) {
                 // For a band, the current value is both its top and its bottom: its height is 0.
-                for (t in types) if (t != "sum" && t != "change") push(t, nowD, current, current, 0.0)
+                for (s in series) if (s.type != "sum" && s.type != "change") s.push(nowD, current, current, 0.0)
             }
             for (t in types) {
                 val band = drawBands && (t == bandTop || t == bandBottom)
                 val dim = band && hasMin && hasMax && hasMean || "state" in statTypes && (t == "change" || t == "sum")
                 // A hidden legend hides these too (`color + "00"`); shown, they're at half opacity.
                 val lineColor = if (dim) CardSurface.withAlpha(color, if (input.hideLegend) 0f else 0x7F / 255f) else color
-                val lx = xs.getValue(t).toDoubleArray()
-                val ly = ys.getValue(t).toDoubleArray()
-                val top = isBandTop(t)
+                val column = columns.getValue(t)
+                val lx = column.xs.array()
+                val ly = column.ys.array()
                 val off = id in hidden || "$id-$t" in hidden
                 // HA sets areaStyle: { color: color + "3F" } with no opacity; ECharts' LineView defaults
                 // areaStyle.opacity to 0.7 -> alpha round(0x3F * 0.7) = 44 (0x2C) (#2375).
                 val inside = if (input.bars) CardSurface.withAlpha(color, (if (band) 0x3F else 0x7F) / 255f) else areaStyleColor(color, 0x3F)
                 out += if (off) Series(NO_POINTS, NO_POINTS, lineColor, inside, lttb = band, sampleBy = NO_POINTS, bandBottom = null, statistic = id, type = t)
                 else Series(lx, ly, lineColor, inside, lttb = band,
-                    sampleBy = if (top) heights.getValue(t).toDoubleArray() else ly,
-                    bandBottom = if (top) bottoms.getValue(t).toDoubleArray() else null, statistic = id, type = t)
+                    sampleBy = column.heights?.array() ?: ly,
+                    bandBottom = column.bottoms?.array(), statistic = id, type = t)
                 // The legend's dot is a line's color, or a bar's inside (`dataset.color`).
                 val dot = if (input.bars) inside else lineColor
                 legendItems += LegendItem("$id-$t", "$name (${input.typeNames[t] ?: t})", dot, null)
@@ -332,6 +323,22 @@ object StatisticsChartData {
         val legend = if (input.hideLegend) emptyList() else if (input.ids.size > 1) statLegend else legendItems
         if (minX > maxX) { minX = everyMin; maxX = everyMax }
         return Built(out, legend, input.picked?.start ?: minX, input.picked?.end ?: maxX)
+    }
+
+    /** Points for one statistic type. Only a band's top also keeps its height and bottom edge. */
+    private class Column(val type: String, capacity: Int, top: Boolean) {
+        val xs = ChartValues(capacity)
+        val ys = ChartValues(capacity)
+        val heights = if (top) ChartValues(capacity) else null
+        val bottoms = if (top) ChartValues(capacity) else null
+        var last = Double.NaN
+
+        fun push(x: Double, y: Double, bottom: Double, height: Double) {
+            xs.add(x)
+            ys.add(y)
+            heights?.add(height)
+            bottoms?.add(bottom)
+        }
     }
 
     private val NO_POINTS = DoubleArray(0)
@@ -352,8 +359,8 @@ object StatisticsChartData {
         val bands = built.series.map { s -> if (s.lttb) Band(s, gridWidth * density) else null }
         val lines = built.series.mapIndexed { i, s ->
             bands[i]?.at() ?: run {
-                val sampled = HaGraph.downSample(s.xs.indices.map { doubleArrayOf(s.xs[it], s.ys[it]) }, frames.toDouble(), minX, input.picked?.end?.toDouble(), false, input.since202612)
-                ChartLine(DoubleArray(sampled.size) { sampled[it][0] }, DoubleArray(sampled.size) { sampled[it][1] }, s.color, 1.5f, smooth = 0.4)
+                val (xs, ys) = HaGraph.downSample(s.xs, s.ys, frames.toDouble(), minX, input.picked?.end?.toDouble(), input.since202612)
+                ChartLine(xs, ys, s.color, 1.5f, smooth = 0.4)
             }
         }
         return Prepared(lines, built.legend, built.minX, built.maxX, input, made = built.made(), whole = bands)

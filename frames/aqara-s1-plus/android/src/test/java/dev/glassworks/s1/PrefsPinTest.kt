@@ -129,8 +129,10 @@ class PrefsPinTest {
         kiosk.carryOverApiKey(ByteArray(32) { 1 })
         kiosk.markSetupUpAtRestart(true) // the setup screen across the app's own restart (#621's Mirror run)
         kiosk.takeSetupUpAtRestart()
+        dev.glassworks.welcome.WelcomeSeen.run { seen(ctx); due(ctx) { false } } // #1878
+        dev.glassworks.welcome.GlassTry.failed(ctx)
         // The end of setup across the restart it needs (#1878): the light the stack had, taken once.
-        dev.glassworks.setup.SetupPrefs(ctx).run { markOpening(dev.glassworks.ui.SetupLight.BRAND); takeOpening() }
+        dev.glassworks.setup.SetupPrefs(ctx).run { extrasOutcome = "[]"; markOpening(dev.glassworks.ui.SetupLight.BRAND, 1); takeOpening() }
         kiosk.clockSeenAt = 1_700_000_000_000L // the clock when Home Assistant last answered, for the offline screen's time
         // VitroSentinel: Vitro turned off after crashes at start, its record, and the one-time notice
         kiosk.turnVitroOffAfterCrashes("ClassCastException in WeatherCardView.showMetric", 1_700_000_000_000L)

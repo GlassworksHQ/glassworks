@@ -94,6 +94,8 @@ class ManageBackupTest {
         (0 until a.length()).map { a.getJSONObject(it) }.associateBy { it.getString("section") + "/" + it.getString("key") } }
 
     @Test fun theFileHoldsTheSettingsAndNoSignInAddressOrRelay() {
+        val page = page().also { Mockup.page("backup", it) }
+        assertEquals("one white button", 1, page.split("pill sm primary").size - 1)
         val r = b.get(ManageBackup.DOWNLOAD)
         assertTrue(r.headers["content-disposition"]!!.startsWith("attachment;filename=glassworks-panel-backup-"))
         val file = r.text()
@@ -127,7 +129,7 @@ class ManageBackupTest {
         val file = download()
         follow = false; idle = 60; level = 0.9f; dashboard = "Tablet"
         assertEquals(303, upload(file).status)
-        val html = page()
+        val html = page().also { Mockup.page("backup-review", it) }
         assertEquals("nothing changes before Restore", 0, saves)
         assertTrue("After 1 min → After 2 min" in html)
         assertTrue(box(html, "Screen › Turn off when idle")!!.second)
@@ -137,7 +139,7 @@ class ManageBackupTest {
         assertTrue(follow); assertEquals(120, idle)
         assertEquals("not picked", 0.9f, level, 0f)
         assertEquals("Tablet", dashboard)
-        val after = page()
+        val after = page().also { Mockup.page("backup-after", it) }
         assertTrue("2 settings restored." in after)
         assertTrue("8 settings are the same already." in after)
         assertFalse("every slot is filled", Regex("\\{[a-z]+\\}").containsMatchIn(after.substringAfter("<main")))
