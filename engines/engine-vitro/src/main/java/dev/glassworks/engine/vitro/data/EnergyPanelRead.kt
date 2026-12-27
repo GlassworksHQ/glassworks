@@ -37,7 +37,7 @@ internal object EnergyPanelRead {
             val entries = prefs.optJSONArray(key) ?: return null
             if ((0 until entries.length()).any { entries.optJSONObject(it) == null }) return null
         }
-        // HA treats a failed optional system-data read as no customizations.
+        // ha-panel-energy.ts (20261125.5), _loadSystemData: both a null value and a rejected read set _config to {}.
         val value = settings.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONObject("value")
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()

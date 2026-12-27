@@ -31,7 +31,8 @@ object ParityStrategy {
         fun result(value: JSONObject?) = JSONObject().put("success", true).put("result", value)
         val prefs = result(fixture.optJSONObject("energy_prefs"))
         val settings = result(JSONObject().put("value", fixture.optJSONObject("system_data")?.optJSONObject("energy")))
-        return if (!StrategyPanels.webOnly(url, fixture) && EnergyPanelRead.available(fixture) && EnergyPanelRead.generate(prefs, settings) != null) {
+        val config = JSONObject().put("version", case.haRelease).put("components", fixture.optJSONArray("components"))
+        return if (!StrategyPanels.webOnly(url, config) && EnergyPanelRead.available(config) && EnergyPanelRead.generate(prefs, settings) != null) {
             ParityRoute.NATIVE to null
         } else ParityRoute.FRONTEND to "HA's Energy panel for this route or setup"
     }
