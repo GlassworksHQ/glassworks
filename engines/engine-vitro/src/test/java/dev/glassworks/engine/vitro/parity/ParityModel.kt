@@ -143,13 +143,34 @@ data class Threshold(val bounds: Double = 3.0, val font: Double = 1.0, val missi
     }
 }
 
-/** A rectangle in CSS px. */
-data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double) {
+/** A rectangle in CSS px. [corners]: their radii from the top left clockwise, read for a view's badges only. */
+data class CssRect(val x: Double, val y: Double, val w: Double, val h: Double, val corners: List<Double>? = null) {
     val right get() = x + w
     val bottom get() = y + h
 
+    /** The largest difference of a corner's radius to [other]'s; 0 where a side says none, which [cornersOnOneSide] is for. */
+    fun cornersOff(other: CssRect): Double = cornersOff(corners, other.corners)
+
     companion object {
-        fun of(o: JSONObject) = CssRect(o.optDouble("x"), o.optDouble("y"), o.optDouble("w", o.optDouble("width")), o.optDouble("h", o.optDouble("height")))
+        /** A slot's `corners`, as the page or the dump says them. */
+        fun cornersOf(slot: JSONObject): List<Double>? = slot.optJSONArray("corners")?.let { a -> List(a.length()) { a.getDouble(it) } }
+
+        fun cornersOff(a: List<Double>?, b: List<Double>?): Double =
+            if (a == null || b == null) 0.0 else a.zip(b) { x, y -> kotlin.math.abs(x - y) }.max()
+
+        /**
+         * Which slots' corners one side alone says, in words; null for none. A card's nobody says. A badge's both do, unless
+         * a reader lost them: the page's finds them by HA's own names (`ha-badge`, `.badge`), which a release can change (#2225).
+         */
+        fun cornersOnOneSide(ha: List<List<Double>?>, vitro: List<List<Double>?>): String? {
+            fun missing(a: List<List<Double>?>, b: List<List<Double>?>) = a.zip(b).count { (x, y) -> x != null && y == null }
+            return listOfNotNull(
+                missing(ha, vitro).takeIf { it > 0 }?.let { "only HA says the corners of $it slot(s)" },
+                missing(vitro, ha).takeIf { it > 0 }?.let { "only Vitro says the corners of $it slot(s): the page's reader didn't find HA's" },
+            ).joinToString("; ").ifEmpty { null }
+        }
+
+        fun of(o: JSONObject) = CssRect(o.optDouble("x"), o.optDouble("y"), o.optDouble("w", o.optDouble("width")), o.optDouble("h", o.optDouble("height")), cornersOf(o))
 
         /**
          * [of] for a reference's rectangles, read inside the per-case handler: a missing coordinate (NaN) would pass
@@ -185,7 +206,7 @@ data class ParityCase(
      */
     val masks: List<Pair<CssRect, String>>,
     /**
-     * Lovelace resources the case's page loads (`type: css` only), each a file of the corpus's `fixtures/` folder at
+     * Lovelace resources the case's page loads (`type: css`, and `module` in a case for the device alone), each a file of the corpus's `fixtures/` folder at
      * [FIXTURE_PREFIX]: HA's page gets them from the capture (it never writes a resource to HA), Vitro from the
      * fixture server.
      */
@@ -285,6 +306,8 @@ data class ParityCase(
     val energyCompare: String? = null,
     /** Frontend cases have no image to compare, but their entities still have native More Info sheets to walk. */
     val frontendFixture: JSONObject? = null,
+    /** The release the device harness serves for this case, or the default pin. */
+    val haRelease: String? = null,
     /**
      * The case's own theme variables (`theme_vars`, #3438), HA's theme format: over its [theme]'s, as a theme named
      * after the case ([viewTheme], [themesFor]). capture.mjs has the fake HA serve the same theme while it captures the
@@ -292,6 +315,11 @@ data class ParityCase(
      */
     val themeVars: JSONObject? = null,
 ) {
+    /** This case with its own fixture's states and display data to draw from, for a render without a reference ([frontendFixture]). */
+    fun withFixture(root: File): ParityCase = if (frontendFixture != null) this else copy(
+        frontendFixture = File(root, "corpus/$id.json").takeIf(File::isFile)?.let { JSONObject(it.readText()).optJSONObject("fixture") },
+    )
+
     /** The theme the case's view names: its own when it has [themeVars] (lib/batches.mjs viewThemeOf), else [theme]. */
     val viewTheme: String? get() = if (themeVars != null) "$CASE_THEME_PREFIX$id" else theme
 
@@ -402,6 +430,7 @@ data class ParityCase(
                 route = o.optString("route", ParityRoute.NATIVE).also {
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
+                haRelease = o.opt("ha") as? String,
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
                 themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
                     null
@@ -469,10 +498,13 @@ data class ParityCase(
                         val url = r.getString("url")
                         val rest = url.removePrefix(FIXTURE_PREFIX)
                         val plain = rest.isNotEmpty() && '%' !in rest && '\\' !in rest && rest.split('/').none { it.isEmpty() || it == "." || it == ".." }
-                        require(r.optString("type") == "css" && url.startsWith(FIXTURE_PREFIX) && plain) {
-                            "$id: a resource is a `type: css` file under $FIXTURE_PREFIX (corpus fixtures/), not $url"
+                        // The device's run alone loads a script: its page is the fake HA's.
+                        val type = r.optString("type")
+                        val module = type == "module" && url.endsWith(".js") && o.optJSONArray("frames")?.length() == 0
+                        require((type == "css" || module) && url.startsWith(FIXTURE_PREFIX) && plain) {
+                            "$id: a resource is a `type: css` file, or with no frames a `type: module` script, under $FIXTURE_PREFIX (corpus fixtures/), not $url"
                         }
-                        LovelaceResource(url = url, type = "css")
+                        LovelaceResource(url = url, type = type)
                     }
                 }.orEmpty(),
             )
@@ -499,6 +531,7 @@ object ParityRoute {
         // A page of HA's frontend that isn't a dashboard (#1736): native where Vitro draws it at the frame's width
         // (NativePanels), else HA's frontend's.
         case.panel?.let { url ->
+            ParityStrategy.energyRoute(case, root, url)?.let { return it }
             // Without a frame (the route dump), use the case's narrowest frame.
             val width = frame?.width ?: case.frames?.let { ids -> ParityFrame.load().filter { it.id in ids }.minOfOrNull { it.width } }
             val now = frame?.let { ParityReference.find(root, it, case)?.now } ?: dev.glassworks.engine.vitro.VitroClock.now()

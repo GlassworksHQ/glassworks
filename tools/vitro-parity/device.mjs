@@ -39,9 +39,9 @@ import { ProbeLog, statisticsLogs } from './lib/capturelog.mjs';
 import { ScreenGuard } from './lib/screenguard.mjs';
 import { fixtureFrames } from './lib/fixtures.mjs';
 import { oracleStamp } from './lib/args.mjs';
-import { batchManifest, batchManifestPath, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
+import { batchManifest, batchManifestPath, batchSlots, fixtureForEngine, buttonCardTemplates, shard as shardOf, sortByViewport, batchSections, withCaseThemes, withGridThemes, CANVAS, ISLAND_WIDTHS, MAX_ISLAND_AREA, WIDTHS, profileLanguage } from './lib/batches.mjs';
 import { CULPRIT_LOG, findCulprits, SplitBudget, unsettledEntries } from './lib/culprits.mjs';
-import { probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
+import { EDITOR_ONLY, probeActions, probeMatchesBatch, probeSource } from './lib/devicepage.mjs';
 import { countKnown, emptiedNote, FRAME_RESTARTS, frameStall, freshDraw, mountChanges, mountChangesNote, redrawNote, splitBatch, vitroStep, widthLoopFailures, withoutScreens } from './lib/redraw.mjs';
 import { brokenHoldFailure, configHoldNote, textsMissing } from './lib/confighold.mjs';
 import { LOAD_CMD, loadNote, startSampler } from './lib/load.mjs';
@@ -512,14 +512,7 @@ async function main() {
     return s ? s.stop().catch(() => null) : null;
   };
   /** Sets the slots screen [b] plans, as DeviceParityRun is told them: what ScreenGuard holds each side's capture to. */
-  const expectations = (b) => {
-    const c0 = byId.get(b.cases[0]);
-    const widthCount = b.onlyWidth ? 1 : WIDTHS.length;
-    const expect = b.cases.filter((id) => (refOf(id)?.slots?.length ?? 1) > 0).length * widthCount;
-    b.expectSlots = c0.panel || c0.chrome || c0.toast || c0.popup ? 1 : (c0.view_config ? -1 : expect);
-    b.expectBefore = b.transition ? (c0.view_config ? -1 : b.cases.filter((id) => slotsBefore(id) > 0).length * widthCount) : null;
-    return b;
-  };
+  const expectations = (b) => Object.assign(b, batchSlots(b, byId.get(b.cases[0]), (id) => refOf(id)?.slots?.length ?? 1, slotsBefore));
   /** Screen [b]'s key in the web render cache, once its [expectations] are set and the fake serves its release. */
   const webKeyOf = (b, globalHash = webGlobalHash) => webScreenKey({
     batch: b, casesById: byId, release: releaseOf(b), fakeApp, dashboardTemplates, home, globalHash, emulatorImage,
@@ -550,7 +543,7 @@ async function main() {
         const dialogKind = typeof b.dialogKind === 'string' && current?.dialog === b.dialogKind ? b.dialogKind : null;
         // A vacuum's clean-areas view (#1907): the probe opens it in HA's dialog and picks the areas, in order.
         const dialogOpts = stage === 'vitro' && current?.more_info_handoff ? { passive: true } : moreInfo ? {
-          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab } : {}),
+          ...(current.more_info_tab ? { moreInfoTab: current.more_info_tab, ...(current.more_info_tab === 'details-yaml' ? { editorOnly: EDITOR_ONLY } : {}) } : {}),
           ...(Array.isArray(current.more_info_clean_areas) ? { moreInfoCleanAreas: current.more_info_clean_areas } : {}),
           ...(current.more_info_light_color ? { moreInfoLightColor: true } : {}),
           // A two-way camera's Talk state (#2880): the probe sends HA's dialog its player's events.

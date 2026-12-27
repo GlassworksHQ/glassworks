@@ -75,6 +75,16 @@ class VitroDrawingRowsTest {
         assertEquals("1 browser view", VitroDrawingRows.summary(ViewDrawing("Home", islands = listOf(media))))
     }
 
+    @Test fun iconSetsThatCantBeReadAreListedWhileThereAreAny() {
+        var sets = listOf("kuf", "old")
+        val group = VitroDrawingRows.items { Drawing(rooms, { sets }) }.last() as SettingsItem.Group
+        assertEquals("Icon sets", group.title)
+        assertEquals("kuf" to "Vitro can't read the icon set kuf, so its icons stay empty.", info(group.items.first()))
+        assertEquals(2, group.items.size)
+        sets = emptyList()
+        assertEquals(1, VitroDrawingRows.items { Drawing(rooms, { sets }) }.size)
+    }
+
     @Test fun aDashboardWithOneViewListsItOnce() {
         val items = VitroDrawingRows.items { Drawing(rooms) { listOf(rooms) } }
         assertEquals(1, items.size)

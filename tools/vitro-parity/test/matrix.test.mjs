@@ -84,8 +84,11 @@ test('action dialog cases plan and cost every viewport screen (#2212)', () => {
   const corpus = fileURLToPath(new URL('../../../engines/engine-vitro/src/test/parity/', import.meta.url));
   for (const id of ['dialog-confirm-dark', 'dialog-code-number-dark', 'dialog-code-text-light', 'dialog-logbook-chain-dark']) {
     const { sizes, seconds } = deviceMatrix(corpus, { mode: 'selected', cases: [id] });
-    assert.deepEqual(sizes, [2], id);
-    assert.deepEqual(seconds, [2 * 32], id);
+    // The dialog itself, and once more in each window its case names.
+    const screens = 1 + JSON.parse(readFileSync(`${corpus}corpus/${id}.json`, 'utf8')).device_viewports.length;
+    assert.ok(screens >= 2, id);
+    assert.deepEqual(sizes, [screens], id);
+    assert.deepEqual(seconds, [screens * 32], id);
   }
 });
 

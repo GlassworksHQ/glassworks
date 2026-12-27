@@ -270,7 +270,8 @@ sealed interface SettingsItem {
         val confirm: (Boolean) -> Confirm? = { null },
         /**
          * The key of the item on this page that [detail] points at, or null: the camera stream's "Needs Presence +
-         * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item.
+         * camera." points at the camera's use. The Manage page links the line, and a refusal, to that item. A pane's own
+         * switch ([SettingsSection.master]) points at what's left to choose once it's on (the radio's role).
          */
         val see: String? = null,
         /** This panel's own, as [Text.perPanel]: what is wired to it (a relay), so copying settings never switches it. */

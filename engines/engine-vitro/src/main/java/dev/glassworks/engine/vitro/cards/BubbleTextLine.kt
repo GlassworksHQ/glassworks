@@ -80,8 +80,9 @@ internal class BubbleTextLine(
         textSize = scaled
         cssTypeface = VitroFonts.typeface(ctx.context, look.weight, scaled)
         if (look.spacingEm != 0f) setCssLetterSpacing(look.spacingEm)
-        setTextColor(look.color)
-        alpha = look.opacity
+        // Its `opacity` is in the color, not on the view: a view's also goes over the marquee's mask, which draws the
+        // text at 0.7 of 0.7 (#4408).
+        setTextColor(withAlpha(look.color, look.opacity))
         if (spill > 0) setPadding(0, spill, 0, spill)
         visibility = GONE // until it says something
         if (scrolling) {
@@ -243,7 +244,7 @@ internal class BubbleTextLine(
         val p = paint
         p.color = currentTextColor
         sepPaint.set(p)
-        sepPaint.alpha = (0.3f * 255).roundToInt()
+        sepPaint.alpha = (0.3f * p.alpha).roundToInt()
         val textWidth = widthPx // measured when overflows() just read it
         val sepAdvance = sepPx
         val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp

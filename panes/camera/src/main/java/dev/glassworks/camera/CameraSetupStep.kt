@@ -7,16 +7,19 @@ package dev.glassworks.camera
 import android.Manifest
 import android.app.Activity
 import android.content.Context
+import android.widget.LinearLayout
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
+import dev.glassworks.ui.ChoiceTile
+import dev.glassworks.ui.LineIcon
 import org.json.JSONObject
 
 /**
  * Setup's Camera step under Panes (#117's approved design): what the camera may do, then Android's
  * permission ("Allow camera access"). Shown while the camera pane's card is on. Done once a use is picked
- * and Android allows the camera. [granted] reads Android's permission; [pickers] draws the cards.
+ * and Android allows the camera. [granted] reads Android's permission.
  * On a screen that takes no tap ([touch] false: the lululemon Mirror) it never holds setup: nobody there can pick
  * or answer Android, so the use stays Presence only and the installer grants the camera (Kiln's `pm grant`).
  * Public for tests.
@@ -26,7 +29,6 @@ class CameraSetupStep(
     private val on: () -> Boolean,
     private val turnOff: () -> Unit,
     private val granted: () -> Boolean,
-    private val pickers: CameraUsePickers?,
     private val touch: () -> Boolean = { true },
 ) : SetupStep {
     override val id = CameraPane.ID // the pane's own id: setup's rail and `--es setup_step camera`
@@ -48,7 +50,15 @@ class CameraSetupStep(
         private var asked = false
         private var wasGranted = granted()
         private var language = cameraText.language()
-        private val picker = pickers?.create(context)?.apply { onPick = { u -> chosen = u; host.redraw() } }
+        private val tiles = listOf(CameraUse.PRESENCE to LineIcon.PERSON, CameraUse.PRESENCE_AND_SNAPSHOTS to LineIcon.CAMERA).map { (use, icon) ->
+            use to ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply { onTap = { chosen = use; host.redraw() } }
+        }
+        private val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            tiles.forEachIndexed { i, (_, t) ->
+                addView(t, LinearLayout.LayoutParams(-1, -2).apply { if (i > 0) topMargin = (10 * resources.displayMetrics.density).toInt() })
+            }
+        }
 
         override fun bind(card: SetupCard, entered: Boolean) {
             if (entered) { chosen = prefs.use; asked = false }
@@ -57,8 +67,14 @@ class CameraSetupStep(
             language = cameraText.language()
             card.title(TITLE)
             card.body(null)
-            picker?.bind(chosen, enabled = true)
-            card.content(picker?.view)
+            for ((use, tile) in tiles) {
+                val presence = use == CameraUse.PRESENCE
+                // Setup's own words for them: Settings and Home Assistant keep the names they have.
+                if (presence) tile.say(cameraText("camera.setup.use.presence"), cameraText("camera.setup.use.presenceDetail"), badge = cameraText("camera.setup.recommended"))
+                else tile.say(cameraText("camera.setup.use.camera"), cameraText("camera.setup.use.cameraDetail"))
+                tile.on = use == chosen
+            }
+            card.content(content)
             when {
                 allowed -> card.status(ALLOWED, SetupCard.Tone.GREEN)
                 asked -> card.status(REFUSED, SetupCard.Tone.ROSE)

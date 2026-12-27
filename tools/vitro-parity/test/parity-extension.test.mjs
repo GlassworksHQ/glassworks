@@ -337,7 +337,6 @@ test("an island page keeps what its card said when it couldn't be made, for its 
   ws.send(JSON.stringify({ type: 'cardDefined' }) + '\n');
   assert.equal(page.window.__vitroParityCardError, null);
   assert.equal(sent.length, 2);
-  // And the report reads it.
   // And the island's report (islandReport, injected once the run's control server is known) carries it.
   assert.match(SOURCE, /cardError: \(window\.__vitroParityCardError/);
 });

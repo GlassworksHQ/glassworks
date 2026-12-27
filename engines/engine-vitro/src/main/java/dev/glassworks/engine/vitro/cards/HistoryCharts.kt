@@ -30,16 +30,13 @@ import kotlin.math.min
 private fun theme(ctx: VitroCardContext) = ctx.theme
 
 /**
- * What ECharts keeps of a line series once its `dataZoom` filters it: the points whose time is inside [lo]..[hi], the
- * axis' window. A history graph's long-term statistics before its window (an hourly mean ending at 10:00 for a window
- * from 10:08) are dropped, and the line starts at the window's first state, with no step at the plot's edge. A band's
- * bottom edge keeps the same rows.
- *
- * With [edges], a zoomed chart's: the nearest point outside each end stays too, so the line reaches both sides
- * (`boundaryFilter`, HA's `src/resources/echarts/axis-proxy-patch.ts`; read off its own page, #3783).
+ * What a line chart keeps of a series: the points whose time is inside [lo]..[hi], what shows of the axis, and the nearest
+ * one outside each end, so that the line reaches both sides and the value axis has room for it. That's `boundaryFilter`,
+ * which Home Assistant adds to ECharts itself (`src/resources/echarts/axis-proxy-patch.ts`). A band's bottom edge keeps
+ * the same rows.
  */
-internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false): ChartLine {
-    val keep = windowOf(xs, lo, hi, edges)
+internal fun ChartLine.inWindow(lo: Double, hi: Double): ChartLine {
+    val keep = windowOf(xs, lo, hi)
     if (keep.size == xs.size) return this
     val band = bandBottom?.takeIf { it.xs.size == xs.size }?.let { b ->
         ChartLine(b.xs.pick(keep), b.ys.pick(keep), b.color, b.width, b.step, b.smooth, null, b.areaColor, b.areaToOrigin)
@@ -47,10 +44,10 @@ internal fun ChartLine.inWindow(lo: Double, hi: Double, edges: Boolean = false):
     return ChartLine(xs.pick(keep), ys.pick(keep), color, width, step, smooth, band ?: bandBottom, areaColor, areaToOrigin, fadedBefore, history)
 }
 
-/** Which of [xs] are in the window from [lo] to [hi], with [edges] the nearest one outside each end too. */
-internal fun windowOf(xs: DoubleArray, lo: Double, hi: Double, edges: Boolean): IntArray {
-    val before = if (edges) xs.indexOfLast { it < lo } else -1
-    val after = if (edges) xs.indexOfFirst { it > hi } else -1
+/** Which of [xs] are in the window from [lo] to [hi], or the nearest one outside an end of it. */
+internal fun windowOf(xs: DoubleArray, lo: Double, hi: Double): IntArray {
+    val before = xs.indexOfLast { it < lo }
+    val after = xs.indexOfFirst { it > hi }
     // Plain arrays: a zoom goes through every point of every chart for each frame.
     val keep = IntArray(xs.size)
     var kept = 0
@@ -63,8 +60,7 @@ internal fun DoubleArray.pick(keep: IntArray): DoubleArray = if (keep.size == si
 
 /** [LineChartSpec.lines] as its window keeps them ([inWindow]). */
 internal fun LineChartSpec.linesShown(): List<ChartLine> =
-    if (zoom.isZoomed) zoom.times(xMin, xMax).let { (lo, hi) -> lines.map { it.inWindow(lo, hi, edges = true) } }
-    else lines.map { it.inWindow(windowStart.toDouble(), xMax.toDouble()) }
+    (if (zoom.isZoomed) zoom.times(xMin, xMax) else xMin.toDouble() to xMax.toDouble()).let { (lo, hi) -> lines.map { it.inWindow(lo, hi) } }
 
 /** The value axis' data extent: the values of [lines], the points the time window keeps. */
 private fun extentOf(lines: List<ChartLine>): Pair<Double, Double> {
@@ -100,11 +96,6 @@ class LineChartSpec(
     val labelMinutes: Double? = null,
     /** `fit_y_data`: a configured bound widens to take in the data (rounded out to a whole number past 1). */
     val fitYData: Boolean = false,
-    /**
-     * Where the points ECharts keeps start ([inWindow]): the time axis' start, or a history's own first state when that
-     * is earlier ([historyWindowStart]).
-     */
-    val windowStart: Long = xMin,
     /** Explicit time-axis period (`"month"` for `statistics-graph` `period: month`, `getAxisLabel("month")`). */
     val timeAxisPeriod: String? = null,
     /** The part of the time axis that shows. */
@@ -114,7 +105,7 @@ class LineChartSpec(
 ) {
     /** This with another window, and its y axis at least [paddingYAxis] wide: the same lines, not a copy. */
     fun at(zoom: ChartZoom, paddingYAxis: Float = this.paddingYAxis, pan: ChartPan? = null) = LineChartSpec(
-        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom, pan,
+        lines, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, timeAxisPeriod, zoom, pan,
     )
 
     /** This as it's drawn while fingers move it, or not ([ChartPan]). */
@@ -123,7 +114,7 @@ class LineChartSpec(
     /** This without the lines the legend has [hidden]: the value axis fits what's left. A climate's fills have no entry, and stay. */
     internal fun without(hidden: Set<String>) = if (hidden.isEmpty()) this else LineChartSpec(
         lines.filter { it.history?.id !in hidden }, xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval,
-        labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom,
+        labelMinutes, fitYData, timeAxisPeriod, zoom,
     )
 }
 

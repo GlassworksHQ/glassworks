@@ -146,8 +146,3 @@ export async function docsTracks(): Promise<NavTrack[]> {
     },
   ];
 }
-
-export async function docsNav(): Promise<NavGroup[]> {
-  const tracks = await docsTracks();
-  return tracks.flatMap((t) => t.groups);
-}

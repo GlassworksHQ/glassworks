@@ -38,6 +38,10 @@ public class UrlcastReceiver(
     private val appVersion: String = "",
     private val maxSenders: Int = 8,
 ) {
+    init {
+        require(maxSenders > 0) { "maxSenders must be positive" }
+    }
+
     /** What senders ask for. Calls come on one thread, in the order they arrived, with no locks held. */
     public interface Listener {
         /** Play this, replacing whatever is playing. */
@@ -200,7 +204,7 @@ public class UrlcastReceiver(
                 SEEK -> json?.double("time")?.let { t -> event(c) { onSeek(t) } }
                 SET_VOLUME -> json?.double("volume")?.let { v -> event(c) { onSetVolume(v.coerceIn(0.0, 1.0)) } }
                 SET_SPEED -> json?.double("speed")?.takeIf { it > 0 }?.let { s -> event(c) { onSetSpeed(s) } }
-                SET_PLAYLIST_ITEM -> json?.long("itemIndex")?.let { i -> if (i <= Int.MAX_VALUE) event(c) { onSetPlaylistItem(i.toInt()) } }
+                SET_PLAYLIST_ITEM -> json?.int("itemIndex")?.let { i -> event(c) { onSetPlaylistItem(i) } }
                 VERSION -> onVersion(c, json?.long("version") ?: return)
                 PING -> c.send(PONG, null)
                 INITIAL -> synchronized(lock) {

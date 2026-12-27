@@ -7,7 +7,9 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Color
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.LightColor
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -102,6 +104,7 @@ internal object HaStateColor {
 
     /** A `--<name>` custom property's color: the theme's, else HA's default. */
     fun property(ctx: VitroCardContext, name: String): Int? {
+        ctx.colorOverride(name)?.let { return it }
         ThemeResolver.parseColor(ctx.theme.vars[name]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) })?.let { return it }
         DEFAULTS[name]?.let { return named(ctx.theme, it) }
         if (name.endsWith("-color")) haNamed(ctx.theme, name.removeSuffix("-color"))?.let { return it }
@@ -127,7 +130,9 @@ internal object HaStateColor {
      */
     fun cssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return if (v in BADGE_THEME_NAMES || v in NAMED) palette(ctx.theme, v) else rawCssColor(ctx, v)
+        if (v !in BADGE_THEME_NAMES && v !in NAMED) return rawCssColor(ctx, v)
+        if (ctx.cardVars.isNotEmpty() || ctx.scope.colors != null) ctx.colorOverride("$v-color")?.let { return it }
+        return palette(ctx.theme, v)
     }
 
     /** The color of a name of HA's own palette (`compute-color.ts`: `THEME_COLORS`), null for any other word. */
@@ -251,13 +256,17 @@ internal object HaStateColor {
         } else {
             domain
         }
-        val active = HaStateActive.of(s, state)
+        return of(ctx, target, dc, state, HaStateActive.of(s, state), inactiveDefault)
+    }
+
+    /** `domainColorProperties(domain, deviceClass, state, active)`: the first of them that's a color. */
+    fun of(ctx: VitroCardContext, domain: String, deviceClass: String?, state: String, active: Boolean, inactiveDefault: Boolean = true): Int? {
         val key = state.lowercase(Locale.ROOT).replace(Regex("[^a-z0-9]+"), "_")
         val activeKey = if (active) "active" else "inactive"
         val props = buildList {
-            if (dc != null) add("state-$target-$dc-$key-color")
-            add("state-$target-$key-color")
-            add("state-$target-$activeKey-color")
+            if (deviceClass != null) add("state-$domain-$deviceClass-$key-color")
+            add("state-$domain-$key-color")
+            add("state-$domain-$activeKey-color")
             if (active || inactiveDefault) add("state-$activeKey-color")
         }
         for (p in props) property(ctx, p)?.let { return it }
@@ -286,9 +295,30 @@ internal object HaStateColor {
 
     private val BADGE_THEME_NAMES = setOf("primary", "accent", "primary-text", "secondary-text")
 
+    /**
+     * HA's `--tile-color` (`hui-tile-card`'s `_computeStateColor`, then its CSS defaults): the card's `color` while the
+     * entity is active (`--state-inactive-color` otherwise); none for a person or device tracker (their badge has it);
+     * a light's own color, lifted for contrast; else the state color, and `--state-icon-color` or
+     * `--state-inactive-color` for a domain without one.
+     */
+    fun tile(ctx: VitroCardContext, config: CardConfig, s: EntityState?): Int {
+        if (s == null) return ctx.theme.stateInactiveColor
+        val active = HaStateActive.of(s)
+        val fallback = if (active) ctx.iconInk else ctx.colorOverride("state-inactive-color") ?: ctx.theme.stateInactiveColor
+        config.raw.text("color")?.let { c ->
+            return if (active) cssColor(ctx, c) ?: fallback else fallback
+        }
+        if (s.domain == "person" || s.domain == "device_tracker") return fallback
+        if (s.domain == "light") {
+            val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
+            if (rgb != null && rgb.size >= 3) return contrastLightColor(rgb[0], rgb[1], rgb[2])
+        }
+        return of(ctx, s) ?: fallback
+    }
+
     /** state-badge.ts:96–106,216–218. Only state colors use the caller's brightness and domain rules. */
     inline fun badge(ctx: VitroCardContext, s: EntityState?, color: RowStateColor, stateTint: () -> Int): Int {
-        val normal = ctx.theme.stateIconColor
+        val normal = ctx.iconInk
         if (s?.state == "unavailable") return of(ctx, s) ?: normal
         return when (color) {
             RowStateColor.STATE -> stateTint()
@@ -314,7 +344,7 @@ internal object HaStateColor {
      * brightness filter ([stateColorBrightness]) comes on top. [iconColor] is the color the badge inherits where the
      * state gives none: `--state-icon-color`, or what its parent sets (a buttons row's chip: `--secondary-text-color`).
      */
-    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.theme.stateIconColor): Int {
+    fun icon(ctx: VitroCardContext, s: EntityState?, hvacOverRgb: Boolean, iconColor: Int = ctx.iconInk): Int {
         if (s == null) return iconColor
         if (s.state == "unavailable") return of(ctx, s) ?: iconColor
         val rgb = (s.attributes["rgb_color"] as? List<*>)?.takeIf { it.size >= 3 }?.map { (it as? Number)?.toInt() }

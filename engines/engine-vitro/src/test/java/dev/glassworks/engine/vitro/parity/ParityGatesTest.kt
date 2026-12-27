@@ -641,6 +641,27 @@ class ParityGatesTest {
         assertEquals("the box's is only described", null, pairs.single { it.web === box }.vitro?.box)
     }
 
+    /** A description stands for a web text as a whole word only, and each copy in it for one (#4409). */
+    @Test
+    fun aDescriptionStandsForWholeWordsOnce() {
+        fun problems(said: String, vararg web: String) = ParityGates.matchTexts(web.map { run(it) }, emptyList(), listOf(said)).flatMap { it.problems }
+        assertEquals(emptyList<String>(), problems("Heating, 21 °C", "Heating", "21", "°C"))
+        assertTrue(problems("Heating, 21 °C", "1").single().startsWith("not in Vitro"))
+        assertTrue(problems("Heating, 21 °C", "Heat").single().startsWith("not in Vitro"))
+        assertTrue(problems("Heating, 21 °C", "21", "21").single().startsWith("not in Vitro"))
+    }
+
+    /** A number doesn't end at its separator, and a letter of any script is part of a word (#4409). */
+    @Test
+    fun aPartOfANumberOrAWordIsntAWord() {
+        fun missing(longer: String, web: String) = listOf(ParityGates.matchTexts(listOf(run(web)), listOf(run(longer))), ParityGates.matchTexts(listOf(run(web)), emptyList(), listOf(longer)))
+            .map { pairs -> pairs.first().problems.isNotEmpty() }.distinct().single()
+        for ((longer, web) in listOf("21.5 °C" to "21", "21,5 °C" to "5", "1,016 hPa" to "016", "客厅灯" to "灯", "Türöffner" to "ffner", "מקררים" to "מקרר", "light.desk_lamp" to "lamp"))
+            assertTrue("$web in $longer", missing(longer, web))
+        for ((longer, web) in listOf("21.5 °C" to "21.5", "Heating, 21" to "21", "It's 21." to "21", "客厅 灯" to "灯", "פתוח · 75%" to "פתוח", "Tür: offen" to "Tür", "21°C" to "21", "21°C" to "°"))
+            assertTrue("$web in $longer", !missing(longer, web))
+    }
+
     @Test
     fun visibleTextMustMatchExactly() {
         val same = ParityGates.matchTexts(listOf(run("Desk Lamp")), listOf(run("Desk Lamp")))

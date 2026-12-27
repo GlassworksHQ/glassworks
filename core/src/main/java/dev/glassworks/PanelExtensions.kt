@@ -8,12 +8,15 @@ import android.content.Context
 import android.view.MotionEvent
 import android.widget.FrameLayout
 import dev.glassworks.device.HomeAssistantLink
+import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
 import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.VoiceMicrophone
+import dev.glassworks.settings.settingsText
+import dev.glassworks.update.GithubRelease
 
 /** The boundary between the panel and optional installed code. Play has no implementation. */
 interface PanelExtensions {
@@ -27,18 +30,59 @@ interface PanelExtensions {
     fun settings(): List<SettingsSection>
     fun page(context: Context, restart: () -> Unit): SettingsSection
 
-    data class Offer(val id: String, val name: String, val description: String, val uses: List<String>)
+    data class Offer(val id: String, val name: String, val description: String, val uses: List<String>,
+        /** Who made it. */
+        val by: String = "")
+
+    companion object {
+        /** What a shard says it uses, in words: the Shards page, its card in the catalog, and setup. */
+        fun usesInWords(list: List<String>): String =
+            if (list.isEmpty()) settingsText("settings.shards.usesNothing")
+            else list.joinToString(", ") { u ->
+                when (u) {
+                    "network" -> settingsText("settings.shards.usesNetwork")
+                    "microphone" -> settingsText("settings.shards.usesMicrophone")
+                    "speaker" -> settingsText("settings.shards.usesSpeaker")
+                    "camera" -> settingsText("settings.shards.usesCamera")
+                    else -> u
+                }
+            }
+    }
 
     /** Released official shards this panel can add during setup. */
     fun offers(context: Context): List<Offer> = emptyList()
 
     /** Setup owns the restart, after its channel closes. */
     fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) {
-        done(if (ids.isEmpty()) null else dev.glassworks.settings.settingsText("settings.shards.github"))
+        done(if (ids.isEmpty()) null else settingsText("settings.shards.github"))
     }
 
     fun clear(context: Context): Boolean
     fun manage(context: Context, restart: () -> Unit): ManageExtensions
+
+    /** The extensions' own updates in Home Assistant, for the device [link] speaks for; null where the app brings them. */
+    fun updates(context: Context, link: UpdatesLink): Updates? = null
+
+    /** What [Updates] needs of the device and the app's own updates. Any thread. */
+    class UpdatesLink(
+        val publish: () -> Unit,
+        /** The entities themselves changed: Home Assistant lists them again. */
+        val entitiesChanged: () -> Unit,
+        /** Home Assistant asked for a check. */
+        val check: () -> Unit,
+        /** The app or the frame is updating: nothing else restarts the app meanwhile. */
+        val busy: () -> Boolean,
+        val restart: () -> Unit,
+    )
+
+    interface Updates {
+        fun entities(): List<ApiEntity>
+
+        /** The app's update check read these releases of the repo. */
+        fun listed(releases: List<GithubRelease>)
+        fun stop()
+    }
+
     /**
      * The extensions' layer over [root]. [covered]: something of the panel's is over the dashboard. [hideMenu] closes
      * the settings menu, for a card that can't wait under it (a shard's call, as a notification does). [page]: the

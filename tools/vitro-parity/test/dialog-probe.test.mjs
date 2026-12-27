@@ -265,6 +265,23 @@ test("actionDialog clicks a logbook card's newest entry and detects dialog-logbo
   });
 });
 
+test("actionDialog presses a media card's speakers and detects dialog-join-media-players (#4416)", async () => {
+  let presses = 0;
+  const join = makeEl('ha-icon-button', { attrs: { class: 'join-media' }, onClick: () => { presses++; } });
+  const card = makeEl('hui-media-control-card', { shadow: [join] });
+  await withFakeDom([card], () => {
+    assert.equal(actionDialog({ dialogKind: 'speakers' }), null);
+    assert.equal(actionDialog({ dialogKind: 'speakers' }), null);
+    assert.equal(presses, 1);
+  });
+  const dlg = makeEl('dialog', { rect: makeBox(310, 294, 580, 312) });
+  const box = makeEl('dialog-join-media-players', { shadow: [makeEl('ha-dialog', { shadow: [makeEl('wa-dialog', { shadow: [dlg] })] })] });
+  await withFakeDom([card, box], () => {
+    const open = actionDialog({ dialogKind: 'speakers' });
+    assert.deepEqual([open.el, open.mode, open.host], [dlg, 'dialog', 'dialog-join-media-players']);
+  });
+});
+
 test('a code dialog capture hides the blinking caret without blurring the input (#2220)', async () => {
   const input = makeEl('input');
   input.blur = () => assert.fail('code field lost focus');

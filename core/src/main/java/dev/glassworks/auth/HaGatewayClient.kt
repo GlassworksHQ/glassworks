@@ -10,6 +10,8 @@ import dev.glassworks.i18n.Catalog
 import dev.glassworks.manage.HaGateway
 import dev.glassworks.manage.HaUser
 import dev.glassworks.manage.WhoIs
+import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeProof
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -76,6 +78,25 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             if (!res.optBoolean("success", false)) return@signedIn null
             val list = res.optJSONArray("result") ?: return@signedIn null
             DashboardOptions.fromJson(list, includeAdmin = isAdmin)
+        }
+
+    /** Who signed in, by first name if they gave one, and the two colors of Home Assistant's default theme. Null: HA didn't say. */
+    class Greeting(val name: String?, val primary: String?, val accent: String?)
+
+    /**
+     * For setup's "Hi" (#1878): [accessToken]'s user, and `primary-color` and `accent-color` of the default theme as a dark
+     * screen gets it (`frontend/get_themes`; homeassistant/components/frontend `websocket_get_themes`). Home Assistant's
+     * own look has no colors there, and gives none.
+     */
+    internal fun greeting(haBase: String, accessToken: String): Greeting? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            val user = ask(ws, 1, JSONObject().put("type", "auth/current_user"))?.optJSONObject("result") ?: return@signedIn null
+            val themes = ask(ws, 2, JSONObject().put("type", "frontend/get_themes"))?.optJSONObject("result")
+            fun string(key: String) = (themes?.opt(key) as? String)?.takeIf { it.isNotEmpty() }
+            val theme = themes?.optJSONObject("themes")?.optJSONObject(string("default_dark_theme") ?: string("default_theme") ?: "")
+            val dark = theme?.optJSONObject("modes")?.optJSONObject("dark")
+            fun color(key: String) = (dark?.opt(key) ?: theme?.opt(key)) as? String
+            Greeting(user.optString("name").trim().takeIf { it.isNotEmpty() }, color("primary-color"), color("accent-color"))
         }
 
     /** One short-lived socket, one config at a time. get_panels applies per-user overrides absent from the dashboard list. */
@@ -205,11 +226,22 @@ class HaGatewayClient(private val tokens: HaTokenClient, private val connect: (S
             ProfileLanguage(value?.takeUnless { it.isNull("language") }?.optString("language")?.trim()?.takeIf { it.isNotEmpty() })
         }
 
-    /** What Home Assistant calls itself (`location_name`), or null when it didn't answer or has no name. */
-    fun homeName(haBase: String, accessToken: String): String? =
+    /** What Home Assistant says of itself ([HomeFacts]), or null when it didn't answer. */
+    fun homeFacts(haBase: String, accessToken: String): HomeFacts? =
         signedIn(haBase, accessToken) { ws, _ ->
-            ask(ws, 1, JSONObject().put("type", "get_config"))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
-                ?.optString("location_name")?.trim()?.take(MAX_NAME)?.takeIf { it.isNotEmpty() }
+            fun result(id: Int, type: String) = ask(ws, id, JSONObject().put("type", type))?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, "get_config") ?: return@signedIn null
+            HomeFacts.of(config, cloud = result(2, "cloud/status"))
+        }
+
+    /** What tells this Home Assistant from any other ([HomeProof]), or null when it didn't answer. */
+    fun homeProof(haBase: String, accessToken: String): HomeProof? =
+        signedIn(haBase, accessToken) { ws, _ ->
+            fun result(id: Int, msg: JSONObject) = ask(ws, id, msg)?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
+            val config = result(1, JSONObject().put("type", "get_config")) ?: return@signedIn null
+            val signed = result(2, JSONObject().put("type", "auth/sign_path").put("path", HomeProof.CONFIG).put("expires", HomeProof.SECONDS))
+            val path = signed?.optString("path")?.takeIf { it.startsWith(HomeProof.CONFIG + "?") } ?: return@signedIn null
+            HomeProof(HomeProof.mark(config) ?: return@signedIn null, path, localOnly = !config.has("external_url"))
         }
 
     /**

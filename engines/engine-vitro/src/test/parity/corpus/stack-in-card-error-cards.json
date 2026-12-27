@@ -1,0 +1,56 @@
+{
+ "title": "stack-in-card with cards Home Assistant can't make, a divider and a section: its error cards have no border there either",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:stack-in-card",
+  "cards": [
+   {
+    "type": "button",
+    "name": "Porch",
+    "entity": "light.porch"
+   },
+   {
+    "type": "divider"
+   },
+   {
+    "type": "section",
+    "label": "Outside"
+   },
+   {
+    "type": "button",
+    "name": "Hall",
+    "entity": "light.hall"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

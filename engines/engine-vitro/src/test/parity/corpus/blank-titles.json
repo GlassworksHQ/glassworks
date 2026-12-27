@@ -1,0 +1,91 @@
+{
+ "title": "Cards whose title is a space: each has its header, with its padding and no line in it",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "glance",
+    "title": " ",
+    "entities": [
+     "light.porch",
+     "light.hall"
+    ]
+   },
+   {
+    "type": "entities",
+    "title": " ",
+    "entities": [
+     "light.porch",
+     "light.hall"
+    ]
+   },
+   {
+    "type": "todo-list",
+    "entity": "todo.chores",
+    "title": " "
+   },
+   {
+    "type": "markdown",
+    "title": " ",
+    "content": "Text"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff",
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   },
+   "todo.chores": {
+    "state": "0",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Chores",
+     "supported_features": 12
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "todo.chores",
+    "pl": "local_todo",
+    "en": "Chores"
+   }
+  ],
+  "todo": {
+   "todo.chores": [
+    {
+     "summary": "Water the plants",
+     "uid": "item-1",
+     "status": "completed",
+     "due": null,
+     "description": null
+    }
+   ]
+  }
+ }
+}

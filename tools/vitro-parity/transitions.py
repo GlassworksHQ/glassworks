@@ -127,6 +127,8 @@ def transition_cases():
             case = {"title": f"{target}: {title} (transition)", "generated": MARK, "frames": ["s1"],
                     "expect": {k: after[k]["state"] for k in sorted(after) if ENTITY.search(json.dumps(card)) and k in json.dumps(card)},
                     "transition": {"states": change, "source": avail}, "card": card, "fixture": fx}
+            if target in sweep.ORACLE_TARGETS:
+                case["fixture"] = {"oracle_patch": sweep.ORACLE_TARGETS[target], **fx}
             if not case["expect"]:
                 del case["expect"]
             out[f"{PREFIX}{slug}-{name}"] = case

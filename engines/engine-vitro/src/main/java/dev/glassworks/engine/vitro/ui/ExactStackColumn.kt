@@ -10,6 +10,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.hasNoLine
 
 /**
  * A vertical stack that keeps its cards' exact heights (#2475): HA's vertical stack (`hui-stack-card`'s `#root`, and
@@ -68,6 +69,9 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     private var settlingY = false
     private var exactEnabled = true
 
+    /** What the gap between two shown cards (the middle divider) lost to whole px. */
+    internal var gapLostPx = 0f
+
     /** Extra CSS px above the first shown child compared to [paddingTop] (fractional padding). */
     protected open fun paddingTopDeltaPx(): Double = 0.0
 
@@ -78,8 +82,14 @@ open class ExactStackColumn(context: Context) : LinearLayout(context), ExactHeig
     protected open fun reportsExactHeight(): Boolean = true
 
     private fun topDelta(child: View): Double {
-        val lp = child.layoutParams as? CardParams ?: return 0.0
-        return if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+        val gap = if (gapLostPx == 0f || child === firstShown()) 0.0 else gapLostPx.toDouble()
+        val lp = child.layoutParams as? CardParams ?: return gap
+        return gap + if (lp.exactTopMarginPx.isNaN()) 0.0 else lp.exactTopMarginPx.toDouble() - lp.topMargin
+    }
+
+    private fun firstShown(): View? {
+        for (i in 0 until childCount) getChildAt(i).let { if (it.visibility != View.GONE) return it }
+        return null
     }
 
     private fun bottomDelta(child: View): Double {
@@ -302,7 +312,7 @@ open class ExactRow(
     context: Context,
     private val stretchToTallest: Boolean = false,
 ) : LinearLayout(context), ExactHeight, HandsOnOriginY {
-    class RowParams : LinearLayout.LayoutParams {
+    open class RowParams : LinearLayout.LayoutParams {
         internal var naturalWidth = -1
         internal var naturalHeight = -1
         internal var naturalMainHeight = -1
@@ -592,7 +602,7 @@ open class ExactRow(
 
 /**
  * A card header's [text] (one line or more) in a block that reports its exact height (#2475): [topCss] and [bottomCss]
- * CSS px of padding over and under it, and [linePx] device px a line, as GeckoView stacks them. The stacks'
+ * CSS px of padding over and under it, and 1.2 times its size a line, as GeckoView stacks them. The stacks'
  * `h1.card-header` has a 28.8 CSS px line (24 px at 1.2), 43.2 device px at 1.5x, where the view's line is 43. Its
  * baselines snap from the block's own exact top (#3502): "Lights" in a card at 0.4 px, its baseline 65.1 px down, is
  * drawn at 65.5, so 66.
@@ -602,7 +612,6 @@ internal class ExactTextBlock(
     val text: TextView,
     private val topCss: Float,
     private val bottomCss: Float,
-    private val linePx: Float,
 ) : FrameLayout(context), ExactHeight, MeasuresFromOriginY {
     init {
         clipChildren = false
@@ -611,7 +620,7 @@ internal class ExactTextBlock(
     }
 
     override val exactHeightPx: Float
-        get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, linePx)
+        get() = (topCss + bottomCss) * resources.displayMetrics.density + exactLinesPx(text, 1.2f * text.textSize)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         // From where the view starts its lines to where GeckoView does: the block's fraction, and the padding's own.
@@ -630,8 +639,12 @@ internal fun TextView.startLinesAt(px: Float) {
     forceLayout()
 }
 
-/** A text's exact height, device px: [linePx] for each of its lines. NaN when it's GONE or has no lines. */
+/** A text's exact height, device px: [linePx] for each of its lines, none for one that [hasNoLine]. NaN when it's GONE or has no lines. */
 internal fun exactLinesPx(text: TextView, linePx: Float): Float {
     val lines = text.lineCount
-    return if (text.visibility == View.GONE || lines <= 0) Float.NaN else lines * linePx
+    return when {
+        text.visibility == View.GONE || lines <= 0 -> Float.NaN
+        text.text.isNotEmpty() && text.hasNoLine -> 0f
+        else -> lines * linePx
+    }
 }

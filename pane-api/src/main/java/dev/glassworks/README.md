@@ -59,7 +59,7 @@ It's its own Gradle module, `:glassworks-pane-api` in `pane-api/`, and the core 
 | `EntityRegistry` | Builds the device's entity list from the core's entities and every pane's, and refuses two entities with the same object id. |
 | `PaneDefinition` | What the core knows about a pane for the whole process, also while it isn't running: its on/off, setup steps, settings sections and adb extras. |
 | `PaneSwitch` | A pane's on/off (#67): a flag in the pane's own settings file. The shell runs the pane only while it is on. The settings switch, the setup card, the Home Assistant switch and the adb extra all come from it. |
-| `LocalRelays` | A pane that switches mains relays wired to the panel. The core fills the screen with a card for each while Home Assistant is unreachable (#3524). A new panel with relays only needs a pane that implements this. |
+| `LocalRelays` | A pane that switches mains relays wired to the panel. The core fills the screen with a lamp to tap for each while Home Assistant is unreachable (#3524). A new panel with relays only needs a pane that implements this. |
 | `RelayNames` | What the person calls those relays, kept on the panel: the store, the settings fields and the Home Assistant text entity for each, the same on every panel. A `LocalRelays` pane makes one and passes the names to its `LocalRelay`s. |
 | `SetupStep` | Something first-boot setup waits for from a pane: state plus setup channel requests. |
 | `PaneChoice` | A pane's card on setup's Panes step: a title, a line and a switch. |
@@ -403,9 +403,10 @@ starts and the channel still answers. `FramePanesTest` checks a frame's step and
 fake frame.
 
 **On the panel, panes are a group.** The setup screen's Panes step only chooses: one card per
-`setupChoice` in definition order, a title, a line under it and a switch. Continue calls every card's
+`setupChoice` in definition order, an icon, a title and a line under it, lit while it's on. Continue calls every card's
 `apply(on)` off the main thread, each within 30 s; it returns null or why not, in words. Then each
-pane that is on has its steps under Panes, in order. A step draws its own card: `title` names its row in the rail,
+pane that is on has its own steps, in order. A pane whose first step asks whether to use it at all (`asksItself`, the
+radio's) has no card on the panel, and its step always follows. A step draws its own card: `title` names it,
 and `screen(context, host)` returns a `SetupScreen` that fills a `SetupCard` (title, body, content,
 status, primary and secondary buttons) and calls `host.next()` when it is answered. The shell names
 no pane. `GlassworksRuntime.setupPanes` pairs each choice with its steps and leaves out a pane with
@@ -467,7 +468,7 @@ Manage asks for the panel's code before a change.
 **Order.** `settingsOrder` puts the core's Dashboard, Screen and Network first, then the panes'
 sections in definition order (Voice, Music, Radio, Wall base, Time zone), then Log, Security, Labs
 and About: the Manage page's nav (#33). A section without items is left out. The panel's menu draws them
-in the same rail as setup (`ui/GroupedRail`): the panes' sections under a Panes group that opens while
+in its nav: the panes' sections under a Panes group that opens while
 one of them is picked. Panes whose `master` is off fold under "Off · N" at the end of the group
 (#212); the fold opens while one of them is picked. Every pane's row has a status chip after its name
 (#243): Running, On, Off, Can't run or Problem, from `paneState`, which the Manage page uses too. A

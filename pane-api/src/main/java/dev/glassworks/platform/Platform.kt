@@ -190,6 +190,12 @@ open class PlatformApi(
     val hasDoubleRoundRect: Boolean get() = apiLevel >= 29
 
     /**
+     * An app can keep what it draws as a recording of its own (`android.graphics.RenderNode`, Android 10). Below it, a drawable is
+     * recorded again whenever its view is.
+     */
+    val hasRenderNode: Boolean get() = apiLevel >= 29
+
+    /**
      * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
      * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
      */
@@ -206,6 +212,9 @@ open class PlatformApi(
      * loads at its default instance only, and other weights are the nearest static face or a synthesized bold.
      */
     val hasTypefaceBuilder: Boolean get() = apiLevel >= 26
+
+    /** A bitmap's pixels lie outside the app's Java heap (API 26); before, they count against its limit. */
+    val hasNativeBitmaps: Boolean get() = apiLevel >= 26
 
     /**
      * A clickable view takes keyboard focus by itself (`View.FOCUSABLE_AUTO`, Android 8), and `View.getFocusable`
@@ -225,6 +234,12 @@ open class PlatformApi(
      * it, Clarity's frame split (dev.glassworks.clarity.ClarityFrames) records nothing.
      */
     val hasFrameMetrics: Boolean get() = apiLevel >= 26
+
+    /** `View.setImportantForAutofill` is Android 8's: before, no autofill service reads a view. */
+    private val hasAutofill: Boolean get() = apiLevel >= 26
+
+    /** No autofill service may read what's typed in [view], or offer to keep it. */
+    fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
 
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
@@ -651,6 +666,7 @@ open class PlatformApi(
     }
 
     private object Api26 {
+        fun noAutofill(view: View) { if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
         fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
     }
 

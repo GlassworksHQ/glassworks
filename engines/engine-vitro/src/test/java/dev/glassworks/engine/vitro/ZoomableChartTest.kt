@@ -272,11 +272,11 @@ class ZoomableChartTest {
 
     @Test fun aZoomKeepsNoCopyOfTheData() {
         val line = dev.glassworks.engine.vitro.cards.ChartLine(doubleArrayOf(0.0, 1.0), doubleArrayOf(1.0, 2.0), 0)
-        val spec = dev.glassworks.engine.vitro.cards.LineChartSpec(listOf(line), 0, 1, "W", 200f, false, 1.0, 2.0, 30f, 4, 5.0, true, 0, "month")
+        val spec = dev.glassworks.engine.vitro.cards.LineChartSpec(listOf(line), 0, 1, "W", 200f, false, 1.0, 2.0, 30f, 4, 5.0, true, "month")
         val at = spec.at(ChartZoom(40.0, 60.0))
         assertSame(spec.lines, at.lines)
-        assertEquals(listOf<Any?>(0L, 1L, "W", 200f, false, 1.0, 2.0, 30f, 4L, 5.0, true, 0L, "month", ChartZoom(40.0, 60.0)),
-            at.run { listOf(xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, windowStart, timeAxisPeriod, zoom) })
+        assertEquals(listOf<Any?>(0L, 1L, "W", 200f, false, 1.0, 2.0, 30f, 4L, 5.0, true, "month", ChartZoom(40.0, 60.0)),
+            at.run { listOf(xMin, xMax, unit, heightCss, containLabel, minYAxis, maxYAxis, paddingYAxis, minInterval, labelMinutes, fitYData, timeAxisPeriod, zoom) })
     }
 
     @Test fun aFingerUpOrDownScrollsThePageZoomedOrNot() {

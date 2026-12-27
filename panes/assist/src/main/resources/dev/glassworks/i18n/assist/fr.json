@@ -3,7 +3,7 @@
   "assist.certificate": "Le modèle du mot d’activation n’a pas pu être téléchargé : le panneau n’a pas pu vérifier le certificat de GitHub. Vérifie la date et l’heure du panneau.",
   "assist.checkFailed": "Échec de la vérification du modèle",
   "assist.default": " · valeur propre au mot",
-  "assist.detail": "Assist et minuteurs",
+  "assist.detail": "Demande à voix haute",
   "assist.dialog.listen": "Commencer l’écoute",
   "assist.dialog.title": "Assist",
   "assist.dialog.type": "Écrire plutôt",

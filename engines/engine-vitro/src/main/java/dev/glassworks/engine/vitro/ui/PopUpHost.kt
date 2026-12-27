@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
@@ -56,16 +57,29 @@ internal class PopUpHost(private val owner: VitroView) {
     val over: Int? get() = open?.view
 
     /** The hash the address of view [index] keeps while its pop-up is open or about to be. */
-    fun hashOn(index: Int): String = asked?.takeIf { it.first == index }?.second.orEmpty()
+    fun hashOn(index: Int): String = if (asked?.first == index) pageUrl?.let(FrontendLinks::fragmentOf).orEmpty() else ""
 
     /** [url] as Back's history keeps it: a page left with its pop-up open comes back without it. */
     fun plain(url: String): String = if (open == null) url else FrontendLinks.withoutFragment(url)
 
     /** The pop-up of [view] that [url]'s fragment names, or null. */
-    private fun named(view: ViewConfig, url: String?): BubblePopUp? = url?.let(FrontendLinks::fragmentOf)?.let { BubblePopUps.of(view)[it] }
+    private fun named(view: ViewConfig, url: String?): BubblePopUp? {
+        val hash = url?.let(FrontendLinks::fragmentOf) ?: return null
+        val popUps = BubblePopUps.of(view)
+        return popUps[hash] ?: popUps.values.lastOrNull { FrontendLinks.matchesPopUpHash(hash, it.hash) }
+    }
+
+    // The view can predate get_config. Check the current release and theme even for a link on the same view.
+    private fun drawable(view: ViewConfig, url: String?) = named(view, url)?.takeIf { reason(view, it) == null }
 
     /** Whether Vitro itself opens the pop-up [url] names on [view]. */
-    fun draws(view: ViewConfig, url: String?): Boolean = named(view, url)?.let { reason(view, it) == null } == true
+    fun draws(view: ViewConfig, url: String?): Boolean = drawable(view, url) != null
+
+    /** Use the same native pop-ups for plain links as for a navigation action on this view. */
+    fun linkHashes(view: ViewConfig): Set<String> =
+        FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList)) {
+            BubblePopUps.of(view).values.mapNotNullTo(LinkedHashSet()) { if (reason(view, it) == null) it.hash else null }
+        }
 
     /** Each pop-up's cards the theme has a say in, whose last answer is kept with them: a pop-up lives as long as its view's config. */
     private val themedIn = java.util.WeakHashMap<BubblePopUp, Pair<IslandScripts, ThemedBubbles>>()
@@ -75,6 +89,8 @@ internal class PopUpHost(private val owner: VitroView) {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
         NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
+        // One that's open stays as it is.
+        if (open?.let { it.view == view.index && it.hash == popUp.hash } != true) owner.iconSetReason(NamedIcons.of(popUp, scripts))?.let { return it }
         bubblePopUpReason(themeOf(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
         val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, view.theme, scripts)).also { themedIn[popUp] = it }).second
@@ -85,10 +101,11 @@ internal class PopUpHost(private val owner: VitroView) {
     }
 
     /** The page is about to show [view] at [url]: its pop-up opens with it, and any other closes. */
-    fun ask(view: ViewConfig, url: String?) {
+    fun ask(view: ViewConfig, url: String?): Boolean {
         pageUrl = url
-        asked = named(view, url)?.takeIf { reason(view, it) == null }?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         open?.let { if (asked != it.view to it.hash) drop(it) }
+        return asked != null
     }
 
     /** The address moved to [url] on [view], already on screen: a link to a pop-up opens it, and closes it when it's the one open. */
@@ -100,7 +117,7 @@ internal class PopUpHost(private val owner: VitroView) {
             return
         }
         pageUrl = url
-        asked = named(view, url)?.let { view.index to it.hash }
+        asked = drawable(view, url)?.let { view.index to it.hash }
         if (asked == null) was?.let(::dismiss) else {
             was?.let(::drop)
             show(view)
@@ -199,7 +216,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun context(view: ViewConfig, popUp: BubblePopUp): VitroCardContext? {
         val theme = themeOf(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-        val hashes = FrontendLinks.popUpHashes(view, IslandScripts.of(owner.resourcesList))
+        val hashes = linkHashes(view)
         return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
     }
 

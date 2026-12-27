@@ -24,7 +24,7 @@ object HaDuration {
      */
     fun format(state: String, unit: String, precision: Int?, locale: FrontendLocale = HaLocale.current): String? {
         if (unit !in UNITS) return null
-        var v = jsParseFloat(state) ?: return null
+        var v = HaFormat.jsParseFloat(state)
         // round(parseFloat(state), precision): Math.round(v * 10^p) / 10^p.
         if (precision != null) {
             val scale = 10.0.pow(precision)
@@ -45,22 +45,4 @@ object HaDuration {
         // The sign is the first field's: the others are written without it.
         return data.listUnitNarrow(first, data.unitNarrow(kotlin.math.abs(rest.toLong()), small))
     }
-
-    /**
-     * JavaScript's `parseFloat`: the longest number at the start of [s] after JS's whitespace (`StrWhiteSpaceChar`: tab,
-     * VT, FF, the BOM, every space separator, and LF, CR, U+2028 and U+2029), else null (NaN). Not Kotlin's
-     * `trimStart`, which keeps the BOM and drops U+001C..U+001F, which JS reads as junk (#1761).
-     */
-    private fun jsParseFloat(s: String): Double? {
-        val m = NUMBER.find(s.trimStart { it in JS_SPACES || Character.getType(it) == Character.SPACE_SEPARATOR.toInt() }) ?: return null
-        return when (val t = m.value) {
-            "Infinity", "+Infinity" -> Double.POSITIVE_INFINITY
-            "-Infinity" -> Double.NEGATIVE_INFINITY
-            else -> t.toDoubleOrNull()
-        }
-    }
-
-    private const val JS_SPACES = "\t\n\u000b\u000c\r\ufeff\u2028\u2029"
-
-    private val NUMBER = Regex("""^[+-]?(Infinity|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)""")
 }

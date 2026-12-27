@@ -86,12 +86,16 @@ internal class DialInfo(
         textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, size, ctx.context.resources.displayMetrics)
         cssTypeface = VitroFonts.typeface(ctx.context, weight, size)
     }
+    /** `.info`'s `--ha-font-size-l`, and `.label`'s `--ha-font-weight-medium`, for its two small lines. */
+    private val infoCss = ctx.pageSize(PageSize.L)
+    private val infoWeight = ctx.pageWeight(PageWeight.MEDIUM)
+
     // The info texts: sized for the dial's size class in [sizeTexts].
-    private val labelPaint = textPaint(16f, Inter.MEDIUM).apply { textAlign = Paint.Align.CENTER }
+    private val labelPaint = textPaint(infoCss, infoWeight).apply { textAlign = Paint.Align.CENTER }
     private val bigPaint = textPaint(57f, Inter.REGULAR)
     private val unitPaint = textPaint(57f * 0.33f, Inter.REGULAR)
     private val decPaint = textPaint(57f * 0.42f, Inter.REGULAR)
-    private val curPaint = textPaint(16f, Inter.MEDIUM)
+    private val curPaint = textPaint(infoCss, infoWeight)
     private val offPaint = textPaint(36f, Inter.REGULAR).apply { textAlign = Paint.Align.CENTER }
     private var sizedFor: DialSize? = null
 
@@ -208,7 +212,7 @@ internal class DialInfo(
         if (sizedFor == sc) return
         sizedFor = sc
         val big = when (sc) { DialSize.LG -> 57f; DialSize.MD -> 44f; else -> 32f }
-        val info = if (sc == DialSize.SM) 14f else 16f
+        val info = if (sc == DialSize.SM) 14f else infoCss
         bigPaint.textSize = cssText(big)
         decPaint.textSize = cssText(big * 0.42f)
         unitPaint.textSize = cssText(big * 0.33f)
@@ -234,8 +238,7 @@ internal class DialInfo(
      * the leading split over them ([CssLineBoxSpan.geckoAbove]), so 16 px Roboto on its 38.4 px line is 27.7 px down,
      * where Blink's split gives 27.4 and the glyphs land a device px higher in a text drawn at whole px (the label and
      * the current temperature, #1314), and the big number's whole part and decimals: a device px high on the device run
-     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state and the humidifier's
-     * bottom unit keep [lineBaseline].
+     * with Blink's split (#2235), and its unit (a device px high in More Info's dial, #2235). The state keeps [lineBaseline].
      */
     private fun geckoLineBaseline(top: Float, lineH: Float, p: Paint): Float {
         p.primaryMetrics(fmBuf, metricsPaint)
@@ -285,7 +288,10 @@ internal class DialInfo(
             Small.NONE -> false
         }
         val primaryH = when (primary) { Primary.STATE -> stateLine; null -> 0f; else -> numberH }
-        val curBase = if (curShown) infoLine else emptyLine
+        // A water heater's line without a reading, and that of a climate's humidity, has a no-break space in it: a line of text
+        // (`<p class="label">&nbsp;</p>`), so "Unavailable" over it sits higher than over an empty one (#4455).
+        val blankLine = dial.waterHeater || dial.humidifier && !showSecondary
+        val curBase = if (curShown || blankLine) infoLine else emptyLine
         val labelBase = if (label.isEmpty()) emptyLine else infoLine
         val gaps = if (!showLines) 0f else if (primary != null) 2f * gap else gap
         val (labelH, curH) = GeckoInfoColumn.shrink(
@@ -566,16 +572,17 @@ internal class DialInfo(
         val sideX = x + bigWidths.of(whole)
         val decLine = 1.33f * decPaint.textSize
         val decTop = top + boxH - 4f * dp - decLine
-        if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
         val unitLine = 1.2f * unitPaint.textSize
         if (dial.humidifier) {
             // `.addon.bottom`: a baseline-aligned row; the empty decimals' box has its baseline at its bottom, and
-            // the unit has 4 px under it, so the shared baseline sits the unit's descent and 4 px above the row's end.
-            val unitAbove = lineBaseline(0f, unitLine, unitPaint)
-            val baseline = top + boxH - 4f * dp - (unitLine - unitAbove + 4f * dp)
+            // the unit has 4 px under it, so the shared baseline sits the unit's descent and 4 px above the row's end. The
+            // decimals are on it too (#4455).
+            val baseline = geckoSnappedBaseline(top + boxH - 8f * dp - unitLine, unitLine, unitPaint)
+            if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, baseline, decPaint)
             val unitX = sideX + (if (dec.isEmpty()) 0f else decWidths.of(dec)) + 2f * dp
             canvas.drawText(unit, unitX + unitWidths.start, baseline, unitPaint)
         } else {
+            if (dec.isNotEmpty()) canvas.drawText(dec, sideX + decWidths.start, geckoSnappedBaseline(decTop, decLine, decPaint), decPaint)
             // The unit's line ends where the decimals' starts; GeckoView puts its baseline as it does theirs. Blink's
             // split and an unsnapped float drew it a device px high in More Info's dial (#2235).
             canvas.drawText(unit, sideX + unitWidths.start, geckoSnappedBaseline(decTop - unitLine, unitLine, unitPaint), unitPaint)

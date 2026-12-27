@@ -18,6 +18,9 @@ import java.util.concurrent.TimeUnit
 internal object ImagePool {
     const val THREADS = 3
 
+    /** How many of them pictures read for a box may take. */
+    const val LARGE = THREADS - 1
+
     private val queue = LinkedBlockingDeque<Runnable>()
 
     /**
@@ -27,6 +30,32 @@ internal object ImagePool {
     val executor: ExecutorService =
         ThreadPoolExecutor(THREADS, THREADS, 0L, TimeUnit.MILLISECONDS, queue) { r -> Thread(r, "vitro-img").apply { isDaemon = true } }
             .apply { prestartAllCoreThreads() }
+
+    private val largeWaiting = java.util.ArrayDeque<Runnable>()
+    private var largeRunning = 0
+
+    /**
+     * Runs [task], which reads a picture for its box, on the pool when fewer than [LARGE] of them do. They're decoded one at a time
+     * ([ImageBody]) and wait for each other, and a page of photos would have every thread wait: the last one is for the small pictures.
+     */
+    fun executeLarge(task: Runnable) {
+        synchronized(largeWaiting) {
+            if (largeRunning == LARGE) { largeWaiting.add(task); return }
+            largeRunning++
+        }
+        runLarge(task)
+    }
+
+    /** [executeLarge] for a picture read for a box, else the pool itself. */
+    fun forBox(box: PictureBox?): java.util.concurrent.Executor = if (box == null) executor else java.util.concurrent.Executor(::executeLarge)
+
+    private fun runLarge(task: Runnable): Unit = executor.execute {
+        try {
+            task.run()
+        } finally {
+            synchronized(largeWaiting) { largeWaiting.poll().also { if (it == null) largeRunning-- } }?.let(::runLarge)
+        }
+    }
 
     /** True only if [task] was removed before any worker took it. Its caller must finish the load. */
     fun remove(task: Runnable): Boolean = queue.remove(task)

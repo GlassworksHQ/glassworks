@@ -116,6 +116,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** A group's attribute value takes a member's translation and icon. */
     GROUP_ATTRIBUTE_VALUES(2026, 12),
 
+    /** Playback buttons wrap below the volume controls in narrow entities rows. */
+    MEDIA_ROW_WRAP(2026, 12),
+
     /** The media control card shows Stop for a paused player that can't play. */
     MEDIA_CARD_PAUSED_STOP(2026, 12),
 
@@ -167,4 +170,7 @@ enum class HaChange(val year: Int, val month: Int) {
 
     /** The logbook gives the cloud's user a link icon and knows it as "Home Assistant Link"; before, a cloud. */
     LINK_USER_ICON(2026, 12),
+
+    /** Energy keeps the query when selecting the first tab and offers combining sources on detail tabs. */
+    ENERGY_PANEL_COMBINE(2026, 12),
 }

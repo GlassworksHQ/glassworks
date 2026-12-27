@@ -27,6 +27,7 @@ import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.cards.DialogCorners
 import dev.glassworks.engine.vitro.cards.HaBrandPictures
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.ScrollableFades
 import dev.glassworks.engine.vitro.cards.borderNeutralQuiet
 import dev.glassworks.engine.vitro.cards.lineBox
 import dev.glassworks.engine.vitro.cards.stateColorBrightness
@@ -81,7 +82,19 @@ internal class TargetPickerView(
     private val chipsContainerRef: View
     private val search: EditText
     private val chips = MirrorLinearLayout(ctx.context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP }
-    private val list = ListView(ctx.context)
+    private val list = object : ListView(ctx.context) {
+        private val fades = ScrollableFades(this, ctx)
+
+        override fun dispatchDraw(canvas: Canvas) {
+            super.dispatchDraw(canvas)
+            // The adapter keeps only visible rows. A whole row beyond either edge exceeds the fade threshold.
+            if (childCount == 0) return fades.draw(canvas, 0, 0)
+            val above = if (firstVisiblePosition > 0) Int.MAX_VALUE else listPaddingTop - getChildAt(0).top
+            val below = if (lastVisiblePosition < count - 1) Int.MAX_VALUE
+                else getChildAt(childCount - 1).bottom + listPaddingBottom - height
+            fades.draw(canvas, above, below)
+        }
+    }
 
     /** Chrome views exposed internally for device parity region checks (#2122). */
     internal val sheetSurface: View get() = surface

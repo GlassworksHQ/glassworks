@@ -27,8 +27,7 @@ class StrategyPanelsTest {
         assertNull(StrategyPanels.of(StrategyPanels.config("climate").also { it.getJSONArray("views").put(JSONObject()) }, "climate"))
         assertEquals("security", StrategyPanels.of(StrategyPanels.config("security"), "security"))
         assertEquals("maintenance", StrategyPanels.of(StrategyPanels.config("maintenance"), "maintenance"))
-        // Not a summary's panel Vitro draws (yet): no panel.
-        assertNull(StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
+        assertEquals("energy", StrategyPanels.of(StrategyPanels.config("energy"), "energy"))
     }
 
     @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
@@ -42,7 +41,12 @@ class StrategyPanelsTest {
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/energy"))
+        val config = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val url = "http://192.0.2.10:8123/energy"
+        assertTrue(StrategyPanels.webOnly(url, config))
+        assertTrue(StrategyPanels.webOnly("$url?historyBackish=1", config))
+        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", config))
+        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", config))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {

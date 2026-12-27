@@ -28,7 +28,7 @@ class AppScreenTest {
             override fun press(key: PanelScreen.Key, done: (String?) -> Unit) { did += key.name; done(null) }
         }
         show = { did += "name $it"; null }
-        banner = { who, _ -> did += "banner $who"; null }
+        banner = { who, watches, _ -> did += (if (watches) "watched by " else "banner ") + who; null }
     }
     private val tap = ManageRemote.Gesture.read("0.5,0.5,0")!!
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
@@ -39,7 +39,7 @@ class AppScreenTest {
         idle()
         assertTrue(did.isEmpty())
         assertTrue(why!!.contains("has ended"))
-        screen.banner = { _, _ -> "It can't draw." }
+        screen.banner = { _, _, _ -> "It can't draw." }
         assertEquals("It can't draw.", screen.controlled("Alex") {})
         assertFalse(screen.inControl)
     }
@@ -63,5 +63,25 @@ class AppScreenTest {
         assertTrue(did.isEmpty())
         screen.controlled(null) {}
         assertNull(screen.identify("Kitchen panel"))
+    }
+
+    /** Someone who only watches is announced the same way, and nothing they send lands. */
+    @Test fun watchingIsSaidAndTouchesNothing() {
+        assertNull(screen.watched("Alex") {})
+        assertEquals(listOf("watched by Alex"), did)
+        assertTrue(screen.saysWho && !screen.inControl)
+        screen.touch(tap) {}
+        screen.press(PanelScreen.Key.BACK) {}
+        idle()
+        assertEquals(listOf("watched by Alex"), did)
+        assertTrue(screen.identify("Kitchen panel")!!.contains("watching this panel"))
+        // From control to watching: a touch still on its way is dropped.
+        screen.controlled("Alex") {}
+        screen.touch(tap) {}
+        screen.watched("Alex") {}
+        idle()
+        assertFalse(did.toString(), "touch" in did)
+        screen.controlled(null) {}
+        assertFalse(screen.saysWho)
     }
 }

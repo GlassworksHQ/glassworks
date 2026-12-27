@@ -247,6 +247,10 @@ carry it.
   `custom:slider-entity-row`). MIT, Copyright (c) 2019 Thomas Lovén. Ported from
   https://github.com/thomasloven/lovelace-slider-entity-row at tag `v17.5.0` in
   `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/SliderRowModel.kt`, which stays under MIT.
+- **multiple-entity-row** (what each of its values, headers and formats says, for Vitro's native
+  `custom:multiple-entity-row`). MIT, Copyright (c) 2019 Ben Tomlin. Ported from
+  https://github.com/benct/lovelace-multiple-entity-row at tag `v4.13.1` in
+  `engines/engine-vitro/src/main/java/dev/glassworks/engine/vitro/cards/MultiEntityRowModel.kt`, which stays under MIT.
 - **swipe-card** and the **Swiper** pagination it shows (the pager's sizing and its bullets, for Vitro's native
   `custom:swipe-card`). swipe-card: MIT (its `package.json`), Bram Kragten, https://github.com/bramkragten/swipe-card at
   tag `v5.0.0`. Swiper 6: MIT, Copyright (c) Vladimir Kharlampidi, https://github.com/nolimits4web/swiper. Ported in
@@ -394,6 +398,9 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
     `e1d6480102fed30739fead0faee463101f892c8f` (SHA-256
     `29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031`)
   - Used by the app's own screens: voice overlay, timers, settings menu, setup and loading screens.
+- `assets/manage/inter.woff2`: a subset of the same **Inter** (Latin letters, figures and signs; both axes; no hinting), made
+  from `res/font/inter.ttf` by `tools/branding/subset-inter.py`. The panel's Manage page and QR-code pages load it. OFL-1.1,
+  the same copyright, which stays in the file.
 - `assets/setup/`: the setup page the panel serves at `/setup` (#34), a build of Kiln's setup steps
   (`kiln/apps/kiln/lan/`). This project's code is MIT. It bundles:
   - **React** and **React DOM** 19.3.0, **scheduler** 0.28.0: MIT, "Copyright (c) Meta Platforms, Inc.

@@ -143,7 +143,28 @@ data class ViewImageBackground(
             val url = (match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } }).trim()
             if (url.isEmpty()) return null
 
-            val rest = (trimmed.substring(0, match.range.first) + " " + trimmed.substring(match.range.last + 1)).trim()
+            val rest = parseRest(trimmed.substring(0, match.range.first) + " " + trimmed.substring(match.range.last + 1)) ?: return null
+            return ViewImageBackground(
+                image = url,
+                fallbackColor = fallbackColor,
+                color = rest.color,
+                size = rest.size,
+                alignX = rest.alignX,
+                alignY = rest.alignY,
+                repeatX = rest.repeatX,
+                repeatY = rest.repeatY,
+                opacity = 1f,
+                fixed = rest.fixed,
+            )
+        }
+
+        /** What stands beside the image in one layer of a CSS `background`. */
+        internal class Rest(
+            val color: Int?, val size: Size, val alignX: Align, val alignY: Align, val repeatX: Boolean, val repeatY: Boolean, val fixed: Boolean,
+        )
+
+        /** [rest], a layer without its image: color, position and size, repeat, attachment and box, in any order. Null when it isn't valid. */
+        internal fun parseRest(rest: String): Rest? {
             val tokens = tokenize(rest)
 
             // CSS shorthand defaults when omitted: position 0% 0%, size auto, repeat repeat, attachment scroll.
@@ -188,7 +209,8 @@ data class ViewImageBackground(
                         repeatX = r.first
                         repeatY = r.second
                     }
-                    low == "fixed" || low == "scroll" -> {
+                    low == "border-box" || low == "padding-box" || low == "content-box" -> Unit // the page has neither
+                    low == "fixed" || low == "scroll" || low == "local" -> {
                         if (attachmentSeen) return null
                         attachmentSeen = true
                         fixed = low == "fixed"
@@ -212,18 +234,7 @@ data class ViewImageBackground(
                 parsePositionTokens(posTokens) ?: return null
             }
 
-            return ViewImageBackground(
-                image = url,
-                fallbackColor = fallbackColor,
-                color = color,
-                size = size,
-                alignX = alignX,
-                alignY = alignY,
-                repeatX = repeatX,
-                repeatY = repeatY,
-                opacity = 1f,
-                fixed = fixed,
-            )
+            return Rest(color, size, alignX, alignY, repeatX, repeatY, fixed)
         }
 
         private fun parseRepeat(raw: String): Pair<Boolean, Boolean>? = when (raw.trim().lowercase(Locale.ROOT)) {

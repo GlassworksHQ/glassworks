@@ -71,6 +71,9 @@ object RadioTwin {
         return out
     }
 
+    /** The key of the role's item on the radio's page. */
+    const val ROLE_KEY = "Role"
+
     /** The roles, without Off (the page's switch turns it off). A new role asks first, with the panel's words. */
     private fun role(def: RadioDefinition, send: Send) = SettingsItem.Choice(
         ROLE,
@@ -85,7 +88,7 @@ object RadioTwin {
         val r = Request.Mode(m)
         if (!start(def, r)) return@Choice done(BUSY)
         sending(def, r) { send.send(r) { why -> def.twinGuard.finish(r); if (why == null) def.choosing = false; done(why) } }
-    }.keyed("Role")
+    }.keyed(ROLE_KEY)
 
     /**
      * The backup the agent waits for before it replaces the radio's firmware (#2821), only while it waits: the

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.entityNotFoundWarning
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.showTimestampOr
@@ -64,6 +65,10 @@ class EntitiesCardView(
         if (col.visibility == GONE || headerFooter?.none != true) return 0
         return CssMinContent.naturalWidthPx(col) + paddingLeft + paddingRight
     }
+    /** The header's height and the title's place in it, by the title's size now. */
+    private var fitTitle: () -> Unit = {}
+    override fun onTitleFont() = fitTitle()
+
     /** The card's title and rows ([build]), stacked at their unrounded heights. */
     private var column: FractionalColumn? = null
 
@@ -154,7 +159,7 @@ class EntitiesCardView(
         // unrounded heights ([FractionalColumn]): the header's 64.8 px, a divider's 1 px, a two-line row's 44.8 and an
         // icon row's 40.17 put everything under them a fraction of a device px lower, which Gecko snaps where it falls.
         val col = FractionalColumn(ctx.context).apply {
-            setPadding(0, 0, 0, ctx.px(16f))
+            cssPadding(ctx, 0f, 16f)
             // In a card lower than its rows they run on over the padding, to the card's edge, as `#states`' overflow does.
             clipToPadding = false
         }.also { column = it }
@@ -163,9 +168,10 @@ class EntitiesCardView(
         val parts = EntitiesHeaderFooter.parts(ctx, config.raw) { id, cb -> observe(id, cb) }.also { headerFooter = it }
         val title = config.title
         // `icon`: an `ha-icon` before the title in the `.card-header`, which shows with it alone too: the `.name` has a
-        // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1).
+        // line box with a title or an icon (hui-entities-card.ts:215-239, frontend 20261125.1), but for a title of spaces.
         val headerIcon = config.icon
-        val nameLine = title != null || headerIcon != null
+        val nameLine = title?.collapses() == false || headerIcon != null
+        val headerStays = title != null || headerIcon != null
         val rows = config.entities()
         // The title's header sits in the same column as the rows, but outside HA's `#states`: no row gap counts it.
         var headerView: View? = null
@@ -188,7 +194,7 @@ class EntitiesCardView(
         fun headerToggleOn(): Boolean = explicitToggle ?: (titleKey && shownToggleIds().size >= 2)
         // The `.card-header` shows with a title, or with the header toggle on: an empty `.name` then, as tall as the
         // toggle (parity case s-entities-title-empty, #1044).
-        if (nameLine || toggleConfigured) {
+        if (headerStays || toggleConfigured) {
             // `.card-header`'s flex row runs from the right in a right-to-left page ([MirrorLinearLayout]).
             val header = object : dev.glassworks.engine.vitro.ui.MirrorLinearLayout(ctx.context) {
                 // The header toggle's touch target, a little larger than it ([SwitchTouchTarget]).
@@ -199,18 +205,7 @@ class EntitiesCardView(
             }.apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), ctx.px(16f))
-                // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
-                // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
-                if (nameLine) {
-                    minimumHeight = ((20f + 28.8f + 16f) * ctx.dp).roundToInt()
-                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
-                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
-                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
-                    // bottom padding gives the pixel back, so the header keeps its height.
-                    val line = ceil(28.8f * ctx.dp).toInt()
-                    setPadding(paddingLeft, paddingTop, paddingRight, (minimumHeight - paddingTop - line).coerceAtLeast(0))
-                }
+                setPadding(ctx.span(0f, 16f), ctx.px(20f), ctx.span(0f, 16f), ctx.px(16f))
             }
             // `.card-header .name`: `white-space: nowrap; overflow: hidden; text-overflow: ellipsis`
             // (hui-entities-card.ts:288-294, frontend 20261125.1), in ha-card's `::slotted(.card-header)` type with its
@@ -219,10 +214,10 @@ class EntitiesCardView(
             if (headerIcon != null) {
                 // `.icon { padding: 0px 18px 0px 8px }` around the 24 px `ha-icon`, in the title's color
                 // (`fill: currentcolor`), centered on the line (`vertical-align: middle`).
-                header.addView(MdiIconView(ctx.context).apply { setIcon(headerIcon, ctx.theme.primaryTextColor) },
-                    LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply { marginStart = ctx.px(8f); marginEnd = ctx.px(18f) })
+                header.addView(MdiIconView(ctx.context).apply { tag = CARD_TITLE; setIcon(headerIcon, ctx.titleColor()) },
+                    LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply { marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, 66f) })
             }
-            header.addView(cutTextView(ctx.headerText(), 24f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+            val name = cutTextView(ctx.headerText(), ctx.titleSize(), ctx.titleColor(), Inter.REGULAR).apply {
                 tag = CARD_TITLE
                 text = if (headerIcon != null && title != null) " $title" else title.orEmpty() // `${headerIcon} ${title}`
                 (this as? GeckoCutText)?.afterInline = headerIcon != null // the icon shares the title's line box
@@ -231,7 +226,27 @@ class EntitiesCardView(
                 setCssLetterSpacing(-0.012f)
                 // The `.name` line box is 28.8 px for any script: a Hebrew title made the header 2.8 px taller (#3033).
                 ownFontLineHeight()
-            }, LinearLayout.LayoutParams(0, if (title != null) WRAP_CONTENT else 0, 1f))
+            }
+            header.addView(name, LinearLayout.LayoutParams(0, if (title != null && nameLine) WRAP_CONTENT else 0, 1f))
+            // The `.name`'s line, px: an icon taller than the title's makes it as tall as itself.
+            fun iconLine() = TitleIconLine(name.paint, 24f * ctx.dp)
+            fun nameLinePx() = if (headerIcon != null) iconLine().height else 1.2f * name.textSize
+            fitTitle = {
+                // Rounded, not truncated: at 2x a truncated 64.8 px puts every row half a pixel high (entities-select).
+                // Without a title or an icon the `.name` is empty, with no line box: the header is its toggle's height.
+                if (nameLine) {
+                    header.minimumHeight = (36f * ctx.dp + nameLinePx()).roundToInt()
+                    // GeckoView centers the title and the toggle in the whole 28.8 px line box (43.2 device px at 1.5)
+                    // and snaps them after: a 30 px toggle lands at 6.6 -> 7 px in. Centered in 43 px, LinearLayout
+                    // floors 6.5 to 6, a pixel high. The line box's ceiling (44) centers them where Gecko does; the
+                    // bottom padding gives the pixel back, so the header keeps its height.
+                    header.setPadding(header.paddingLeft, header.paddingTop, header.paddingRight, (header.minimumHeight - header.paddingTop - ceil(nameLinePx() - 0.01f).toInt()).coerceAtLeast(0))
+                }
+                // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
+                if (headerIcon != null) (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
+                    iconLine().let { ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+            }
+            fitTitle()
             if (masterSwitch != null) {
                 masterSwitch.isClickable = true
                 masterSwitch.contentDescription = "Toggle entities"
@@ -251,14 +266,14 @@ class EntitiesCardView(
             }
             // With a title the header is 20 px, the title's 28.8 px line and 16 px: 97.2 device px at 1.5, which put
             // every row a fifth of a px lower than the whole 97 (the device run's `entities` at every width).
-            val exact = if (nameLine) ({ (20f + 28.8f + 16f) * ctx.dp }) else null
+            val exact = if (nameLine) ({ 36f * ctx.dp + maxOf(nameLinePx(), masterSwitch?.takeIf { it.visibility == VISIBLE }?.measuredHeight?.toFloat() ?: 0f) }) else null
             if (scroll != null) scroll.title(header, exact) else {
                 col.addView(header)
                 if (exact != null) col.exactHeight(header, exact)
             }
             headerView = header
         } else {
-            col.setPadding(0, ctx.px(16f), 0, ctx.px(16f))
+            col.cssPadding(ctx, 16f, 16f)
         }
         // While the rows are built, each one's first render would refresh the header switch and the filter again for
         // every row before it: they run once, when the card is complete.
@@ -268,10 +283,10 @@ class EntitiesCardView(
         var masterOn = false
         fun refreshMaster() {
             if (building) return
-            if (!nameLine) headerView?.let { header ->
+            if (!headerStays) headerView?.let { header ->
                 val on = headerToggleOn()
                 header.visibility = if (on) VISIBLE else GONE
-                col.setPadding(0, if (on) 0 else ctx.px(16f), 0, ctx.px(16f))
+                col.cssPadding(ctx, if (on) 0f else 16f, 16f)
             }
             val sw = masterSwitch ?: return
             val ids = headerToggleIds()
@@ -313,9 +328,7 @@ class EntitiesCardView(
                 val after = prevAny
                 prevAny = true
                 if (child in gapRows) {
-                    val lp = child.layoutParams as LinearLayout.LayoutParams
-                    val want = if (prevRow || (after && child in dividerRows)) ctx.px(8f) else 0
-                    if (lp.topMargin != want) { lp.topMargin = want; child.layoutParams = lp }
+                    col.cssMarginAbove(ctx, child, if (prevRow || (after && child in dividerRows)) 8f else 0f)
                     prevRow = true
                 } else {
                     prevRow = false
@@ -383,8 +396,8 @@ class EntitiesCardView(
 
         val cardStateColor = EntityRowConfig.explicitStateColor(config.raw) ?: RowStateColor.STATE
         fun resolveRowTint(rowCfg: EntityRowConfig, s: EntityState?, control: EntityRowControls.Control?, mode: EntityRowSupport.RowMode, hasAttrAffix: Boolean): Int {
-            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: if (rowCfg.isSlider) RowStateColor.UNSET else cardStateColor) {
-                if (control != null && !mode.twoLines && !hasAttrAffix && !rowCfg.isSlider) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
+            return HaStateColor.badge(ctx, s, rowCfg.stateColor ?: if (rowCfg.isCustom) RowStateColor.UNSET else cardStateColor) {
+                if (control != null && !mode.twoLines && !hasAttrAffix && !rowCfg.isCustom) controlRowTint(ctx, s) else rowBadgeTint(ctx, s)
             }
         }
 
@@ -437,6 +450,7 @@ class EntitiesCardView(
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
+            ctx.followRow(row, rowPaint) { resolveRowTint(rowCfg, ctx.store[rowCfg.entity], null, mode, false) }
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
@@ -458,7 +472,7 @@ class EntitiesCardView(
                 if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(row, rowCfg.entity)) {
                     syncNested?.invoke(s)
                     val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
-                    row.setPicture(picUrl, EntityRowSupport.badgeCorners(rowCfg.entity))
+                    row.setPicture(picUrl, rowCfg.entity)
                     // Set with a picture too: it shows when the picture doesn't (an SVG, a failed load; EntityRowView.drawIcon).
                     row.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, null, mode, false))
                     val setsBefore = row.textSets
@@ -514,16 +528,16 @@ class EntitiesCardView(
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.px(8f), ctx.theme.fontScale, badgeInset).apply {
+            val row = EntityRowLayout(ctx.context, ctx.span(0f, 8f), ctx.theme.fontScale, badgeInset).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)
-                setPadding(ctx.px(16f), 0, ctx.px(16f), 0)
+                setPadding(ctx.span(0f, 16f), 0, ctx.span(0f, 16f), 0)
                 isClickable = true
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             val iconView = MdiIconView(ctx.context)
-            val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val nameView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
@@ -542,7 +556,7 @@ class EntitiesCardView(
             rowViews += shell
             rowVisible += (rowFilter == null)
             val secondaryView = if (control?.hideName != true && (hasSecondary || control?.secondary != null)) {
-                cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
+                cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -555,24 +569,24 @@ class EntitiesCardView(
             val stateTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
-            control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
+            row.controlHeightDp = if (isCover) ({ 48f }) else control?.rowHeightDp
             val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
             row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
             val badge = control?.badge != false
             if (!badge) iconView.visibility = GONE
 
-            row.addView(iconView, LinearLayout.LayoutParams(ctx.px(24f), ctx.px(24f)).apply {
-                marginStart = ctx.px(8f); marginEnd = ctx.px(if (control?.hideName == true) 8f else 24f)
+            row.addView(iconView, LinearLayout.LayoutParams(ctx.span(24f, 48f), ctx.span(24f, 48f)).apply {
+                marginStart = ctx.span(16f, 24f); marginEnd = ctx.span(48f, if (control?.hideName == true) 56f else 72f)
             })
             if (control?.hideName == true) {
                 row.addView(control.view, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
             } else if (secondaryView != null) {
-                val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.px(8f))
-                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+                val labels = TwoLineLabels(ctx, nameView, secondaryView, ctx.span(0f, 8f))
+                row.addView(labels, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.span(0f, 8f) })
                 row.labels = labels
             } else {
-                row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.px(8f) })
+                row.addView(nameView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = ctx.span(0f, 8f) })
                 row.name = nameView
             }
             val nameBox = row.getChildAt(1)
@@ -603,16 +617,20 @@ class EntitiesCardView(
             val stopTickers = {
                 secondaryView?.let { ctx.showRelativeOr(it, null, "", secondaryTicker) }
                 valueView?.let { ctx.showRelativeOr(it, null, "", stateTicker) }
-                if (mode.twoLines || hasAttrAffix || rowCfg.isSlider) control?.update?.invoke(null)
+                if (mode.twoLines || hasAttrAffix || rowCfg.isCustom) control?.update?.invoke(null)
             }
 
+            ctx.followRow(row, nameView, valueView, secondaryView, iconView) {
+                resolveRowTint(rowCfg, ctx.store[rowCfg.entity], control, mode, hasAttrAffix)
+            }
             fun renderRow(s: EntityState?) {
-                val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
+                col.contentChanged(shell)
                 // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))
                 if (badge) {
+                    val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                     if (picUrl == null) iconView.visibility = VISIBLE
-                    row.setPicture(ctx, picUrl, EntityRowSupport.badgeCorners(rowCfg.entity))
+                    row.setPicture(ctx, picUrl, rowCfg.entity)
                 }
                 control?.empty?.let { row.empty = it(s) }
                 row.bindName(nameView, rowCfg.nameFor(s) ?: s?.displayName ?: rowCfg.entity)
@@ -620,7 +638,9 @@ class EntitiesCardView(
                 // A row that doesn't show its name still says it: it's a control of its own.
                 if (control != null) row.contentDescription = spokenName.takeIf { control.hidesName(s) && !control.alone }
                 if (control != null && !control.hideName) row.hideName(control.hidesName(s), nameBox, control.view)
-                if (secondaryView != null && control?.secondary != null) secondaryView.text = control.secondary.invoke(s)
+                if (secondaryView != null && control?.secondary != null) {
+                    (control.view as? ReadsMore)?.let { more -> ctx.showRelativeOr(secondaryView, s, control.secondary.invoke(s), more.secondLineTicker) } ?: run { secondaryView.text = control.secondary.invoke(s) }
+                }
                 else if (secondaryView != null) {
                     val disp = EntityRowSupport.secondaryDisplay(s, secSpec, ctx.now(), ctx.haConfig(), nameView.text.toString(), rowCfg.timeFormat)
                     ctx.showRelativeOr(secondaryView, s, disp?.text.orEmpty(), secondaryTicker)
@@ -637,7 +657,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
-                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.primaryInk) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
@@ -655,7 +675,7 @@ class EntitiesCardView(
                         syncNested?.invoke(null)
                     }
                 }
-                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity, rowCfg.isSlider)) {
+                if ((rowFilter == null || rowVisible[idx]) && !rowNotFound(shell, rowCfg.entity, rowCfg.isCustom)) {
                     syncNested?.invoke(s)
                     row.updateContent { renderRow(s) }
                 } else if (rowFilter == null) {
@@ -664,6 +684,7 @@ class EntitiesCardView(
                 }
             }
             observe(rowCfg.entity, numbersWait, onEntity)
+            (control?.view as? ReadsMore)?.reads?.forEach { id -> observe(id, numbersWait) { ctx.store[rowCfg.entity].let { s -> if (s != null && (rowFilter == null || rowVisible[idx])) row.updateContent { renderRow(s) } } } }
             gapRows += shell
             return shell
         }

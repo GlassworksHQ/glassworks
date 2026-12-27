@@ -796,7 +796,9 @@ class HacsParityWaveTest {
         val dp = activity.resources.displayMetrics.density
         v.measure(View.MeasureSpec.makeMeasureSpec((512 * dp).toInt(), View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         v.layout(0, 0, v.measuredWidth, v.measuredHeight)
-        assertEquals(listOf(252f, 252f), v.tracks.map { it.width / dp })
+        // A column's view is as wide as its cards, 4 px in from the column's sides.
+        assertEquals(listOf(8f, 260f), v.tracks.map { it.left / dp + 4f })
+        assertEquals(listOf(244f, 244f), v.tracks.map { it.width / dp })
         val (b, c) = v.tracks[1].getChildAt(0) to v.tracks[1].getChildAt(1)
         assertEquals(8f, (c.top - b.bottom) / dp, 0.5f)
         assertEquals(244f, b.width / dp, 0.5f)

@@ -73,6 +73,8 @@ data class ParityMeasure(
     val extraTexts: List<String> = emptyList(),
     /** Whether [extraTexts] went unjudged: HA's reference holds as many runs as the capture keeps ([ParityReference.textsCapped]). */
     val extraUnjudged: Boolean = false,
+    /** Set when a color one side lacks fails the case ([ColorCheck]): what it is, for a person to read. No baseline takes it in. */
+    val strayColor: String? = null,
 ) {
     val slotsHa: Int get() = haSlots.size
     val slotsVitro: Int get() = vitroSlots.size
@@ -107,6 +109,7 @@ data class ParityMeasure(
         // A card Vitro adds (or drops) can sit outside the reference crop, where neither the pixels nor the
         // common slots' bounds see it: a different number of cards is itself a failure.
         if (slotsHa != slotsVitro) add("HA shows $slotsHa card slot(s), Vitro $slotsVitro")
+        CssRect.cornersOnOneSide(haSlots.map { it.corners }, vitroSlots.map { it.corners })?.let { add(it) }
         if (wrapBreaks.isNotEmpty()) add(wrapReason(wrapBreaks))
     }
 }
@@ -129,12 +132,12 @@ data class ParityResult(
 
 /**
  * Errors and missing references always fail. [acceptDrift] lets collection and baseline updates
- * record drift. Wrap and placement regressions still fail because the baseline cannot store them.
+ * record drift. Wrap, placement and color regressions still fail because the baseline cannot store them.
  */
 fun fatalResults(results: List<ParityResult>, acceptDrift: Boolean): List<ParityResult> = results.filter {
     it.status == ParityStatus.ERROR || it.status == ParityStatus.NO_REFERENCE ||
         (it.status == ParityStatus.REGRESSION && (!acceptDrift || it.measure?.wrapBreaks.orEmpty().isNotEmpty() ||
-            it.measure?.positionFailure() != null))
+            it.measure?.positionFailure() != null || it.measure?.strayColor != null))
 }
 
 internal fun pct(v: Double) = String.format(Locale.ROOT, "%.1f%%", v * 100)
@@ -214,6 +217,8 @@ object ParityCompare {
             val a = haSlots[i]
             val b = render.slots[i]
             bounds = max(bounds, listOf(a.x - b.x, a.y - b.y, a.right - b.right, a.bottom - b.bottom).maxOf { abs(it) })
+            // A badge's corners (#2225).
+            bounds = max(bounds, a.cornersOff(b))
         }
 
         val texts = ArrayList<TextCheck>()
@@ -503,32 +508,65 @@ object ParityCompare {
         }
     }
 
-    /** Visual diff and HA | Vitro | diff strip for the report. */
-    fun measureVisual(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<PixelDiff, Bitmap> {
-        val d = frame.density
-        val refBmp = BitmapFactory.decodeFile(ref.png.path) ?: error("can't decode ${ref.png}")
-        val clip = ref.clip
-        val cx = (clip.x * d).roundToInt()
-        val cy = (clip.y * d).roundToInt()
-        val vitroCrop = ParityDiff.crop(render.bitmap, cx, cy, refBmp.width, refBmp.height)
-        val sw = max(1, (refBmp.width / d).roundToInt())
-        val sh = max(1, (refBmp.height / d).roundToInt())
-        val haSlots = ref.slots
-        val anchor = haSlots.firstOrNull()
-        val masks = if (anchor == null) emptyList() else case.masks.map { (m, _) ->
+    /** The two crops a case is compared on, and what's left out of them, CSS px of the crop. */
+    private class Crops(case: ParityCase, frame: ParityFrame, ref: ParityReference, private val render: VitroRender) {
+        private val d = frame.density
+        private val clip = ref.clip
+        val ha: Bitmap = BitmapFactory.decodeFile(ref.png.path) ?: error("can't decode ${ref.png}")
+        val vitro = ParityDiff.crop(render.bitmap, (clip.x * d).roundToInt(), (clip.y * d).roundToInt(), ha.width, ha.height)
+        val w = max(1, (ha.width / d).roundToInt())
+        val h = max(1, (ha.height / d).roundToInt())
+        private val anchor = ref.slots.firstOrNull()
+        val masks: List<Rect> = (if (anchor == null) emptyList() else case.masks.map { (m, _) ->
             // A negative x counts from the slot's right edge (ParityCase.masks).
             val x = anchor.x + (if (m.x < 0) anchor.w + m.x else m.x) - clip.x
             val y = anchor.y + m.y - clip.y
             Rect(x.toInt(), y.toInt(), (x + m.w).roundToInt(), (y + m.h).roundToInt())
+        }) + embeddedPages(render, clip) + besideNumberFields(render, clip)
+
+        /** Their pixels are native memory, which Robolectric frees only when the Java object is collected: rarely, with
+         * the harness's small Java heap, so a corpus run's bitmaps added up (#1943's follow-up). Freed at once. */
+        fun recycle() {
+            ha.recycle()
+            if (vitro !== render.bitmap) vitro.recycle()
         }
-        val pixel = ParityDiff.compare(refBmp, vitroCrop, sw, sh, masks + embeddedPages(render, clip))
-        val side = ParityDiff.sideBySide(refBmp, vitroCrop, pixel.image, "${pct(pixel.tolerant)} differ", d)
-        // Their pixels are native memory, which Robolectric frees only when the Java object is collected: rarely, with
-        // the harness's small Java heap, so a corpus run's bitmaps added up (#1943's follow-up). Freed now.
-        refBmp.recycle()
-        if (vitroCrop !== render.bitmap) vitroCrop.recycle()
+    }
+
+    /** Visual diff and HA | Vitro | diff strip for the report. */
+    fun measureVisual(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): Pair<PixelDiff, Bitmap> {
+        val c = Crops(case, frame, ref, render)
+        val pixel = ParityDiff.compare(c.ha, c.vitro, c.w, c.h, c.masks)
+        val side = ParityDiff.sideBySide(c.ha, c.vitro, pixel.image, "${pct(pixel.tolerant)} differ", frame.density,
+            spot = pixel.stray.at?.takeIf { pixel.stray.delta > StrayColor.LIMIT })
+        c.recycle()
         return pixel to side
     }
+
+    /** [measureVisual]'s stray color alone: all CI needs of the pictures of a case whose structure matches. */
+    fun measureColor(case: ParityCase, frame: ParityFrame, ref: ParityReference, render: VitroRender): StrayColor.Found {
+        val c = Crops(case, frame, ref, render)
+        return StrayColor.worst(ParityDiff.downsample(c.ha, c.w, c.h), ParityDiff.downsample(c.vitro, c.w, c.h), c.w, c.h, c.masks).also { c.recycle() }
+    }
+
+    /** How far past a number field's box HA's may reach in the reference, CSS px. */
+    private const val NUMBER_FIELD_ROOM = 24
+
+    /**
+     * The strips beside each number field, CSS px of the crop. The references are Chromium's, which keeps room in the
+     * field for its arrows and measures a column of digits otherwise, so its box starts some 20 px earlier. GeckoView
+     * draws no arrows, and Vitro's box is as wide as GeckoView's.
+     */
+    private fun besideNumberFields(render: VitroRender, clip: CssRect): List<Rect> =
+        ParityViews.all(render.root).filterIsInstance<EditText>()
+            // Signed and decimal, as only that field's is: a time's or a code's boxes are as wide in both.
+            .filter { it.isShown && it.inputType == (InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL or InputType.TYPE_NUMBER_FLAG_SIGNED) }
+            .mapNotNull { it.parent as? View }.distinct().flatMap { field ->
+                val (x, y) = ParityViews.offsetIn(render.root, field)
+                val d = render.density.toDouble()
+                val left = floor(x / d - clip.x).toInt(); val right = ceil((x + field.width) / d - clip.x).toInt()
+                val top = floor(y / d - clip.y).toInt(); val bottom = ceil((y + field.height) / d - clip.y).toInt()
+                listOf(Rect(left - NUMBER_FIELD_ROOM, top, left, bottom), Rect(right, top, right + NUMBER_FIELD_ROOM, bottom))
+            }.toList()
 
     /** Where a web page card has its page, CSS px of the crop: only a browser draws that, which the PC's render has none of. */
     private fun embeddedPages(render: VitroRender, clip: CssRect): List<Rect> =
@@ -699,7 +737,7 @@ object ParityReportWriter {
     private fun json(r: ParityResult) = JSONObject().apply {
         put("corpus", r.corpus); put("frame", r.frame.id); put("case", r.case.id); put("title", r.case.title); put("status", r.status.name.lowercase())
         r.measure?.let { m ->
-            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("stray", m.pixel.stray); m.pixel.strayAt?.let { put("strayAt", it.flattenToString()) }; put("meanLuma", m.pixel.meanLuma)
+            put("pixelTolerant", m.pixel.tolerant); put("pixelStrict", m.pixel.strict); put("region", m.pixel.region); put("stray", m.pixel.stray.delta); m.pixel.stray.at?.let { put("strayAt", it.flattenToString()) }; m.strayColor?.let { put("strayColor", it) }; put("meanLuma", m.pixel.meanLuma)
             put("bounds", if (m.bounds.isInfinite()) JSONObject.NULL else m.bounds); put("slotsHa", JSONArray(m.haSlots.map(::rectJson))); put("slotsVitro", JSONArray(m.vitroSlots.map(::rectJson)))
             put("fontDelta", m.fontDelta); put("positionDelta", m.positionDelta); put("missingTexts", JSONArray(m.missingTexts))
             put("placementDelta", m.placementDelta)
@@ -726,7 +764,7 @@ object ParityReportWriter {
     private fun markdown(results: List<ParityResult>, haVersion: String) = buildString {
         appendLine("# Vitro parity report")
         appendLine()
-        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure only: bounds, text position, font size, texts and card slots (how a card looks is the device run's). Pixels and region are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
+        appendLine("Home Assistant $haVersion. ${counts(results)}. Judged on structure (bounds, text position, font size, texts and card slots) and, where that matches, on wrong colors; the rest of how a card looks is the device run's. The pixels and region columns are shown for the diff, not judged. Bounds: largest card edge offset. Font: largest text size difference. Texts: HA text runs found in Vitro's views.")
         appendLine()
         appendLine("| Status | Frame | Case | Pixels | Region Δ | Bounds Δ | Font Δ | Texts | Why |")
         appendLine("|---|---|---|---:|---:|---:|---:|---:|---|")
@@ -757,7 +795,7 @@ ul{margin:6px 0 0;padding-left:18px;color:var(--mu)}
         for (r in results) {
             val m = r.measure
             append("<div class=\"r\"><div class=\"h\"><span class=\"s ${r.status.label.replace(' ', '-')}\">${esc(r.status.label)}</span><b>${esc(r.frame.id)} / ${esc(r.case.id)}</b><span class=\"m\">${esc(r.case.title)}</span>")
-            if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>stray color Δ${num2(m.pixel.stray)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
+            if (m != null) append("<span>pixels ${pct(m.pixel.tolerant)} (strict ${pct(m.pixel.strict)})</span><span>region Δ${num2(m.pixel.region)}</span><span>stray color Δ${num2(m.pixel.stray.delta)}</span><span>bounds Δ${num(m.bounds)} px</span><span>font Δ${num(m.fontDelta)} px</span><span>texts ${m.texts.count { it.found }}/${m.texts.size}</span>")
             append("</div>")
             val lines = r.reasons + r.reportNotes + (m?.missingTexts?.take(8)?.map { "not in Vitro's views: “$it”" } ?: emptyList()) +
                 (m?.extraTexts?.take(8)?.map { "extra in Vitro: “$it”" } ?: emptyList()) +

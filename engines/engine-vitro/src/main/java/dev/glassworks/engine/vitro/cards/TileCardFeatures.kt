@@ -383,7 +383,7 @@ private fun TileCardView.buildFeatureView(
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
-                    val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+                    val color = if (enabled) ctx.primaryInk else ctx.theme.disabledTextColor
                     if (b.icon is MdiIconView) {
                         val name = if (b.bit == COVER_OPEN) CoverState.openIcon(state, modern) else CoverState.closeIcon(state, modern)
                         b.icon.setIcon(name, color)
@@ -611,9 +611,7 @@ private fun TileCardView.buildFeatureView(
             val controls = cfg.optJSONArray("controls")
                 ?.let { arr -> (0 until arr.length()).map { arr.optString(it) }.filter { it in MEDIA_CONTROL_FEATURES } }
             val hideDisabled = cfg.optBoolean("hide_disabled_controls") == true
-            val group = ButtonGroup(ctx)
-            var narrowOnce: Boolean? = null
-            featureResets += { narrowOnce = null }
+            val group = ButtonGroup(ctx, forWidth = ::playbackForWidth)
             featureBinders += { s ->
                 val supported = s != null && s.domain == "media_player"
                 group.visibility = if (supported) VISIBLE else GONE
@@ -622,9 +620,6 @@ private fun TileCardView.buildFeatureView(
                         .filter { c -> MEDIA_CONTROL_FEATURES.getValue(c).any { supports(s, it) } }
                         .map { mediaPlaybackButton(s, it) }
                     if (hideDisabled) buttons = buttons.filter { !it.disabled }
-                    if (narrowOnce == null) narrowOnce = featureBoxWidth(this, group) / ctx.dp < MEDIA_NARROW_WIDTH
-                    val narrow = narrowOnce == true
-                    if (narrow && buttons.size > 3) buttons = buttons.filter { it.key != "media_previous_track" && it.key != "media_next_track" }
                     group.bind(
                         buttons.map { b ->
                             GroupButton(b.key, b.icon, mediaControlLabel(b.key), b.disabled) {

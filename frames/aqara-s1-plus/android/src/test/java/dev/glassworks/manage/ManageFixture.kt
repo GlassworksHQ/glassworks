@@ -145,6 +145,8 @@ class ManageFixture(
     var remoteAllowed = false
     var banner: String? = null
     var bannerAnswer: String? = null
+    /** Who the panel says is watching it. */
+    var watcher: String? = null
     var stopAtPanel: () -> Unit = {}
     val touches = Collections.synchronizedList(ArrayList<ManageRemote.Gesture>())
     val pressed = Collections.synchronizedList(ArrayList<PanelScreen.Key>())
@@ -155,6 +157,13 @@ class ManageFixture(
         override fun controlled(who: String?, stop: () -> Unit): String? {
             if (who != null) bannerAnswer?.let { return it }
             banner = who
+            watcher = null
+            stopAtPanel = stop
+            return null
+        }
+        override fun watched(who: String, stop: () -> Unit): String? {
+            bannerAnswer?.let { return it }
+            watcher = who
             stopAtPanel = stop
             return null
         }

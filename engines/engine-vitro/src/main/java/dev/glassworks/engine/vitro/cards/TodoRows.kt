@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaCheckbox
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
@@ -193,7 +194,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         row.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.px(20f), 0, ctx.px(20f), 0)
+            setPadding(ctx.span(0f, 20f), 0, ctx.span(0f, 20f), 0)
             // The delete button reaches into the padding.
             clipToPadding = false
             setGuardedClickListener { if (toggles) host.toggle(item) else host.edit(item) }
@@ -229,7 +230,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             box.isEnabled = boxActive
             box.isFocusable = boxActive
         }
-        row.addView(box, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginEnd = ctx.px(if (modern) 24f else 8f) })
+        row.addView(box, LinearLayout.LayoutParams(ctx.span(20f, 40f), ctx.span(20f, 40f)).apply { marginEnd = ctx.span(40f, if (modern) 64f else 48f) })
         // A one-line row's summary is clipped at its box with no "…": the ellipsis is on the item's text box, and the
         // summary sits in `.column`, a block of its own inside it, which the ellipsis never reaches (GeckoCutText.clip).
         // HA 2026.12: `ha-row-item`'s `.headline` (ha-row-item.ts:195-198) around `<div slot="headline" class="column">`
@@ -300,7 +301,9 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
             // the time share the column, so in a narrow card the clock gives up width too and the time keeps more of it
             // than a fixed clock would leave ([DueRow]). Before 2026.12 the time doesn't wrap (mwc's `nowrap`): it keeps its
             // whole width, the clock shrinks to what's left, and the column clips a time that's wider still (#2936).
-            column.addView(DueRow(ctx.context, ctx.px(14f), ctx.px(4f), nowrap = !wraps).apply {
+            // The clock and the gap to its time, from the row's start edge.
+            val from = if (modern) 64f else 48f
+            column.addView(DueRow(ctx.context, ctx.span(from, from + 14f), ctx.span(from + 14f, from + 18f), nowrap = !wraps).apply {
                 addView(clock)
                 addView(time)
             }, lineLp())

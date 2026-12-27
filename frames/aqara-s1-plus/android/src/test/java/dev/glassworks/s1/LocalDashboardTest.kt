@@ -43,6 +43,7 @@ import dev.glassworks.KioskPrefs
     shadows = [
         GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
         GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+        GeckoShadows.ShadowPreferences::class,
     ],
 )
 class LocalDashboardTest {
@@ -72,19 +73,21 @@ class LocalDashboardTest {
     }
 
     @Test @Config(sdk = [29])
-    fun `a new address from discovery reaches the dashboard, a restart for the engine's hosts`() = harness().use { h ->
+    fun `a new address from discovery reaches the dashboard, without a restart`() = harness().use { h ->
         KioskPrefs(h.app).setHaUrl("http://192.0.2.11:8123", HaDiscovery.SOURCE_MDNS)
         h.newIntent(Intent().putExtra("ha_discovered", "http://192.0.2.11:8123"))
-        assertTrue(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
+        assertEquals("http://192.0.2.11:8123/lovelace/0", h.events.last { ".load " in it }.substringAfter(".load "))
+        assertFalse(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
     }
 
     @Test @Config(sdk = [29])
-    fun `before discovery has an address it loads as set, then the first address restarts onto it`() = harness(at = null).use { h ->
+    fun `before discovery has an address it loads as set, then through the first address`() = harness(at = null).use { h ->
         assertEquals(listOf("s1.load $setting"), h.loads())
         assertTrue(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.endsWith("and Home Assistant's address isn't known yet") })
         KioskPrefs(h.app).setHaUrl(found, HaDiscovery.SOURCE_MDNS)
         h.newIntent(Intent().putExtra("ha_discovered", found))
-        assertTrue(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
+        assertEquals("http://192.0.2.10:8123/lovelace/0", h.events.last { ".load " in it }.substringAfter(".load "))
+        assertFalse(h.logs("Glassworks").toString(), h.logs("Glassworks").any { it.startsWith("restart deferred") })
     }
 
     @Test @Config(sdk = [29])

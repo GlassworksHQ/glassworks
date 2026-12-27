@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.compat.CardCompat
 import dev.glassworks.engine.vitro.compat.AttributeValues
 import dev.glassworks.engine.vitro.compat.CardRoute
 import dev.glassworks.engine.vitro.compat.CardVerdict
+import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.compat.VitroSupport
@@ -149,6 +150,9 @@ data class ViewConfig(
     internal val webFallback by lazy { WebFallback.viewDecision(this) }
     val webFallbackReason: String? get() = webFallback?.reason
 
+    /** Its layout-card grids whose route the window and the theme decide ([layoutGridsOf]). */
+    internal val layoutGrids: List<LayoutGrid> by lazy { layoutGridsOf(this) }
+
     /** Its Bubble Card pop-ups by hash ([BubblePopUps.of]): a tap asks for them several times, and their cards are parsed here once (#3596). */
     internal val popUps: Map<String, BubblePopUp> by lazy { CardRouter.viewRoots(this).flatMap { BubblePopUps.of(it.card) }.associateBy { it.hash } }
 
@@ -161,6 +165,12 @@ data class ViewConfig(
             c.type == "custom:auto-entities" || CardRouter.producedCards(c, perEntity = false).any { walk(it.value) }
         CardRouter.viewRoots(this).any { walk(it.card) }
     }
+
+    @Volatile private var iconsNamed: Pair<IslandScripts, Set<String>>? = null
+
+    /** The icons of other sets than MDI its native cards name themselves, by their keys (`phu:ard`): see [NamedIcons]. Kept for the last [scripts]. */
+    internal fun namedIcons(scripts: IslandScripts): Set<String> =
+        (iconsNamed?.takeIf { it.first == scripts } ?: (scripts to NamedIcons.of(this, scripts)).also { iconsNamed = it }).second
 
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
@@ -382,7 +392,8 @@ data class ActionConfig(
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    val theme: String? = raw.text("theme"),
+    /** Its `theme:`; none on a card that takes none in HA ([NativeOptions.themedCards]). */
+    val theme: String? = if (type in NativeOptions.themedCards) raw.text("theme") else null,
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
@@ -760,13 +771,17 @@ object CardRouter {
         view.footer.card?.let(::walkCard)
         view.cards.forEach(::walkCard)
         view.badges.forEach(::walkCard)
+        for (b in view.badges) if (b.type == "entity-filter") out += EntityFilterConfig.watchedEntities(b.raw, badge = true)
         return out
     }
 }
 
 /** Parses Home Assistant's `lovelace/config` JSON payload into [DashboardConfig]. */
 object LovelaceParser {
-    fun parseDashboard(dashboard: JSONObject): DashboardConfig {
+    fun parseDashboard(dashboard: JSONObject): DashboardConfig = parseDashboard(dashboard, null)
+
+    /** Generated panels already encoded the dashboard to compare it with the last delivery. */
+    internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
@@ -777,7 +792,8 @@ object LovelaceParser {
             views += parseView(i, v)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
-        return DashboardConfig(title, views, raw.toString(), hasStrategy(raw), asSent = if (raw === dashboard) null else dashboard.toString())
+        val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
+        return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
@@ -931,7 +947,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES) return false
+        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))
@@ -948,7 +964,7 @@ object LovelaceParser {
      */
     private val NON_DASHBOARD_PREFIXES = setOf(
         "auth", "config", "developer-tools", "profile", "hassio", "hacs",
-        "logbook", "history", "energy", "map", "media-browser", "calendar",
+        "logbook", "history", "map", "media-browser", "calendar",
         "todo", "api", "static", "frontend_latest", "local", "hacsfiles",
     )
 }

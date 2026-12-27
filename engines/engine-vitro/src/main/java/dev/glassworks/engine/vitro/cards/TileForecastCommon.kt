@@ -48,6 +48,7 @@ internal object TileForecastCommon {
     const val MS_PER_HOUR = 3_600_000L
     const val ERROR_RETRY_MS = 30_000L
     const val LABEL_HEIGHT_CSS = 10f
+    const val LABEL_SIZE_CSS = 9f
     const val LABEL_GAP_CSS = 2f
 
     fun supportsForecast(s: EntityState?): Boolean =
@@ -200,12 +201,12 @@ internal object TileForecastCommon {
     }
 
     fun makeLabelView(ctx: VitroCardContext, text: String): TextView =
-        cssText(ctx, 9f, ctx.theme.secondaryTextColor, 400).apply {
+        cssText(ctx, LABEL_SIZE_CSS, ctx.theme.secondaryTextColor, 400).apply {
             this.text = text
             maxLines = 1
             gravity = Gravity.CENTER
             (this as? GeckoCutText)?.centreExactly = true
-            lineBox(ctx, this, 9f, 1f)
+            lineBox(ctx, this, LABEL_SIZE_CSS, 1f, gecko = true)
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 }
@@ -334,7 +335,11 @@ internal class ForecastLabelsRow(private val ctx: VitroCardContext) : ViewGroup(
     private fun place(label: View, at: Float, wide: Float, row: Float) {
         val left = start + (if (pageRtl(this)) row - at - wide else at) + (wide - label.measuredWidth) / 2f
         val x = left.roundToInt()
-        val y = ((height - label.measuredHeight) / 2f).roundToInt()
+        // Its 9 px line in the middle of the row's 10, which end where the row does, the baseline rounded once.
+        val line = TileForecastCommon.LABEL_SIZE_CSS * ctx.dp * ctx.theme.fontScale
+        val fm = (label as TextView).paint.fontMetrics
+        val above = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, label.textSize, line)
+        val y = (height - TileForecastCommon.LABEL_HEIGHT_CSS * ctx.dp / 2 - line / 2 + above).roundToInt() - label.baseline
         label.layout(x, y, x + label.measuredWidth, y + label.measuredHeight)
         label.translationX = left - x
     }

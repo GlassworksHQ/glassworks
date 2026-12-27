@@ -2,7 +2,7 @@
  "case": "view-energy-badges-no-settings",
  "frame": "mirror",
  "source": "fakeha",
- "pngSha256": "0b0cc7ff82ebf2a46de59a00244a784710f2da5a599ca6a5c2342626f3e79ecb",
+ "pngSha256": "c6f26876026e0f51dd4d8b65495eec757a00433599151541c53b674dda7ce209",
  "captureEnv": 4,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -30,6 +30,58 @@
    "w": 492,
    "h": 56,
    "type": "hui-tile-card"
+  },
+  {
+   "x": 164.06,
+   "y": 8,
+   "w": 64.41,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 236.47,
+   "y": 8,
+   "w": 106.41,
+   "h": 36,
+   "type": "hui-power-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 350.88,
+   "y": 8,
+   "w": 116.75,
+   "h": 36,
+   "type": "hui-water-total-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
+  },
+  {
+   "x": 475.63,
+   "y": 8,
+   "w": 80.3,
+   "h": 36,
+   "type": "hui-entity-badge",
+   "corners": [
+    18,
+    18,
+    18,
+    18
+   ]
   }
  ],
  "texts": [
@@ -56,6 +108,84 @@
    "h": 14,
    "size": 12,
    "weight": 400,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 1,
+   "clipped": false,
+   "text": "Off",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 17.09,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "Power usage",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 59.09,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 2,
+   "clipped": false,
+   "text": "0 W",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 20.67,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "Water flow rate",
+   "x": 34.66,
+   "y": 4.8,
+   "w": 69.44,
+   "h": 11,
+   "size": 10,
+   "weight": 500,
+   "color": "rgb(155, 155, 155)",
+   "transform": "none"
+  },
+  {
+   "slot": 3,
+   "clipped": false,
+   "text": "0",
+   "x": 34.66,
+   "y": 15.8,
+   "w": 6.92,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
+   "color": "rgb(225, 225, 225)",
+   "transform": "none"
+  },
+  {
+   "slot": 4,
+   "clipped": false,
+   "text": "7.4 °C",
+   "x": 34.66,
+   "y": 10.8,
+   "w": 32.98,
+   "h": 14,
+   "size": 12,
+   "weight": 500,
    "color": "rgb(225, 225, 225)",
    "transform": "none"
   }

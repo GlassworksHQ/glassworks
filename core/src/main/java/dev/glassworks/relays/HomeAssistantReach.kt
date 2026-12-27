@@ -28,13 +28,22 @@ class HomeAssistantReach(private val clock: () -> Long) {
     /** The checks alone say so, whatever the dashboard did: for what acts in Home Assistant's place, and mustn't on one missed answer. */
     val gone: Boolean get() = failures >= FAILURES && clock() - failedAt >= GRACE_MS
 
-    /** Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. */
-    fun due(screenOn: Boolean): Boolean {
+    /** How long the checks have failed in a row, or null while they don't, or only one did. */
+    val goneForMs: Long? get() = if (failures >= FAILURES) clock() - failedAt else null
+
+    /** How long ago the first check of those that failed was, or null while they don't. */
+    val failingForMs: Long? get() = if (failures > 0) clock() - failedAt else null
+
+    /**
+     * Time for another check: often while it fails, seldom while it answers, and seldomer with the screen off. [patient]:
+     * nothing on the panel works without Home Assistant, so nobody waits for the answer.
+     */
+    fun due(screenOn: Boolean, patient: Boolean = false): Boolean {
         val last = checkedAt ?: return true
         val every = when {
             !screenOn -> ASLEEP_MS
-            failures > 0 -> FAILING_MS
-            else -> ANSWERING_MS
+            failures > 0 -> if (patient) PATIENT_FAILING_MS else FAILING_MS
+            else -> if (patient) PATIENT_ANSWERING_MS else ANSWERING_MS
         }
         return clock() - last >= every
     }
@@ -68,6 +77,8 @@ class HomeAssistantReach(private val clock: () -> Long) {
         const val ANSWERING_MS = 10_000L
         const val FAILING_MS = 2_000L
         const val ASLEEP_MS = 60_000L
+        const val PATIENT_ANSWERING_MS = 30_000L
+        const val PATIENT_FAILING_MS = 5_000L
         private const val TIMEOUT_MS = 4_000
 
         /**

@@ -1,0 +1,84 @@
+{
+ "title": "An entity's details for an administrator (#2473): its ID to copy, state and times, and its attributes by name: options and features by their words, numbers with units, nothing, lists, objects as their lines, and a long text",
+ "frames": [],
+ "dark": true,
+ "card": {
+  "type": "tile",
+  "entity": "light.desk"
+ },
+ "more_info": "light.desk",
+ "more_info_tab": "details",
+ "device_viewports": [
+  "narrow",
+  "compact",
+  "handset"
+ ],
+ "fixture": {
+  "admin": true,
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": -7200,
+    "attributes": {
+     "friendly_name": "Desk Lamp",
+     "supported_color_modes": [
+      "color_temp",
+      "hs"
+     ],
+     "color_mode": "hs",
+     "brightness": 128,
+     "hs_color": [
+      28.4,
+      64.7
+     ],
+     "effect_list": [
+      "Colorloop",
+      "Slow fade"
+     ],
+     "effect": null,
+     "min_color_temp_kelvin": 2000,
+     "max_color_temp_kelvin": 6535,
+     "room 10": "last",
+     "room 2": "before it",
+     "note": "First line\nSecond   line with 'quotes' and: a colon",
+     "on_battery": false,
+     "limits": {
+      "min": 1,
+      "max": 254.5,
+      "steps": [
+       1,
+       2,
+       3
+      ],
+      "none": {}
+     },
+     "schedule": [
+      {
+       "day": "monday",
+       "from": "07:30",
+       "to": "22:00"
+      },
+      {
+       "day": "sunday",
+       "from": "09:00",
+       "to": "23:30",
+       "only": [
+        "evening",
+        "night"
+       ]
+      }
+     ],
+     "about": "A sentence that goes on for quite some time, so that it needs more than one line in the dialog, and more than eighty characters in YAML.",
+     "supported_features": 44
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.desk",
+    "pl": "demo",
+    "en": "Desk Lamp"
+   }
+  ]
+ }
+}

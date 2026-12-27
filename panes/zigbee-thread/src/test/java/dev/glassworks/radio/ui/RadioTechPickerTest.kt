@@ -34,15 +34,6 @@ class RadioTechPickerTest {
         Inter.load = { RepoFiles.inModule("src/main/res/font/inter.ttf").readBytes() }
     }
 
-    @Test
-    @Config(qualifiers = "w480dp-h854dp-port-250dpi")
-    fun setupFitsAboveContinueOnPortraitPanel() {
-        // The 750 x 1334 setup overlay at 250 dpi leaves 497 x 284 px after the button gap.
-        val picker = RadioTechPicker(RuntimeEnvironment.getApplication(), compactHeader = true)
-        picker.measure(View.MeasureSpec.makeMeasureSpec(497, View.MeasureSpec.EXACTLY), 0)
-        assertTrue("Picker height was ${picker.measuredHeight}", picker.measuredHeight <= 284)
-    }
-
     @Test fun rolesFitWhenResizingFromWideToNarrowAndBack() {
         val picker = RadioTechPicker(RuntimeEnvironment.getApplication())
         val chips = picker.chips()

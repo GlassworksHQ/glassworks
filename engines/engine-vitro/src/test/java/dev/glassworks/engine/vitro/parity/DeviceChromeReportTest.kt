@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Rule
@@ -86,7 +87,8 @@ class DeviceChromeReportTest {
         emitWebOverflow: Boolean = false,
         emitVitroOverflow: Boolean = false,
         knownEntries: Map<String, JSONObject> = emptyMap(),
-    ) {
+        updateKnown: Boolean = false,
+    ): File {
         val dir = tmp.newFolder()
         val outDir = tmp.newFolder()
         val knownFile = File(tmp.newFolder(), "device-known.json").apply {
@@ -173,7 +175,7 @@ class DeviceChromeReportTest {
             System.setProperty("vitro.device.dir", dir.absolutePath)
             System.setProperty("vitro.device.report", outDir.absolutePath)
             System.setProperty("vitro.device.known", knownFile.absolutePath)
-            System.clearProperty("vitro.device.updateKnown")
+            System.setProperty("vitro.device.updateKnown", updateKnown.toString())
             System.clearProperty("vitro.device.pruneKnown")
             System.clearProperty("vitro.device.affected")
             DeviceParityReportTest().report()
@@ -184,6 +186,7 @@ class DeviceChromeReportTest {
             val key = "${card.getString("width")}/${card.getString("case")}"
             assertEquals("$viewport/$caseId", key)
             assertEquals("match", card.getString("verdict"))
+            return knownFile
         } finally {
             saved.forEach { (k, v) -> if (v == null) System.clearProperty(k) else System.setProperty(k, v) }
         }
@@ -328,13 +331,12 @@ class DeviceChromeReportTest {
     fun isolatedKnownDoesNotTouchRepoBaselineUnderUpdateKnown() {
         val repoKnown = File(dev.glassworks.testing.RepoFiles.root, "engines/engine-vitro/src/test/parity/device-known.json")
         val before = repoKnown.readText()
-        val prev = System.getProperty("vitro.device.updateKnown")
-        try {
-            System.setProperty("vitro.device.updateKnown", "true")
-            runReport()
-        } finally {
-            if (prev == null) System.clearProperty("vitro.device.updateKnown") else System.setProperty("vitro.device.updateKnown", prev)
-        }
+        val key = "compact/chrome-sidebar-docked-dark"
+        val updated = runReport(
+            knownEntries = mapOf(key to JSONObject().put("ink", "#2211")),
+            updateKnown = true,
+        )
+        assertFalse("the matching screen should lose its temporary exception", JSONObject(updated.readText()).has(key))
         assertEquals("synthetic report must never rewrite repo device-known.json", before, repoKnown.readText())
     }
 }

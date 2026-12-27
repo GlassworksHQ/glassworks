@@ -34,7 +34,7 @@ class MoreInfoHandoffParityTest {
     private fun run(case: ParityCase, frame: ParityFrame): ParityResult {
         RuntimeEnvironment.setQualifiers(frame.qualifiers)
         return ParityActivity.use(frame) { activity ->
-            ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared)::render,
+            ParityHarnessCase.run("committed", root, frame, case, ParityRenderer(activity, frame, root, shared)::renderForHarness,
                 ParityBaseline(File(root, "baseline.json")), ParityOpen(File(root, "open.json")), out, LinkedHashMap())
         }
     }
@@ -72,7 +72,7 @@ class MoreInfoHandoffParityTest {
         val frame = ParityFrame.load().first { it.id == "s1" }
         val case = ParityCase.loadAll(root).first { it.id == "more-info-update-backup" }
         RuntimeEnvironment.setQualifiers(frame.qualifiers)
-        ParityActivity.use(frame) { activity -> ParityRenderer(activity, frame, root, shared).render(case, null) }
+        ParityActivity.use(frame) { activity -> ParityRenderer(activity, frame, root, shared).render(case, null, bare = true) }
     }
 
     @Test

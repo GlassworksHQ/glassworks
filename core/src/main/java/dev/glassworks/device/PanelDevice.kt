@@ -46,12 +46,14 @@ import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.android.EspHomeMdns
 import dev.glassworks.Glassworks
 import dev.glassworks.KioskPrefs
+import dev.glassworks.PanelExtensions
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.OAuth
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.dashboard.StableChange
+import dev.glassworks.settings.S1Settings
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.update.UpdateManager
 import dev.glassworks.assist.Chimes
@@ -238,11 +240,14 @@ class PanelDevice(
 
     /** The shards that are on, run like panes: started after them, stopped before them. */
     @Volatile private var shards: List<Pane> = emptyList()
+
+    /** The installed shards' own updates (#4415): an update entity each. */
+    @Volatile private var shardUpdates: PanelExtensions.Updates? = null
     /**
      * App updates from GitHub Releases (docs/releasing.md); the "App update" entity. runCatching:
      * the update thread may still report while [stop] has already shut [exec] down.
      */
-    private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
+    private val updates = UpdateManager(ctx, runtime, channel = { prefs.updateChannel }, onListed = { shardUpdates?.listed(it) }, onChange = { runCatching { exec.execute { server?.publishStates() } } })
     @Volatile private var announcing = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
@@ -272,7 +277,6 @@ class PanelDevice(
 
     fun start() {
         exec.execute { startInternal() }
-        Chimes.prepare()
     }
 
     fun stop() {
@@ -304,6 +308,7 @@ class PanelDevice(
         mdns.stop()
         synchronized(lifecycle) { server.also { server = null } }?.stop()
         updates.stop()
+        shardUpdates?.stop()
         PanelSignals.removePlayer(SPEAKER_PLAYER, speakerPlaying)
         voicePlayer.release()
         mediaPlayer.release()
@@ -358,7 +363,7 @@ class PanelDevice(
         }
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
-        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
+        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) startPane(pane) } }
         // Shards after the panes, each guarded like one; their entities join the list once they've started.
         if (shards.isNotEmpty()) {
             shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
@@ -412,6 +417,10 @@ class PanelDevice(
         shards = runtime.extensions?.panes(
             paneContext, { this.identity }, devicePanes.firstNotNullOfOrNull { it as? VoiceMicrophone }, homeAssistant,
         ).orEmpty()
+        shardUpdates = runtime.extensions?.updates(ctx, PanelExtensions.UpdatesLink(
+            paneContext.publishStates, paneContext.entitiesChanged, check = { updates.onCommand(UpdateManager.CMD_CHECK) },
+            busy = updates::busy, restart = { S1Settings.restartLater(runtime, ctx) },
+        ))
         // The screen's entities the device can back (#476), from the facts its settings and the Manage page show;
         // every pane's on/off, also while the pane is off. Android gives the app its sensor list once, so this holds
         // until the app starts again.
@@ -431,7 +440,7 @@ class PanelDevice(
     // ------------------------------------------------------------------ dashboard select
 
     private fun assemble(): List<ApiEntity> {
-        val own = EntityRegistry(panes).assemble(coreEntities + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
+        val own = EntityRegistry(panes).assemble(coreEntities + shardUpdates?.entities().orEmpty() + listOfNotNull(dockedEntity.takeIf { hasDockedEntity() }) + dashboardSelect(dashboardRebuild.applied()))
         if (shards.isEmpty()) return own
         // A shard's entities are in its own namespace (ShardEntities); one that still meets the panel's is left out,
         // with that shard's other entities, so a shard can never take the panel's entity list down.
@@ -607,6 +616,13 @@ class PanelDevice(
         server?.publishStates()
     }
 
+    private fun startPane(pane: Pane) {
+        // Begin preparing both sounds before Assist can hear its first wake word. It also sets every timer.
+        if (switches[pane.id]?.voiceAssistant == true) Chimes.prepare()
+        pane.start()
+        started += pane.id
+    }
+
     private fun isOn(pane: Pane) = switches[pane.id]?.on != false
 
     /** The voice assistant's features for Home Assistant: none while its pane ([PaneSwitch.voiceAssistant]) is off, or has no switch because it can't run here. */
@@ -624,7 +640,7 @@ class PanelDevice(
             if (on == (pane.id in started)) continue
             if (on) {
                 // Recorded only once start() returned: a pane that failed to start is tried again on the next change.
-                if (!unlessStopped { listOf(pane).forEachPane("start") { it.start(); started += pane.id } }) return changed
+                if (!unlessStopped { listOf(pane).forEachPane("start") { startPane(it) } }) return changed
             } else {
                 started -= pane.id
                 listOf(pane).forEachPane("stop") { it.stop() }

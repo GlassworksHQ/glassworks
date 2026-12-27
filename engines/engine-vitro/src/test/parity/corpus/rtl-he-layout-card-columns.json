@@ -1,0 +1,99 @@
+{
+ "title": "HA 2026.12, Hebrew profile (right to left): layout-card's horizontal layout deals its columns from the right (#3493)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "custom:layout-card",
+  "layout_type": "custom:horizontal-layout",
+  "layout": {
+   "width": 100
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.living_room_lamp",
+    "name": "One"
+   },
+   {
+    "type": "tile",
+    "entity": "light.hallway_lamp",
+    "name": "Two"
+   },
+   {
+    "type": "tile",
+    "entity": "light.living_room_lamp",
+    "name": "Three"
+   },
+   {
+    "type": "tile",
+    "entity": "light.hallway_lamp",
+    "name": "Four"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.living_room_lamp": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Living Room Lamp",
+     "supported_features": 32
+    }
+   },
+   "light.hallway_lamp": {
+    "state": "off",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hallway Lamp",
+     "supported_features": 32
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.living_room_lamp",
+    "pl": "zha",
+    "di": "dev-living-room-lamp",
+    "tk": "light",
+    "np": "device"
+   },
+   {
+    "ei": "light.hallway_lamp",
+    "pl": "zha",
+    "di": "dev-hallway-lamp",
+    "tk": "light",
+    "np": "device"
+   }
+  ],
+  "devices": [
+   {
+    "id": "dev-living-room-lamp",
+    "name": "Living Room Lamp"
+   },
+   {
+    "id": "dev-hallway-lamp",
+    "name": "Hallway Lamp"
+   }
+  ],
+  "user_data": {
+   "language": {
+    "language": "he",
+    "number_format": "language",
+    "time_format": "24"
+   }
+  },
+  "admin": false
+ }
+}

@@ -60,10 +60,11 @@ class EnergySourcesTableCardView internal constructor(ctx: VitroCardContext, pri
 
     init {
         config.raw.truthyText("title")?.let { title ->
-            column.addView(cssBlockText(ctx.headerText(), 24f, ctx.theme.primaryTextColor).apply {
+            column.addView(cssBlockText(ctx.headerText(), ctx.titleSize(), ctx.titleColor()).apply {
                 tag = CARD_TITLE
                 text = title
-                lineBox(ctx, this, 24f, 1.2f, gecko = true)
+                setCssLetterSpacing(HEADER_SPACING)
+                lineBox(ctx, this, ctx.titleSize(), 1.2f, gecko = true)
                 setPadding(ctx.px(16f), ctx.px(20f), ctx.px(16f), 0)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }

@@ -383,4 +383,32 @@ class SetupHotspotTest {
         PhoneJoin({ setup }, { true }, { it() }).request("192.168.43.206")
         assertTrue("run B's own phone counts", setup.phoneSeen)
     }
+
+    @Test
+    fun `with autoStart off, it stays off when offline until asked, and never reopens after timeout or configured`() {
+        var auto = false
+        val gated = SetupHotspot(
+            hotspot, connected = { connected }, clock = { now },
+            onChange = { changes++ }, log = { logged += it },
+            schedule = { d, r -> val w = (now + d) to r; wakes += w; { wakes.remove(w) } },
+            autoStart = { auto },
+        )
+        gated.start()
+        at(30 * min)
+        assertEquals("never starts by itself", 0, hotspot.starts)
+        assertTrue("explicit ask after PIN starts it", gated.ask())
+        assertEquals(1, hotspot.starts)
+        up()
+        assertEquals(View.On(net, 15 * min, asked = true), gated.view)
+        at(45 * min)
+        assertFalse("timed out", hotspot.on)
+        at(60 * min)
+        assertEquals("never reopens automatically", 1, hotspot.starts)
+        assertTrue(gated.ask())
+        up()
+        gated.configured()
+        assertFalse("stopped on configured", hotspot.on)
+        at(90 * min)
+        assertEquals("never reopens after configured", 2, hotspot.starts)
+    }
 }

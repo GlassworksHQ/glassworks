@@ -171,7 +171,7 @@ on `/tmp/gw-vp-full`'s report):
 |---|---|---|---|
 | Shape (worst square's SSIM) | ≥ 0.80 | ≥ 0.50 | Two groups: another shape under 0.2 (910 cards), the same shape antialiased 0.6 and up; 131 between 0.2 and 0.5 |
 | Ink share | ≤ 5% | ≤ 15% | Icon edges alone reach about 15% of a narrow card's ink (a lamp, a fan, the date card's digits, checked by eye) |
-| Region color | none | Δ ≤ 0.10 | A 16 px square's mean color: blind to antialiasing, not to an icon in the wrong color, which a larger ink share would hide |
+| Region color | none | Δ ≤ 0.05 | A 16 CSS px square's mean color catches a small icon in the wrong color even when most of the card matches. |
 
 Text weight and width keep their gates: below their breaks (about ±12% weight, 6–10% width) sat Vitro's own
 typesetting, which #1156 then fixed (width failures went from 756 cards to 118 on the next run). Runs of one to three
@@ -1127,6 +1127,14 @@ gives an all-line chart a `dataZoom` with `filterMode: "boundaryFilter"` (`_getD
 (`lib/component/dataZoom/AxisProxy.js`) treats anything but `none`, `weakFilter` and `empty` as `filter`, a strict
 `selectRange` on the window (`DataStore.selectRange`), so no point outside it is kept, not even the nearest one (**read**).
 Vitro had ported the intent (`boundaryFilter`), not what runs.
+
+> **Corrected on 2026-12-25 (#4429): this reading was wrong.** The frontend adds the mode to ECharts itself
+> (`src/resources/echarts/axis-proxy-patch.ts`, the same in 2026.10, 2026.11 and 2026.12): the nearest point outside
+> each end is kept (**verified** on its own page: a week and a month of statistics start at the graph's left edge, and
+> a tap there shows the hour before it). There was no stub in this case because the first *state* was nearer than the
+> statistic at 10:00: on a running clock it's a moment before the window, and so it's the point that's kept. What
+> follows about `historyWindowStart` is history too: that function is gone, and a line graph keeps the nearest point
+> outside, zoomed or not.
 
 Filtering at the time axis' start broke 28 cards that matched before (shape 0.09 to 0.33). The first state the
 history stream sends sits at the moment the card subscribed (the request's `start_time`), and the chart's window is
@@ -10733,6 +10741,13 @@ every panel's first load the feature is narrow at every width. In Firefox, witho
 #1590's screen b101 measured `_narrow: true` (two loads, all 16 cards); with the hook, the ones at 324 px and up were
 wide, with four buttons (**verified**). Vitro draws the narrow one on purpose (#1531, "decided once, on the feature's
 first render"). So the hook didn't settle a race; it changed what HA shows, and it was removed.
+
+**Corrected on 2026-12-24 (#4287).** What HA shows there is its own bug, and Vitro no longer copies it. The feature is
+the only one of HA's cards, features and rows with a narrow form that measures itself once and never again (**read**,
+20260930.5, 20261028.8 and 20261125.6): a wide tile loses previous and next because it was measured before the view had
+its columns. In Chromium the same page shows all four (**verified**, the host references). Vitro goes by the row's real
+width now, and these cases compare with an HA that measures again (`oracle-patches/4287.json`), a change to this one
+feature and not to the view's columns.
 
 ### Fix
 

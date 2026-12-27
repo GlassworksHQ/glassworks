@@ -1,0 +1,55 @@
+{
+ "title": "A stack's card_mod sets the shape of a card; cards in it without a theme, with the view's by name and with another, and a tile, which takes none (#4538)",
+ "theme": "Vitro Glass",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "card_mod": {
+   "style": ":host { --ha-card-border-radius: 4px; --ha-card-background: #5a2020; }"
+  },
+  "cards": [
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ]
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "theme": "Vitro Glass"
+   },
+   {
+    "type": "entities",
+    "entities": [
+     "light.desk"
+    ],
+    "theme": "Vitro Mirror"
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "theme": "Vitro Mirror"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}

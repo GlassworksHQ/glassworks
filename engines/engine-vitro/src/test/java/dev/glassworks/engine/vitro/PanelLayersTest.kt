@@ -120,9 +120,10 @@ class PanelLayersTest {
         assertEquals(listOf(true, false, true), layers(view))
     }
 
-    @Test fun aLiveCameraAndWhatSpillsOutGetNone() = panel(
+    /** A glow round a card doesn't cost it its layer: what the card stands on draws it. */
+    @Test fun aLiveCameraGetsNoneAndACardWithAShadowDoes() = panel(
         stack(text(20), """{"type": "picture-entity", "entity": "camera.porch", "camera_view": "live"}""", """{"type": "markdown", "content": "Hi", "card_mod": {"style": "ha-card { box-shadow: 0 0 20px red; height: 200px; }"}}"""),
-    ) { view -> assertEquals(listOf(true, false, false), layers(view)) }
+    ) { view -> assertEquals(listOf(true, false, true), layers(view)) }
 
     /** Another view shown, the screensaver over the page and the screen off: no layer then, and the same ones after. */
     @Test fun aHiddenPanelViewHasNoLayers() {

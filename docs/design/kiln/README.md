@@ -19,7 +19,8 @@ in `kiln/`. It's the reference for building Kiln's UI, and for the per-frame rec
 | [system.md](system.md) | Kiln's screens, round two: what people hit on a real install, the principles, and the component kit every screen is built from (progress, waits, instructions, the browser's list, notes, errors, the restore point's copy). Draft, built on a branch |
 | [community-images.md](community-images.md) | Community images (#579): the choice on a frame's page, the community install, its Done and the way back. Approved 2026-11-19 and built |
 | [lineageos.md](lineageos.md) | Kiln installs LineageOS, then Glassworks (#748): LineageOS's devices counted by install method, how Kiln knows the device, downloads and CORS, each step with its undo, the copy, the spike and the libraries. Design, post-v1 |
-| [recovery/player.js](recovery/player.js) | The recovery-mode player: draws any frame's device and animates its steps from data. Generated from `kiln/apps/kiln/src/recovery/player.ts` (see its header) |
+| [recovery/player.js](recovery/player.js) | Generated from Kiln’s recovery player. Draws a frame’s device and animates its steps. |
+| [recovery/demo.js](recovery/demo.js) | Adds the step labels for both prototype pages and calls the generated player. |
 | [recovery/aqara-s1-plus.json](recovery/aqara-s1-plus.json) | The S1 Plus's recovery data |
 | [recovery/index.html](recovery/index.html) | Preview: plays `?frame=<id>` from `<id>.json` in that folder |
 | `img/` | The screens and the recovery loop, rendered for the issue |
@@ -30,6 +31,13 @@ To view them, serve this folder (the pages load their JSON with `fetch`):
 cd docs/design/kiln && python3 -m http.server 8765
 # http://localhost:8765/sketch.html
 # http://localhost:8765/recovery/index.html?frame=aqara-s1-plus
+```
+
+To refresh the player, run this from the repository root after `npm ci`. Both pages load
+`demo.js` separately, so rebuilding the player preserves the step labels.
+
+```sh
+npx esbuild kiln/apps/kiln/src/recovery/player.ts --bundle --format=iife --global-name=KilnRecovery --target=chrome110 --legal-comments=none --outfile=docs/design/kiln/recovery/player.js
 ```
 
 ![The S1 Plus recovery loop](img/kiln-recovery-s1.gif)

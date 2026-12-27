@@ -149,6 +149,14 @@ class FamilyTest(unittest.TestCase):
         # How a card looks is the device run's: a host result past every old pixel and region threshold is no finding.
         self.assertEqual(self.fams([host("tile-a", pixel=0.9, region=0.9)]), {})
 
+    def test_a_color_one_side_lacks_is_the_hosts_one_finding_about_looks(self):
+        what = "a color Home Assistant doesn't have there: Vitro #ff00ff at (212, 96), where Home Assistant has #00c853; its nearest is #1c1c1c, Δ0.48 > 0.10"
+        r = dict(host("tile-a"), stray=0.48, strayColor=what)
+        self.assertEqual(self.fams([r]), {"host · native · tile · stray · clear": ["s1/tile-a"]})
+        self.assertEqual(R.host_checks(r, {})[1]["stray"], what)
+        # The number alone is in every result: only a color that failed is named.
+        self.assertEqual(self.fams([dict(host("tile-a"), stray=0.41)]), {})
+
     def test_a_missing_text_or_card_outranks_the_bounds(self):
         fams = self.fams([host("tile-a", bounds=30.0, missing=["On"]), host("tile-b", bounds=30.0, slots=(1, 0))])
         self.assertIn("host · native · tile · texts · one", fams)
@@ -475,27 +483,25 @@ class DedupeTest(unittest.TestCase):
         self.assertNotIn("`w320/m-tile-dev`", c["body"])
 
     def test_a_check_with_no_issue_yet_is_not_a_link_and_hides_nothing(self):
-        # "pending" (the list's first build) and "" (--update-known) name no issue. They used to read as an entry that
-        # tracks the case, with no number to compare it to, so a case worse than the family's issue recorded was never
-        # news.
+        # "" (--update-known) names no issue. It used to read as an entry that tracks the case, with no number to compare
+        # it to, so a case worse than the family's issue recorded was never news.
         key = "device · native · tile"
         body = f"<!-- vitro-parity-family: {key} -->\n<!-- vitro-parity-state: " + json.dumps(
             {"key": key, "cases": {"w320/m-tile-dev": {"ink": 0.16}}}) + " -->"
-        for unlinked in ("pending", ""):
-            with self.subTest(unlinked=unlinked), tempfile.TemporaryDirectory() as d:
-                fx = Fixture(d, issues=[{"number": 1001, "title": "Vitro parity (device): Tile card differs from HA's", "body": body,
-                                         "comments": []}], device_known={"w320/m-tile-dev": {"ink": unlinked}})
-                rd = fx.device_report([device_card("m-tile-dev", ink=0.6, status="open")])
-                fs, _ = R.load([rd], fx.corpus)
-                self.assertEqual(R.device_entries(R.read_open_json(fx.device_known), fs), {})
-                _, md = fx.run(rd, "--apply")
-                [c] = fx.calls("comment")
-                self.assertEqual(c["args"][2], "1001")
-                self.assertIn("1 case(s) worse than recorded", c["body"])
-        # A check that does name one still links, whichever check the case's primary one is.
-        self.assertEqual(R.device_entries({"w320/m-tile-dev": {"ink": "pending", "region": "#1005"}}, [R.Finding(
+        with tempfile.TemporaryDirectory() as d:
+            fx = Fixture(d, issues=[{"number": 1001, "title": "Vitro parity (device): Tile card differs from HA's", "body": body,
+                                     "comments": []}], device_known={"w320/m-tile-dev": {"ink": ""}})
+            rd = fx.device_report([device_card("m-tile-dev", ink=0.6, status="open")])
+            fs, _ = R.load([rd], fx.corpus)
+            self.assertEqual(R.device_entries(R.read_open_json(fx.device_known), fs), {})
+            _, md = fx.run(rd, "--apply")
+            [c] = fx.calls("comment")
+            self.assertEqual(c["args"][2], "1001")
+            self.assertIn("1 case(s) worse than recorded", c["body"])
+        # A check that does name one still links, whichever check the case's primary one is; the one without isn't excused.
+        self.assertEqual(R.device_entries({"w320/m-tile-dev": {"ink": "", "region": "#1005"}}, [R.Finding(
             "device", "w320", "m-tile-dev", "open", {"ink": 0.6, "region": 0.2}, {}, None, [], "")]),
-            {"w320/m-tile-dev": {"issue": "#1005"}})
+            {"w320/m-tile-dev": {"issue": "#1005", "escalated": True}})
 
     def test_a_device_case_recorded_under_its_old_frame_is_known_at_every_width(self):
         # Before the device run dropped its panel frames, the reporter recorded `s1/<case>`: the same case at any width
@@ -544,7 +550,7 @@ class DedupeTest(unittest.TestCase):
 
     def test_write_device_known_links_each_check_to_its_family_issue(self):
         fx = Fixture(self.tmp.name, device_known={"w320/m-tile-dev": {"ink": "", "text-missing": ""}, "w224/tile-a": {"ink": "#1001"},
-                                                  "w320/glance-a": {"shape": "pending"}})  # the first build's, as "" from --update-known
+                                                  "w320/glance-a": {"shape": ""}})
         rd = fx.device_report([device_card("m-tile-dev", ink=0.2, problems=["not in Vitro: “On”"]), device_card("tile-a", ink=0.2, at="w224"),
                                device_card("glance-a", ssim=0.2)])
         fx.run(rd, "--apply", "--write-device-known")
@@ -866,7 +872,7 @@ class CloseTest(unittest.TestCase):
         # A fix that drops its cases' device-known.json entries, and one that leaves them stale (the run reports them):
         # either way the issue closes once every case it records matches in a complete run. A stale entry never holds an
         # issue open, and an entry that's gone is never what closes one.
-        for known in ({}, {"w320/tile-a": {"shape": "#1300"}, "w320/tile-b": {"shape": "pending"}}):
+        for known in ({}, {"w320/tile-a": {"shape": "#1300"}, "w320/tile-b": {"shape": ""}}):
             with self.subTest(known=known), tempfile.TemporaryDirectory() as d:
                 self.fx = Fixture(d, None, [reporter_issue(1300, TILE_SHAPE, ["w320/tile-a", "w320/tile-b"])], device_known=known)
                 rd = self.shards({0: {"tile-a": "match"}, 1: {"tile-b": "match"}})
@@ -1304,6 +1310,7 @@ class KotlinConstantsTest(unittest.TestCase):
 
     def test_device_gates(self):
         gates = self.src("ParityGates.kt")
+        self.assertEqual(float(re.search(r"const val LIMIT = ([\d.]+)", self.src("StrayColor.kt")).group(1)), R.DEVICE_GATES["stray"])
         for name, check in (("MAX_INK_SHARE", "ink"), ("MIN_SSIM", "shape"), ("MAX_REGION", "region"), ("MAX_WEIGHT", "weight"), ("MAX_WIDTH", "width"), ("MAX_OVERFLOW_PX", "overflow")):
             self.assertEqual(float(re.search(rf"const val {name} = ([\d.]+)", gates).group(1)), R.DEVICE_GATES[check], name)
         # device-known.json's check names and clear margin are the reporter's.
@@ -1383,6 +1390,12 @@ class ChromeAndPanelTest(unittest.TestCase):
         self.assertEqual(checks["chrome-color"], 0.19)
         self.assertIn("search", shown["chrome-pos"])
         self.assertIn("handle", shown["chrome-color"])
+        # One wrong color is one check: the finer one only where the region color passes.
+        self.assertEqual(R.device_checks({"device": {**card["device"], "stray": 0.2}}, [])[0]["stray"], 0.2)
+        self.assertNotIn("stray", R.device_checks({"device": {**card["device"], "stray": 0.1}}, [])[0])
+        both = R.device_checks({"device": {**card["device"], "stray": 0.8, "region": 0.7}}, [])[0]
+        self.assertIn("region", both)
+        self.assertNotIn("stray", both)
         # A card's own overflow past its margin, against HA's (#3043): past 1 device px fails; 1 is two engines rounding
         # the same half-pixel edge (#3082), and passes.
         over, over_shown = R.device_checks({"device": {**card["device"], "overflow": 2.0, "overflowSide": "right"}}, [])
@@ -1606,7 +1619,7 @@ class BorderlineGateTest(unittest.TestCase):
             self.assertEqual([c["args"][2] for c in fx2.calls("reopen")], ["1309"])
 
     def test_viewport_and_dialog_units_close_when_listed_borderline_matches(self):
-        for unit in ("dialog", "phone", "narrow", "compact", "wide"):
+        for unit in ("dialog", "handset", "phone", "square", "narrow", "compact", "wide"):
             with self.subTest(unit=unit), tempfile.TemporaryDirectory() as d:
                 key = f"{unit}/tile-a"
                 issue = reporter_issue(2210, "device · native · tile", [key])
@@ -1684,7 +1697,7 @@ class ScopedEntryTest(unittest.TestCase):
     def test_entries_whose_issue_is_closed_are_a_note_on_main_and_never_on_a_pull_request(self):
         known = {
             "w320/tile-a": {"ink": "#1", "level": "scoped"}, "w224/tile-a": {"ink": "#1", "shape": "#2"},
-            "w320/tile-b": {"ink": "#2"}, "w320/glance-a": {"ink": "pending"}, "w224/glance-a": {"ink": "#3"},
+            "w320/tile-b": {"ink": "#2"}, "w320/glance-a": {"ink": ""}, "w224/glance-a": {"ink": "#3"},
         }
         issues = [{"number": 1, "title": "Toasts differ", "body": "", "comments": [], "state": "CLOSED"},
                   {"number": 2, "title": "Vitro parity (device): Tile", "body": "", "comments": [], "state": "OPEN"},
@@ -1773,7 +1786,7 @@ class ScopedEntryTest(unittest.TestCase):
             issues=[reporter_issue(1303, "device · native · glance", ["w320/glance-a"])],
             device_known={
                 "w320/tile-a": {"ink": ""},
-                "w320/glance-a": {"shape": "pending"},
+                "w320/glance-a": {"shape": ""},
             },
         )
         # Only tile-a is in the current capture; glance-a is linked only by backfill.

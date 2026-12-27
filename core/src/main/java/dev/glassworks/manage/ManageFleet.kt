@@ -14,6 +14,7 @@ import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.roundToInt
 
 /**
  * What All panels asks of one panel beyond its settings: how it's doing, a picture of its screen, to show which one it is,
@@ -75,7 +76,8 @@ class ManageFleet(
             Tile.Tone.OFF, null -> "off"
         }
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
-        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.detail).put("tone", tone(it.tone)) }))
+            .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
+        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.note ?: it.detail).put("tone", tone(it.tone)) }))
         o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
@@ -85,8 +87,9 @@ class ManageFleet(
 
     // ------------------------------------------------------------------ the screen
 
-    /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageScreen]). */
-    fun picture(maxSide: Int, who: String?): Answer {
+    /** A picture for [who], or why there is none. Also what the panel's own Manage page shows ([ManageRemote]). [awake]: only of a
+     * screen that's on, not what a dark one would show. */
+    fun picture(maxSide: Int, who: String?, awake: Boolean = false): Answer {
         val screen = host.screen ?: return problem(409, manageText("manage.screen.none"))
         val mine = startDrawing() ?: return problem(503, manageText("manage.screen.busy"), mapOf("Retry-After" to "1"))
         val shot = AtomicReference<PanelScreen.Shot>()
@@ -98,7 +101,7 @@ class ManageFleet(
         }
         drawn.await(pictureMs, TimeUnit.MILLISECONDS)
         return when (val s = shot.get()) {
-            is PanelScreen.Shot.Picture -> {
+            is PanelScreen.Shot.Picture -> if (awake && s.asleep) problem(409, manageText("manage.screen.dark")) else {
                 who?.let { log("$it looked at the panel's screen") }
                 Answer(200, bytes = s.jpeg, type = "image/jpeg", headers = mapOf(ASLEEP to if (s.asleep) "1" else "0"))
             }

@@ -17,6 +17,23 @@ import java.io.File
 /** The device run's gate (device-known.json) and its short-run weight tolerance, on made-up cards: no device. */
 class DeviceKnownTest {
     @Test
+    fun oneWrongColorIsOneCheck() {
+        fun gates(region: Double, stray: Double) = Gates(0.0, 0.0, region, 1.0, null, null, null, null, emptyList(), 0.0, stray = stray)
+        assertEquals(setOf("stray"), gates(0.02, 0.12).checks())
+        assertEquals("not by a clear margin", emptySet<String>(), gates(0.02, 0.12).checks(clear = true))
+        assertEquals(listOf("stray color Δ0.12"), gates(0.02, 0.12).failures())
+        assertEquals(emptySet<String>(), gates(0.02, 0.10).checks())
+        // The region color names it already, near its own gate too.
+        assertEquals(setOf("region"), gates(0.72, 0.83).checks())
+        assertEquals(emptySet<String>(), gates(0.05, 0.0).checks())
+        assertEquals(setOf("region"), gates(0.051, 0.83).checks())
+        assertEquals(emptySet<String>(), gates(0.051, 0.83).checks(clear = true))
+        assertEquals(setOf("region"), gates(0.11, 0.83).checks(clear = true))
+        assertTrue(gates(0.0, 0.07).clearlyPasses("stray"))
+        assertTrue(!gates(0.0, 0.09).clearlyPasses("stray"))
+    }
+
+    @Test
     fun oneUnjudgedRunLeavesTheOtherRunsMeasurable() {
         assertEquals(false, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 1, unjudged = 1))
         assertEquals(true, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 0, unjudged = 1))
@@ -99,11 +116,8 @@ class DeviceKnownTest {
         ))
         val problems = known.problems(setOf("tile-a", "tile-b"))
         assertEquals(problems.toString(), 4, problems.size)
-        // "pending": known until CI files the card type's issue.
-        val pending = DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending")))
-        assertTrue(pending.problems(setOf("tile-a")).isEmpty())
-        assertEquals(1, pending.pending)
-        assertEquals("open", pending.judge(card("tile-a", 150, gates(ink = 0.2))).status)
+        // Only an issue's number counts: "pending", which the list's first build wrote, is refused like any other word (#1612).
+        assertTrue(DeviceKnown(file("w150/tile-a" to mapOf("ink" to "pending"))).problems(setOf("tile-a")).single().let { "w150/tile-a" in it && "issue" in it })
         assertTrue(problems.any { "w150/tile-b" in it && "issue" in it })
         assertTrue(problems.any { "w999" in it })
         assertTrue(problems.any { "gone" in it })
@@ -176,7 +190,8 @@ class DeviceKnownTest {
             Gates(0.0, ink, region, ssim, weight, weight?.let { text }, width, width?.let { text }, problems, size, DeviceParityReportTest.weightTolerance(text))
         assertTrue(g(ink = 0.115).clearlyPasses("ink")); assertTrue(!g(ink = 0.12).clearlyPasses("ink"))
         assertTrue(g(ssim = 0.66).clearlyPasses("shape")); assertTrue(!g(ssim = 0.6).clearlyPasses("shape"))
-        assertTrue(g(region = 0.07).clearlyPasses("region")); assertTrue(!g(region = 0.09).clearlyPasses("region"))
+        assertTrue(g(region = 0.035).clearlyPasses("region"))
+        assertTrue(!g(region = 0.045).clearlyPasses("region"))
         assertTrue(g(weight = -0.04).clearlyPasses("weight")); assertTrue(!g(weight = -0.05).clearlyPasses("weight"))
         // A short run's own wider gate: "°C" is ±12%, so 9% is clear of it.
         assertTrue(g(weight = 0.09, text = "°C").clearlyPasses("weight"))
@@ -269,10 +284,10 @@ class DeviceKnownTest {
         // neighbour's spill covers past half (only ever scored with the neighbour's pixels in it).
         val halved = Card("tile-a", 150, "b000", null, null, emptyList(), unsettled = "its screen spent its halvings")
         val covered = Card("tile-b", 150, "b001", null, null, emptyList(),
-            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89)
+            unsettled = NeighbourSpill.unjudged(0.89), covered = 0.89, onlyWarns = true)
         val affected = setOf("tile-a", "tile-b")
         val errors = DeviceKnown.unjudgedFailing(listOf(halved, covered), affected)
-        assertEquals(listOf("w150/tile-a: not judged (its screen spent its halvings), and it's a case this pull request can affect"), errors)
+        assertEquals(listOf("w150/tile-a: not judged, run it again (its screen spent its halvings). It's a case this pull request can affect, so it has to be compared"), errors)
         assertTrue("the covered case only warns", errors.none { "tile-b" in it })
         // A push fails on neither.
         assertEquals(emptyList<String>(), DeviceKnown.unjudgedFailing(listOf(halved, covered), null))

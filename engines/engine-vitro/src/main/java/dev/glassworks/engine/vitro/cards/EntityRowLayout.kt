@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.needsElegantFace
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.rtlByHand
+import dev.glassworks.engine.vitro.ui.span
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -153,7 +154,7 @@ internal class EntityRowLayout(
         if ((labels.visibility == View.GONE) == hide) return
         val dp = resources.displayMetrics.density
         labels.visibility = if (hide) View.GONE else View.VISIBLE
-        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = ((if (hide) 8f else 24f) * dp).roundToInt() }
+        getChildAt(0).layoutParams = (getChildAt(0).layoutParams as LayoutParams).apply { marginEnd = span(dp, 48f, if (hide) 56f else 72f) }
         control.layoutParams = (control.layoutParams as LayoutParams).apply {
             width = if (hide) 0 else ViewGroup.LayoutParams.WRAP_CONTENT
             weight = if (hide) 1f else 0f
@@ -263,16 +264,24 @@ internal class EntityRowLayout(
     /** The name and its secondary line, when the row has one: the row is then as tall as they are, unrounded. */
     var labels: TwoLineLabels? = null
 
-    /**
-     * The row's height in the card's column ([FractionalColumn]): its two lines' unrounded box when they make it (a row
-     * no control makes taller), else its own whole px.
-     */
     var wrapEnd: View? = null
 
+    /** The control's current CSS height. A number can switch between a box and a slider while the card is open. */
+    var controlHeightDp: (() -> Float)? = null
+
+    /** What the row needs, independent of the rounded height the column last assigned it. */
+    private fun contentHeight(): Float {
+        val dp = resources.displayMetrics.density
+        val minimum = maxOf(40f, controlHeightDp?.invoke() ?: 0f) * dp
+        val endH = EntityRowSupport.endExactHeight(wrapEnd, dp, fontScale)
+        return maxOf(minimum, labels?.takeIf { it.visibility != GONE }?.exactHeight ?: 0f, endH)
+    }
+
     override fun fractionalHeight(): Float {
-        val endH = EntityRowSupport.endExactHeight(wrapEnd, resources.displayMetrics.density, fontScale)
-        val exact = maxOf(labels?.exactHeight ?: 0f, endH)
-        return if (exact > 0f && kotlin.math.abs(exact - measuredHeight) < 2f) exact else measuredHeight.toFloat()
+        val snaps = (0 until childCount).firstNotNullOfOrNull { (getChildAt(it) as? SnapsInRow)?.exactRowHeight } ?: 0f
+        val exact = maxOf(contentHeight(), snaps)
+        // A taller child keeps its own height. An input's field and padding can each lose a fraction.
+        return if (measuredHeight - exact < 1f && exact - measuredHeight < 2f) exact else measuredHeight.toFloat()
     }
 
     /**
@@ -287,16 +296,21 @@ internal class EntityRowLayout(
             clipChildren = !v
         }
 
-    private var badgePicture: EntityRowSupport.RowBadgePicture? = null
+    private var badgePicture: RowBadgePicture? = null
     private var pictureTop = 0
 
-    fun setPicture(ctx: VitroCardContext, url: String?, corners: Float) {
+    fun setPicture(ctx: VitroCardContext, url: String?, entityId: String) {
         if (url == null && badgePicture == null) return
         // The icon (child 0) gives way to a picture loading or shown, and comes back when there's none to draw.
-        (badgePicture ?: EntityRowSupport.RowBadgePicture(this) {
+        (badgePicture ?: RowBadgePicture(this) {
             getChildAt(0)?.visibility = if (badgePicture?.hidesIcon == true) INVISIBLE else VISIBLE
-        }.also { badgePicture = it }).bind(ctx, url, corners)
+        }.also { badgePicture = it }).bind(ctx, url, entityId)
     }
+
+    /** An entity's picture fills the 40 px badge, which starts 8 px before the icon: its size and its left edge, px. */
+    internal val pictureSize = span(resources.displayMetrics.density, 16f, 56f)
+    private val beforeIcon = span(resources.displayMetrics.density, 16f, 24f)
+    internal fun pictureLeft(icon: View): Int = if (pageRtl(this)) icon.right + beforeIcon - pictureSize else icon.left - beforeIcon
 
     override fun dispatchDraw(canvas: Canvas) {
         if (empty) return
@@ -304,12 +318,9 @@ internal class EntityRowLayout(
             badgePicture?.let { pic ->
                 val icon = getChildAt(0)
                 if (icon != null) {
-                    val dp = resources.displayMetrics.density
-                    val size = Math.round(40f * dp)
-                    val pad = (size - icon.width) / 2
                     // Until a column places the row, LinearLayout has already centered the icon.
-                    val top = if (exactAu == null) icon.top - pad else pictureTop
-                    pic.draw(canvas, icon.left - pad, top, size)
+                    val top = if (exactAu == null) icon.top - (pictureSize - icon.height) / 2 else pictureTop
+                    pic.draw(canvas, pictureLeft(icon), top, pictureSize)
                 }
             }
         }
@@ -343,7 +354,10 @@ internal class EntityRowLayout(
      */
     fun updateContent(update: () -> Unit) {
         val l = local
+        val before = contentHeight()
         if (l == null) update() else l.run(update)
+        // LocalRelayout measures at the assigned height. A shorter state can need fewer lines inside that same box.
+        if (before != contentHeight()) requestLayout()
     }
 
     override fun requestLayout() {

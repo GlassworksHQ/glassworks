@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // scripts/api-docs.mjs writes .api-docs/libraries.json; each test gives its own.
@@ -9,7 +10,7 @@ vi.mock("node:fs", () => ({
   },
 }));
 
-const FILE = `${process.cwd()}/.api-docs/libraries.json`;
+const FILE = join(process.cwd(), ".api-docs", "libraries.json");
 
 async function load(json: unknown) {
   files.clear();

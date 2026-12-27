@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { aliasTransitions, batchManifest, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
+import { aliasTransitions, batchManifest, batchSlots, caseTheme, CASE_THEME_PREFIX, viewThemeOf, withCaseThemes, batchManifestPath, fixtureForEngine, buttonCardTemplates, caseViewports, culprits, ISLAND_WIDTHS, rowsOf, widthsOf, absentEntities, batchKey, batchSections, batchView, customCards, flowRows, gridTheme, holdsClock, GRID, GRID_THEME, halves, islandArea, islandCards, islandLoad, MAX_ISLAND_AREA, MAX_ISLAND_LOAD, MAX_ISLANDS, mergeFixture, planBatches, profileLanguage, ROW_COLUMNS, DIALOG_KEY, screenExtras, sectionOrder, shard, shardPlan, screenCost, SCREENS_PER_SHARD, sizedCard, skipReason, sortByViewport, spillsRight, VIEWPORTS, widthKey, withGridThemes, CANVAS, WIDTHS } from '../lib/batches.mjs';
 import { devicePlan, heightOf as planHeightOf, loadCases, refOf } from '../lib/corpus.mjs';
 
 const light = (id, state, extra = {}) => ({
@@ -185,6 +185,31 @@ test('a screen holds so much island work at most: Bubble Card and mini-media-pla
   for (const bad of [NaN, 0, -1]) assert.throws(() => plan([], { maxIslandLoad: bad }), /maxIslandLoad/);
 });
 
+test('only panels asking for a transition change, with one slot before and after', () => {
+  const panels = aliasTransitions(loadCases(corpusDir).filter((c) => c.panel));
+  const plan = (cases) => planBatches(cases, { heightOf: () => 100 });
+  const plain = plan(panels.map(({ transition, ...c }) => c));
+  const screens = plan(panels);
+  const byId = new Map(panels.map((c) => [c.id, c]));
+  assert.equal(screens.length, plain.length);
+  assert.ok(panels.some((c) => c.transition));
+  assert.ok(panels.some((c) => !c.transition));
+  for (const [i, batch] of screens.entries()) {
+    const c = byId.get(batch.cases[0]);
+    const noCards = () => assert.fail('a panel never counts individual cards');
+    assert.deepEqual(batchSlots(batch, c, noCards, noCards), { expectSlots: 1, expectBefore: c.transition ? 1 : null });
+    if (!c.transition) {
+      assert.deepEqual(batch, plain[i], c.id);
+      continue;
+    }
+    assert.deepEqual(batch.transition, c.transition.states, c.id);
+    assert.deepEqual(batch.fixture, plain[i].fixture, c.id);
+    for (const engine of ['web', 'vitro']) {
+      assert.deepEqual(fixtureForEngine(batch, engine).states, batch.fixture.states, c.id);
+    }
+  }
+});
+
 test('the corpus loses no case and draws none twice for its island work', () => {
   const drawn = (o) => devicePlan(corpusDir, loadCases(corpusDir), o);
   const key = ({ screens }) => screens.flatMap((b) => b.cases.map((id) => [id, b.viewport, b.onlyWidth?.css].join('|'))).sort();
@@ -254,9 +279,17 @@ const grid = (id, extra = {}) => ({
 /** The spilling sections of [order] with another section after them in their row, as HA and Vitro lay it out. */
 const blocked = (order, byId) => flowRows(order).flatMap((r) => r.items.slice(0, -1)).filter((s) => spillsRight(byId(s.case), s.width));
 
-test("a layout-card grid of two or more cards or a Bubble separator with sub-buttons spills past its 150 px section", () => {
+test("a layout-card grid, a media player's speech row, a Bubble separator with sub-buttons and timer presets spill past a narrow section", () => {
   assert.ok(spillsRight(grid('g'), 150));
-  assert.ok(!spillsRight(grid('g'), 324), 'wider sections hold its columns');
+  assert.ok(spillsRight(grid('g'), 324), 'two tiles with long names run past 324 px');
+  assert.ok(!spillsRight(grid('g'), 498), 'wider sections hold its columns');
+  const query = grid('q'); query.card.layout.mediaquery = { '(min-width: 0px)': { 'grid-template-columns': '1fr 1fr 1fr' } };
+  assert.ok(spillsRight(query, 498), 'more columns by a media query');
+  assert.ok(!spillsRight(query, 672));
+  const speech = (tts) => ({ id: 'm', card: { type: 'vertical-stack', cards: [{ type: 'custom:mini-media-player', entity: 'media_player.t', ...(tts && { tts }) }] } });
+  assert.ok(spillsRight(speech({ platform: 'alexa' }), 150), 'the Send button ends past the card');
+  assert.ok(!spillsRight(speech({ platform: 'alexa' }), 324));
+  assert.ok(!spillsRight(speech(null), 150));
   assert.ok(!spillsRight(sensor('s'), 150));
   const one = grid('g'); one.card.cards = one.card.cards.slice(0, 1);
   assert.ok(!spillsRight(one, 150), 'one card: one column');
@@ -267,6 +300,9 @@ test("a layout-card grid of two or more cards or a Bubble separator with sub-but
   assert.ok(!spillsRight(sep, 498), 'wider section holds the separator sub-buttons');
   assert.ok(!spillsRight({ id: 'sep1', card: { type: 'custom:bubble-card', card_type: 'separator', sub_button: [{ entity: 'sensor.t' }] } }, 150), 'one sub-button fits');
   assert.ok(!spillsRight({ id: 'btn', card: { type: 'custom:bubble-card', card_type: 'button', sub_button: [{ entity: 'sensor.t' }, { entity: 'binary_sensor.d' }] } }, 150), 'only separator spills horizontally');
+  const timer = (feature) => ({ id: 't', card: { type: 'vertical-stack', cards: [{ type: 'tile', entity: 'timer.oven', features: [{ type: 'timer-actions' }, feature] }] } });
+  assert.deepEqual(WIDTHS.map((w) => spillsRight(timer({ type: 'timer-presets' }), w.css)), WIDTHS.map((w) => w.css <= 324), 'a row of presets runs past 324 px');
+  assert.ok(!spillsRight(timer({ type: 'timer-presets', style: 'dropdown' }), 150), 'a dropdown stays in its card');
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
@@ -394,7 +430,7 @@ test("on the whole corpus, as the device run packs it, no spilling section has a
     spilling += order.filter((s) => spillsRight(byId.get(s.case), s.width)).length;
     assert.deepEqual(blocked(order, (id) => byId.get(id)).map((s) => `${b.id}: w${s.width}/${s.case}`), []);
   }
-  assert.ok(spilling >= 20, `${spilling} spilling sections`);
+  assert.ok(spilling >= 50, `${spilling} spilling sections`);
 });
 
 test('a card sized to a section: full width, or the same share of it when it sets its own columns', () => {
@@ -668,8 +704,8 @@ test('the cases\' button-card templates go at the top of the device dashboard, a
 });
 
 test('panel and bottom-sheet viewports fit inside the emulator skin and sort to at most four switches per shard (#2122)', () => {
-  // All five viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
-  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'narrow', 'phone', 'square', 'wide']);
+  // All six viewport profiles fit inside CANVAS (1080x5400 CSS at 1.5 = 1620x8100 px) with no density change.
+  assert.deepEqual(Object.keys(VIEWPORTS).sort(), ['compact', 'handset', 'narrow', 'phone', 'square', 'wide']);
   for (const vp of Object.values(VIEWPORTS)) {
     assert.equal(vp.density, CANVAS.density);
     assert.ok(vp.width <= CANVAS.width, `${vp.id} width ${vp.width} <= ${CANVAS.width}`);

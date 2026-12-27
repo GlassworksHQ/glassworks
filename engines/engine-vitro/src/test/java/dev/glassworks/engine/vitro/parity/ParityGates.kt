@@ -39,7 +39,7 @@ object ParityGates {
      * 0 to 1, with Vitro's square up to 2 px away). A mean over a square ignores antialiasing but not a color: an icon
      * blue where HA's is grey.
      */
-    const val MAX_REGION = 0.10
+    const val MAX_REGION = 0.05
 
     /** A text run's weight (ink per column) and width may differ by this much, as a ratio of the web side's. */
     const val MAX_WEIGHT = 0.06
@@ -721,23 +721,27 @@ object ParityGates {
      * box, as the web probe cuts its own box, while [box] keeps the glyphs whole for the ink and shape gates to leave out
      * (VitroDump, RunBox). [inner] and [outer]: what shows read half a device px inside and outside the clip's edges,
      * when a character sits that near one (null: [visible] both ways), each line apart (a "\n" between them), for
-     * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it (the web's dump, [rowEnd]). [shared]: the
+     * [sameButEdge] and [sameLinesButEdge]. [faded]: a fade lies over part of it, and [cut]: something
+     * above or below cuts into its one line (the web's dump, [rowEnd]). [shared]: the
      * end columns of its crop another text ends in ([SharedEdge]).
      */
     data class Run(
         val visible: String, val text: String, val lines: Int, val box: IntArray?, val size: Double, val weight: Int,
         val color: Int? = null, val weighBox: IntArray? = null, val inner: String? = null, val outer: String? = null,
-        val faded: Boolean = false, val shared: SharedEdge.Sides? = null,
+        val faded: Boolean = false, val shared: SharedEdge.Sides? = null, val cut: Boolean = false,
     )
 
     /**
      * How the edge of its row leaves [run] with only part of its ink, or null when it doesn't: the row's fade (a
      * `mask-image`, [Run.faded]) lies over some of it, or a scroller cuts its one line with no "…". The last character
      * is then a few faint or cut pixels, whose weight and width a fraction of a px swings ("12:" of "12:34 (Paused)"
-     * under a heading's fade: weight -12%, width +18%, for the same picture). Its words and place are still compared.
+     * under a heading's fade: weight -12%, width +18%, for the same picture). So does a header the line is scrolled
+     * behind ([Run.cut]): its box takes in the header's own pixels too (a calendar's "7": +38% for the same picture,
+     * #4628). Its words and place are still compared.
      */
     fun rowEnd(run: Run): String? {
         if (run.faded) return "faded at its row's end"
+        if (run.cut) return "cut at its top or bottom"
         val shown = norm(run.visible)
         val whole = norm(run.text)
         return "cut at its row's end".takeIf { run.lines == 1 && shown.isNotEmpty() && '…' !in shown && shown.length < whole.length && within(shown, whole) }
@@ -793,6 +797,32 @@ object ParityGates {
     }
 
     /**
+     * One line cut bare at its end, the same but for a character whose middle is on the edge on one side, where the other is
+     * sure of all it shows ([sameButEdge] wants the edge on both): a card's columns end on whole px in Vitro and between them
+     * on the page, so the whole line may lie up to [MAX_TEXT_SIDEWAYS_PX] apart, as every text may, and the edge falls to the
+     * other side of a letter's middle (the "פ" of a Hebrew "מופעל" in five narrow columns, 1.2 px apart and the same to look
+     * at). The end where the text starts, which nothing cuts, is the one that has to stand in the same place: its left, or
+     * the right of a right-to-left text. With the edge at a letter of its own on each side the cuts are a letter apart.
+     */
+    private fun cutAPxApart(web: Run, vitro: Run, webAt: IntArray?, vitroAt: IntArray?): Boolean {
+        val a = web.box ?: return false
+        val b = vitro.box ?: return false
+        if (webAt == null || vitroAt == null || web.lines != 1 || vitro.lines != 1) return false
+        val (sure, edge) = when {
+            web.inner == null && web.outer == null && vitro.inner != null && vitro.outer != null -> web to vitro
+            vitro.inner == null && vitro.outer == null && web.inner != null && web.outer != null -> vitro to web
+            else -> return false
+        }
+        val text = norm(web.text)
+        if (norm(vitro.text) != text || !text.startsWith(norm(web.visible)) || !text.startsWith(norm(vitro.visible))) return false
+        val fromLeft = (b[0] - vitroAt[0]) - (a[0] - webAt[0])
+        // By its first letter, as `dir="auto"` has it.
+        val rtl = text.firstOrNull { it.isLetter() }?.directionality.let { it == CharDirectionality.RIGHT_TO_LEFT || it == CharDirectionality.RIGHT_TO_LEFT_ARABIC }
+        if (abs(if (rtl) fromLeft + b[2] - a[2] else fromLeft) > MAX_TEXT_SIDEWAYS_PX) return false
+        return norm(sure.visible) == norm(requireNotNull(edge.inner)) || norm(sure.visible) == norm(requireNotNull(edge.outer))
+    }
+
+    /**
      * Whether all [run] shows past what the other side has ([matched]) is on the clip's edge, none of it for sure: a line
      * the clip's bottom cuts through the middle ("Novem" at a calendar list's end, #3495). The other side may leave it
      * out, as it may a single character there ([sameButEdge]). What shows for sure on one side only still fails.
@@ -838,8 +868,8 @@ object ParityGates {
      * ellipsis, on more lines). Each Vitro run is used once for an exact match. Problems: the
      * visible text differs, the ellipsis is elsewhere by more than [cutWithinSlack] allows, the line count differs, or
      * Vitro shows nothing like it.
-     * [described] is the text Vitro draws on a canvas and describes for screen readers (a dial's value): a web run found
-     * there is present, with nothing more to compare.
+     * [described] is what a view says to screen readers whose drawing the dump reads no text from: a web run whose words
+     * are in it, each copy once, is present, with nothing more to compare. "1" isn't in "21" (#4409).
      * [webAt] and [vitroAt] are the card's corner (x, y px) on each side, which a text shown twice is placed from: its
      * nearest other is its own. A tapped chart's value box repeats the legend's names, and Vitro draws that box on its
      * canvas, so from each side's first text Vitro's legend was nearest the web's box (#3998).
@@ -855,6 +885,7 @@ object ParityGates {
         val bySymbols = shown.toMutableList()
         // Those claims: the web run, the Vitro run and where in it.
         val symbolClaims = ArrayList<Triple<Int, Int, IntRange>>()
+        val spoken = described.map(::norm).toMutableList()
         val out = arrayOfNulls<TextPair>(web.size)
         fun take(k: Int, range: IntRange) { left[k] = left[k].replaceRange(range, " ".repeat(range.last - range.first + 1)) }
         fun takeAll(k: Int) { left[k] = " ".repeat(left[k].length) }
@@ -882,7 +913,7 @@ object ParityGates {
             val wv = norm(wr.visible)
             // A word inside a longer run at word boundaries; a symbol alone ("°" after HA's "21") anywhere in it.
             val symbol = wv.none { it.isLetterOrDigit() }
-            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex("(?<=^|\\W)" + Regex.escape(wv) + "(?=\\W|$)")
+            val pattern = if (symbol) Regex(Regex.escape(wv)) else Regex(WORD_START + Regex.escape(wv) + WORD_END)
             val inside = if (wv.contains('…')) null else vitro.indices.firstOrNull { k -> !vitro[k].visible.contains('…') && pattern.containsMatchIn(left[k]) }
             if (inside != null) {
                 val range = pattern.find(left[inside])!!.range
@@ -897,8 +928,13 @@ object ParityGates {
             // A row's description holds its whole name, so it stood for the web's "t" of "RF socket", and Vitro's "et" of
             // the same row was left over as extra text (#3822).
             val drawn = vitro.indices.any { k -> left[k] == shown[k] && norm(vitro[k].text) == norm(wr.text) && sameButEdge(wr, vitro[k]) }
-            val d = if (drawn) null else described.firstOrNull { norm(it).contains(wv) }
-            if (d != null) return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+            val said = if (drawn || wv.isEmpty()) -1 else spoken.indexOfFirst { pattern.containsMatchIn(it) }
+            if (said >= 0) {
+                val range = pattern.find(spoken[said])!!.range
+                spoken[said] = spoken[said].replaceRange(range, " ".repeat(range.last - range.first + 1))
+                val d = described[said]
+                return TextPair(wr, Run(d, d, wr.lines, null, wr.size, wr.weight), emptyList())
+            }
             val wt = norm(wr.text)
             // Cut text: Android's TextUtils.ellipsize keeps only what it shows, so the other side's full text is gone.
             // Two cuts of one text share their start. A cut against a whole text needs four characters of it to be
@@ -929,7 +965,7 @@ object ParityGates {
                 val why = when {
                     wv.contains('…') || v.visible.contains('…') ->
                         if (cutWithinSlack(wr, v)) null else "cut differently: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
-                    !whole || !sameButEdge(wr, v) || !rehome(sameText) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
+                    !whole || !(sameButEdge(wr, v) || cutAPxApart(wr, v, webAt, vitroAt)) || !rehome(sameText) -> "shows other characters: web “${wv.take(60)}”, Vitro “${norm(v.visible).take(60)}”"
                     !sameLinesButEdge(wr, v) -> "“${wv.take(60)}”: ${wr.lines} line(s) on the web, ${v.lines} in Vitro"
                     else -> null
                 }
@@ -997,6 +1033,13 @@ object ParityGates {
         }
         return pairs
     }
+
+    /**
+     * Where a word of a longer text starts and ends ([matchTexts]): letters and digits of any script are words, and a number
+     * goes on past its separator. So "21" isn't in "21.5 °C" and "灯" isn't in "客厅灯" (#4409).
+     */
+    private const val WORD_START = """(?<![\p{L}\p{M}\p{N}_])(?<!\p{N}[.,])"""
+    private const val WORD_END = """(?![\p{L}\p{M}\p{N}_])(?![.,]\p{N})"""
 
     /**
      * How many characters two cuts of one text may keep apart and still pass ([cutWithinSlack]). Vitro cuts a one-line

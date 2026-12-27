@@ -10,6 +10,8 @@ import dev.glassworks.manage.ManageShards
 import dev.glassworks.shards.CatalogInstaller
 import dev.glassworks.shards.CatalogPage
 import dev.glassworks.shards.OfficialCatalog
+import dev.glassworks.shards.OfficialUpdates
+import dev.glassworks.shards.ShardFiles
 import dev.glassworks.shards.ShardHost
 import dev.glassworks.shards.ShardPane
 import dev.glassworks.shards.ShardServices
@@ -26,6 +28,8 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     /** One installer for the app, so an install the page started is still known when the page is drawn again. */
     private var installer: CatalogInstaller? = null
 
+    private var updates: OfficialUpdates? = null
+
     private fun host(context: Context): ShardHost = synchronized(this) {
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
@@ -33,7 +37,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
     override fun page(context: Context, restart: () -> Unit) =
-        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: OfficialCatalog.shipped, restart),
+        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: officialUpdates(context).merged(), restart),
             status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
     override fun clear(context: Context) = host(context).removeAll()
 
@@ -45,15 +49,30 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     private fun catalogPage(context: Context, catalog: OfficialCatalog, restart: () -> Unit = {}): CatalogPage {
         val host = host(context)
         val app = context.applicationContext ?: context
-        val installer = synchronized(this) {
-            installer ?: CatalogInstaller(
-                host.store, host.links(runtime.releases.id), File(app.cacheDir, "shard-catalog"),
-                freeSpace = { app.filesDir.usableSpace },
-                background = { work -> Thread(work, "gw-shard-catalog").apply { isDaemon = true }.start() },
-            ).also { installer = it }
-        }
-        return CatalogPage(catalog, host.store, installer, host.panel, restart, CatalogPage.hardware(app))
+        return CatalogPage(catalog, host.store, installer(app), host.panel, restart, CatalogPage.hardware(app))
     }
+
+    private fun installer(app: Context): CatalogInstaller = synchronized(this) {
+        val host = host(app)
+        installer ?: CatalogInstaller(
+            host.store, host.links(runtime.releases.id), File(app.cacheDir, "shard-catalog"),
+            freeSpace = { app.filesDir.usableSpace }, background = ::inBackground,
+        ).also { installer = it }
+    }
+
+    private fun inBackground(work: () -> Unit) = Thread(work, "gw-shard-catalog").apply { isDaemon = true }.start()
+
+    /** The installed official shards' updates, one for the app: the page offers what Home Assistant does. */
+    private fun officialUpdates(context: Context): OfficialUpdates = synchronized(this) {
+        val app = context.applicationContext ?: context
+        val host = host(app)
+        updates ?: OfficialUpdates(
+            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
+            openPrefs = { ShardFiles.open(app, OfficialUpdates.PREFS) }, background = ::inBackground, freeSpace = { app.filesDir.usableSpace },
+        ).also { updates = it }
+    }
+
+    override fun updates(context: Context, link: PanelExtensions.UpdatesLink) = officialUpdates(context).connect(link)
 
     override fun manage(context: Context, restart: () -> Unit): ManageExtensions {
         val host = host(context)

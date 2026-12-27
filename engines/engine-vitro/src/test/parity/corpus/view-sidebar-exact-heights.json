@@ -1,0 +1,115 @@
+{
+ "title": "Sidebar view: buttons and gauges over each other in both columns (#4446)",
+ "frames": [
+  "s1",
+  "tablet"
+ ],
+ "device_viewports": [
+  "phone",
+  "narrow"
+ ],
+ "view_config": {
+  "type": "sidebar",
+  "cards": [
+   {
+    "type": "button",
+    "entity": "light.porch"
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.tank"
+   },
+   {
+    "type": "button",
+    "entity": "light.hall"
+   },
+   {
+    "type": "button",
+    "entity": "light.desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.porch"
+   },
+   {
+    "type": "button",
+    "entity": "light.hall",
+    "view_layout": {
+     "position": "sidebar"
+    }
+   },
+   {
+    "type": "gauge",
+    "entity": "sensor.tank",
+    "view_layout": {
+     "position": "sidebar"
+    }
+   },
+   {
+    "type": "button",
+    "entity": "light.porch",
+    "view_layout": {
+     "position": "sidebar"
+    }
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "view_layout": {
+     "position": "sidebar"
+    }
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.porch": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Porch",
+     "supported_features": 0
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": null,
+     "brightness": null,
+     "friendly_name": "Hall",
+     "supported_features": 0
+    }
+   },
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "color_mode": "brightness",
+     "brightness": 150,
+     "friendly_name": "Desk",
+     "supported_features": 0
+    }
+   },
+   "sensor.tank": {
+    "state": "65",
+    "last_changed": "-20m",
+    "attributes": {
+     "unit_of_measurement": "%",
+     "friendly_name": "Tank"
+    }
+   }
+  }
+ }
+}

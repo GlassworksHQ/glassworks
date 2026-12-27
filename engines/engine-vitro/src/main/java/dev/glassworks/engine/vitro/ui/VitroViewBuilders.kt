@@ -13,7 +13,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
@@ -170,7 +169,7 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
  */
 internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
     val theme = headerTheme()
-    val panel = drawnDashboard() in StrategyPanels.ALL
+    val panel = drawnDashboard() in StrategyPanels.SINGLE
     val color = theme.headerText(panel)
     val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
     val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
@@ -304,21 +303,17 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     }
     // isFillViewport makes the row at least as wide as the screen, so the gravity places the pills while they fit;
     // once they don't, the row grows and scrolls.
-    val row = LinearLayout(context).apply {
+    val row = MirrorLinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
+        gapBetweenShown(px(8f), vertical = false)
         setPadding(side, 0, side, 0)
     }
-    badges.forEachIndexed { idx, badge ->
-        val pill = buildBadge(badge, ctx) ?: return@forEachIndexed
-        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
-            if (idx > 0) marginStart = px(8f)
-        })
+    for (badge in badges) {
+        val pill = buildBadge(badge, ctx) ?: continue
+        row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
-    val scroll = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        isFillViewport = true
-    }
+    val scroll = BadgeScroll(context)
     scroll.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     return scroll
 }

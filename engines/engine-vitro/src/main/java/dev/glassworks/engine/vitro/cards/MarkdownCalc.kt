@@ -27,12 +27,12 @@ data class CssLen(val value: Float, val percentage: Float? = null) {
 
 /** Fold calc() once during the cascade. Measurement only supplies the missing percentage base. */
 internal class MarkdownCalc(expression: String, private val em: Float) {
-    private val tokens = TOKEN.findAll(expression).map { it.value }.toList()
+    private val tokens = tokenize(expression)
     private var pos = 0
 
     private fun term(): CssLen? {
         val t = tokens.getOrNull(pos++) ?: return null
-        if (t == "(") {
+        if (t == "(" || t == "calc(") {
             val v = sum() ?: return null
             if (tokens.getOrNull(pos++) != ")") return null
             return v
@@ -72,6 +72,22 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
     fun parse(): CssLen? = sum()?.takeIf { pos == tokens.size }
 
     private companion object {
-        val TOKEN = Regex("""[()*/+]|-(?=\s)|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt)?""")
+        val TOKEN = Regex("""calc\(|[()*/+]|-(?=\s)|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt)?""")
+
+        /** Only CSS whitespace may separate tokens. Skipping an unknown unit would turn 2vw into 2. */
+        fun tokenize(expression: String): List<String> {
+            val result = ArrayList<String>()
+            var at = 0
+            while (at < expression.length) {
+                if (expression[at] in " \t\r\n\u000c") {
+                    at++
+                    continue
+                }
+                val token = TOKEN.matchAt(expression, at) ?: return emptyList()
+                result.add(token.value)
+                at = token.range.last + 1
+            }
+            return result
+        }
     }
 }

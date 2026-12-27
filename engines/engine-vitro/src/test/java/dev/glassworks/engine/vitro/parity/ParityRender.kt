@@ -27,6 +27,7 @@ import android.text.TextPaint
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.DrawnTextSource
 import dev.glassworks.engine.vitro.cards.HaStateControlToggle
+import dev.glassworks.engine.vitro.graphWorkLeft
 import dev.glassworks.engine.vitro.testSession
 import dev.glassworks.engine.vitro.useTestSession
 import com.sun.net.httpserver.HttpServer
@@ -40,6 +41,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.fonts.WebFonts
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.device.VitroDump
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.GeckoTextCentre
 import dev.glassworks.engine.vitro.ui.HaGridLayout
@@ -374,7 +376,10 @@ class VitroRender(
      * shrinks the date's box below its three lines, and read at the column's bounds the third line, which the box hides,
      * counted as shown (#3025).
      */
-    private fun ancestorClip(vt: VitroText, clipTo: View): RectF? {
+    private fun ancestorClip(vt: VitroText, slot: View): RectF? {
+        // A badge's own row may scroll (`badges_wrap: scroll`): that is around the slot, and cuts it (#2225).
+        val row = if (slot is dev.glassworks.engine.vitro.ui.BadgePill) generateSequence(slot.parent) { it.parent }.firstOrNull { it is android.widget.HorizontalScrollView } as View? else null
+        val clipTo = row ?: slot
         if (isUnclippedRotatedLeaf(vt, clipTo)) return null
         var clip: RectF? = null
         fun cut(l: Float, t: Float, r: Float, b: Float) {
@@ -671,7 +676,9 @@ object ParityViews {
      * `hui-grid-section .container > .card`. Hidden cards (GONE) and a section's title are skipped; a pinned card
      * (in [pinned], VitroView's overlay, in order) takes its placeholder's place.
      */
-    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> {
+    fun cardSlots(viewRoot: View, pinned: List<View> = emptyList()): List<View> = viewCards(viewRoot, pinned) + VitroDump.badges(viewRoot)
+
+    private fun viewCards(viewRoot: View, pinned: List<View>): List<View> {
         otherViewSlots(viewRoot)?.let { return it }
         val grids = all(viewRoot).filterIsInstance<HaGridLayout>().toList()
         val sectionsGrid = grids.firstOrNull() ?: return panelViewSlots(viewRoot)
@@ -870,9 +877,19 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         @Volatile internal var lostImageLoads = 0
     }
 
+    private fun hasStates(case: ParityCase): Boolean = File(root, "corpus/${case.id}.json").takeIf(File::isFile)
+        ?.let { JSONObject(it.readText()).optJSONObject("fixture")?.optJSONObject("states")?.length() ?: 0 } ?: 0 > 0
+
     /** Runs after each layout pass of the view, as a global layout listener does on the device. */
     internal var afterLayout: ((View) -> Unit)? = null
 
+    /** [render] for [ParityHarnessCase], which reports a case without a reference itself, and draws a new one to learn what to ask HA for. */
+    fun renderForHarness(case: ParityCase, ref: ParityReference?): VitroRender = render(case, ref, bare = ref == null)
+
+    /**
+     * [case] as Vitro draws it. Its entities' states come with [ref]: without them most cards say their entity isn't there, and two
+     * such drawings are alike whatever changed (#3493). So a case whose fixture has states needs its reference, unless the caller says [bare].
+     */
     fun render(
         case: ParityCase,
         ref: ParityReference?,
@@ -880,7 +897,9 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         drawIslands: Boolean = true,
         probeDisabledTaps: Boolean = true,
         keepServing: Boolean = false,
+        bare: Boolean = false,
     ): VitroRender {
+        check(bare || ref != null || case.frontendFixture != null || !hasStates(case)) { "${case.id}: its fixture has states, and without its reference none of them get here" }
         // First, before the case's own state below: loads an earlier case or test left in flight land now, so their late
         // callbacks run under the default display and locale (the last render's `finally` reset them), not this case's.
         caseId = case.id
@@ -1411,7 +1430,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             val slotViews = ParityViews.cardSlots(content, pinned)
             val slots = slotViews.map { s ->
                 val (x, y) = ParityViews.offsetIn(view, s)
-                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble())
+                CssRect(x / frame.density.toDouble(), y / frame.density.toDouble(), s.width / frame.density.toDouble(), s.height / frame.density.toDouble(), VitroDump.badgeCorners(s, frame.density))
             }
             // HA's card disables every control it has after the change (an entity gone unavailable): a tap on each of
             // Vitro's controls in it must call no service. Tapped after the shot, so the picture is the one HA drew.
@@ -1466,7 +1485,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private fun hasPendingWork(view: View): Boolean =
         ownImageLoads() > 0 ||
             WebFonts.pending.get() > 0 ||
-            GraphWork.pending.get() > 0 ||
+            GraphWork.pending.get() > graphAtStart ||
             dev.glassworks.engine.vitro.cards.MediaControlCardView.pendingColorExtractions.get() > 0 ||
             (view as? VitroView)?.buildInProgress == true
 
@@ -1510,11 +1529,15 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
     private var loadsSince = 0L
     private var unnamedAtStart = 0
 
+    /** The graph jobs earlier tests lost, as of the same moment: only those above them are this renderer's ([graphWorkLeft]). */
+    private var graphAtStart = 0
+
     private fun unnamedImageLoads(): Int = VitroCardContext.pendingImageLoads.get() - ImageLoads.size
 
     private fun takeImageFloor() {
         loadsSince = System.nanoTime()
         unnamedAtStart = unnamedImageLoads()
+        graphAtStart = graphWorkLeft()
     }
 
     /** This renderer's own picture loads still in flight: named ones started since its floor, and unnamed counts above it. */
@@ -1579,7 +1602,7 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
             }
             if (System.nanoTime() - startedAt > effectiveTimeoutMs * 1_000_000L) {
                 throw IllegalStateException(
-                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get()} graph job(s) still pending after $effectiveTimeoutMs ms" +
+                    "$caseId: ${ownImageLoads()} image, ${WebFonts.pending.get()} font and ${GraphWork.pending.get() - graphAtStart} graph job(s) still pending after $effectiveTimeoutMs ms" +
                         (if ((view as? VitroView)?.buildInProgress == true) "; the masonry build still adding cards" else "") +
                         (if (WebFonts.pending.get() > 0) "; fonts: ${WebFonts.describe()}" else "") +
                         // Which pictures, from where, since when: the count alone can't say which load hung (#2199).
@@ -1619,6 +1642,23 @@ class ParityRenderer(private val activity: Activity, private val frame: ParityFr
         }
         shadowOf(Looper.getMainLooper()).idle()
         layout(view, w, h)
+        (view as? VitroView)?.backdropController?.glass?.let { awaitGlass(view, it, w, h) }
+    }
+
+    /**
+     * A theme's glass shows the page's background, blurred on a thread of its own for the page's size, and follows its cards before each
+     * frame. After [settle]'s last layout no frame comes, so it would keep the window's lower page, or none at all, by how fast that thread was.
+     */
+    private fun awaitGlass(view: VitroView, glass: dev.glassworks.engine.vitro.ui.CardGlass, w: Int, h: Int) {
+        val until = System.nanoTime() + IMAGE_TIMEOUT_MS * 1_000_000L
+        glass.onPreDraw()
+        while (glass.late) {
+            check(System.nanoTime() < until) { "$caseId: the blurred background behind the cards isn't there after $IMAGE_TIMEOUT_MS ms" }
+            Thread.sleep(5L)
+            shadowOf(Looper.getMainLooper()).idle()
+            layout(view, w, h)
+            glass.onPreDraw()
+        }
     }
 }
 

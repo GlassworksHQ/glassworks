@@ -204,7 +204,8 @@ internal object CardModClasses {
                         !fromTheme && part.startsWith("ha-card.", ignoreCase = true) && ThemeResolver.hasCombinator(part) ->
                             0 to part // Markdown and Clock match the descendants against their own trees.
                         hasClassTest(part) -> match(part, host, surface)
-                        fromTheme && !ThemeResolver.isHostSelector(part) -> null
+                        // Not one with a condition only the page can judge, `[style*="…"]`: that isn't every card ([everyCard]).
+                        fromTheme && !everyCard(part) -> null
                         else -> 0 to part
                     }
                 }

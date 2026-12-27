@@ -173,6 +173,13 @@ class EnergyFlowsTest {
     // ------------------------------------------------------------------ the table
 
     @Test
+    fun theTableUsesHaCardHeaderSpacingForTotals() {
+        val table = show(card("energy-sources-table", ",title:'Totals'"))
+        val title = all(table).filterIsInstance<TextView>().single { plain(it.text) == "Totals" }
+        assertEquals(-0.012f, title.letterSpacing, 0.0001f)
+    }
+
+    @Test
     fun theTableSaysEachSourceAndWhatItCost() {
         val c = show(card("energy-sources-table"))
         assertEquals(

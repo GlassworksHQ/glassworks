@@ -13,7 +13,8 @@ import { enterCase } from './harness.mjs';
 
 /**
  * The page's slots and texts, CSS px in the viewport. A slot is a Sections view's grid cell (with `section`, the index
- * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). Each text is
+ * of its `hui-grid-section` in document order) or, in any other view, a top-level card (`section` -1). A view's badges
+ * come after its cards (`badge`, `section` -1, and its `corners`). Each text is
  * one text node: `text` (whitespace collapsed), `visible` (what the reader sees: only the characters inside every
  * clipping ancestor, with `…` where `text-overflow: ellipsis` or `-webkit-line-clamp` cut it, as Gecko's TextOverflow
  * cuts, in app units with no slack: the characters that end past the content edge less the ellipsis's width go; a
@@ -457,6 +458,36 @@ export async function pageProbe(opts, topLevelViewCards) {
     const inner = card.localName === 'hui-card' ? [...card.children].find((c) => c.localName !== 'style') : card;
     return { cell, inner };
   };
+  // The view's badges (`hui-view-badges`, #2225): each is compared as a card is, after them all. An entity-filter badge
+  // draws nothing itself: the badges in it are the slots (#4438).
+  const viewBadges = () => {
+    const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
+    return row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')].filter((b) => ![...b.children].some((c) => c.localName === 'hui-entity-filter-badge')) : [];
+  };
+  // The corners a badge is drawn with (`ha-badge`'s `.badge`), CSS px across, from the top left clockwise: where two
+  // don't fit beside each other all of them are made smaller, as CSS does (a pill's 999 px on 36 px are 18).
+  const cornerOf = (badge, r) => {
+    const find = (root) => {
+      for (const e of root.querySelectorAll('*')) {
+        const own = e.localName === 'ha-badge' && e.shadowRoot ? e.shadowRoot.querySelector('.badge') : e.shadowRoot && find(e.shadowRoot);
+        if (own) return own;
+      }
+      return null;
+    };
+    const pill = find(badge);
+    if (!pill) return {};
+    const s = getComputedStyle(pill);
+    // "6px", "50%", or both ways of an ellipse: "6px 8px".
+    const both = ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft'].map((c) => {
+      const [x, y] = String(s[`border${c}Radius`]).split(' ');
+      const px = (v, side) => (v.endsWith('%') ? (parseFloat(v) / 100) * side : parseFloat(v)) || 0;
+      return [px(x, r.width), px(y || x, r.height)];
+    });
+    const [tl, tr, br, bl] = both;
+    const fit = (room, sum) => (sum > room ? room / sum : 1);
+    const f = Math.min(fit(r.width, tl[0] + tr[0]), fit(r.width, bl[0] + br[0]), fit(r.height, tl[1] + bl[1]), fit(r.height, tr[1] + br[1]));
+    return { corners: both.map(([x]) => Math.round(x * f * 100) / 100) };
+  };
   let alignedCards = 0;
   // The cells `align` has at a whole pixel, moved there or there already.
   const wholeTops = new Set();
@@ -488,6 +519,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     const vf = findViewFooterCard();
     if (vf) cells.push(vf.cell);
     if (!cells.length && topLevelViewCards) cells.push(...topLevelViewCards(document));
+    cells.push(...viewBadges());
     for (const el of cells) {
       const s = getComputedStyle(el);
       if (s.display === 'none' || s.display === 'contents' || s.display === 'inline') continue;
@@ -550,6 +582,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   // the run checks this box's pixels on its screenshot too (ScreenReadiness.streamPending).
   let cameraBox = null;
   let dialogSwitchExhausted = false;
+  let dialogSwitchProblem = null;
   const nowMono = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
   const askedDialog = dialogMode && typeof window !== 'undefined' && window.__gwMoreInfo && window.__gwMoreInfo.id === opts.moreInfo ? window.__gwMoreInfo : null;
   const dialogOpenElapsedMs = askedDialog && typeof askedDialog.firstAt === 'number' ? Math.max(0, Math.round(nowMono - askedDialog.firstAt)) : 0;
@@ -640,6 +673,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       return b.x < r.x + r.width && b.x + b.width > r.x && b.y < r.y + r.height && b.y + b.height > r.y;
     }).length;
     if (opts.moreInfoTab && opts.dialog.tab !== opts.moreInfoTab) dialogPending = Math.max(dialogPending, 1);
+  } else if (dialogMode && opts.moreInfoTab?.startsWith('details') && dialogHost) {
+    // The dialog is there and its details aren't, or not all of them: what's missing, once it has had its time.
+    const details = typeof window !== 'undefined' && window.__gwDetails && window.__gwDetails.id === opts.moreInfo ? window.__gwDetails : null;
+    if (!details || nowMono - details.at < 10000) dialogPending = 1;
+    else { dialogSwitchExhausted = true; dialogSwitchProblem = details.waits || null; }
   } else if (dialogMode && opts.moreInfoTab === 'history' && dialogHost) {
     if (all.some((e) => e.localName === 'ha-more-info-history-and-logbook' && inHost(e, dialogHost))) {
       // Dialog is on the History tab and still loading (spinner, "Loading state history…", or no canvas/empty state).
@@ -682,7 +720,8 @@ export async function pageProbe(opts, topLevelViewCards) {
   }
   if (panelMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
-    if (opts.panelAction && opts.panelInfo.pickerOpen) {
+    // Energy's sections scroll with the document. Compare the viewport including the sticky header and footer.
+    if (pe.localName === 'ha-panel-energy' || (opts.panelAction && opts.panelInfo.pickerOpen)) {
       owners.set(document.body, 0);
       slots.push({ x: 0, y: 0, w: innerWidth, h: innerHeight, type: pe.localName, section: -1 });
     } else {
@@ -772,6 +811,15 @@ export async function pageProbe(opts, topLevelViewCards) {
       if (r.width < 1 || r.height < 1) continue;
       owners.set(card, slots.length);
       slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, ...(wholeTops.has(card) ? { wholeTop: true } : {}) });
+    }
+  }
+  if (!dialogMode && !panelMode && !chromeMode && !toastMode && !popUpMode) {
+    for (const badge of viewBadges()) {
+      const inner = [...badge.children].find((c) => c.localName !== 'style');
+      const r = badge.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      owners.set(badge, slots.length);
+      slots.push({ x: r.x, y: r.y, w: r.width, h: r.height, type: inner ? inner.localName : null, section: -1, badge: true, ...cornerOf(badge, r), ...(wholeTops.has(badge) ? { wholeTop: true } : {}) });
     }
   }
 
@@ -1110,6 +1158,17 @@ export async function pageProbe(opts, topLevelViewCards) {
     let block = null;
     let clampBlocked = false;
     const topLayer = (el) => { try { return el.matches(':popover-open') || el.matches(':modal'); } catch { return false; } };
+    // Walk out to the outermost ha-card when not in a sheet/pop-up so a nested ha-card (such as hui-error-card inside
+    // hui-picture-elements-card's overflow:hidden ha-card) is still clipped by the enclosing card without escaping into
+    // the view scroll container.
+    let outerCard = null;
+    if (!sheet) {
+      for (let p = box; p && p.nodeType === 1; p = up(p)) {
+        const ps = getComputedStyle(p);
+        if (p.localName === 'ha-card') outerCard = p;
+        if (topLayer(p) || ps.position === 'fixed') break;
+      }
+    }
     for (let e = box; e && e.nodeType === 1; e = up(e)) {
       const es = getComputedStyle(e);
       const lc = parseInt(es.webkitLineClamp || es.getPropertyValue('-webkit-line-clamp'), 10);
@@ -1147,7 +1206,7 @@ export async function pageProbe(opts, topLevelViewCards) {
           };
         }
       }
-      if ((sheet ? e === sheet : e.localName === 'ha-card') || topLayer(e) || es.position === 'fixed') break;
+      if ((sheet ? e === sheet : e === outerCard) || topLayer(e) || es.position === 'fixed') break;
     }
     // How near the clip's edge, in device px, a character's middle is on the edge, inside or out (#3079): the engines
     // place a glyph a few hundredths of a px apart (Bubble's "Kitchen Pendant": its "d" at 111.024 device px on HA's
@@ -1385,7 +1444,11 @@ export async function pageProbe(opts, topLevelViewCards) {
       };
       const edge = EDGE / (window.devicePixelRatio || 1);
       const edgeChars = ellipsized || cutLine >= 0 ? null : { at: spell(0), inner: spell(-edge), outer: spell(edge) };
-      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars };
+      // Whether something above or below cuts into the one line's glyphs, as a calendar's header does to the days its
+      // grid is scrolled behind (#4628). A fifth of the font's size at the box's top and bottom holds next to no ink.
+      const blank = parseFloat(st.fontSize) / 5;
+      const cut = !!bx && drawnLines.size === 1 && (clip.t > bx.t + blank || clip.b < bx.b - blank);
+      return { out, ellipsized, lines: drawnLines.size, bx, peek, edgeChars, cut };
     };
     // The text nodes on this node's line in its cutting block: HA's `state-display` joins a tile's state parts with " · "
     // text nodes ("Partly cloudy", " · ", "12.2 °C"), which one `text-overflow: ellipsis` block cuts as one line. Read
@@ -1429,7 +1492,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (group.length > 1 && !res.ellipsized) { group = [n]; res = read(group); }
     // The line's first node speaks for all of them once the line is cut.
     if (group[0] !== n) return;
-    const { out, ellipsized, lines, bx, peek, edgeChars } = res;
+    const { out, ellipsized, lines, bx, peek, edgeChars, cut } = res;
     for (const p of peek) textMasks.push({ slot, box: { x: p.l, y: p.t, w: p.r - p.l, h: p.b - p.t } });
     const runText = group.length > 1 ? group.map((m) => m.textContent).join('').replace(/\s+/g, ' ').trim() : text;
     const vis = out.replace(/\s+/g, ' ').trim();
@@ -1460,6 +1523,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       box: outBox ? { x: outBox.l, y: outBox.t, w: outBox.r - outBox.l, h: outBox.b - outBox.t } : null,
       size: parseFloat(st.fontSize), weight: +st.fontWeight || 400, color: painted.color, ...(painted.paint !== 'css' ? { paint: painted.paint } : {}), family: st.fontFamily,
       ...edgeRun(edgeChars, out), ...(bx && faded(box, { left: bx.l, top: bx.t, right: bx.r, bottom: bx.b }) ? { faded: true } : {}),
+      ...(cut ? { cut: true } : {}),
     });
     holders.push(box);
   };
@@ -1856,7 +1920,7 @@ export async function pageProbe(opts, topLevelViewCards) {
   }).filter((i) => i && i.slot >= 0) : [];
   return {
     ...(lockPulse ? { lockPulse } : {}),
-    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
+    loaded, codeFocusPending, slots, icons, switches, texts, textMasks, regions, charts, calendars, marquees, alignedCards, dark: typeof hass?.themes?.darkMode === 'boolean' ? hass.themes.darkMode : null, iconsPending, updating, buttonsPending, undefinedElements, chartsPending, cardModPending, formatsPending, mediaPending, dialogPending, cameraPending: !!cameraWait, cameraWait, cameraBox, dialogPresent, dialogOpenElapsedMs, dialogSwitchExhausted, ...(dialogSwitchProblem ? { dialogSwitchProblem } : {}), panelPending, panelZoomPending, chromePending, overflowTap: opts?.chromeInfo?.overflowTap, formatLocale, dpr: window.devicePixelRatio, innerWidth, innerHeight,
     scrollX, scrollY, docW: document.documentElement.scrollWidth, docH: document.documentElement.scrollHeight,
     // What the parity extension noted at each More Info dialog connect (content.js recordDialogMounts, #2884), a copy.
     dialogMounts: Array.isArray(window.__gwDialogMounts) ? window.__gwDialogMounts.map((m) => ({ ...m })) : [],
@@ -1872,6 +1936,20 @@ export async function pageProbe(opts, topLevelViewCards) {
     }),
   };
 }
+
+/**
+ * What Home Assistant's YAML editor shows that Vitro leaves out on purpose, each by its word in docs/vitro-differences.md
+ * ("An entity's details as YAML"): hidden on Home Assistant's side of a `details-yaml` screen, so that what's left is
+ * compared to the pixel, the copy button among it. `host`: whose shadow root `select` is in, the editor's own without one.
+ * One that isn't there fails the screen ([moreInfoDialog]): a changed page must not hide more or less without anybody noticing.
+ */
+export const EDITOR_ONLY = [
+  { word: 'search', host: 'ha-icon-button-toolbar', select: '#find-replace', css: 'display: none' },
+  { word: 'undo', host: 'ha-icon-button-toolbar', select: '#undo, #redo', css: 'display: none', count: 2 },
+  { word: 'fill the screen', host: 'ha-icon-button-toolbar', select: '#fullscreen', css: 'display: none' },
+  { word: 'fold', select: '.cm-foldGutter .cm-gutterElement', css: 'visibility: hidden' },
+  { word: 'mark a line', select: '.cm-activeLine', css: 'background-color: transparent' },
+];
 
 /**
  * HA's More Info dialog for `opts.moreInfo` (an entity id) on the page: `{el, mode}`, the dialog's surface (the `<dialog>`
@@ -1891,11 +1969,14 @@ export function moreInfoDialog(opts) {
   // The vacuum's clean-areas view (#1907) and the switched History/Activity tab (#2226) replace `ha-more-info-info`.
   const areasView = (mi) => find(mi.shadowRoot, 'ha-more-info-view-vacuum-clean-areas');
   const historyView = (mi) => find(mi.shadowRoot, 'ha-more-info-history-and-logbook');
+  // The entity's details, as lists or as YAML (#2473): opened as such, as a link with `more-info-view=details` does.
+  const detailsTab = opts?.moreInfoTab === 'details' || opts?.moreInfoTab === 'details-yaml';
+  const detailsView = (mi) => find(mi.shadowRoot, 'ha-more-info-details');
   const surface = () => {
     const mi = find(document, 'ha-more-info-dialog');
     // ha-more-info-dialog.ts sets _entityId on show and clears it on close. The URL can be bare during import.
     if (opts?.passive && mi?._entityId !== opts.moreInfo) return null;
-    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi))) return null;
+    if (!mi || !mi.shadowRoot || !(find(mi.shadowRoot, 'ha-more-info-info') || areasView(mi) || historyView(mi) || (detailsTab && detailsView(mi)))) return null;
     for (const host of ['wa-dialog', 'wa-drawer']) {
       const w = find(mi.shadowRoot, host);
       const d = w && w.shadowRoot && w.shadowRoot.querySelector('dialog');
@@ -1910,6 +1991,49 @@ export function moreInfoDialog(opts) {
   const open = surface();
   // A fresh Gecko tab must show the requested dialog on its own. Even a child-view tap could conceal a broken route.
   if (opts?.passive) return open;
+  if (open && detailsTab) {
+    const mi = find(document, 'ha-more-info-dialog');
+    const view = detailsView(mi);
+    const at = window.__gwDetails && window.__gwDetails.id === opts.moreInfo ? window.__gwDetails : (window.__gwDetails = { id: opts.moreInfo, at: nowMs() });
+    // What keeps it from being drawn, said once it has had 10 s ([pageProbe]).
+    const wait = (problem) => { at.waits = problem; return null; };
+    if (!view || !view.shadowRoot) return wait('no details in the dialog');
+    if (opts.moreInfoTab === 'details') return view.shadowRoot.querySelectorAll('ha-grouped-list').length === 2 ? { ...open, tab: 'details' } : wait('no two lists in the details');
+    const editor = find(view.shadowRoot, 'ha-code-editor');
+    if (!editor) {
+      const label = (mi.hass && typeof mi.hass.localize === 'function' && mi.hass.localize('ui.dialogs.more_info_control.toggle_yaml_mode')) || 'Toggle YAML mode';
+      const button = [...mi.shadowRoot.querySelectorAll('ha-icon-button[slot="headerActionItems"]')].find((b) => b.label === label);
+      // Once: a second press would lead back to the lists.
+      if (button && !at.pressed) { at.pressed = true; button.click(); }
+      return wait(button ? 'the YAML button opened no editor' : 'no YAML button in the header');
+    }
+    if (!editor.shadowRoot || !editor.shadowRoot.querySelector('.cm-line')) return wait('no lines in the editor');
+    // The editor colors plain values as it's made, from what it has parsed by then, and again only when its text or its
+    // window changes (codemirror.ts, `yamlScalarHighlighter`): on a slow device they stay black. A letter set to itself is a change.
+    if (![...editor.shadowRoot.querySelectorAll('.yaml-string')].length) {
+      const cm = editor.codemirror;
+      if (cm && !(nowMs() - at.colored < 1000)) {
+        at.colored = nowMs();
+        cm.dispatch({ changes: { from: 0, to: 1, insert: cm.state.doc.sliceString(0, 1) } });
+      }
+      return wait('the editor never colored its plain values');
+    }
+    for (const part of opts.editorOnly || []) {
+      const root = part.host ? editor.shadowRoot.querySelector(part.host)?.shadowRoot : editor.shadowRoot;
+      const found = root ? root.querySelectorAll(part.select).length : 0;
+      if (found < (part.count || 1)) return wait(`the editor has no "${part.word}" (${part.select})`);
+      // A rule of its own in that root: CodeMirror draws its lines anew over anything set on them.
+      const id = `gw-hidden-${part.word.replace(/ /g, '-')}`;
+      if (root.querySelector(`#${id}`)) continue;
+      const style = document.createElement('style');
+      style.id = id;
+      style.textContent = `${part.select} { ${part.css} !important; }`;
+      root.appendChild(style);
+      wait('the editor was just changed');
+      at.changed = nowMs();
+    }
+    return nowMs() - (at.changed || 0) < 300 ? null : { ...open, tab: 'details-yaml' };
+  }
   if (open && opts?.moreInfoTab === 'history') {
     const mi = find(document, 'ha-more-info-dialog');
     const hv = mi && mi.shadowRoot ? historyView(mi) : null;
@@ -2073,10 +2197,10 @@ export function moreInfoDialog(opts) {
     const view = areasView(mi);
     if (!view) {
       const asked = window.__gwCleanAreas;
-      if (!asked || Date.now() - asked > 5000) {
+      if (!asked || nowMs() - asked > 5000) {
         const vacuum = find(mi.shadowRoot, 'more-info-vacuum');
         const button = vacuum && vacuum.shadowRoot && vacuum.shadowRoot.querySelector('.clean-areas-button');
-        if (button) { button.click(); window.__gwCleanAreas = Date.now(); }
+        if (button) { button.click(); window.__gwCleanAreas = nowMs(); }
       }
       return null;
     }
@@ -2104,8 +2228,9 @@ export function moreInfoDialog(opts) {
       if (!asked || asked.id !== opts.moreInfo) {
         delete window.__gwMoreInfoTab;
         delete window.__gwMoreInfoHostSeen;
+        delete window.__gwDetails;
       }
-      ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo }, bubbles: true, composed: true }));
+      ha.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: opts.moreInfo, ...(detailsTab ? { view: 'details' } : {}) }, bubbles: true, composed: true }));
       window.__gwMoreInfo = {
         id: opts.moreInfo,
         firstAt: asked && asked.id === opts.moreInfo && typeof asked.firstAt === 'number' ? asked.firstAt : now,
@@ -2117,9 +2242,10 @@ export function moreInfoDialog(opts) {
 }
 
 /**
- * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`) or logbook detail (`dialog-logbook-detail`, #3989) dialog for `opts.dialogKind` (#2212):
+ * HA's confirmation (`dialog-box`), code-entry (`dialog-enter-code`), logbook detail (`dialog-logbook-detail`, #3989) or
+ * media players (`dialog-join-media-players`, #4416) dialog for `opts.dialogKind` (#2212):
  * returns `{el, mode, host}` once the dialog surface is drawn, else clicks the card's real trigger (tile tap for
- * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
+ * `confirm`, or an entities row's button, a logbook card's newest entry for `logbook-detail`, a media card's join button for `speakers`, unselected `alarm-modes` option for `code-number`, enabled `lock-commands` button for `code-text`), once
  * every 5 s until open. When `opts.freeze` is set and the dialog has a focused text input, hides its blinking caret
  * (`caretColor = 'transparent'`) without blurring focus so the focused label/border state stays intact across captures.
  * Runs inside HA's page: self-contained, as [pageProbe].
@@ -2143,7 +2269,7 @@ export function actionDialog(opts) {
     }
     return out;
   };
-  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail' }[kind] || 'dialog-enter-code';
+  const hostTag = { confirm: 'dialog-box', 'logbook-detail': 'dialog-logbook-detail', speakers: 'dialog-join-media-players' }[kind] || 'dialog-enter-code';
   const hostEl = find(document, hostTag);
   if (hostEl && hostEl.shadowRoot) {
     for (const wrapper of ['wa-dialog', 'wa-drawer']) {
@@ -2182,6 +2308,9 @@ export function actionDialog(opts) {
       const sel = feat && feat.shadowRoot && find(feat.shadowRoot, 'ha-control-select');
       const optsEls = sel && sel.shadowRoot ? [...sel.shadowRoot.querySelectorAll('.option, button')] : [];
       target = optsEls.find((o) => !o.selected && !(o.classList && o.classList.contains('selected')) && o.getAttribute('aria-checked') !== 'true') || optsEls[0] || null;
+    } else if (kind === 'speakers') {
+      const card = find(document, 'hui-media-control-card');
+      target = (card && card.shadowRoot && card.shadowRoot.querySelector('.join-media')) || null;
     } else if (kind === 'logbook-detail') {
       const entry = find(document, 'ha-logbook-entry');
       target = (entry && entry.shadowRoot && entry.shadowRoot.querySelector('[role="button"]')) || null;
@@ -2419,6 +2548,7 @@ export function panelState(opts) {
   };
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
+  if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }
@@ -2990,8 +3120,9 @@ export async function masonrySettle(opts) {
       ev.detail = {};
       cards[0].dispatchEvent(ev);
       // HA places the cards again one size at a time: until they sit where the settled sizes put them, or WAIT_PLACED_MS.
-      const t0 = Date.now();
-      while (Date.now() - t0 < WAIT_PLACED_MS) {
+      // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+      const t0 = performance.now();
+      while (performance.now() - t0 < WAIT_PLACED_MS) {
         await new Promise((ok) => setTimeout(ok, 100));
         const now = placed(view);
         if (now && !differing(now, want)) break;
@@ -3404,6 +3535,8 @@ export function energyComparePending({ mode, collections }) {
  * footers are measured as a settled page has them ([graphSettle]) before the probe reads the page: `graphsPending`, `graphsReset` and `graphs`;
  * apexcharts' charts drawn for another width are drawn again ([apexSettle]): counted in `chartsPending`, and `apexcharts`.
  * slider-entity-row's rows that hid their state for another width measure again ([sliderRowSettle]): in `chartsPending` too.
+ * ha-chart-base charts with `sampling: 'minmax'` lines re-sample at their final width ([haChartSettle]): in `chartsPending` too.
+ * A panel view's card is told its layout again and drawn once more ([panelLayoutSettle]): in `chartsPending` until it is.
  * Shadow roots with a `:host … :has(…)` rule are matched again before the page is read ([hasSettle]): `hasRestyled`.
  */
 export function probeSource(topLevelViewCards) {
@@ -3421,6 +3554,8 @@ export function probeSource(topLevelViewCards) {
     const g = await (${graphSettle})(opts);
     const a = (${apexSettle})(opts);
     const rows = (${sliderRowSettle})();
+    const hc = (${haChartSettle})();
+    const panelLayout = (${panelLayoutSettle})();
     const h = (${hasSettle})();
     const compared = opts?.energyCompare ? (${energyComparePending})(opts.energyCompare) : 0;
     const extra = {
@@ -3437,10 +3572,11 @@ export function probeSource(topLevelViewCards) {
     r.mediaArtPending = art.pending;
     r.mediaArt = art.cards;
     if (m.columnOf.size && !opts?.popup && r.slots.every((s) => s.section === -1)) {
+      const own = r.slots.filter((s) => !s.badge);
       // The probe's slots outside a Sections view are lib/slots.mjs's cards with a box, in order: the same rects, read
       // in the same frame.
       const cards = (${topLevelViewCards})(document).filter((c) => { const b = c.getBoundingClientRect(); return b.width >= 1 && b.height >= 1; });
-      if (cards.length === r.slots.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) r.slots[i].column = m.columnOf.get(c); });
+      if (cards.length === own.length) cards.forEach((c, i) => { if (m.columnOf.has(c)) own[i].column = m.columnOf.get(c); });
     }
     // The picker uses GeckoView's media preference independently of HA's theme (#3289).
     if (opts?.referenceBatch) {
@@ -3462,7 +3598,7 @@ export function probeSource(topLevelViewCards) {
     r.graphsPending = g.pending + g.reset;
     r.graphsReset = g.reset;
     r.graphs = g.graphs;
-    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending;
+    r.chartsPending = (r.chartsPending || 0) + a.pending + rows.pending + hc.pending + panelLayout;
     r.apexcharts = a.charts;
     r.hasRestyled = h.restyled;
     r.energyPending = compared;
@@ -3484,8 +3620,9 @@ export async function chartsInView(r) {
   for (const [at, e] of elements.entries()) {
     if (!r.charts[at].waiting) continue;
     e.scrollIntoView({ block: 'center', behavior: 'instant' });
-    const until = Date.now() + LIMIT;
-    while ((e._pendingUpdate || e._pendingSetup) && Date.now() < until) await pause(50);
+    // By performance.now(): the page's Date stands still (holdClock), so a limit counted by it never comes.
+    const until = performance.now() + LIMIT;
+    while ((e._pendingUpdate || e._pendingSetup) && performance.now() < until) await pause(50);
     if (e._pendingUpdate || e._pendingSetup) continue;
     // ECharts draws what it was given on its next frame.
     await pause(50);
@@ -3493,6 +3630,77 @@ export async function chartsInView(r) {
     r.chartsInView.push({ at, texts: texts(e.chart, { x: 0, y: 0 }) });
   }
   return r;
+}
+
+/**
+ * `ha-chart-base` charts whose line series are down-sampled for their width (`sampling === 'minmax'`, #4487):
+ * `ha-chart-base._getSeries()` runs `downSampleLineData` once when `data` arrives, using `_contentWidth ?? clientWidth`,
+ * and never re-runs it when a Sections view widens from its initial 150 px column to its final width (affecting
+ * `state-history-chart-line` in history-graph / More Info and `statistics-chart` in statistics-graph / More Info;
+ * energy cards do not set `sampling: 'minmax'`). Asking each drawn chart for `requestUpdate('data')` once at its
+ * current width (remembered in `__gwSampledAt`, shared with [cardZoomSettle]) re-thins its lines for the width it
+ * actually has, and counts in `pending` until Lit finishes the update. Runs inside HA's page: self-contained, as [pageProbe].
+ */
+export function haChartSettle() {
+  const charts = [];
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'ha-chart-base') charts.push(e);
+      if (e.shadowRoot) walk(e.shadowRoot);
+    }
+  };
+  walk(document);
+  let pending = 0;
+  let asked = 0;
+  for (const c of charts) {
+    if (!c.chart || c._pendingSetup || !c.isConnected) continue;
+    const width = c._contentWidth ?? c.clientWidth;
+    if (!(width > 0)) continue;
+    const series = Array.isArray(c.data) ? c.data : (c.data ? [c.data] : []);
+    if (!series.some((s) => s && s.type === 'line' && s.sampling === 'minmax')) continue;
+    if (c.__gwSampledAt !== width) {
+      c.__gwSampledAt = width;
+      if (typeof c.requestUpdate === 'function') {
+        c.requestUpdate('data');
+        asked++;
+        pending++;
+      }
+    } else if (c.isUpdatePending || (c._intersecting !== false && c._pendingUpdate)) {
+      pending++;
+    }
+  }
+  return { pending, asked };
+}
+
+/**
+ * The card of each panel view on the page (`hui-panel-view`) drawn once more with the view's layout, and how many still have to
+ * draw. Runs inside HA's page: self-contained, as [pageProbe].
+ *
+ * `hui-card` hands its `layout` on to the card it holds, and a card that knows it fills the panel by it: the energy sankey
+ * sets `is-panel` (`height: 100%`) when it draws. In one run it had drawn without it and stood 400 px tall, its height
+ * outside a panel, in a panel of 5,400 px, with nothing pending (`panel-energy-sankey`, run 51901304862). So each card that
+ * declares a `layout` gets it again, and draws, once for each layout.
+ */
+export function panelLayoutSettle() {
+  let pending = 0;
+  const walk = (root) => {
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'hui-panel-view') {
+        for (const card of (e.shadowRoot || e).querySelectorAll('hui-card')) {
+          const el = card.firstElementChild;
+          if (!card.layout || !el?.requestUpdate || !el.constructor.elementProperties?.has('layout')) continue;
+          if (el.__gwLaidOut !== card.layout) {
+            el.__gwLaidOut = card.layout;
+            el.layout = card.layout;
+            el.requestUpdate();
+            pending++;
+          } else if (el.isUpdatePending) pending++;
+        }
+      } else if (e.shadowRoot) walk(e.shadowRoot);
+    }
+  };
+  walk(document);
+  return pending;
 }
 
 /**

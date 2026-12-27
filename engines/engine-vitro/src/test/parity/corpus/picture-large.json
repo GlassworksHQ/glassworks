@@ -1,0 +1,69 @@
+{
+ "title": "A large photo in a picture card, whole and cropped, under picture-elements and in two columns (#4153)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "picture",
+    "image": "/local/vitro-harness-fixtures/images/photo-large.jpg"
+   },
+   {
+    "type": "picture-entity",
+    "entity": "light.garden",
+    "image": "/local/vitro-harness-fixtures/images/photo-large.jpg",
+    "aspect_ratio": "4:1",
+    "show_name": false,
+    "show_state": false
+   },
+   {
+    "type": "picture-elements",
+    "image": "/local/vitro-harness-fixtures/images/photo-large.jpg",
+    "elements": [
+     {
+      "type": "icon",
+      "icon": "mdi:home",
+      "style": {
+       "left": "20%",
+       "top": "30%"
+      }
+     }
+    ]
+   },
+   {
+    "type": "grid",
+    "columns": 2,
+    "square": false,
+    "cards": [
+     {
+      "type": "picture",
+      "image": "/local/vitro-harness-fixtures/images/photo-large.jpg"
+     },
+     {
+      "type": "picture",
+      "image": "/local/vitro-harness-fixtures/images/photo-large.jpg"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.garden": {
+    "state": "on",
+    "last_changed": "-35m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "color_mode": "brightness",
+     "brightness": 166,
+     "friendly_name": "Garden"
+    }
+   }
+  }
+ }
+}

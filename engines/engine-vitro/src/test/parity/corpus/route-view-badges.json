@@ -1,6 +1,5 @@
 {
- "title": "A view with a typed badge and an entity badge with a color: HA's frontend draws the view",
- "route": "frontend",
+ "title": "A view with an entity badge with a color and an entity-filter badge",
  "view_config": {
   "type": "sections",
   "max_columns": 1,

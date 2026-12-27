@@ -47,7 +47,7 @@ class ManageOnlyTest {
         val o = KioskSettingsOverlay(a).apply {
             logReader = { it() }
             reload = { m }
-            overview = KioskSettingsOverlay.Overview(status, f.actions, f.log, { onlyOnManage(adb = true, networkAdb = true, installs = true, reboot = true) }, { address })
+            overview = KioskSettingsOverlay.Overview(status, f.actions, f.log, { onlyOnManage(adb = true, networkAdb = true, installs = true, reboot = true) }, address = { address })
         }
         a.setContentView(o, ViewGroup.LayoutParams(-1, -1))
         o.show(m)

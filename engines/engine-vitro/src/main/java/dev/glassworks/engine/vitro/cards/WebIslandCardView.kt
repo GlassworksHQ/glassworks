@@ -231,6 +231,7 @@ class WebIslandCardView(
      * thread.
      */
     private var waitingError: android.view.View? = null
+    private var heightBeforeWaiting = 0
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
     private var waitingMessage = ""
     /** The wait for a late script ends: the card is HA's error card for good and its page closes. */
@@ -339,6 +340,8 @@ class WebIslandCardView(
     override fun minContentWidthPx(): Int =
         if (minContentCss > 0f) kotlin.math.ceil(minContentCss * ctx.dp).toInt() + paddingLeft + paddingRight else 0
 
+    override fun minContentExactPx(): Float = if (minContentCss > 0f) minContentCss * ctx.dp + paddingLeft + paddingRight else 0f
+
     override fun wantMinContent() {
         if (minContentWanted) return
         minContentWanted = true
@@ -369,7 +372,7 @@ class WebIslandCardView(
     @Volatile private var backdrop: Backdrop = Backdrop(viewBackdrop(ctx), emptyList())
 
     /** Where the island sat on the view's background when the page was last told ([sendPlace]). Main thread. */
-    private var placeSent: String? = null
+    private var placeSent: IslandGeometry.Place? = null
 
     /** Tells the page where the island sits on a view background it paints itself, on every frame it moved. */
     private val placeWatch = android.view.ViewTreeObserver.OnPreDrawListener { sendPlace(); spill.check(); true }
@@ -850,8 +853,11 @@ class WebIslandCardView(
         waitingMessage = message
         val error = filledErrorCard(ctx)
         waitingError = error
-        // The page draws nothing yet: the card's height is the error card's.
-        if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx) }
+        // With no surface GeckoView 144 can miss the late definition. Keep the bridge on a one-pixel page.
+        if (!fillViewport) islandPage?.view?.let {
+            heightBeforeWaiting = pageHeight(it)
+            it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx)
+        }
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
@@ -864,10 +870,10 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(giveUpWaiting)
         waitingError = null
         // Until the card reports its size, the page holds the error card's: no jump in the column.
-        val h = error.height.takeIf { it > 0 }
+        val h = error.height.takeIf { it > 0 } ?: heightBeforeWaiting
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
-        if (!fillViewport && h != null) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
+        if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
         // The page says how far its card runs past only when that changes: what it said before counts again.
         tellRunsPast()
     }
@@ -980,9 +986,9 @@ class WebIslandCardView(
 
     /**
      * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
-     * page is connected. A view-sized island is the view, and nothing lies under it. Main thread.
+     * card is defined, active and connected. A view-sized island is the view, and nothing lies under it. Main thread.
      */
-    internal fun spillWanted(): Boolean = !fillViewport && islandPage != null && senders.isNotEmpty()
+    internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()
 
     /**
      * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
@@ -1074,11 +1080,10 @@ class WebIslandCardView(
      * unless [force]. Main thread.
      */
     private fun sendPlace(force: Boolean = false) {
-        if (fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
-        val msg = IslandGeometry.placeMessageFor(this, ctx.dp) ?: return
-        val key = msg.toString()
-        if (!force && key == placeSent) return
-        placeSent = key
+        if (force) placeSent = null // A new socket needs a place even if it connects while paused.
+        if (!pageActive || waitingForScript || fillViewport || backdrop.color != null || senders.isEmpty() || !isAttachedToWindow) return
+        val place = placeSent ?: IslandGeometry.Place().also { placeSent = it }
+        val msg = place.changed(this, ctx.dp) ?: return
         senders.forEach { it(msg) }
     }
 

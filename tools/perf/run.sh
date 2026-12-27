@@ -15,7 +15,7 @@
 #     `--ez diagnostics_enabled`), restarts the app after each change (`--ez restart true`), and puts
 #     them back to the given settings on exit.
 #   - Sets the kiosk's test hold (`--ez test_hold true --ei test_hold_s 1800`, #240) at the start,
-#     before each part and each view, and ends it on exit (`--ez test_hold false`): the screen stays
+#     before each part, each graded run and each view, and ends it on exit (`--ez test_hold false`): the screen stays
 #     on past the idle timeout, at the brightness it would have anyway, without changing a setting.
 #     The hold outlives a restart of the app and expires by itself.
 #     Refuses to run if the kiosk doesn't say in its log that it took the hold.
@@ -196,14 +196,22 @@ HOLD_OUT=$(run hold) || {
 ENGINE_WAS=""
 restore_engine() {
   [ -n "$ENGINE_WAS" ] || return 0
-  local want=web
+  local want=web k said=""
   [ "$ENGINE_WAS" = true ] && want=vitro
   log "putting Settings → Labs → Vitro back ($ENGINE_WAS; the app restarts)"
-  if run engine --want "$want" --settle "$SWITCH_SETTLE" >/dev/null; then
-    ENGINE_WAS=""
-  else
-    log "COULD NOT put Vitro back; send it yourself: adb shell am start -n $PACKAGE/$ACTIVITY --ez vitro $ENGINE_WAS"
-  fi
+  # The app may be starting just now (the exit's own restart) and not answer, or not switch, at once (#1062): three
+  # tries, each with the test hold again, which is what it answers to (perfrun.py engine).
+  for k in 1 2 3; do
+    [ "$k" = 1 ] || sleep "$SWITCH_SETTLE"
+    if said=$(run engine --want "$want" --settle "$SWITCH_SETTLE" 2>&1 >/dev/null); then
+      ENGINE_WAS=""
+      return 0
+    fi
+    said=${said##*$'\n'}
+    [ "$k" = 3 ] || log "Vitro isn't back yet ($k/3): ${said:-no reason given}; trying again"
+  done
+  log "COULD NOT put Vitro back in 3 tries, the last one: ${said:-no reason given}"
+  log "send it yourself: adb shell am start -n $PACKAGE/$ACTIVITY --ez vitro $ENGINE_WAS"
 }
 # A setting that couldn't be put back fails the run (exit 3), as a dashboard that couldn't be does.
 trap 'restore_engine; release_hold; [ -z "$ENGINE_WAS" ] || exit 3' EXIT
@@ -535,6 +543,22 @@ if [ "$REF" = 1 ]; then
   DASHBOARD_OK=0
   sleep "$SWITCH_SETTLE"
   for k in $(seq 1 "$RUNS"); do
+    # The hold and the test dashboard again before every later run (#1609): an app that crashed since can come back
+    # without them, on its own dashboard, and every run after that would fail. One that still has them says "already"
+    # and changes nothing. testdash.jsonl is for the report: a crash in between isn't a clean run.
+    if [ "$k" != 1 ]; then
+      if ! said=$(run testdash --url "$HA_URL/clarity-ref/start"); then
+        printf '{"run": %d, "taken": false}\n' "$k" >> "$OUT/testdash.jsonl"
+        log "graded run $k failed: the app didn't take the test dashboard again before it"
+        sleep "$RUN_GAP"
+        continue
+      fi
+      if [[ $said != *"(already)"* ]]; then
+        printf '{"run": %d, "taken": true}\n' "$k" >> "$OUT/testdash.jsonl"
+        log "the app had lost the test dashboard before graded run $k (a crash or a restart since the last one?): shown again"
+        sleep "$SWITCH_SETTLE"
+      fi
+    fi
     log "graded run $k/$RUNS: restart to the reference dashboard, then the four reference dashboards"
     thermal "refstart-$k"
     # Protocol 6: then the camera pages' HLS copies, the fallback (detail, not graded).

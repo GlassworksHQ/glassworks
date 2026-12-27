@@ -24,6 +24,9 @@ internal object GeckoVariant {
     /** Prefs for this panel's own graphics chip ([GpuPrefs], #3963): none on nearly every one. */
     fun devicePrefs(context: Context, logTag: String): Map<String, Any> = GpuPrefs(logTag).forThisDevice(context)
 
+    /** Pages are held to the origin the engine started with ([Lockdown]), so a new address needs a restart anyway. */
+    fun secureHosts(logTag: String): SecureHosts? = null
+
     /** The runtime is up, on the main thread: Gecko hears of low memory for as long as it lasts ([MemoryPressure], #684). */
     fun runtimeStarted(logTag: String) = MemoryPressure.forThisProcess(logTag).start()
 }

@@ -17,7 +17,17 @@ internal object YamlLines {
     /** A line longer than this goes on in the next one, without a number. */
     const val WIDE = 1_000
 
+    /** Fewer than a page of [TextPieces]: each comes in within one frame as it's scrolled to. */
+    const val LINES = 25
+
     class Piece(val numbers: String, val text: CharSequence) {
+        val rows = text.count { it == '\n' } + 1
+
+        /** Its longest line, in characters, and whether they're all as wide as a digit. */
+        val widest = text.split('\n').maxOf { it.length }
+        val plain = text.all { it in ' '..'~' || it == '\n' }
+        val widestNumber = numbers.split('\n').maxOf { it.length }
+
         override fun equals(other: Any?) = other is Piece && other.numbers == numbers && other.text.toString() == text.toString()
         override fun hashCode() = numbers.hashCode()
     }
@@ -43,7 +53,7 @@ internal object YamlLines {
             if (rows > 0) { numbers.append('\n'); text.append('\n') }
             number?.let(numbers::append)
             text.append(words)
-            if (++rows < TextPieces.LINES) return
+            if (++rows < LINES) return
             out += Piece(numbers.toString(), text)
             numbers.setLength(0)
             text = SpannableStringBuilder()

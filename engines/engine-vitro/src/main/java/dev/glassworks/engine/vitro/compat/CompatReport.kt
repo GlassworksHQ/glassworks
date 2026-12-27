@@ -131,7 +131,7 @@ object CompatChecker {
                 if (v.isNative && card.type == WebFallback.AUTO_ENTITIES && AutoEntitiesConfig.generatedParam(card.raw) != null) {
                     v.copy(notes = v.notes + WebFallback.MATCHED_ROWS_NOTE)
                 } else v
-            }
+            }.let { v -> if (v.isNative && NamedIcons.own(card).isNotEmpty()) v.copy(notes = v.notes + NamedIcons.NOTE) else v }
             if (!islandsOnly || !verdict.isNative) out += CompatEntry(here, verdict)
             if (!verdict.isNative) return
         }

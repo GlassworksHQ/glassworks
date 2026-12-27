@@ -4,12 +4,6 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Bitmap
-import android.graphics.BitmapShader
-import android.graphics.Canvas
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Shader
 import android.text.Layout
 import android.text.TextUtils
 import android.view.Gravity
@@ -21,9 +15,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -99,7 +96,7 @@ internal object EntityRowSupport {
         "attribute" -> RowMode.ATTRIBUTE
         "simple-entity" -> RowMode.SIMPLE_ENTITY
         "toggle-entity" -> RowMode.DYNAMIC_TOGGLE
-        EntityRowConfig.SLIDER_ROW -> RowMode.PLAIN_STATE
+        EntityRowConfig.SLIDER_ROW, EntityRowConfig.MULTI_ROW -> RowMode.PLAIN_STATE
         else -> when (rowCfg.entity.substringBefore('.')) {
             in STATIC_TOGGLE_DOMAINS -> RowMode.STATIC_TOGGLE
             in DYNAMIC_TOGGLE_DOMAINS -> RowMode.DYNAMIC_TOGGLE
@@ -393,9 +390,9 @@ internal object EntityRowSupport {
 
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.primaryInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
+            textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -408,7 +405,7 @@ internal object EntityRowSupport {
             }.apply {
                 val scaled = ctx.scaledSp(14f)
                 textSize = scaled
-                setTextColor(ctx.theme.primaryTextColor)
+                setTextColor(ctx.primaryInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
             }
@@ -516,7 +513,8 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1 }
+        val valView = textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1 }
+        ctx.onColors(valView) { valView.setTextColor(ctx.primaryInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
         val ticker: (EntityState, Long) -> String? = { st, nowMs ->
@@ -542,8 +540,10 @@ internal object EntityRowSupport {
     // ---- state-badge entity_picture ----
 
     /** `state-badge.ts:141-155`: entity picture when set and no `icon` override is configured on the row. */
-    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? {
-        if (rowCfg.icon != null || s == null) return null
+    fun rowPictureUrl(rowCfg: EntityRowConfig, s: EntityState?): String? = if (rowCfg.icon == null) badgePictureUrl(s) else null
+
+    fun badgePictureUrl(s: EntityState?): String? {
+        if (s == null) return null
         val url = (s.attributes["entity_picture_local"] as? String)?.takeIf { it.isNotEmpty() } ?: s.entityPicture ?: return null
         // `cameraUrlWithWidthHeight(imageUrl, 80, 80)`.
         return if (s.domain == "camera") "$url&width=80&height=80" else url
@@ -555,86 +555,15 @@ internal object EntityRowSupport {
     /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
     fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
 
-    /**
-     * A `state-badge` picture's corners, CSS px (`getClass`): none for an `update`, 8% of its 40 px for a `media_player`
-     * (`has-media-image`), `--ha-picture-border-radius`'s 12 for the rest (`has-image`).
-     */
-    fun badgeCorners(entityId: String): Float = when (entityId.substringBefore('.')) {
-        "update" -> 0f
-        "media_player" -> 3.2f
-        else -> 12f
-    }
-
-    /** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([badgeCorners]), on its owner's Canvas. */
-    class RowBadgePicture(private val owner: View, private val onChanged: () -> Unit = {}) {
-        /** Whether the row's icon gives way to the picture: only once one has come ([onChanged] says when it changes). */
-        val hidesIcon: Boolean get() = bitmap != null
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        var url: String? = null
-            private set
-        private var corners = 0f
-        private var bitmap: Bitmap? = null
-        /** The picture being fetched, if one is, and the card it's for (to ask again once the row is back on screen). */
-        private var loading: String? = null
-        private var lastCtx: VitroCardContext? = null
-        private var shaderSize = -1
-
-        init {
-            // A load waiting for a hidden row to show never reports back once the row goes off screen: asked again on its return.
-            owner.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-                override fun onViewDetachedFromWindow(v: View) { loading = null }
-                override fun onViewAttachedToWindow(v: View) { val c = lastCtx; val u = url; if (c != null && u != null) bind(c, u, corners) }
-            })
-        }
-
-        /** [picture] as the row's picture; its icon, never a blank badge, until one comes ([PictureFallback]: none for a minute after a failure). */
-        fun bind(ctx: VitroCardContext, picture: String?, corners: Float) {
-            val newUrl = if (ctx.theme.dark) picture?.let(::darkBrandUrl) else picture
-            this.corners = corners
-            lastCtx = ctx
-            if (newUrl != url) {
-                url = newUrl
-                bitmap = null
-                paint.shader = null
-                shaderSize = -1
-                owner.invalidate()
-                onChanged()
-            }
-            val u = url ?: return
-            if (bitmap != null || loading == u || PictureFallback.skip(u)) return
-            loading = u
-            val gen = PictureFallback.started()
-            ctx.loadImage(u, owner = owner) { bmp ->
-                if (loading == u) loading = null
-                PictureFallback.ended(u, gen, bmp)
-                if (url != u || bmp == null) return@loadImage
-                bitmap = bmp
-                paint.shader = null
-                shaderSize = -1
-                owner.invalidate()
-                onChanged()
-            }
-        }
-
-        /** Draws the picture at ([left], [top]) of side [size]. True when it did (hiding the icon). */
-        fun draw(canvas: Canvas, left: Int, top: Int, size: Int): Boolean {
-            if (url == null) return false
-            val b = bitmap ?: return false
-            if (b.width <= 0 || b.height <= 0 || size <= 0) return false
-            if (paint.shader == null || shaderSize != size) {
-                val shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-                val scale = maxOf(size / b.width.toFloat(), size / b.height.toFloat())
-                // From its top left: state-badge's `background-size: cover` names no position.
-                shader.setLocalMatrix(Matrix().apply { setScale(scale, scale) })
-                paint.shader = shader
-                shaderSize = size
-            }
-            canvas.save()
-            canvas.translate(left.toFloat(), top.toFloat())
-            val r = corners * owner.resources.displayMetrics.density
-            canvas.drawRoundRect(0f, 0f, size.toFloat(), size.toFloat(), r, r, paint)
-            canvas.restore()
-            return true
+    /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
+    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
+        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
+        val domain = entityId.substringBefore('.')
+        val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
+        return when {
+            domain == "update" -> radius("ha-border-radius-square") ?: 0f
+            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
+            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
         }
     }
 
@@ -652,9 +581,7 @@ internal object EntityRowSupport {
         val dividerColor = ThemeResolver.parseColor(
             ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
         ) ?: ctx.theme.dividerColor
-        val labelColor = ThemeResolver.parseColor(
-            ctx.theme.vars["section-header-text-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.primaryTextColor
+        val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
         return SectionRowView(ctx, label, isFirstWithoutHeader, dividerColor, labelColor)
     }
@@ -671,8 +598,9 @@ internal object EntityRowSupport {
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, Inter.MEDIUM).apply {
+            textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
+                ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
                 // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
                 val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
                 val natural = paint.getFontMetricsInt(null)
@@ -747,8 +675,10 @@ internal object EntityRowSupport {
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whenView = eventText(ctx.theme.primaryTextColor)
-        val whatView = eventText(ctx.theme.secondaryTextColor)
+        val whenView = eventText(ctx.primaryInk)
+        val whatView = eventText(ctx.secondaryInk)
+        ctx.onColors(whenView) { whenView.setTextColor(ctx.primaryInk) }
+        ctx.onColors(whatView) { whatView.setTextColor(ctx.secondaryInk) }
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->
             if (st.isUnavailable) null

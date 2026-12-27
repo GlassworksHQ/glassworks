@@ -80,6 +80,19 @@
    }
   },
   {
+   "name": "multiple-entity-row",
+   "repo": "benct/lovelace-multiple-entity-row",
+   "version": "v4.13.1",
+   "license": "MIT",
+   "main": "multiple-entity-row.js",
+   "files": {
+    "multiple-entity-row.js": {
+     "url": "https://github.com/benct/lovelace-multiple-entity-row/releases/download/v4.13.1/multiple-entity-row.js",
+     "sha256": "85833ddd712e3a907cc6ff5fa59ae2ec516c72afddde2abf1be08c107654fae3"
+    }
+   }
+  },
+  {
    "name": "mini-graph-card",
    "repo": "kalkih/mini-graph-card",
    "version": "v0.13.0",

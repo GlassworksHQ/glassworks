@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.CssFlex
 import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -21,6 +22,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.BadgePill
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.ViewBadge
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -104,6 +106,33 @@ class BadgesTest {
         put("sensor.floor", "Clear")
         put("sensor.roof", "Leaking")
         assertEquals(listOf("Leaks", "Leaking"), texts(card))
+    }
+
+    /** 18 of its 36 px leave 13.5 at each side at 1.5: GeckoView draws the icon on the px after, as measured on the panel's page (#2225). */
+    @Test fun aBadgesIconIsCenteredOnThePxAfterAHalf() {
+        put("light.lamp", "on")
+        fun icon(more: String): View {
+            val pill = badge("""{"type": "entity", "entity": "light.lamp"$more}""")
+            pill.measure(0, 0)
+            pill.layout(0, 0, pill.measuredWidth, pill.measuredHeight)
+            return all(pill).filterIsInstance<MdiIconView>().single()
+        }
+        assertEquals("beside its text", 14, icon("").top)
+        assertEquals("alone", 14 to 14, icon(""", "show_state": false""").let { it.left to it.top })
+    }
+
+    /** 105.13 px on the panel's page, which GeckoView draws as 105: a text's fraction rounds, up or down (#2225). */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE) // real widths, with fractions
+    @Test fun aBadgeIsAsWideAsItsTextToTheNearestPx() {
+        val off = listOf("Wet", "Dry", "Open", "Closed", "Locked", "Heating", "Unlocked", "Away", "Raining").map { word ->
+            put("sensor.a", word)
+            val pill = badge("""{"type": "entity", "entity": "sensor.a"}""") as BadgePill
+            pill.measure(0, 0)
+            // Beside the text: 12 px and the border at each side, and the icon's 18, 4 of them in the padding and 8 px after it.
+            pill.measuredWidth - (2 * (18 + 1) - 6 + 27 + 12) - CssFlex.width(pill.state)
+        }
+        assertTrue("each within half a px: $off", off.all { kotlin.math.abs(it) <= 0.51f })
+        assertTrue("some down: $off", off.any { it < -0.01f })
     }
 
     @Test fun aViewBadgeSaysWhatATileDoes() {
@@ -219,6 +248,19 @@ class BadgesTest {
         show(HeadingCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "heading", "heading": "Kitchen",
             "badges": [{"type": "entity", "entity": "sensor.outdoor", "visibility": [$condition]}]}"""))!!))
 
+    @Test fun aHeadingChecksBadgeVisibilityAgainWhenReattached() {
+        put("sensor.outdoor", "7.4")
+        put("binary_sensor.away", "off")
+        val card = heading("""{"condition": "state", "entity": "binary_sensor.away", "state": "off"}""")
+        assertEquals(listOf("Kitchen", "7.4"), texts(card))
+        (card.parent as ViewGroup).removeView(card)
+        put("binary_sensor.away", "on")
+        put("sensor.outdoor", "8.2")
+        assertEquals(listOf("Kitchen"), texts(show(card)))
+        put("binary_sensor.away", "off")
+        assertEquals(listOf("Kitchen", "8.2"), texts(card))
+    }
+
     @Test fun aHeadingBadgeComesAndGoesWithTheClock() {
         put("sensor.outdoor", "7.4")
         // 10:08 now: the badge is for 10:09 to 10:10.
@@ -254,7 +296,7 @@ class BadgesTest {
     }
 
     @Test fun aPicturesCornersAreItsDomains() {
-        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map(EntityRowSupport::badgeCorners))
+        assertEquals(listOf(0f, 3.2f, 12f), listOf("update.a", "media_player.a", "person.a").map { EntityRowSupport.badgeCorners(ctx, it) })
         val camera = EntityState("camera.a", "idle", mapOf("entity_picture" to "/api/camera_proxy/camera.a?x=1"))
         val row = LovelaceParser.parseCard(JSONObject("""{"type": "glance", "entities": ["camera.a"]}"""))!!.entities().single()
         assertEquals("/api/camera_proxy/camera.a?x=1&width=80&height=80", EntityRowSupport.rowPictureUrl(row, camera))

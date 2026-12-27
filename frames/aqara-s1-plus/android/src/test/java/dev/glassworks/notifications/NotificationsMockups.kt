@@ -60,8 +60,10 @@ import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import java.io.ByteArrayOutputStream
+import org.junit.Rule
 
 /**
  * Screenshots of the real notifications views (#118): [NotificationOverlay] over a stand-in for a light
@@ -73,6 +75,8 @@ import java.io.ByteArrayOutputStream
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NotificationsMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     @Before fun interFromSources() = Mockup.interFromSources()
 

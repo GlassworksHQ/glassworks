@@ -15,6 +15,14 @@ describe('rkCrc32', () => {
 });
 
 describe('legacy loader images', () => {
+  it('uses the same payload for both checks when the caller reuses the buffer', async () => {
+    const { copy } = await buildLoaderImage();
+    const expected = await loaderSeal(copy);
+    const pending = loaderSeal(copy);
+    copy.fill(0);
+    expect(await pending).toEqual(expected);
+  });
+
   it('parses the header and verifies its seal', async () => {
     const { copy } = await buildLoaderImage();
     const info = parseLoaderImage(copy);

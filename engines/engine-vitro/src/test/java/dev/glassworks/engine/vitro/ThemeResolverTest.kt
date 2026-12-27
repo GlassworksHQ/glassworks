@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro
 
 import dev.glassworks.engine.vitro.cards.MarkdownInline
+import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.CssBackground
@@ -721,11 +722,32 @@ class ThemeResolverTest {
         assertEquals(argb(0xFFFF0000), of("ha-card { background-color: red !important; } ha-card { background: blue; }").backgroundColor)
     }
 
+    /** Matched card by card too, once a sheet has a rule with a class: Frosted Glass's took every card its border so (#4385). */
+    @Test
+    fun aRuleForSomeCardsIsntEveryCardsWhereClassesAreMatched() {
+        val sheet = "ha-card { background: blue; } ha-card.text-only { border: 3px solid red; } ha-card[style*=\"background: transparent\"] { border: none; } ha-card::before { opacity: 0; }"
+        fun of(card: String) = ThemeResolver.parseCardMod(CardModClasses.select(sheet, null, null, JSONObject(card)).orEmpty())
+        val tile = of("""{"type": "tile"}""")
+        assertEquals(argb(0xFF0000FF), tile.backgroundColor)
+        assertNull("no border of its own, so the theme's stays", tile.borderWidthDp)
+        assertNull(tile.opacity)
+        assertEquals("the class still matches", 3f, of("""{"type": "markdown", "text_only": true}""").borderWidthDp!!, 0f)
+    }
+
+    @Test
+    fun aRadiusCompetesBeforeItsVariablesAreResolved() {
+        fun radius(css: String) = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "ha-card { border-radius: 28px; border-radius: $css; }")).borderRadiusDp
+        assertEquals(28f, radius("4px / !important"))
+        assertEquals(10f, radius("calc(6px + 4px)"))
+        val substituted = ThemeResolver.parseCardMod("ha-card { --r: 4px /; border-radius: 28px; border-radius: var(--r); }")
+        assertEquals(0f, substituted.borderRadiusDp)
+    }
+
     @Test
     fun cardModReadsPlainDeclarations() {
         val m = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
         assertEquals(argb(0xFF123456), m.backgroundColor)
-        assertEquals(8f, m.borderRadiusDp!!, 0.001f)
+        assertEquals("0.5rem on Home Assistant's 14px root", 7f, m.borderRadiusDp!!, 0.001f)
         assertEquals(1f, m.opacity!!, 0.001f) // clamped
         assertEquals(4f, m.borderWidthDp!!, 0.001f)
         assertEquals(argb(0xFF00FF00), m.borderColor)

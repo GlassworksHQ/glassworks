@@ -5,15 +5,17 @@
 package dev.glassworks.engine.vitro.model
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import org.json.JSONArray
 
 /**
  * HA's home summaries (`strategies/home/helpers/home-summaries.ts`) and what `hui-home-summary-card.ts`
  * (`_computeSummaryState`) says under each one's label, from the frontend the build pins. The entity lists come from
  * the filters HA's own panels use (`lightEntityFilters`, `securityEntityFilters`, `maintenanceEntityFilters`, ...),
- * matched as `generateEntityFilter` matches them ([HomeEntityFilters], the port of `common/entity/entity_filter.ts`;
- * these filters use `domain`, `device_class` and `entity_category`, and an entity hidden in HA never matches), in
+ * matched as `generateEntityFilter` matches them ([Filter.matches]; [HomeEntityFilters] is the port of all of `common/entity/entity_filter.ts`,
+ * and these filters use `domain`, `device_class` and `entity_category`, and an entity hidden in HA never matches), in
  * `hass.states`' order.
  *
  * `energy` (today's consumption, from HA's energy statistics) isn't worked out here: its card reads HA's energy
@@ -38,11 +40,24 @@ object HomeSummaries {
 
     /** One `EntityFilter` of the keys these summaries use; null matches anything. */
     data class Filter(val domains: Set<String>? = null, val deviceClasses: Set<String>? = null, val categories: Set<String>? = null) {
+        private val prefixes = domains?.map { "$it." }
+
+        fun inDomain(entityId: String): Boolean = prefixes == null || prefixes.any { entityId.startsWith(it) }
+
+        /** `generateEntityFilter` for these keys: [s] is in one of [domains], of one of the classes and categories, and not hidden in HA by its [entry]. */
+        fun matches(s: EntityState, entry: HaDisplay.Entry?): Boolean {
+            if (!inDomain(s.entityId)) return false
+            // `stateObj.attributes.device_class || "none"`.
+            if (deviceClasses != null && s.attributes["device_class"].let { if (jsTruthy(it)) it.toString() else "none" } !in deviceClasses) return false
+            return entry?.hidden != true && (categories == null || (entry?.category ?: "none") in categories)
+        }
+
         /** The same filter as [HomeEntityFilters] takes it. */
         val entityFilter: HomeEntityFilters.EntityFilter get() = HomeEntityFilters.EntityFilter(domains = domains, deviceClasses = deviceClasses, categories = categories)
     }
 
     private val NONE = setOf("none")
+    private const val CHARGING = "battery_charging"
 
     /** `lightEntityFilters` (light-view-strategy.ts). */
     val LIGHT = listOf(Filter(setOf("light"), categories = NONE))
@@ -70,26 +85,32 @@ object HomeSummaries {
     /** `HOME_SUMMARIES_FILTERS.persons`. */
     val PERSONS = listOf(Filter(setOf("person")))
 
-    /** What the summaries read: `hass.states` in HA's order, and the entity and area registries. */
-    class Sources(
-        val states: List<EntityState>,
-        val registry: Map<String, HaDisplay.Entry>,
+    /**
+     * What the summaries read: `hass.states` ([ids] in HA's order, [state] for one), and the entity and area registries. Nothing of it is
+     * copied: a card works its summary out again with each change it follows, in a home of some thousand entities (#4654).
+     */
+    class Sources internal constructor(
+        val ids: List<String>,
+        private val state: (String) -> EntityState?,
+        private val entries: HaDisplay.Entries,
         val areas: Collection<HaDisplay.Area>,
     ) {
-        val byId: Map<String, EntityState> = states.associateBy { it.entityId }
-        operator fun get(entityId: String): EntityState? = byId[entityId]
+        /** Over [states] and a registry of their own (tests). */
+        constructor(states: List<EntityState>, registry: Map<String, HaDisplay.Entry>, areas: Collection<HaDisplay.Area>) :
+            this(states.map { it.entityId }, states.associateBy { it.entityId }::get, HaDisplay.Entries(registry), areas)
 
-        /** `hass.entities` as [HomeEntityFilters] reads it (these filters read no device, area or floor). */
-        val registries: HomeEntityFilters.Registries by lazy {
-            HomeEntityFilters.Registries(
-                registry.mapValues { (id, e) -> HomeEntityFilters.Entity(id, deviceId = e.deviceId, areaId = e.areaId, hidden = e.hidden, category = e.category, platform = e.platform) },
-                emptyMap(), emptyList(), emptyList(),
-            )
+        operator fun get(entityId: String): EntityState? = state(entityId)
+
+        /** [entityId]'s registry entry. */
+        fun entry(entityId: String): HaDisplay.Entry? = entries.all[entityId]
+
+        /** [deviceId]'s entities, in the registry's order. */
+        fun ofDevice(deviceId: String): List<String> = entries.ofDevice(deviceId)
+
+        companion object {
+            /** The home as it's now. */
+            fun now(store: EntityStore) = Sources(store.orderedIds(), store::get, HaDisplay.entries, HaDisplay.areas.values)
         }
-
-        /** [f] as `generateEntityFilter` makes it over these sources. */
-        fun filter(f: Filter): (String) -> Boolean =
-            HomeEntityFilters.filter(f.entityFilter, registries, { id -> byId[id]?.attributes?.get("device_class") }, { id -> id in byId })
     }
 
     /** One of the card's `alert_entities` (`SecurityAlertEntityConfig`): an entity and, optionally, its severity. */
@@ -116,11 +137,32 @@ object HomeSummaries {
     fun label(summary: String, localize: (String) -> String): String = LABEL_KEYS[summary]?.let(localize) ?: ""
 
     /** `generateEntityFilter(...)(entityId)` for [f]. */
-    fun matches(f: Filter, s: EntityState, src: Sources): Boolean = src.filter(f)(s.entityId)
+    fun matches(f: Filter, s: EntityState, src: Sources): Boolean = f.matches(s, src.entry(s.entityId))
 
     /** `findEntities`: each filter's matches in states' order, an entity once. */
     fun findEntities(src: Sources, filters: List<Filter>): List<String> =
-        HomeEntityFilters.findEntities(src.states.map { it.entityId }, filters.map(src::filter))
+        HomeEntityFilters.findEntities(src.ids, filters.map { f -> { id -> f.inDomain(id) && src[id]?.let { s -> matches(f, s, src) } == true } })
+
+    /** The classes the maintenance summary counts, or looks for beside a low battery ([lowBattery]). */
+    private val MAINTENANCE_CLASSES = setOf("battery", "problem", CHARGING)
+
+    /**
+     * Whether a change of [entityId], [s] by now, can change what the maintenance summary says, which last read [counted]
+     * ([maintenanceEntities]): one it counts, or one that would be now.
+     */
+    fun concernsMaintenance(entityId: String, s: EntityState?, counted: Set<String>): Boolean =
+        (entityId.startsWith("sensor.") || entityId.startsWith("binary_sensor.")) &&
+            (entityId in counted || s?.attributes?.get("device_class").let { it is String && it in MAINTENANCE_CLASSES })
+
+    /** All the maintenance summary goes by: what it counts, and the charging sensors of their devices. */
+    fun maintenanceEntities(src: Sources): Set<String> {
+        val counted = findEntities(src, MAINTENANCE)
+        return counted.mapNotNullTo(HashSet(counted)) { id -> charging(src, id) }
+    }
+
+    /** `findBatteryChargingEntity` over the entities of [entityId]'s device, in the registry's order. */
+    private fun charging(src: Sources, entityId: String): String? =
+        src.entry(entityId)?.deviceId?.let { device -> src.ofDevice(device).firstOrNull { src[it]?.attributes?.get("device_class") == CHARGING } }
 
     /** `computeGroupMemberIds` with no registry entry: `group_entities`, else `entity_id`, when it's a list. */
     private fun memberIds(s: EntityState?): List<String>? =
@@ -178,10 +220,7 @@ object HomeSummaries {
         if (id.substringBefore('.') == "binary_sensor") return@filter state == "on" && s?.attributes?.get("device_class") == "battery"
         val v = jsParseFloat(state)
         if (v.isNaN() || v > 20) return@filter false
-        val device = src.registry[id]?.deviceId ?: return@filter true
-        // `findBatteryChargingEntity` over the device's entities, in the registry's order.
-        val charging = src.registry.entries.firstOrNull { (eid, e) -> e.deviceId == device && src[eid]?.attributes?.get("device_class") == "battery_charging" }
-        src[charging?.key ?: ""]?.state != "on"
+        charging(src, id)?.let { src[it]?.state } != "on"
     }
 
     /**
@@ -255,14 +294,6 @@ object HomeSummaries {
         }
     }
 
-    private val FLOAT_PREFIX = Regex("""^[+-]?(Infinity|(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?)""")
-
     /** JavaScript's `parseFloat`: the longest number at the start of [s] (after white space), else NaN. */
-    fun jsParseFloat(s: String): Double {
-        val m = FLOAT_PREFIX.find(s.trimStart()) ?: return Double.NaN
-        return when (m.groupValues[1]) {
-            "Infinity" -> if (m.value.startsWith("-")) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY
-            else -> m.value.toDouble()
-        }
-    }
+    fun jsParseFloat(s: String): Double = HaFormat.jsParseFloat(s)
 }

@@ -15,7 +15,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * Home Assistant moved to an address the panel can't confirm (#467): the Sign in step says why it asks again, with
@@ -26,7 +28,9 @@ import dev.glassworks.ui.Mockup
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SigninMovedTest {
-    private val moved = "Home Assistant moved to a new address. Scan this QR code with your phone to sign in again."
+    @get:Rule val lightInPlace = LightInPlace()
+
+    private val moved = "Home Assistant has a new address, so the panel needs you once more. Scan the code with your phone."
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
 
     private fun screen(input: Input, signinMoved: Boolean, chosen: Boolean = false, setUp: (SetupOverlay) -> Unit = {}): SetupOverlay {
@@ -50,7 +54,7 @@ class SigninMovedTest {
     @Test fun signInSaysHomeAssistantMovedWithItsPhoneCode() {
         for (input in listOf(Input.TOUCH, Input.NONE)) {
             val t = texts(screen(input, signinMoved = true))
-            assertTrue("$input: $t", "Scan to sign in" in t)
+            assertTrue("$input: $t", "Please sign in again" in t)
             assertTrue("$input: $t", moved in t)
         }
     }
@@ -81,7 +85,7 @@ class SigninMovedTest {
 
     @Test fun aFirstSignInKeepsItsUsualLine() {
         val t = texts(screen(Input.TOUCH, signinMoved = false))
-        assertTrue(t.toString(), "Point your phone's camera at this QR code to sign in to Home Assistant without typing on this screen." in t)
+        assertTrue(t.toString(), "Point your phone's camera at the code. Your phone does the typing." in t)
         assertFalse(t.toString(), moved in t)
     }
 

@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.ui.Inter
 
 /** A feature's icon, CSS px. */
 private const val ICON_CSS = 20f
@@ -70,7 +69,7 @@ internal class FeatureIconInsets(private val ctx: VitroCardContext, private val 
     private var inline = 0.0
     private val paint by lazy {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f, fontFamily = family)
+            typeface = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.MEDIUM), 14f, fontFamily = family)
             textSize = 14f * ctx.dp
         }
     }

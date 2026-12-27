@@ -63,6 +63,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             VitroAccess.role(this, A11yRole.BUTTON)
         }
         observe(entityId, ::render)
+        ctx.onColors(iconView) { render(ctx.store[entityId]) }
     }
 
     override val actionsBlocked: Boolean get() = super.actionsBlocked || empty
@@ -104,7 +105,7 @@ class AlertCardView(ctx: VitroCardContext, private val config: CardConfig) :
             if (area != null) append(" · ").append(area)
         }
         setLines(name, second)
-        paintIcon(MdiIcons.resolveIconName(config.icon, s), color ?: ctx.theme.secondaryTextColor, withDisc = false)
+        paintIcon(MdiIcons.resolveIconName(config.icon, s), color ?: ctx.secondaryInk, withDisc = false)
         contentDescription = name
     }
 

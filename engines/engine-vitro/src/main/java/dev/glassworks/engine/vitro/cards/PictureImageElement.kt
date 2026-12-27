@@ -19,10 +19,15 @@ import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.stateImages
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.ui.MediaSourceResolver
+import dev.glassworks.engine.vitro.ui.PhotoView
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.ui.runGuarded
 import org.json.JSONObject
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -45,7 +50,7 @@ internal class PictureImageElement(
     private val raw: JSONObject,
     observe: (String, (EntityState?) -> Unit) -> Unit,
     bindActions: (View) -> Unit,
-) : FrameLayout(ctx.context) {
+) : FrameLayout(ctx.context), ContentBoxInsets {
     private val entity: String? = raw.text("entity")
     private val imageEntity: String? = raw.text("image_entity")
     private val cameraImage: String? = raw.text("camera_image")
@@ -57,6 +62,15 @@ internal class PictureImageElement(
     private val darkModeFilterCss: String? = raw.text("dark_mode_filter")
     private val stateFilter: JSONObject? = raw.optJSONObject("state_filter")
     private val aspectRatio: Float? = PictureAspect.parseOrNull(raw.opt("aspect_ratio"))
+    private val elementPadding: ElementPadding = ElementPadding.parse(raw.optJSONObject("style"))
+    private var containingWidth: Int = 0
+
+    internal fun setContainingWidth(w: Int) {
+        containingWidth = w
+    }
+
+    override fun horizontalInsetPx(parentW: Int, dp: Float): Int = elementPadding.horizontalPx(parentW, dp)
+    override fun verticalInsetPx(parentW: Int, dp: Float): Int = elementPadding.verticalPx(parentW, dp)
 
     private val clickable: Boolean = if (raw.has("tap_action") && raw.isNull("tap_action")) {
         false
@@ -64,9 +78,10 @@ internal class PictureImageElement(
         (raw.actionOf("tap_action")?.text("action") ?: "more-info") != "none"
     }
 
-    private val imageView = ImageView(ctx.context).apply {
+    private val imageView: ImageView = PhotoView(ctx.context).apply {
         scaleType = if (aspectRatio != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_XY
     }
+    private val sized = SizedPicture(ctx, imageView) { pictureBox() }
     private val streamHost: FrameLayout? = if (stream) FrameLayout(ctx.context) else null
     private val placeholder: FrameLayout? = cameraImage?.let { cameraPlaceholder(ctx) }
     private var latestCameraPicture: String? = null
@@ -87,8 +102,12 @@ internal class PictureImageElement(
     private var imageEntityStateObj: EntityState? = null
     private var shownUrl: String? = null
     private var loadingUrl: String? = null
+    private var askedUrl: String? = null
     private var imageRequest = 0
-    private val filtered = CssFilteredImage(imageView)
+    private val filtered = CssFilteredImage(imageView).apply {
+        val rendering = raw.optJSONObject("style")?.text("image-rendering")?.trim()?.lowercase(java.util.Locale.ROOT)
+        nearestNeighbor = rendering == "pixelated" || rendering == "crisp-edges"
+    }
     private val broken = BrokenPicture(ctx, this) { imageView }
     private var appliedFilterCss: String? = null
     private var natWidth = 0
@@ -195,6 +214,8 @@ internal class PictureImageElement(
             if (resolvedSource != null) loadImage(resolvedSource) else {
                 ++imageRequest
                 loadingUrl = null
+                askedUrl = null
+                sized.clear()
                 broken.asked(null)
                 clearShownImage()
             }
@@ -239,21 +260,45 @@ internal class PictureImageElement(
         }
     }
 
+    /** The box this element draws its picture in (including any `transform: scale`), or null before layout (#4500). */
+    private fun pictureBox(): PictureBox? {
+        val w = imageView.width
+        if (w <= 0) return null
+        val sx = abs(scaleX).takeIf { it > 0f } ?: 1f
+        val sy = abs(scaleY).takeIf { it > 0f } ?: 1f
+        return if (aspectRatio != null) {
+            PictureBox((w * sx).roundToInt(), (imageView.height * sy).roundToInt(), fills = true, most = resources.displayLongerPx, filterPng = true)
+        } else {
+            // Without aspect_ratio, each picture's own shape makes the height (height = 0), so a wide state_image
+            // after a tall one isn't read by the tall one's height.
+            PictureBox((w * maxOf(sx, sy)).roundToInt(), 0, fills = true, most = resources.displayLongerPx, filterPng = true)
+        }
+    }
+
     private fun loadImage(url: String) {
         if (url == loadingUrl) return
         val request = ++imageRequest
         broken.asked(url)
-        if (url == shownUrl) {
+        // Asked for again after another state was requested in between: ask `sized` again so it cancels the other
+        // load and resumes sharpening this one (#4500).
+        if (url == shownUrl && url == askedUrl) {
             loadingUrl = null
             return
         }
         loadingUrl = url
-        ctx.loadImage(url, this, refused = { if (request == imageRequest) broken.show(url) }) { bmp ->
-            if (request != imageRequest) return@loadImage
+        askedUrl = url
+        val refused = {
+            if (request == imageRequest) {
+                clearShownImage()
+                broken.show(url)
+            }
+        }
+        sized.load(url, refused = refused) { bmp ->
+            if (request != imageRequest) return@load
             loadingUrl = null
             if (bmp == null) {
                 clearShownImage()
-                return@loadImage
+                return@load
             }
             shownUrl = url
             showBitmap(bmp)
@@ -282,34 +327,39 @@ internal class PictureImageElement(
         val wSize = MeasureSpec.getSize(widthMeasureSpec)
         val hMode = MeasureSpec.getMode(heightMeasureSpec)
         val hSize = MeasureSpec.getSize(heightMeasureSpec)
-        val hostW = when {
-            wMode == MeasureSpec.EXACTLY -> wSize
+        val insetH = elementPadding.horizontalPx(containingWidth, ctx.dp)
+        val insetV = elementPadding.verticalPx(containingWidth, ctx.dp)
+        val contentW = when {
+            wMode == MeasureSpec.EXACTLY -> (wSize - insetH).coerceAtLeast(0)
             // Without an explicit width, HA's `.ratio` div has position:absolute img -> 0 intrinsic width.
             aspectRatio != null -> 0
             natWidth > 0 -> {
                 val natural = (natWidth * ctx.dp).roundToInt()
-                if (wMode == MeasureSpec.AT_MOST) minOf(natural, wSize) else natural
+                if (wMode == MeasureSpec.AT_MOST) minOf(natural, (wSize - insetH).coerceAtLeast(0)) else natural
             }
             else -> 0
         }
         val contentH = when {
-            hostW <= 0 -> 0
-            aspectRatio != null -> (hostW / aspectRatio).roundToInt().coerceAtLeast(1)
-            natWidth > 0 && natHeight > 0 -> (hostW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
+            contentW <= 0 -> 0
+            aspectRatio != null -> (contentW / aspectRatio).roundToInt().coerceAtLeast(1)
+            natWidth > 0 && natHeight > 0 -> (contentW.toFloat() * natHeight / natWidth).roundToInt().coerceAtLeast(1).also { lastHeight = it }
             broken.shown && lastHeight > 0 -> lastHeight
-            else -> (hostW * 9f / 16f).roundToInt().coerceAtLeast(1)
+            else -> (contentW * 9f / 16f).roundToInt().coerceAtLeast(1)
         }
-        val cw = MeasureSpec.makeMeasureSpec(hostW, MeasureSpec.EXACTLY)
+        val cw = MeasureSpec.makeMeasureSpec(contentW, MeasureSpec.EXACTLY)
         val ch = MeasureSpec.makeMeasureSpec(contentH, MeasureSpec.EXACTLY)
         for (i in 0 until childCount) getChildAt(i).measure(cw, ch)
-        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH
+        val hostW = if (wMode == MeasureSpec.EXACTLY) wSize else contentW + insetH
+        val hostH = if (hMode == MeasureSpec.EXACTLY) hSize else contentH + insetV
         setMeasuredDimension(hostW, hostH)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val padL = elementPadding.leftPx(containingWidth, ctx.dp)
+        val padT = elementPadding.topPx(containingWidth, ctx.dp)
         for (i in 0 until childCount) {
             val c = getChildAt(i)
-            c.layout(0, 0, c.measuredWidth, c.measuredHeight)
+            c.layout(padL, padT, padL + c.measuredWidth, padT + c.measuredHeight)
         }
     }
 
@@ -363,7 +413,7 @@ internal class PictureImageElement(
         val f = feed ?: return
         if (!isAttachedToWindow) return
         val on = !isShown || width == 0 || height == 0 || getGlobalVisibleRect(visibleRect)
-        runGuarded("camera") { f.setOnScreen(on) }
+        runGuarded("camera") { f.seen(if (on) 0 else CameraRest.awayOf(this), rootView.height) }
     }
 
     private fun followShown() {

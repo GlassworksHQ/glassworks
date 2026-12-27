@@ -307,7 +307,7 @@ class MediaControlCardView(ctx: VitroCardContext, private val config: CardConfig
                 val joinIcon = if (narrow && !veryNarrow) 28f else 24f
                 val join = button(MdiIconView(ctx.context).apply { setIcon("mdi:speaker-multiple", fg) }, endSize, joinIcon).apply {
                     contentDescription = HaText.ui("ui.card.media_player.join")
-                    setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
+                    setGuardedClickListener { eid?.let { if (ctx.scope.lookOnly) ctx.openMoreInfo(it) else GroupSpeakersDialog.show(ctx, it) } }
                 }
                 val members = (s.attributes["group_members"] as? List<*>)?.size ?: 0
                 if (members > 1) join.addView(groupBadge(members), FrameLayout.LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.TOP or Gravity.END))

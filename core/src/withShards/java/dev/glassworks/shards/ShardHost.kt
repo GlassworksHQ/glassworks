@@ -115,7 +115,7 @@ class ShardHost(
             if (!removed) done = false
         }
         if (!ShardFiles.open(context, SENTINEL).edit().clear().commit()) done = false
-        if (!ShardFiles.open(context, ShardUpdates.PREFS).edit().clear().commit()) done = false
+        for (kept in listOf(ShardUpdates.PREFS, OfficialUpdates.PREFS)) if (!ShardFiles.open(context, kept).edit().clear().commit()) done = false
         return done
     }
 

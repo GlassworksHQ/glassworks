@@ -18,7 +18,6 @@ import android.widget.ScrollView
 import dev.glassworks.engine.CardInBrowser
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CompatChecker
-import dev.glassworks.engine.vitro.FrontendLinks
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -62,7 +61,7 @@ internal fun VitroView.rebuildForFonts() {
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
     dropBuiltViews(keepIslands = true)
-    renderView(currentViewIndex, forceRebuild = true)
+    renderView(currentViewIndex, forceRebuild = true, inPlace = true)
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
@@ -77,7 +76,7 @@ internal fun VitroView.rebuildForTheme() {
     dropBuiltViews(keepIslands = true)
     // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
     if (webViewIndex != null) return closePooledIslands()
-    dashboard?.let { renderView(currentViewIndex, forceRebuild = true) }
+    dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
 
@@ -166,7 +165,8 @@ internal fun VitroView.stateForBuild(card: CardConfig): EntityState? {
     return store[id] ?: run { if (!store.isMissing(id)) guessedStates += id; null }
 }
 
-internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true) {
+/** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
+internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
     val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
@@ -192,7 +192,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
     // build follows, so no island a rebuild gave up waits for one.
     onWebView?.let { show ->
-        fallbackDecision(viewCfg)?.let { decision ->
+        fallbackDecision(viewCfg, icons = !inPlace || webViewIndex != null)?.let { decision ->
             scheduler.cancelBuild(dropPartial = true)
             closePooledIslands()
             webViewIndex = index
@@ -257,9 +257,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     } else {
         // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
         // child later (auto-entities' refresh) while another view is shown still gets this view's font.
-        val popUps = FrontendLinks.popUpHashes(viewCfg, IslandScripts.of(resourcesList))
+        val hashes = popUps.linkHashes(viewCfg)
         val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return closePooledIslands()
-        val cardCtx = if (popUps.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = popUps))
+        val cardCtx = if (hashes.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = hashes))
         val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
         scheduler.pendingPinned = pinned
         val deferred = ArrayList<CardStep>()

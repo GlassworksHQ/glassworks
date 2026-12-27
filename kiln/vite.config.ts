@@ -6,5 +6,5 @@ export default defineConfig({
   build: { target: 'es2022', outDir: 'dist', assetsInlineLimit: 0 },
   // The page's own tests only. Each workspace runs its own, so use `npm test` at the repo root
   // rather than a bare `vitest run`, which skips them.
-  test: { include: ['test/**/*.test.ts'] },
+  test: { include: ['test/**/*.test.{ts,mjs}'] },
 });

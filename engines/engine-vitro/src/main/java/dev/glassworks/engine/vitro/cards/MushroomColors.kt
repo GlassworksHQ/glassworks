@@ -23,14 +23,8 @@ internal fun mushIconRadiusPx(ctx: VitroCardContext): Float? {
  * 111 dark and 189, 189, 189 light. HA's `--state-inactive-color` (#9e9e9e) isn't Mushroom's. Call it while the card
  * is built: the card scope ([VitroCardContext.cardVars]) is the build's only.
  */
-internal fun mushroomDisabledColor(ctx: VitroCardContext): Int {
-    for (v in listOf(ctx.cardVars["mush-rgb-disabled"], ctx.theme.vars["mush-rgb-disabled"])) {
-        // Three whole numbers or nothing: one bad channel drops the whole value, as an invalid custom property does.
-        val parts = v?.split(',')?.map { it.trim().toIntOrNull() }
-        if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
-    }
-    return if (ctx.theme.dark) Color.rgb(111, 111, 111) else Color.rgb(189, 189, 189)
-}
+internal fun mushroomDisabledColor(ctx: VitroCardContext): Int =
+    mushroomRgb(ctx, listOf("mush-rgb-disabled"), if (ctx.theme.dark) Color.rgb(111, 111, 111) else Color.rgb(189, 189, 189))
 
 /**
  * Mushroom's `--rgb-warning` (`var(--mush-rgb-warning, var(--rgb-orange))`, `--rgb-orange` being `--mush-rgb-orange` or
@@ -46,14 +40,18 @@ internal fun mushroomDangerColor(ctx: VitroCardContext): Int =
 /** The first of Mushroom's `--mush-rgb-*` [names] the card scope or the theme sets to three whole numbers, else [default]. */
 internal fun mushroomRgb(ctx: VitroCardContext, names: List<String>, default: Int): Int {
     for (name in names) {
-        for (raw in listOf(ctx.cardVars[name], ctx.theme.vars[name])) {
-            // `var(--x)` chains resolve as the theme's do.
-            val v = raw?.let { if ("var(" in it) ThemeResolver.resolveValue(it, ctx.theme.vars, 0) else it }
-            val parts = v?.split(',')?.map { it.trim().toIntOrNull() }
-            if (parts != null && parts.size == 3 && parts.all { it != null && it in 0..255 }) return Color.rgb(parts[0]!!, parts[1]!!, parts[2]!!)
-        }
+        rgbTriple(ctx.cssVar(name))?.let { return it }
+        // An invalid card override drops the whole triple. The theme can still supply this name.
+        if (name in ctx.cardVars) rgbTriple(ctx.theme.vars[name])?.let { return it }
     }
     return default
+}
+
+private fun rgbTriple(value: String?): Int? {
+    val parts = value?.split(',') ?: return null
+    if (parts.size != 3) return null
+    fun channel(i: Int) = parts[i].trim().toIntOrNull()?.takeIf { it in 0..255 }
+    return Color.rgb(channel(0) ?: return null, channel(1) ?: return null, channel(2) ?: return null)
 }
 
 /** Mushroom's `renderBadge` (`utils/base-card.ts`): an unavailable entity gets `mdi:help` on `--rgb-warning`. */
