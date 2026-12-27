@@ -373,6 +373,9 @@ private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished:
         return
     }
     for ((step, card) in made) step.place(card)
+    if (viewCache.cardsHidden[viewRoot] == true) {
+        for ((_, card) in made) forEachCard(card) { it.setViewHidden(true) }
+    }
 }
 
 /** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */

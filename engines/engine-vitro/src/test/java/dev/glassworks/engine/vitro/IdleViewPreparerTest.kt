@@ -6,17 +6,20 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.app.Dialog
 import android.content.ComponentCallbacks2
 import android.graphics.Color
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.TypingField
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HistoryPoint
@@ -24,12 +27,15 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.IdleViewPreparer
+import dev.glassworks.engine.vitro.ui.OpenDialogs
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.VitroMetrics
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildView
+import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.resolveViewTheme
+import dev.glassworks.engine.vitro.ui.typedWithin
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -55,6 +61,7 @@ class IdleViewPreparerTest {
         pageUrl: () -> String? = { "${FakeHaServer.BASE}/lovelace/home" },
         userId: () -> String? = { "alice" },
         haUser: () -> JSONObject = { JSONObject().put("id", "alice").put("name", "Alice").put("is_admin", true) },
+        haConfig: () -> JSONObject = { JSONObject() },
         memory: () -> IdleViewPreparer.MemorySnapshot = {
             IdleViewPreparer.MemorySnapshot(
                 availMem = 2_048L shl 20,
@@ -80,6 +87,7 @@ class IdleViewPreparerTest {
             accessToken = { FakeHaServer.TOKEN },
             knownUserId = userId,
             haUser = haUser,
+            haConfig = haConfig,
             pageUrl = pageUrl,
             callService = { _, _, _, _ -> },
             callWs = callWs,
@@ -246,22 +254,19 @@ class IdleViewPreparerTest {
         assertNull(vv.scheduler.building)
         assertEquals(stepsBeforeTouch, vv.viewCache.unfinished[1]!!.steps.size)
 
-        // Finger up schedules a fresh 2 s idle countdown.
+        // Finger up ALONE (without manual onUserActivity) schedules a fresh 2 s idle countdown and resumes.
         val up = MotionEvent.obtain(100L, 200L, MotionEvent.ACTION_UP, 50f, 50f, 0)
         vv.dispatchTouchEvent(up)
         up.recycle()
+        assertFalse("fingerOn must clear before IdleViewPreparer schedules", vv.session?.stateDraws?.fingerOn == true)
+        assertTrue("ACTION_UP alone must reschedule idle preparation", vv.idlePreparer.isScheduled)
         idleMs(IdleViewPreparer.IDLE_DELAY_MS - 200)
         assertNull(vv.scheduler.building)
 
-        // Scroll activity resets the countdown again.
-        vv.idlePreparer.onUserActivity()
-        idleMs(IdleViewPreparer.IDLE_DELAY_MS - 200)
-        assertNull(vv.scheduler.building)
-
-        // Once 2 s passes cleanly, the SAME unfinished view resumes and finishes all remaining cards.
+        // Once 2 s passes after ACTION_UP alone, the SAME unfinished view resumes and finishes all remaining cards.
         val sameRoot = vv.viewCache[1]
         idleMs(300)
-        assertNotNull(vv.scheduler.building)
+        assertNotNull("Off-screen build must resume after ACTION_UP + 2 s idle", vv.scheduler.building)
         while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
         assertSame(sameRoot, vv.viewCache[1])
         assertNull(vv.viewCache.unfinished[1])
@@ -806,6 +811,314 @@ class IdleViewPreparerTest {
         } finally {
             server.stop()
         }
+    }
+
+    // ---- 8. Opus review coverage: mid-build pauses, camera/energy holds, layouts, theme/size/user, low-mem order ----
+
+    @Test fun excludesPanelLayoutCardAndStaleVisitedViews() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                JSONObject().put("path", "panel").put("title", "Panel").put("type", "panel")
+                    .put("cards", JSONArray().put(markdownCard("Panel Card"))),
+                JSONObject().put("path", "lc").put("title", "LC").put("type", "custom:grid-layout")
+                    .put("cards", JSONArray().put(markdownCard("LC Card"))),
+                masonryView("visited", "Visited", listOf(markdownCard("Visited"))),
+                masonryView("eligible", "Eligible", listOf(markdownCard("Eligible"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        // Visit view 3 and mark it stale: idle preparer must NOT rebuild a stale visited view.
+        vv.navigateToView("visited")
+        val visitedRoot = vv.viewCache[3]!!
+        vv.navigateToView("home")
+        vv.viewCache.staleViews += 3
+
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 1_000L)
+        assertNull("Panel view must be excluded from idle preparation", vv.viewCache[1])
+        assertNull("layout-card view must be excluded from idle preparation", vv.viewCache[2])
+        assertSame(visitedRoot, vv.viewCache[3])
+        assertTrue("Stale visited view must stay marked stale, not rebuilt off-screen", 3 in vv.viewCache.staleViews)
+        assertNotNull("Eligible masonry view must still be prepared", vv.viewCache[4])
+        assertTrue(4 in vv.viewCache.preparedViews)
+    }
+
+    @Test fun pausesDuringActiveBuildForScreenOffScreensaverSheetDialogAndTyping() {
+        val store = EntityStore()
+        store.putLocal(EntityState("todo.home", "0", mapOf("supported_features" to 1)))
+        store.putLocal(EntityState("light.sheet", "on", emptyMap()))
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 5L; clock }
+        val pendingSlices = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pendingSlices.addLast(task)
+            val cancel = { pendingSlices.remove(task); Unit }
+            cancel
+        }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(JSONObject().put("type", "todo-list").put("entity", "todo.home"))),
+                masonryView("heavy", "Heavy", (1..24).map { markdownCard("Card $it") }),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+
+        // Start off-screen build of view 1.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull(vv.scheduler.building)
+
+        // 1. Screen off DURING build pauses immediately; turning back on resumes after 2 s.
+        vv.activityShown = false
+        assertNull("Screen off during build must pause immediately", vv.scheduler.building)
+        vv.activityShown = true
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull("Build must resume after activityShown=true", vv.scheduler.building)
+
+        // 2. Screensaver DURING build pauses immediately; uncovering resumes after 2 s.
+        vv.cover.set(true)
+        assertNull("Screensaver during build must pause immediately", vv.scheduler.building)
+        vv.cover.set(false)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull("Build must resume after screensaver lifts", vv.scheduler.building)
+
+        // 3. Sheet open DURING build pauses immediately; closing resumes after exit + 2 s.
+        vv.openMoreInfo("light.sheet")
+        assertNull("Open sheet during build must pause immediately", vv.scheduler.building)
+        assertFalse("Open sheet must not leave an idle tick scheduled", vv.idlePreparer.isScheduled)
+        vv.closeMoreInfo()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull("Build must resume after sheet closes", vv.scheduler.building)
+
+        // 4. Open dialog DURING build pauses the next slice and reschedules until dismissed.
+        val dialog = Dialog(activity)
+        dialog.setContentView(View(activity))
+        dialog.show()
+        OpenDialogs.add(dialog.window!!)
+        assertTrue(OpenDialogs.any(vv))
+        if (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertNull("Open dialog during build must pause on next slice", vv.scheduler.building)
+        assertTrue("Paused by open dialog must reschedule tick", vv.idlePreparer.isScheduled)
+        dialog.dismiss()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull("Build must resume after dialog dismisses", vv.scheduler.building)
+
+        // 5. Typing DURING build pauses the next slice and reschedules until typing stops for 2 s.
+        val edit = findFirstEditText(vv.viewCache[0]!!) as TypingField
+        edit.requestFocus()
+        edit.onCreateInputConnection(EditorInfo())!!.commitText("hello", 1)
+        assertTrue("Soft-keyboard typing must mark typedWithin", vv.typedWithin(IdleViewPreparer.IDLE_DELAY_MS))
+        if (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertNull("Typing during build must pause on next slice", vv.scheduler.building)
+        assertTrue("Paused by typing must reschedule tick", vv.idlePreparer.isScheduled)
+        // After 2 s without further typing, preparation resumes and finishes.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 200)
+        assertNotNull("Build must resume once typing stops", vv.scheduler.building)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertNull(vv.viewCache.unfinished[1])
+        assertTrue(collectTexts(vv.viewCache[1]!!).contains("Card 24"))
+    }
+
+    @Test fun preparedViewHoldsLiveCameraCapabilitiesAndEnergyFetchesUntilShown() {
+        val store = EntityStore()
+        store.putLocal(EntityState("camera.front", "idle", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/camera.front")))
+        val wsCalls = ArrayList<String>()
+        val vv = makeVitro(
+            store,
+            haConfig = { JSONObject().put("time_zone", "UTC") },
+            callWs = { msg, done -> wsCalls += msg.optString("type"); done(false, null, null) },
+        )
+        showWindow(vv)
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Media", "/lovelace/media"))),
+                masonryView(
+                    "media",
+                    "Media",
+                    listOf(
+                        JSONObject().put("type", "picture-entity").put("entity", "camera.front").put("camera_view", "live"),
+                        JSONObject().put("type", "home-summary").put("summary", "energy"),
+                        JSONObject().put("type", "energy-distribution"),
+                    ),
+                ),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertFalse("Live camera must NOT fetch capabilities while hidden", "camera/capabilities" in wsCalls)
+        assertFalse("Energy cards must NOT fetch energy prefs while hidden", "energy/get_prefs" in wsCalls)
+
+        // Opening the prepared view starts both camera capabilities and energy collection.
+        vv.navigateToView("media")
+        idleMs(300)
+        assertTrue("Live camera must fetch capabilities on show", "camera/capabilities" in wsCalls)
+        assertTrue("Energy cards must fetch energy prefs on show", "energy/get_prefs" in wsCalls)
+    }
+
+    @Test fun promoteFirstScreenMarksCardsHiddenWhenScreensaverIsCovering() {
+        val store = EntityStore()
+        for (i in 1..8) store.putLocal(EntityState("light.cov_$i", "off", mapOf("friendly_name" to "Cov $i")))
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 10L; clock }
+        val pendingSlices = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pendingSlices.addLast(task)
+            val cancel = { pendingSlices.remove(task); Unit }
+            cancel
+        }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                masonryView("sub", "Sub", (1..8).map { i -> JSONObject().put("type", "tile").put("entity", "light.cov_$i") }),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+
+        // Start off-screen build so some firstScreen steps remain unfinished.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertTrue(vv.viewCache.unfinished[1]?.steps?.any { it.firstScreen } == true)
+
+        // Put screensaver up, then open view 1 (promoting remaining first-screen cards while covered).
+        vv.cover.set(true)
+        vv.navigateToView("sub")
+        val root = vv.viewCache[1]!!
+        assertEquals(true, vv.viewCache.cardsHidden[root])
+
+        // Update promoted entities while screensaver covers: promoted cards must stay paused (still show "Cov N").
+        for (i in 1..8) store.putLocal(EntityState("light.cov_$i", "on", mapOf("friendly_name" to "Updated $i")))
+        idleMs(100)
+        val textsWhileCovered = collectTexts(root)
+        assertFalse("Promoted cards must stay paused while screensaver covers", textsWhileCovered.any { it.startsWith("Updated ") })
+
+        // Uncovering resumes cards and renders the new names.
+        vv.cover.set(false)
+        idleMs(100)
+        val textsAfterUncover = collectTexts(root)
+        assertTrue("Promoted cards must catch up after screensaver lifts", textsAfterUncover.any { it.startsWith("Updated ") })
+    }
+
+    @Test fun pausedThenOpenedWorksForSectionsAndSidebarViews() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 5L; clock }
+        val pendingSlices = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pendingSlices.addLast(task)
+            val cancel = { pendingSlices.remove(task); Unit }
+            cancel
+        }
+        val secCards = JSONArray().apply { (1..16).forEach { put(markdownCard("Sec $it")) } }
+        val sectionsView = JSONObject().put("path", "sec").put("title", "Sections").put("type", "sections")
+            .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", secCards)))
+        val sideCards = JSONArray().apply { (1..16).forEach { put(markdownCard("Side $it")) } }
+        val sidebarView = JSONObject().put("path", "side").put("title", "Sidebar").put("type", "sidebar")
+            .put("cards", sideCards)
+
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sec", "/lovelace/sec"), navButton("Side", "/lovelace/side"))),
+                sectionsView,
+                sidebarView,
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+
+        // Pause sections view halfway, then open it -> finishes all 16 cards.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertTrue(1 in vv.viewCache.unfinished)
+        val secRoot = vv.viewCache[1]!!
+        vv.navigateToView("sec")
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertSame(secRoot, vv.viewCache[1])
+        assertNull(vv.viewCache.unfinished[1])
+        assertTrue(collectTexts(secRoot).contains("Sec 16"))
+
+        // Return home, pause sidebar view halfway, then open it -> finishes all 16 cards.
+        vv.navigateToView("home")
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertTrue(2 in vv.viewCache.unfinished)
+        val sideRoot = vv.viewCache[2]!!
+        vv.navigateToView("side")
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertSame(sideRoot, vv.viewCache[2])
+        assertNull(vv.viewCache.unfinished[2])
+        assertTrue(collectTexts(sideRoot).contains("Side 16"))
+    }
+
+    @Test fun lowMemoryDropsPreparedHomeAndDropsPreparedBeforeVisited() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        vv.keptViews.home = { 1 }
+        val dash = dashboard(
+            listOf(
+                masonryView("v0", "V0", listOf(markdownCard("V0"))),
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                masonryView("v2", "V2", listOf(markdownCard("V2"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        // Visit v2, return to v0 -> v2 is visited, v1 (home, never shown!) gets prepared off-screen.
+        vv.navigateToView("v2")
+        vv.navigateToView("v0")
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue("Home view (index 1) should be prepared off-screen", 1 in vv.viewCache.preparedViews)
+        assertTrue("Visited v2 should be cached", 2 in vv.viewCache && 2 !in vv.viewCache.preparedViews)
+
+        // Under low memory, prepared unshown home view (index 1) drops FIRST, before visited v2.
+        vv.mainHandler.post {
+            @Suppress("DEPRECATION")
+            vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        }
+        ShadowLooper.idleMainLooper()
+        assertNull("Prepared unshown home view must drop under low memory", vv.viewCache[1])
+        assertTrue(1 !in vv.viewCache.preparedViews)
+    }
+
+    @Test fun preparedViewMatchesFreshBuildAfterThemeSizeAndUserChanges() {
+        val store = EntityStore()
+        var userId = "alice"
+        val vv = makeVitro(store, userId = { userId })
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                masonryView("sub", "Sub", listOf(markdownCard("Alpha"), markdownCard("Beta"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(1 in vv.viewCache.preparedViews)
+
+        // Theme change drops prepared views and rebuilds cleanly when shown.
+        vv.setUserTheme(null, dark = !vv.darkMode)
+        assertTrue("Theme change must drop old prepared views", vv.viewCache.preparedViews.isEmpty())
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue(1 in vv.viewCache.preparedViews)
+
+        // Viewport width resize + user change before opening prepared view.
+        vv.measure(
+            View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        vv.layout(0, 0, 800, 600)
+        userId = "bob"
+        vv.navigateToView("sub")
+        idleMs(100)
+        val preparedTexts = collectTexts(vv.viewCache[1]!!).filter { it.isNotBlank() }
+
+        // Compare against a fresh forced rebuild at the same theme, size, and user.
+        vv.renderView(1, forceRebuild = true, pushHistory = false, inPlace = true)
+        idleMs(100)
+        val freshTexts = collectTexts(vv.viewCache[1]!!).filter { it.isNotBlank() }
+        assertEquals(freshTexts, preparedTexts)
     }
 
     private fun assertSame(expected: Any?, actual: Any?) {

@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.camera.CameraVideoBudget
 import dev.glassworks.engine.vitro.camera.PlannedStream
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONObject
 
 /**
@@ -256,7 +257,8 @@ internal class LiveCameraFeed(
 
     init {
         // Asked now, while the view builds: the answer is usually in when the card starts.
-        if (stream) prefetchCapabilities()
+        // Held while an off-screen prepared view is gated so no camera/WebRTC/EGL work starts for an unshown view.
+        if (stream && ctx.whileShown.now) prefetchCapabilities()
     }
 
     val isPolling: Boolean get() = polling

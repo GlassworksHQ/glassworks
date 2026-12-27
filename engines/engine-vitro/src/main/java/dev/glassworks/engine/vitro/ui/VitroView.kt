@@ -745,8 +745,8 @@ class VitroView(
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
-        idlePreparer.onTouch(ev)
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
+        idlePreparer.onTouch(ev)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
         return super.dispatchTouchEvent(ev).also { bottomCover.onTouch(ev, it); clarity?.touched(ev) }
@@ -785,6 +785,7 @@ class VitroView(
         backToParents = null
         val sheet = moreInfo ?: return false
         moreInfo = null
+        idlePreparer.onScreenStateChanged()
         sheet.dismiss()
         return true
     }
@@ -918,6 +919,7 @@ class VitroView(
             blockDashboardFocus(true)
             sheet.show(entityId, details)
             moreInfo = sheet
+            idlePreparer.onScreenStateChanged()
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {
             dev.glassworks.engine.vitro.VitroFailures.report("build", dev.glassworks.engine.vitro.cards.MoreInfoGuardFrame.TYPE, e)

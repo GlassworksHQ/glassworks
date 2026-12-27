@@ -163,7 +163,7 @@ internal class KeptViews(private val owner: VitroView) {
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
         if (stopped) return
-        val next = owner.viewCache.keys.filter { it != current && it != home() }
+        val next = owner.viewCache.keys.filter { it != current && (it != home() || low && it in owner.viewCache.preparedViews) }
             .map { it to dueIn(it) }
             .minWithOrNull(compareBy<Pair<Int, Long>> { it.second }.thenBy { it.first !in owner.viewCache.preparedViews })
         if (next == null || next.second > 0) low = false

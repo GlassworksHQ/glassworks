@@ -537,6 +537,11 @@ internal class BuildScheduler(private val view: VitroView) {
     fun runSlice(b: SlicedBuild, start: Long? = null) {
         VitroThreads.assertMain("BuildScheduler.runSlice")
         if (building !== b) return
+        if (!b.foreground && !view.idlePreparer.mayContinueOffscreen()) {
+            pauseBuild()
+            view.idlePreparer.onOffscreenPaused()
+            return
+        }
         val budgetMs = when {
             !b.foreground -> OFFSCREEN_SLICE_BUDGET_MS
             start == null -> restBudget(b)
@@ -640,9 +645,14 @@ internal class BuildScheduler(private val view: VitroView) {
                 view.updateCardsHidden()
                 if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
                 view.idlePreparer.onPreparedFinished(b.index)
+                if (offscreenTiming != null) offscreenTiming("sliceTotal", b.index, System.nanoTime() - sliceStartNs)
             }
         } else {
-            if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
+            if (!b.foreground) {
+                if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
+                view.idlePreparer.onPreparedSlice(b.index)
+                if (offscreenTiming != null) offscreenTiming("sliceTotal", b.index, System.nanoTime() - sliceStartNs)
+            }
             b.schedule()
         }
     }
