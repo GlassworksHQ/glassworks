@@ -15,7 +15,12 @@
   "sections": [
    {
     "type": "grid",
-    "cards": []
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Kitchen"
+     }
+    ]
    }
   ]
  },
