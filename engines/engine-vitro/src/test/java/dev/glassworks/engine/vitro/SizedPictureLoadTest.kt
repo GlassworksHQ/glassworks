@@ -332,6 +332,11 @@ class SizedPictureLoadTest {
             awaitCondition("picture", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { widths.size > n }
             return v
         }
+        fun resize(v: View, w: Int) {
+            v.layoutParams.width = w
+            v.layout(0, 0, w, v.height)
+            advance(300)
+        }
         fun advance(ms: Long) {
             ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
             awaitCondition("picture deliveries", tick = { ShadowLooper.idleMainLooper() }) { ImageLoads.size == 0 }
@@ -382,11 +387,11 @@ class SizedPictureLoadTest {
     @Test fun resizingUnderPressureKeepsTheFilteredPlanAndRetriesOnlyOnce() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
         val p = Plans(a.get())
         val v = p.load()
+        assertEquals(listOf(223), p.widths)
         val limit = ImageBody.largestRead
         try {
             ImageBody.largestRead = 1
-            v.layoutParams = v.layoutParams.apply { width = 248 }
-            p.advance(300)
+            p.resize(v, 248)
             assertEquals(2, asked.size)
             assertEquals(listOf(223), p.widths)
             p.advance(11000)
@@ -396,8 +401,7 @@ class SizedPictureLoadTest {
         } finally {
             ImageBody.largestRead = limit
         }
-        v.layoutParams = v.layoutParams.apply { width = 260 }
-        p.advance(300)
+        p.resize(v, 260)
         assertEquals(listOf(223, 260), p.widths)
     }
 
