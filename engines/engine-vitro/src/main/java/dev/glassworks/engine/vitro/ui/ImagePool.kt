@@ -46,8 +46,9 @@ internal object ImagePool {
         runLarge(task)
     }
 
-    /** [executeLarge] for a picture read for a box, else the pool itself. */
-    fun forBox(box: PictureBox?): java.util.concurrent.Executor = if (box == null) executor else java.util.concurrent.Executor(::executeLarge)
+    /** [executeLarge] for a picture read for a sized box, else the pool itself. */
+    fun forBox(box: PictureBox?): java.util.concurrent.Executor =
+        if (box == null || box.width <= 0) executor else java.util.concurrent.Executor(::executeLarge)
 
     private fun runLarge(task: Runnable): Unit = executor.execute {
         try {

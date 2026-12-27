@@ -208,13 +208,30 @@ internal object ImageBody {
         return sample
     }
 
-    /** The options that decode the image [bounds] measured within [maxDim] on its long edge. */
-    private fun options(bounds: BitmapFactory.Options, fullColor: Boolean, maxDim: Int = VitroCardContext.MAX_IMAGE_DIM): BitmapFactory.Options? {
+    /** Power-of-2 sample size fitting [w] x [h] within [maxDim] on the long side and [maxPixels] total pixels (#4153). */
+    internal fun sampleOf(w: Int, h: Int, maxDim: Int, maxPixels: Int = 0): Int {
+        var sample = sampleOf(max(w, h), maxDim)
+        if (maxPixels > 0) while (sample < 64 && (w.toLong() / sample) * (h.toLong() / sample) > maxPixels) sample *= 2
+        return sample
+    }
+
+    /** Long side [decodeTurned] produces for [w] x [h] with [maxDim]/[box] at [rawBpp] B/px; shared with backdrop resize checks. */
+    internal fun decodedLongSide(w: Int, h: Int, maxDim: Int, box: PictureBox?, rawBpp: Int): Int {
+        val longest = max(w, h)
+        if (longest <= 0) return 0
+        val maxPixels = box?.maxPixels ?: 0
+        val usual = longest / sampleOf(w, h, maxDim, maxPixels)
+        val want = box?.takeIf { !it.small }?.longSide(w, h) ?: 0
+        if (want <= usual) return usual
+        return max(usual, if (maxPixels > 0) min(want, longest / fittedSampleOf(w, h, want, rawBpp)) else want)
+    }
+
+    /** The options that decode the image [bounds] measured within [maxDim] on its long edge (and [maxPixels] if > 0). */
+    private fun options(bounds: BitmapFactory.Options, fullColor: Boolean, maxDim: Int = VitroCardContext.MAX_IMAGE_DIM, maxPixels: Int = 0): BitmapFactory.Options? {
         val longest = max(bounds.outWidth, bounds.outHeight)
         if (longest <= 0) return null
-        val sample = sampleOf(longest, maxDim)
         return BitmapFactory.Options().apply {
-            inSampleSize = sample
+            inSampleSize = sampleOf(bounds.outWidth, bounds.outHeight, maxDim, maxPixels)
             inPreferredConfig = if (fullColor) Bitmap.Config.ARGB_8888 else Bitmap.Config.RGB_565
         }
     }
@@ -289,6 +306,18 @@ internal object ImageBody {
     }
 
     /**
+     * The smallest power-of-2 [BitmapFactory.Options.inSampleSize] whose decoded intermediate fits within [largestRead]
+     * bytes at [rawBpp] bytes per pixel, while still keeping the long side at least [target] where memory allows.
+     */
+    internal fun fittedSampleOf(w: Int, h: Int, target: Int, rawBpp: Int): Int {
+        val longest = max(w, h)
+        var sample = 1
+        while (longest / (sample * 2) >= target) sample *= 2
+        while (sample < 64 && (w.toLong() / sample) * (h.toLong() / sample) * rawBpp > largestRead) sample *= 2
+        return sample
+    }
+
+    /**
      * The image [bounds] measured at the size [box] shows it at, and turned: read at the half, quarter, … that's just larger, then
      * scaled and turned in one step. One at a time, as both copies are held meanwhile. Null when it's no larger than what [usual]
      * reads anyway, and where that takes more memory than there is: the usual way is left then.
@@ -297,16 +326,17 @@ internal object ImageBody {
         bounds: BitmapFactory.Options, turned: PhotoTurn, read: Read, box: PictureBox, usual: Int, decode: (BitmapFactory.Options) -> Bitmap?,
     ): Bitmap? {
         val longest = max(bounds.outWidth, bounds.outHeight)
+        val usualLong = longest / sampleOf(bounds.outWidth, bounds.outHeight, usual, box.maxPixels)
         val target = if (turned.quarter) box.longSide(bounds.outHeight, bounds.outWidth) else box.longSide(bounds.outWidth, bounds.outHeight)
-        if (target <= longest / sampleOf(longest, usual)) return null
+        if (target <= usualLong) return null
         val opts = options(bounds, read.full, longest) ?: return null
         while (longest / (opts.inSampleSize * 2) >= target) opts.inSampleSize *= 2
         return synchronized(largeLock) {
             try {
                 val dither = read.still && !read.full
-                val px = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
                 val jpeg = bounds.outMimeType == "image/jpeg"
-                if (dither && jpeg && turned === PhotoTurn.NONE && px > WHOLE_PX && !read.inPasses()) {
+                val stripPx = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
+                if (dither && jpeg && turned === PhotoTurn.NONE && stripPx > WHOLE_PX && !read.inPasses()) {
                     val regions = runCatching { read.parts() }.getOrNull()
                     try {
                         regions?.let { PictureColors.inStrips(it, bounds.outWidth, bounds.outHeight, opts.inSampleSize, target) }?.let { return it }
@@ -314,6 +344,17 @@ internal object ImageBody {
                         regions?.recycle()
                     }
                 }
+                // Non-strip decode: when the caller sets an area cap ([PictureBox.maxPixels]), bound the decoded
+                // intermediate itself by [largestRead] (12 MiB on 1 GB panels, 18 MiB on 2 GB; holding intermediate
+                // plus scaled result briefly during createBitmap matches how other sharp pictures decode, #4153).
+                if (box.maxPixels > 0) {
+                    val rawBpp = if (read.full || !jpeg) 4 else 2
+                    opts.inSampleSize = fittedSampleOf(bounds.outWidth, bounds.outHeight, target, rawBpp)
+                }
+                val maxFromSample = longest / opts.inSampleSize
+                if (maxFromSample <= usualLong) return null
+                val effectiveTarget = min(target, maxFromSample)
+                val px = bounds.outWidth.toLong() * bounds.outHeight / opts.inSampleSize / opts.inSampleSize
                 // Android shrinks a PNG or a WebP by skipping pixels ([smoothly]): its last half is averaged. Not where that would read more
                 // than [largestRead], such as a 4K one on a small panel: a ragged edge is better than no memory left. Nor is one dithered there.
                 val skips = opts.inSampleSize > 1 && !jpeg
@@ -323,7 +364,7 @@ internal object ImageBody {
                 if (halved) opts.inSampleSize /= 2
                 val large = decode(opts) ?: return null
                 val stored = if (halved) half(large) else large
-                val scale = min(1f, target.toFloat() / max(stored.width, stored.height))
+                val scale = min(1f, effectiveTarget.toFloat() / max(stored.width, stored.height))
                 if (deep && turned === PhotoTurn.NONE) PictureColors.scaled(stored, scale)?.let { return it }
                 // Its own copy back means there was no memory for the one asked for.
                 turned.apply(stored, scale).takeUnless { it === stored && (turned !== PhotoTurn.NONE || scale < 1f) }
@@ -345,7 +386,7 @@ internal object ImageBody {
     ): Bitmap? {
         val turned = if (bounds.outMimeType == "image/jpeg") turn() else PhotoTurn.NONE
         val small = box?.takeIf { it.small && bounds.outWidth > 0 && bounds.outHeight > 0 }
-        val opts = options(bounds, read.deep, maxDim) ?: return null
+        val opts = options(bounds, read.deep, maxDim, box?.maxPixels ?: 0) ?: return null
         val part = small?.let { if (turned.quarter) it.part(bounds.outHeight, bounds.outWidth) else it.part(bounds.outWidth, bounds.outHeight) }
         if (part != null) opts.inSampleSize = part
         val png = read.still && bounds.outMimeType == "image/png" && maxDim == VitroCardContext.MAX_IMAGE_DIM && small == null && read.staticPng()

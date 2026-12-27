@@ -6,9 +6,11 @@ package dev.glassworks.engine.vitro.ui
 
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * The box a card shows a picture in, px, for the loader to read the picture at the size it's drawn at (#4153): at no more than
@@ -20,7 +22,7 @@ import kotlin.math.roundToInt
  */
 data class PictureBox(
     val width: Int, val height: Int, val fills: Boolean, val most: Int, val across: Float = width.toFloat(), val small: Boolean = false,
-    val filterPng: Boolean = false,
+    val filterPng: Boolean = false, val maxPixels: Int = 0,
 ) {
     /** For a [small] one: the part of its size a picture [w] x [h] px is read at, 1 for whole. */
     fun part(w: Int, h: Int): Int {
@@ -41,7 +43,12 @@ data class PictureBox(
             else -> min(across, height.toDouble() / h)
         }
         val drawn = ceil(max(w, h) * scale / STEP - 1e-6).toInt() * STEP
-        return min(max(drawn, STEP), min(max(w, h), most))
+        var side = min(max(drawn, STEP), min(max(w, h), most))
+        if (maxPixels > 0) {
+            val byArea = (floor(sqrt(maxPixels.toDouble() * max(w, h) / min(w, h))).toInt() / STEP * STEP).coerceAtLeast(STEP)
+            side = min(side, byArea)
+        }
+        return side
     }
 
     /**
@@ -57,7 +64,11 @@ data class PictureBox(
             (own > height) == fills -> width.toFloat() to own
             else -> height * ratio to height.toFloat()
         }
-        val fit = min(1f, most / max(w, h))
+        var fit = min(1f, most / max(w, h))
+        if (maxPixels > 0) {
+            val area = (w * fit).toDouble() * (h * fit)
+            if (area > maxPixels) fit *= sqrt(maxPixels / area).toFloat()
+        }
         return max(1, (w * fit).roundToInt()) to max(1, (h * fit).roundToInt())
     }
 
