@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { batchKey, batchManifest, batchSections, planBatches, screenCost, screenExtras } from '../lib/batches.mjs';
+import { batchKey, batchManifest, batchSections, batchSlots, planBatches, screenCost, screenExtras } from '../lib/batches.mjs';
 import { popUpState, probeActions } from '../lib/devicepage.mjs';
 import { webScreenKey } from '../lib/webcache.mjs';
 
@@ -120,5 +120,7 @@ test('the driver hands both sides the hash, and the page only once the view has 
   assert.match(src, /const popUpOpts = b\.popup && current\?\.popup \? \{ popup: current\.popup \} : \{\};/);
   assert.match(src, /\.\.\.toastOpts, \.\.\.popUpOpts,/);
   assert.match(src, /\.\.\.\(current\.popup \? \{ popup: current\.popup \} : \{\}\)/);
-  assert.match(src, /c0\.toast \|\| c0\.popup \? 1 :/);
+  for (const b of planBatches([CASE], { heightOf: () => 200 })) {
+    assert.deepEqual(batchSlots(b, CASE, () => 3), { expectSlots: 1, expectBefore: null });
+  }
 });

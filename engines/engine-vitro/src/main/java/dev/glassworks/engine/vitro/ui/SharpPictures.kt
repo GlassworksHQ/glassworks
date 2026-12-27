@@ -63,6 +63,9 @@ internal object SharpPictures {
 
     private fun used(bitmap: Bitmap) = bitmap in copied || shown.values.any { it === bitmap }
 
+    /** A newly read sharp picture may have been refused, or taken by one or more other cards. */
+    fun unused(bitmap: Bitmap, view: View) = letGo(bitmap, view)
+
     private fun letGo(bitmap: Bitmap, view: View, released: () -> Unit = {}) {
         if (used(bitmap)) return released()
         val faded = faded(view)

@@ -74,7 +74,7 @@ class DialogCornersTest {
 
     /** The corners the dialog in [root] is drawn with: the one background in a dialog's color, clockwise from the top left. */
     private fun drawn(root: View, t: ResolvedTheme): List<Float> {
-        val b = views(root).mapNotNull { it.background as? GradientDrawable }.first { it.color?.defaultColor == dialogSurface(t) }
+        val b = views(root).mapNotNull { it.background as? GradientDrawable }.first { it.color?.defaultColor == dialogSurface(t, wide = true) }
         return b.cornerRadii?.toList()?.filterIndexed { i, _ -> i % 2 == 0 } ?: List(4) { b.cornerRadius }
     }
 

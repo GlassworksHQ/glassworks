@@ -18,6 +18,8 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -25,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -487,33 +490,49 @@ internal class GlassMarkView(context: Context, private val ink: Int) : View(cont
 }
 
 /**
- * The surfaces under the native view (the islands' GeckoViews), hidden while the fallback shows a page and shown again
- * with the dashboard. Android 6 hides a SurfaceView only when it, or its window, goes invisible, not an ancestor (API
- * 24's onVisibilityAggregated does): on the legacy engine an island's card stayed drawn over Home Assistant's pages.
+ * Android 6 and 11 can keep a SurfaceView alive under a hidden parent. Hide the surface itself while
+ * the other page is in front. Leave surfaces that were already hidden alone.
  */
 internal class IslandSurfaces {
-    private val hidden = ArrayList<android.view.SurfaceView>()
+    private val hidden = LinkedHashMap<SurfaceView, SurfaceHolder.Callback>()
 
-    /** Hides every visible surface under [root]. */
     fun hide(root: View) {
-        fun walk(v: View) {
-            if (v is android.view.SurfaceView) {
-                if (v.visibility == View.VISIBLE) { v.visibility = View.INVISIBLE; hidden += v }
-            } else if (v is android.view.ViewGroup) {
-                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        if (root is SurfaceView && root.visibility == View.VISIBLE) {
+            hidden.getOrPut(root) { watch(root) }
+            root.visibility = View.INVISIBLE
+            IslandLoad.surfaceShown(root, false)
+        } else if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) hide(root.getChildAt(i))
+        }
+    }
+
+    // GeckoView.requestNewSurface posts a visibility toggle after a failed compositor resume. It can run
+    // after hide(). Wait for the replacement surface's callbacks to finish before hiding it again.
+    private fun watch(view: SurfaceView) = object : SurfaceHolder.Callback {
+        override fun surfaceCreated(holder: SurfaceHolder) {
+            view.post {
+                if (hidden[view] === this && view.visibility == View.VISIBLE) view.visibility = View.INVISIBLE
             }
         }
-        walk(root)
-    }
+        override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+        override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+    }.also { view.holder.addCallback(it) }
 
-    /** Shows again the surfaces [hide] hid. */
-    fun show() {
-        for (v in hidden) if (v.visibility == View.INVISIBLE) v.visibility = View.VISIBLE
+    fun show() = release(restore = true)
+
+    /** Another server's surfaces, or a page that's gone. */
+    fun forget() = release(restore = false)
+
+    private fun release(restore: Boolean) {
+        for ((view, callback) in hidden) {
+            view.holder.removeCallback(callback)
+            if (restore) {
+                if (view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
+                IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+            }
+        }
         hidden.clear()
     }
-
-    /** Forgets them: another server's, or a page that's gone. */
-    fun forget() = hidden.clear()
 
     /** How many it hides now (tests). */
     internal val count: Int get() = hidden.size

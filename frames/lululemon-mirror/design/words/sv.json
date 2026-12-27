@@ -161,6 +161,6 @@
       "En micro-USB-datakabel",
       "Vid en första installation från lululemons programvara: en skruvmejsel till bakstycket"
     ],
-    "wayBack": "Mirrors bootloader kan inte läsa tillbaka sin programvara, så Glassworks-avbilden har ingen säkerhetskopia, och Kiln kan alltid installera den rena Lemon Glass Panes-avbilden i stället. Installationen på originalprogramvaran behåller lululemons system och sparar först en återställningspunkt."
+    "wayBack": "Två sätt att installera. Det ena behåller lululemons system och sparar en återställningspunkt först. Det andra ersätter det permanent."
   }
 }

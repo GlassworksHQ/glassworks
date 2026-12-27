@@ -27,7 +27,9 @@ import dev.glassworks.engine.TypingField
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.Home
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.HeadingWidth
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
 
@@ -62,11 +64,34 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         return v
     }
 
-    fun heading(text: String = title) = add(ui.text(27f, weight = SEMIBOLD).apply {
+    private var headingWidth: HeadingWidth? = null
+    private var addressField: EditText? = null
+    private val pictures = ArrayList<View>(2)
+    private var withPictures = 0f
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val room = MeasureSpec.getSize(widthMeasureSpec) - 2 * side
+        headingWidth?.fit(room)
+        // Give both choices their illustrations' space before breaking either label.
+        for (picture in pictures) picture.visibility = if (room >= withPictures) VISIBLE else GONE
+        addressField?.let { field ->
+            val space = room - field.compoundPaddingLeft - field.compoundPaddingRight
+            val example = when {
+                field.paint.measureText(EXAMPLE) <= space -> EXAMPLE
+                field.paint.measureText("https://ha.test") <= space -> "https://ha.test"
+                else -> "ha.test"
+            }
+            if (field.hint?.toString() != example) field.hint = example
+        }
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    fun heading(text: String = title) = add(ui.text(HEADING_SP, weight = SEMIBOLD).apply {
         this.text = text
         letterSpacing = -0.028f
         setLineSpacing(0f, 1.06f)
         Platform.heading(this)
+        if (resources.configuration.fontScale > 1f) headingWidth = HeadingWidth(this, HEADING_SP)
     })
 
     fun sub(text: String, above: Float = 8f) = add(ui.text(15f, ui.colors.mu).apply { this.text = text; setLineSpacing(0f, 1.18f) }, above) as TextView
@@ -95,8 +120,16 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
     /** A choice with its picture: Glassworks Pocket, or a wall panel. */
     fun option(name: String, what: String, picture: View, above: Float = 10f, tap: () -> Unit) = add(card(22f).apply {
         setPadding(ui.px(15f), ui.px(15f), ui.px(15f), ui.px(15f))
-        addView(picture, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
-        addView(words(name, 16f, what, 13.5f), LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = ui.px(14f) })
+        val copy = words(name, 16f, what, 13.5f)
+        val gap = ui.px(14f)
+        addView(picture, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { marginEnd = gap })
+        addView(copy, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        if (resources.configuration.fontScale > 1f) {
+            pictures.add(picture)
+            picture.measure(0, 0)
+            val longest = (0 until copy.childCount).maxOf { HeadingWidth.longest(copy.getChildAt(it) as TextView) }
+            withPictures = maxOf(withPictures, paddingLeft + paddingRight + picture.measuredWidth + gap + longest)
+        }
         press(22f, tap)
     }, above)
 
@@ -120,11 +153,11 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         typeface = Inter.typeface(context, Inter.REGULAR, 16f)
         setTextColor(Glass.TX)
         setHintTextColor(0xFF8B8B95.toInt())
-        hint = EXAMPLE
+        addressField = this
         setText(typed)
         minHeight = ui.px(52f)
         setPadding(ui.px(16f), ui.px(8f), ui.px(16f), ui.px(8f))
-        background = ui.surface(16f, OverlayLook.withAlpha(Color.WHITE, 0.06f), OverlayLook.withAlpha(Color.WHITE, 0.16f))
+        background = ui.surface(16f, BACKING, OverlayLook.withAlpha(Color.WHITE, 0.16f))
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         setSingleLine()
@@ -149,7 +182,7 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
 
     private fun card(radius: Float) = LinearLayout(context).apply {
         gravity = Gravity.CENTER_VERTICAL
-        background = ui.surface(radius, OverlayLook.withAlpha(Color.WHITE, 0.06f), OverlayLook.withAlpha(Color.WHITE, 0.1f))
+        background = ui.surface(radius, BACKING, OverlayLook.withAlpha(Color.WHITE, 0.1f))
     }
 
     private fun LinearLayout.press(radius: Float, tap: () -> Unit) {
@@ -173,8 +206,11 @@ internal class SetupScene(context: Context, val title: String) : ScrollView(cont
         RippleDrawable(android.content.res.ColorStateList.valueOf(press), content, GradientDrawable().apply { cornerRadius = radius * ui.dp; setColor(Color.WHITE) })
 
     companion object {
+        private const val HEADING_SP = 27f
         private const val SEMIBOLD = 650
         private const val EXAMPLE = "https://home.example.com"
+        // Still 6% white over night. Let only 40% of the lamp through behind the hint and the smaller words.
+        private val BACKING = OverlayLook.withAlpha(Themes.mix(Glass.BG, Color.WHITE, .1f), .6f)
         private val PRESS = OverlayLook.withAlpha(Color.WHITE, 0.14f)
     }
 }

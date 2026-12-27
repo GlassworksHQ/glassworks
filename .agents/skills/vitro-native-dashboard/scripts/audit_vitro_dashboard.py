@@ -146,7 +146,6 @@ HA_READS = json.loads((Path(__file__).resolve().parents[4]
 # Values a reason may name: a key, a type, an enum value. Never a path, a URL or an entity id.
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
 
-# A number written as text, as all three checkers read one (no hex, `NaN`, `Infinity` or `_`).
 # A number written as text, as the panel (NativeOptions.kt, Java's ASCII `\s` and `\d`) and the site read one: ASCII
 # digits and whitespace only. Python's own `\s` and `\d` would take a no-break space and other scripts' digits.
 NUMBER = re.compile(r"^[ \t\n\v\f\r]*[-+]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][-+]?[0-9]+)?[ \t\n\v\f\r]*$")

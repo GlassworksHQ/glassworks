@@ -11,6 +11,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.view.View
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.setup.StageClock.Companion.IN
 import dev.glassworks.setup.StageClock.Companion.IN_OUT
 import dev.glassworks.setup.StageClock.Companion.LINEAR
@@ -100,6 +101,8 @@ class SetupStage(context: Context) : View(context) {
 
     /** The camera: where the stack's middle is, how large, how far its plates are apart, and whether it's there. */
     private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(1f)
+    private var settledUnit = camU.now
+    private var landingUnit = camU.now
 
     private class Plate {
         val lit = Num(0f); val drop = Num(0f); val flash = Num(0f); val sweep = Num(-1f); val label = Num(0f)
@@ -342,6 +345,13 @@ class SetupStage(context: Context) : View(context) {
     /** As it is now, to whoever draws it. As the dashboard opens, the lamp goes out under it. */
     private fun light(l: SetupLamp) = l.place(lampX.now, lampY.now, lampLong.now, lampShows.now * (1f - smooth(full.now * 2.2f)), lampFlat.now)
 
+    // Retargeting the camera resets the clock's start, even in midair. Only a size we
+    // actually reached can become the starting size for the next set of outlines.
+    private fun sizeTo(unit: Float) {
+        if (camU.now == landingUnit) settledUnit = landingUnit
+        landingUnit = unit
+    }
+
     /** The camera to where [s] has it. */
     private fun aim(s: Scene, ms: Float, delay: Float = 0f) {
         val to = when {
@@ -354,7 +364,8 @@ class SetupStage(context: Context) : View(context) {
         val ease = if (s.camera == Camera.KEYBOARD) OUT else IN_OUT
         clock.to(camX, to.x * dp, ms, ease, delay)
         clock.to(camY, to.y * dp, ms, ease, delay)
-        clock.to(camU, to.unit * dp, ms, ease, delay)
+        sizeTo(to.unit * dp)
+        clock.to(camU, landingUnit, ms, ease, delay)
         clock.to(camA, 1f, ms * .5f, LINEAR, delay)
         clock.to(floats, if (s.camera == Camera.END) 1f else 0f, 600f, LINEAR)
         clock.to(labels, if (s.camera == Camera.REST && s.linked == null) 1f else 0f, 260f, LINEAR, if (s.camera == Camera.REST) 300f else 0f)
@@ -399,7 +410,7 @@ class SetupStage(context: Context) : View(context) {
     private fun ring(back: Boolean, ms: Float, far: Float = 2.45f) {
         if (clock.still) return
         rings += Ring(back, ms, far, clock.time)
-        if (rings.size > 6) rings.removeAt(0)
+        if (rings.size > MOST_RINGS) rings.removeAt(0)
     }
 
     // ---- under the welcome
@@ -414,7 +425,8 @@ class SetupStage(context: Context) : View(context) {
         val x = ((t - .04f) / .8f).coerceIn(0f, 1f)
         val k = if (mark == null) 1f else x * x * x * (x * (x * 6 - 15) + 10)
         val from = mark ?: PlateStack.Place(0f, 0f, 1f)
-        clock.set(camU, mix(from.unit, to.unit * dp, k))
+        sizeTo(to.unit * dp)
+        clock.set(camU, if (k == 1f) landingUnit else mix(from.unit, landingUnit, k))
         clock.set(camX, mix(from.left + 60 * from.unit, to.x * dp, k))
         clock.set(camY, mix(from.top + 60 * from.unit, to.y * dp, k))
         val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
@@ -825,15 +837,12 @@ class SetupStage(context: Context) : View(context) {
 
     init { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
 
-    private val pose = StagePaint.Pose(); private val lying = StagePaint.Pose(); private val high = StagePaint.Pose(); private val standing = StagePaint.Pose()
+    private val lying = StagePaint.Pose(); private val high = StagePaint.Pose(); private val standing = StagePaint.Pose()
     private val glass = StagePaint.Glass()
     private val lineInk = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val dotInk = Paint(Paint.ANTI_ALIAS_FLAG)
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f) }
     private val phoneMark = LineIcon.PHONE.drawable(Color.WHITE)
-
-    /** Plate [i] as it lies there, [lift] units up. */
-    private fun plate(i: Int, out: StagePaint.Pose, lift: Float = 0f) = out.lie(camX.now, camY.now + (1 - i) * gap.now * camU.now - lift * camU.now, camU.now)
 
     /** How much of the lamp's light reaches plate [i]. */
     private fun low(i: Int) = LOWS[i] * mix(.62f, 1f, level.now) * lampOn.now
@@ -846,10 +855,15 @@ class SetupStage(context: Context) : View(context) {
         if (a > 0f) {
             val sum = plates.sumOf { it.lit.now.toDouble() }.toFloat()
             if (SetupMove.GLOW in can) paint.glow(canvas, camX.now, camY.now, 127f * u, 89f * u, a * (.05f + .075f * sum + .5f * glow.now), tones(1))
-            for (r in rings) ring(canvas, r, t, u, a)
+            rings.forEach { ring(canvas, it, t, u, a) }
             links(canvas)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = true)
-            for (i in 0..2) plate(canvas, i, t, u, a)
+            // When the welcome's mark travels here at this same size, land on the exact resting pixels.
+            val rest = shape.rest
+            val home = u == rest.unit * dp
+            val x = if (home) rest.x * dp else camX.now
+            val y = if (home) rest.y * dp else camY.now
+            for (i in 0..2) plate(canvas, i, t, u, a, x, y)
             if (sparks.now > 0f) bits(canvas, t, u, a, far = false)
             names(canvas, u, a)
             for (d in devices) device(canvas, d)
@@ -863,20 +877,27 @@ class SetupStage(context: Context) : View(context) {
         val gone = 1f - ((now - r.kill) / 260f).coerceIn(0f, 1f)
         val k = if (r.back) mix(2.35f, 1f, SMOOTH(t)) else mix(1f, r.far, OUT3(t))
         val alpha = (if (r.back) smooth(t * 2.5f) * .95f else .80f * (1 - t).pow(1.5f) * smooth(t * 6f)) * gone * a
-        pose.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
+        val pose = paint.changing.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
         paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
     }
 
-    private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float) {
+    // Keep the old renderer's masks at both ends of a zoom. During a delay, a reversal
+    // or the welcome's handoff, the size alone tells us whether the glass is in between.
+    private val zooming get() = AppWindow.subpixelPathMasks && camU.now != settledUnit && camU.now != landingUnit
+
+    private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float, cx: Float, cy: Float) {
         val p = plates[i]
         val float = if (floats.now > 0f) i * .75f * (.5f - .5f * cos(t / 1000f * 1.5f - i * .6f)) * floats.now else 0f
         // While the panel looks for something, light goes up through the plates again and again.
         val wave = if (seeking.now > 0f && !rests) (.5f + .5f * cos(t / 1000f * 4.2f - i * 1.15f)).pow(3) * seeking.now else 0f
-        plate(i, pose, p.drop.now + float + 2.2f * wave)
+        val mark = held != null && !folding && from == i && (up.now > 0f || full.now > 0f)
+        val lift = if (mark) 0f else p.drop.now + float + 2.2f * wave
+        val pose = if (zooming) paint.changing else paint.plates[i]
+        pose.lie(cx, cy + (1 - i) * gap.now * u - lift * u, u)
+        pose.slide(camX.now - cx, camY.now - cy)
         val tone = tones(i)
         val lit = p.lit.now
-        if (held != null && !folding && from == i && (up.now > 0f || full.now > 0f)) {
-            plate(i, pose)
+        if (mark) {
             paint.mark(c, pose, .2f * a * (1 - full.now) * upA.now + (1 - upA.now) * .36f * a, u)
         } else {
             if (lit < 1f) paint.clear(c, pose, (1 - lit) * a, u, low(i), wave, tone)
@@ -886,10 +907,11 @@ class SetupStage(context: Context) : View(context) {
                 paint.glass(c, pose, glass, u, tone)
             }
         }
-        if (i == 1 && lit > 0f) chips(c, u, a * lit, tone)
+        if (i == 1 && lit > 0f) chips(c, u, a * lit, tone, cx, cy)
     }
 
-    private fun chips(c: Canvas, u: Float, a: Float, tone: StagePaint.Tones) {
+    private fun chips(c: Canvas, u: Float, a: Float, tone: StagePaint.Tones, cx: Float, cy: Float) {
+        lying.lie(cx, cy, u)
         val across = if (chips.size > 9) 4 else if (chips.size > 4) 3 else 2
         val rows = (chips.size + across - 1) / across
         val step = (StagePaint.SIDE - 2 * EDGE + SPACE) / max(3, across)
@@ -900,11 +922,12 @@ class SetupStage(context: Context) : View(context) {
             if (t <= .01f) return@forEachIndexed
             val x = EDGE + (cells - across) * step / 2 + step * (j % across)
             val y = EDGE + (cells - rows) * step / 2 + step * (j / across)
-            plate(1, lying)
             // Its far corner on the plate, then the middle of a tile that lies there.
             val far = StagePaint.COS30 * (x - y) * u
             val rise = (1 - SETTLE(t)) * 15f - 3f * k.gone.now
-            pose.lie(lying.v[4] + far, lying.v[5] + (x + y) / 2 * u - (3.2f + rise) * u + side * u / 2, u, side, .24f)
+            val pose = if (zooming) paint.changing else paint.tiles[j]
+            pose.lie(lying.v[4] + far, lying.v[5] + (x + y) / 2 * u - 3.2f * u + side * u / 2, u, side, .24f)
+            pose.slide(camX.now - cx, camY.now - cy - rise * u)
             paint.chip(c, pose, min(1f, t * 3f) * a * (1 - k.gone.now), u, tone, k.drawn)
         }
     }
@@ -975,7 +998,7 @@ class SetupStage(context: Context) : View(context) {
 
     /** What's left of the welcome's burst goes around the last stack. */
     private fun bits(c: Canvas, t: Float, u: Float, a: Float, far: Boolean) {
-        for (i in 0..5) {
+        for (i in paint.sparks.indices) {
             val f = (i * 37 % 10) / 10f; val g = (i * 53 % 10) / 10f; val h = (i * 29 % 10) / 10f
             val w = t / 1000f * (.16f + .1f * f) + i * 1.047f
             val s = cos(w) + sin(w)
@@ -985,6 +1008,7 @@ class SetupStage(context: Context) : View(context) {
             val x = camX.now + COS30 * r * u * (cos(w) - sin(w)) * .72f
             val y = min(height.toFloat(), camY.now + r * u * .36f * s + (h * 50f - 36f) * u)
             val an = t / 1000f * (.4f + i * .09f) + i
+            val pose = paint.sparks[i]
             pose.v.let { v ->
                 v[0] = z * 2 * cos(an); v[1] = z * 1.2f * sin(an); v[2] = -z * 1.4f * sin(an); v[3] = z * 1.3f * cos(an); v[4] = x; v[5] = y; v[6] = .25f; v[7] = .25f
             }
@@ -993,9 +1017,10 @@ class SetupStage(context: Context) : View(context) {
         }
     }
 
-    /** [what] on its way up or into the dashboard, as [pose]. */
-    private fun held(what: Held, u: Float) {
-        plate(from, lying)
+    /** [what] on its way up or into the dashboard. */
+    private fun held(what: Held, u: Float): StagePaint.Pose {
+        val pose = paint.raised
+        lying.lie(camX.now, camY.now + (1 - from) * gap.now * u, u)
         val x = shape.held.x * dp; val y = shape.held.y * dp
         val (w, h, r) = sizeOf(what)
         standing.stand(x, y, w * dp, h * dp, r * dp)
@@ -1007,6 +1032,7 @@ class SetupStage(context: Context) : View(context) {
             else -> { high.set(lying).grow(1.18f).lift(46 * u); pose.bend(lying, high, standing, e) }
         }
         if (turn.now < 1f && f <= 0f) pose.turn(turn.now)
+        return pose
     }
 
     /** The lamp's light goes up behind the stack and lands on the lower edge of what's held up. */
@@ -1014,7 +1040,7 @@ class SetupStage(context: Context) : View(context) {
         val b = shaft ?: return
         val a = cone.now * smooth(up.now) * upA.now * lampOn.now * lampShows.now
         if (a <= .004f || full.now > 0f) return
-        held(what, u)
+        val pose = held(what, u)
         paint.shaft(c, b, pose.midX, max(pose.v[5], pose.v[5] + pose.v[1]) + pose.v[3] - 3 * dp, kotlin.math.abs(pose.v[0]) + kotlin.math.abs(pose.v[2]) * .5f, lampY.now, lampLong.now, dp, a, tones(0))
     }
 
@@ -1022,7 +1048,7 @@ class SetupStage(context: Context) : View(context) {
         val a = upA.now
         if (a <= 0f) return
         val tone = tones(from)
-        held(what, u)
+        val pose = held(what, u)
         val f = full.now
         val e = up.now
         val st = smooth(if (f > 0f) f * 1.4f else e * 1.15f)
@@ -1101,7 +1127,8 @@ class SetupStage(context: Context) : View(context) {
         /** So much longer than it takes may the last move take before it's ended. */
         private const val SPARE_MS = 1_500L
         private const val SPACE = 4f
-        private const val MOST_TILES = 16
+        internal const val MOST_TILES = 16
+        private const val MOST_RINGS = 6
         private val NOTHING: Bitmap by lazy { Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888) }
 
         /** Around the stack: beside the words, and over them. */

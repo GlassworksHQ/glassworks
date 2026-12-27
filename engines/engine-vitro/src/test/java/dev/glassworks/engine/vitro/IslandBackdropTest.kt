@@ -8,10 +8,12 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Color
 import android.os.Looper
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.cards.Backdrop
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -53,20 +55,23 @@ class IslandBackdropTest {
 
     @Before fun setUp() {
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        showWindow(activity.window.decorView)
     }
 
     @After fun tearDown() {
         runCatching { islands.stop() }
     }
 
+    private val WebIslandCardView.coldFill get() = getChildAt(0)?.let { IslandLoad.of(it)?.fill }
+
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    private fun context(dark: Boolean = true, viewBackground: String? = null) = VitroCardContext(
+    private fun context(dark: Boolean = true, viewBackground: String? = null, opened: (RecordingPage) -> Unit = {}) = VitroCardContext(
         context = activity, haBase = "http://192.0.2.10:8123", store = EntityStore(),
         theme = ThemeResolver.resolve(ThemeCatalog(), dark, viewBackground = viewBackground), resources = emptyList(),
         accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
-        islandServer = islands, openIslandPage = { RecordingPage(activity) },
+        islandServer = islands, openIslandPage = { RecordingPage(activity).also(opened) },
     )
 
     private fun lockCard() = LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-lock-card", "entity": "lock.front_door"}"""))
@@ -105,6 +110,474 @@ class IslandBackdropTest {
         assertEquals(0, page.top)
         assertEquals(island.width, page.width)
         assertEquals("as tall as the page", page.height, island.height)
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun theFillUsesTheCardsWholeSlotAtEveryDensityAndBorder() {
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        try {
+            for (density in listOf(1f, 1.33f, 1.5f, 2f, 2.625f, 3f)) {
+                metrics.density = density
+                for (border in listOf(0, 1, 4)) {
+                    lateinit var page: RecordingPage
+                    val ctx = context { page = it }
+                    assertEquals(density, ctx.dp, 0f)
+                    val card = WebIslandCardView(ctx, lockCard())
+                    card.applyStyleCss("ha-card { background: #2468ac; border: ${border}px solid red; }")
+                    show(card, widthPx = 337)
+                    assertEquals(Color.rgb(36, 104, 172), page.surfaceFill)
+                    assertEquals(listOf(0, 0, 337, card.height), page.view.run { listOf(left, top, right, bottom) })
+                    assertEquals(1, card.childCount)
+                    card.release()
+                }
+            }
+        } finally {
+            metrics.density = original
+        }
+    }
+
+    @Test
+    fun thePageClearsToTheResolvedFillEvenWhenThePageDrawsItsOwnCard() {
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context(viewBackground = "#244060") { page = it }, lockCard())
+        show(card)
+        assertEquals(Color.rgb(28, 28, 28), page.surfaceFill)
+        card.applyStyleCss("ha-card { background: rgba(255,255,255,.25); }")
+        assertEquals(Color.rgb(91, 112, 136), page.surfaceFill)
+        card.applyStyleCss("ha-card { background: transparent; }")
+        assertEquals(Color.rgb(36, 64, 96), page.surfaceFill)
+        card.applyStyleCss("ha-card { background: linear-gradient(to right, #245eaa, #d44b6c); }")
+        assertEquals(Color.rgb(36, 94, 170), page.surfaceFill)
+    }
+
+    @Test
+    fun aThemeChangeDuringTheWaitUsesTheNewFillWithoutCopyingPrivateContent() {
+        lateinit var first: RecordingPage
+        val dark = WebIslandCardView(context { first = it }, lockCard())
+        show(dark)
+        dark.showWaitingError("late")
+        assertEquals(Color.rgb(28, 28, 28), first.surfaceFill)
+        assertEquals(null, dark.handOff())
+        assertTrue(first.closed)
+        lateinit var next: RecordingPage
+        val light = WebIslandCardView(context(dark = false) { next = it }, lockCard())
+        (next.view as ViewGroup).addView(object : View(activity), dev.glassworks.engine.ShowsPrivate {})
+        show(light)
+        assertTrue(dev.glassworks.engine.ShowsPrivate.on(light))
+        light.showWaitingError("late")
+        light.scriptArrived()
+        light.handleIslandMessage(JSONObject().put("type", "resize").put("height", 176)) {}
+        idle()
+        assertEquals(Color.WHITE, next.surfaceFill)
+        assertEquals(0, next.captures)
+        assertEquals(1, light.childCount)
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun coldFillFollowsTheThemeAndLeavesAtPaintWaitOrStall() {
+        fun cold(): WebIslandCardView = WebIslandCardView(context(), lockCard()).also {
+            show(it)
+            assertEquals(it.surfaceColor, it.coldFill!!.color)
+        }
+        val card = cold()
+        card.applyStyleCss("ha-card { background: #2468ac; }")
+        assertEquals(Color.rgb(36, 104, 172), card.coldFill!!.color)
+        IslandLoad.of(card.getChildAt(0))!!.painted()
+        assertEquals(null, card.coldFill)
+        for (full in listOf(false, true)) {
+            val measured = WebIslandCardView(context(), lockCard(), fillViewport = full)
+            show(measured)
+            measured.handleIslandMessage(JSONObject().put("type", "resize").put("height", 219)) {}
+            idle()
+            assertTrue("a measurement can precede paint", measured.coldFill != null)
+            IslandLoad.of(measured.getChildAt(0))!!.painted()
+            assertEquals(null, measured.coldFill)
+        }
+        val waiting = cold()
+        waiting.showWaitingError("late")
+        assertEquals(null, waiting.coldFill)
+        val stalled = cold()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(IslandLoad.STALLED_MS + 1))
+        assertEquals(null, stalled.coldFill)
+        val removed = cold()
+        (removed.parent as ViewGroup).removeView(removed)
+        assertEquals(null, removed.coldFill)
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun theDashboardScrollsThroughTheFillWithoutSendingBlindTaps() {
+        val touch = mutableListOf<Int>()
+        val card = WebIslandCardView(context { page ->
+            page.view.setOnTouchListener { _, ev -> touch += ev.actionMasked; true }
+        }, lockCard())
+        val scroll = android.widget.ScrollView(activity)
+        val column = android.widget.LinearLayout(activity).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        column.addView(card, 320, 240)
+        column.addView(View(activity), 320, 800)
+        scroll.addView(column)
+        activity.setContentView(scroll)
+        idle()
+        scroll.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY))
+        scroll.layout(0, 0, 320, 240)
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, ms: Long, y: Float) {
+            val event = MotionEvent.obtain(at, at + ms, action, 80f, y, 0)
+            try { scroll.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        send(MotionEvent.ACTION_DOWN, 0, 145f)
+        send(MotionEvent.ACTION_MOVE, 20, 80f)
+        send(MotionEvent.ACTION_MOVE, 40, 20f)
+        send(MotionEvent.ACTION_UP, 60, 20f)
+        assertTrue(card.coldFill != null)
+        assertTrue(touch.isEmpty())
+        assertTrue(scroll.scrollY > 0)
+        fun tap(paint: Boolean = false) {
+            for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+                val event = MotionEvent.obtain(at, at, action, 40f, 40f, 0)
+                try { card.dispatchTouchEvent(event) } finally { event.recycle() }
+                if (paint) IslandLoad.of(card.getChildAt(0))!!.painted()
+            }
+        }
+        tap(paint = true)
+        assertTrue("down on the fill, up on the page", touch.isEmpty())
+        tap()
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touch)
+        touch.clear()
+        card.showWaitingError("late")
+        tap()
+        assertTrue("waiting tile", touch.isEmpty())
+    }
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun aPaintBelongsToThePageAcrossAttachVisibilityAndHandoff() {
+        for (events in listOf(
+            "paint attach hide show detach attach release" to "0000000",
+            "connect attach hide pause show paint release" to "0100100",
+            "attach off pause on detach attach paint release" to "10010100",
+            "attach sleep pause wake paint release" to "100100",
+            "connect attach park paint adopt attach release" to "0100000",
+            "connect attach park adopt attach theme paint release" to "01001100",
+            "paint attach park adopt attach release" to "000010",
+        )) {
+            lateinit var page: RecordingPage
+            val ctx = context { page = it }
+            var card = WebIslandCardView(ctx, lockCard())
+            var parked: WebIslandCardView.Island? = null
+            val root = FrameLayout(activity)
+            activity.setContentView(root)
+            for ((index, event) in events.first.split(" ").withIndex()) {
+                when (event) {
+                    "connect" -> connect()
+                    "attach" -> root.addView(card, 320, 160)
+                    "hide" -> root.visibility = View.GONE
+                    "show" -> root.visibility = View.VISIBLE
+                    "pause" -> shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(6))
+                    "sleep" -> hideWindow(root)
+                    "wake" -> showWindow(root)
+                    "off" -> card.setShown(false)
+                    "on" -> card.setShown(true)
+                    "paint" -> IslandLoad.of(page.view)!!.painted()
+                    "detach" -> root.removeView(card)
+                    "park" -> parked = checkNotNull(card.handOff())
+                    "adopt" -> card = WebIslandCardView(ctx, lockCard(), adopted = checkNotNull(parked))
+                    "theme" -> card.applyStyleCss("ha-card { background: #456789; }")
+                    "release" -> card.release()
+                }
+                val covered = events.second[index] == '1'
+                val detail = "${events.first} after $event"
+                assertEquals(detail, covered, card.coldFill != null)
+                assertEquals(detail, null, page.view.clipBounds)
+                assertEquals(detail, covered, page.view.importantForAccessibility == View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS)
+                assertEquals(detail, ctx.px(160f), page.view.layoutParams.height)
+                if (event == "theme") assertEquals(Color.rgb(69, 103, 137), page.surfaceFill)
+            }
+        }
+    }
+
+    @Test fun theWaitingTileStartsAtItsOwnHeightAndShrinksThePageOnlyOnce() {
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context { page = it }, lockCard())
+        show(card)
+        val original = page.view.height
+        card.showWaitingError("late")
+        val tile = card.getChildAt(1)
+        repeat(3) {
+            val width = 500 + it
+            card.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1000, View.MeasureSpec.AT_MOST))
+            card.layout(0, 0, width, card.measuredHeight)
+            assertTrue(tile.height in 1 until original)
+            assertEquals(original, page.view.height)
+            assertEquals(1, page.view.clipBounds?.height())
+        }
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(48))
+        assertEquals(1, page.view.height)
+        card.scriptArrived()
+        card.release()
+        assertEquals(null, page.view.clipBounds)
+    }
+
+    @Test fun onlyShownTimeCountsTowardTheEscapeTimeout() {
+        val card = WebIslandCardView(context(), lockCard())
+        show(card)
+        fun waitMs(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
+        waitMs(3000)
+        card.setShown(false)
+        waitMs(6000)
+        card.setShown(true)
+        waitMs(1750)
+        assertTrue(card.coldFill != null)
+        waitMs(500)
+        assertEquals(null, card.coldFill)
+    }
+
+    @Test fun aPageCreatedBehindHomeAssistantWaitsForItsFirstVisiblePaint() {
+        val surfaces = IslandSurfaces()
+        val ctx = context { page ->
+            (page.view as ViewGroup).addView(android.view.SurfaceView(activity))
+            surfaces.hide(page.view)
+        }
+        val card = WebIslandCardView(ctx, lockCard())
+        show(card)
+        val load = IslandLoad.of(card.getChildAt(0))!!
+        assertEquals(null, load.fill)
+        load.painted()
+        surfaces.show()
+        assertEquals(null, load.fill)
+    }
+
+    @Test
+    @Config(sdk = [23, 34])
+    fun coveringAnActiveGestureCancelsItOnceAndFiltersPointersUntilPaint() {
+        val touches = mutableListOf<Int>()
+        val pointers = mutableListOf<Int>()
+        val card = WebIslandCardView(context { page ->
+            page.view.setOnTouchListener { _, event -> touches += event.actionMasked; true }
+            page.view.setOnHoverListener { _, event -> pointers += event.actionMasked; true }
+            page.view.setOnGenericMotionListener { _, event -> pointers += event.actionMasked; true }
+        }, lockCard())
+        show(card)
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float = 40f, mouse: Boolean = false) {
+            val event = MotionEvent.obtain(at, at, action, x, 40f, 0)
+            try {
+                if (mouse) {
+                    event.source = android.view.InputDevice.SOURCE_MOUSE
+                    (card.parent as ViewGroup).dispatchGenericMotionEvent(event)
+                } else card.dispatchTouchEvent(event)
+            } finally { event.recycle() }
+        }
+        fun point() {
+            send(MotionEvent.ACTION_HOVER_ENTER, mouse = true)
+            send(MotionEvent.ACTION_HOVER_MOVE, mouse = true)
+            send(MotionEvent.ACTION_SCROLL, mouse = true)
+        }
+        point()
+        assertTrue(pointers.isEmpty())
+        IslandLoad.of(card.getChildAt(0))!!.painted()
+        point()
+        assertTrue(MotionEvent.ACTION_HOVER_MOVE in pointers)
+        assertTrue(MotionEvent.ACTION_SCROLL in pointers)
+        pointers.clear()
+        send(MotionEvent.ACTION_DOWN)
+        send(MotionEvent.ACTION_MOVE, 180f)
+        card.showWaitingError("late")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL), touches)
+        point()
+        assertTrue(pointers.isEmpty())
+        card.scriptArrived()
+        send(MotionEvent.ACTION_UP)
+        assertEquals(3, touches.size)
+        send(MotionEvent.ACTION_DOWN)
+        send(MotionEvent.ACTION_UP)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches.takeLast(2))
+    }
+
+    @Test fun anUnclaimedDownAndAnOldAttachmentCannotCancelAnotherGesture() {
+        val card = WebIslandCardView(context(), lockCard())
+        val root = object : FrameLayout(activity) {
+            var released = 0
+            override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+                if (!disallowIntercept) released++
+                super.requestDisallowInterceptTouchEvent(disallowIntercept)
+            }
+        }
+        activity.setContentView(root)
+        root.addView(card, 320, 160)
+        idle()
+        val browser = card.getChildAt(0)
+        IslandLoad.of(browser)!!.painted()
+        fun down(): Boolean {
+            val event = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 40f, 40f, 0)
+            return try { card.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        assertFalse(down())
+        root.released = 0
+        card.showWaitingError("late")
+        assertEquals(0, root.released)
+        card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_A))
+        card.scriptArrived()
+        browser.setOnTouchListener { _, _ -> true }
+        assertTrue(down())
+        root.removeView(card)
+        root.addView(card, 320, 160)
+        root.released = 0
+        assertFalse(IslandLoad.of(browser)!!.interceptKey(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A)))
+        card.showWaitingError("late")
+        assertEquals(0, root.released)
+    }
+
+    @Test fun aTimeoutBeforeThePostedCallbackDoesNotFlashOnShow() {
+        val card = WebIslandCardView(context(), lockCard())
+        show(card)
+        assertTrue(card.coldFill != null)
+        org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofMillis(IslandLoad.STALLED_MS))
+        card.setShown(false)
+        card.setShown(true)
+        assertEquals(null, card.coldFill)
+    }
+
+    @Test
+    @Config(sdk = [23, 25, 34])
+    fun aCoveredPageCannotTakeFocusOrKeys() {
+        lateinit var page: RecordingPage
+        val card = WebIslandCardView(context { page = it }, lockCard())
+        var keys = 0
+        val field = View(activity).apply {
+            isFocusableInTouchMode = true
+            setOnKeyListener { _, _, _ -> keys++; true }
+        }
+        (page.view as ViewGroup).addView(field)
+        val original = page.view.importantForAccessibility
+        val focus = card.descendantFocusability
+        show(card)
+        fun key(code: Int) = card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
+        fun covered() {
+            assertFalse(field.isFocused)
+            if (!dev.glassworks.platform.Platform.hasFocusableAuto) assertFalse(field.isFocusable)
+            assertFalse(field.requestFocus())
+            // A keyboard user can still focus the card itself. Even then, keys must pass to the host.
+            card.isFocusableInTouchMode = true
+            assertTrue(card.requestFocus())
+            card.setOnKeyListener { _, _, _ -> keys++; true }
+            assertFalse(key(android.view.KeyEvent.KEYCODE_A))
+            assertFalse(key(android.view.KeyEvent.KEYCODE_BACK))
+            assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS, page.view.importantForAccessibility)
+        }
+        fun open() {
+            assertEquals(original, page.view.importantForAccessibility)
+            assertEquals(focus, card.descendantFocusability)
+            assertTrue(field.isFocusableInTouchMode)
+            assertTrue(field.requestFocus())
+            assertFalse(card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A)))
+            assertTrue(key(android.view.KeyEvent.KEYCODE_A))
+        }
+        covered()
+        IslandLoad.of(page.view)!!.painted()
+        open()
+        card.showWaitingError("late")
+        covered()
+        card.scriptArrived()
+        open()
+        assertEquals(2, keys)
+        card.showWaitingError("late")
+        card.release()
+        assertEquals(original, page.view.importantForAccessibility)
+        assertEquals(focus, card.descendantFocusability)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aTranslucentCardLeavesItsRealBackdropVisibleDuringLoad() {
+        lateinit var page: RecordingPage
+        val ctx = context(viewBackground = "linear-gradient(red, blue)") { page = it }
+        val card = WebIslandCardView(ctx, lockCard())
+        card.applyCardMod(lockCard(), surfaceOnly = true)
+        val css = "ha-card { background: rgba(255,255,255,.25); border: none; border-radius: 28px 0 0 0; }"
+        card.applyStyleCss(css)
+        val prior = card.background
+        show(card)
+        assertTrue(prior === card.background)
+        card.applyStyleCss(css)
+        val styled = card.background
+        assertEquals(null, card.foreground)
+        assertEquals(null, page.surfaceFill)
+        assertEquals(64, Color.alpha(card.coldFill!!.color))
+        assertEquals(null, card.getChildAt(0).clipBounds)
+        val pixels = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        canvas.drawColor(Color.BLUE)
+        card.draw(canvas)
+        assertEquals(Color.BLUE, pixels.getPixel(0, 0))
+        assertEquals(Color.rgb(64, 64, 255), pixels.getPixel(300, 40))
+        assertEquals(Color.rgb(64, 64, 255), pixels.getPixel(599, 0))
+        IslandLoad.of(card.getChildAt(0))!!.painted()
+        assertTrue(styled === card.background)
+        canvas.drawColor(Color.BLUE)
+        card.draw(canvas)
+        assertEquals(Color.BLUE, pixels.getPixel(300, 40))
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aTemplateDuringColdLoadKeepsTheBorderlessFrameAndItsInset() {
+        val card = WebIslandCardView(context(viewBackground = "linear-gradient(red, blue)"), lockCard())
+        card.applyCardMod(lockCard(), surfaceOnly = true)
+        card.makeBorderless()
+        val base = card.background
+        show(card)
+        card.applyStyleCss("ha-card { background: rgba(255,255,255,.25); border: 4px solid red; border-radius: 0; }")
+        val frame = card.background as dev.glassworks.engine.vitro.ui.HaCardDrawable
+        frame.bottomInset = 8
+        val pixels = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        canvas.drawColor(Color.BLUE)
+        card.draw(canvas)
+        assertEquals(Color.rgb(64, 64, 255), pixels.getPixel(1, 40))
+        assertEquals(Color.BLUE, pixels.getPixel(300, card.height - 1))
+        card.applyStyleCss("ha-card { color: blue; }")
+        IslandLoad.of(card.getChildAt(0))!!.painted()
+        assertTrue(base === card.background)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aViewportFillHasSquareCornersEvenWithAnUnevenRadius() {
+        val card = WebIslandCardView(context(), lockCard(), fillViewport = true)
+        card.applyCardMod(lockCard(), surfaceOnly = true)
+        card.applyStyleCss("ha-card { background: transparent; border: none; border-radius: 32px 0 0 0; }")
+        show(card)
+        card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 400, 400)
+        assertTrue(card.surfaceCorners != null)
+        val pixels = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        canvas.drawColor(Color.RED)
+        card.draw(canvas)
+        assertEquals(card.surfaceColor, pixels.getPixel(0, 0))
+    }
+
+    @Test fun theClearMatchesThePagesRootAndAllItsGradientLayers() {
+        val ctx = context(viewBackground = "#244060")
+        val full = WebIslandCardView(ctx, lockCard(), fillViewport = true)
+        show(full)
+        assertEquals(ctx.theme.backgroundColor, full.surfaceColor)
+        full.showWaitingError("late")
+        full.scriptArrived()
+        full.layout(0, 0, 400, 400)
+        assertEquals(null, full.coldFill)
+        val card = WebIslandCardView(ctx, lockCard())
+        show(card)
+        card.applyStyleCss("ha-card { background-image: linear-gradient(transparent, white); }")
+        assertEquals(ctx.theme.cardBackgroundColor, card.surfaceColor)
+        card.applyStyleCss("ha-card { background: linear-gradient(transparent, white), linear-gradient(#245eaa, black); }")
+        assertEquals(Color.rgb(36, 94, 170), card.surfaceColor)
     }
 
     private fun panelIslandStyles(wrapped: Boolean, square: String = "0"): List<String> {
@@ -203,6 +676,28 @@ class IslandBackdropTest {
     }
 
     @Test
+    fun aPageThatReconnectsWhilePausedGetsTheSamePlaceOnWake() = reconnect(waiting = false)
+
+    @Test
+    fun aWaitingPageGetsItsPlaceOnceTheScriptArrives() = reconnect(waiting = true)
+
+    private fun reconnect(waiting: Boolean) {
+        val ctx = context(viewBackground = "linear-gradient(red, blue)")
+        val island = WebIslandCardView(ctx, lockCard())
+        show(island)
+        val first = connect().last { it.optString("type") == "backdrop" }
+        if (waiting) island.showWaitingError("late") else island.setShown(false)
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        slot().onConnected { sent += it }
+        idle()
+        island.viewTreeObserver.dispatchOnPreDraw()
+        assertTrue(sent.none { it.optString("type") == "backdrop" })
+        if (waiting) island.scriptArrived() else island.setShown(true)
+        repeat(2) { island.viewTreeObserver.dispatchOnPreDraw() }
+        assertEquals(first.toString(), sent.single { it.optString("type") == "backdrop" }.toString())
+    }
+
+    @Test
     fun thePlaceIsInCssPixels() {
         val m = WebIslandCardView.placeMessage(30, 45, 1620, 900, 1.5f)
         assertEquals("backdrop", m.getString("type"))
@@ -213,6 +708,7 @@ class IslandBackdropTest {
     }
 
     @Test
+    @Config(sdk = [23, 34])
     fun inAStackInCardThePagePaintsTheStacksFillNotTheView() {
         // stack-in-card takes its cards' backgrounds off: HA shows the stack's own ha-card under them.
         val ctx = context(dark = false)
