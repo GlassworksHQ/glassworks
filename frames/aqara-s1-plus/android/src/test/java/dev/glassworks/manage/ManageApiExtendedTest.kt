@@ -559,6 +559,7 @@ class ManageApiExtendedTest {
     @Test fun previewNeverLeaksPinStateAndSettingsRedactUrlSecretsAndNoOpSkipsConfirmation() {
         var pinSet = true
         var radioMode = "off"
+        var extraHosts = ""
         val security = SettingsSection(
             "security", "Security",
             listOf(
@@ -573,6 +574,11 @@ class ManageApiExtendedTest {
                     value = { "http://192.0.2.10:8123/lovelace?auth=super-secret-query" },
                     perPanel = true,
                 ) { _, d -> d(null) },
+                SettingsItem.Text(
+                    "Trusted HTTP addresses", "", SettingsItem.TextKind.ADDRESS,
+                    value = { extraHosts },
+                    restartsApp = true,
+                ) { v, d -> extraHosts = v; d(null) },
             ),
         )
         val radio = SettingsSection(
@@ -595,9 +601,28 @@ class ManageApiExtendedTest {
         assertEquals("blocked", pinPreview.getString("status"))
         assertFalse("PIN configured state must not leak", pinPreview.getJSONObject("current").has("set"))
 
-        // URL query secrets in Text settings are redacted for scoped clients.
-        val settingsText = c.get("${ManageApi.SETTINGS}?section=dashboard").text()
-        assertFalse("URL query secret scrubbed", settingsText.contains("super-secret-query"))
+        // URL query secrets in Text settings are redacted for scoped clients, and Trusted HTTP addresses is HA-admin-only.
+        val dashboardSettings = json(c.get("${ManageApi.SETTINGS}?section=dashboard"))
+        assertFalse("URL query secret scrubbed", dashboardSettings.toString().contains("super-secret-query"))
+        val dashItems = dashboardSettings.getJSONArray("sections").getJSONObject(0).getJSONArray("items")
+        val hostsMeta = (0 until dashItems.length()).map { dashItems.getJSONObject(it) }
+            .first { it.getString("title") == "Trusted HTTP addresses" }
+        assertFalse("Trusted HTTP addresses not writable by scoped client", hostsMeta.getBoolean("writable"))
+        assertEquals("ha_admin_required", hostsMeta.getString("reason_code"))
+
+        val hostsPreview = json(c.postJson(ManageApi.SETTINGS_PREVIEW, JSONObject().put("section", "dashboard").put("key", hostsMeta.getString("key")).put("value", "192.0.2.55")))
+        assertEquals("blocked", hostsPreview.getString("status"))
+        assertEquals("ha_admin_required", hostsPreview.getString("reason_code"))
+
+        val hostsWriteDenied = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "dashboard").put("key", hostsMeta.getString("key")).put("value", "192.0.2.55"))
+        assertEquals(403, hostsWriteDenied.status)
+        assertEquals("ha_admin_required", json(hostsWriteDenied).getString("code"))
+        assertEquals("", extraHosts)
+
+        // HA admin token can still update Trusted HTTP addresses (v1 compatibility).
+        val hostsWriteAdmin = client(haAdminToken).postJson(ManageApi.SETTINGS, JSONObject().put("section", "dashboard").put("key", hostsMeta.getString("key")).put("value", "192.0.2.55"))
+        assertEquals(200, hostsWriteAdmin.status)
+        assertEquals("192.0.2.55", extraHosts)
 
         // No-op change on a confirmation-bearing setting returns 200 unchanged without demanding confirmation.
         val noop = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "off"))

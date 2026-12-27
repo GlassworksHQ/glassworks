@@ -736,7 +736,7 @@ class ManageApi(
             .put("caller_permitted", canWrite)
             .put("current", currentJson)
 
-        val blocked = blockReason(section.id, item, isClient = caller is Caller.Client)
+        val blocked = blockReason(section.id, item, resolvedKey, isClient = caller is Caller.Client)
         if (blocked != null) {
             return json(
                 req, 200,
@@ -838,7 +838,7 @@ class ManageApi(
         val item = found.item
         val resolvedKey = found.key
         val askKey = if (path != null && key.isEmpty()) resolvedKey else key
-        val blocked = blockReason(section.id, item, isClient = caller is Caller.Client)
+        val blocked = blockReason(section.id, item, resolvedKey, isClient = caller is Caller.Client)
         if (blocked != null) {
             return json(
                 req, if (blocked.code == "ha_admin_required") 403 else 422,
@@ -964,7 +964,7 @@ class ManageApi(
 
     private data class BlockReason(val code: String, val problem: String, val panelStepRequired: Boolean)
 
-    private fun blockReason(sectionId: String, item: SettingsItem, isClient: Boolean = false): BlockReason? = when {
+    private fun blockReason(sectionId: String, item: SettingsItem, resolvedKey: String? = null, isClient: Boolean = false): BlockReason? = when {
         sectionId == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE") ->
             BlockReason("shards_unavailable", manageText("manage.shards.unavailable"), panelStepRequired = false)
         item is SettingsItem.SignIn ->
@@ -976,7 +976,7 @@ class ManageApi(
             manageText("manage.api.local"),
             panelStepRequired = true,
         )
-        isClient && item is SettingsItem.Text && item.copyKey == trustedHttpHostsKey() ->
+        isClient && isTrustedHttpHosts(item, resolvedKey) ->
             BlockReason("ha_admin_required", manageText("manage.api.clientsAdminOnly"), panelStepRequired = false)
         isPerPanel(item) ->
             BlockReason("per_panel_protected", PER_PANEL, panelStepRequired = true)
@@ -1068,7 +1068,12 @@ class ManageApi(
         private val BEARER_HEADER = mapOf("WWW-Authenticate" to "Bearer")
         private const val HA_TILE_LABEL = "Home Assistant"
 
-        private fun trustedHttpHostsKey(): String = dev.glassworks.settings.settingsText("settings.dashboard.hosts")
+        private fun isTrustedHttpHosts(item: SettingsItem, resolvedKey: String? = null): Boolean {
+            if (item !is SettingsItem.Text) return false
+            val title = dev.glassworks.settings.settingsText("settings.dashboard.hosts")
+            val wireKey = dev.glassworks.settings.copyKeys("dashboard")[title]
+            return item.title == title || (wireKey != null && (resolvedKey == wireKey || item.copyKey == wireKey))
+        }
 
         val REFUSED: String get() = manageText("manage.api.refused")
         val NO_HA: String get() = manageText("manage.api.address")
@@ -1184,7 +1189,7 @@ class ManageApi(
                 is SettingsItem.Text -> {
                     val v = i.value().let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
                     val sh = SettingsChange.shown(i).let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
-                    val adminOnly = redactValues && i.copyKey == trustedHttpHostsKey()
+                    val adminOnly = redactValues && isTrustedHttpHosts(i, key)
                     o.put("kind", "text").put("value", v).put("shown", sh)
                         .put("restarts", i.restartsApp)
                         .put("writable", !i.perPanel && !adminOnly)
