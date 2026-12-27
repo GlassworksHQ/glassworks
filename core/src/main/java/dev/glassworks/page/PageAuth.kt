@@ -140,10 +140,11 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
                 is PanelSignIn.Outcome.Failed -> o.reason
                 is PanelSignIn.Outcome.SignedIn -> try {
                     val homes = prefs.homes
+                    val how = "Signed in on this panel"
                     when {
-                        homes == null || home == null -> { prefs.auth = o.auth; null }
-                        movedTo == null -> { homes.keepSignIn(home, o.auth); HaAuth.signedInAt(home, o.auth.haBase, on); null }
-                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on) -> null
+                        homes == null || home == null -> { HaAuth.storeSignIn(o.auth, how); null }
+                        movedTo == null -> { HaAuth.storeSignIn(o.auth, how, home, on); null }
+                        HaAuth.moveHome(home, movedTo.url, o.auth, movedTo.where, movedTo.plain, on, notify = true) -> null
                         else -> "address_not_saved"
                     }
                 } catch (e: SignInNotStored) {
@@ -152,9 +153,6 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             }
             if (failed == null) {
                 Log.i(TAG, "Signed in on this panel (refresh token stored)")
-                if (home != null && home != prefs.homeId) return@Thread // kept for when that home opens
-                // Drops any access token cached for an earlier sign-in, and tells every screen.
-                HaAuth.signInStored("Signed in on this panel")
                 return@Thread
             }
             Log.w(TAG, "Sign-in on this panel failed: $failed")

@@ -433,29 +433,245 @@ class HomesSignInTest {
         assertTrue("returning to home A advances sign-in number monotonically", g3 > g2)
     }
 
-    @Test fun homeLockIsNotHeldWhenListenersRun() {
+    @Test fun homeLockIsNotHeldWhenListenersOrWorkerPostsRun() {
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         prefs.setHaUrl(x.base, "mdns")
         prefs.auth = x.signIn("one")
         val homeLock = HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }.get(HaAuth)!!
-        val heldInListener = java.util.concurrent.atomic.AtomicBoolean(false)
-        val listenerRan = CountDownLatch(1)
-        val listener: (Boolean) -> Unit = {
-            if (Thread.holdsLock(homeLock)) heldInListener.set(true)
-            listenerRan.countDown()
+        val heldOnWorker = java.util.concurrent.atomic.AtomicBoolean(false)
+        val posted = CountDownLatch(1)
+        val realPost = HaAuth.postMain
+        HaAuth.postMain = { block ->
+            if (Thread.holdsLock(homeLock)) heldOnWorker.set(true)
+            posted.countDown()
+            realPost(block)
         }
-        HaAuth.addListener(listener)
         try {
             val done = CountDownLatch(1)
             HaAuth.signOut("test") { done.countDown() }
             assertTrue(done.await(5, TimeUnit.SECONDS))
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-            assertTrue(listenerRan.await(5, TimeUnit.SECONDS))
-            assertFalse("homeLock must not be held during auth listener", heldInListener.get())
+            assertTrue(posted.await(5, TimeUnit.SECONDS))
+            assertFalse("worker must not hold homeLock when posting auth listener", heldOnWorker.get())
         } finally {
-            HaAuth.removeListener(listener)
+            HaAuth.postMain = realPost
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
         }
+    }
+
+    @Test fun aLateSignOutNeverDeletesAReplacementSignIn() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val realHttp = HaAuth.http
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            val authB = x.signIn("two")
+            HaAuth.storeSignIn(authA, "initial-A")
+            val revokeEntered = CountDownLatch(1)
+            val releaseRevoke = CountDownLatch(1)
+            HaAuth.http = object : HttpPoster {
+                override fun postForm(url: String, body: String): Pair<Int, String> {
+                    if (url.endsWith("/auth/revoke") && body.contains("token=x-one")) {
+                        revokeEntered.countDown()
+                        releaseRevoke.await(10, TimeUnit.SECONDS)
+                        return 200 to ""
+                    }
+                    return realHttp.postForm(url, body)
+                }
+                override fun get(url: String, maxBytes: Int) = realHttp.get(url, maxBytes)
+            }
+            val signOutResult = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+            val signOutDone = CountDownLatch(1)
+            HaAuth.signOut("late-A") { ok -> signOutResult.set(ok); signOutDone.countDown() }
+            assertTrue("A's revoke reached HA", revokeEntered.await(5, TimeUnit.SECONDS))
+
+            // Manage signs in user B while A's signOut is still blocked revoking A.
+            val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
+            onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 1800, authB.refreshToken))
+
+            // Release A's revoke: A's late signOut must NOT delete B's credentials.
+            releaseRevoke.countDown()
+            assertTrue(signOutDone.await(5, TimeUnit.SECONDS))
+            assertEquals("stale sign-out does not clear B", false, signOutResult.get())
+            assertEquals("B's credentials stay intact", authB, prefs.auth)
+            assertTrue("panel remains signed in as B", HaAuth.signedIn)
+        } finally {
+            HaAuth.http = realHttp
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun panelLoginWritesCredentialsAtomicallyWithSignInNumber() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            val authB = x.signIn("two")
+            HaAuth.storeSignIn(authA, "initial-A")
+            assertEquals("x for x-one", token())
+            val epochA = HaAuth.signInGeneration
+            x.slow = "x-one"
+            x.ended += "x-one"
+            val late = ask(force = true)
+            assertTrue("A's refresh reached HA", x.waiting.await(10, TimeUnit.SECONDS))
+
+            // Panel login (PageAuth path) commits B through HaAuth.storeSignIn atomically with the generation bump.
+            HaAuth.storeSignIn(authB, "Signed in on this panel")
+            assertTrue("panel login bumps sign-in number", HaAuth.signInGeneration > epochA)
+            x.go.countDown()
+            val res = late.get() as HaAuth.Access.Failed
+            assertFalse("A's late refusal must not report signedOut", res.signedOut)
+            assertEquals("sign_in_changed", res.reason)
+            assertEquals("B's credentials survive A's late refusal", authB, prefs.auth)
+        } finally {
+            x.ended.clear()
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun pocketLateRefusalNeverStampsSignedOutOnReplacementOrReopenedHome() {
+        val secure = "https://192.0.2.99:8123"
+        val authA = StoredAuth(secure, "$secure/glassworks/", "sec-one")
+        val authB = StoredAuth(secure, "$secure/glassworks/", "sec-two")
+        val realHttp = HaAuth.http
+        val hit1 = CountDownLatch(1)
+        val go1 = CountDownLatch(1)
+        val hit2 = CountDownLatch(1)
+        val go2 = CountDownLatch(1)
+        var calls = 0
+        try {
+            val homes = prefs.homes!!
+            val a = homes.add(secure, "manual", signIn = authA)!!.id
+            val b = homes.add("https://192.0.2.98:8123", "manual", signIn = StoredAuth("https://192.0.2.98:8123", "$secure/glassworks/", "sec-other"))!!.id
+            HaAuth.openHome(a)
+            HaAuth.http = object : HttpPoster {
+                override fun postForm(url: String, body: String): Pair<Int, String> {
+                    if (body.contains("refresh_token=sec-one")) {
+                        val n = ++calls
+                        if (n == 1) { hit1.countDown(); go1.await(10, TimeUnit.SECONDS) }
+                        else { hit2.countDown(); go2.await(10, TimeUnit.SECONDS) }
+                        return 400 to """{"error":"invalid_grant"}"""
+                    }
+                    return 200 to """{"access_token":"tok-new","expires_in":1800}"""
+                }
+                override fun get(url: String, maxBytes: Int) = -1 to ""
+            }
+
+            // 1. Replacement while A's HTTPS refusal is in flight: must NOT return signedOut=true stamped with B's generation.
+            val epoch1 = HaAuth.signInGeneration
+            val late1 = ask(force = true)
+            assertTrue(hit1.await(5, TimeUnit.SECONDS))
+            HaAuth.storeSignIn(authB, "Signed in on this panel", home = a)
+            val epochB = HaAuth.signInGeneration
+            assertTrue(epochB > epoch1)
+            go1.countDown()
+            val res1 = late1.get() as HaAuth.Access.Failed
+            assertFalse("replacement must not receive signedOut=true", res1.signedOut)
+            assertEquals("sign_in_changed", res1.reason)
+            assertEquals("outcome carries the old generation, not B's", epoch1, res1.signIn)
+            assertEquals("B's sign-in stays intact", authB, homes.signIn(a))
+
+            // 2. A -> B -> A switch while A's HTTPS refusal is in flight: reopened home's sign-in must NOT be deleted.
+            HaAuth.storeSignIn(authA, "restore-A", home = a, notify = false)
+            val epoch2 = HaAuth.signInGeneration
+            val late2 = ask(force = true)
+            assertTrue(hit2.await(5, TimeUnit.SECONDS))
+            assertTrue(HaAuth.openHome(b))
+            assertTrue(HaAuth.openHome(a))
+            assertTrue(HaAuth.signInGeneration > epoch2)
+            go2.countDown()
+            val res2 = late2.get() as HaAuth.Access.Failed
+            assertFalse("A -> B -> A late refusal must not report signedOut", res2.signedOut)
+            assertEquals("reopened home's sign-in stays intact", authA, homes.signIn(a))
+        } finally {
+            go1.countDown(); go2.countDown()
+            HaAuth.http = realHttp
+        }
+    }
+
+    @Test fun replacementClearsInMemoryDashboardsAndDropsLateFetch() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val realDash = HaAuth.dashboardClient
+        val aFetchEntered = CountDownLatch(1)
+        val releaseAFetch = CountDownLatch(1)
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            val authB = x.signIn("two")
+            HaAuth.storeSignIn(authA, "initial-A")
+            Dashboards.report(listOf(Dashboard("a-only", "A Only")))
+            prefs.dashboardsJson = """[{"url_path":"a-only","title":"A Only"}]"""
+
+            // Start a panel fetch for A that blocks until after B replaces A.
+            Dashboards.clear()
+            HaAuth.dashboardClient = { _, tok ->
+                if (tok == "x for x-one") {
+                    aFetchEntered.countDown()
+                    releaseAFetch.await(10, TimeUnit.SECONDS)
+                    listOf(Dashboard("a-stale", "A Stale"))
+                } else {
+                    null // B's initial lookup fails
+                }
+            }
+            HaAuth.ensureDashboards()
+            assertTrue("A's dashboard fetch started", aFetchEntered.await(5, TimeUnit.SECONDS))
+            Dashboards.report(listOf(Dashboard("a-only", "A Only")))
+
+            // Replace A with B via Manage while B's lookup fails: BOTH Dashboards.latest and persisted JSON clear.
+            val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
+            onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 1800, authB.refreshToken))
+            assertNull("A's Dashboards.latest must be cleared on replacement even when B's fetch fails", Dashboards.latest)
+            assertEquals("A's persisted dashboardsJson must be cleared", "", prefs.dashboardsJson)
+
+            // Release A's late fetch: it must NOT write A's dashboards over B's session.
+            releaseAFetch.countDown()
+            finished("ha-dashboards")
+            assertNull("A's late fetch must not repopulate Dashboards.latest", Dashboards.latest)
+            assertEquals("A's late fetch must not write dashboardsJson", "", prefs.dashboardsJson)
+
+            // Subsequent ensureDashboards retries for B now that B's lookup works.
+            HaAuth.dashboardClient = { _, _ -> listOf(Dashboard("b-only", "B Only")) }
+            HaAuth.ensureDashboards()
+            until("B's dashboards fetched") { Dashboards.latest?.singleOrNull()?.urlPath == "b-only" }
+            assertEquals("b-only", Dashboards.latest!!.single().urlPath)
+        } finally {
+            releaseAFetch.countDown()
+            HaAuth.dashboardClient = realDash
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun noOtherProductionWriterOfPrefsAuthOrKeepSignIn() {
+        val root = generateSequence(java.io.File(System.getProperty("user.dir") ?: ".").canonicalFile) { it.parentFile }
+            .first { java.io.File(it, "settings.gradle.kts").isFile }
+        val prefsAuthWriters = mutableListOf<String>()
+        val keepSignInCallers = mutableListOf<String>()
+        val allowedKeepSignIn = setOf(
+            "core/src/main/java/dev/glassworks/auth/HaAuth.kt",
+            "core/src/main/java/dev/glassworks/KioskPrefs.kt",
+            "core/src/main/java/dev/glassworks/pocket/Homes.kt",
+            "core/src/main/java/dev/glassworks/pocket/HomesMove.kt",
+        )
+        val blockComment = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
+        val lineComment = Regex("""//[^\n]*""")
+        val authAssign = Regex("""\bprefs\.auth\s*=(?!=)""")
+        val keepCall = Regex("""\bkeepSignIn\s*\(""")
+        for (dir in listOf("core", "engines", "frames")) {
+            val base = java.io.File(root, dir)
+            if (!base.isDirectory) continue
+            base.walkTopDown().filter { it.isFile && it.extension == "kt" }.forEach { f ->
+                val rel = f.relativeTo(root).path.replace('\\', '/')
+                if ("/src/main/" !in rel) return@forEach
+                val stripped = lineComment.replace(blockComment.replace(f.readText(), ""), "")
+                if (authAssign.containsMatchIn(stripped) && rel != "core/src/main/java/dev/glassworks/auth/HaAuth.kt") {
+                    prefsAuthWriters += rel
+                }
+                if (keepCall.containsMatchIn(stripped) && rel !in allowedKeepSignIn) {
+                    keepSignInCallers += rel
+                }
+            }
+        }
+        assertEquals("only HaAuth.kt may write prefs.auth", emptyList<String>(), prefsAuthWriters)
+        assertEquals("only HaAuth/KioskPrefs/Homes/HomesMove may call keepSignIn", emptyList<String>(), keepSignInCallers)
     }
 
     // ---- as a wall panel and back

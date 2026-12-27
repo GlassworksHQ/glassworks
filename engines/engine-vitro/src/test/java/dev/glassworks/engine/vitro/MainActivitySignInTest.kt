@@ -195,25 +195,52 @@ class MainActivitySignInTest {
         assertNotNull("restore keeps shown dashboard", vv.dashboard)
         assertEquals("restore does not reconnect", connectsAfterStart, server.connectUrls.size)
 
-        // 3. Manage replacement (A -> B via HaAuth.onSignedIn) with B's token refresh HELD: MainActivity's real
-        //    authListener(true) must tear down A's dashboard immediately BEFORE B's async token answer arrives.
+        // 3. Manage replacement (A -> B via HaAuth.onSignedIn) while BOTH B's dashboard lookup AND B's token refresh
+        //    are HELD: teardown must be announced IMMEDIATELY before the 2s dashboard lookup finishes (#4789).
+        val sessionA = vv.session!!
+        val dashLookupStarted = CountDownLatch(1)
+        val releaseDashLookup = CountDownLatch(1)
+        HaAuth.dashboardClient = { _, _ ->
+            dashLookupStarted.countDown()
+            releaseDashLookup.await(5, TimeUnit.SECONDS)
+            null
+        }
         val gateB = CountDownLatch(1)
         val startedB = CountDownLatch(1)
         holdBRefresh.set(gateB)
         bRefreshStarted.set(startedB)
         val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
-        onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 0, authB.refreshToken))
-        idle()
-        assertTrue("B's async refresh started", startedB.await(5, TimeUnit.SECONDS))
-        assertNull("A's shown dashboard cleared before B's async lookup finishes", vv.dashboard)
-        assertEquals("A's views dropped immediately on replacement", 0, vv.contentHost.childCount)
-        assertNull("A's entity store cleared immediately on replacement", storeOf(p)["light.lounge_lamp"])
-        assertEquals("A's saved dashboard list cleared on replacement", "", prefs.dashboardsJson)
+        val manageThread = Thread {
+            onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 0, authB.refreshToken))
+        }.apply { isDaemon = true; start() }
+        try {
+            assertTrue("B's dashboard lookup started and is held", dashLookupStarted.await(5, TimeUnit.SECONDS))
+            awaitMain("A's dashboard torn down BEFORE B's dashboard lookup finishes") {
+                vv.dashboard == null && vv.contentHost.childCount == 0 && storeOf(p)["light.lounge_lamp"] == null
+            }
+            assertEquals("A's saved dashboard list cleared on replacement", "", prefs.dashboardsJson)
+            assertTrue("B's async refresh started", startedB.await(5, TimeUnit.SECONDS))
+        } finally {
+            releaseDashLookup.countDown()
+            manageThread.join(5_000)
+            HaAuth.dashboardClient = { _, _ -> null }
+        }
 
         // Release B's refresh: B connects once (no double teardown).
         gateB.countDown()
         awaitMain("user B dashboard ready") { vv.dashboard != null && server.commands("auth").lastOrNull()?.optString("access_token") == "tok-B" }
         assertEquals("exactly one new connection for B (no double teardown)", connectsAfterStart + 1, server.connectUrls.size)
+
+        // 3b. Stale session from A (bridge / delayed error toast): resolving client+signIn together drops calls & delayed toasts over B.
+        val serviceCallsBefore = server.commands("call_service").size
+        sessionA.callService("lock", "unlock", org.json.JSONObject().put("entity_id", "lock.front"), null)
+        var wsOk = true
+        sessionA.callWs(org.json.JSONObject().put("type", "get_states")) { ok, _, _ -> wsOk = ok }
+        assertFalse("A's stale session callWs must fail immediately without touching B's client", wsOk)
+        sessionA.showToast(HaToast("A's delayed update install failed", durationMs = 10_000L))
+        idle()
+        assertEquals("A's stale session must never send a service call on B's client", serviceCallsBefore, server.commands("call_service").size)
+        assertTrue("A's delayed error toast must not appear over B's dashboard", vv.toastMessages.isEmpty())
 
         // 4. Sign-out through HaAuth.signOut -> real MainActivity.authListener(false): clears views, store, toasts, dashboards immediately.
         vv.showToast(HaToast("Old user error", durationMs = 10_000L))

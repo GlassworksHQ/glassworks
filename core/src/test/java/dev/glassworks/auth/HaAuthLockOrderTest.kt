@@ -10,6 +10,7 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomesMove
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,11 +38,13 @@ class HaAuthLockOrderTest {
     private lateinit var realHttp: HttpPoster
     private lateinit var realDashboards: (String, String) -> List<Dashboard>?
     private lateinit var realPostMain: (() -> Unit) -> Unit
+    private lateinit var realNetwork: (Context) -> HomeNetwork
     private var realPlanner: DashboardPlanner? = null
 
     private val homeLockField = HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }
     private val checksField = DashboardCompatibility::class.java.getDeclaredField("checks").apply { isAccessible = true }
     private val httpField = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+    private val dashboardsFetchedField = HaAuth::class.java.getDeclaredField("dashboardsFetchedFor").apply { isAccessible = true }
 
     private fun homeLock(): Any = homeLockField.get(HaAuth)!!
     private fun checksMonitor(): Any = checksField.get(DashboardCompatibility)!!
@@ -51,10 +54,14 @@ class HaAuthLockOrderTest {
         realHttp = httpField.get(HaAuth) as HttpPoster
         realDashboards = HaAuth.dashboardClient
         realPostMain = HaAuth.postMain
+        realNetwork = HomeNetwork.read
         realPlanner = DashboardCompatibility.planner
+        HomeNetwork.read = { HomeNetwork(any = true, local = true, look = "test-net", which = 1L) }
         prefs = KioskPrefs(context)
         HaAuth.init(context)
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        @Suppress("UNCHECKED_CAST")
+        (dashboardsFetchedField.get(HaAuth) as java.util.concurrent.atomic.AtomicReference<StoredAuth?>).set(null)
         DashboardCompatibility.clear()
         Dashboards.clear()
     }
@@ -63,6 +70,7 @@ class HaAuthLockOrderTest {
         httpField.set(HaAuth, realHttp)
         HaAuth.dashboardClient = realDashboards
         HaAuth.postMain = realPostMain
+        HomeNetwork.read = realNetwork
         DashboardCompatibility.planner = realPlanner
         DashboardCompatibility.clear()
         Dashboards.clear()

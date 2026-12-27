@@ -1633,4 +1633,78 @@ class VitroIslandServerTest {
         assertEquals(307, get("$base/api/hassio_ingress/fake-ingress-token/x", capability = false).code)
         assertNotNull("started again with its owner", island.ingressOrigin)
     }
+
+    /**
+     * A queued island POST accepted during user A's sign-in must never execute with user B's token after
+     * a sign-in replacement while all workers were busy (#4789).
+     */
+    @Test
+    fun aQueuedIslandPostNeverRunsAsTheReplacementUser() {
+        val slowEntered = CountDownLatch(1)
+        val releaseSlow = CountDownLatch(1)
+        val postSeen = CopyOnWriteArrayList<String?>()
+        val fakeHa = HttpServer(0, { req ->
+            when {
+                req.path == "/api/slow" -> {
+                    slowEntered.countDown()
+                    releaseSlow.await(10, TimeUnit.SECONDS)
+                    HttpResponse.text(200, "ok")
+                }
+                req.path == "/api/services/lock/unlock" -> {
+                    postSeen += req.headers["authorization"]
+                    HttpResponse.text(200, "[]")
+                }
+                else -> HttpResponse.text(404, "not found")
+            }
+        }, bindAddress = loopback, workers = 2)
+        fakeHa.start()
+        val origin = "http://127.0.0.1:${fakeHa.localPort}"
+        val sessionRef = java.util.concurrent.atomic.AtomicReference(Triple<String?, String?, Long?>(origin, "tok-A", 1L))
+        val acceptedCount = java.util.concurrent.atomic.AtomicInteger(0)
+        val postAccepted = CountDownLatch(1)
+        val oneWorker = VitroIslandServer(
+            session = { sessionRef.get().let { it.first to it.second } },
+            sessionId = {
+                val s = sessionRef.get()
+                if (acceptedCount.incrementAndGet() >= 3) postAccepted.countDown()
+                s
+            },
+            workers = 1,
+        )
+        try {
+            val base = oneWorker.ensureStarted()
+            // 1. Occupy the single worker with a slow GET for user A.
+            val slowDone = CountDownLatch(1)
+            val tSlow = Thread {
+                val r = get("$base${oneWorker.capPath}/api/slow", capability = false)
+                assertEquals(200, r.code)
+                slowDone.countDown()
+            }.apply { isDaemon = true; start() }
+            assertTrue("slow GET entered HA", slowEntered.await(5, TimeUnit.SECONDS))
+
+            // 2. While the single worker is busy, user A sends a POST: HttpServer accepts it with acceptedTag = 1L and queues it.
+            val postCode = java.util.concurrent.atomic.AtomicInteger(-1)
+            val postDone = CountDownLatch(1)
+            val tPost = Thread {
+                val r = get("$base${oneWorker.capPath}/api/services/lock/unlock", method = "POST", body = "{}", capability = false)
+                postCode.set(r.code)
+                postDone.countDown()
+            }.apply { isDaemon = true; start() }
+            assertTrue("POST was accepted under user A's sign-in", postAccepted.await(5, TimeUnit.SECONDS))
+
+            // 3. Before the worker picks up A's queued POST, user B replaces user A.
+            sessionRef.set(Triple(origin, "tok-B", 2L))
+            releaseSlow.countDown()
+
+            assertTrue(slowDone.await(5, TimeUnit.SECONDS))
+            assertTrue(postDone.await(5, TimeUnit.SECONDS))
+            tSlow.join(2_000); tPost.join(2_000)
+            assertEquals("queued POST from A must be rejected with 401 after switch to B", 401, postCode.get())
+            assertTrue("queued POST must never reach HA with B's token: $postSeen", postSeen.isEmpty())
+        } finally {
+            releaseSlow.countDown()
+            oneWorker.stop()
+            fakeHa.stop()
+        }
+    }
 }

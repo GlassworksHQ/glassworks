@@ -303,11 +303,7 @@ abstract class WebIslandBridge internal constructor(
         return off
     }
 
-    private val bridgeSignIn = ctx.session.currentSignIn?.invoke()
-    private fun sameSignIn() = bridgeSignIn == null || ctx.session.currentSignIn?.invoke() == bridgeSignIn
-
     internal fun handleIslandMessage(msg: JSONObject, send: (JSONObject) -> Unit) {
-        if (!sameSignIn()) return
         when (msg.optString("type")) {
             "caps" -> if (msg.optBoolean("icons", false)) {
                 synchronized(seedLock) { if (send in senders) icons.markCapable(send) }
@@ -414,21 +410,21 @@ abstract class WebIslandBridge internal constructor(
             }
             "moreInfo" -> {
                 val id = msg.optString("entity_id", "")
-                if (id.isNotBlank()) ctx.main.post { if (sameSignIn()) ctx.openMoreInfo(id) }
+                if (id.isNotBlank()) ctx.main.post { ctx.openMoreInfo(id) }
             }
             "action" -> {
                 // An action with a `confirmation`: the native dialog asks first, as it does for native cards.
                 val raw = msg.optJSONObject("action") ?: return
                 val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
                 val entity = msg.optString("entity", "").ifEmpty { null }
-                ctx.main.post { if (sameSignIn()) ctx.performAction(ActionConfig.parse(action), entity) }
+                ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
             }
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
                 // resolved on the main thread against the current view URL, dropping accidental island leaks.
                 val raw = msg.optString("path", "")
                 val go = if (msg.optBoolean("replace", false)) ctx.navigateReplace else ctx.navigate
-                ctx.main.post { if (sameSignIn()) islandNavigateTarget(raw, ctx.pageUrl(), ctx.islandServer)?.let(go) }
+                ctx.main.post { islandNavigateTarget(raw, ctx.pageUrl(), ctx.islandServer)?.let(go) }
             }
             else -> handlePageMessage(msg, send)
         }

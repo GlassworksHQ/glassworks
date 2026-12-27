@@ -101,6 +101,7 @@ class VitroIslandServer(
     private val fonts: ((String) -> ByteArray?)? = null,
     private val sessionId: () -> Triple<String?, String?, Long?> = { session().let { Triple(it.first, it.second, null) } },
     private val renewSessionId: ((done: (Triple<String?, String?, Long?>) -> Unit) -> Unit)? = renewSession?.let { r -> { d -> r { p -> d(Triple(p.first, p.second, null)) } } },
+    private val workers: Int = 16,
 ) {
     constructor(haBase: () -> String?, accessToken: () -> String?, log: (String) -> Unit = {}) :
         this({ haBase() to accessToken() }, log)
@@ -226,11 +227,12 @@ class VitroIslandServer(
             maxBody = 256 * 1024,
             // HTML, icons, assets and API calls. Bridge sockets run on threads of their own (below), so however many
             // islands are open, these workers stay free for requests.
-            workers = 16,
+            workers = workers,
             queued = 64,
             // Open bridges at once (one per island on screen, a replacement may overlap its old socket); past it a
             // bridge is refused with 503 and the island retries.
             upgradeThreads = MAX_BRIDGES,
+            acceptTag = { sessionId().third ?: -1L },
         )
 
     @Synchronized
@@ -469,6 +471,7 @@ class VitroIslandServer(
     private fun proxyToHa(req: HttpRequest, path: String, target: String): HttpResponse {
         // Only what the islands load: anything else isn't forwarded with the panel's token.
         val (origin, firstToken, firstSignIn) = sessionId()
+        if (firstSignIn != null && req.acceptedTag != firstSignIn) return HttpResponse.text(401, HttpServer.reason(401))
         var token = firstToken
         if (!proxied(path) && !underResource(path, origin)) {
             log("refused: not a proxied path (${req.method} ${firstSegment(path)})")
