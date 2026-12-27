@@ -288,7 +288,7 @@ internal class EnterCodeView(
                 topMargin = ctx.px(12f)
             })
         }
-        val scroll = CodeScrollView(ctx).apply {
+        val scroll = DialogBodyScroll(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }

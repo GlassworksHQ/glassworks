@@ -95,6 +95,18 @@ class MoreInfoTimerTest {
 
     private fun MoreInfoSheet.bounds(v: View) = Rect(0, 0, v.width, v.height).also { offsetDescendantRectToMyCoords(v, it) }
 
+    @Test @Config(qualifiers = "w1080dp-h1800dp-port-384dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun durationSeparatorsCenterAboveTheBottomBorder() {
+        val sheet = sheet(active(754_000L))
+        sheet.sizeTo(2592, 4320)
+        val field = sheet.view().durationField
+        val separators = all(field).filterIsInstance<TextView>().filter { it.text.toString() == ":" }
+        assertEquals(2, separators.size)
+        // ha-base-time-input's 56 px border box uses two device pixels for its bottom rule at 2.4x.
+        for (separator in separators) assertEquals(Math.round((56f * 2.4f - 2 - separator.height) / 2f), separator.top)
+    }
+
     @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun theDurationRowRoundsTheSheetGapOnlyAfterCenteringTheControls() {
