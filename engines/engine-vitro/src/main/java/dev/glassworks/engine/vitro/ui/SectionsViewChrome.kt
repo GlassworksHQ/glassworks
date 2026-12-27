@@ -635,6 +635,7 @@ internal class SectionsViewLayout(
         var changed = false
         for (i in 0 until column.childCount) {
             val grid = column.getChildAt(i) as? HaGridLayout ?: continue
+            if (grid.visibility == View.GONE) continue
             if (grid.sectionBounds(start, span)) changed = true
         }
         if (changed) {
@@ -706,8 +707,6 @@ internal class SectionsViewLayout(
                 sideTop = y
                 sideLeft = innerLeft
                 y += sideBox.measuredHeight
-            } else {
-                sideBox?.measure(exactly(0), unspecified)
             }
         }
         y += rowGap

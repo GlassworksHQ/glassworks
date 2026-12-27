@@ -125,21 +125,29 @@ class SectionsColumnEdgesTest {
         RuntimeEnvironment.setQualifiers("+213dpi")
         val context = RuntimeEnvironment.getApplication()
         val dp = 213 / 160f
-        for (mode in listOf("docked", "stacked", "tabs")) {
-            val side = SidebarColumn(context, 8)
-            val grid = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
-            for (span in listOf(6, 6, 6, 3)) grid.addView(View(context), HaGridLayout.LayoutParams(span, fixedHeight = 40))
-            side.addView(grid, ViewGroup.LayoutParams(-1, -2))
-            val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side, mode == "tabs")
-            page.singleColumn = mode != "docked"
-            page.columnCount = if (page.singleColumn) 1 else 4
-            page.sidebarTab = mode == "tabs"
-            page.drawAt(if (page.singleColumn) 437 else 1620)
-            // 1620 − 5 × 42.6 leaves four 351.75 px columns. One starts at 1225.65.
-            // The stacked and tabbed section starts at 42.6 and spans 351.8 px.
-            assertEquals(mode, 181, grid.getChildAt(1).left)
-            assertEquals(mode, 170, grid.getChildAt(1).width)
-            assertEquals(mode, 80, grid.getChildAt(3).width)
+        val saved = HaLocale.current
+        try {
+            for (rtl in listOf(false, true)) {
+                HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
+                for (mode in listOf("docked", "stacked", "tabs")) {
+                    val side = SidebarColumn(context, 8)
+                    val grid = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+                    for (span in listOf(6, 6, 6, 3)) grid.addView(View(context), HaGridLayout.LayoutParams(span, fixedHeight = 40))
+                    side.addView(grid, ViewGroup.LayoutParams(-1, -2))
+                    val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side, mode == "tabs")
+                    page.singleColumn = mode != "docked"
+                    page.columnCount = if (page.singleColumn) 1 else 4
+                    page.sidebarTab = mode == "tabs"
+                    page.drawAt(if (page.singleColumn) 437 else 1620)
+                    // 1620 − 5 × 42.6 leaves four 351.75 px columns. One starts at 1225.65.
+                    // The stacked and tabbed section starts at 42.6 and spans 351.8 px.
+                    assertEquals(mode, if (rtl) 0 else 181, grid.getChildAt(1).left)
+                    assertEquals(mode, 170, grid.getChildAt(1).width)
+                    assertEquals(mode, 80, grid.getChildAt(3).width)
+                }
+            }
+        } finally {
+            HaLocale.set(saved, notify = false)
         }
     }
 
@@ -159,6 +167,53 @@ class SectionsColumnEdgesTest {
             assertEquals(639, grid.width)
             val lp = section.layoutParams as HaGridLayout.LayoutParams
             assertEquals("width=$w", if (w == 700) -.5f else 0f, lp.originFraction, .001f)
+        }
+    }
+
+    @Test fun hiddenSidebarSectionsWaitForTheirNextVisibleWidth() {
+        RuntimeEnvironment.setQualifiers("+213dpi")
+        val context = RuntimeEnvironment.getApplication()
+        val dp = 213 / 160f
+        val side = SidebarColumn(context, 8)
+        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        section.addView(View(context), HaGridLayout.LayoutParams(6, fixedHeight = 40))
+        side.addView(section, ViewGroup.LayoutParams(-1, -2))
+        val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, View(context), null, side)
+        page.columnCount = 4
+        page.drawAt(1620)
+        assertEquals(351, section.measuredWidth)
+        side.visibility = View.GONE
+        page.drawAt(1280)
+        assertEquals(351, section.measuredWidth)
+        side.visibility = View.VISIBLE
+        page.drawAt(1280)
+        assertEquals(266, section.measuredWidth)
+        section.visibility = View.GONE
+        section.drawAt(266)
+        page.drawAt(1620)
+        assertEquals(false, section.isLayoutRequested)
+        section.visibility = View.VISIBLE
+        page.drawAt(1620)
+        assertEquals(351, section.width)
+    }
+
+    @Test fun sidebarTabRecalculatesItsFractionWithoutAnIntegerWidthChange() {
+        RuntimeEnvironment.setQualifiers("+213dpi")
+        val context = RuntimeEnvironment.getApplication()
+        val dp = 213 / 160f
+        val side = SidebarColumn(context, 8)
+        val section = HaGridLayout(context, 12, 8 * dp, 8, stretch = true)
+        val cell = HaGridLayout.LayoutParams(6, fixedHeight = 40)
+        section.addView(View(context), cell)
+        side.addView(section, ViewGroup.LayoutParams(-1, -2))
+        val page = SectionsViewLayout(context, 8 * dp, 8, 480 * dp, View(context), null, side, true)
+        page.singleColumn = true
+        page.columnCount = 1
+        page.sidebarTab = true
+        for (w in listOf(700, 701, 700)) {
+            page.drawAt(w)
+            assertEquals(639, section.width)
+            assertEquals("width=$w", if (w == 700) -.5f else 0f, cell.originFraction, .001f)
         }
     }
 
@@ -183,6 +238,22 @@ class SectionsColumnEdgesTest {
         } finally {
             HaLocale.set(saved, notify = false)
         }
+    }
+
+    @Test fun halfAnAppUnitRoundsUpBeforeTheCardEdgesAreSnapped() {
+        // At 560 dpi the 3-column section is 1331.75 px. After 35 gaps of 28 px
+        // its tracks are 167.5 app units each. A Float loses the tie (167.49999455).
+        RuntimeEnvironment.setQualifiers("+560dpi")
+        val context = RuntimeEnvironment.getApplication()
+        val grid = HaGridLayout(context, 4, 112, 8, stretch = false)
+        val section = HaGridLayout(context, 36, 28, 8, stretch = true)
+        val lp = HaGridLayout.LayoutParams(36, fixedHeight = 40)
+        section.addView(View(context), lp)
+        grid.addView(section, HaGridLayout.LayoutParams(3))
+        val page = SectionsViewLayout(context, 112f, 8, 1750f, grid, null, null)
+        page.columnCount = 4
+        page.drawAt(2037)
+        assertEquals(380.8f, lp.exactWidthCss, .001f)
     }
 
     @Test fun eachSpanEndsAtItsOwnEdge() {
