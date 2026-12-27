@@ -54,9 +54,10 @@ class MoreInfoClimateTest {
     private val answers = mutableListOf<(Boolean) -> Unit>()
     private var autoAnswer = true
 
+    private val config = JSONObject()
     private fun ctx() = testContext(
         activity, theme = ThemeResolver.resolve(ThemeCatalog(), true),
-        session = testSession(store, accessToken = { FakeHaServer.TOKEN },
+        session = testSession(store, haConfig = { config }, accessToken = { FakeHaServer.TOKEN },
             callService = { domain, service, data, _ -> services += "$domain.$service $data" },
             callServiceThen = { domain, service, data, _, done ->
                 services += "$domain.$service $data"
@@ -519,5 +520,102 @@ class MoreInfoClimateTest {
             dial.onKeyUp(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key))
         }
         assertEquals(listOf(23.5, 23.0), services.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
+    }
+
+    private fun keys(dial: ThermostatDialView) {
+        for (key in listOf(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent.KEYCODE_DPAD_LEFT)) {
+            dial.onKeyDown(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, key))
+            dial.onKeyUp(key, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, key))
+        }
+    }
+
+    @Test fun rangeUndoBeforeThePostedBindMovesBothEndsBack() {
+        val sheet = open("supported_features" to 2, "target_temp_low" to 20, "target_temp_high" to 24, state = "heat_cool")
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        keys(dial)
+        assertEquals(listOf(20.5, 20.0), services.map { JSONObject(it.substringAfter(' ')).getDouble("target_temp_low") })
+    }
+
+    @Test fun aRangeCommitOutsideTheNewLimitsIsDropped() {
+        val sheet = open("supported_features" to 2, "target_temp_low" to 20, "target_temp_high" to 24, state = "heat_cool")
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + ("max_temp" to 24)))
+        dial.onRangeCommit(ClimateHandle.HIGH, 20.0, 26.0)
+        dial.onRangeCommit(null, 15.0, 23.0)
+        store.putLocal(s.copy(attributes = s.attributes + ("min_temp" to 30)))
+        dial.onRangeCommit(ClimateHandle.LOW, 30.0, 30.0)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun aKeyCanUndoHumidityAndNoCommitFitsBrokenLimits() {
+        val sheet = open("supported_features" to 5, "humidity" to 45)
+        val dials = all(sheet).filterIsInstance<ThermostatDialView>()
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + mapOf("min_temp" to 30, "min_humidity" to 45, "max_humidity" to 45)))
+        dials.first().onCommit(30.0)
+        dials.last().onCommit(45.0)
+        store.putLocal(s.copy(attributes = s.attributes + ("max_humidity" to 46)))
+        dials.last().onCommit(47.0)
+        assertTrue(services.isEmpty())
+        store.putLocal(s)
+        all(sheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        keys(dials.last())
+        assertEquals(listOf(46, 45), services.map { JSONObject(it.substringAfter(' ')).getInt("humidity") })
+    }
+
+    @Test fun aPopupCannotOfferARemovedFeatureOrOption() {
+        val sheet = open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
+        val (mode, fan) = menus(sheet)
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + mapOf("supported_features" to 1, "hvac_modes" to listOf("cool"))))
+        fan.onPick!!("high")
+        mode.onPick!!("auto")
+        store.putLocal(s.copy(attributes = s.attributes + ("fan_modes" to listOf("low"))))
+        fan.onPick!!("high")
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun removalDismissesAnOpenMenu() {
+        val sheet = open("supported_features" to 1)
+        menus(sheet).single().performClick()
+        val popup = activity.shownDropdown()
+        all(sheet).filterIsInstance<MoreInfoClimateView>().single().bind(null)
+        assertFalse(popup.isShowing)
+    }
+
+    @Test fun aDetachedColumnForgetsItsMenuTimerEvenWithoutRelease() {
+        val sheet = open("supported_features" to 1)
+        val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        menus(sheet).single().onPick!!("auto")
+        (column.parent as ViewGroup).removeView(column)
+        (sheet as ViewGroup).addView(column)
+        column.bind(store[AC])
+        assertTrue("Cool" in texts(column))
+    }
+
+    @Test fun anArrivingUnitChangesTheDialAndDropsTheOldUnitsPress() {
+        val sheet = open("supported_features" to 1)
+        val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        val dial = all(column).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        dial.nudge(1)
+        config.put("unit_system", JSONObject().put("temperature", "°F"))
+        column.bind(store[AC])
+        assertTrue("°F" in dial.contentDescription)
+        ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(services.isEmpty())
+        dial.nudge(1)
+        ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(24.0, JSONObject(services.single().substringAfter(' ')).getDouble("temperature"), 0.0)
+    }
+
+    @Test fun validButNarrowerLimitsDropAQueuedPress() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        dial.nudge(1)
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + ("max_temp" to 23)))
+        ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(services.isEmpty())
     }
 }

@@ -425,4 +425,43 @@ class DialStepsTest {
         ShadowLooper.idleMainLooper()
         assertEquals(true, "26.0 °C, 26.0 °C" in said(d))
     }
+
+    @Test fun releaseSendsBeforeTheNextDialogCanWrite() {
+        val a = sheet(heat(20.0))
+        val old = dialIn(a)
+        old.nudge(1)
+        a.dismiss()
+        assertEquals(listOf(single("20.5")), calls)
+        old.onCommit(21.0)
+        val b = dialIn(sheet(heat(20.5)))
+        b.onCommit(19.0)
+        after(2000)
+        assertEquals(listOf(single("20.5"), single("19")), calls)
+    }
+
+    @Test fun aTouchCancelsTheHeldKeyEvenWhenTheTouchIsCancelled() {
+        val d = dialIn(sheet(heat(20.0)))
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        hold(d, 22.0)
+        touch(d, MotionEvent.ACTION_UP, 22.0)
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(listOf(single("22")), calls)
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        hold(d, 23.0)
+        touch(d, MotionEvent.ACTION_CANCEL, 23.0)
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(listOf(single("22")), calls)
+    }
+
+    @Test fun keysCannotCommitDuringADrag() {
+        val d = dialIn(sheet(heat(20.0)))
+        hold(d, 21.0)
+        val key = KeyEvent.KEYCODE_DPAD_RIGHT
+        d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+        d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(emptyList<String>(), calls)
+        touch(d, MotionEvent.ACTION_UP, 22.0)
+        assertEquals(listOf(single("22")), calls)
+    }
 }

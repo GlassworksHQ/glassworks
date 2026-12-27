@@ -150,7 +150,20 @@ class HaCodeDialogTest {
      * The code lives only until the dialog is answered: HaCodeDialog outlives every page, and its content (which a test
      * or a leak may still hold) keeps the field. Submitted, cancelled or closed with its page, the field is empty.
      */
-    @Test fun aRevealedCodeIsMaskedBeforeTheClearNotification() {
+    @Test fun aRevealedCodeIsMaskedBeforeTheClearNotification() = checkClear(false)
+
+    @Test fun keypadClearMasksTheCodeAndRestoresTheEye() = checkClear(true)
+
+    @Test fun codesAreNeitherSavedNorOfferedToAutofillOrKeyboardLearning() {
+        for (format in listOf("number", "text")) {
+            val input = codeDialog(format).codeInput
+            assertFalse(input.isSaveEnabled)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO, input.importantForAutofill)
+            assertTrue(input.imeOptions and android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0)
+        }
+    }
+
+    private fun checkClear(keypad: Boolean) {
         val view = codeDialog("number")
         all(view).single { it.contentDescription == "Show password" }.performClick()
         val input = view.codeInput
@@ -165,8 +178,9 @@ class HaCodeDialogTest {
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-        view.forgetCode()
+        if (keypad) view.keys.getValue("clear").performClick() else view.forgetCode()
         assertTrue(masked)
+        if (keypad) assertTrue(all(view).any { it.contentDescription == "Show password" })
         assertEquals("", view.code)
     }
 
