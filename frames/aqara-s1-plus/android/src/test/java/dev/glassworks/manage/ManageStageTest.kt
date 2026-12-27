@@ -65,7 +65,9 @@ class ManageStageTest {
         assertTrue("the lamp is as high", stage(html).contains("--h:${"%.2f".format(java.util.Locale.ROOT, now / 100f)}"))
         assertFalse("its row isn't there a second time", html.contains("type=\"range\""))
         assertFalse(html.contains("<script"))
-        fun set(value: String) = assertEquals(303, b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "sound", "key" to key(html), "value" to value)).status)
+        fun set(value: String) = assertEquals(303, b.post("/settings", mapOf("csrf" to b.csrf(), "section" to "sound", "key" to key(html), "value" to value)).also {
+            assertEquals("back at the two buttons", "/sound#" + Regex("""class="stp" id="([^"]+)"""").find(html)!!.groupValues[1], it.headers["Location"])
+        }.status)
         set("30")
         assertEquals(30, (volume.level * 100).roundToInt())
         val after = page(b, "sound")
@@ -121,9 +123,9 @@ class ManageStageTest {
         val off = pane(PaneState(PaneState.Kind.OFF, ""), on = false, save = "pane-off")
         assertTrue("out", stage(off).contains("class=\"lamp off\""))
         assertTrue("its switch is by its name", off.substringAfter("class=\"phr\"").substringBefore("class=\"stage").contains("name=\"key\" value=\"${SettingsChange.MASTER}\""))
-        val cant = pane(PaneState(PaneState.Kind.CANT_RUN, "no camera"), on = false, why = "This panel has no camera.", save = "pane-cant-run")
+        val cant = pane(PaneState(PaneState.Kind.CANT_RUN, "no camera"), on = false, why = "this device has no camera", save = "pane-cant-run")
         assertTrue(stage(cant).contains("class=\"lamp off\""))
-        assertTrue("why, and no switch", cant.contains("This panel has no camera.") && !cant.contains("role=\"switch\""))
+        assertTrue("why, and no switch", cant.contains("this panel: this device has no camera.<") && !cant.contains("role=\"switch\""))
     }
 
     /** A page about neither a pane nor a number has no lamp. */

@@ -149,6 +149,9 @@ the file is sent whole. It counts on `SMALL_FILES` for the rate limit, as a rele
 - **The size.** GitHub's `Content-Length` (for 200) or the total in `Content-Range` (for 206 and
   416) must equal the pinned `size`. If not, the release changed, and Refract answers 502 without
   sending a byte. A release line's file has no pinned size: GitHub must give one, at most 256 MiB.
+- **The range.** A 206 must cover the requested interval, clipped to the file. If GitHub sends a
+  `Content-Length`, it must match. Refract rejects an unsolicited partial file or a contradictory
+  range with 502 before streaming.
 - **The time.** GitHub must answer with headers within 30 s (`UPSTREAM_TIMEOUT_MS`, and 30 s if
   that's missing or not a number), or it's a 502. The body may take as long as it needs.
 - **If-Range.** An ETag is passed to GitHub. If GitHub still sends a range of a newer copy than the
