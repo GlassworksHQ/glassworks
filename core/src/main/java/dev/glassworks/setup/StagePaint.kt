@@ -186,10 +186,11 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
         c.restoreToCount(save)
     }
 
-    private fun projected(c: Canvas, at: Pose): StageSquare {
+    private fun projected(c: Canvas, at: Pose): StageSquare? {
         // The horizontal span of a lying edge is also the distance to the opposite edge.
         // A square of that size keeps the stroke width along both edges after the tilt.
         val side = at.v[0]
+        if (side <= 0f) return null
         at.into(m, scratch, side, side)
         c.concat(m)
         square.p.stand(side / 2, side / 2, side, side, side * at.v[6])
@@ -199,7 +200,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     private inline fun face(c: Canvas, at: Pose, project: Boolean = at.resizing, crossinline render: StageFace.() -> Unit) {
         val save = c.save()
         val shape = if (project) projected(c, at) else translated(c, at)
-        shape.render()
+        shape?.render()
         c.restoreToCount(save)
     }
 
@@ -336,7 +337,7 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
     /** A ring over the floor. A slow panel draws one line of it ([plain]), else it has two soft ones under it. */
     fun ring(c: Canvas, at: Pose, a: Float, u: Float, t: Tones, plain: Boolean) {
         if (a <= .004f) return
-        face(c, at, project = true) {
+        face(c, at, project = AppWindow.subpixelPathMasks) {
             val ink = down(t.ring, p.top, p.bottom)
             if (!plain) { stroke(c, ink, a * .09f, 5.76f * u); stroke(c, ink, a * .17f, 2.45f * u) }
             stroke(c, ink, a * .90f, .83f * u)

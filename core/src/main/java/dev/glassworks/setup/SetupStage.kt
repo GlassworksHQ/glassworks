@@ -101,6 +101,8 @@ class SetupStage(context: Context) : View(context) {
 
     /** The camera: where the stack's middle is, how large, how far its plates are apart, and whether it's there. */
     private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(1f)
+    private var settledUnit = camU.now
+    private var landingUnit = camU.now
 
     private class Plate {
         val lit = Num(0f); val drop = Num(0f); val flash = Num(0f); val sweep = Num(-1f); val label = Num(0f)
@@ -343,6 +345,13 @@ class SetupStage(context: Context) : View(context) {
     /** As it is now, to whoever draws it. As the dashboard opens, the lamp goes out under it. */
     private fun light(l: SetupLamp) = l.place(lampX.now, lampY.now, lampLong.now, lampShows.now * (1f - smooth(full.now * 2.2f)), lampFlat.now)
 
+    // Retargeting the camera resets the clock's start, even in midair. Only a size we
+    // actually reached can become the starting size for the next set of outlines.
+    private fun sizeTo(unit: Float) {
+        if (camU.now == landingUnit) settledUnit = landingUnit
+        landingUnit = unit
+    }
+
     /** The camera to where [s] has it. */
     private fun aim(s: Scene, ms: Float, delay: Float = 0f) {
         val to = when {
@@ -355,7 +364,8 @@ class SetupStage(context: Context) : View(context) {
         val ease = if (s.camera == Camera.KEYBOARD) OUT else IN_OUT
         clock.to(camX, to.x * dp, ms, ease, delay)
         clock.to(camY, to.y * dp, ms, ease, delay)
-        clock.to(camU, to.unit * dp, ms, ease, delay)
+        sizeTo(to.unit * dp)
+        clock.to(camU, landingUnit, ms, ease, delay)
         clock.to(camA, 1f, ms * .5f, LINEAR, delay)
         clock.to(floats, if (s.camera == Camera.END) 1f else 0f, 600f, LINEAR)
         clock.to(labels, if (s.camera == Camera.REST && s.linked == null) 1f else 0f, 260f, LINEAR, if (s.camera == Camera.REST) 300f else 0f)
@@ -415,7 +425,8 @@ class SetupStage(context: Context) : View(context) {
         val x = ((t - .04f) / .8f).coerceIn(0f, 1f)
         val k = if (mark == null) 1f else x * x * x * (x * (x * 6 - 15) + 10)
         val from = mark ?: PlateStack.Place(0f, 0f, 1f)
-        clock.set(camU, mix(from.unit, to.unit * dp, k))
+        sizeTo(to.unit * dp)
+        clock.set(camU, if (k == 1f) landingUnit else mix(from.unit, landingUnit, k))
         clock.set(camX, mix(from.left + 60 * from.unit, to.x * dp, k))
         clock.set(camY, mix(from.top + 60 * from.unit, to.y * dp, k))
         val up = if (mark == null) 1f else smooth((t - .08f) / .8f)
@@ -866,13 +877,13 @@ class SetupStage(context: Context) : View(context) {
         val gone = 1f - ((now - r.kill) / 260f).coerceIn(0f, 1f)
         val k = if (r.back) mix(2.35f, 1f, SMOOTH(t)) else mix(1f, r.far, OUT3(t))
         val alpha = (if (r.back) smooth(t * 2.5f) * .95f else .80f * (1 - t).pow(1.5f) * smooth(t * 6f)) * gone * a
-        val pose = lying.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
+        val pose = paint.changing.lie(camX.now, camY.now + (if (r.back) mix(.6f, 1f, t) else .6f) * gap.now * u, u).grow(k)
         paint.ring(c, pose, alpha, u, tones(0), plain = SetupMove.GLOW !in can)
     }
 
-    // Only a change of size defeats the old renderer's mask cache. On landing, draw each
-    // piece at its own pixel position again, including when the welcome hands us the stack.
-    private val zooming get() = camU.started && camU.now != camU.from && camU.now != camU.goal && AppWindow.subpixelPathMasks
+    // Keep the old renderer's masks at both ends of a zoom. During a delay, a reversal
+    // or the welcome's handoff, the size alone tells us whether the glass is in between.
+    private val zooming get() = AppWindow.subpixelPathMasks && camU.now != settledUnit && camU.now != landingUnit
 
     private fun plate(c: Canvas, i: Int, t: Float, u: Float, a: Float, cx: Float, cy: Float) {
         val p = plates[i]

@@ -37,7 +37,7 @@ internal class StageSquare : StageFace {
     override fun depth(pixels: Float) = pixels * StagePaint.COS30
     override fun vertical(m: Matrix, top: Float, bottom: Float) {
         m.setRotate(-45f)
-        m.preScale(1f, (bottom - top) * sqrt(2f))
+        m.preScale(1f, (bottom - top).coerceAtLeast(1f) * sqrt(2f))
         m.postTranslate(top, top)
     }
 }

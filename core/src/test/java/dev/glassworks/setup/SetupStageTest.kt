@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
@@ -378,40 +379,143 @@ class SetupStageTest {
         assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
     }
 
-    @Test @Config(sdk = [27]) fun onlyTheZoomDrawsTheStackAndTilesWithoutTheirMasks() {
-        val paths = mutableSetOf<Path>()
-        val squares = mutableSetOf<Float>()
-        val canvas = object : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
-            override fun isHardwareAccelerated() = true
-            override fun drawPath(path: Path, paint: Paint) {
-                if (paint.style == Paint.Style.FILL) paths.add(path)
-            }
-            override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) {
-                if (paint.style == Paint.Style.FILL && left == 0f && right == bottom) squares.add(right)
-            }
+    /** One frame of glass, including the stroked paths. Each tile icon has a path of its own. */
+    private class GlassFrame : Canvas(Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888)) {
+        val fills = mutableSetOf<Path>()
+        val strokes = mutableSetOf<Path>()
+        val squares = mutableListOf<Paint.Style>()
+        private var faces = 0
+        private var plateSides = 0
+
+        override fun isHardwareAccelerated() = true
+
+        override fun drawPath(path: Path, paint: Paint) {
+            if (paint.style == Paint.Style.FILL) fills.add(path) else strokes.add(path)
         }
-        fun draw() {
-            paths.clear()
-            squares.clear()
-            stage.draw(canvas)
+
+        override fun drawRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float, paint: Paint) {
+            squares.add(paint.style)
+            if (left == 0f && paint.style == Paint.Style.FILL && paint.shader == null) faces++
+            if (left > 0f && paint.style == Paint.Style.STROKE) plateSides++
         }
-        stage.tiles(listOf(LineIcon.HOME, LineIcon.MUSIC))
-        stage.turnOn(booleanArrayOf(true, true))
-        stage.preview(SetupStage.Scene(plates = 3))
+
+        fun outlined(tiles: Int, clear: Boolean = false): Set<Path> {
+            assertTrue(squares.isEmpty())
+            // Clear glass only strokes its underside. A tile fills its shadow and strokes its face and icon.
+            assertEquals((if (clear) 3 else 6) + 2 * tiles, fills.size)
+            assertEquals(6 + 2 * tiles, strokes.size)
+            return strokes - fills
+        }
+
+        fun passing(icons: Set<Path>) {
+            assertTrue(fills.isEmpty())
+            assertEquals("only the icons need paths", icons, strokes)
+            assertEquals("each plate and tile has one solid face", 3 + icons.size, faces)
+            assertEquals("all three plates have depth", 3, plateSides)
+        }
+    }
+
+    private fun glassAfter(ms: Float = 0f): GlassFrame {
+        if (ms > 0f) stage.previewAfter(ms)
+        return GlassFrame().also { stage.draw(it) }
+    }
+
+    private val rest = SetupStage.Scene(plates = 3)
+    private val big = rest.copy(camera = SetupStage.Camera.BIG)
+
+    private fun fullStack(): Set<Path> {
+        stage.tiles(LineIcon.entries.take(SetupStage.MOST_TILES))
+        stage.turnOn(BooleanArray(SetupStage.MOST_TILES) { true })
+        stage.preview(rest)
         stage.previewAfter(2_000f)
-        stage.preview(SetupStage.Scene(plates = 3, camera = SetupStage.Camera.BIG))
-        draw()
-        assertEquals("a face and underside for each plate and tile", 10, paths.size)
-        stage.previewAfter(.01f)
-        draw()
-        assertEquals("still at the starting size", 10, paths.size)
-        stage.previewAfter(400f)
-        draw()
-        assertTrue(paths.isEmpty())
-        assertEquals("both plate and tile faces", 2, squares.size)
-        stage.previewAfter(900f)
-        draw()
-        assertEquals("the pieces land on their own pixels", 10, paths.size)
+        return glassAfter().outlined(SetupStage.MOST_TILES).also { assertEquals(SetupStage.MOST_TILES, it.size) }
+    }
+
+    @Test @Config(sdk = [27]) fun onlyTheZoomDrawsTheStackAndTilesWithoutTheirMasks() {
+        val icons = fullStack()
+        stage.preview(big)
+        glassAfter().outlined(icons.size)
+        glassAfter(.01f).outlined(icons.size)
+        glassAfter(400f).passing(icons)
+        glassAfter(900f).outlined(icons.size)
+    }
+
+    @Test @Config(sdk = [27]) fun reversingHalfwayKeepsTheRestingMasksUntilTheStackIsBack() {
+        val icons = fullStack()
+        stage.preview(big)
+        glassAfter(500f).passing(icons)
+        stage.preview(rest)
+        glassAfter().passing(icons)
+        glassAfter(.01f).passing(icons)
+        glassAfter(400f).passing(icons)
+        glassAfter(400f).outlined(icons.size)
+    }
+
+    @Test @Config(sdk = [27]) fun theDelayBeforeALiftKeepsTheCurrentSizeAndItsWayOfDrawing() {
+        val icons = fullStack()
+        stage.preview(rest.copy(held = code))
+        glassAfter(10f).outlined(icons.size)
+        glassAfter(10f).outlined(icons.size)
+        glassAfter(60f).passing(icons)
+        stage.preview(rest)
+        glassAfter(1_000f).outlined(icons.size)
+        stage.preview(big)
+        glassAfter(500f).passing(icons)
+        stage.preview(rest.copy(held = code))
+        glassAfter(10f).passing(icons)
+        glassAfter(10f).passing(icons)
+        glassAfter(60f).passing(icons)
+        stage.preview(rest)
+        glassAfter(1_000f).outlined(icons.size)
+    }
+
+    @Test @Config(sdk = [27]) fun theWelcomeHandsTheGlassItsMasksOnlyOnLanding() {
+        stage.preview(SetupStage.Scene())
+        val mark = PlateStack.Place(368.4f, 46.4f, 1.86f)
+        for (t in listOf(.28f, .5f, .76f)) {
+            stage.alongWelcome(t, mark)
+            glassAfter().passing(emptySet())
+        }
+        stage.alongWelcome(.9f, mark)
+        glassAfter().outlined(0, clear = true)
+        stage.alongWelcome(null)
+        glassAfter().outlined(0, clear = true)
+    }
+
+    @Test @Config(sdk = [28, 34]) fun newerWindowsKeepTheOutlinesEvenAsTheGlassAndRingsGrow() {
+        val icons = fullStack()
+        stage.preview(big)
+        glassAfter(500f).outlined(icons.size)
+        val paint = StagePaint()
+        val frame = GlassFrame()
+        paint.ring(frame, paint.changing.lie(220f, 160f, 2f), .8f, 2f, paint.Tones(SetupLight.BRAND), plain = false)
+        assertTrue(frame.squares.isEmpty())
+        assertEquals(1, frame.strokes.size)
+    }
+
+    @Test fun projectedLightRunsFromItsOwnTopToItsFoot() {
+        val m = Matrix()
+        val face = StageSquare()
+        fun check(top: Float, bottom: Float, end: Float) {
+            face.vertical(m, top, bottom)
+            val points = floatArrayOf(0f, 0f, 0f, 1f)
+            m.mapPoints(points)
+            assertEquals(top, points[0], .001f)
+            assertEquals(top, points[1], .001f)
+            assertEquals(end, points[2], .001f)
+            assertEquals(end, points[3], .001f)
+        }
+        check(13.5f, 47.25f, 47.25f)
+        check(13.5f, 13.75f, 14.5f)
+    }
+
+    @Test @Config(sdk = [27]) fun aZeroSizeRingLeavesTheCanvasAlone() {
+        val paint = StagePaint()
+        val frame = GlassFrame()
+        val save = frame.saveCount
+        paint.ring(frame, StagePaint.Pose().lie(220f, 160f, 0f), 1f, 2f, paint.Tones(SetupLight.BRAND), plain = false)
+        assertEquals(save, frame.saveCount)
+        assertTrue(frame.squares.isEmpty() && frame.strokes.isEmpty())
     }
 
     @Test fun theZoomKeepsTheLightAndDepthOfTheGlass() {
@@ -435,23 +539,23 @@ class SetupStageTest {
         assertTrue(Color.alpha(moving.getPixel(324, 229)) < 20)
     }
 
-    @Test fun expandingRingsNeedNoNewPathMasks() {
+    @Test @Config(sdk = [27]) fun expandingRingsNeedNoNewPathMasks() {
         val paint = StagePaint()
         val tones = paint.Tones(SetupLight.BRAND)
         val ring = StagePaint.Pose()
-        val paths = Paths(hardware = true)
+        val paths = GlassFrame()
         for (scale in listOf(1f, 1.4f, 1.95f)) {
             ring.lie(220f, 160f, 2f).grow(scale)
             paint.ring(paths, ring, .8f, 2f, tones, plain = false)
         }
-        assertEquals(List(9) { Paint.Style.STROKE }, paths.roundRects)
-        paths.roundRects.clear()
+        assertEquals(List(9) { Paint.Style.STROKE }, paths.squares)
+        paths.squares.clear()
         paint.ring(paths, ring, .8f, 2f, tones, plain = true)
-        assertEquals(listOf(Paint.Style.STROKE), paths.roundRects)
-        assertTrue(paths.drawn.isEmpty())
+        assertEquals(listOf(Paint.Style.STROKE), paths.squares)
+        assertTrue(paths.strokes.isEmpty() && paths.fills.isEmpty())
     }
 
-    @Test fun theRingKeepsItsSoftEdgesAndTakesItsLightFromBelow() {
+    @Test @Config(sdk = [27, 34]) fun theRingKeepsItsSoftEdgesAndTakesItsLightFromBelow() {
         checkRing(StagePaint(Ramp.Factory(pictures = false)))
         checkRing(StagePaint(Ramp.Factory(pictures = true)))
     }
