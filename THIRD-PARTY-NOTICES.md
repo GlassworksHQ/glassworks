@@ -648,6 +648,18 @@ The serial-to-TCP bridge for the NSPanel Pro 120's Zigbee coordinator mode, buil
 [`frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh`](frames/sonoff-nspanel-pro-120/tools/serial-bridge/build.sh)
 and shipped in its signed frame bundle (`bin/glassworks_serial_bridge`).
 
+### Rockchip `rkbin` PX30 MaskROM RAM helpers (`px30_ddr_333MHz_v2.12.bin`, `px30_usbplug_v1.42.bin`)
+
+- Licence: Rockchip Electronics binary licence (`LicenseRef-Rockchip-rkbin`, Copyright © 2017-2023,
+  Rockchip Electronics Co., Ltd.; permits use, copying, and unmodified distribution).
+- Source: https://github.com/rockchip-linux/rkbin at commit
+  `3e288fe814e059dd06833495f845cab04ac20a5c`:
+  - `bin/rk33/px30_ddr_333MHz_v2.12.bin` (sha256 `285a87e7…cb7e`)
+  - `bin/rk33/px30_usbplug_v1.42.bin` (sha256 `3886c155…b362`)
+- Pinned by SHA-256 in [`kiln/assets.lock.json`](kiln/assets.lock.json) for the Dahua VTH5341G-W
+  MaskROM RAM handoff into stock U-Boot Loader; neither binary is vendored in this repository or
+  written to device flash.
+
 - `frames/sonoff-nspanel-pro-120/tools/serial-bridge/glassworks_serial_bridge.c`: this project, MIT.
 - **musl libc** (static), Alpine 3.20: MIT. Copyright © 2005-2020 Rich Felker, et al.
   https://musl.libc.org

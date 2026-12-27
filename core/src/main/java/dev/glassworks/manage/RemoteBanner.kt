@@ -57,7 +57,7 @@ class RemoteBanner(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-        runCatching { wm.addView(v, lp) }.onSuccess { view = v }.onFailure {
+        runCatching { OverlayWindow.add(wm, v, lp) }.onSuccess { view = v }.onFailure {
             // Nobody at the panel would know: it ends.
             Log.w(AppManage.TAG, "can't show that a browser controls the panel, so it stops", it)
             stop()

@@ -198,8 +198,8 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
          * left out, the others stay. With [strict] it rejects the whole value instead, as does a layer that has its own size or is `fixed`.
          */
         fun parse(spec: String?, strict: Boolean = false, allowImages: Boolean = false): CssBackground? {
-            // Theme YAML can fold a long value over several lines: whitespace runs are one space, as in CSS.
-            val s = spec?.replace(WS, " ")?.trim().orEmpty()
+            // Theme YAML can fold a long value over several lines: whitespace runs outside quotes are one space, as in CSS.
+            val s = spec?.let(::collapseWhitespace).orEmpty()
             val lower = s.lowercase(Locale.ROOT)
             if ("gradient(" !in lower && (!allowImages || "url(" !in lower)) return null
             val parts = splitTopLevel(s, ',')
@@ -224,7 +224,37 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
         }
 
         /** The color a `background` ends in, whatever its images are. */
-        fun lastColor(spec: String): Int? = splitTopLevel(splitTopLevel(spec.replace(WS, " ").trim(), ',').last().trim(), ' ').firstNotNullOfOrNull(CssColors::parse)
+        fun lastColor(spec: String): Int? = splitTopLevel(splitTopLevel(collapseWhitespace(spec), ',').last().trim(), ' ').firstNotNullOfOrNull(CssColors::parse)
+
+        /** Collapses runs of unquoted whitespace to single spaces while preserving spaces inside single/double quotes. */
+        private fun collapseWhitespace(spec: String): String {
+            val out = StringBuilder(spec.length)
+            var quote = '\u0000'
+            var escaped = false
+            var pendingSpace = false
+            for (c in spec) {
+                if (quote != '\u0000') {
+                    out.append(c)
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == quote) quote = '\u0000'
+                    continue
+                }
+                if (c == '\'' || c == '\u0022') {
+                    if (pendingSpace && out.isNotEmpty()) out.append(' ')
+                    pendingSpace = false
+                    quote = c
+                    out.append(c)
+                } else if (c.isWhitespace()) {
+                    pendingSpace = true
+                } else {
+                    if (pendingSpace && out.isNotEmpty()) out.append(' ')
+                    pendingSpace = false
+                    out.append(c)
+                }
+            }
+            return out.toString()
+        }
 
         /** The gradient or picture [image] as [rest] places it, or null for one Vitro can't draw. */
         private fun layer(image: String, rest: ViewImageBackground.Companion.Rest?, allowImages: Boolean): Layer? {
@@ -247,7 +277,14 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
                 }
             }
             val m = FN.matchEntire(image)?.takeIf { it.groupValues[1].isEmpty() } ?: return null
-            val tile = (rest.size as? ViewImageBackground.Size.Explicit)?.let { Tile(it, rest.alignX, rest.alignY, rest.repeatX, rest.repeatY) }
+            val hasOffset = (rest.alignX as? ViewImageBackground.Align.Px)?.cssPx.let { it != null && it != 0f } ||
+                (rest.alignY as? ViewImageBackground.Align.Px)?.cssPx.let { it != null && it != 0f }
+            val tileSize = (rest.size as? ViewImageBackground.Size.Explicit) ?: if (hasOffset) {
+                ViewImageBackground.Size.Explicit(ViewImageBackground.Length.Percent(1f), ViewImageBackground.Length.Percent(1f))
+            } else {
+                null
+            }
+            val tile = tileSize?.let { Tile(it, rest.alignX, rest.alignY, rest.repeatX, rest.repeatY) }
             val body = m.groupValues[3]
             return if (m.groupValues[2].equals("linear", true)) {
                 linear(body)?.copy(tile = tile, fixed = rest.fixed)

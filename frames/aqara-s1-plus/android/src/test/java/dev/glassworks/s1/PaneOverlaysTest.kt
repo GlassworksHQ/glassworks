@@ -47,11 +47,19 @@ import dev.glassworks.glassworks
 )
 class PaneOverlaysTest {
     @Test fun theS1sLayersSitUnderTheMenusAndTheCameraDotAboveThem() = GeckoPinHarness().use { h ->
+        assertTrue("settings is not built before first use", h.rootChildren().filterIsInstance<KioskSettingsOverlay>().isEmpty())
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.idle()
         val kids = h.rootChildren()
         fun at(c: Class<*>) = kids.indexOfFirst { c.isInstance(it) }.also { assertTrue("${c.simpleName} is in the activity", it >= 0) }
         val order = listOf(TimerOverlay::class.java, NotificationOverlay::class.java, VoiceOverlay::class.java, KioskSettingsOverlay::class.java).map(::at)
         assertEquals("timers, notifications, voice, then the settings menu", order.sorted(), order)
         assertTrue("the camera's privacy dot comes after the menus, so they never cover it", at(CameraDot::class.java) > at(ThreadJoinOverlay::class.java))
+        val menu = kids.filterIsInstance<KioskSettingsOverlay>().single()
+        val threadJoin = kids.filterIsInstance<ThreadJoinOverlay>().single()
+        val cameraDot = kids.filterIsInstance<CameraDot>().single()
+        assertTrue("settings sits below Thread join by elevation", menu.elevation < threadJoin.elevation)
+        assertTrue("Thread join sits below the camera dot by elevation", threadJoin.elevation < cameraDot.elevation)
     }
 
     /** #4655: a new panel has voice on with the edge glow. Its start prepares no orb for voice or timers, only the critical alert's. */

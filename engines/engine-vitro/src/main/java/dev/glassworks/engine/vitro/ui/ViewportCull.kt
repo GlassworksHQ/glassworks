@@ -84,6 +84,8 @@ internal class ViewportCull(private val scroll: ScrollView) {
         columns = null
         if (updatePosted) return
         updatePosted = true
+        // Posting lets Android record some cards before we skip them. Moving that work to the
+        // first scroll made its slowest draw longer in 30 of 32 paired runs (#4651).
         scroll.post(updateTask)
     }
 

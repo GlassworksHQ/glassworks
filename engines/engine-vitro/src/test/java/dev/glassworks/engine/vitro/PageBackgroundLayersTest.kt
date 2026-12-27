@@ -9,11 +9,14 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -22,16 +25,24 @@ import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.ui.CardGlass
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+import dev.glassworks.engine.vitro.ui.HaCardDrawable
+import dev.glassworks.engine.vitro.ui.PanelScrollView
 import dev.glassworks.engine.vitro.ui.SvgFallback
+import dev.glassworks.engine.vitro.ui.ViewBackdropController
 import dev.glassworks.engine.vitro.ui.VitroImageCache
+import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -106,15 +117,16 @@ class PageBackgroundLayersTest {
         cardsJson: String,
         w: Int = 960,
         h: Int = 480,
+        viewBg: String? = null,
     ): VitroView {
         val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
             useTestSession(haBase = haBase)
             holdFirstBuildForStatesMs = 0
         }
         vv.setThemes(ThemeCatalog.parse(JSONObject(themesJson)))
-        val dash = LovelaceParser.parseDashboard(
-            JSONObject("""{"views":[{"title":"One","path":"one","cards":$cardsJson}]}"""),
-        )
+        val viewObj = JSONObject("""{"title":"One","path":"one","cards":$cardsJson}""")
+        if (viewBg != null) viewObj.put("background", viewBg)
+        val dash = LovelaceParser.parseDashboard(JSONObject().put("views", org.json.JSONArray().put(viewObj)))
         vv.setDashboard(dash, "one")
         vv.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, w, h)
@@ -220,7 +232,7 @@ class PageBackgroundLayersTest {
             val vv = setupView(
                 controller.get(),
                 "http://192.0.2.1:8123",
-                """{"default_theme":"M","default_dark_theme":"M","themes":{"M":{"lovelace-background":"linear-gradient(180deg, rgba(255,0,0,0.5) 0%, rgba(0,0,255,0.5) 100%), linear-gradient(180deg, #00ff00 0%, #ffff00 100%) fixed"}}}""",
+                """{"default_theme":"M","default_dark_theme":"M","themes":{"M":{"lovelace-background":"linear-gradient(180deg, rgba(255,0,0,0.5) 0%, rgba(0,0,255,0.5) 100%), linear-gradient(180deg, #00ff00 0%, #ffff00 100%) fixed, #000000"}}}""",
                 """[{"type":"markdown","content":"$tallLines"}]""",
                 w = 600,
                 h = 400,
@@ -231,6 +243,27 @@ class PageBackgroundLayersTest {
             assertEquals(View.VISIBLE, vv.backdrop.visibility)
             assertEquals(View.LAYER_TYPE_HARDWARE, vv.backdrop.layerType)
         }
+    }
+
+    @Test
+    fun globalThemeStandaloneFixedLocksAllLayersWhileViewThemeKeepsPerLayer() {
+        val cat = ThemeCatalog.parse(
+            JSONObject("""{"default_theme":"T","default_dark_theme":"T","themes":{"T":{"lovelace-background":"linear-gradient(red, transparent), linear-gradient(blue, black) fixed"}}}"""),
+        )
+        // Global theme (HA 20261125.5 hui-view-background.ts:86-114): standalone "fixed" locks all layers.
+        val globalBg = ThemeResolver.resolve(cat, dark = true).background as ThemeBackground.Layers
+        assertTrue("global theme standalone fixed locks all layers", globalBg.css.allFixed)
+        // View-level theme override: hui-view-background doesn't re-run on view.theme change (verified in GeckoView 20261125.5).
+        val viewThemeBg = ThemeResolver.resolve(cat, dark = true, overrideTheme = "T").background as ThemeBackground.Layers
+        assertTrue("view theme keeps layer 1 scrolling", !viewThemeBg.css.layers[0].fixed)
+        assertTrue("view theme keeps layer 2 fixed", viewThemeBg.css.layers[1].fixed)
+        // Global theme with trailing comma after fixed (`fixed,`): split(" ") has "fixed,", so per-layer stays split.
+        val commaCat = ThemeCatalog.parse(
+            JSONObject("""{"default_theme":"C","default_dark_theme":"C","themes":{"C":{"lovelace-background":"linear-gradient(red, transparent), linear-gradient(blue, black) fixed, #000"}}}"""),
+        )
+        val commaBg = ThemeResolver.resolve(commaCat, dark = true).background as ThemeBackground.Layers
+        assertTrue("comma-attached fixed keeps layer 1 scrolling", !commaBg.css.layers[0].fixed)
+        assertTrue("comma-attached fixed keeps layer 2 fixed", commaBg.css.layers[1].fixed)
     }
 
     @Test
@@ -383,5 +416,242 @@ class PageBackgroundLayersTest {
             viewBackground = "linear-gradient(180deg, rgba(255,0,0,0.5), rgba(0,0,255,0.5)), linear-gradient(180deg, #00ff00, #ffff00) fixed",
         )
         assertTrue("view.background with standalone fixed locks all layers", (resolved.background as ThemeBackground.Layers).css.allFixed)
+    }
+
+    @Test
+    fun realViewWithMixedBackgroundStaysNativeAndDrawsBothLayers() {
+        val bluePhoto = pngBytes(20, 20) { _, _ -> 0xFF0000FF.toInt() }
+        val (base, hits) = startServer(mapOf("/local/a.png" to bluePhoto))
+        val mixedBg = "linear-gradient(rgba(255,0,0,0.5), rgba(255,0,0,0.5)), url('/local/a.png')"
+        val multiBg = "url('/local/a.png'), url('/local/a.png')"
+        for (bg in listOf(mixedBg, multiBg)) {
+            val viewCfg = LovelaceParser.parseDashboard(
+                JSONObject("""{"views":[{"title":"Mix","background":"$bg","cards":[{"type":"markdown","content":"Hi"}]}]}"""),
+            ).views.single()
+            assertNull("view with `$bg` must route natively", WebFallback.viewReason(viewCfg))
+        }
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val vv = setupView(
+                controller.get(),
+                base,
+                """{"themes":{}}""",
+                """[{"type":"markdown","content":"Hi"}]""",
+                viewBg = mixedBg,
+                w = 300,
+                h = 200,
+            )
+            drainMain { VitroImageCache.backdropCountForTests() >= 1 && hits.get() >= 1 }
+            shadowOf(Looper.getMainLooper()).idle()
+            val px = drawView(vv).getPixel(4, 100)
+            assertTrue("mixed view.background draws 50% red over blue: r=${Color.red(px)}", Color.red(px) in 115..140)
+            assertTrue("mixed view.background draws 50% red over blue: b=${Color.blue(px)}", Color.blue(px) in 115..140)
+        }
+    }
+
+    @Test
+    fun panelViewWithSingleCardKeepsCardSurfaceBehindPageGradient() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val store = EntityStore().apply {
+                putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp")))
+            }
+            val vv = VitroView(controller.get(), store, 0xFF000000.toInt())
+            vv.holdFirstBuildForStatesMs = 0
+            vv.useTestSession(haBase = "http://192.0.2.1:8123", accessToken = { "tok" })
+            vv.setDashboard(
+                LovelaceParser.parseDashboard(
+                    JSONObject("""{"views":[{"title":"Panel","type":"panel","background":"linear-gradient(180deg, #ff0000, #0000ff)","cards":[{"type":"tile","entity":"light.a"}]}]}"""),
+                ),
+                null,
+            )
+            vv.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 400, 300)
+            val scroll = vv.viewCache[0] as PanelScrollView
+            val card = scroll.getChildAt(0) as CardSurface
+            assertTrue("panel card keeps its HaCardDrawable", card.background is HaCardDrawable)
+            assertTrue("page gradient paints behind card on backdrop", vv.backdrop.background is CssBackgroundDrawable)
+            assertEquals(View.VISIBLE, vv.backdrop.visibility)
+        }
+    }
+
+    @Test
+    fun glassOverScrollAndFixedLayersKeepsFixedViewportSized() {
+        CardGlass.worker = Executor { it.run() }
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val tallMd = (1..36).joinToString("\\n\\n") { "Glass line $it" }
+            val vv = setupView(
+                controller.get(),
+                "http://192.0.2.1:8123",
+                """{"default_theme":"Glass","default_dark_theme":"Glass","themes":{"Glass":{
+                    "lovelace-background":"linear-gradient(transparent, transparent), linear-gradient(180deg, #ff0000, #0000ff) fixed, #000000",
+                    "ha-card-background":"rgba(0,0,0,0.2)",
+                    "ha-card-backdrop-filter":"blur(8px)"
+                }}}""",
+                """[{"type":"markdown","content":"$tallMd"}]""",
+                w = 400,
+                h = 300,
+            )
+            val scroll = vv.viewCache[0] as ScrollView
+            val content = scroll.getChildAt(0)
+            assertTrue("content taller than viewport (${content.height} > 300)", content.height > 600)
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+            val fixedPic = vv.backdropController.glass.fixedPicture
+            assertNotNull("mixed scroll+fixed glass builds separate viewport-sized fixed blur", fixedPic)
+            val step = fixedPic!!.step
+            val expectedFixedH = kotlin.math.ceil(300f / step).toInt()
+            assertEquals("fixed blur bitmap matches viewport height, not content height", expectedFixedH, fixedPic.bitmap.height)
+            // Bottom of viewport-sized fixed blur is blue, not stretched to mid-gradient.
+            val bottomPx = fixedPic.bitmap.getPixel(fixedPic.bitmap.width / 2, fixedPic.bitmap.height - 1)
+            assertTrue("bottom of fixed blur is blue (${Integer.toHexString(bottomPx)})", Color.blue(bottomPx) > 180 && Color.red(bottomPx) < 80)
+        }
+    }
+
+    @Test
+    fun gradientWithPositionAndNoSizeOffsetsLayer() {
+        val bg = CssBackground.parse("linear-gradient(#ff0000, #ff0000) 40px 0 no-repeat, linear-gradient(#0000ff, #0000ff)", allowImages = true)!!
+        val bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        CssBackgroundDrawable(bg, 1f).apply {
+            setBounds(0, 0, 200, 100)
+            draw(canvas)
+        }
+        val left = bmp.getPixel(10, 50)
+        val right = bmp.getPixel(50, 50)
+        assertTrue("left 40px exposes bottom blue layer (${Integer.toHexString(left)})", Color.blue(left) > 240 && Color.red(left) < 10)
+        assertTrue("past 40px draws top red layer (${Integer.toHexString(right)})", Color.red(right) > 240 && Color.blue(right) < 10)
+    }
+
+    @Test
+    fun quotedUrlWithDoubleSpacesIsPreserved() {
+        val bg = CssBackground.parse("url('/local/a  b.png'), linear-gradient(red, blue)", allowImages = true)!!
+        val img = bg.layers.first() as CssBackground.Image
+        assertEquals("/local/a  b.png", img.style.image)
+    }
+
+    @Test
+    fun lateFirstLayerResponseDoesNotOverwriteNewerRetry() {
+        val redPng = pngBytes(10, 10) { _, _ -> 0xFFFF0000.toInt() }
+        val greenPng = pngBytes(10, 10) { _, _ -> 0xFF00FF00.toInt() }
+        val firstArrived = CountDownLatch(1)
+        val releaseFirst = CountDownLatch(1)
+        val firstFinished = CountDownLatch(1)
+        val wsCalls = AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        srv.executor = java.util.concurrent.Executors.newCachedThreadPool { r -> Thread(r).apply { isDaemon = true } }
+        srv.createContext("/local/race-v1.png") { ex ->
+            firstArrived.countDown()
+            releaseFirst.await(5, TimeUnit.SECONDS)
+            ex.responseHeaders.add("Content-Type", "image/png")
+            ex.sendResponseHeaders(200, redPng.size.toLong())
+            ex.responseBody.use { it.write(redPng) }
+            firstFinished.countDown()
+        }
+        srv.createContext("/local/race-v2.png") { ex ->
+            ex.responseHeaders.add("Content-Type", "image/png")
+            ex.sendResponseHeaders(200, greenPng.size.toLong())
+            ex.responseBody.use { it.write(greenPng) }
+        }
+        srv.start()
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+        val connCb = AtomicReference<((Boolean) -> Unit)?>(null)
+
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val store = EntityStore()
+            val vv = VitroView(controller.get(), store, 0xFF000000.toInt())
+            vv.holdFirstBuildForStatesMs = 0
+            vv.useTestSession(
+                VitroSession(
+                    haBase = base,
+                    store = store,
+                    accessToken = { "tok" },
+                    callService = { _, _, _, _ -> },
+                    callWs = { msg, done ->
+                        if (msg.optString("type") == "media_source/resolve_media") {
+                            val n = wsCalls.incrementAndGet()
+                            val url = if (n == 1) "/local/race-v1.png" else "/local/race-v2.png"
+                            done(true, JSONObject().put("url", url), null)
+                        } else {
+                            done(false, null, null)
+                        }
+                    },
+                    navigate = {},
+                    openMoreInfo = {},
+                    fetchHistory = { _, _, done -> done(emptyMap()) },
+                    subscribeTemplate = { _, _ -> {} },
+                    watchConnection = { cb -> connCb.set(cb); { connCb.set(null) } },
+                ),
+            )
+            vv.setThemes(
+                ThemeCatalog.parse(
+                    JSONObject("""{"default_theme":"Race","default_dark_theme":"Race","themes":{"Race":{"lovelace-background":"center / cover no-repeat fixed url('media-source://media_source/local/race.png'), linear-gradient(180deg, #0000ff, #0000ff) fixed"}}}"""),
+                ),
+            )
+            vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"R","cards":[{"type":"markdown","content":"Hi"}]}]}""")), null)
+            vv.measure(View.MeasureSpec.makeMeasureSpec(200, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 200, 120)
+            drainMain { firstArrived.count == 0L }
+            assertEquals("first request reached server", 0L, firstArrived.count)
+            // Reconnect invalidates media-source and fires retry #2 (/local/race-v2.png -> green), which finishes first.
+            connCb.get()?.invoke(true)
+            drainMain { wsCalls.get() >= 2 && VitroImageCache.backdropCountForTests() >= 1 }
+            shadowOf(Looper.getMainLooper()).idle()
+            val afterSecond = drawView(vv).getPixel(4, 100)
+            assertTrue("newer retry painted green (${Integer.toHexString(afterSecond)})", Color.green(afterSecond) > 200)
+            // Release stale request #1 (red): must NOT overwrite newer green or replace cache entry.
+            releaseFirst.countDown()
+            assertTrue("first request finished sending", firstFinished.await(5, TimeUnit.SECONDS))
+            Thread.sleep(100)
+            shadowOf(Looper.getMainLooper()).idle()
+            val afterLateFirst = drawView(vv).getPixel(4, 100)
+            assertTrue("late first response did not overwrite green (${Integer.toHexString(afterLateFirst)})", Color.green(afterLateFirst) > 200 && Color.red(afterLateFirst) < 50)
+        }
+    }
+
+    @Test
+    fun manyPicturesInOneBackgroundCapExtraLayersAtHalfSize() {
+        val specs = List(4) { Triple(ViewImageBackground.Size.Cover, 1440, 720) }
+        val targets = ViewBackdropController.layerTargets(specs, 1.5f, 1440, VitroImageCache.MAX_BACKDROP_BYTES)
+        assertEquals(1440, targets[0].maxDim)
+        assertEquals(1440, targets[1].maxDim)
+        assertEquals(720, targets[2].maxDim)
+        assertEquals(720, targets[3].maxDim)
+        val total = targets.indices.sumOf { i ->
+            val sw = if (targets[i].maxDim == 1440) 1440 else 720
+            val sh = if (targets[i].maxDim == 1440) 720 else 360
+            ViewBackdropController.estimateTargetBytes(targets[i], sw, sh)
+        }
+        assertTrue("4 wallpapers stay within 12 MiB budget ($total <= ${VitroImageCache.MAX_BACKDROP_BYTES})", total <= VitroImageCache.MAX_BACKDROP_BYTES)
+    }
+
+    @Test
+    fun singleMissingImageWithTrailingColorShowsExplicitColorWhileLoadingAndOnFailure() {
+        val hold = CountDownLatch(1)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        srv.createContext("/local/missing.png") { ex ->
+            hold.await(5, TimeUnit.SECONDS)
+            ex.sendResponseHeaders(404, -1)
+            ex.close()
+        }
+        srv.start()
+        server = srv
+        val base = "http://127.0.0.1:${srv.address.port}"
+
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val vv = setupView(
+                controller.get(),
+                base,
+                """{"default_theme":"G","default_dark_theme":"G","themes":{"G":{"primary-background-color":"#111111","lovelace-background":"url('/local/missing.png'), #00ff00"}}}""",
+                """[{"type":"markdown","content":"Hi"}]""",
+                w = 200,
+                h = 120,
+            )
+            // While loading: root background must already be #00ff00 (green), not #111111.
+            assertEquals("while loading shows explicit trailing color", 0xFF00FF00.toInt(), (vv.background as? ColorDrawable)?.color)
+            hold.countDown()
+            Thread.sleep(150)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("after failure keeps explicit trailing color", 0xFF00FF00.toInt(), (vv.background as? ColorDrawable)?.color)
+        }
     }
 }

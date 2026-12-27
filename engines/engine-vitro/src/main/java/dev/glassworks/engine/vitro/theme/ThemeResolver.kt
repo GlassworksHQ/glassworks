@@ -713,10 +713,14 @@ object ThemeResolver {
         val bgSpec = viewBgSpec
             ?: resolved["lovelace-background"]?.takeIf { it.isNotBlank() }
             ?: resolved["ha-panel-background"]?.takeIf { it.isNotBlank() }
-        // HA's hui-view-background sets `:host([fixed-background]) { position: fixed; background-attachment: scroll !important; }`
-        // whenever view.background has standalone token `"fixed"`, locking all layers to the viewport.
-        val viewAllFixed = viewBgSpec != null && viewBgSpec.trim().split(' ').any { it.equals("fixed", ignoreCase = true) }
-        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg, viewAllFixed)
+        // HA 20261125.5 hui-view-background.ts:86-114 sets `:host([fixed-background]) { position: fixed;
+        // background-attachment: scroll !important; }` whenever view.background or the global theme's
+        // --lovelace-background/--ha-panel-background has a standalone `"fixed"` token (`split(" ").includes("fixed")`),
+        // locking all layers to the viewport. View-level `theme:` updates hui-view-container without notifying
+        // hui-view-background, so GeckoView keeps per-layer attachment there.
+        val allFixed = bgSpec != null && (viewBgSpec != null || overrideTheme == null) &&
+            bgSpec.trim().split(' ').any { it.equals("fixed", ignoreCase = true) }
+        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg, allFixed)
 
         val cardGap = (resolved["masonry-view-card-margin"] ?: resolved["ha-view-sections-column-gap"])
             ?.let { parseDimensionDp(it, 8f) }?.coerceIn(4f, 24f) ?: 8f
