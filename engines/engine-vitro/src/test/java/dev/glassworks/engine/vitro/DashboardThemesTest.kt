@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Application
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ElementThemes
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -204,5 +205,34 @@ class DashboardThemesTest {
             assertEquals(radius.toFloat(), card.cardBorderRadiusDp)
         }
         assertEquals(0f, cache.card(cache.profile, "Inner").cardBorderRadiusDp)
+    }
+
+    @Test fun defaultAndMissingNamesShareRulesAndOldNamedRulesAreEvicted() {
+        val custom = (1..40).associate { "Edge $it" to ThemeCatalog.ThemeDefinition(mapOf("edge" to "${it}px")) }
+        val cache = DashboardThemes(ThemeCatalog(themes = custom), true, null)
+        val first = cache.view("Edge 1").localRules
+        val defaults = cache.view("default").localRules
+        for (i in 1..40) assertSame(defaults, cache.view("missing $i").localRules)
+        for (i in 2..40) cache.view("Edge $i")
+        assertNotSame(first, cache.view("Edge 1").localRules)
+    }
+
+    @Test fun aShapeOverrideCanRestoreTheOriginalValueOverAnInheritedShape() {
+        val name = "ha-card-border-width"
+        val page = DashboardThemes(catalog, false, null).view("View 3")
+        val vars = CssVariables(emptyMap(), mapOf(name to "3px"))
+        assertNull(vars.shape(name, page))
+        assertEquals("3px", vars.shape(name, page.copy(cardShape = mapOf(name to "9px"))))
+    }
+
+    @Test fun invalidBackgroundValuesFromVariablesClearTheFill() {
+        for (property in listOf("background", "background-color")) {
+            for (value in listOf("42px", "#zzzzzz", "\"banana\"", "foo bar", "banana")) {
+                val mod = ThemeResolver.parseCardMod("ha-card { --shade: $value; $property: var(--shade, lime); }")
+                assertEquals("$property $value", 0, mod.backgroundColor)
+            }
+            val current = ThemeResolver.parseCardMod("ha-card { --shade: currentColor; $property: var(--shade); }")
+            assertNull(current.backgroundColor)
+        }
     }
 }

@@ -14,6 +14,7 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
+import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StateLabelView
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -26,6 +27,7 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.cardGap
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -410,5 +412,66 @@ class CardTextColorsTest {
         assertEquals(0xff123456.toInt(), root.text("Title"))
         answer("shade", "")
         assertEquals(Color.RED, root.text("Title"))
+    }
+
+    @Test fun aSideWithoutAColorFollowsTheCurrentText() {
+        val root = stack("""{"type":"entities","entities":[],"card_mod":{"style":"ha-card { border-left: 4px solid; }"}}""")
+        val child = root.all<CardSurface>().single { it.cardType == "entities" }
+        answer("shade", ":host { --primary-text-color: red; }")
+        assertEquals(Color.RED, child.activeCardMod.borderSides?.left?.color)
+    }
+
+    @Test fun anAliasOnTheChildIsComparedInTheSameScopeOnTheNextAnswer() {
+        val root = stack("""{"type":"entities","entities":[],"card_mod":{"style":"ha-card { {{ child }} }"}}""")
+        val child = root.all<CardSurface>().single { it.cardType == "entities" }
+        answer("shade", ":host { --brand: red; --tone: blue; }")
+        answer("child", "ha-card { --brand: var(--tone); background: var(--brand); }")
+        val first = child.activeCardMod
+        assertEquals(Color.BLUE, first.backgroundColor)
+        answer("shade", ":host { --brand: red; --tone: blue; --other: 1; }")
+        assertTrue(first === child.activeCardMod)
+        answer("shade", ":host { --brand: red; --tone: cyan; }")
+        assertEquals(Color.CYAN, child.activeCardMod.backgroundColor)
+    }
+
+    @Test fun childrenReadTheWrappersCurrentColor() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Bad":{"primary-text-color":"banana"}}}""")))
+        val child = """{"type":"entities","title":"Inside","theme":"Bad","entities":[]}"""
+        for (type in listOf("custom:vertical-stack-in-card", "custom:mod-card", "custom:stack-in-card")) {
+            val slot = if (type == "custom:mod-card") """"card":$child""" else """"cards":[$child]"""
+            for (color in listOf("", "color: #123456;")) {
+                val root = stack("""{"type":"$type",$slot,"card_mod":{"style":"ha-card { $color }"}}""")
+                answer("shade", ":host { --primary-text-color: #ddaa88; }")
+                assertEquals(type, if (color.isEmpty()) 0xffddaa88.toInt() else 0xff123456.toInt(), root.text("Inside"))
+                releaseBuildListeners(root)
+            }
+        }
+    }
+
+    @Test fun alternatingThemesShareTheirLiveDeclarationsAndResolveRelativeColors() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"A":{"primary-text-color":"rgb(from var(--brand) r g b / 0.5)"},
+            "B":{"primary-text-color":"var(--brand)"}}}""")))
+        val root = stack(listOf("A", "B", "A", "B").joinToString(",") {
+            """{"type":"entities","title":"$it","theme":"$it","entities":[]}"""
+        })
+        val scopes = root.all<CardSurface>().filter { it.cardType == "entities" }.map { it.cardScope.colors }
+        answer("shade", ":host { --brand: #ff0000; }")
+        assertEquals(0x80ff0000.toInt(), root.text("A"))
+        assertEquals(Color.RED, root.text("B"))
+        assertEquals(2, scopes.toSet().size)
+    }
+
+    @Test fun anotherDashboardReleasesThePreviousThemes() {
+        fun dashboard() = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[]}]}"""))
+        view.setDashboard(dashboard(), null)
+        val old = view.themes()
+        view.setDashboard(dashboard(), null)
+        assertTrue(old !== view.themes())
+    }
+
+    @Test fun maskedNamesTakeTheNextStackGapAndThePictureColorFallback() {
+        ctx.cardVars = mapOf("brand" to "initial", "vertical-stack-card-gap" to "initial", "stack-card-gap" to "20px")
+        assertEquals(20, view.cardGap(ctx, "vertical-stack-card-gap", "stack-card-gap"))
+        assertEquals(Color.RED, HaStateColor.rawCssColor(ctx, "var(--brand, red)"))
     }
 }

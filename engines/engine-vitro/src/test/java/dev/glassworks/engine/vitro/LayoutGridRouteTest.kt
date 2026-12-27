@@ -193,4 +193,12 @@ class LayoutGridRouteTest {
         assertEquals("the layout itself isn't changed", "1px", layout.getString("grid-gap"))
         assertTrue(LayoutGrids.now(layout) { false } === layout)
     }
+
+    @Test fun aMaskedGapOnTheStackUsesTheInnerFallback() {
+        for (value in listOf("initial", "var(--unknown)", "var(--my-gap)")) {
+            val vv = card(stack(":host { --my-gap: $value; }", grid(gap = "var(--my-gap, 8px)")), "2vw")
+            assertEquals(value, emptyList<String>(), web)
+            assertEquals(value, listOf(8f), drawnGaps(vv))
+        }
+    }
 }
