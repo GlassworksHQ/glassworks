@@ -1,0 +1,110 @@
+# Dahua `DHI-VTH5341G-W` hardware bring-up
+
+- **Device:** Dahua `DHI-VTH5341G-W` (10" PoE + Wi-Fi indoor video intercom monitor)
+- **Tested firmware:** `OPM8.190505.001/V4.400.0000003.0.R.20210721:userdebug/test-keys` (Android 8.1.0, API 27, Linux `4.4.138 aarch64`)
+- **Date:** 2026-12-26
+- **Confidence:** `verified` (all findings below were probed and confirmed on real hardware unless explicitly marked `read` or `untested`)
+
+---
+
+## 1. Hardware identification (`verified`)
+
+| Subsystem | Observed value |
+|---|---|
+| SoC | Rockchip PX30 (`ro.board.platform=rk3326`, `ro.hardware=rk30board`, 4× Cortex-A35, Mali-G31) |
+| RAM | 2 GB (`1963 MiB` usable + `979 MiB` zram) |
+| Storage | 8 GB eMMC 5.1 (Toshiba `THGBMJG6C1LBAIL`, `15,269,888` sectors / `7456 MiB`) |
+| Identity props | `ro.lamy.hwid=DHI-VTH5341G-W`, `ro.lamy.product.subtype=DHI-VTH5341G-W`, `ro.product.model=px30_evb`, `ro.product.device=px30_evb`, `ro.product.dahua.model=Snj` |
+| DTB | `px30-snj2.dtb` (`Rockchip PX30 AD R35 MB board v2`, `rockchip,px30-ad-r35-mb`) |
+| Display | 10-inch `1024 × 600` (`160 dpi`) RGB24 (`simple-panel`), PWM backlight (`/sys/class/backlight/backlight`, `0..255`) |
+| Touch | FocalTech `fts_ts` (`i2c1@0x38`, `/dev/input/event1`, 5-point `1024 × 600`) |
+| PMIC + Audio | Rockchip `RK809` (`i2c0@0x20`, `rockchip,rk809-codec`, `Playback Path`, `Capture MIC Path: Main Mic`) |
+| Ethernet + PoE | PX30 GMAC RMII 100 Mbps (`eth0`) + 802.3af PoE; managed natively by AOSP `EthernetService` |
+| Wi-Fi / BT | Realtek `RTL8189ES` SDIO 2.4 GHz Wi-Fi (`wlan0`); Bluetooth disabled in DTB |
+| Internal ports | Micro-USB OTG (`J2`), microSD (`J3`), 4-pin UART (`J1`, `1=3.3V, 2=RX, 3=TX, 4=GND`, `1500000` baud), unpopulated tact switch (`K3`), MaskROM pads (`TP1`/`TP2`) |
+
+---
+
+## 2. Security posture & ADB gate (`verified`)
+
+- `sys.secureboot=false`, `ro.boot.selinux=permissive`, `ro.build.type=userdebug`, `ro.debuggable=1`, `ro.adb.secure=0`.
+- Stock `uboot.img` (4 MiB, 4× identical 1 MiB `LOADER  ` copies, `U-Boot 2017.09-00014-g7ee395c`) is **unsigned** (`signTag = 0`).
+- Stock `boot.img` (`19.64 MiB` inside 32 MiB `boot` partition, Android header v0, `page_size = 2048`, `second` = `RSCE` with 6 DTBs + 3 `1024 × 600 × 8` BMPs) is **unsigned** (`AVBf: -1`, `AVB0: -1`).
+- dm-verity protects only `/system` (`dm-0`) and `/vendor` (`dm-1`), which Glassworks never writes.
+- **Why stock `adbd` returns `FAIL closed`:** `/system/bin/adbd` gates shell/sync behind `lamy.debug.adbshell.enable` / Dahua's `lamy.debug.adbpwd` challenge. Inside stock `boot.img`'s `init.lamy.rc`, Dahua literally left:
+  ```rc
+  #setprop lamy.debug.adbshell.enable 1
+  #setprop lamy.root.always.enable 1
+  ```
+  Setting `lamy.debug.adbshell.enable 1` and `lamy.root.always.enable 1` from Magisk `overlay.d/glassworks.rc` unlocks stock `adbd` cleanly with zero `/system` edits (which `glassworks_agent` then locks down with `ro.adb.secure=1` + Kiln's authorized key).
+
+---
+
+## 3. Recovery entry & dead ends (`verified`)
+
+### Dead ends documented
+1. **Unpopulated switch `K3` (`SARADC CH2`):** Live polling confirmed `K3` pulls `in_voltage2_raw` from `1023` → `0`, and U-Boot contains `download key pressed` strings, **but** the stock DTB sets `adc-keys { status = "disabled"; }` (only `rockchip-key` `default-key` at `adc_value=0x66` is enabled). Cold booting with `K3` shorted boots straight into Android.
+2. **UART `J1` at 115200:** `J1` runs at `1,500,000` baud (`baudrate=1500000`, `bootdelay=0` in `uboot.img`); classic CP2102 USB-TTL adapters cap at 921600 baud and read garbled bytes.
+3. **`px30_usbplug_wo_ftl_v1.42.bin`:** Boots into RAM (`Test Device OK`, `Chip Info: PX30`), but fails `ChangeStorage(1)` (`Storage 1 is not available`) because Rockchip's `wo_ftl` build compiles out `hw_SDController.c` (eMMC driver) entirely.
+4. **Warm MaskROM reset (`ResetDevice(3)`):** `px30_usbplug_v1.42.bin` supports `rd 3` (`0xef08a53c` → `PMUGRF_OS_REG0` + `CRU_GLB_SRST_SND`), returning cleanly to BootROM MaskROM, **but** sending `px30_ddr_333MHz_v2.12.bin` a second time after a warm reset hangs DDR init because DRAM was already initialized. Always load `ddr` + `usbplug` on a cold boot.
+
+### Working recovery path (`verified`)
+1. **First install (MaskROM → Stock U-Boot Loader, zero flash writes):**
+   - Bridge **`TP1` ↔ `TP2`** near the eMMC chip while plugging in PoE Ethernet, hold ~2 s, then **remove the bridge** (leaving it shorted blocks eMMC init).
+   - Host sees `2207:330d` (`bcdUSB = 0x0200`, PX30 MaskROM).
+   - Send unmodified `px30_ddr_333MHz_v2.12.bin` (`0x0471`, 2048-aligned + Rockchip `P_RC4` + CRC-CCITT) and unmodified `px30_usbplug_v1.42.bin` (`0x0472`, 2048-aligned + `P_RC4` + CRC-CCITT) into RAM.
+   - Send **`ResetDevice(6)`** (`0xFF`, subcode `6`). Unmodified `px30_usbplug_v1.42.bin` writes `0x5242c301` (`BOOT_LOADER`) to `PMUGRF_OS_REG0` (`0xff010200`) and soft-resets straight into **stock U-Boot RockUSB `Loader`** (`2207:330d`, `bcdUSB = 0x0201`).
+   - **Key finding:** Stock `px30_usbplug_v1.42.bin` has a 32 MiB (`LBA 0x10000`) `0xCC` read wall, **but stock `uboot.img` RockUSB `Loader` has NO 32 MiB read wall!** It reads `boot.img` at `LBA 0x22000` (68 MiB) cleanly as `ANDROID!` with zero `uboot` patches.
+2. **Updates & Undo (software-only, zero tweezers):**
+   - `svc power reboot loader` (via `syscon-reboot-mode` `mode-loader = 0x5242c301`) enters stock U-Boot RockUSB `Loader` cleanly.
+
+---
+
+## 4. Partition table (`verified`, 18 GPT entries, 512 B sectors)
+
+| # | Name | Start LBA | Sectors | Size |
+|---|---|---|---|---|
+| 1 | `uboot` | `0x00004000` | `8192` | 4 MiB |
+| 2 | `trust` | `0x00006000` | `8192` | 4 MiB |
+| 3 | `misc` | `0x00008000` | `8192` | 4 MiB |
+| 4 | `resource` | `0x0000a000` | `32768` | 16 MiB |
+| 5 | `kernel` | `0x00012000` | `65536` | 32 MiB |
+| 6 | `boot` | `0x00022000` | `65536` | 32 MiB |
+| 7 | `recovery` | `0x00032000` | `131072` | 64 MiB |
+| 8 | `backup` | `0x00052000` | `229376` | 112 MiB |
+| 9 | `security` | `0x0008a000` | `8192` | 4 MiB |
+| 10 | `cache` | `0x0008c000` | `131072` | 64 MiB |
+| 11 | `system` | `0x000ac000` | `2375680` | 1160 MiB |
+| 12 | `metadata` | `0x002f0000` | `32768` | 16 MiB |
+| 13 | `vendor` | `0x002f8000` | `327680` | 160 MiB |
+| 14 | `oem` | `0x00348000` | `65536` | 32 MiB |
+| 15 | `logo` | `0x00358000` | `16384` | 8 MiB |
+| 16 | `dhstorage` | `0x0035c000` | `16384` | 8 MiB |
+| 17 | `frp` | `0x00360000` | `1024` | 0.5 MiB |
+| 18 | `userdata` | `0x00360400` | `11729887` | ~5727 MiB |
+
+---
+
+## 5. Wired I/O & Magisk debloat (`verified`)
+
+### Wired GPIOs & Tamper
+Stock `init.lamy.rc` loads `/vendor/lib/modules/lamydriver.ko` (unstripped), which claims 10 GPIOs from `px30-snj2.dtb`'s `dhgpio` `gpio-status-export` table and exposes `/dev/dhgpioext` (`_IOW('O', 1)` set / `_IOW('O', 2)` get), `/dev/dhadc` (`_IOW('M', 1..4)` — ADS7830 `ch 0..7` returns `ENXIO` unpopulated, `ch 8` reads `SARADC CH1` tamper), and `/sys/devices/platform/alarm/tamper_value`.
+
+Unloading `lamydriver.ko` (`rmmod lamydriver`, `rc=0`) releases all 10 pins cleanly to standard Linux `/sys/class/gpio`:
+- **8 alarm inputs** (`dir=in`, active-low dry contacts, read `1` open): `gpio99` (`GPIO3_A3`), `gpio101` (`GPIO3_A5`), `gpio103` (`GPIO3_A7`), `gpio104` (`GPIO3_B0`), `gpio105` (`GPIO3_B1`), `gpio108` (`GPIO3_B4`), `gpio110` (`GPIO3_B6`), `gpio111` (`GPIO3_B7`).
+- **2 digital outputs** (`dir=out`, initial `0`, verified `0 → 1 → 0` read-back): `gpio13` (`GPIO0_B5`) and `gpio17` (`GPIO0_C1`). Note: exact silkscreen correspondence between `gpio13` and `gpio17` for `ALARM_OUT` vs aux output was not electrically probed (`untested` — both outputs are exposed as `relay_1` and `relay_2`).
+- **Tamper switch:** `/sys/bus/iio/devices/iio:device0/in_voltage1_raw` (`1023` open, `< 512` pressed).
+
+### Reversible Dahua debloat
+Stock firmware launches 8 native daemons (`lamysonia`, `lamy_base`, `dvrchannel`, `dumplog`, `lamykeystore`, `lamypropserver`, `lrcserver`, `lamykillprocess`) and 22 Android packages (14 marked `android:persistent="true"`, which ignore `pm disable-user` across reboots), consuming ~1.1 GB RAM.
+- Stopping the 8 native daemons via `overlay.d/glassworks.rc` and masking all 22 APK directories (`DHPalBridge`, `LamyDvrServer`, `LamyExNetwork`, `LamyProxyServer` in `/system/app`; `Alarm`, `AndroidMonitor`, `DHFactoryTest`, `DHRpcServer`, `HomeLauncher`, `Infomation`, `LamyAlarmServer`, `LamyAudioServer`, `LamyConfigManager`, `LamyCoreServer`, `LamyEncoderProxy`, `LamyEthernet`, `LamyLogServer`, `LamyTalkServer`, `LamyUserManagerService`, `ProjectSettings`, `VTHProvisionN`, `VideoIntercom` in `/system/priv-app`, keeping `CustomerSettings` = AOSP Settings) via a Magisk `.replace` module (`/data/adb/modules/glassworks_dahua_debloat`) leaves **0** Dahua/Lamy/VTH processes running while keeping `eth0`, audio, backlight, touch, and `/system` dm-verity 100% intact.
+
+---
+
+## 6. End-to-end Glassworks verification (`verified`, 2026-12-27)
+
+- **Android 8.1 non-SAR `/sbin` tmpfs pitfall:** On the first full boot with `overlay.d/glassworks.rc`, Magisk v31.1 mounted a fresh tmpfs over `/sbin` after `post-fs-data`, hiding `overlay.d/sbin/*` from post-boot services (`glassworks_agent` restarted every 5 s). Copying all scripts and `glassworks_verify` into `/dev/glassworks_boot` during `on post-fs-data` (matching `sonoff-nspanel-pro-120`) resolved it cleanly.
+- **Full boot image (`vthRecipe().patchBoot` with `branding: true`):** Patched stock `boot.img` (`headerVersion: 0`, `preinitDevice: 'cache'`, Magisk v31.1, `1024×600` RSCE splash, `1024×600` boot animation, `glassworks_agent`), flashed over software `adb reboot loader`, verified 65,536-sector SHA-256 read-back, and booted cleanly:
+  - `ro.glassworks.frame.id=dahua-vth5341g`, `ro.glassworks.frame.version=0.1.0`, `sys.glassworks.agent.version=1`, `sys.glassworks.update.version=1`, `ro.adb.secure=1`, `init.svc.glassworks_agent=running`, TCP ADB 5555 closed.
+  - `lamydriver` unloaded (`lsmod`), all 10 GPIOs exported under `/sys/class/gpio` (`0666` on `gpio13`/`gpio17`, `0444` on `gpio99`–`gpio111`), tamper readable at `in_voltage1_raw=1022`.
+  - `dev.glassworks.dahua_vth5341g` installed, granted Device Owner and HOME launcher (`dev.glassworks.dahuavth.Launcher`), detected `DahuaVthFrame`, started `DahuaVthIoPane` (`Pane relay on`), and accepted Home Assistant `aioesphomeapi` discovery on port 6053.

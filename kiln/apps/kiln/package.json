@@ -19,6 +19,7 @@
     "@glassworks/app-adb": "0.0.0",
     "@glassworks/aqara-s1-plus-installer": "0.0.0",
     "@glassworks/brand": "0.0.0",
+    "@glassworks/dahua-vth5341g-installer": "0.0.0",
     "@glassworks/ext4": "0.1.1",
     "@glassworks/fastboot": "0.1.1",
     "@glassworks/fel": "0.1.1",

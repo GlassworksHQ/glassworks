@@ -141,3 +141,6 @@ project(":shelly-x2i").projectDir = file("frames/shelly-wall-display-x2i/android
 // The SONOFF NSPanel Pro (Gen 2) (frames/sonoff-nspanel-pro-gen2): its app, with dual relays and Zigbee TCP radio.
 include(":nspanel-pro-gen2")
 project(":nspanel-pro-gen2").projectDir = file("frames/sonoff-nspanel-pro-gen2/android")
+// The Dahua VTH5341G-W (frames/dahua-vth5341g): its 10-inch PoE app with wired alarm I/O.
+include(":dahua-vth5341g")
+project(":dahua-vth5341g").projectDir = file("frames/dahua-vth5341g/android")

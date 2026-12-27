@@ -7,6 +7,8 @@ export const KILN: Record<string, () => Promise<KilnEntry>> = {
   'apolosign-calendar': () => Promise.all([import('@glassworks/apolosign-calendar-installer/kiln'), import('@glassworks/apolosign-calendar-installer/sim')])
     .then(([k, s]) => ({ kind: 'usb', frame: k.kilnFrame, sim: s.kilnSim })),
   'aqara-s1-plus': () => import('@glassworks/aqara-s1-plus-installer').then((m) => ({ kind: 'wizard', frame: m.kilnFrame, sim: m.kilnSim })),
+  'dahua-vth5341g': () => Promise.all([import('@glassworks/dahua-vth5341g-installer/kiln'), import('@glassworks/dahua-vth5341g-installer/sim')])
+    .then(([k, s]) => ({ kind: 'wizard', frame: k.kilnFrame, sim: s.kilnSim })),
   'lululemon-mirror': () => Promise.all([import('@glassworks/lululemon-mirror-installer/kiln'), import('@glassworks/lululemon-mirror-installer/sim')])
     .then(([k, s]) => ({ kind: 'device', frame: k.kilnFrame, sim: s.kilnSim })),
   'lululemon-mirror-1.1': () => Promise.all([import('@glassworks/lululemon-mirror-1.1-installer/kiln'), import('@glassworks/lululemon-mirror-1.1-installer/sim')])

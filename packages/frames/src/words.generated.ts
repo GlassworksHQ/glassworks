@@ -11,6 +11,16 @@ export const words0: Loaders = {
   "sv": () => import("../../../frames/aqara-s1-plus/design/words/sv.json"),
 };
 export const words1: Loaders = {
+  "de": () => import("../../../frames/dahua-vth5341g/design/words/de.json"),
+  "fr": () => import("../../../frames/dahua-vth5341g/design/words/fr.json"),
+  "es": () => import("../../../frames/dahua-vth5341g/design/words/es.json"),
+  "nl": () => import("../../../frames/dahua-vth5341g/design/words/nl.json"),
+  "it": () => import("../../../frames/dahua-vth5341g/design/words/it.json"),
+  "pt-BR": () => import("../../../frames/dahua-vth5341g/design/words/pt-BR.json"),
+  "pl": () => import("../../../frames/dahua-vth5341g/design/words/pl.json"),
+  "sv": () => import("../../../frames/dahua-vth5341g/design/words/sv.json"),
+};
+export const words2: Loaders = {
   "de": () => import("../../../frames/generic-android/design/words/de.json"),
   "fr": () => import("../../../frames/generic-android/design/words/fr.json"),
   "es": () => import("../../../frames/generic-android/design/words/es.json"),
@@ -20,7 +30,7 @@ export const words1: Loaders = {
   "pl": () => import("../../../frames/generic-android/design/words/pl.json"),
   "sv": () => import("../../../frames/generic-android/design/words/sv.json"),
 };
-export const words2: Loaders = {
+export const words3: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror/design/words/de.json"),
   "fr": () => import("../../../frames/lululemon-mirror/design/words/fr.json"),
   "es": () => import("../../../frames/lululemon-mirror/design/words/es.json"),
@@ -30,7 +40,7 @@ export const words2: Loaders = {
   "pl": () => import("../../../frames/lululemon-mirror/design/words/pl.json"),
   "sv": () => import("../../../frames/lululemon-mirror/design/words/sv.json"),
 };
-export const words3: Loaders = {
+export const words4: Loaders = {
   "de": () => import("../../../frames/lululemon-mirror-1.1/design/words/de.json"),
   "fr": () => import("../../../frames/lululemon-mirror-1.1/design/words/fr.json"),
   "es": () => import("../../../frames/lululemon-mirror-1.1/design/words/es.json"),
@@ -40,7 +50,7 @@ export const words3: Loaders = {
   "pl": () => import("../../../frames/lululemon-mirror-1.1/design/words/pl.json"),
   "sv": () => import("../../../frames/lululemon-mirror-1.1/design/words/sv.json"),
 };
-export const words4: Loaders = {
+export const words5: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x1i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x1i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x1i/design/words/es.json"),
@@ -50,7 +60,7 @@ export const words4: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x1i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x1i/design/words/sv.json"),
 };
-export const words5: Loaders = {
+export const words6: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-x2i/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-x2i/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-x2i/design/words/es.json"),
@@ -60,7 +70,7 @@ export const words5: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-x2i/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-x2i/design/words/sv.json"),
 };
-export const words6: Loaders = {
+export const words7: Loaders = {
   "de": () => import("../../../frames/shelly-wall-display-xl/design/words/de.json"),
   "fr": () => import("../../../frames/shelly-wall-display-xl/design/words/fr.json"),
   "es": () => import("../../../frames/shelly-wall-display-xl/design/words/es.json"),
@@ -70,7 +80,7 @@ export const words6: Loaders = {
   "pl": () => import("../../../frames/shelly-wall-display-xl/design/words/pl.json"),
   "sv": () => import("../../../frames/shelly-wall-display-xl/design/words/sv.json"),
 };
-export const words7: Loaders = {
+export const words8: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/es.json"),
@@ -80,7 +90,7 @@ export const words7: Loaders = {
   "pl": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/pl.json"),
   "sv": () => import("../../../frames/sonoff-nspanel-pro-120/design/words/sv.json"),
 };
-export const words8: Loaders = {
+export const words9: Loaders = {
   "de": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/de.json"),
   "fr": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/fr.json"),
   "es": () => import("../../../frames/sonoff-nspanel-pro-gen2/design/words/es.json"),
@@ -151,12 +161,13 @@ export const panelNouns: Readonly<Record<string, Record<string, unknown>>> = {
 };
 export const FRAME_WORDS: Readonly<Record<string, Loaders>> = {
   "aqara-s1-plus": words0,
-  "generic-android": words1,
-  "lululemon-mirror": words2,
-  "lululemon-mirror-1.1": words3,
-  "shelly-wall-display-x1i": words4,
-  "shelly-wall-display-x2i": words5,
-  "shelly-wall-display-xl": words6,
-  "sonoff-nspanel-pro-120": words7,
-  "sonoff-nspanel-pro-gen2": words8,
+  "dahua-vth5341g": words1,
+  "generic-android": words2,
+  "lululemon-mirror": words3,
+  "lululemon-mirror-1.1": words4,
+  "shelly-wall-display-x1i": words5,
+  "shelly-wall-display-x2i": words6,
+  "shelly-wall-display-xl": words7,
+  "sonoff-nspanel-pro-120": words8,
+  "sonoff-nspanel-pro-gen2": words9,
 };

@@ -45,6 +45,9 @@ const apkPath = (envKey, fallback) => {
   return full;
 };
 const GEN2_APK = apkPath('GEN2_APK', join(REPO, 'frames/sonoff-nspanel-pro-gen2/android/build/outputs/apk/debug/nspanel-pro-gen2-debug.apk'));
+const VTH_APK = apkPath('VTH_APK', join(REPO, 'frames/dahua-vth5341g/android/build/outputs/apk/debug/dahua-vth5341g-debug.apk'));
+const PX30_DDR = env('PX30_DDR', join(homedir(), 'src/rkbin/bin/rk33/px30_ddr_333MHz_v2.12.bin'));
+const PX30_USBPLUG = env('PX30_USBPLUG', join(homedir(), 'src/rkbin/bin/rk33/px30_usbplug_v1.42.bin'));
 const MIRROR11_APK = env('MIRROR11_APK', join(REPO, 'frames/generic-android/android/build/outputs/apk/debug/generic-android-debug.apk'));
 const KEYBOARD = process.env.KEYBOARD_APK;
 
@@ -135,6 +138,14 @@ const assets = [
   { name: 'mirror11-verify', file: repo('frame-agent/verify/out/glassworks_verify-pq-aarch64'), license: 'MIT AND BSD-2-Clause', source: `${SRC}/tree/main/frame-agent/verify (glassworks_verify.c --pq: Monocypher 4.0.3 + slhdsa-c + musl, frame-agent/verify/build.sh --pq --arch aarch64)` },
   { name: 'mirror11-rro-hotspot-name', file: repo('frames/lululemon-mirror-1.1/tools/root/overlays/out/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/lululemon-mirror-1.1/tools/root/overlays/hotspot-name` },
   { name: 'mirror11-bootanimation', file: repo('branding/lululemon-mirror-1.1/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/lululemon-mirror-1.1` },
+  // Dahua VTH5341G-W: PX30 MaskROM RAM helpers (unmodified Rockchip rkbin), frame config, init services, agent, 1024x600 boot animation, and RSCE splash (shares xl-verify)
+  { name: 'px30-ddr', file: PX30_DDR, sha256: '285a87e760a3586953f637b6de0fe80745b0ecf455dfb052bc3ecfc8b756cb7e', license: 'LicenseRef-Rockchip-rkbin', source: 'https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_ddr_333MHz_v2.12.bin' },
+  { name: 'px30-usbplug', file: PX30_USBPLUG, sha256: '3886c1552e64274c614852d4447c9f1b8def67048b7209e1bc0a5c2283e8b362', license: 'LicenseRef-Rockchip-rkbin', source: 'https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_usbplug_v1.42.bin' },
+  { name: 'vth-rc', file: repo('frames/dahua-vth5341g/tools/root/glassworks.rc'), license: 'MIT', source: SRC },
+  { name: 'vth-frame-sh', file: repo('frames/dahua-vth5341g/tools/root/glassworks_frame.sh'), license: 'MIT', source: SRC },
+  { name: 'vth-agent-sh', file: repo('frames/dahua-vth5341g/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
+  { name: 'vth-bootanimation', file: repo('branding/dahua-vth5341g/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/dahua-vth5341g` },
+  { name: 'vth-splash', file: repo('branding/dahua-vth5341g/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/dahua-vth5341g` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),
@@ -143,6 +154,8 @@ const assets = [
   ...(process.env.NSPANEL_APK || existsSync(NSPANEL_APK) ? [{ name: 'ns-apk', file: NSPANEL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-120/android` }] : []),
   // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated GEN2_APK developer override
   ...(existsSync(GEN2_APK) ? [{ name: 'gen2-apk', file: GEN2_APK, license: 'MIT', source: `${SRC}/tree/main/frames/sonoff-nspanel-pro-gen2/android` }] : []),
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- repo debug APK path or validated VTH_APK developer override
+  ...(existsSync(VTH_APK) ? [{ name: 'vth-apk', file: VTH_APK, license: 'MIT', source: `${SRC}/tree/main/frames/dahua-vth5341g/android` }] : []),
   ...(process.env.MIRROR11_APK || existsSync(MIRROR11_APK) ? [{ name: 'mirror11-apk', file: MIRROR11_APK, license: 'MPL-2.0', source: `${SRC}/tree/main/frames/generic-android` }] : []),
   ...(KEYBOARD || process.argv.includes('--remote') ? [{ name: 'keyboard-apk', file: KEYBOARD ?? '', license: 'Apache-2.0', source: 'https://github.com/rkkr/simple-keyboard' }] : []),
 ];

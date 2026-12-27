@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
 import type { FrameUsb } from './frame';
@@ -307,6 +307,202 @@ export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
     async requestLoader() {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
       return new RockUsbLoader(await openWebUsbRockUsb(d));
+    },
+    async knownInstaller() {
+      const d = (await navigator.usb.getDevices()).find(isRockchip);
+      return d ? installer(d) : undefined;
+    },
+    requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
+  };
+}
+
+/**
+ * Layout for Rockchip panels whose stock U-Boot RockUSB Loader has NO 32 MiB read wall:
+ * MaskROM boots unmodified DDR + usbplug in RAM and hands off via ResetDevice(6) straight into stock U-Boot Loader,
+ * so U-Boot is never patched or written.
+ */
+export interface RockUsbDirectLayout {
+  /** Chip ids accepted in stock U-Boot Loader (readChipInfo). */
+  chips: readonly string[];
+  /** How many sectors from LBA 0 hold the GPT and its entries. */
+  gptSectors: number;
+  /** Partitions that must match start LBA and sector count before anything is read or written. */
+  parts: Readonly<Record<string, { startLba: number; sectors: number; minSectors?: boolean }>>;
+  /** Probe LBA past 32 MiB to confirm the read wall is absent before taking backups. */
+  readWall: { lba: number; sectors: number; fill: number };
+  /** Partitions Kiln is allowed to write (e.g. ['boot']). */
+  writable: readonly string[];
+}
+
+export function checkRockUsbDirectLayout(gpt: Gpt, l: RockUsbDirectLayout): string {
+  for (const [name, want] of Object.entries(l.parts)) {
+    const p = findPartition(gpt.partitions, name);
+    if (!p) throw new Error(`the partition table has no ${name}. This isn't the device Kiln expects; nothing was changed.`);
+    const badSize = want.minSectors ? p.sectors < want.sectors : p.sectors !== want.sectors;
+    if (p.startLba !== want.startLba || badSize) {
+      const exp = want.minSectors ? `at least ${want.sectors}` : `${want.sectors}`;
+      throw new Error(`${name} is at LBA 0x${p.startLba.toString(16)}, ${p.sectors} sectors, not 0x${want.startLba.toString(16)}, ${exp}. This isn't the layout Kiln expects; nothing was changed.`);
+    }
+  }
+  return `partition layout OK (${Object.keys(l.parts).join(', ')})`;
+}
+
+/** ResetDevice subcode 6: unmodified Rockchip usbplug writes 0x5242c301 (BOOT_LOADER) and reboots into stock U-Boot Loader. */
+export const USBPLUG_RESET_TO_LOADER = 6;
+
+/**
+ * Connect-step loader for MaskROM-entry Rockchip devices:
+ * - In MaskROM (bcdUSB bit 0 == 0): uploads unmodified DDR + usbplug into RAM, waits for usbplug, and sends ResetDevice(6)
+ *   to enter stock U-Boot Loader with zero flash writes.
+ * - Already in stock U-Boot Loader (e.g. via `adb reboot loader` on Undo): verifies chip and GPT and proceeds directly.
+ */
+export class RockUsbMaskromLoader implements LoaderDevice {
+  log: (line: string) => void = () => {};
+  readonly dev: RockUsbDevice;
+
+  constructor(
+    readonly transport: RockUsbTransport,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+  ) {
+    this.dev = new RockUsbDevice(transport);
+  }
+
+  get inMaskrom(): boolean {
+    return this.transport.isMaskrom === true;
+  }
+
+  async check(l: RockUsbDirectLayout): Promise<string> {
+    if (this.inMaskrom) {
+      return 'Rockchip MaskROM ready (will load unmodified RAM usbplug and restart into stock U-Boot Loader; zero flash writes)';
+    }
+    const { chip } = await this.dev.readChipInfo();
+    if (!l.chips.includes(chip)) {
+      throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
+    }
+    const gptBytes = await this.dev.readLba(0, l.gptSectors);
+    let gpt: Gpt;
+    try { gpt = parseGpt(gptBytes); } catch (e) {
+      throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`);
+    }
+    checkRockUsbDirectLayout(gpt, l);
+    return `chip ${chip}; already in stock U-Boot Loader (${gpt.partitions.length} partitions, layout OK)`;
+  }
+
+  async handoff(ddr: Uint8Array, usbplug: Uint8Array, onProgress: (x: number) => void): Promise<void> {
+    try {
+      if (!this.inMaskrom) {
+        onProgress(1);
+        this.log('already in stock U-Boot Loader; skipping MaskROM RAM handoff');
+        return;
+      }
+      onProgress(0);
+      await downloadMaskromBoot(this.transport, ddr, usbplug, {
+        sleep: this.sleep,
+        onProgress: (p) => onProgress(0.8 * p),
+      });
+      this.log('DDR and usbplug downloaded to RAM');
+      await this.sleep(1_500);
+      await this.dev.testUnitReady();
+      onProgress(0.95);
+      await this.dev.reset(USBPLUG_RESET_TO_LOADER);
+      onProgress(1);
+      this.log('restarting from RAM usbplug into stock U-Boot Loader');
+    } finally {
+      await this.dev.close().catch(() => {});
+    }
+  }
+}
+
+/**
+ * Direct RockUSB installer for stock U-Boot Loaders without a 32 MiB read wall: reads and backs up any partition and
+ * writes only `writable` partitions, read-back verified whole, without ever touching U-Boot.
+ */
+export class RockUsbDirectInstaller implements InstallerLink {
+  log: (line: string) => void = () => {};
+
+  private constructor(
+    readonly dev: RockUsbDevice,
+    private readonly l: RockUsbDirectLayout,
+    private readonly chip: string,
+    private readonly gpt: Gpt,
+    private readonly gptBytes: Uint8Array,
+  ) {}
+
+  static async open(transport: RockUsbTransport, l: RockUsbDirectLayout): Promise<RockUsbDirectInstaller> {
+    if (transport.isMaskrom) {
+      throw new Error('the panel is still in MaskROM instead of stock U-Boot Loader. Release the recovery bridge and connect again.');
+    }
+    const dev = new RockUsbDevice(transport);
+    const { chip } = await dev.readChipInfo();
+    if (!l.chips.includes(chip)) {
+      throw new Error(`the chip says ${chip || 'nothing'}, not ${l.chips.join(' or ')}. This isn't the device Kiln expects; nothing was changed.`);
+    }
+    const gptBytes = await dev.readLba(0, l.gptSectors);
+    let gpt: Gpt;
+    try { gpt = parseGpt(gptBytes); } catch (e) {
+      throw new Error(`the partition table can't be read (${(e as Error).message}). Nothing was changed.`);
+    }
+    checkRockUsbDirectLayout(gpt, l);
+    const probe = await dev.readLba(l.readWall.lba, l.readWall.sectors);
+    if (probe.every((x) => x === l.readWall.fill)) {
+      throw new Error(`reads past LBA ${l.readWall.lba} came back filled (0x${l.readWall.fill.toString(16)}): stock U-Boot Loader is not running. Nothing was read or written.`);
+    }
+    return new RockUsbDirectInstaller(dev, l, chip, gpt, gptBytes);
+  }
+
+  private part(name: string): GptPartition {
+    const p = findPartition(this.gpt.partitions, name);
+    if (!p) throw new Error(`no partition ${name}`);
+    return p;
+  }
+
+  async getvar(name: string): Promise<string> {
+    if (name === 'chip') return this.chip;
+    if (name === 'product') return `rockchip-${this.chip}`;
+    return '';
+  }
+
+  async partitionSize(name: string): Promise<number> {
+    if (name === 'gpt') return this.gptBytes.length;
+    return this.part(name).bytes;
+  }
+
+  async readPartition(name: string, onProgress?: (done: number, total: number) => void): Promise<Uint8Array> {
+    if (name === 'gpt') {
+      onProgress?.(this.gptBytes.length, this.gptBytes.length);
+      return this.gptBytes.slice();
+    }
+    const p = this.part(name);
+    return this.dev.readLba(p.startLba, p.sectors, onProgress && ((d) => onProgress(d * SECTOR_SIZE, p.bytes)));
+  }
+
+  async flashVerified(name: string, data: Uint8Array, onProgress?: (phase: 'write' | 'verify', done: number, total: number) => void): Promise<void> {
+    if (!this.l.writable.includes(name)) throw new Error(`Kiln doesn't write ${name} on this device. Nothing was written.`);
+    const p = this.part(name);
+    if (data.length > p.bytes) throw new Error(`${name} is ${data.length} bytes, more than its ${p.bytes}-byte partition. Nothing was written.`);
+    const whole = new Uint8Array(p.bytes);
+    whole.set(data);
+    await this.dev.writeLbaAndVerify(p.startLba, whole, onProgress && ((d, t) => {
+      const half = t / 2;
+      if (d <= half) onProgress('write', d * SECTOR_SIZE, p.bytes); else onProgress('verify', (d - half) * SECTOR_SIZE, p.bytes);
+    }));
+  }
+
+  async reboot(): Promise<void> {
+    await this.dev.reset(0);
+    await this.dev.close().catch(() => {});
+  }
+}
+
+export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
+  const installer = async (d: USBDevice) => {
+    const t = await openWebUsbRockUsb(d);
+    try { return await RockUsbDirectInstaller.open(t, l); } catch (e) { await t.close().catch(() => {}); throw e; }
+  };
+  return {
+    async requestLoader() {
+      const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
+      return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
     },
     async knownInstaller() {
       const d = (await navigator.usb.getDevices()).find(isRockchip);

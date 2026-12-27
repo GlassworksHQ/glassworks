@@ -68,11 +68,12 @@ KILN = (
     'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/research/board-recovery.webp',
     'frames/sonoff-nspanel-pro-gen2/tools/root',
     'frames/lululemon-mirror-1.1/tools/root',
-    'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp', 'docs/img/shelly-x1i-recovery-button.webp', 'docs/img/shelly-x2i-recovery-connector.webp',  # frame recipes import these
+    'frames/dahua-vth5341g/tools/root',
+    'docs/img/fel-button.jpg', 'docs/img/shelly-xl-recovery-button.webp', 'docs/img/shelly-x1i-recovery-button.webp', 'docs/img/shelly-x2i-recovery-connector.webp', 'docs/img/dahua-vth5341g-recovery-board.webp',  # frame recipes import these
     'package.json', 'package-lock.json', 'tsconfig.base.json',
     '.github/workflows/web-deploy.yml', 'tools/ci/web_deploy.py', 'tools/ci/kiln_smoke.py',
     '!**/*.md', '!frame-agent/test', '!kiln/test', '!kiln/packages/*/test', '!kiln/apps/*/test', '!kiln/mockup', '!kiln/workers', '!kiln/s1-redirect',
-    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/shelly-wall-display-x1i/tools/*/test', '!frames/shelly-wall-display-x2i/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test', '!frames/sonoff-nspanel-pro-gen2/tools/*/test', '!frames/lululemon-mirror-1.1/tools/*/test',
+    '!frames/*/installer/test', '!frames/aqara-s1-plus/tools/*/test', '!frames/dahua-vth5341g/tools/*/test', '!frames/shelly-wall-display-x1i/tools/*/test', '!frames/shelly-wall-display-x2i/tools/*/test', '!frames/shelly-wall-display-xl/tools/*/test', '!frames/sonoff-nspanel-pro-gen2/tools/*/test', '!frames/lululemon-mirror-1.1/tools/*/test',
 )
 
 # s1.edm.sh's redirect.

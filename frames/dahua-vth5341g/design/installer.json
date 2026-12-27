@@ -1,0 +1,118 @@
+{
+  "$comment": "Kiln's install for the Dahua VTH5341G-W, as data. Format: docs/design/kiln/frames-as-data.md. Enters via PX30 MaskROM (TP1-TP2), boots unmodified rkbin RAM loader + ResetDevice(6) straight into stock U-Boot RockUSB Loader (no 32 MiB read wall, no uboot writes).",
+  "route": "/dahua-vth5341g",
+  "releases": [
+    { "line": "dahua-vth5341g", "tag": "^dahua-vth5341g-v(\\d+\\.\\d+\\.\\d+)$", "assets": ["glassworks-dahua-vth5341g-{abi}-{version}.apk"], "why": "Glassworks for the Dahua VTH5341G-W: dahua-vth5341g-vX.Y.Z, arm64-v8a APK" }
+  ],
+  "apk": { "line": "dahua-vth5341g", "asset": "vth-apk", "why": "The app is the newest Dahua VTH5341G-W release's APK, read when someone installs, so a release reaches Kiln with no deploy. A staged vth-apk (local build) still wins for testing." },
+  "touch": true,
+  "flows": {
+    "install": {
+      "steps": [
+        { "id": "connect", "route": "", "transport": "rockusb", "enter": { "how": "button", "reachable": true, "why": "Bridging TP1 and TP2 near the eMMC chip during PoE/12V cold boot enters PX30 MaskROM (2207:330d). Unmodified rkbin ddr+usbplug loaded into RAM reboots via ResetDevice(6) straight into stock U-Boot RockUSB Loader, which has no 32 MiB read wall." }, "checks": ["chip", "ram-handoff"], "backup": false, "reboots": true, "downloads": ["px30-ddr", "px30-usbplug", "magisk", "vth-rc", "vth-frame-sh", "loader-sh", "agent-lib-sh", "vth-agent-sh", "update-sh", "firstboot-sh", "xl-verify", "bundle-keys"] },
+        { "id": "install", "route": "install", "title": "Install", "transport": "rockusb", "enter": { "how": "loader" }, "checks": ["read-wall-gone", "layout", "boot-read-twice"], "backup": true, "writes": true, "reboots": true, "downloads": ["vth-bootanimation", "vth-splash"] },
+        { "id": "first-boot", "route": "set-up", "transport": "adb", "enter": { "how": "boot", "why": "Kiln bakes its ADB public key into the boot image, sets lamy.debug.adbshell.enable=1 and ro.adb.secure=1, stops Dahua's native daemons, and masks persistent Dahua APKs in RAM via Magisk." } },
+        { "id": "app", "route": "set-up", "transport": "adb", "writes": true, "inputs": ["locale", "timezone", "clock"], "downloads": ["vth-apk"] }
+      ],
+      "then": "set-up"
+    }
+  },
+  "wayBack": {
+    "how": "restore-backup",
+    "depths": ["keep"],
+    "why": "Undo removes Glassworks, removes the Magisk debloat module, re-enables all 22 stock Dahua/VTH/Lamy packages, reboots over ADB into stock U-Boot RockUSB Loader (no tweezers needed), and restores stock boot.img."
+  },
+  "words": {
+    "name": "Dahua VTH5341G-W",
+    "short": "VTH5341G-W",
+    "the": "the panel",
+    "app": "Glassworks",
+    "photoAlt": "Mainboard of the Dahua VTH5341G-W showing the Rockchip PX30 SoC, Toshiba eMMC, TP1/TP2 MaskROM pads, Micro-USB OTG port J2, and PoE Ethernet jack.",
+    "asks": {
+      "fastboot": {
+        "title": "One click to continue",
+        "body": "The panel restarted into its stock Rockchip Loader.",
+        "pick": "Rockchip Loader (2207:330d)"
+      },
+      "adb": {
+        "title": "One last click",
+        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "pick": "px30_evb (2207:0006)"
+      },
+      "connect": {
+        "title": "Connect to your panel",
+        "body": "Plug it into this computer with Glassworks running.",
+        "pick": "px30_evb (2207:0006)"
+      }
+    },
+    "time": {
+      "total": "about 8 minutes",
+      "why": "total: RAM MaskROM handoff, 32 MiB boot (read twice) and 64 MiB recovery over USB 2, Magisk boot patch, first start, and app provisioning"
+    },
+    "recoveryNote": {
+      "title": "Release the TP1–TP2 bridge before clicking Connect",
+      "body": "TP1–TP2 holds the eMMC bus low to enter MaskROM. Once PoE powers the panel on for ~2 seconds, remove the bridge completely before clicking Connect so the eMMC can initialize."
+    },
+    "recoverySteps": [
+      "**Remove the rear cover** (4 screws) to expose the mainboard and connect a **Micro-USB data cable** from this computer to port **J2** (top-right edge of the board).",
+      "**Unplug PoE Ethernet** (and any 12 V DC power) so the panel is powered off.",
+      "**Bridge `TP1` and `TP2`** (next to the eMMC chip in the center of the board) with tweezers, then **plug PoE Ethernet back in**.",
+      "**Wait ~2 seconds, then remove the bridge completely.** The screen stays dark in Rockchip MaskROM (`2207:330d`), which is normal."
+    ],
+    "felPick": "Rockchip MaskROM / Loader (2207:330d)",
+    "drivers": {
+      "win": "Try finding the panel first: click Connect and look for Rockchip MaskROM / Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then unplug and reconnect it.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip MaskROM / Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then unplug and reconnect it."
+    },
+    "help": {
+      "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
+      "undo": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
+      "undoCli": "rkdeveloptool wl 0x22000 boot.img (from the backup, in U-Boot Loader)",
+      "drivers": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",
+      "learn": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md"
+    },
+    "undo": {
+      "factory": {
+        "title": "Restore original software (recovery only)",
+        "detail": "Restores Dahua's original boot image directly in recovery mode—use this if Android won't start.",
+        "restored": "Your panel is restarting with Dahua's original software."
+      },
+      "keep": {
+        "title": "Keep your settings",
+        "detail": "Removes Glassworks and the in-RAM debloat module, re-enables Dahua's apps, and restores the original boot image.",
+        "restored": "Your panel is restarting with Dahua's original software and apps restored."
+      },
+      "giveBack": {
+        "lede": "Leave the panel powered on and plugged into Micro-USB. Kiln removes Glassworks, restores Dahua's apps, and restarts straight into U-Boot Loader without needing TP1–TP2.",
+        "giving": "Removing Glassworks",
+        "back": "Glassworks is removed and Dahua's apps are back on",
+        "stillOn": "Dahua's apps are back on, but Glassworks is still active"
+      }
+    },
+    "silent": {
+      "on": {
+        "word": "On",
+        "tone": "y",
+        "line": "Updates from Home Assistant install automatically in the background."
+      },
+      "missing": {
+        "word": "A tap each",
+        "tone": "n",
+        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+      },
+      "unknown": {
+        "word": "Not confirmed",
+        "tone": "n",
+        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+      }
+    }
+  },
+  "picker": {
+    "needs": [
+      "A Micro-USB data cable and a small screwdriver to remove the rear cover",
+      "Tweezers (or a jumper wire) to briefly bridge TP1–TP2 during PoE cold boot on first install"
+    ],
+    "wayBack": "Kiln backs up your stock partitions before writing anything, never modifies U-Boot or /system, and Undo restarts into stock U-Boot Loader over ADB to restore stock boot.img.",
+    "why": "MaskROM handoff, stock U-Boot Loader without a 32 MiB read wall, Magisk v31.1 boot patch, and reversible in-RAM debloat were verified on real DHI-VTH5341G-W hardware."
+  }
+}

@@ -13,7 +13,11 @@ export {
   BUNDLE_CHANNELS, SAFETY_STEPS, STEP_LIBRARY, adbKeyStep, assertImages, defaultImage, imageFromLink, plan, sourceFile, systemKeyStep, validateImage, wifiStep, writtenAsIs,
   type FrameAccess, type ImageFile, type ImageLink, type ImageRecipe, type ImageStep, type PlannedStep, type RestorePoint, type SafetyStep, type StepKind,
 } from './images';
-export { RockUsbInstaller, RockUsbLoader, checkRockUsbLayout, webRockUsb, copyAName, copyAState, type CopyAState, type LoaderRead, type MakeLoader, type RockUsbLayout } from './rockusb';
+export {
+  RockUsbDirectInstaller, RockUsbInstaller, RockUsbLoader, RockUsbMaskromLoader, USBPLUG_RESET_TO_LOADER,
+  checkRockUsbDirectLayout, checkRockUsbLayout, webRockUsb, webRockUsbMaskrom, copyAName, copyAState,
+  type CopyAState, type LoaderRead, type MakeLoader, type RockUsbDirectLayout, type RockUsbLayout,
+} from './rockusb';
 export { checkInPlace, mergeRanges, parseSparseWriteRanges, parseSparseWrites, type ByteRange, type InPlaceCheckInput, type SparseWrites } from './inplace';
 export { BCB_BYTES, WipeFailed, WipeRefused, checkWipe, queueWipe, wipeMessage } from './wipe';
 export { RestoreRefused, checkRestorePoint, deviceFileState, recordRestoreFiles, restoreFileRecord, type DeviceFileState, type RestoreCheckInput, type RestoreFileRecord, type RestoredFile } from './restore';

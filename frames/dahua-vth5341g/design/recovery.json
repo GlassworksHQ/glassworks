@@ -1,0 +1,37 @@
+{
+  "frame": "dahua-vth5341g",
+  "name": "Dahua VTH5341G-W",
+  "body": { "w": 260, "h": 170, "thickness": 15, "radius": 4 },
+  "cover": {
+    "screws": [[18, 18], [242, 18], [18, 152], [242, 152]],
+    "features": [
+      { "kind": "socket", "at": [146, 118], "size": [18, 22] }
+    ]
+  },
+  "board": [
+    { "kind": "window", "at": [130, 85], "r": 58 },
+    { "kind": "socket", "at": [152, 26], "size": [10, 14] },
+    { "kind": "socket", "at": [146, 118], "size": [18, 22] },
+    { "kind": "pad", "at": [118, 74] },
+    { "kind": "pad", "at": [118, 82] }
+  ],
+  "button": {
+    "at": [118, 74],
+    "bridge": {
+      "to": [118, 82],
+      "labels": ["TP1", "TP2"]
+    },
+    "what": "the TP1 and TP2 test pads next to the eMMC chip near the center of the PCB (between U1 and U9): bridge them briefly while plugging in PoE power, then release after ~2 seconds"
+  },
+  "port": { "edge": "right", "at": 33, "kind": "micro-usb", "inset": 98 },
+  "cord": { "at": [155, 130], "toward": "bottom", "kind": "poe" },
+  "steps": ["screws", "cover", "plug", "hold", "cord"],
+  "labels": {
+    "screws": "Remove the 4 screws holding the rear plastic cover",
+    "cover": "Lift the rear cover off to expose the mainboard",
+    "plug": "Plug a Micro-USB data cable into J2 (top-right edge of the PCB)",
+    "hold": "Bridge TP1 and TP2 next to the eMMC chip with tweezers",
+    "cord": "Plug in PoE Ethernet (or 12 V DC), wait ~2 s, then remove the bridge"
+  },
+  "ready": { "seconds": 3, "says": "In Rockchip PX30 MaskROM (2207:330d). Release the TP1–TP2 bridge before clicking Connect." }
+}

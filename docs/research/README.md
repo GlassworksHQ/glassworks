@@ -347,6 +347,12 @@ This page is the index of every note. Notes about one device live with its frame
 |---|---|
 | [hardware.md](../../frames/apolosign-calendar/research/hardware.md) | Phase 0 hardware research for the Apolosign 15.6", 21.5", and 27" Digital Calendar family (`FA1569T`/`FA158AT`/`WF1589T`, `FA2169T`/`WF2189T`, `FA2769T`/`FA2769T4K`): RK3576, 4 GB RAM, 64 GB storage, Google EDLA-certified Android 15–16, zero-collision Play Console device codenames, live 21.5" owner logs (no camera, no battery, ambient light sensor, RK3576 mic HAL noise gate, `com.elclcd.screensaver` overlay), and Day-1 verification checklist (read, untested) |
 
+### Dahua VTH5341G-W ([`frames/dahua-vth5341g/`](../../frames/dahua-vth5341g/README.md))
+
+| File | What's in it |
+|---|---|
+| [hardware.md](../../frames/dahua-vth5341g/research/hardware.md) | Full Day-1 hardware bring-up on the PX30-based Dahua `DHI-VTH5341G-W` (`V4.400.0000003.0.R`, 1024×600 PoE + Wi-Fi Android 8.1): `TP1`↔`TP2` MaskROM entry (`2207:330d`), unmodified `rkbin` `px30_ddr_333MHz_v2.12.bin` + `px30_usbplug_v1.42.bin` `ResetDevice(6)` RAM handoff into stock U-Boot RockUSB Loader (no 32 MiB read wall, U-Boot never modified), verified stock backups, Magisk v31.1 + reversible `.replace` debloat of all 22 stock Dahua APKs and 8 native daemons, `rmmod lamydriver` + standard `/sys/class/gpio` wired I/O (outputs `gpio13`/`17`, 8 alarm inputs `gpio99`–`111`, SARADC CH1 tamper), and software `adb reboot loader` Undo (verified, 2026-12-26) |
+
 ### Generic Android ([`frames/generic-android/`](../../frames/generic-android/README.md))
 
 | Note | Question |

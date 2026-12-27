@@ -37,6 +37,8 @@ CHANGELOGS = {
     'nspanel': 'frames/sonoff-nspanel-pro-120/CHANGELOG.md',
     'nspanel-gen2-frame': 'frames/sonoff-nspanel-pro-gen2/FRAME-CHANGELOG.md',
     'nspanel-gen2': 'frames/sonoff-nspanel-pro-gen2/CHANGELOG.md',
+    'dahua-vth-frame': 'frames/dahua-vth5341g/FRAME-CHANGELOG.md',
+    'dahua-vth': 'frames/dahua-vth5341g/CHANGELOG.md',
 }
 
 
@@ -111,9 +113,10 @@ class TheRepoFrames(unittest.TestCase):
         self.lines, self.users, self.frame_rel = plan_mod.lines_and_frames(self.frames)
 
     def test_three_app_lines_each_built_once(self):
-        self.assertEqual(['aqara-s1-plus', 'generic-android', 'generic-android-legacy', 'shelly-wall-display-x1i',
+        self.assertEqual(['aqara-s1-plus', 'dahua-vth5341g', 'generic-android', 'generic-android-legacy', 'shelly-wall-display-x1i',
                           'shelly-wall-display-x2i', 'shelly-wall-display-xl', 'sonoff-nspanel-pro-120', 'sonoff-nspanel-pro-gen2'], sorted(self.lines))
         self.assertEqual(['aqara-s1-plus'], self.users['aqara-s1-plus'])
+        self.assertEqual(['dahua-vth5341g'], self.users['dahua-vth5341g'])
         self.assertEqual(['apolosign-calendar', 'generic-android', 'google-pixel-tablet', 'lululemon-mirror-1.1', 'samsung-galaxy-tab-a-10-1-2016', 'samsung-galaxy-tab-a-10-1-2019'], self.users['generic-android'])
         self.assertEqual(['generic-android', 'lululemon-mirror'], self.users['generic-android-legacy'])
         self.assertEqual(['shelly-wall-display-x1i'], self.users['shelly-wall-display-x1i'])
@@ -123,7 +126,7 @@ class TheRepoFrames(unittest.TestCase):
         self.assertEqual(['sonoff-nspanel-pro-gen2'], self.users['sonoff-nspanel-pro-gen2'])
 
     def test_the_frame_releases(self):
-        self.assertEqual({'aqara-s1-plus': 'signed', 'lululemon-mirror': 'notice', 'lululemon-mirror-1.1': 'signed',
+        self.assertEqual({'aqara-s1-plus': 'signed', 'dahua-vth5341g': 'signed', 'lululemon-mirror': 'notice', 'lululemon-mirror-1.1': 'signed',
                           'shelly-wall-display-x1i': 'signed', 'shelly-wall-display-x2i': 'signed', 'shelly-wall-display-xl': 'signed',
                           'sonoff-nspanel-pro-120': 'signed', 'sonoff-nspanel-pro-gen2': 'signed'},
                          {k: v['bundle'] for k, v in self.frame_rel.items()})
@@ -214,6 +217,7 @@ class TheRepoFrames(unittest.TestCase):
         tags = {(i['kind'], i['name']): i['tag'] for i in p['items']}
         self.assertEqual({
             ('line', 'aqara-s1-plus'): 'aqara-s1-plus-v1.2.3',
+            ('line', 'dahua-vth5341g'): 'dahua-vth5341g-v1.2.3',
             ('line', 'generic-android'): 'generic-android-v1.2.3',
             ('line', 'generic-android-legacy'): 'generic-android-legacy-v1.2.3',
             ('line', 'shelly-wall-display-x1i'): 'shelly-wall-display-x1i-v1.2.3',
@@ -222,6 +226,7 @@ class TheRepoFrames(unittest.TestCase):
             ('line', 'sonoff-nspanel-pro-120'): 'sonoff-nspanel-pro-120-v1.2.3',
             ('line', 'sonoff-nspanel-pro-gen2'): 'sonoff-nspanel-pro-gen2-v1.2.3',
             ('frame', 'aqara-s1-plus'): 'frames/aqara-s1-plus/v1.2.3',
+            ('frame', 'dahua-vth5341g'): 'frames/dahua-vth5341g/v1.2.3',
             ('frame', 'lululemon-mirror'): 'frames/lululemon-mirror/v1.2.3',
             ('frame', 'lululemon-mirror-1.1'): 'frames/lululemon-mirror-1.1/v1.2.3',
             ('frame', 'shelly-wall-display-x1i'): 'frames/shelly-wall-display-x1i/v1.2.3',
@@ -293,7 +298,8 @@ class Due(Fixture):
         self.assertTrue(any('nothing is due' in e for e in p['errors']))
 
     def test_one_point_oh_with_every_section(self):
-        self.sections(app=['1.0.0'], generic=['1.0.0'], shelly_x1i=['1.0.0'], shelly_x1i_frame=['1.0.0'],
+        self.sections(app=['1.0.0'], generic=['1.0.0'], dahua_vth=['1.0.0'], dahua_vth_frame=['1.0.0'],
+                      shelly_x1i=['1.0.0'], shelly_x1i_frame=['1.0.0'],
                       shelly_x2i=['1.0.0'], shelly_x2i_frame=['1.0.0'],
                       shelly_xl=['1.0.0'], shelly_xl_frame=['1.0.0'], s1_frame=['1.0.0'], mirror_frame=['1.0.0'],
                       mirror11_frame=['1.0.0'], nspanel=['1.0.0'], nspanel_frame=['1.0.0'],
@@ -302,14 +308,14 @@ class Due(Fixture):
         self.edit('lululemon-mirror-1.1', lambda d: d['release']['frame'].pop('needsApp'))
         p = self.plan()
         self.assertEqual([], p['errors'])
-        self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
+        self.assertEqual({('line', 'aqara-s1-plus'), ('line', 'dahua-vth5341g'), ('line', 'generic-android'), ('line', 'generic-android-legacy'),
                           ('line', 'shelly-wall-display-x1i'), ('line', 'shelly-wall-display-x2i'), ('line', 'shelly-wall-display-xl'), ('line', 'sonoff-nspanel-pro-120'),
                           ('line', 'sonoff-nspanel-pro-gen2'),
-                          ('frame', 'aqara-s1-plus'), ('frame', 'lululemon-mirror'), ('frame', 'lululemon-mirror-1.1'),
+                          ('frame', 'aqara-s1-plus'), ('frame', 'dahua-vth5341g'), ('frame', 'lululemon-mirror'), ('frame', 'lululemon-mirror-1.1'),
                           ('frame', 'shelly-wall-display-x1i'), ('frame', 'shelly-wall-display-x2i'), ('frame', 'shelly-wall-display-xl'), ('frame', 'sonoff-nspanel-pro-120'),
                           ('frame', 'sonoff-nspanel-pro-gen2')}, due(p))
         # One item per line, however many frames run it.
-        self.assertEqual(16, len(p['items']))
+        self.assertEqual(18, len(p['items']))
         s1 = by(p, 'line', 'aqara-s1-plus')
         self.assertEqual(s1_marked_latest(), s1['latest'])
         self.assertTrue(by(p, 'line', 'generic-android')['latest'])
@@ -558,10 +564,10 @@ class Channel(Fixture):
 class DryRun(Fixture):
     def test_a_dry_run_before_the_sections_builds_everything_with_unreleased(self):
         p = self.plan(dry_run=True)
-        self.assertEqual(16, len(due(p)))
+        self.assertEqual(18, len(due(p)))
         self.assertEqual({'Unreleased'}, {i['notes'] for i in p['items']})
         # One per item, and the S1 frame's: at 1.0.0 the S1 app is older than the 1.1.0 its bundle needs.
-        self.assertEqual(17, len(p['warnings']))
+        self.assertEqual(19, len(p['warnings']))
         self.assertTrue(any('needs the aqara-s1-plus app 1.1.0' in w for w in p['warnings']))
         self.assertIn('dry run', plan_mod.summary(p))
         self.assertIn('not published', plan_mod.summary(p))

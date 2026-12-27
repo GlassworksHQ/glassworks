@@ -154,6 +154,20 @@
       "sha256": "1e06a750c82b2baa18f08e762a3025a5349d1a8f261fec29dfb97d167b3ec072",
       "license": "LicenseRef-Silabs-MSLA AND Zlib AND BSD-3-Clause",
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/sonoff-nspanel-pro-gen2/tools/radio (built with frames/sonoff-nspanel-pro-gen2/tools/radio/build.sh)"
+    },
+    {
+      "name": "px30-ddr",
+      "url": "https://raw.githubusercontent.com/rockchip-linux/rkbin/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_ddr_333MHz_v2.12.bin",
+      "sha256": "285a87e760a3586953f637b6de0fe80745b0ecf455dfb052bc3ecfc8b756cb7e",
+      "license": "LicenseRef-Rockchip-rkbin",
+      "source": "https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_ddr_333MHz_v2.12.bin (unmodified Rockchip PX30 MaskROM DDR init helper)"
+    },
+    {
+      "name": "px30-usbplug",
+      "url": "https://raw.githubusercontent.com/rockchip-linux/rkbin/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_usbplug_v1.42.bin",
+      "sha256": "3886c1552e64274c614852d4447c9f1b8def67048b7209e1bc0a5c2283e8b362",
+      "license": "LicenseRef-Rockchip-rkbin",
+      "source": "https://github.com/rockchip-linux/rkbin/blob/3e288fe814e059dd06833495f845cab04ac20a5c/bin/rk33/px30_usbplug_v1.42.bin (unmodified Rockchip PX30 MaskROM RAM usbplug)"
     }
   ]
 }

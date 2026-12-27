@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { HOME, PKG, VENDOR_APPS } from '../src/app';
+import { provision, unprovision } from '../src/provision';
+import { FakeVthAndroid } from './fakes';
+
+describe('Dahua VTH5341G-W provisioning & Undo', () => {
+  it('installs Glassworks, disables all 22 Dahua apps, and sets Device Owner + HOME', async () => {
+    const panel = new FakeVthAndroid();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]), timezone: 'Europe/Madrid' });
+    expect(panel.installed.has(PKG)).toBe(true);
+    expect(panel.deviceOwner).toBe(true);
+    expect(panel.home).toBe(HOME);
+    for (const pkg of VENDOR_APPS) expect(panel.disabled.has(pkg)).toBe(true);
+  });
+
+  it('unprovisions cleanly: removes Glassworks, deletes Magisk debloat module, re-enables Dahua apps, and queues Loader reboot', async () => {
+    const panel = new FakeVthAndroid();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const res = await unprovision(panel, () => {}, async () => {}, 5000, { rebootToLoader: true });
+    expect(res.app).toBe('removed');
+    expect(res.inRecovery).toBe(true);
+    expect(panel.installed.has(PKG)).toBe(false);
+    expect(panel.debloatModulePresent).toBe(false);
+    expect(panel.loaderRebootQueued).toBe(true);
+    for (const pkg of VENDOR_APPS) expect(panel.disabled.has(pkg)).toBe(false);
+  });
+});
