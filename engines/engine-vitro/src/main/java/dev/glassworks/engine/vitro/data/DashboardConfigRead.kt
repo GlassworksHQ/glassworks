@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.data
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import org.json.JSONObject
 
 /**
@@ -19,6 +21,22 @@ internal object DashboardConfigRead {
 
     /** Reads a config ([LovelaceParser.parseDashboard]); tests make it throw. */
     @Volatile internal var parse: (JSONObject) -> DashboardConfig = LovelaceParser::parseDashboard
+
+    /**
+     * Sends [msg], `lovelace/config` for [urlPath], with its answer to [answer]. Not for HA's Home panel or its summary
+     * panels, which have no Lovelace config: their configs are their strategies ([HomeDashboardStrategy.config],
+     * [StrategyPanels.config]), which [GeneratedDashboards.start] generates. Those are answered on the transport's timer, as HA's answer would
+     * come, off the caller's locks.
+     */
+    fun requestConfig(transport: HaWsTransport, urlPath: String?, msg: JSONObject, answer: (JSONObject) -> Unit) {
+        val own = when (urlPath) {
+            HomeDashboardStrategy.PANEL -> HomeDashboardStrategy.config(null, null)
+            in StrategyPanels.ALL -> StrategyPanels.config(urlPath!!)
+            else -> null
+        }
+        if (own == null) transport.request(msg, onResult = answer)
+        else transport.schedule(0) { answer(JSONObject().put("success", true).put("result", own)) }
+    }
 
     /** Hands [config], read, to [listener] for [urlPath]; or, when it can't be read, its failure. */
     fun deliver(listener: HaDashboardClient.Listener, urlPath: String?, config: JSONObject) {

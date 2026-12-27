@@ -67,9 +67,13 @@ class CallsTest {
     private val screenLog = ArrayList<String>()
     private var screenVideo: CallVideo? = null
     private val screen = object : CallScreen {
-        override fun incoming(caller: String, camera: Boolean) { screenLog += "incoming $caller${if (camera) ", on camera" else ""}" }
+        override fun incoming(caller: String, camera: Boolean, action: CallAction?) {
+            screenAction = action
+            screenLog += "incoming $caller${if (camera) ", on camera" else ""}"
+        }
         override fun calling(target: String, camera: Boolean) { screenLog += "calling $target${if (camera) ", on camera" else ""}" }
-        override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?) {
+        override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?, action: CallAction?) {
+            screenAction = action
             screenVideo = video
             screenLog += "in call $peer${if (muted) " muted" else ""}${camera?.let { if (it.on) " camera on" else " camera off" } ?: ""}"
         }
@@ -79,6 +83,7 @@ class CallsTest {
         }
         override fun dismiss() { screenLog += "dismiss" }
     }
+    private var screenAction: CallAction? = null
     private val ringer = object : Ringer {
         override fun start() { log += "ring" }
         override fun stop() { log += "ringer off" }
@@ -108,9 +113,122 @@ class CallsTest {
 
     @After fun stop() { thread.shutdownNow() }
 
+    private var configured = CallAction.Config("Open gate")
+    private var presses = 0
+    private var now = 1_000L
+    private fun withButton(gate: PanelGate? = null) = Calls(sip, mic, speaker, screen, ringer, thread,
+        changed = {}, rang = {}, log = {}, gate = gate,
+        elapsedMs = { now }, actionConfig = { peer -> configured.takeIf { SipConfig.matchesCaller(peer, "gate") } },
+        actionPressed = { presses++ })
+
+    @Test fun `a single press for the accepted SIP caller fires before or after answering, ignoring a double tap`() {
+        val c = withButton()
+        sip.send(SipEvent.Incoming("a", "sip:other@192.0.2.10", "gate"))
+        assertNull(screenAction)
+        sip.send(SipEvent.Incoming("busy", "sip:gate@192.0.2.10", null))
+        sip.send(SipEvent.Established("a"))
+        assertNull(screenAction)
+        sip.send(SipEvent.Closed("a", ""))
+        sip.send(SipEvent.Incoming("b", "sip:gate@192.0.2.10", "Street"))
+        val button = checkNotNull(screenAction)
+        assertEquals("Open gate", button.config.label)
+        assertEquals(0, presses)
+        button.press()
+        button.press()
+        settle()
+        assertEquals(1, presses)
+        assertTrue(c.state is Calls.State.Ringing)
+        assertNull(c.answer(here = true))
+        sip.send(SipEvent.Established("b", media = RECEIVING))
+        val video = screenVideo
+        assertNull(c.mute(true))
+        sip.send(SipEvent.Incoming("busy", "sip:other@192.0.2.10", "Other"))
+        assertEquals(1, presses)
+        assertTrue(button === screenAction)
+        button.press()
+        now += 2_000
+        button.press()
+        settle()
+        assertEquals(2, presses)
+        assertTrue((c.state as Calls.State.InCall).muted)
+        assertTrue(screenVideo === video)
+        assertTrue(mic.isHeld && speaker.isHeld)
+        c.endNow()
+    }
+
+    @Test fun `the call phase controls the button and a stale ringing button cannot request a connected action`() {
+        val c = withButton()
+        val ring = SipEvent.Incoming("door", "sip:gate@192.0.2.10", null)
+        configured = configured.copy(whenShown = CallAction.RINGING)
+        sip.send(ring)
+        val ringing = checkNotNull(screenAction)
+        sip.send(SipEvent.Established("door"))
+        assertNull(screenAction)
+        ringing.press()
+        sip.send(SipEvent.Closed("door", ""))
+        assertEquals(0, presses)
+        configured = configured.copy(whenShown = CallAction.IN_CALL)
+        sip.send(ring)
+        assertNull(screenAction)
+        sip.send(SipEvent.Established("door"))
+        checkNotNull(screenAction).press()
+        settle()
+        assertEquals(1, presses)
+        c.endNow()
+    }
+
+    @Test fun `even a trusted panel that calls itself the door never gets the SIP button`() {
+        val c = withButton(Gate(trust = true))
+        sip.send(SipEvent.Incoming("kitchen", "sip:gate@192.0.2.10", "gate", PanelCall("192.0.2.10", null, null)))
+        assertTrue(c.state is Calls.State.Ringing)
+        assertNull(screenAction)
+        sip.send(SipEvent.Established("kitchen"))
+        assertTrue(c.state is Calls.State.InCall)
+        assertNull(screenAction)
+        assertEquals(0, presses)
+        c.endNow()
+    }
+
+    @Test fun `a closed or changed card or a delayed command cannot fire on a later call`() {
+        val c = withButton()
+        val call = SipEvent.Incoming("same", "sip:gate@192.0.2.10", null)
+        sip.send(call)
+        val old = checkNotNull(screenAction)
+        assertNull(c.hangUp())
+        old.press()
+        sip.send(SipEvent.Closed("same", ""))
+        sip.send(call)
+        now += 3_000
+        old.press()
+        val current = checkNotNull(screenAction)
+        assertTrue(old !== current)
+        configured = CallAction.Config("Other door")
+        current.press()
+        settle()
+        now += 3_000
+        configured = CallAction.Config("Open gate")
+        val release = java.util.concurrent.CountDownLatch(1)
+        thread.execute { release.await(5, TimeUnit.SECONDS) }
+        current.press()
+        now += 10_000
+        release.countDown()
+        settle()
+        assertEquals(0, presses)
+        sip.send(SipEvent.Closed("same", ""))
+        assertNull(c.dial("sip:gate@192.0.2.10"))
+        sip.send(SipEvent.Outgoing("out", "sip:gate@192.0.2.10"))
+        sip.send(SipEvent.Established("out"))
+        assertNull(screenAction)
+        current.press()
+        settle()
+        assertEquals(0, presses)
+        c.endNow()
+    }
+
     /** A gate that trusts or refuses every panel's answer. */
     private inner class Gate(var trust: Boolean) : PanelGate {
-        override fun incoming(callId: String, call: PanelCall) = PanelGate.Check.Refused(CallSignature.Verdict.UNKNOWN_PANEL, null)
+        override fun incoming(callId: String, call: PanelCall) =
+            if (trust) PanelGate.Check.Trusted("kitchen", "gate") else PanelGate.Check.Refused(CallSignature.Verdict.UNKNOWN_PANEL, null)
         override fun answerHeader(callId: String, panelId: String): String? = null
         override fun answered(callId: String, panelId: String, call: PanelCall) =
             if (trust) PanelGate.Check.Trusted(panelId, "Kitchen") else PanelGate.Check.Refused(CallSignature.Verdict.BAD_SIGNATURE, panelId)

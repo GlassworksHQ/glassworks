@@ -5,6 +5,7 @@
 package dev.glassworks.platform
 
 import android.os.Build
+import android.view.View
 import android.view.WindowManager
 
 /**
@@ -18,4 +19,10 @@ object OverlayWindow {
     fun type(sdk: Int = Build.VERSION.SDK_INT): Int =
         if (sdk >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else WindowManager.LayoutParams.TYPE_PHONE
+
+    /** Adds [view] as an overlay window, guarding its root against a missing autofill service (#4660). */
+    fun add(wm: WindowManager, view: View, params: WindowManager.LayoutParams) {
+        Platform.guardAutofill(view)
+        wm.addView(view, params)
+    }
 }

@@ -13,14 +13,21 @@ const builds = [
   { line: 'legacy', abi: 'armeabi-v7a', android: 'Android 6–7', bits: 32 },
 ] as const;
 
-export function ApkDownload({ lines, load = loadRelease, primary = true, detectHref }: {
+export function ApkDownload({ lines, load = loadRelease, primary = true, detectHref, buildIndex, onBuildChange }: {
   primary?: boolean;
   detectHref?: string;
   lines: NonNullable<Installer['onDevice']>['lines'];
   load?: (line: string) => Promise<Release>;
+  buildIndex?: number;
+  onBuildChange?: (index: number) => void;
 }) {
   const t = useKilnT();
-  const [index, setIndex] = useState(0);
+  const [internalIndex, setInternalIndex] = useState(0);
+  const index = buildIndex ?? internalIndex;
+  const setIndex = (next: number) => {
+    if (onBuildChange) onBuildChange(next);
+    else setInternalIndex(next);
+  };
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ line: string; release: Release }>();
   const build = builds[index] ?? builds[0];

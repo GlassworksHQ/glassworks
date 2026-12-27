@@ -670,6 +670,30 @@ class IslandOverflowTest {
         assertEquals(0f, island.exactTrimCss(), 0f)
         island.release()
     }
+
+    @Test fun aWaitingTileDoesNotInheritOrReapplyThePagesOverflow() {
+        val island = gridIsland()
+        showInSlot(island)
+        connect()
+        resizeBelow(island, 73.6)
+        val page = pageView()
+        assertEquals(578, page.height)
+        island.showWaitingError("late")
+        // A global layout before the next frame must not replace the temporary margin.
+        scroll.viewTreeObserver.dispatchOnGlobalLayout()
+        assertEquals(1 - 578, (page.layoutParams as FrameLayout.LayoutParams).bottomMargin)
+        relayoutScroll()
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(64))
+        relayoutScroll()
+        assertEquals(1, page.height)
+        resizeBelow(island, 120.0)
+        assertEquals(1, page.height)
+        assertEquals(74, island.overflowBottomPx)
+        island.scriptArrived()
+        relayoutScroll()
+        assertEquals(578, page.height)
+    }
+
     @Test fun aCardThatRunsPastTheBottomOfItsFixedSlotDrawsOverTheNextRowWithoutPushingIt() {
         val island = gridIsland()
         showInSlot(island)

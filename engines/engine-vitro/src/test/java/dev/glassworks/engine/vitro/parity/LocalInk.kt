@@ -26,6 +26,10 @@ internal object LocalInk {
     /** Whether two pixels are one color to this reader. */
     fun same(a: Int, c: Int) = distance(a, c) <= FLAT
 
+    /** Even one strip of a second shade can pass for the antialiased tip of a clipped letter. */
+    fun flatRow(px: IntArray, w: Int, y: Int, color: Int, bg: Int): Boolean =
+        spans(px, w, y, color).all { same(px[it.first], bg) }
+
     private fun spans(px: IntArray, w: Int, y: Int, color: Int): List<IntRange> {
         val line = mutableListOf<IntRange>()
         var i = y * w

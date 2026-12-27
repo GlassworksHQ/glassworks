@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.HeaderAction
+import dev.glassworks.engine.vitro.ui.HeaderActions
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.cardFailedInIsland
 import org.json.JSONObject
@@ -488,11 +489,11 @@ class WebFallbackTest {
     }
 
     /**
-     * The Home panel's overview stays native. An admin opening an area gets HA's editor in place.
+     * The Home panel's overview stays native. An admin opening Other devices gets HA's assignment dialog in place.
      * HA's page going around the panel (its subviews, its root, the
      * overview, its editor) stays HA's page, and a registry change (which generates the panel again) doesn't load it again.
      */
-    @Test fun anAdminOpensAnAreaFromNativeHomeWithoutReloadingTheFrontend() {
+    @Test fun anAdminOpensOtherDevicesFromNativeHomeWithoutReloadingTheFrontend() {
         server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
         server.dashboardConfig = views(living)
         val p = page()
@@ -505,11 +506,10 @@ class WebFallbackTest {
         assertNull("the overview drawn natively: ${pageFallback()?.loads} ${vv.dashboard?.views?.firstOrNull()?.let { WebFallback.viewReason(it) }}", pageFallback())
         assertEquals(View.VISIBLE, vv.visibility)
         assertEquals("overview", vv.dashboard!!.views[vv.currentViewIndex].path)
-        // An area's view: HA's frontend, once.
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
+        p.load("$base/home/other-devices")
+        awaitMain("Other devices in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
         val fp = pageFallback()!!
-        assertEquals(listOf("$base/home/areas-lounge"), fp.loads.toList())
+        assertEquals(listOf("$base/home/other-devices"), fp.loads.toList())
         assertEquals(View.GONE, vv.visibility)
         for (url in listOf("$base/home/overview", "$base/home/areas-lounge", "$base/home", "$base/home/media-players",
             "$base/home/other-devices", "$base/home/areas-attic", "$base/home/overview?edit=1")) {
@@ -519,7 +519,7 @@ class WebFallbackTest {
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
         Thread.sleep(300)
         idle()
-        assertEquals("loaded once, never again", listOf("$base/home/areas-lounge"), fp.loads.toList())
+        assertEquals("loaded once, never again", listOf("$base/home/other-devices"), fp.loads.toList())
         assertEquals("never restarted", 0, fp.restarts)
         assertEquals(View.GONE, vv.visibility)
     }
@@ -560,16 +560,34 @@ class WebFallbackTest {
         val view = vitroView(p).let { it.dashboard!!.views[it.currentViewIndex] }
         assertEquals("areas-lounge", view.path)
         assertEquals("Desk", view.sections.last().cards.first().raw.getString("heading"))
+        assertFalse(view.sections.last().cards.first().raw.has("tap_action"))
+        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vitroView(p), true).overflow)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
-    /** An admin starting on the same area gets HA's in-place editor once the views are known. */
-    @Test fun aColdStartOnAHomePanelViewHAsFrontendDrawsGoesThereOnceTheViewsAreKnown() {
-        server.areaRegistry = org.json.JSONArray("""[{"area_id": "lounge", "name": "Lounge"}]""")
-        val p = page(settings.copy(dashboard = "$base/home/areas-lounge"))
-        p.load("$base/home/areas-lounge")
-        awaitMain("the area's view in HA's frontend") { pageFallback()?.loads?.isNotEmpty() == true }
-        assertEquals(listOf("$base/home/areas-lounge"), pageFallback()!!.loads.toList())
-        assertEquals(View.GONE, vitroView(p).visibility)
+    @Test fun roomVisitsReuseTheOverviewAndTheConnectionsUser() {
+        val url = "$base/home/overview"
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("home" to "home")
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"empty","name":"Empty"},{"area_id":"hall","name":"Hall"}]""")
+        val p = page(settings.copy(dashboard = url))
+        p.load(url)
+        val vv = vitroView(p)
+        awaitMain("overview built") { vv.viewCache[0] != null }
+        val overview = vv.viewCache[0]
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        for (room in listOf("empty", "hall")) {
+            p.load("$base/home/areas-$room")
+            awaitMain("room built") { vv.dashboard?.views?.getOrNull(vv.currentViewIndex)?.path == "areas-$room" && vv.currentViewOnScreen }
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
+        }
+        p.load(url)
+        awaitMain("returned to overview") { vv.currentViewIndex == 0 && vv.currentViewOnScreen }
+        assertTrue(overview === vv.viewCache[0])
+        assertEquals(1, server.commands("auth/current_user").size)
+        assertEquals(1, server.commands("get_states").size)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
     /** Recovery mode from a cold start: the Home panel's recovery-mode view is HA's frontend's, as on a load once known. */
