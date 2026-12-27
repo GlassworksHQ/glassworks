@@ -261,8 +261,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // The icon over the lines stands in the middle of the card, the lost px over and under it.
         if (verticalInfo && kotlin.math.abs(grownPx) > 1) mushroomColumn?.offsetTopAndBottom(grownPx / 2)
         if (!verticalInfo) tileContainer?.let {
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
+            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
         }
         layOutFromOriginY()
         spillIcon()

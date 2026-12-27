@@ -109,13 +109,15 @@ internal class TileLabelColumn(context: Context) : LinearLayout(context) {
     private var startOffsetPx = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
 
-    /** When the icon or gap has a fraction, keep it from the icon's snapped start. ExactOrigin.alignTileText
-     * carries the icon start's own fraction. At 0.75x the two 10 CSS px spaces are 7.5 px each (#4339). */
+    /** Keep the fractions of both 10 CSS px spaces and the 36 CSS px icon (#4339). On the left,
+     * ExactOrigin.alignTile carries the icon start's own fraction. On the right the column takes the
+     * entire inset, and the lines follow the card's exact right edge. */
     fun placeStart(ctx: VitroCardContext, over: Float, near: Int, far: Int, rtl: Boolean) {
         val pad = 10f * ctx.dp
-        val afterIcon = (36f * ctx.dp - ctx.px(36f)) + (pad - ctx.px(10f))
+        val padLoss = pad - ctx.px(10f)
+        val afterIcon = (36f * ctx.dp - ctx.px(36f)) + padLoss
         startOffsetPx = when {
-            rtl -> far - over
+            rtl -> far - over - padLoss - afterIcon
             afterIcon == 0f -> over - near
             else -> Math.round(over + pad) - near - ctx.px(10f) + afterIcon
         }

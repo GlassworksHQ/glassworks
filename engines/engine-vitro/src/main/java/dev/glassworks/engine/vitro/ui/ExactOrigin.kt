@@ -246,19 +246,23 @@ internal object ExactOrigin {
     }
 
     /**
-     * hui-tile-card's content, from the card's fraction. Its icon is the 1 px border snapped to whole device px, less
-     * ha-tile-container's `margin: calc(-1 * var(--ha-card-border-width, 1px))`, plus `.content`'s [padDp] past the
-     * card's left (14.5 px at 1.5x), and its name a whole number of px further, so one move of the [content] column
-     * puts both where GeckoView draws them: snap(f, offset) less round_half_up(offset), 0 or -1 px. Called right after
-     * the card lays its content out, each pass.
+     * Snap the tile content once for the icon. The name and state keep the fraction GeckoView draws
+     * their glyphs from (#2230). From the right, TileLabelColumn already accounts for the entire inset.
+     * Carry the right edge's fraction and subtract the move the whole column just got (#4339).
      */
-    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float) {
+    fun alignTile(card: CardSurface, content: View, borderDp: Float, padDp: Float, name: View, state: View) {
         val f = of(card)
-        if (f == 0f) return
         val dp = card.resources.displayMetrics.density
         val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
-        val delta = snap(f, offset) - roundHalfUp(offset)
+        val snapped = snap(f, offset)
+        val delta = if (f == 0f) 0 else snapped - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
+        val origin = if (pageRtl(card)) {
+            val extra = exactWidthOf(card)?.minus(card.width) ?: 0f
+            f + extra - delta
+        } else (f + offset - snapped).toFloat()
+        (name as? GeckoCutText)?.textOriginPx = origin
+        (state as? GeckoCutText)?.textOriginPx = origin
     }
 
     /**
@@ -439,21 +443,6 @@ internal object ExactOrigin {
         insetDp = ctx.dp
         insetModPx = modPx
         return insetAu
-    }
-
-    /**
-     * The name and state lines of a tile whose content [alignTile] just placed, drawn from the content's exact origin
-     * (#2230): the same offset unsnapped. GeckoView snaps the icon's box but draws text glyphs at the fraction, so
-     * each line gets what the snap took as its draw-time origin ([GeckoCutText.textOriginPx]): −0.5 px for a card at a
-     * whole px at 1.5x (14.5 drawn at 15), 0 where the fraction lands the content on a whole px. Layout only.
-     */
-    fun alignTileText(card: CardSurface, borderDp: Float, padDp: Float, name: View, state: View) {
-        val dp = card.resources.displayMetrics.density
-        val f = of(card)
-        val offset = card.paddingLeft - borderDp * dp + padDp * dp.toDouble()
-        val origin = (f + offset - snap(f, offset)).toFloat()
-        (name as? GeckoCutText)?.textOriginPx = origin
-        (state as? GeckoCutText)?.textOriginPx = origin
     }
 }
 

@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CarrierParams
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -343,12 +344,21 @@ class TileSourcePortTest {
             HaLocale.set(saved.copy(language = "he"), notify = false)
             put("sensor.room", "דולק", mapOf("friendly_name" to "מאוורר"))
             val tile = TileCardView(ctx(), card("""{"type":"tile","entity":"sensor.room"}"""))
-            layoutTile(tile, 180, 421)
             val lines = listOf(tile.titleView, tile.stateView)
-            val starts = paintedStarts(tile, lines).zip(lines) { x, line ->
-                tile.width - (x + line.width + (line as GeckoCutText).textOriginPx)
+            // Also try a stack cell starting 0.375 px before its view and ending 0.125 px past it.
+            for (fractional in listOf(false, true)) {
+                if (fractional) tile.layoutParams = CarrierParams(421, 180).apply {
+                    originFraction = -0.375f
+                    exactWidthPx = 421.5f
+                    widthKnown = true
+                }
+                layoutTile(tile, 180, 421)
+                val right = if (fractional) 421.125f else 421f
+                val starts = paintedStarts(tile, lines).zip(lines) { x, line ->
+                    right - (x + line.width + (line as GeckoCutText).textOriginPx)
+                }
+                assertEquals(listOf(inset, inset), starts)
             }
-            assertEquals(listOf(inset, inset), starts)
         } finally {
             HaLocale.set(saved, notify = false)
         }
@@ -384,9 +394,10 @@ class TileSourcePortTest {
             layoutTile(tile, 180, 421)
             val lines = all(tile).filterIsInstance<android.widget.TextView>()
             val starts = paintedStarts(lines.first().parent as View, lines)
-            // The right CSS edge extends 0.3 px past the column at 1.3x, opposite the LTR shift.
+            // 1.3x: the 1 px border minus 1.3 px of margin gives back 0.3 px on the right.
+            // The 46.8 px icon takes 0.8 px more than its view, so the text moves 0.5 px left.
             assertEquals(2, starts.size)
-            for (x in starts) assertEquals(0.3f, x, 0.001f)
+            for (x in starts) assertEquals(-0.5f, x, 0.001f)
         } finally {
             app.flags = flags
         }
