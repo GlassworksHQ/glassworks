@@ -11,7 +11,7 @@ import java.io.File
 class ReadmeExampleTest {
     fun check(file: File, pinned: ShardKey?): String {
         val shard = ShardPackage.open(file, expectedKey = pinned)
-        val panel = ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")
+        val panel = ShardPanel(apiVersion = 1, sdkInt = 27, abi = "armeabi-v7a")
         shard.installableOn(panel)?.let { return "Can't install: ${it.message}" }
         return "${shard.manifest.name} ${shard.manifest.version}, key ${shard.publisher.fingerprint}"
     }
@@ -20,7 +20,7 @@ class ReadmeExampleTest {
         val key = ShardSigningKey.generate()
         val manifest = ShardManifest(
             id = "hello", name = "Hello", version = "1.0.0", publisher = "Example",
-            main = "com.example.hello.HelloShard", apiVersion = 1, minApp = "1.2.0", minSdk = 26,
+            main = "com.example.hello.HelloShard", apiVersion = 1, minSdk = 26,
             abis = emptyList(), uses = emptyList(),
         )
         val files = mapOf("classes.dex" to classes, "icon.svg" to icon, "words/en.json" to english)

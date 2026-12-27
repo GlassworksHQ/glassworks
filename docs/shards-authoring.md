@@ -532,8 +532,7 @@ one your shard needs: `shard { apiVersion }`, by default the newest the plugin k
   - `ShardContext` and the hosts, which the panel implements, gain members freely. You only call them.
   - Classes keep every constructor they had.
 - **Set `apiVersion` to the lowest your shard needs** if you want it on older panels. Use only what that version has.
-- **`minApp`** is the oldest Glassworks your shard runs on, 1.2.0 by default, and the manifest's `minSdk` the oldest
-  Android.
+- **`minSdk`** (from `android.defaultConfig.minSdk`) is the oldest Android your shard runs on, 26 (Android 8) or later. Compatibility with Glassworks is determined by `apiVersion` and the package format, not by a frame's app version. The current plugin writes package format 2 even when `apiVersion` is 1, so older preview panels that only read format 1 need an app update before they can install newly built packages.
 
 The SDK's public API is pinned in [`libs/shard-sdk/api/shard-sdk.api`](../libs/shard-sdk/api/shard-sdk.api), and CI
 keeps a hello shard built against each released SDK to check that new panels still read it.

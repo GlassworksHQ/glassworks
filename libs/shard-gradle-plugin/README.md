@@ -56,8 +56,7 @@ dependencies {
    `en.json` required. **Assets**, the files a shard reads at run time with `ShardContext.assets`, come from
    `src/main/shard/assets` (optional, 16 MB in all): each path's folders and name are letters, digits, `.`, `_` and
    `-`, none starting with `.` or `-`, at most 8 deep and 200 characters.
-4. **The manifest** comes from `shard { }`. `apiVersion` defaults to the newest the plugin knows, and `minApp` to
-   1.2.0.
+4. **The manifest** comes from `shard { }`. `apiVersion` defaults to the newest the plugin knows.
 5. **The signature:** your key signs every file. On first use the plugin makes one at
    `~/.gradle/glassworks/shard-signing.key`, outside every repository, and prints its fingerprint. Back it up: updates
    to a shard must be signed with the same key. To use another, set the Gradle property `glassworks.shard.key` or the

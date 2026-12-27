@@ -612,7 +612,6 @@
   "shard.guide": "Setup guide",
   "shard.download": "Download the package",
   "shard.android": "Android {version} and up",
-  "shard.app": "Glassworks {version} or later",
   "shard.version": "Version",
   "shard.about": "About this shard",
   "shard.publisher": "Publisher",

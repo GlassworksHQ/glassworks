@@ -43,7 +43,7 @@ class ReleasedSdkFixturesTest {
     }
 
     @Test fun `every released SDK's hello shard still opens and installs on a current panel`() {
-        val panel = ShardPanel(apiVersion = ShardManifest.API_VERSION, appVersion = "1.2.0", sdkInt = 26, abi = "armeabi-v7a")
+        val panel = ShardPanel(apiVersion = ShardManifest.API_VERSION, sdkInt = 26, abi = "armeabi-v7a")
         for (f in fixtures) {
             val shard = ShardPackage.open(f)
             assertEquals(f.name, "hello", shard.manifest.id)
