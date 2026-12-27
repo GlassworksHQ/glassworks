@@ -3250,7 +3250,7 @@ class HaDashboardClientTest {
                     release.await(15, TimeUnit.SECONDS)
                     if (succeeds) """{"ui":{"panel":{"energy":{"title":{"electricity":"Grid power"}}}}}""" else null
                 }
-                else -> "{}"
+                else -> """{"ui":{"panel":{"energy":{"title":{"electricity":""}}}}}"""
             }?.toByteArray()
         }
         try {

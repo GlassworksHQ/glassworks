@@ -90,8 +90,8 @@ internal class HaBootstrapMetadata(
     private val displayIds: () -> Collection<String>,
 ) {
     @Volatile private var requestedDashboardPath: String? = null
-    @Volatile var haConfig: JSONObject = JSONObject()
-        private set
+    private val core = HaCoreConfig()
+    val haConfig get() = core.current
 
     /** The version HA's `auth_ok` reported, which the themes carry (HA's base theme follows its frontend release). */
     @Volatile var haVersion: String = ""
@@ -336,7 +336,10 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.components }, { panelsAnswered })
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { currentUser }, { panels?.components }, { panelsAnswered }) { ready ->
+        ensureStrings()
+        HaFrontend.afterRead(ready)
+    }
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -770,13 +773,12 @@ internal class HaBootstrapMetadata(
         // HA's frontend strings in the language in use now; a profile language arriving asks again. Every connection
         // reads HA's index again (it may have been upgraded since); an unchanged frontend reuses its cached files.
         ensureStrings(revalidate = true)
-        // HA config (unit_system, location_name, time_zone — needed by custom cards reading hass.config, and by
-        // `time_zone: server`)
-        // ... and again whenever it changes (Home Assistant has started: the Home panel's dashboard follows it).
-        HaCoreConfig.follow(transport) {
-            haConfig = it
-            applyLocale { HaLocale.applyConfig(it) }
-            listener.onConfig(it)
+        // Core config and updates. A refusal also settles a generated panel waiting on this connection.
+        core.follow(transport) { config ->
+            if (config != null) {
+                applyLocale { HaLocale.applyConfig(config) }
+                listener.onConfig(config)
+            }
             generated.configChanged()
         }
         // 1. Themes

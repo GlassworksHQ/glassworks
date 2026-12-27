@@ -17,8 +17,10 @@ internal object EnergyPanelRead {
         "settings" to JSONObject().put("type", "frontend/get_system_data").put("key", EnergyPanel.PANEL),
     )
 
-    fun available(config: JSONObject) =
-        StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
+    fun hasWords() = HaText.ui("ui.panel.energy.title.electricity").isNotBlank()
+
+    fun available(config: JSONObject?) =
+        config != null && StrategyPanels.energySupported(config) && HomeOverviewRead.loaded(config, EnergyPanel.PANEL)
 
     /** A dropped connection is retried by the next generation. A refused or incomplete setup belongs to HA. */
     fun finish(config: JSONObject, answers: Map<String, JSONObject?>, done: (JSONObject?, String?) -> Unit) {

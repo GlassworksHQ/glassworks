@@ -47,15 +47,16 @@ internal class GeneratedDashboards(
     private val transport: HaWsTransport,
     /** The registry feed ([HaBootstrapMetadata.watchRegistries]): it calls back on every change. */
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
-    private val haConfig: () -> JSONObject,
+    private val core: HaCoreConfig,
     private val currentUser: () -> JSONObject,
     /**
      * `hass.panels`' url paths to their `component_name`, null while HA hasn't listed them (the Home overview's summaries
      * read them; the summary panels are drawn only where they're listed).
      */
-    private val panels: () -> Map<String, String>? = { null },
+    private val panels: () -> Map<String, String>?,
     /** Whether this connection's `get_panels` has answered: until then [panels] says nothing (null is no list yet). */
-    private val panelsKnown: () -> Boolean = { true },
+    private val panelsKnown: () -> Boolean,
+    private val loadEnergyWords: (() -> Unit) -> Unit,
 ) {
     /** The registries the feed gave last ([watchRegistries]): the Home overview reads the entities and devices from them. */
     @Volatile private var registries: JSONObject? = null
@@ -193,7 +194,7 @@ internal class GeneratedDashboards(
      */
     private var homeRead: Any? = null
 
-    /** A summary panel's generation waits for this connection's panels ([readPanel]): their answer ([configChanged]) runs it. */
+    /** Wait for this connection's panel list and, on Energy, its config. The answer calls [configChanged]. */
     private var awaitingPanels = false
 
     private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
@@ -314,11 +315,12 @@ internal class GeneratedDashboards(
     fun configChanged() {
         // The same config, panels and strings the panel was generated with (the first answers on a connection, a
         // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
-        val now = readNow(haConfig(), panels())
+        val config = lock.locked { if (livePath == EnergyPanel.PANEL) core.answer ?: return else core.current }
+        val now = readNow(config, panels())
         // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
         // it waited for the panels: their answer runs it, the same panels or not.
         val run = lock.locked {
-            val waited = awaitingPanels && panelsKnown()
+            val waited = awaitingPanels && inputsKnown(livePath)
             if (waited) awaitingPanels = false
             waited || homeRead != null && now != homeRead
         }
@@ -443,6 +445,9 @@ internal class GeneratedDashboards(
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
         }
         when {
+            panel == EnergyPanel.PANEL && !EnergyPanelRead.hasWords() -> loadEnergyWords {
+                if (lock.locked { epoch == mine }) readPanel(panel, mine, ::finish)
+            }
             panel != null -> readPanel(panel, mine, ::finish)
             read != null -> readHome(mine, raw, read) { config, error -> inHomeOrder { finish(config, error) } }
             else -> read { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
@@ -458,7 +463,7 @@ internal class GeneratedDashboards(
     private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, done: (JSONObject?, String?) -> Unit) {
         fun overview(config: JSONObject) = registries != null && config.optString("state") == "RUNNING" &&
             !config.optBoolean("recovery_mode", false)
-        val initial = haConfig()
+        val initial = core.current
         val early = if (overview(initial)) HomeOverviewRead.overviewCommands() else emptyMap()
         if (early.isNotEmpty()) read.start(transport, initial)
         val commands = linkedMapOf(
@@ -485,7 +490,7 @@ internal class GeneratedDashboards(
             val areaError = if (key == "areas" && results["areas"] == null) res?.optJSONObject("error")?.optString("code", "").orEmpty() else null
             if (areaError != null) synchronized(results) { results["areaError"] = JSONObject().put("code", areaError.ifEmpty { "unknown_error" }) }
             if (left.decrementAndGet() == 0) {
-                val config = haConfig()
+                val config = core.current
                 val panelsNow = panels()
                 lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
                 val areas = lastAreas
@@ -526,7 +531,7 @@ internal class GeneratedDashboards(
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
         val isEnergy = panel == EnergyPanel.PANEL
-        if (isEnergy && !EnergyPanelRead.available(haConfig())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        if (isEnergy && !EnergyPanelRead.available(core.answer)) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
         val commands = if (isEnergy) EnergyPanelRead.commands() else linkedMapOf(
             "states" to JSONObject().put("type", "get_states"),
             "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
@@ -543,9 +548,9 @@ internal class GeneratedDashboards(
                 val panelsNow = panels()
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
-                val core = haConfig()
-                lock.locked { if (epoch == mine) homeRead = readNow(core, panelsNow) }
-                if (isEnergy) return@settle EnergyPanelRead.finish(core, all, done)
+                val config = if (isEnergy) core.answer ?: return@settle done(null, null) else core.current
+                lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
+                if (isEnergy) return@settle EnergyPanelRead.finish(config, all, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
@@ -584,7 +589,7 @@ internal class GeneratedDashboards(
                             SecurityPanel.PANEL -> try {
                                 // A refused read leaves HA without a config, so there are no alerts or favorites.
                                 val data = all["security"]?.takeIf { ok(it) }?.optJSONObject("result")?.optJSONObject("value")
-                                val components = haConfig().optJSONArray("components")
+                                val components = core.current.optJSONArray("components")
                                 val logbook = components != null && (0 until components.length()).any { components.optString(it) == "logbook" }
                                 SecurityPanel.dashboard(ids, { attributes[it] }, registries, localize, homePanel, SecurityPanel.Config.of(data), logbook)
                             } catch (_: IllegalArgumentException) {
@@ -610,15 +615,13 @@ internal class GeneratedDashboards(
             COMPONENT_NAME.matchEntire(key)?.let { m -> HaDisplay.deviceClassName(m.groupValues[1], m.groupValues[2]) }.orEmpty()
         }
 
-    /**
-     * Whether [panel] is HA's to have now ([panelsNow]); [done] is told otherwise. Panels not answered yet on
-     * this connection decide nothing: nothing now, and their answer runs generation [mine] again ([configChanged]).
-     */
+    private fun inputsKnown(panel: String?) = panelsKnown() && (panel != EnergyPanel.PANEL || core.answer != null)
+
     private fun panelListed(panel: String, mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
         // The check and the wait are one step under [lock], which [configChanged] decides under too: the panels' answer,
         // set before its [configChanged], either is seen here or sees the wait there, never between.
         val known = lock.locked {
-            panelsKnown().also { known -> if (!known) { betweenPanelsCheck?.invoke(); if (epoch == mine) awaitingPanels = true } }
+            inputsKnown(panel).also { known -> if (!known) { betweenPanelsCheck?.invoke(); if (epoch == mine) awaitingPanels = true } }
         }
         if (!known) {
             done(null, null)
@@ -631,18 +634,14 @@ internal class GeneratedDashboards(
         return true
     }
 
-    /**
-     * Whether [raw], [urlPath]'s config, is one this generates: `original-states` ([OriginalStatesStrategy.uses]), the
-     * Home panel's (only at its own path: a dashboard saved as `strategy: {type: home}` is a strategy dashboard), or the
-     * summary panel's ([StrategyPanels.of], only at its path).
-     */
+    /** Home and its summary strategies are generated only at their own panel paths. */
     fun generates(raw: JSONObject, urlPath: String?): Boolean =
         OriginalStatesStrategy.uses(raw) || urlPath == HomeDashboardStrategy.PANEL && HomeDashboardStrategy.uses(raw) ||
             StrategyPanels.of(raw, urlPath) != null
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
     private fun read(done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
-        val config = haConfig()
+        val config = core.current
         val energy = config.optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "energy" } } == true
         val commands = linkedMapOf(
             "states" to JSONObject().put("type", "get_states"),
@@ -676,7 +675,7 @@ internal class GeneratedDashboards(
         }
         val titles = results["titles"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")?.optJSONObject("resources")
         val energy = results["energy"]?.takeIf { it.optBoolean("success", false) }?.optJSONObject("result")
-        val config = haConfig()
+        val config = core.current
         val inputs = inputsOf(
             states = results.getValue("states").optJSONArray("result"),
             entities = results.getValue("entities").optJSONObject("result"),

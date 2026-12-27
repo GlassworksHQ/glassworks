@@ -18,6 +18,7 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.data.HaText
@@ -57,8 +58,10 @@ internal class DashboardHeader(private val owner: VitroView) : FrameLayout(owner
     fun back() {
         if (!hasBackArrow) return
         val session = owner.session ?: return
-        val path = session.pageUrl()?.let { url -> FrontendLinks.queryParams(url).firstOrNull { it.first == "backPath" }?.second }
-        session.navigateReplace(sameOriginPath(path, owner.haOrigin()) ?: "/")
+        val url = session.pageUrl()
+        val path = url?.let { FrontendLinks.queryParams(it).firstOrNull { param -> param.first == "backPath" }?.second }
+        val target = path?.let { navigationPath(it, url) ?: it }
+        session.navigateReplace(sameOriginPath(target, owner.haOrigin()) ?: "/")
     }
     internal val navigationView: View? get() = navigation
     internal val actionsView: View? get() = actions

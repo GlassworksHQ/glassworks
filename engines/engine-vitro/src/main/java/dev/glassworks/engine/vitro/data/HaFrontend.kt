@@ -145,6 +145,9 @@ object HaFrontend {
         }
     }
 
+    /** Run after the queued language fetch, even if it failed or installed the same table. */
+    internal fun afterRead(ready: () -> Unit) = executor.execute(ready)
+
     /** The cached strings for [language] from the last complete read at [origin], without the network. */
     fun ensureCached(requester: Any, origin: String, language: String, done: () -> Unit) {
         val key = origin to language

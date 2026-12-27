@@ -2411,6 +2411,24 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
+    @Test fun coldEnergyKeepsTheConnectingScreenUntilConfigArrives() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        server.holdTypes += "get_config"
+        val fb = RecordingEngine()
+        val page = page(engine(fb))
+        page.load("$base/energy?historyBack=1")
+        awaitMain("the cold start is waiting for HA") { server.commands("get_panels").isNotEmpty() }
+        val view = vitroView(page)
+        assertTrue(view.statusShowing)
+        assertTrue(fb.opens.isEmpty())
+        server.release("get_config")
+        awaitMain("Electricity is ready") { host.messages("ready").isNotEmpty() }
+        assertEquals("electricity", view.dashboard!!.views.single().path)
+        assertFalse(view.statusShowing)
+        assertTrue(fb.opens.isEmpty())
+    }
+
     @Test fun energyBackOnColdEntryUsesTheDecodedPath() {
         gridMeter()
         server.otherPanels = summaryPanels + ("home" to "home")
