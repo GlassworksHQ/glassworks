@@ -77,7 +77,7 @@ describe('truth.ts: backup status and safety line across every frame kind', () =
     expect(sevenNote.text).not.toContain('Your backup is saved');
     if (writesLoader) {
       expect(sevenNote.text).not.toContain('before writing anything');
-      if (checkpoint) expect(sevenNote.text).toContain('saved and checked the startup software');
+      if (checkpoint) expect(sevenNote.text).toContain('saved and checked a copy of your startup software');
       else expect(sevenNote.text).toContain('temporary installer is running');
     }
     // milestones() at 7% must say Saving (not past-tense Saved)
@@ -141,7 +141,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(noUndo.secondaryUndo).toBe(false);
     expect(noUndo.fix).toContain('Try again');
     expect(noUndo.fix).toContain('No full backup was saved yet');
-    expect(noUndo.announceBody).toContain('Part of the new software may have been written.');
+    expect(noUndo.announceBody).toContain('Part of the new software may have been written to your panel.');
     expect(noUndo.announceBody).toContain('Try again');
     expect(noUndo.tips.some(([b]) => b.includes('No full backup from this try yet'))).toBe(true);
     expect(noUndo.tips.some(([, body]) => body.includes('restore your saved backup'))).toBe(false);

@@ -97,7 +97,7 @@ function setup(o: { search?: string; fail?: 'route' | 'hash' | 'flash' | 'change
 describe('the choice', () => {
   it('opens on Glassworks\' own installs, the recommended way first and picked, the alternative after it; the community images are one quiet click away', async () => {
     await show('image-choose');
-    expect(screen.getByRole('heading').textContent).toBe('Choose what to install on the Mirror');
+    expect(screen.getByRole('heading').textContent).toBe('How would you like to set up the Mirror?');
     // the frame's advice (maintainer, 2026-11-25): in place keeps lululemon's software, the full image is faster
     expect(radios()).toEqual(['On its own system', 'A whole new system']);
     expect(screen.getByRole('radio', { name: 'On its own system' }).getAttribute('aria-checked')).toBe('true');

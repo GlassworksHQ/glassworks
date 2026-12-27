@@ -195,7 +195,7 @@ describe('Uplight wizard Connect states', () => {
     await show('error-no-recovery');
     expect(document.querySelector('.uplight-lamp.off')).not.toBeNull();
     expect(document.querySelector('.guide-controls')).toBeNull();
-    expect(screen.getByText('Your panel is safe. Nothing was written.')).toBeTruthy();
+    expect(screen.getByText('Don\'t worry, nothing was written to your panel.')).toBeTruthy();
     expect(document.body.textContent).not.toContain('original software');
     expect(document.querySelector('main .note.ok')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'Setup guide' })).toHaveLength(1);
@@ -227,7 +227,7 @@ describe('Uplight wizard Connect states', () => {
     // Mirror 1.1 cancelled picker on Linux keeps dialout/plugdev group guidance
     setUa('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0');
     await show('error-no-recovery', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain('dialout/plugdev');
+    expect(document.body.textContent).toContain('dialout and plugdev');
     cleanup();
 
     // Android / unknown OS gets neutral guidance, never Mac instructions
@@ -558,7 +558,7 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
 
     // Mirror 1.1 Connect and Installing avoid claiming "original"
     await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(document.body.textContent).toContain("First, Kiln saves a backup of what's on your panel now.");
+    expect(document.body.textContent).toContain("First, Kiln saves a backup of what's on your panel now so you can always go back.");
     expect(document.body.textContent).not.toContain('original software');
     cleanup();
     await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
@@ -806,7 +806,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     render(<ImageFlow image={out.image} app={out.app} />);
     await act(async () => { await Promise.resolve(); });
 
-    expect(screen.getByRole('heading', { name: 'Choose what to install on the Mirror' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'How would you like to set up the Mirror?' })).toBeTruthy();
     expect(document.body.textContent).toContain('Saves a restore point before it changes lululemon’s system.');
     expect(document.body.textContent).toContain('Can’t go back to lululemon’s software.');
     expect(document.body.textContent).toContain('Your original');
@@ -882,7 +882,7 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
     cleanup();
 
     await show('undo', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
-    expect(screen.getByRole('heading', { name: 'Restore your backup' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Put your saved backup back' })).toBeTruthy();
     expect(document.body.textContent).toContain('Turns the Mirror\'s own apps back on, removes Glassworks, and puts the start-up software from your backup back.');
     expect(document.body.textContent).not.toContain('0x400000');
     expect(document.body.textContent).not.toContain('boot_b');

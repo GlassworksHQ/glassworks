@@ -41,10 +41,10 @@ describe('the calm moments', () => {
     await show('done');
     const groups = screen.getAllByRole('group').map((g) => g.getAttribute('aria-labelledby'));
     expect(groups.indexOf('backup-h')).toBeLessThan(groups.indexOf('next-h'));
-    const backup = within(screen.getByRole('group', { name: 'First, save your backup' }));
+    const backup = within(screen.getByRole('group', { name: 'First, save a copy of your backup' }));
     fireEvent.click(backup.getByRole('button', { name: 'Download backup' }));
     expect(backup.getByRole('status').textContent).toContain('This demo has no device data');
-    expect(within(screen.getByRole('group', { name: 'Then, in Home Assistant' })).getByText(/Home Assistant finds it by itself\./)).toBeTruthy();
+    expect(within(screen.getByRole('group', { name: 'Then, in Home Assistant' })).getByText(/Home Assistant will spot it on its own\./)).toBeTruthy();
   });
 
   it('offers the named ZIP through the session and prevents duplicate clicks during export', async () => {
@@ -80,7 +80,7 @@ describe('the calm moments', () => {
   it('an error: whether anything was written, first, then how to fix it in its own callout', async () => {
     await show('error');
     expect(screen.queryByRole('button', { name: 'Download backup' })).toBeNull();
-    expect(document.querySelector('main .note.ok')?.textContent).toBe('Your panel is safe. Nothing was written.');
+    expect(document.querySelector('main .note.ok')?.textContent).toBe('Don\'t worry, nothing was written to your panel.');
     expect(screen.getByRole('group', { name: 'What to try next' }).textContent).toMatch(/^What to try nextPlug the cable straight into this computer/);
   });
 });

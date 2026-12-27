@@ -32,7 +32,7 @@ describe('after a run that wrote', () => {
   it.each<Flow>(['install', 'undo'])('%s: a retry that fails before its own write keeps Undo', (flow) => {
     const { d, fail, writtenRun, failure } = session();
     writtenRun(flow, true);
-    expect(failure()).toMatchObject({ wrote: true, body: expect.stringMatching(/^Part of the new software was written\./) });
+    expect(failure()).toMatchObject({ wrote: true, body: expect.stringMatching(/^Part of the new software was written to your panel\./) });
     d({ type: 'go', screen: 'connect' }); // Try again
     d({ type: 'start', flow, now: 1 });
     fail(2, new Error('transferIn: the device was disconnected'));
@@ -53,7 +53,7 @@ describe('after a run that wrote', () => {
   it('a write that only started (never verified) counts as an earlier try too, and is the last attempt\'s, not this one\'s', () => {
     const { d, fail, writtenRun, failure } = session();
     writtenRun('install', false);
-    expect(failure().body).toMatch(/^Part of the new software may have been written\./);
+    expect(failure().body).toMatch(/^Part of the new software may have been written to your panel\./);
     d({ type: 'go', screen: 'connect' }); // Try again
     fail(1, closed()); // the device list closed: no run started
     expect(failure()).toMatchObject({ at: 1, wrote: true });
@@ -69,6 +69,6 @@ describe('after a run that wrote', () => {
     expect(s.store.state.changed).toBeUndefined();
     d({ type: 'go', screen: 'connect', flow: 'install' });
     fail(1, closed());
-    expect(failure()).toMatchObject({ wrote: false, body: expect.stringMatching(/^Your panel is safe\. Nothing was written\./) });
+    expect(failure()).toMatchObject({ wrote: false, body: expect.stringMatching(/^Don't worry, nothing was written to your panel\./) });
   });
 });

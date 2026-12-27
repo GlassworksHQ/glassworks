@@ -31,12 +31,12 @@
     "photoAlt": "Back of the Shelly Wall Display X1i showing the USB-C cable at the bottom and the small pinhole button just above the crossed-out bin icon.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "Your panel restarted into Kiln's temporary installer.",
+        "title": "Quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
+        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "Cally (2207:0006)"
       },
@@ -66,9 +66,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Use Zadig to give Rockchip Loader (2207:330d) the WinUSB driver once, then unplug your panel and plug it back in.",
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver), then unplug and reconnect it.",
-      "linux": "Add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/shelly-wall-display-x1i/README.md#troubleshooting",

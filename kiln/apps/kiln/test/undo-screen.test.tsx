@@ -101,7 +101,7 @@ describe('the Undo screens', () => {
     cleanup();
 
     const f = await undo('undo-remove-factory');
-    expect(link(/Skip this step/).disabled).toBe(false);
+    expect(link(/Panel won't start\? Skip this/).disabled).toBe(false);
     expect(link(/^Remove Glassworks$/).disabled).toBe(false);
     f.close();
   });
@@ -128,7 +128,7 @@ describe('the Undo screens', () => {
 
   it('Step 3 (Recovery): confirms Glassworks is removed, and hides backup file pickers if returning to Backup', async () => {
     const s = await undo('undo-apps-back');
-    expect(screen.getByRole('heading', { name: 'Put your panel in recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
     expect(screen.getByText(s1PlusUi.undo.giveBack.back)).toBeTruthy();
     expect(link(/^Connect$/).disabled).toBe(false);
     fireEvent.click(link(/^Back$/));
@@ -192,7 +192,7 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     const s = await undoXl('undo-remove');
     expect(screen.getByText(/skip this step and restore the system software anyway/i)).toBeTruthy();
     expect(screen.getByText(/Your app data stays untouched/i)).toBeTruthy();
-    fireEvent.click(link(/Skip this step/));
+    fireEvent.click(link(/Panel won't start\? Skip this/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();

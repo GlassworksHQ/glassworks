@@ -328,7 +328,7 @@ describe('the screens', () => {
     await show('image-wifi-writing');
     // every step in plain words, with the person's one click among them (docs/design/kiln/system.md)
     expect([...document.querySelectorAll('.plist .plabel')].map((x) => x.textContent)).toEqual([
-      'Let only this browser connect to it', 'Remove the shared USB key', 'Save your Wi-Fi for its first start', 'Write the new system', 'Start its app storage fresh', 'Restart the Mirror', 'Connect to the Mirror', 'Turn on its Wi-Fi',
+      'Let only this browser connect to it', 'Remove the shared key anyone could connect with', 'Save your Wi-Fi for its first start', 'Write the new system', 'Start its app storage fresh', 'Restart the Mirror', 'Connect to the Mirror', 'Turn on its Wi-Fi',
     ]);
   });
 

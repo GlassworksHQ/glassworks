@@ -94,7 +94,7 @@ describe('the standard flow after the Mirror\'s image install', () => {
     await settle();
     expect(h.standard().store.state.screen).toBe('done');
     expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
-    expect(screen.getByText('The Mirror is on Wi-Fi at 192.0.2.50. Home Assistant finds it by itself.')).toBeTruthy();
+    expect(screen.getByText('The Mirror is on Wi-Fi at 192.0.2.50 and ready to go. Home Assistant will spot it on its own.')).toBeTruthy();
     expect(screen.getByText('http://192.0.2.50:8099/')).toBeTruthy();
     expect(screen.getByText('You can change any of these later on the Manage page, using a 6-digit code shown on the Mirror.')).toBeTruthy();
     expect(screen.getByText('The way back')).toBeTruthy();

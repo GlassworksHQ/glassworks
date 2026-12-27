@@ -41,7 +41,7 @@ describe('the wizard in German', () => {
     s.close();
     cleanup();
     const en = wizard(false);
-    expect(screen.getByRole('heading', { name: 'Put your panel in recovery mode' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Let\'s put your panel in recovery mode' })).toBeTruthy();
     en.close();
   });
 

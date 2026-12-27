@@ -38,7 +38,7 @@ describe('a refused USB device, in words', () => {
     expect(usbRefusal(DENIED())).toBe('denied');
     expect(usbRefusal(CLAIMED())).toBe('claimed');
     expect(usbRefusal(new DOMException('The device was disconnected.', 'NetworkError'))).toBeUndefined();
-    expect(explain(DENIED(), 1, 'none').title).toBe('This computer blocked the USB connection');
+    expect(explain(DENIED(), 1, 'none').title).toBe('Your computer blocked USB access');
     expect(explain(CLAIMED(), 1, 'none').title).toBe('Another program is using your panel');
     // a NetworkError that isn't a claim is still a disconnect
     expect(explain(new DOMException('The device was disconnected.', 'NetworkError'), 1, 'none').title).toBe('Your panel disconnected');

@@ -16,11 +16,11 @@ describe('a failure, in words', () => {
     [new Error('Couldn\'t verify the release checksum for 1.0.0 (the download proxy answered 404)'), 'Kiln couldn\'t download a file'],
     [new Error('The downloaded file didn\'t match the published release, so Kiln discarded it'), 'Kiln couldn\'t download a file'],
     [new Error('There\'s no Glassworks release to install yet'), 'Glassworks isn\'t available to download yet'],
-    [new Error('something odd'), 'The install stopped'],
+    [new Error('something odd'), 'Kiln couldn\'t finish'],
   ])('%s', (e, title) => {
     const f = explain(e, 2, 'none');
     expect(f.title).toBe(title);
-    expect(f.body.startsWith('Your panel is safe. Nothing was written.')).toBe(true);
+    expect(f.body.startsWith('Don\'t worry, nothing was written to your panel.')).toBe(true);
     expect(f.wrote).toBe(false);
   });
 
@@ -28,7 +28,7 @@ describe('a failure, in words', () => {
     const why = 'this backup\'s splash is already ours, not the original: use the one from your first install';
     const f = explain(new BackupRefused(why), 2, 'none');
     expect(f.title).toBe('This backup can\'t undo the install');
-    expect(f.body).toBe('Your panel is safe. Nothing was written. Pick the backup from your very first install, or follow the manual restore guide.');
+    expect(f.body).toBe('Don\'t worry, nothing was written to your panel. Pick the backup from your very first install, or follow the manual restore guide.');
     expect(f.raw).toBe(why);
     expect(f.wrote).toBe(false);
     // after an earlier try changed the panel: still the refusal's way on, not "use Undo" with this backup again
@@ -41,20 +41,20 @@ describe('a failure, in words', () => {
   it('after a verified write, says so and points to Undo, whatever the error', () => {
     const f = explain(new Error('transferIn: the device was disconnected'), 2, 'verified');
     expect(f.title).toBe('Your panel disconnected');
-    expect(f.body).toBe('Part of the new software was written. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
+    expect(f.body).toBe('Part of the new software was written to your panel. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
     expect(f.wrote).toBe(true);
     expect(f.tips[0]![0]).toMatch(/Recovery mode still works/);
   });
 
   it('during setup, the new software is already in place', () => {
     const f = explain(new Error('the panel did not finish starting up'), 3, 'verified', true);
-    expect(f.body).toBe('Your panel is safe — the new software is already installed. Unplug your panel, plug it back in, and click Finish setting up.');
+    expect(f.body).toBe('The new software is already on your panel. Unplug your panel, plug it back in, and click Finish setting up.');
     expect(f.wrote).toBe(false);
   });
 
   it('a closed device list, with no earlier write: nothing was written', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none');
-    expect(f.body).toBe('Your panel is safe. Nothing was written. Unplug your panel, repeat the recovery steps with a USB data cable, and check the one-time USB setup on Windows or Linux.');
+    expect(f.body).toBe('Don\'t worry, nothing was written to your panel. Unplug your panel, repeat the recovery steps with a USB data cable, and check the one-time USB setup on Windows or Linux.');
     expect(f.wrote).toBe(false);
   });
 
@@ -67,7 +67,7 @@ describe('a failure, in words', () => {
     const step2 = explain(new Error('transferIn: the device was disconnected'), 2, 'none', false, 'written');
     expect(step2.body).toBe('This try wrote nothing, though an earlier try did write to your panel. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
     expect(step2.wrote).toBe(true);
-    expect(explain(new Error('x'), 2, 'verified', false, 'written').body).toMatch(/^Part of the new software was written\./); // this attempt's write comes first
+    expect(explain(new Error('x'), 2, 'verified', false, 'written').body).toMatch(/^Part of the new software was written to your panel\./); // this attempt's write comes first
   });
 
   it('after the apps were given back (or partly), says so, not that software was written, and keeps Undo', () => {
@@ -78,7 +78,7 @@ describe('a failure, in words', () => {
 
   it('on an installed panel (the setup step), an earlier write changes nothing: the new software is in place', () => {
     const f = explain(new Error('the panel did not finish starting up'), 3, 'none', true, 'written');
-    expect(f.body).toBe('Your panel is safe — the new software is already installed. Unplug your panel, plug it back in, and click Finish setting up.');
+    expect(f.body).toBe('The new software is already on your panel. Unplug your panel, plug it back in, and click Finish setting up.');
     expect(f.wrote).toBe(false);
     expect(f.tips[0]![0]).toBe('Try another cable or USB port.');
   });
@@ -90,7 +90,7 @@ describe('a failure, in words', () => {
 
   it('after a write started but before it was verified, doesn\'t say nothing was written', () => {
     const f = explain(new Error('transferOut: the device was disconnected'), 2, 'maybe');
-    expect(f.body).toBe('Part of the new software may have been written. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
+    expect(f.body).toBe('Part of the new software may have been written to your panel. Put your panel back in recovery mode and use Undo with your saved backup (in this browser or your backup ZIP).');
     expect(f.wrote).toBe(true);
     expect(f.tips[0]![0]).toMatch(/Recovery mode still works/);
   });
@@ -98,7 +98,7 @@ describe('a failure, in words', () => {
   it('on an installed panel, a cancelled picker is "nothing was picked", not recovery mode', () => {
     const f = explain(new DOMException('No device selected.', 'NotFoundError'), 3, 'verified', true);
     expect(f.title).toBe('Nothing was picked');
-    expect(f.body).toBe('Your panel is safe — the new software is already installed. Click Try again, and pick your panel in the browser\'s list.');
+    expect(f.body).toBe('The new software is already on your panel. Click Try again, and pick your panel in the browser\'s list.');
     expect(f.body).not.toMatch(/recovery mode|board button/);
   });
 });
@@ -111,7 +111,7 @@ describe('a failure during a write, through the session', () => {
     s.store.dispatch({ type: 'progress', p: { overall: 0.62, phase: 'flash', phasePct: 0.1, title: 'Turning off verified boot', sub: 'Writing vbmeta' } });
     (s as unknown as { fail(at: number, e: unknown): void }).fail(2, new Error('transferOut: the device was disconnected'));
     expect(s.store.state.wrote).toBe(false);
-    expect(s.store.state.failure?.body).toMatch(/^Part of the new software may have been written\./);
+    expect(s.store.state.failure?.body).toMatch(/^Part of the new software may have been written to your panel\./);
     s.close();
   });
 });
@@ -135,7 +135,7 @@ describe('the panel\'s history in a failure', () => {
     for (const [written, earlier] of [['none', 'apps'], ['verified', undefined]] as const) {
       const f = explain(new WipeRefused('The panel already has a pending recovery command ("boot-recovery"), so Kiln stopped before scheduling a factory reset. Nothing was changed.'), 3, written, false, earlier);
       expect(f.title).toBe('Kiln can\'t factory-reset your panel right now');
-      expect(f.happened).toBe('Your panel is safe. Kiln stopped before restoring anything.');
+      expect(f.happened).toBe('Kiln stopped before restoring anything.');
       expect(f.fix).toMatch(/^Run Undo again and choose Keep your settings\./);
     }
   });

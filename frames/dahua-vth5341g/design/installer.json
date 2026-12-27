@@ -30,12 +30,12 @@
     "photoAlt": "Mainboard of the Dahua VTH5341G-W showing the Rockchip PX30 SoC, Toshiba eMMC, TP1/TP2 MaskROM pads, Micro-USB OTG port J2, and PoE Ethernet jack.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
+        "title": "Quick click to keep going",
         "body": "Your panel restarted into its stock Rockchip Loader.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
+        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "px30_evb (2207:0006)"
       },
@@ -61,8 +61,8 @@
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
     "drivers": {
-      "win": "Use Zadig to give Rockchip MaskROM / Loader (2207:330d) the WinUSB driver once, then unplug your panel and plug it back in.",
-      "linux": "Add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
+      "win": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
+      "linux": "If Rockchip MaskROM / Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/dahua-vth5341g/README.md#status",

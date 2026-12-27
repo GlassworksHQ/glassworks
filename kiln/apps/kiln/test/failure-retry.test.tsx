@@ -26,7 +26,7 @@ describe('Try again after a failed write', () => {
     const s = demoSession(s1Demo, 'error-written'); // its Connect is a picker closed with nothing picked
     render(<Wizard session={s} frame={s1PlusUi} base="/aqara-s1-plus" />);
     await act(() => enterDemo(s, s1Demo, 'error-written'));
-    expect(screen.getByRole('heading', { name: 'The install stopped partway through' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Kiln couldn\'t finish writing' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByText(/An earlier try already changed your panel\./)).toBeTruthy(); // not "Nothing is written yet."

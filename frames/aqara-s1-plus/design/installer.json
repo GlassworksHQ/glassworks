@@ -31,12 +31,12 @@
     "photoAlt": "The S1 Plus board with the back cover off. The recovery button is circled: right of the shield's notch, below the round sensor window.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
-        "body": "Your panel restarted into Kiln's temporary installer.",
+        "title": "Quick click to keep going",
+        "body": "Your panel is ready for the next step in Kiln's temporary installer.",
         "pick": "USB download gadget"
       },
       "adb": {
-        "title": "One last click",
+        "title": "One last click and we're in",
         "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "QUAD-CORE R818 EVB2"
       },
@@ -66,8 +66,8 @@
     ],
     "felPick": "USB Device (1f3a:efe8)",
     "drivers": {
-      "win": "Use Zadig to give USB Device (1f3a:efe8) the WinUSB driver once, then unplug your panel and plug it back in.",
-      "linux": "Add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and plug it back in."
+      "win": "If USB Device (1f3a:efe8) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then unplug your panel and plug it back in.",
+      "linux": "If USB Device (1f3a:efe8) doesn't show up or won't open, add a one-time udev rule for 1f3a:efe8 and 1f3a:1010, then unplug your panel and plug it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/aqara-s1-plus/docs/install.md#troubleshooting",

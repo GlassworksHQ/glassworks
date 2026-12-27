@@ -55,7 +55,7 @@ describe('the panel\'s history', () => {
     registry.set(entry(two));
     expect(two.store.state.changed).toBeUndefined();
     closedList(two);
-    expect(two.store.state.failure).toMatchObject({ wrote: false, body: expect.stringMatching(/^Your panel is safe\. Nothing was written\. /) });
+    expect(two.store.state.failure).toMatchObject({ wrote: false, body: expect.stringMatching(/^Don't worry, nothing was written to your panel\. /) });
   });
 
   it('keeps the frames apart', () => {

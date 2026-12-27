@@ -180,7 +180,7 @@ describe('the real InstallFlow through the wizard', () => {
     await done;
     expect(s.store.state.screen).toBe('error');
     expect(s.store.state.failure).toMatchObject({ title: 'Kiln doesn\'t recognize this panel', wrote: false, at: 2 });
-    expect(s.store.state.failure!.body).toMatch(/^Your panel is safe\. Nothing was written\./);
+    expect(s.store.state.failure!.body).toMatch(/^Don't worry, nothing was written to your panel\./);
     expect(uboot.flashed).toEqual([]);
     expect(saved).toEqual([]);
   });

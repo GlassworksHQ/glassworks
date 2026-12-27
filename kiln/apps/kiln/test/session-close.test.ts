@@ -82,7 +82,7 @@ describe('the last failure', () => {
     session.store.dispatch({ type: 'go', screen: 'connect' }); // Try again
     const f = registry.lastFailure()!;
     expect(f.failure.title).toBe('Your panel disconnected');
-    expect(failureLog(f)).toMatch(/^Kiln, Aqara S1 Plus\nStopped .+: Your panel disconnected\.\nYour panel is safe\. Nothing was written\. .+\nError: transferIn: the device was disconnected\n\nTechnical log:\n10:00:00 boot saved, 32 MiB\n$/);
+    expect(failureLog(f)).toMatch(/^Kiln, Aqara S1 Plus\nStopped .+: Your panel disconnected\.\nDon't worry, nothing was written to your panel\. .+\nError: transferIn: the device was disconnected\n\nTechnical log:\n10:00:00 boot saved, 32 MiB\n$/);
     session.store.dispatch({ type: 'start', flow: 'install', now: 1 });
     expect(registry.lastFailure()).toBeUndefined();
   });
