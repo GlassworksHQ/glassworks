@@ -319,6 +319,7 @@ class SizedPictureLoadTest {
     }
 
     private inner class Plans(activity: Activity) {
+        private val started = System.nanoTime()
         private val store = EntityStore()
         private val ctx = testContext(activity, store, session = testSession(store, haBase = "http://localhost:${server.address.port}"))
         private val row = LinearLayout(activity).also { activity.setContentView(it) }
@@ -343,7 +344,7 @@ class SizedPictureLoadTest {
         }
         fun advance(ms: Long) {
             ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
-            awaitCondition("picture deliveries", tick = { ShadowLooper.idleMainLooper() }) { ImageLoads.size == 0 }
+            awaitCondition("picture deliveries", tick = { ShadowLooper.idleMainLooper() }) { ImageLoads.startedSince(started) == 0 }
         }
     }
 
