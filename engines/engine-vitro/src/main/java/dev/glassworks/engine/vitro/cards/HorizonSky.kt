@@ -50,6 +50,9 @@ internal class HorizonSky private constructor(
     private var today: SolarDay? = null
     private var yesterday: SolarDay? = null
 
+    fun sameLocation(other: HorizonSky): Boolean =
+        latitude == other.latitude && longitude == other.longitude && elevation == other.elevation && zone.id == other.zone.id
+
     companion object {
         fun from(config: JSONObject): HorizonSky? {
             val lat = (config.opt("latitude") as? Number)?.toDouble() ?: return null

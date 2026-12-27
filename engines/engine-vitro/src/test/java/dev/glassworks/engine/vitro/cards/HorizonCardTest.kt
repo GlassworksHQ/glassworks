@@ -539,4 +539,64 @@ class HorizonCardTest {
             }
         }
     }
+
+    @Test fun updatesSkyAndTimesWhenHaLocationChangesAndFallsBackWhenInvalid() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        VitroClock.freeze(1_782_059_400_000L)
+        HaLocale.set(FrontendLocale(language = "en", timeFormat = "24", timeZone = "server"), notify = false)
+        fun collect(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { collect(g.getChildAt(it)) } } ?: emptyList())
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            var loc = config(52.0, -79.0, 111.0, "America/New_York")
+            val watchers = mutableListOf<(JSONObject) -> Unit>()
+            val store = EntityStore()
+            val view = VitroView(activity, store, 0).apply {
+                holdFirstBuildForStatesMs = 0
+                useTestSession(testSession(
+                    store = store,
+                    haConfig = { loc },
+                    watchConfig = { cb -> watchers += cb; { watchers -= cb } },
+                ))
+            }
+            val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"custom:horizon-card"}]}]}"""))
+            view.setDashboard(dash, null)
+            activity.setContentView(view)
+            ShadowLooper.idleMainLooper()
+            val card = collect(view).filterIsInstance<HorizonCardView>().single()
+            layoutAt(card, 486)
+            val beforeTimes = textsOf(card)
+            val beforeBitmap = drawIntoBitmap(card.graphView)
+            assertEquals(1, watchers.size)
+
+            // Updating HA location (southern hemisphere, different longitude/timezone) via watchConfig redraws sky & times.
+            loc = config(-33.87, 151.21, 58.0, "Australia/Sydney")
+            watchers.toList().forEach { it(loc) }
+            ShadowLooper.idleMainLooper()
+            layoutAt(card, 486)
+            val sydneyTimes = textsOf(card)
+            val sydneyBitmap = drawIntoBitmap(card.graphView)
+            assertNotEquals("sunrise/sunset times update on location change", beforeTimes, sydneyTimes)
+            assertFalse("sky graph redraws on location change", beforeBitmap.sameAs(sydneyBitmap))
+
+            // Changing location without watchConfig still refreshes on the next 20 s tick.
+            loc = config(59.33, 18.07, 28.0, "Europe/Stockholm")
+            ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS)
+            layoutAt(card, 486)
+            val stockholmTimes = textsOf(card)
+            assertNotEquals("times update on tick after location change", sydneyTimes, stockholmTimes)
+
+            // Invalid location falls back to WebIslandCardView, stops timer, and unregisters config watcher.
+            loc = JSONObject()
+            watchers.toList().forEach { it(loc) }
+            ShadowLooper.idleMainLooper()
+            val afterViews = collect(view)
+            assertFalse("native HorizonCardView removed after invalid location", afterViews.any { it is HorizonCardView })
+            assertTrue("WebIslandCardView takes its place after invalid location", afterViews.any { it is WebIslandCardView })
+            assertFalse("timer cancelled on fallback", card.timerPending)
+            assertEquals("config watcher removed on fallback", 0, watchers.size)
+
+            beforeBitmap.recycle()
+            sydneyBitmap.recycle()
+        }
+    }
 }

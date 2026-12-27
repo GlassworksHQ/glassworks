@@ -40,13 +40,21 @@ internal object HorizonCardSpec : CardSpec(
             ctx.theme.cardMod.customProperties.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") } ||
             ctx.cardVars.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") }
         if (sky == null || themeOverrides) island()
-        else OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String))
+        else {
+            val build = this
+            OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String) { build.island() })
+        }
     },
     masonry = MasonrySize.Static { 6 },
     gridMinimums = { HaGridSize(6, null) },
 )
 
-internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSky, language: String?) : CardSurface(ctx), ExactHeight {
+internal class HorizonCardView(
+    ctx: VitroCardContext,
+    private var sky: HorizonSky,
+    language: String?,
+    private val makeIsland: (() -> View)? = null,
+) : CardSurface(ctx), ExactHeight {
     private val locale = HaLocale.current.let { it.copy(language = language ?: it.language) }
     private val em = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp
     private val labels = words.optJSONArray(locale.language) ?: words.optJSONArray(locale.language.substringBefore('-')) ?: words.getJSONArray("en")
@@ -57,6 +65,8 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
     private var formattedDay: SolarDay? = null
     private var formattedZoneKey: String? = null
     private var attached = false
+    private var fellBack = false
+    private var configWatch: (() -> Unit)? = null
     internal var timerPending = false
         private set
     private val tick = Runnable {
@@ -73,7 +83,7 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
         observe("sun.sun") { if (onScreen()) update() }
     }
 
-    private fun onScreen(): Boolean = attached && !paused && isShown && windowVisibility == VISIBLE && failure == null
+    private fun onScreen(): Boolean = attached && !paused && !fellBack && isShown && windowVisibility == VISIBLE && failure == null
 
     /** Upstream I18N.ts:73-88: for `language`/`system`, 12-hour only when the formatted string contains ASCII AM/PM. */
     private fun use12h(): Boolean = when (locale.timeFormat) {
@@ -88,7 +98,55 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
         else -> locale.timeFormat == "12"
     }
 
+    private fun watchLocation() {
+        if (configWatch != null) return
+        configWatch = ctx.watchConfig { ctx.main.post { if (onScreen()) update() } }
+    }
+
+    private fun unwatchLocation() {
+        configWatch?.invoke()
+        configWatch = null
+    }
+
+    private fun fallbackToIsland() {
+        if (fellBack) return
+        fellBack = true
+        stopTimer(releaseCache = true)
+        unwatchLocation()
+        val slot: View = (parent as? OwnHeightSlot) ?: this
+        val host = slot.parent as? ViewGroup
+        val idx = host?.indexOfChild(slot) ?: -1
+        if (makeIsland != null && host != null && idx >= 0) {
+            val lp = slot.layoutParams
+            val replacement = makeIsland.invoke()
+            host.removeViewAt(idx)
+            if (lp != null) host.addView(replacement, idx, lp) else host.addView(replacement, idx)
+        } else {
+            fail("update", IllegalStateException("Home Assistant location is not configured"))
+        }
+    }
+
     internal fun update(): Boolean {
+        if (fellBack || failure != null) return false
+        val current = HorizonSky.from(ctx.haConfig())
+        if (current == null) {
+            fallbackToIsland()
+            return false
+        }
+        if (!current.sameLocation(sky)) {
+            val flipped = current.flip != sky.flip
+            sky = current
+            track = null
+            formattedDay = null
+            formattedZoneKey = null
+            if (flipped) {
+                header.flip = current.flip
+                footer.flip = current.flip
+                graphView.setFlip(current.flip)
+                header.requestLayout()
+                footer.requestLayout()
+            }
+        }
         val now = ctx.now()
         val day = sky.day(now)
         val deviceZone = HaLocale.deviceTimeZone()
@@ -122,10 +180,13 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
     private fun refresh() {
         stopTimer(releaseCache = false)
         if (!onScreen()) {
+            unwatchLocation()
             graphView.releaseCache()
             return
         }
+        watchLocation()
         update()
+        if (fellBack || failure != null) return
         timerPending = true
         ctx.main.postDelayed(tick, 20_000)
     }
@@ -138,12 +199,24 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 
     override fun onDetachedFromWindow() {
         attached = false
+        unwatchLocation()
         stopTimer(releaseCache = true)
         super.onDetachedFromWindow()
     }
 
-    override fun onCardFailed() { stopTimer(releaseCache = true) }
-    override fun onPausedChanged(paused: Boolean) { if (paused) stopTimer(releaseCache = true) else if (attached) refresh() }
+    override fun onCardFailed() {
+        unwatchLocation()
+        stopTimer(releaseCache = true)
+    }
+
+    override fun onPausedChanged(paused: Boolean) {
+        if (paused) {
+            unwatchLocation()
+            stopTimer(releaseCache = true)
+        } else if (attached) {
+            refresh()
+        }
+    }
 
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
@@ -204,7 +277,7 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 }
 
 /** A flex row with space-around. Names and times wrap at spaces; overflowing rows align to flex-start. */
-private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, private val flip: Boolean) : ViewGroup(ctx.context) {
+private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, var flip: Boolean) : ViewGroup(ctx.context) {
     private val nameHeight = (ctx.cssVarLine("ha-line-height-normal", em / ctx.dp) ?: (em / ctx.dp * 1.6f)) * ctx.dp
     private val timeHeight = em * 1.2f * 1.1f
     private val columns = IntArray(labels.size)

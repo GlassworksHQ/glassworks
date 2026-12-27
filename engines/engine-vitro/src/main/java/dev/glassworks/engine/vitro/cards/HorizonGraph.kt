@@ -17,7 +17,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** HorizonCardGraph's 550 by 150 SVG. Static sky lines and curve are cached once per size, theme and solar day. */
-internal class HorizonGraph(context: Context, private val dark: Boolean, private val flip: Boolean) : View(context) {
+internal class HorizonGraph(context: Context, private val dark: Boolean, private var flip: Boolean) : View(context) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val curve = Path()
     private val night = Path()
@@ -74,6 +74,13 @@ internal class HorizonGraph(context: Context, private val dark: Boolean, private
         if (h == 0f) light.lineTo(-14f, 0f)
         else light.arcTo(-14f, -h, 14f, h, 0f, if (fraction > .5f) 180f else -180f, false)
         light.close()
+    }
+
+    fun setFlip(next: Boolean) {
+        if (flip == next) return
+        flip = next
+        releaseCache()
+        invalidate()
     }
 
     fun releaseCache() {
