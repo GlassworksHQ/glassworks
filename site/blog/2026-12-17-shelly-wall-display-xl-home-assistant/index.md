@@ -12,7 +12,12 @@ We tested both installation and Undo on a real XL running 2.8.6. You can keep th
 
 On two XLs with the newer `vBlake.7d50f31` build, [one owner confirmed](https://github.com/GlassworksHQ/glassworks/issues/2291#issuecomment-7721091107) that Glassworks stayed in control after restarting.
 
-This guide is for the **10.1-inch Shelly Wall Display XL** only. The original Wall Display, X1i, X2 and X2i use different hardware. If you have one of those, [tell us which model and firmware you have](https://github.com/GlassworksHQ/glassworks/issues/2305).
+The steps below are for the **10.1-inch Shelly Wall Display XL** only. Each Shelly panel uses different hardware and a different way to enter recovery, so follow the page for your model:
+
+- **[Shelly Wall Display X1i](https://www.glassworks.dev/frames/shelly-wall-display-x1i)** (4-inch square): [Install with Kiln](https://kiln.glassworks.dev/shelly-wall-display-x1i)
+- **[Shelly Wall Display X2i](https://www.glassworks.dev/frames/shelly-wall-display-x2i)** (6.95-inch wide): [Install with Kiln](https://kiln.glassworks.dev/shelly-wall-display-x2i)
+
+Have the **original Wall Display** or **X2**? Those still use different hardware, so [tell us which model and firmware you have](https://github.com/GlassworksHQ/glassworks/issues/2305).
 
 ## What will change on my XL?
 
@@ -53,6 +58,6 @@ Yes. Open the [XL installer](https://kiln.glassworks.dev/shelly-wall-display-xl)
 
 ## What about firmware 2.8.7?
 
-Our [review of Shelly 2.8.7](../../../frames/shelly-wall-display-xl/research/hardware.md#shelly-287-compatibility) suggests installation and Undo should work, but we haven't verified the full round trip on a panel running that version. If you're already running Glassworks, avoid applying a Shelly firmware update over it. Shelly's updater can try to take control of the panel again.
+We tested installation and Undo through Shelly 2.8.7 on the XL. No developer mode, firmware downgrade or factory reset is required (see our [Shelly 2.8.7 hardware notes](../../../frames/shelly-wall-display-xl/research/hardware.md#shelly-287-compatibility)). If you're already running Glassworks, avoid applying a Shelly firmware update over it. Shelly's updater can try to take control of the panel again.
 
 For the latest testing status, check the [Shelly Wall Display XL device page](https://www.glassworks.dev/frames/shelly-wall-display-xl). If you get stuck, use **Report a problem** in Kiln and tell us which firmware you started with and what you see on the screen.
