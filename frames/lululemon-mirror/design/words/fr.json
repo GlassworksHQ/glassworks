@@ -165,6 +165,6 @@
       "Un câble de données micro-USB",
       "Pour une première installation depuis le logiciel de lululemon, un tournevis pour le cache arrière"
     ],
-    "wayBack": "Le chargeur de démarrage du Mirror ne peut pas relire son logiciel. Si tu installes l’image Glassworks, aucune sauvegarde ne sera créée. Kiln pourra toujours installer l’image standard de Lemon Glass Panes à la place. Si tu choisis l’installation sur le logiciel d’origine, Kiln conserve le système de lululemon et crée d’abord un point de restauration."
+    "wayBack": "Deux façons d’installer. L’une conserve le système de lululemon et enregistre d’abord un point de restauration. L’autre le remplace définitivement."
   }
 }
