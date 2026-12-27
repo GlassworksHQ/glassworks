@@ -27,8 +27,8 @@ radial-gradient(50% 98% at 54% calc(100% - var(--u)),rgba(var(--b),.38),rgba(var
 .alert{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-top:20px;padding:14px 16px;border-radius:20px;border:1px solid var(--edge);background:var(--glass)}.alert+.alert{margin-top:8px}
 .alert>.dot{align-self:flex-start;margin-top:8px}.alert>div{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}.alert b{display:block;font-weight:500}.alert small{display:block;margin-top:2px;color:var(--muted);font-size:14px;line-height:1.4}
 .seg{display:inline-flex;flex:none;max-width:100%;padding:3px;border:1px solid var(--edge);border-radius:999px;background:var(--glass)}
-.seg button{min-width:0;min-height:36px;padding:6px 16px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:14.5px;cursor:pointer}.seg button:hover{color:var(--fg)}
-.seg :is([aria-pressed=true],[aria-selected=true]){background:color-mix(in srgb,var(--fg) 14%,transparent);color:var(--fg)}.seg button:focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}.seg button:disabled{cursor:not-allowed;opacity:.5}
+.seg :is(button,a){min-width:0;min-height:36px;padding:6px 16px;border:0;border-radius:999px;background:none;color:var(--muted);font:inherit;font-size:14.5px;cursor:pointer}.seg :is(button,a):hover{color:var(--fg)}.seg a{display:grid;place-items:center;text-decoration:none}
+.seg :is([aria-pressed=true],[aria-selected=true],[aria-current]){background:color-mix(in srgb,var(--fg) 14%,transparent);color:var(--fg)}.seg :is(button,a):focus-visible{outline:2px solid var(--ink-sky);outline-offset:2px}.seg button:disabled{cursor:not-allowed;opacity:.5}
 .wall{position:relative;z-index:0;display:grid;grid-template-columns:minmax(0,1fr) 270px;min-height:330px;margin:16px -44px 24px}
 .wall::after{content:"";position:absolute;z-index:-1;left:0;right:0;bottom:15px;height:1px;background:linear-gradient(90deg,var(--edge) 75%,transparent)}
 .wall .lamp{z-index:-1;left:0;width:calc(100% - 270px);bottom:0;top:0;--gw:1060px;--gh:360px;--sl:210px}
@@ -49,8 +49,12 @@ radial-gradient(50% 98% at 54% calc(100% - var(--u)),rgba(var(--b),.38),rgba(var
 @media (prefers-reduced-motion:no-preference){.say .dot.ok{animation:alive 2.4s ease-in-out infinite}@keyframes alive{50%{opacity:.55}}}
 @media (max-width:1100px){.wall{grid-template-columns:minmax(0,1fr) 230px}.wall .lamp{width:calc(100% - 230px)}.scrn{--fit:.8px}}
 /* On a phone a lamp's box is as wide as the glass: light past it would make the page wider, and the phone zoom out. */
-@media (max-width:900px){.lamp{overflow-x:clip}.seg button{min-height:42px}.hdr h1{font-size:33px}.meta{font-size:15px}.hdr{gap:16px}.acts{gap:6px}.acts .pill{padding:10px 13px;font-size:14.5px}.more>summary i{margin-left:7px}.acts{position:relative}.more{position:static}.more>div{left:0;right:0;min-width:0;max-width:340px}
+@media (max-width:900px){.lamp{overflow-x:clip}.seg :is(button,a){min-height:42px}.hdr h1{font-size:33px}.meta{font-size:15px}.hdr{gap:16px}.acts{gap:6px}.acts .pill{padding:10px 13px;font-size:14.5px}.more>summary i{margin-left:7px}.acts{position:relative}.more{position:static}.more>div{left:0;right:0;min-width:0;max-width:340px}
 .wall{display:block;min-height:0;margin:6px -16px 12px}.wall::after{bottom:auto;top:calc(var(--lamp-at) - 16px)}.wall{--lamp-at:276px}.wall .lamp{width:100%;top:0;bottom:auto;height:var(--lamp-at);--gw:640px;--gh:250px;--u:28px}
 .hang{height:var(--lamp-at);padding:14px 0 62px}.scrn{--fit:.76px}.vit{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;padding:10px 16px 0}.vt:nth-last-child(2):nth-child(odd){border-bottom:0}
 .under{flex-direction:column}#gw-live{align-items:flex-start;gap:8px}.pts{grid-template-columns:1fr;gap:0;margin-top:0}
 .pn{min-height:62px;padding:11px 68px 11px 0;border:0;border-bottom:1px solid var(--edge);border-radius:0;background:none;justify-content:center}.pn:hover{background:none}.pn:last-child{border-bottom:0}.pn>svg{display:none}.pn b{margin:0;padding:0;font-size:16px;font-weight:400;letter-spacing:0}.pn .tgf{top:50%;right:0;margin-top:-15px}}
+/* Where the system picks the colors, what is lit, on or picked still shows. `html` puts these over the dialogs' and All panels' styles, which come after this file. */
+@media (forced-colors:active){.lamp,.dot,.pill.danger::before,.err::before{forced-color-adjust:none}html .tg i,html .tg.mix i,html .sw input::after{background:ButtonText}
+html .tg.on,html .sw input:checked,html .seg [aria-pressed=true],html .seg [aria-selected=true],html .seg [aria-current],html .pc.on,html .ni.on{forced-color-adjust:none;background:Highlight;color:HighlightText}html .tg.on i,html .sw input:checked::after{background:HighlightText}
+html .op input:checked,html .uc.on::before{forced-color-adjust:none;border-color:Highlight}}
