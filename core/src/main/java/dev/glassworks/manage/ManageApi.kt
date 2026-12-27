@@ -218,9 +218,11 @@ class ManageApi(
     }
 
     private fun authenticate(req: HttpRequest, freshHa: Boolean): AuthResult {
+        val service = requiredService(req)
+            ?: return AuthResult.Denied(error(req, 403, "service_mismatch", manageText("manage.api.serviceMismatch")))
         val token = HaTokenCheck.bearer(req.headers["authorization"])
         if (ClientStore.isClientToken(token)) {
-            return when (val r = clients.lookup(token, haBase(), requiredService = ClientStore.DEFAULT_SERVICE)) {
+            return when (val r = clients.lookup(token, haBase(), requiredService = service)) {
                 is ClientStore.Lookup.Ok -> AuthResult.Ok(Caller.Client(r.client))
                 ClientStore.Lookup.Expired -> AuthResult.Denied(
                     error(req, 401, "token_expired", manageText("manage.api.tokenExpired"), BEARER_HEADER),
@@ -242,6 +244,10 @@ class ManageApi(
                 )
             }
         }
+        // Loopback shard services (e.g. MCP) only accept scoped per-panel gwc_ tokens, never HA admin tokens.
+        if (service != ClientStore.DEFAULT_SERVICE) {
+            return AuthResult.Denied(error(req, 401, "token_refused", REFUSED, BEARER_HEADER))
+        }
         return when (val r = check.check(token, fresh = freshHa)) {
             // Bound to the address that confirmed the user, as the handoff is (CodeRabbit on #487): if it changed since, start again.
             is HaTokenCheck.Result.Ok -> if (r.haBase == haBase()?.trim()?.trimEnd('/')) {
@@ -262,6 +268,19 @@ class ManageApi(
                 error(req, 503, "ha_busy", BUSY, mapOf("Retry-After" to "2")),
             )
         }
+    }
+
+    /**
+     * Service name enforced for `gwc_...` tokens on [req].
+     *
+     * LAN callers always authenticate against [ClientStore.DEFAULT_SERVICE] (`"manage-api"`), ignoring any
+     * [SERVICE_HEADER] so an `mcp`-bound token cannot be used directly on the LAN Manage API. Only loopback calls
+     * from on-panel shards (such as `shards/mcp` calling `127.0.0.1:8099`) may bind authentication to another service.
+     */
+    private fun requiredService(req: HttpRequest): String? {
+        val raw = req.headers[SERVICE_HEADER]?.trim()?.takeIf { it.isNotEmpty() } ?: return ClientStore.DEFAULT_SERVICE
+        if (!isLoopbackAddress(req.remote)) return ClientStore.DEFAULT_SERVICE
+        return ClientStore.sanitizeService(raw)
     }
 
     private fun requireScope(req: HttpRequest, caller: Caller, required: ManageScope): HttpResponse? {
@@ -1076,6 +1095,12 @@ class ManageApi(
         const val CLIENTS_ENROLL = "/manage/api/clients/enroll"
         const val CLIENTS_ENROLL_POLL = "/manage/api/clients/enroll/poll"
 
+        /** Loopback-only header used by on-panel shards (such as `shards/mcp`) to bind auth to their service name. */
+        const val SERVICE_HEADER = "x-glassworks-service"
+
+        /** Service identifier bound to enrolled MCP shard clients (#4813). */
+        const val MCP_SERVICE = "mcp"
+
         /** Bumped when a page on an older panel couldn't read the answer any more. */
         const val VERSION = 1
 
@@ -1105,6 +1130,17 @@ class ManageApi(
         val PER_PANEL: String get() = manageText("manage.api.perPanel")
         val ADDRESS_CHANGED: String get() = manageText("manage.api.changed")
         val BUSY: String get() = manageText("manage.api.busy")
+
+        /**
+         * Whether [remote] is a loopback IP literal (`127.0.0.0/8` or `::1`). Numeric literals only: never performs DNS.
+         */
+        fun isLoopbackAddress(remote: String?): Boolean {
+            val host = remote?.trim()?.trim('[', ']')?.substringBefore('%')?.ifEmpty { return false } ?: return false
+            if (host == "127.0.0.1" || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+            val literal = host.all { it.isDigit() || it == '.' } || (':' in host && host.all { it.isLetterOrDigit() || it == ':' || it == '.' })
+            if (!literal) return false
+            return runCatching { java.net.InetAddress.getByName(host).isLoopbackAddress }.getOrDefault(false)
+        }
 
         /**
          * Whether a page at [origin] is on the local network: its host is a private, link-local or loopback IP
