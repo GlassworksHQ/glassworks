@@ -283,6 +283,24 @@ line of each version is what Home Assistant shows on the update card. A change o
 - **Shards from Glassworks update from Home Assistant.** Each shard you've installed, such as Photos, has its own
   update entity with the release notes and an Install button, so new versions no longer wait for an app release.
   (#4419)
+- **Views that use icons from other icon sets stay native.** An icon such as `phu:playstation-5` named in a card no
+  longer opens the whole view in Home Assistant. It shows shortly after the view opens the first time, and at once from
+  then on. If Vitro can't read the set, as with Font Awesome, the view opens in Home Assistant, now also when only a
+  custom card such as mini-media-player uses it. (#4359)
+- **Vitro draws multiple-entity-row natively.** Entities cards with this custom row no longer send their dashboard view
+  to Home Assistant's page, unless the row uses an option Vitro doesn't draw yet, such as a template. (#4401)
+- **Picture-elements cards now draw `right`/`bottom` positioning, unfinished `conditional` error cards, `state-label`
+  borders/shadows/alignment/overflow/display, and `image` padding natively in Vitro.** Floorplan cards using these CSS
+  properties no longer fall back to a web view. (#4495)
+- **Picture-elements cards now draw titles, crisp/pixelated images, custom fonts, italic text, and plain-color
+  backgrounds natively.** Floorplan cards using `title`, `image-rendering`, `font-family`, `font-style`, or plain-color
+  `background` styles stay in Vitro instead of falling back to Home Assistant's web view. (#4543)
+- **See the panel's screen on Manage's Overview.** With Remote control allowed, "Show it live" shows it for up to two
+  minutes at a time, and the panel says who is watching. (#4562)
+- **Setup begins with Welcome to Glassworks.** A new panel says hello once, going on from the boot screen, before it
+  asks for Wi-Fi. (#4414)
+- **Setup offers the official shards.** Pick Photos or Intercom while you set up a panel, and they're there when the
+  dashboard opens. (#4414)
 
 ### Changed
 
@@ -385,6 +403,48 @@ line of each version is what Home Assistant shows on the update card. A change o
   moves. With Vitro on, the app still restarts for it. (#4411)
 - **Manage uses the same typeface as the panel.** The Manage page and the pages behind the panel's QR codes are now in
   Inter on every computer and phone. (#4457)
+- **Offline Wi-Fi setup stays behind the settings PIN.** On touch panels with a settings PIN, losing Wi-Fi no longer
+  opens the setup screen, setup hotspot, or Bluetooth setup on its own; open **Settings → Network → Set up Wi-Fi**
+  after entering the PIN to recover Wi-Fi without a network. (#4440)
+- **Group speakers right from Vitro.** The speakers button in More Info and on the media card opens the "Media players"
+  dialog at once, instead of Home Assistant's own page. (#4454)
+- **Offline mode has a new look.** While Home Assistant is out of reach, each of the panel's relays is a lamp you tap,
+  in your theme's colors. Panels without relays show the time after a minute, and the dashboard comes back by itself.
+  (#4452)
+- **The Manage page has a new look.** Its Overview shows at a glance whether everything works, puts what needs fixing
+  first, and has a switch for every pane. (#4533)
+- **Vitro searches large entity lists faster.** Picker results update sooner as you type, including when you search for
+  several words. (#4549)
+- **Vitro does less work when Home Assistant reconnects.** Panels with large theme collections use less memory while
+  refreshing the warm dashboard cache. (#4552)
+- **Vitro reuses area membership across card updates.** Dashboards with several area cards spend less time finding
+  entities when they refresh. (#4557)
+- **Vitro draws more layout-card grid views itself.** A gap from the theme, a margin or gap of 0, and areas that only
+  another screen width leaves out no longer open the whole view in Home Assistant's page. A `theme:` on a stack or a
+  layout-card is ignored, as in Home Assistant. (#4535)
+- **The panel's settings open on a new Overview.** It shows at a glance whether everything works, puts what needs
+  fixing first, and has a switch for every pane. (#4542)
+- **Vitro draws more views with filtered badges, single-card filters and calendars.** These views stay in Vitro, and
+  scrolling badge rows fade at the edge where more badges are available. (#4587)
+- **The panel's settings pages have a new look.** Brightness and volume are large numbers over a light that rises with
+  them, each pane's page is lit while the pane is on, and settings stand two side by side on wide screens. (#4579)
+- **The Appearance and Network pages have a new look.** Each theme is a lamp in its own colors, light or dark is one
+  tap away, and the Network page says how strong the Wi-Fi is. (#4614)
+- **The settings PIN page and the settings' dialogs have a new look.** A lamp climbs as you type the PIN, and choices
+  are a list you confirm with Save. (#4633)
+- **Appearance and All panels on the Manage page have a new look.** Each theme is a lamp in its own colors, and All
+  panels says at a glance which panel needs a look, also when one has lost Home Assistant. (#4645)
+- **The settings PIN page has more room on square screens.** Only the title and the dots stand over the keys while you
+  type, and how to get back in shows when you have to wait. A screen reader also hears the option you mark in a
+  settings dialog right away. (#4646)
+- **The settings pages on the Manage page have a new look.** Each pane has a lamp that shows how it's doing, and you
+  set brightness and volume with − and +, or on a computer with a click on the light. (#4677)
+- **Setting up a panel has a new look.** A stack of plates grows with every step and becomes your dashboard at the end.
+  Panels that are already set up don't change. (#4254)
+- **Set up a panel from its welcome screen to the dashboard.** Pick Wi-Fi, sign in with your phone and choose what the
+  panel does. The panel finds Home Assistant and guides you through each step. (#4484)
+- **The rest of the Manage page has the new look.** Choices open as a clear list with Save, the Log marks warnings and
+  errors with a dot and a word, and Remote, Security, Backup and Shards match the other pages. (#4688)
 
 ### Fixed
 
@@ -862,6 +922,147 @@ line of each version is what Home Assistant shows on the update card. A change o
   card's shadow again in each frame. (#4434)
 - **Vitro's longer history graphs start at their left edge.** A graph that goes back further than Home Assistant's
   recorder keeps no longer misses its first step, and a touch beside the edge shows that value too. (#4453)
+- **Live cameras you've scrolled past no longer keep the panel busy.** A camera out of sight for half a minute closes
+  its stream, and is live again as you scroll back to it. (#4463)
+- **An error card says what's wrong again when the card has card_mod styles.** A card Home Assistant refuses showed
+  only an icon, in the card's own colors, if its card_mod set a padding or a background. (#4468)
+- **Manage's logo is lit on phones again, and long names in its menu are no longer cut off.** The logo's top plate was
+  missing in the header and on the Overview. (#4460)
+- **Auto brightness no longer stops partway.** The screen now goes all the way to the level for the room, also with a
+  light sensor that goes quiet once the light is steady, as on the Shelly Wall Display XL. In a dark room that is 10 %,
+  which can be brighter than before if the screen had got stuck below that. (#4475)
+- **The favorite positions of a cover are as bright as Home Assistant's, and an area card without its camera has no
+  bluish band.** (#4481)
+- **Stacks, entities cards and dropdowns sit where Home Assistant has them on more screens.** On many phones, and on
+  panels with an uneven screen scale, cards in a stack slid up by a pixel or more each. The label and value in a tile's
+  dropdown, such as a light's effect or a player's source, were also a pixel apart too far. (#4469)
+- **Vitro puts small texts at Home Assistant's height.** Decimals on a humidifier, the unit on a circular gauge and on
+  a state badge, "Unavailable" on a water heater and the forecast's temperatures sat 1 to 3 pixels too high or too low.
+  (#4489)
+- **Thermostats and dropdowns use your theme's colors.** The ring of a thermostat, humidifier or water heater and the
+  label over a dropdown no longer keep Vitro's own colors. (#4493)
+- **Vitro pages with live history graphs scroll smoothly.** Graphs wait with new values while you scroll and catch up
+  as soon as the page is still, and graphs out of sight no longer keep the panel busy. (#4465)
+- **Cards in a masonry view stay on Home Assistant's place all the way down.** Under buttons, gauges and pictures the
+  cards were off by a few pixels at the end of a long column. (#4496)
+- **Cyberpunk 2077's cards are readable.** A theme that paints its cards with a layer behind their content gets that
+  color, not the one under it. (#4497)
+- **Tapped charts and cut-off text rows look like Home Assistant's.** The line or bar you tap stands out the same way,
+  and a text that's cut off in a narrow row sits in the same place. (#4505)
+- **Mushroom cards line up with Home Assistant's on phones.** Stacks of Mushroom template, entity and title cards no
+  longer end a few pixels short, and a vertical template card with only an icon no longer has an empty gap under it.
+  (#4511)
+- **Links in Home Assistant's own dialogs work in Vitro.** With the sidebar in view, a device or automation opened from
+  such a dialog now shows its page. With the sidebar hidden, the panel stays on the dashboard. (#4335)
+- **A media player's tile keeps its previous and next buttons.** They now go only when the tile is really narrow, and
+  come back when it gets wider. (#4362)
+- **Large pictures are sharp.** Photos in picture, picture-elements and area cards show at the size of the card, not as
+  a small copy stretched over it. (#4404)
+- **Long values in an entity's details wrap as in Home Assistant.** In More Info > Details, a line could end early.
+  (#4479)
+- **Layout Card columns stand where Home Assistant has them on every screen.** On some panels each column sat a little
+  further left than the one before, and a layout could lose its last column. (#4508)
+- **A hidden card leaves no hole in a Layout Card grid.** When a conditional card is off, the cards after it move up,
+  as in Home Assistant. (#4508)
+- **A slow tap on a graph shows its values in Vitro.** A finger that stayed down for a little under half a second got
+  no answer. (#4526)
+- **The high and low in the weather details sit at the right height.** They stood a pixel or two too low under the
+  temperature. (#4524)
+- **Names in entities and to-do lists line up with Home Assistant on every screen.** On some panels they stood a few
+  pixels too far left. (#4536)
+- **Icons on picture-elements cards have Home Assistant's colors.** A battery's icon shows its level, a dimmed light's
+  icon is darker, and the icon in the alarm panel's badge isn't too high any more. (#4540)
+- **Glassworks Pocket no longer takes you to another home while you're reading.** If your phone joined the Wi-Fi of
+  another of your homes, the page you were on could close and that home could open. Now you stay, and the other home is
+  only offered. (#4561)
+- **Card titles follow your theme's size and color.** What's under a title moves with it, and an off thermostat's
+  handle takes the theme's color for "off". (#4518)
+- **Themes that make colors from other colors look right.** Switches, sliders and Bubble Card's accent take the theme's
+  color in Bubble Theme 2026, Graphite, Material You and similar themes. (#4521)
+- **A picture card's photos for each state are sharp.** Large photos in `state_image` are no longer blurry on a wide
+  card. (#4523)
+- **Button chips, keypad keys and area controls line up with Home Assistant on every screen.** On some panels they
+  drifted a few pixels to one side along the row. (#4527)
+- **Photos in Vitro have no color bands.** Skies and other soft gradients showed stripes. Pages with many small
+  pictures, such as people and logos, also take much less memory. (#4537)
+- **Headings aren't cut when there's room.** Names like "Guest room" no longer end in "…" on a heading card with space
+  left. (#4531)
+- **A blinking button-card no longer stays faded or disappears when its blink ends early.** It's back at its normal
+  strength at once. (#4572)
+- **Large inline SVGs load many times faster in card settings and Markdown.** On an Android 10 emulator, a Markdown
+  floor plan took 198 ms to appear instead of 837 ms, and checking a larger plan in card settings took 0.53 seconds
+  instead of 12.8 seconds. (#4581)
+- **Card shadows look as in Home Assistant, and dashboards with them scroll much more smoothly.** Themes such as
+  Frosted Glass show soft shadows all around each card. (#4498)
+- **Floor plans and other SVG pictures are sharp.** They're drawn at the size they're shown at, their labels sit in the
+  right place, and picture cards are no longer a pixel too tall. A plain picture card ignores `aspect_ratio`, as in
+  Home Assistant. (#4564)
+- **Names and values follow a theme's text size and weight.** Tiles, buttons, headings, dials and rows look as they do
+  in Home Assistant with Bubble Theme 2026, Graphite, Frosted Glass and similar themes. (#4578)
+- **The blurred glass behind cards keeps up in fast scrolls.** In glass themes, strips of the sharp background no
+  longer run across cards. (#4606)
+- **Vitro falls back when it can't read a CSS calculation.** Unsupported units in dashboard styles no longer turn into
+  pixel sizes. Nested calculations still work. (#4603)
+- **Casting ignores out-of-range playlist commands.** An invalid item number can no longer wrap around and select
+  another item. (#4611)
+- **Vitro applies card themes where Home Assistant does.** Tiles keep the surrounding style, and cards that select
+  their own theme get its colors and corners. (#4588)
+- **Icons from other sets keep loading after a dashboard view was shown over Photos or in a notification.** New ones
+  could stay empty until the app started again. (#4615)
+- **Vitro handles very long attribute lists in inline SVGs.** A malformed inline image no longer interrupts the
+  dashboard check when its tag has thousands of attributes. (#4619)
+- **Vitro keeps heading badges and background images current.** Returning to a view shows the latest visibility state,
+  a slow image can’t replace a newer one, and fractional clip lengths display whole seconds. (#4617)
+- **Vitro reuses sharp photos when you scroll back quickly.** Photo-heavy dashboards use less memory when you reverse
+  direction, and visible pictures can still load while earlier ones shrink. (#4586)
+- **Vitro follows theme colors on alarm panels and Mushroom climate cards.** The alarm badge and code field now use
+  your theme, as do climate icons, badges and temperature controls. (#4574)
+- **Picture-elements cards now draw entity pictures on state icons, sharp sized image overlays, entity-backed icon
+  elements, full rounded-corner borders, and touches over card titles.** Floorplan overlays match Home Assistant more
+  closely and keep more dashboards native in Vitro. (#4585)
+- **Picture-elements cards use the exact column width.** Floor plans keep their original shape, and their overlays no
+  longer extend a pixel too far down when a column falls between pixels. (#4618)
+- **Mushroom cards with controls line up with Home Assistant's on phones.** Stacks of Mushroom light, cover, climate
+  and other cards with controls no longer end a few pixels short, and their name and state sit where Home Assistant
+  puts them. With a card_mod `padding`, a horizontal one keeps its own spacing and a vertical one its icon in the
+  middle. (#4582)
+- **Large inline SVGs no longer block the panel while they draw.** Vitro paints them in the background so the dashboard
+  can respond to taps and scrolling. (#4642)
+- **Vitro draws each card corner at its own size.** Button-card and card-mod styles can round the top and bottom
+  differently. Even corners now follow Home Assistant's CSS units, including the 14-pixel root font size. (#4634)
+- **Tile names and states line up with Home Assistant in fixed-height rows.** On displays such as the NSPanel Pro 120,
+  the state under a vertical tile’s name no longer sits several pixels too high. (#4638)
+- **Markdown alerts keep dashboard views native.** Vitro draws Home Assistant and GitHub alerts and drops unsafe links
+  such as `javascript:` and `data:text/html`. Markdown images with bare filenames or `media-source://` need a supported
+  path such as `/local/image.png`. (#4643)
+- **Floor plan labels line up with Home Assistant.** State labels with transforms turned off keep their borders and
+  text in place when a floor plan’s height falls between pixels. (#4640)
+- **Conflicting installer options stop before installation.** Mirror update results now refer to the requested update,
+  and French password and update prompts display their text again. (#4630)
+- **Voice announcements keep their text and media addresses out of logs.** Playback also retains pending audio when the
+  output buffer fills up. (#4632)
+- **Vitro scrolls more smoothly past graphs.** History and statistics charts prepare their axis labels ahead of time so
+  drawing them no longer holds up scrolling. (#4657)
+- **Vitro's Home page does less work on homes with many entities.** Summary and area cards update only when something
+  they show changes, and area cards wait while they're off screen. (#4681)
+- **Codes and the Thread key show as dots while you type.** The alarm card's text code and a pasted Thread dataset
+  could be read on the screen. (#4686)
+- **Headings stay whole when there’s room.** On the NSPanel Pro 120, the Frosted Glass Dark theme no longer shortens
+  “Custom” to “Custo…” in an otherwise empty row. (#4659)
+- **Tiles and Mushroom template cards follow the theme’s text settings.** Names and states use the theme’s sizes,
+  weights and line spacing, and taller text gets room on cards that size themselves to fit. (#4664)
+- **Vitro keeps rows aligned in entities cards.** Text fields, dates, numbers and media controls no longer push later
+  rows out of place, and a shorter state frees the space it used. (#4692)
+- **Vitro keeps Mushroom labels and controls aligned.** Labels in stacks and controls in padded cards no longer shift
+  by a pixel at some display scales. (#4692)
+- **Read-only sliders announce their state correctly.** Accessibility clients can tell which controls can be changed in
+  Vitro browser cards. (#4685)
+- **Vitro releases old themes when you switch views.** Dashboards with card-mod styles use less memory after repeated
+  visits to different views. (#4695)
+- **Vitro can open Home while energy settings are slow.** The rest of Home appears first, and a late energy summary
+  waits until you lift your finger. (#4699)
+- **The app does less work at startup.** Panels skip unused voice, timer and critical alert pictures and prepare wake
+  and timer chimes only when Assist starts. (#4701)
 
 ## [1.2.0] - 2026-12-22
 
