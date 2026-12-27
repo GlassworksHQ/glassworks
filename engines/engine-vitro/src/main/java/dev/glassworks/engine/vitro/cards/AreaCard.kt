@@ -73,9 +73,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val sensorClasses = strings(raw.optJSONArray("sensor_classes"))
     private val alertClasses = strings(raw.optJSONArray("alert_classes"))
     private val excluded = strings(raw.optJSONArray("exclude_entities")).toSet()
-    private val tileColor: Int = raw.truthyText("color")?.let { c ->
-        HaStateColor.cssColor(ctx, c)
-    } ?: ctx.theme.stateIconColor
+    private fun iconColor() = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.iconInk
+    private var tileColor = iconColor()
     private val ratio = PictureAspect.parse(raw.opt("aspect_ratio") as? String)
 
     private val header = FrameLayout(ctx.context)
@@ -119,6 +118,13 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val controls: AreaControls
 
     init {
+        style.follow(nameView, secondaryView)
+        ctx.onColors(tileIcon) {
+            tileColor = iconColor()
+            tileIcon.tintColor = tileColor
+            headerIcon.tintColor = tileColor
+            if (picture.visibility != VISIBLE && cameraView == null) header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
+        }
         if (displayType != "compact") {
             header.setBackgroundColor(CardSurface.withAlpha(tileColor, 0.12f))
             header.addView(picture, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))

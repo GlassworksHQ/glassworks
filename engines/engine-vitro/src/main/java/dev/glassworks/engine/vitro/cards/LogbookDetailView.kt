@@ -38,6 +38,7 @@ import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -104,7 +105,7 @@ internal class LogbookDetailView(
             addView(headerChromeView, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(ScrollView(ctx.context).apply {
                 isVerticalScrollBarEnabled = false
-                content.setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
+                content.setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(68f, 92f))
                 addView(content, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         }
@@ -155,26 +156,21 @@ internal class LogbookDetailView(
 
     private fun below() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) }
 
-    private fun header(): View = MirrorLinearLayout(ctx.context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        val side = ctx.px(if (resources.let { it.displayWidthDp >= 450 && it.displayHeightDp >= 500 }) 8f else 4f)
-        setPadding(side, ctx.px(10f), side, ctx.px(10f))
-        minimumHeight = ctx.px(68f)
-        addView(FrameLayout(ctx.context).apply {
+    private fun header(): View = DialogHeader(ctx).apply {
+        addClose(FrameLayout(ctx.context).apply {
             addView(icon("mdi:close", theme.primaryTextColor), LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             applyHaRipple(this, 999f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.common.close"))
             setGuardedClickListener { onClose() }
-        }, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        addView(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        })
+        addTitle(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = HaText.ui("ui.dialogs.logbook_detail.title")
             maxLines = 1
             (this as? GeckoCutText)?.clip = true
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             lineBox(ctx, this, 20f, 1.2f, gecko = true)
-        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { leftMargin = ctx.px(4f); rightMargin = ctx.px(8f) })
+        })
     }
 
     private fun icon(name: String, color: Int) = MdiIconView(ctx.context).apply {

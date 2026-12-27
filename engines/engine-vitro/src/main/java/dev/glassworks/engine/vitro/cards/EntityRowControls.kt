@@ -519,8 +519,8 @@ internal object EntityRowControls {
         }
         // The headline: `white-space: nowrap` (ha-combo-box-item.ts:178-190), `overflow: hidden; text-overflow: ellipsis`
         // on what's slotted in (:167-170).
-        val value = text(ctx, 14f, ctx.theme.primaryTextColor, cut = true)
-        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.secondaryTextColor) }
+        val value = text(ctx, 14f, ctx.primaryInk, cut = true)
+        private val arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.secondaryInk) }
         private val fill = GradientDrawable()
         private val linePaint = Paint().apply { style = Paint.Style.FILL }
         private var disabled = false
@@ -531,6 +531,7 @@ internal object EntityRowControls {
             addView(label)
             addView(value)
             addView(arrow)
+            ctx.followRowField(value, arrow)
             val r = 4f * ctx.dp
             fill.cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             background = fill
@@ -750,7 +751,8 @@ internal object EntityRowControls {
             textSize = sp
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             includeFontPadding = false
-            setTextColor(ctx.theme.primaryTextColor)
+            setTextColor(ctx.primaryInk)
+            ctx.onColors(this) { setTextColor(ctx.primaryInk) }
             // More Info mirrors the unit slot. The entities row keeps its field and unit in LTR order.
             val edge = if (rowContentWidth == null && pageRtl(this)) Gravity.LEFT else Gravity.END
             gravity = edge or Gravity.CENTER_VERTICAL

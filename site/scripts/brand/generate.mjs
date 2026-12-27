@@ -134,8 +134,6 @@ const EMBER_STOPS = ["#fdba74", "#f43f5e"];
 const grad = (id, [a, b]) =>
   `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
 
-/** The mark's plates on its 120 × 120 canvas. ink: a colour, or a class name for themed files. */
-
 const plainSvg = (w, h, label, defs, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}" viewBox="0 0 ${w.toFixed(2)} ${h.toFixed(2)}" width="${Math.round(w)}" height="${Math.round(h)}"><title>${label}</title>${defs ? `<defs>${defs}</defs>` : ""}${body}</svg>\n`;
 

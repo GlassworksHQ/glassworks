@@ -20,6 +20,10 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardCorners
+import dev.glassworks.engine.vitro.cards.LiveColors
+import dev.glassworks.engine.vitro.cards.followStack
+import dev.glassworks.engine.vitro.cards.followTitle
+import dev.glassworks.engine.vitro.cards.onColors
 import dev.glassworks.engine.vitro.cards.CardBuild
 import dev.glassworks.engine.vitro.cards.CardBuilder
 import dev.glassworks.engine.vitro.cards.CardHost
@@ -252,19 +256,26 @@ internal fun VitroView.makeCard(
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
     val set = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
-    val waits = CardCorners.waits(ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod")))
+    val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
+    val waits = CardCorners.waits(style)
+    val template = style?.takeIf { ("{{" in it || "{%" in it) && cardModReaches(card, ignoreStackCardMod) }
     val own = if (CardCorners.NAMES.none { it in set }) set else {
         set - (CardCorners.NAMES - CardShape.settled(set, CardCorners.NAMES) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) }.keys)
     }
     val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
-    val ctx = if (!waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val ctx = if (template == null && !waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
         val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
+            val inherited = fontCtx.scope.colors
+            if (template != null || inherited != null && own.isNotEmpty()) {
+                val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars) }
+                it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme.vars)
+            }
             it.scope.corners.templated = waits
             it.scope.corners.inherit(fontCtx.scope, scope)
         }
@@ -279,7 +290,11 @@ internal fun VitroView.makeCard(
     val inside = ArrayList<View>()
     buildFrames.set(inside)
     val built = try {
-        buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid)
+        buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid).also { view ->
+            if (template != null && (card.type == "vertical-stack" || card.type == "horizontal-stack" || card.type == "grid")) {
+                ctx.followStack(view, card, template)
+            }
+        }
     } catch (e: Throwable) {
         VitroFailures.containOrThrow(e)
         inside.forEach { runCatching { releaseBuildListeners(it) } }
@@ -328,6 +343,7 @@ internal fun VitroView.stackTitle(ctx: VitroCardContext, title: String): TextVie
     val size = ctx.titleSize()
     return cssBlockText(ctx.headerText(), size, ctx.titleColor()).apply {
         text = title
+        ctx.onColors(this) { setTextColor(ctx.titleColor()) }
         setCssLetterSpacing(-0.012f)
         // By gravity: a `textAlignment` does nothing in an app without `supportsRtl`, as none of ours has it. Start and end are
         // the paragraph's, which has the page's direction; `left` and `right` are the screen's.
@@ -472,6 +488,7 @@ internal fun VitroView.buildCardWithVars(
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
     // A conditional may return its card itself, which has its own.
     (built as? CardSurface)?.takeIf { it !is HidesItself && cardModStyles(card) }?.applyCardMod(card, surfaceOnly = islandStyles)
+    if (ctx.scope.colors != null && built is CardSurface) ctx.followTitle(built)
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }
