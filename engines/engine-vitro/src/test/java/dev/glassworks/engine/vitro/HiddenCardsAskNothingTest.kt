@@ -441,8 +441,9 @@ class HiddenCardsAskNothingTest {
         val uses = root.walkTopDown().filter { it.extension == "kt" && it.name != "CardGate.kt" && "whileShown." in it.readText() }
         assertEquals(
             listOf(
-                "CardModSubscription", "ClockWeatherCard", "GraphFooterView", "HistoryGraphCard", "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard",
-                "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileForecastCommon", "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
+                "AlarmPanelCard", "CardModSubscription", "ClockWeatherCard", "GraphFooterView", "HistoryGraphCard", "HomeAdminCards", "LegacyWeatherCard", "LiveCameraFeed",
+                "MarkdownCard", "MiniGraphCard", "ModernCircularGaugeCard", "MushroomTileLayout", "StatisticCard", "TemplateVariables", "TileForecastCommon",
+                "TileTrendGraphFeature", "TodoListCard", "WeatherCard", "WeatherRow",
             ),
             uses.map { it.nameWithoutExtension }.sorted().toList(),
         )

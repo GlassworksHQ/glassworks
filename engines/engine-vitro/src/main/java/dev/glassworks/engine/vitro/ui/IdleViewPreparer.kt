@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -527,13 +528,13 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         fun walk(node: Any?) {
             when (node) {
                 is JSONObject -> {
-                    val action = node.optString("action")
+                    val action = node.text("action")
                     if (action == "navigate") {
-                        (node.opt("navigation_path") as? String)?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
-                    } else if (node.optString("type") == "area") {
-                        val tap = node.optJSONObject("tap_action")?.optString("action")
+                        node.text("navigation_path")?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
+                    } else if (node.text("type") == "area") {
+                        val tap = node.optJSONObject("tap_action")?.text("action")
                         if (tap.isNullOrEmpty() || tap == "navigate") {
-                            (node.opt("navigation_path") as? String)?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
+                            node.text("navigation_path")?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
                         }
                     }
                     val keys = node.keys()
