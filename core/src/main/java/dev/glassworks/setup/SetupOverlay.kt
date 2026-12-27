@@ -162,6 +162,8 @@ class SetupOverlay(
     /** One of several homes was picked. */
     var onPickHome: ((HaDiscovery.Found, then: (String?) -> Unit) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** A menu can still cover setup after a sheet in it closes and Android gives focus back to the page. */
+    var mayTakeInput: () -> Boolean = { true }
     /** Somebody wants another network while the panel is online. False: it's behind the settings PIN, which is asked for now. */
     var mayChangeWifi: () -> Boolean = { true }
     /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
@@ -375,7 +377,7 @@ class SetupOverlay(
         onPick = { h -> onPickHome?.invoke(h, ::homePicked) ?: homePicked(null) }
     }
     private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
-        password.mayAsk = { isShowing && ownsKeyboard }
+        password.mayAsk = { isShowing && mayTakeInput() }
         onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
         onChoosing = { onChoosingNetwork?.invoke() }
         onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
@@ -1072,14 +1074,14 @@ class SetupOverlay(
     }
 
     fun hide() {
-        if (isShowing && ownsKeyboard) hideKeyboard()
+        if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
         cancelFinish()
         panes.forgetPreview()
         shards?.forgetPreview()
         wifiHere.forget()
         search.forget()
-        more.close()
+        more.close(restoreFocus = false)
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         dropWelcome()
@@ -1201,12 +1203,9 @@ class SetupOverlay(
     private var scene: String? = null
     private var sceneTitle: String? = null
 
-    /** Setup covers the dashboard. A layer above setup, such as Settings, keeps its own input. */
-    private val ownsKeyboard get() = (parent as? ViewGroup)?.focusedChild?.let { it === this || it.z < z } ?: true
-
     private fun bind(m: Model, stepChanged: Boolean) {
         val focused = findFocus()
-        val keyboardHere = ownsKeyboard
+        val keyboardHere = mayTakeInput()
         // Tab may already have moved focus to the eye or Connect while the keyboard is still up.
         val editor = when {
             wifiHere.password.isShown -> wifiHere.password
@@ -1225,14 +1224,14 @@ class SetupOverlay(
         // Discovery can change the scene without changing the step or the address field.
         if (keyboardHere && (!isShowing || stepChanged || editor?.isShown == false)) hideKeyboard()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
-        if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
+        if (keyboardHere && focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
         // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
         if (title != sceneTitle) {
             words.letGo()
             if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
             column.toTop()
-            more.close()
+            more.close(restoreFocus = keyboardHere)
         } else words.stays()
         scene = now
         sceneTitle = title

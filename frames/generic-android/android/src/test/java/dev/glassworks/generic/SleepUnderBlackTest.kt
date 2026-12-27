@@ -54,7 +54,7 @@ class SleepUnderBlackTest {
         ShadowSystemProperties.override("ro.bootimage.build.fingerprint", "mirror/mirror/msm8916_64:6.0.1/IFC-6309-2.0-MIR.S22Q401/2:user/test-keys")
     }
 
-    /** On its network: 30 s without one, and setup's Wi-Fi step is up over the page, closing the keyboard every second. */
+    /** Keep the page in front. After 30 s without a network, setup's Wi-Fi step covers it. */
     @Before fun online() {
         val cm = RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager::class.java)
         val caps = ShadowNetworkCapabilities.newInstance()

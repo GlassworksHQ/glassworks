@@ -121,9 +121,8 @@ internal class SetupMore(context: Context) : FrameLayout(context) {
     }
 
     /** False when it wasn't open. */
-    fun close(): Boolean {
+    fun close(restoreFocus: Boolean = true): Boolean {
         if (!up) return false
-        val restoreFocus = hasFocus() || rootView.findFocus() == null
         up = false
         onUp(false)
         go(0f, GOES_MS, StageClock.LINEAR) { visibility = GONE }

@@ -429,6 +429,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
             onPickHome = ::onPickHome
             onChooseNetwork = { if (!setupPreview && !wifiSetupLocked()) glassworks.setupHotspot?.configured(); openWifiSettings() }
+            mayTakeInput = { !settingsOverlay.isShowing && !threadJoinOverlay.isShowing && !offlineRelays.showing }
             mayChangeWifi = { setupPreview || !wifiSetupLocked().also { if (it) showSettings() } }
             onJoinNetwork = ::onJoinNetwork
             // Whoever chooses here needs the radio: the panel's own Wi-Fi doesn't open by itself under their fingers.

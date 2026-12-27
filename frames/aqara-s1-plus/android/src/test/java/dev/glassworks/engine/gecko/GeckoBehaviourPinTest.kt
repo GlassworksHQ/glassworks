@@ -5,6 +5,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.PowerManager
 import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import org.robolectric.RuntimeEnvironment
@@ -30,6 +32,9 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.glassworks
+import dev.glassworks.pane.SettingsItem
+import dev.glassworks.pane.SettingsSection
+import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.setup.SetupEyes
 import dev.glassworks.setup.SetupOverlay
 import java.io.File
@@ -511,6 +516,26 @@ class GeckoBehaviourPinTest {
         h.advance(60_000)
         assertFalse(setup.welcoming)
         assertTrue("once it's over", restarts())
+    }
+
+    @Test
+    fun `Settings keeps its keyboard when setup leaves behind it`() = harness(prefs = {}).use { h ->
+        val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+        val menu = h.rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+        val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
+        menu.show(KioskSettingsOverlay.Model(listOf(SettingsSection("panel", "Panel", listOf(name))), "1.0.0", setOf("panel")))
+        h.advance(300)
+        SetupEyes.tap(menu, "Panel name")
+        val field = SetupEyes.views(menu).filterIsInstance<EditText>().first { it.isShown }
+        val keyboard = h.activity.getSystemService(InputMethodManager::class.java)
+        assertTrue(field.requestFocus())
+        keyboard.showSoftInput(field, 0)
+        field.append("Reading")
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        assertTrue(setup.isShowing)
+        setup.hideNow()
+        assertTrue(field.isFocused)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 
     @Test

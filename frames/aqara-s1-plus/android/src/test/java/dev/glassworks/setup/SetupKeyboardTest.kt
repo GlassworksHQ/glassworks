@@ -41,6 +41,7 @@ class SetupKeyboardTest {
         wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"))
 
     init {
+        setup.mayTakeInput = { !settings.isShowing }
         a.setContentView(FrameLayout(a).apply {
             // The dashboard can take focus as soon as setup removes the active field.
             addView(dashboard)
@@ -219,6 +220,19 @@ class SetupKeyboardTest {
         wrongPassword()
         assertTrue(password.isShown)
         assertTrue(settings.hasFocus())
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun afterCancelTheSettingsMenuStillCoversAJoinThatFails() {
+        val password = startJoin()
+        inSettings()
+        SetupEyes.tap(settings, "Cancel")
+        assertTrue(settings.isShowing)
+        assertTrue(dashboard.requestFocus())
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+        wrongPassword()
+        assertTrue(password.isShown)
+        assertFalse(password.isFocused)
         assertFalse(shadowOf(keyboard).isSoftInputVisible)
     }
 
