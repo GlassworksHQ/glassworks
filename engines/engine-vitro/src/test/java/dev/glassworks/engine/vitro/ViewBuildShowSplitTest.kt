@@ -31,6 +31,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [30], application = Application::class)
@@ -164,7 +165,11 @@ class ViewBuildShowSplitTest {
         assertEquals(true, vv.viewCache.cardsHidden[built.root])
 
         // An entity update arriving while the built subview is hidden waits, then shows when opened.
-        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Lamp")))
+        assertTrue("Kitchen Lamp" in textsIn(built.root))
+        store.putLocal(EntityState("light.kitchen", "on", mapOf("friendly_name" to "Kitchen Updated")))
+        ShadowLooper.idleMainLooper()
+        assertTrue("old text stays while hidden", "Kitchen Lamp" in textsIn(built.root))
+        assertFalse("new text waits while hidden", "Kitchen Updated" in textsIn(built.root))
         assertTrue(vv.navigateToView("kitchen"))
         assertEquals(listOf("theme", "select:kitchen", "metrics:1:cache=true"), events)
         assertEquals(1, vv.currentViewIndex)
@@ -173,6 +178,6 @@ class ViewBuildShowSplitTest {
         assertEquals(View.GONE, vv.viewCache[0]?.visibility)
         assertEquals(View.VISIBLE, built.root.visibility)
         assertFalse(vv.viewCache.cardsHidden[built.root] == true)
-        assertTrue("Kitchen Lamp" in textsIn(built.root))
+        assertTrue("new text appears after opening", "Kitchen Updated" in textsIn(built.root))
     }
 }
