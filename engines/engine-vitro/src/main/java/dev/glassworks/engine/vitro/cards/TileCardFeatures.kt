@@ -383,7 +383,7 @@ private fun TileCardView.buildFeatureView(
                     }
                     b.view.isEnabled = enabled
                     b.view.isClickable = enabled
-                    val color = if (enabled) ctx.theme.primaryTextColor else ctx.theme.disabledTextColor
+                    val color = if (enabled) ctx.primaryInk else ctx.theme.disabledTextColor
                     if (b.icon is MdiIconView) {
                         val name = if (b.bit == COVER_OPEN) CoverState.openIcon(state, modern) else CoverState.closeIcon(state, modern)
                         b.icon.setIcon(name, color)

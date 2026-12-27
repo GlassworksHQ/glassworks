@@ -49,7 +49,7 @@ internal class SelectMenuControl(
     val arrowIcon: MdiIconView,
 ) {
     fun bind(ctx: VitroCardContext, text: String, unavailable: Boolean, iconName: String? = null) {
-        val fg = if (unavailable) disabledColor(ctx) else ctx.theme.primaryTextColor
+        val fg = if (unavailable) disabledColor(ctx) else ctx.primaryInk
         // `ha-control-select-menu` only disables itself while unavailable: the value the caller passes stays, greyed.
         valueView.setTextIfChanged(text)
         valueView.setTextColor(fg)
@@ -66,7 +66,7 @@ internal fun buildSelectMenuControl(
     label: String,
     onTap: (HaSelectMenuBox) -> Unit,
 ): SelectMenuControl {
-    val valueView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply {
+    val valueView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         setCssLetterSpacing(HaSelectMenuBox.VALUE_LETTER_SPACING_EM)
@@ -101,7 +101,7 @@ internal fun buildSelectMenuControl(
             }
         }
         addView(valueView, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-        arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.theme.primaryTextColor) }
+        arrow = MdiIconView(ctx.context).apply { setIcon("mdi:menu-down", ctx.primaryInk) }
         addView(arrow, LinearLayout.LayoutParams(ctx.px(20f), ctx.px(20f)).apply { marginStart = ctx.px(10f) })
         setGuardedClickListener { if (isEnabled) onTap(this) }
     }
