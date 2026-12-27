@@ -209,69 +209,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
     }
 
-    private var deniedShown = false
-    private var deniedNetCallback: android.net.ConnectivityManager.NetworkCallback? = null
-    private val deniedRetry = Runnable { probeDenied() }
-
-    private val deniedListener: (String?) -> Unit = { reason ->
-        if (!isDestroyed) {
-            if (reason != null) showAccessDenied(reason) else clearAccessDenied()
-        }
-    }
-
-    private fun showAccessDenied(reason: String) {
-        deniedShown = true
-        offlineShown = false
-        handler.removeCallbacks(retryLoad)
-        handler.removeCallbacks(deniedRetry)
-        if (glassworks.screen.testDashboard == null) page?.onSignedOut()
-        showLoadingScreen(LoadingOverlay.State.Offline(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry()))
-        watchDeniedNetwork()
-        handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
-    }
-
-    private fun clearAccessDenied() {
-        val was = deniedShown
-        deniedShown = false
-        handler.removeCallbacks(deniedRetry)
-        unwatchDeniedNetwork()
-        if (was && HaAuth.signedIn && glassworks.screen.testDashboard == null) loadDashboard()
-    }
-
-    private fun probeDenied() {
-        if (!deniedShown || isDestroyed) return
-        handler.removeCallbacks(deniedRetry)
-        HaAuth.accessToken(force = true) { access ->
-            handler.post {
-                if (isDestroyed || !deniedShown) return@post
-                if (access is HaAuth.Access.Ok) clearAccessDenied()
-                else if (HaAuth.accessDenied != null) handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
-            }
-        }
-    }
-
-    private fun watchDeniedNetwork() {
-        if (deniedNetCallback != null) return
-        val cm = getSystemService(android.net.ConnectivityManager::class.java) ?: return
-        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) {
-                handler.post {
-                    if (deniedShown && !isDestroyed) {
-                        HaAuth.onNetworkChanged()
-                        probeDenied()
-                    }
-                }
-            }
-        }
-        if (runCatching { Platform.registerDefaultNetworkCallback(cm, cb) }.isSuccess) deniedNetCallback = cb
-    }
-
-    private fun unwatchDeniedNetwork() {
-        val cb = deniedNetCallback ?: return
-        deniedNetCallback = null
-        runCatching { getSystemService(android.net.ConnectivityManager::class.java)?.unregisterNetworkCallback(cb) }
-    }
-
     private val authListener: (Boolean) -> Unit = { signedIn ->
         greeted = false
         // The sign-in changed: the next page is another one's (the dashboard, or the sign-in page), shown in full.
@@ -508,9 +445,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             (rotation == ScreenRotation.DEFAULT && (orientation != Orientation.ANY || real.x >= real.y)) ||
                 rotation == bootRotation
         }
-        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply {
-            onAction = { if (deniedShown) { HaAuth.lookAgain(); probeDenied() } else openWifiSettings() }
-        }
+        loadingOverlay = LoadingOverlay(this, bootRest, glassworks.frame.bootScaleFloor).apply { onAction = ::openWifiSettings }
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
@@ -604,8 +539,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)
-        HaAuth.addDeniedListener(deniedListener)
-        HaAuth.accessDenied?.let(deniedListener)
         HaAuth.threadJoin.addListener(threadJoinListener)
         // Recreated while the QR code was up: show it again (posted, so a newer update still wins).
         (HaAuth.threadJoin.state as? dev.glassworks.auth.ThreadJoin.State.NeedsAdmin)?.let(threadJoinListener)
@@ -1912,6 +1845,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             it.bindIdle(prefs)
         }
         glassworks.screen.pageInFront()
+        HaAuth.lookAgain()
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         window.hideBars()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front
@@ -2631,8 +2565,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         SetupSignals.screen(setupWindow, ApprovalStep.END)
         if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
-        HaAuth.removeDeniedListener(deniedListener)
-        unwatchDeniedNetwork()
         Language.removeListener(languageListener)
         extensionLayer?.detach()
         if (::root.isInitialized) offlineRelays.destroy()

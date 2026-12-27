@@ -1100,11 +1100,6 @@ class VitroEngine(
                             if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) signedOut(origin)
                         }
                     },
-                    onDenied = { sn ->
-                        main.post {
-                            if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) clearForSignOut(origin)
-                        }
-                    },
                 ),
                 store = store,
                 connect = socketFactory,

@@ -321,8 +321,8 @@ sealed class TokenResult {
     data class Error(val code: String, val description: String, val httpStatus: Int) : TokenResult() {
         /** HA 400 `invalid_grant`: the refresh token is unknown or revoked, so the sign-in is gone. */
         val isRevoked: Boolean get() = code == "invalid_grant" && httpStatus == 400
-        /** HA 403 `access_denied`: the account isn't allowed right now (disabled or local-only); keep the sign-in. */
-        val isDenied: Boolean get() = code == "access_denied" && httpStatus == 403
+        /** HA 403 `access_denied` (disabled or local-only user) or plain 403 (IP ban): keep the sign-in, cap retries. */
+        val isDenied: Boolean get() = httpStatus == 403 && (code == "access_denied" || code == "http_403")
         val isInvalidCode: Boolean get() = code == "invalid_request" && description.contains("code", ignoreCase = true)
     }
 

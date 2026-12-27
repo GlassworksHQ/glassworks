@@ -200,8 +200,6 @@ class PocketActivity : Activity() {
         showConnecting(prefs.url)
         HaAuth.addListener(authListener)
         HaAuth.addRefusedListener(refusedListener)
-        HaAuth.addDeniedListener(deniedListener)
-        HaAuth.accessDenied?.let(deniedListener)
         Homes.addListener(homesChanged)
         HaAuth.addAskedListener(homesChanged)
         HaAuth.mayBeHere = ::mayBeHere
@@ -288,47 +286,6 @@ class PocketActivity : Activity() {
      * The dashboard, or Home Assistant's login page while nobody is signed in to that Home Assistant, in a new page if the
      * last one's process is gone. As long as no page was there since, it's the one someone had in front of them ([left]).
      */
-    private var deniedShown = false
-    private val deniedRetry = Runnable { probeDenied() }
-
-    private val deniedListener: (String?) -> Unit = { reason ->
-        if (!isDestroyed) {
-            if (reason != null) showAccessDenied(reason) else clearAccessDenied()
-        }
-    }
-
-    private fun showAccessDenied(reason: String) {
-        deniedShown = true
-        handler.removeCallbacks(retry)
-        handler.removeCallbacks(deniedRetry)
-        page?.onSignedOut()
-        newPage()
-        loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry(), HomeNetwork.now(this).which) {
-            HaAuth.lookAgain()
-            probeDenied()
-        }
-        handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
-    }
-
-    private fun clearAccessDenied() {
-        val was = deniedShown
-        deniedShown = false
-        handler.removeCallbacks(deniedRetry)
-        if (was && HaAuth.signedIn) open()
-    }
-
-    private fun probeDenied() {
-        if (!deniedShown || isDestroyed) return
-        handler.removeCallbacks(deniedRetry)
-        HaAuth.accessToken(force = true) { access ->
-            handler.post {
-                if (isDestroyed || !deniedShown) return@post
-                if (access is HaAuth.Access.Ok) clearAccessDenied()
-                else if (HaAuth.accessDenied != null) handler.postDelayed(deniedRetry, HaAuth.nextRetryWaitMs())
-            }
-        }
-    }
-
     private fun open() {
         handler.removeCallbacks(retry)
         failed = false
@@ -519,7 +476,6 @@ class PocketActivity : Activity() {
     private fun networkChanged() {
         HaAuth.onNetworkChanged()
         if (!visible) return
-        if (deniedShown) probeDenied()
         leaveNetwork() // Android may not have said so yet
         addresses?.changed() // it asks about the Wi-Fi
         if (HomeNetwork.now(this).which != listenedOn) listen()
@@ -785,7 +741,6 @@ class PocketActivity : Activity() {
         if (up?.get() === this) up = null
         HaAuth.removeListener(authListener)
         HaAuth.removeRefusedListener(refusedListener)
-        HaAuth.removeDeniedListener(deniedListener)
         Homes.removeListener(homesChanged)
         HaAuth.removeAskedListener(homesChanged)
         HaAuth.mayBeHere = null

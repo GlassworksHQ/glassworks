@@ -99,9 +99,5 @@
   "auth.store.cant_store": "Het paneel kan de aanmelding nu niet opslaan",
   "auth.store.cant_remove": "De aanmelding kan nu niet worden verwijderd",
   "auth.store.cant_store_pending": "De openstaande aanmeldingen kunnen nu niet worden opgeslagen",
-  "auth.thread.no_address": "Het adres van Home Assistant is nog niet bekend",
-  "auth.denied.title": "Niet toegestaan",
-  "auth.denied.body": "Home Assistant staat dit account nu niet toe.",
-  "auth.denied.reason": "Home Assistant staat dit account niet toe: {reason}",
-  "auth.denied.retry": "Opnieuw proberen"
+  "auth.thread.no_address": "Het adres van Home Assistant is nog niet bekend"
 }

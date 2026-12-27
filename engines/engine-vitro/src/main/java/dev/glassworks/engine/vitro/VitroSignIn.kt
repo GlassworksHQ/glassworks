@@ -45,7 +45,7 @@ internal class VitroSignIn(private val main: Handler) {
      * its IP ban counts, so it isn't hurried.
      */
     fun afterHandoff(tokens: (force: Boolean, done: (HaToken) -> Unit) -> Unit, retry: () -> Unit) {
-        tokens(false) { t -> if (t !is HaToken.SignedOut && t !is HaToken.Denied) main.post { schedule(retry) } }
+        tokens(false) { t -> if (t !is HaToken.SignedOut) main.post { schedule(retry) } }
     }
 
     private fun schedule(retry: () -> Unit) {
@@ -94,7 +94,6 @@ internal class VitroSignIn(private val main: Handler) {
             onClearSession: () -> Unit,
             onSignInChanged: () -> Unit,
             onSignedOut: (signIn: Long?) -> Unit,
-            onDenied: (signIn: Long?) -> Unit = {},
         ): (Boolean, (HaToken) -> Unit) -> Unit = { force, done ->
             if (!tokenAllowed()) {
                 onWithheld()
@@ -121,21 +120,15 @@ internal class VitroSignIn(private val main: Handler) {
                             onValid(result.token, result.signIn)
                             warm.token(result.token, result.signIn)
                         }
-                    } else if ((result is HaToken.SignedOut || result is HaToken.Denied) && isCurrent()) {
-                        val sn = when (result) {
-                            is HaToken.SignedOut -> result.signIn
-                            is HaToken.Denied -> result.signIn
-                            else -> null
-                        }
-                        val stale = (clientSignIn != null && sn != null && sn != clientSignIn) ||
-                            (signInNumber != null && sn != null && sn != signInNumber.invoke())
+                    } else if (result is HaToken.SignedOut && isCurrent()) {
+                        warm.token(null, null)
+                        val stale = signInNumber != null && result.signIn != null && result.signIn != signInNumber.invoke()
                         if (stale) {
-                            done(HaToken.Transient("sign_in_changed", sn))
+                            done(HaToken.Transient("sign_in_changed", result.signIn))
                             return@given
                         }
-                        warm.token(null, null)
                         onClearSession()
-                        if (result is HaToken.SignedOut) onSignedOut(sn) else onDenied(sn)
+                        onSignedOut(result.signIn)
                     }
                     done(result)
                 }

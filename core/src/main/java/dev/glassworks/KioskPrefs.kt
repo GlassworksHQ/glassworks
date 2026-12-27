@@ -512,7 +512,8 @@ class KioskPrefs(
             if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
-    val hasAuth: Boolean get() = authState() is dev.glassworks.auth.AuthRead.Present
+    /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
+    val hasAuth: Boolean get() = authState() !is dev.glassworks.auth.AuthRead.Absent
 
     /** True while a stored sign-in exists but Android Keystore cannot currently decrypt it. */
     val authUnavailable: Boolean get() = authState() is dev.glassworks.auth.AuthRead.Unavailable

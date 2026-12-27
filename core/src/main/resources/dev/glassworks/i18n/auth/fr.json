@@ -99,9 +99,5 @@
   "auth.store.cant_store": "Le panneau ne peut pas enregistrer les données de connexion pour le moment",
   "auth.store.cant_remove": "Impossible de supprimer cette connexion pour le moment",
   "auth.store.cant_store_pending": "Les connexions en attente ne peuvent pas être enregistrées pour le moment",
-  "auth.thread.no_address": "L’adresse de Home Assistant n’est pas encore connue",
-  "auth.denied.title": "Non autorisé",
-  "auth.denied.body": "Home Assistant n’autorise pas ce compte pour le moment.",
-  "auth.denied.reason": "Home Assistant n’autorise pas ce compte : {reason}",
-  "auth.denied.retry": "Réessayer"
+  "auth.thread.no_address": "L’adresse de Home Assistant n’est pas encore connue"
 }
