@@ -375,6 +375,7 @@ class SetupOverlay(
         onPick = { h -> onPickHome?.invoke(h, ::homePicked) ?: homePicked(null) }
     }
     private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
+        password.mayAsk = { isShowing && ownsKeyboard }
         onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
         onChoosing = { onChoosingNetwork?.invoke() }
         onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
@@ -1200,8 +1201,8 @@ class SetupOverlay(
     private var scene: String? = null
     private var sceneTitle: String? = null
 
-    /** Settings may be taking input over setup. Check before removing a field can hand focus to the dashboard. */
-    private val ownsKeyboard get() = hasFocus() || rootView.findFocus() == null
+    /** Setup covers the dashboard. A layer above setup, such as Settings, keeps its own input. */
+    private val ownsKeyboard get() = (parent as? ViewGroup)?.focusedChild?.let { it === this || it.z < z } ?: true
 
     private fun bind(m: Model, stepChanged: Boolean) {
         val focused = findFocus()

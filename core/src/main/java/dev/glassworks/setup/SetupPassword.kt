@@ -92,13 +92,13 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
         if (eye.contentDescription?.toString() != says) eye.contentDescription = says
     }
 
+    /** A failed join can put the field back while somebody is using Settings. */
+    var mayAsk: () -> Boolean = { true }
+
     /** The keyboard comes up for it, once it's on the screen. */
     fun ask() {
         letters.post {
-            if (!letters.isAttachedToWindow || !letters.isShown) return@post
-            // A failed join may bring this field back behind an editor in Settings.
-            val focused = rootView.findFocus()
-            if (focused !== letters && focused?.onCheckIsTextEditor() == true) return@post
+            if (!letters.isAttachedToWindow || !letters.isShown || !mayAsk()) return@post
             if (!letters.requestFocus()) return@post
             (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(letters, 0)
         }

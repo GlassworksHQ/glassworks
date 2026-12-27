@@ -1,7 +1,6 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -31,6 +30,7 @@ class SetupKeyboardTest {
     private val a = Mockup.activity()
     private val setup = SetupOverlay(a, TestFrames.s1())
     private val settings = KioskSettingsOverlay(a)
+    private val dashboard = EditText(a)
     private val keyboard = a.getSystemService(InputMethodManager::class.java)
     private val offline = SetupOverlay.Model(
         step = SetupFlow.WIFI, done = emptySet(), wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED),
@@ -43,7 +43,7 @@ class SetupKeyboardTest {
     init {
         a.setContentView(FrameLayout(a).apply {
             // The dashboard can take focus as soon as setup removes the active field.
-            addView(View(a).apply { isFocusableInTouchMode = true })
+            addView(dashboard)
             addView(setup)
             addView(settings)
         })
@@ -55,10 +55,14 @@ class SetupKeyboardTest {
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 
-    private fun inSettings(): EditText {
+    private fun openSettings() {
         val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
         settings.show(KioskSettingsOverlay.Model(listOf(SettingsSection("panel", "Panel", listOf(name))), "1.0.0", setOf("panel")))
         Mockup.idle()
+    }
+
+    private fun inSettings(): EditText {
+        openSettings()
         SetupEyes.tap(settings, "Panel name")
         return SetupEyes.views(settings).filterIsInstance<EditText>().first { it.isShown }.also(::typeHere)
     }
@@ -104,6 +108,12 @@ class SetupKeyboardTest {
             assertTrue(shadowOf(keyboard).isSoftInputVisible)
         }
         setup.render(online)
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun setupAppearingOverTheDashboardClosesItsKeyboard() {
+        typeHere(dashboard)
+        setup.render(offline)
         assertFalse(shadowOf(keyboard).isSoftInputVisible)
     }
 
@@ -178,17 +188,46 @@ class SetupKeyboardTest {
         assertTrue(more.isFocused)
     }
 
-    @Test fun aFailedJoinDoesNotMoveTypingFromSettingsIntoThePassword() {
+    private fun startJoin(): EditText {
         setup.render(offline)
         val password = inSetup("Harbour")
         setup.render(offline.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.CONNECTING, via = Via.PANEL)))
         assertFalse(password.isShown)
-        val name = inSettings()
+        return password
+    }
+
+    private fun wrongPassword() {
         setup.render(offline.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.FAILED,
             WifiProvisioner.WRONG_PASSWORD, via = Via.PANEL)))
         Mockup.idle()
+    }
+
+    @Test fun aFailedJoinDoesNotMoveTypingFromSettingsIntoThePassword() {
+        val password = startJoin()
+        val name = inSettings()
+        wrongPassword()
         assertTrue(password.isShown)
         assertTrue(name.isFocused)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun aFailedJoinDoesNotOpenTheKeyboardOverTheSettingsMenu() {
+        val password = startJoin()
+        openSettings()
+        assertTrue(settings.hasFocus())
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+        wrongPassword()
+        assertTrue(password.isShown)
+        assertTrue(settings.hasFocus())
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun aFailedJoinBringsTheKeyboardBackWhenOnlyTheDashboardHasFocus() {
+        val password = startJoin()
+        assertTrue(dashboard.requestFocus())
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+        wrongPassword()
+        assertTrue(password.isFocused)
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 }
