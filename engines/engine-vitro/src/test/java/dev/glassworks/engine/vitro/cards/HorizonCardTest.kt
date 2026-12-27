@@ -8,6 +8,8 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.text.Spanned
+import android.text.style.RelativeSizeSpan
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -109,9 +111,9 @@ class HorizonCardTest {
                     layoutAt(card, widthPx)
                     assertTrue("exactHeightPx valid", !card.exactHeightPx.isNaN() && card.exactHeightPx > 0f)
                     val texts = textsOf(card)
-                    assertEquals(listOf("Sunrise", "Sunset", "Dawn", "Noon", "Dusk"), listOf(texts[0], texts[2], texts[4], texts[6], texts[8]))
-                    // Sunrise in June at 52N -79W is around 05:2x EDT, NOT 09:2x UTC (verifies server zone formatting).
-                    assertTrue("formatted in server zone: ${texts[1]}", texts[1].startsWith("05:") || texts[1].startsWith("5:"))
+                    assertEquals(listOf("Sunrise", "Sunset", "Dawn", "Solar noon", "Dusk"), listOf(texts[0], texts[2], texts[4], texts[6], texts[8]))
+                    // Sunrise in June at 52N -79W is 04:53 EDT, NOT 08:53 UTC (verifies server zone formatting).
+                    assertTrue("formatted in server zone: ${texts[1]}", texts[1].startsWith("04:") || texts[1].startsWith("4:"))
                     val bmp = drawIntoBitmap(card.graphView)
                     val pixels = IntArray(bmp.width * bmp.height)
                     bmp.getPixels(pixels, 0, bmp.width, 0, 0, bmp.width, bmp.height)
@@ -288,6 +290,30 @@ class HorizonCardTest {
             val presentViews = collect(present)
             assertTrue("valid HA config builds native HorizonCardView", presentViews.any { it is HorizonCardView })
             assertFalse("valid HA config uses no WebIslandCardView", presentViews.any { it is WebIslandCardView })
+        }
+    }
+
+    @Test fun formats12HourPeriodSmallerAndStripsBulgarianSuffix() {
+        RuntimeEnvironment.setQualifiers("+240dpi")
+        val loc = config(52.0, -79.0, 111.0, "America/New_York")
+        VitroClock.freeze(1_782_059_400_000L)
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            HaLocale.set(FrontendLocale(language = "en", timeFormat = "12", timeZone = "server"), notify = false)
+            val card12 = HorizonCardView(ctx(activity, dark = false, loc), requireNotNull(HorizonSky.from(loc)), null)
+            layoutAt(card12, 486)
+            val headerRow = card12.getChildAt(0) as ViewGroup
+            val sunriseValue = headerRow.getChildAt(1) as TextView
+            val spanned = sunriseValue.text as? Spanned
+            assertTrue("12-hour time has RelativeSizeSpan for AM/PM: ${sunriseValue.text}",
+                spanned != null && spanned.getSpans(0, spanned.length, RelativeSizeSpan::class.java).any { it.sizeChange == 0.7f })
+
+            HaLocale.set(FrontendLocale(language = "bg", timeFormat = "24", timeZone = "server"), notify = false)
+            val cardBg = HorizonCardView(ctx(activity, dark = false, loc), requireNotNull(HorizonSky.from(loc)), "bg")
+            layoutAt(cardBg, 486)
+            val bgTexts = textsOf(cardBg)
+            assertEquals("Изгрев", bgTexts[0])
+            assertFalse("Bulgarian suffix stripped: ${bgTexts[1]}", bgTexts[1].contains("ч."))
         }
     }
 

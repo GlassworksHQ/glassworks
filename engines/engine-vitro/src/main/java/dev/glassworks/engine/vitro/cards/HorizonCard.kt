@@ -164,7 +164,7 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
 
 /** A flex row with space-around. Names may wrap at spaces, but the time keeps its minimum width. */
 private class Fields(ctx: VitroCardContext, em: Float, labels: List<String>, private val flip: Boolean) : ViewGroup(ctx.context) {
-    private val nameHeight = em * (ctx.cssVarLine("ha-line-height-normal", 1f) ?: 1.6f)
+    private val nameHeight = (ctx.cssVarLine("ha-line-height-normal", em / ctx.dp) ?: (em / ctx.dp * 1.6f)) * ctx.dp
     private val timeHeight = em * 1.2f * 1.1f
     private val columns = IntArray(labels.size)
     private val minimum = IntArray(labels.size)
