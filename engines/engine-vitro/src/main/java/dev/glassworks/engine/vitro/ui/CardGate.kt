@@ -131,7 +131,7 @@ internal class CardAsks(private val session: VitroSession, private val gate: Car
     /** Whether the card asks now: false while it's hidden. For one that asks as it shows, or on a timer. */
     val now: Boolean get() = gate?.isOpen != false
 
-    private fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
+    internal fun hold(start: () -> (() -> Unit)): () -> Unit = gate?.hold(start) ?: start()
 
     /** [onError] for a subscription Home Assistant refused, which it has ended itself: it isn't asked for again. Null only says there's no connection yet. */
     private fun refusable(onError: (JSONObject?) -> Unit, start: ((JSONObject?) -> Unit) -> (() -> Unit)): () -> Unit {
