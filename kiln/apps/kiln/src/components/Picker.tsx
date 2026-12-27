@@ -382,37 +382,42 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   }, [showInlineApk, apkOpen]);
 
   useEffect(() => {
-    if (!apkOpen) return;
+    if (!apkOpen && !showInlineApk) return;
+    const isInsideApk = (target: Node | null) => Boolean(
+      target && (
+        apkBtnRef.current?.contains(target)
+        || apkPopRef.current?.contains(target)
+        || apkBarRef.current?.contains(target)
+      ),
+    );
+    const onPointer = (e: PointerEvent) => {
+      if (!isInsideApk(e.target as Node | null)) {
+        lastApkControlRef.current = null;
+        if (apkOpen) setApkOpen(false);
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isInsideApk(e.target as Node | null)) {
+        lastApkControlRef.current = null;
+        if (apkOpen) setApkOpen(false);
+      }
+    };
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'escape') return;
+      if (!apkOpen || e.key.toLowerCase() !== 'escape') return;
       e.preventDefault();
       lastApkControlRef.current = null;
       setApkOpen(false);
       apkBtnRef.current?.focus();
     };
-    const onPointer = (e: PointerEvent) => {
-      const target = e.target as Node;
-      if (!apkBtnRef.current?.contains(target) && !apkPopRef.current?.contains(target)) {
-        lastApkControlRef.current = null;
-        setApkOpen(false);
-      }
-    };
-    const onFocusIn = (e: FocusEvent) => {
-      const target = e.target as Node | null;
-      if (target && !apkBtnRef.current?.contains(target) && !apkPopRef.current?.contains(target) && !apkBarRef.current?.contains(target)) {
-        lastApkControlRef.current = null;
-        setApkOpen(false);
-      }
-    };
-    document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
     document.addEventListener('focusin', onFocusIn);
+    if (apkOpen) document.addEventListener('keydown', onKey);
     return () => {
-      document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
       document.removeEventListener('focusin', onFocusIn);
+      if (apkOpen) document.removeEventListener('keydown', onKey);
     };
-  }, [apkOpen]);
+  }, [apkOpen, showInlineApk]);
 
   // Keep focus predictable when closing phone details or resizing out of compact mode.
   useEffect(() => {

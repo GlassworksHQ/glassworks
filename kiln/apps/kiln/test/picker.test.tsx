@@ -264,6 +264,20 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(tabletSelect.value).toBe('2');
       expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
 
+      // Focusing inline APK select on Pixel Tablet, clicking empty page (blur with null relatedTarget), then clicking S1 Plus
+      // must NOT auto-open the popover or steal focus from S1 Plus.
+      tabletSelect.focus();
+      fireEvent.change(tabletSelect, { target: { value: '3' } });
+      fireEvent.pointerDown(document.body);
+      fireEvent.blur(tabletSelect, { relatedTarget: null });
+      const s1Radio = screen.getByRole('radio', { name: 'Aqara S1 Plus' });
+      fireEvent.pointerDown(s1Radio);
+      act(() => { s1Radio.focus(); });
+      fireEvent.click(s1Radio);
+      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Download APK' }).getAttribute('aria-expanded')).toBe('false');
+      expect(document.activeElement).toBe(s1Radio);
+
       // Still works identically without WebUSB.
       cleanup();
       Object.defineProperty(navigator, 'usb', { configurable: true, value: undefined });

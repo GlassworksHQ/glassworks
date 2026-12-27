@@ -481,6 +481,7 @@
   flex-wrap: wrap;
   gap: 4px 16px;
   min-height: 48px;
+  margin-right: -44px;
 }
 
 .footLeft .quietLink {
@@ -534,16 +535,6 @@
   min-width: 0;
   padding: 6px 14px;
   font-size: 13.5px;
-}
-
-@media (max-width: 1320px) and (min-width: 861px) {
-  .footLeft {
-    gap: 4px 12px;
-  }
-
-  .footLeft .quietLink {
-    font-size: 13.5px;
-  }
 }
 
 .footRight {
@@ -811,6 +802,7 @@
     justify-content: space-between;
     padding-top: 6px;
     min-height: 44px;
+    margin-right: 0;
   }
 
   .footLeft .quietLink {
