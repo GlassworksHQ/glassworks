@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.widget.LinearLayout
@@ -56,11 +57,11 @@ class OverlayCallScreen(
     private val words get() = shard.words
     private val ctx: Context get() = shard.appContext
 
-    override fun incoming(caller: String, camera: Boolean) = main.post {
+    override fun incoming(caller: String, camera: Boolean, action: CallAction?) = main.post {
         present(words("intercom.incoming.title"), caller, listOf(
             button(words("intercom.answer"), ButtonKind.POSITIVE) { calls().answer(here = true) },
             button(words("intercom.decline"), ButtonKind.NEGATIVE) { calls().hangUp() },
-        ), note = seen(camera))
+        ), note = seen(camera), action = action)
     }.let {}
 
     override fun calling(target: String, camera: Boolean) = main.post {
@@ -70,11 +71,11 @@ class OverlayCallScreen(
     /** Nobody is shown without knowing it: the card says so before the call is on. */
     private fun seen(camera: Boolean) = if (camera) words("intercom.camera.will_show") else null
 
-    override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?) = main.post {
+    override fun inCall(peer: String, sinceMs: Long, muted: Boolean, video: CallVideo?, camera: CameraButton?, action: CallAction?) = main.post {
         val up = inCall?.takeIf {
             overlay?.isShowing == true && it.peer == peer && it.sinceMs == sinceMs && it.video === video && (it.film == null) == (camera == null)
         }
-        val card = up ?: inCallCard(peer, sinceMs, video, camera != null)
+        val card = up ?: inCallCard(peer, sinceMs, video, camera != null, action)
         set(card.mute, words(if (muted) "intercom.unmute" else "intercom.mute")) { calls().mute(!muted) }
         card.film?.let { b ->
             val on = camera?.on == true
@@ -99,12 +100,12 @@ class OverlayCallScreen(
         button.setOnClickListener { commands.execute { run() } }
     }
 
-    private fun inCallCard(peer: String, sinceMs: Long, video: CallVideo?, camera: Boolean): InCallCard {
+    private fun inCallCard(peer: String, sinceMs: Long, video: CallVideo?, camera: Boolean, action: CallAction?): InCallCard {
         val line = body("")
         val mute = shard.theme.button(ctx, "", ButtonKind.QUIET)
         val film = if (camera) shard.theme.button(ctx, "", ButtonKind.QUIET) else null
         val picture = if (video != null || camera) CallPicture(ctx, shard.theme, video) else null
-        present(peer, "", listOfNotNull(mute, film, hangUp()), line, volumeRow = true, picture = picture)
+        present(peer, "", listOfNotNull(mute, film, hangUp()), line, volumeRow = true, picture = picture, action = action)
         val elapsedAtStart = System.currentTimeMillis() - sinceMs
         val startedAt = SystemClock.elapsedRealtime() - elapsedAtStart
         val tick = object : Runnable {
@@ -155,6 +156,7 @@ class OverlayCallScreen(
     private fun present(
         title: String, line: String, buttons: List<TextView>, lineView: TextView = body(line),
         volumeRow: Boolean = false, picture: CallPicture? = null, note: String? = null,
+        action: CallAction? = null,
     ) {
         stopTimer()
         levelView = null
@@ -169,6 +171,9 @@ class OverlayCallScreen(
             if (picture != null) addView(picture, LinearLayout.LayoutParams(-1, -2, 1f).apply { topMargin = px(16f) })
             if (volumeRow) addView(volumeRow(), -1, -2)
             addView(CallButtons(ctx, buttons, theme.buttonHeightPx, px(12f)).apply { setPadding(px(6f), px(20f), px(6f), 0) }, -1, -2)
+            if (action != null) addView(actionButton(action), LinearLayout.LayoutParams(-1, theme.buttonHeightPx).apply {
+                setMargins(px(6f), px(12f), px(6f), 0)
+            })
         }
         val o = overlay
         val updating = o != null && o.isShowing
@@ -182,6 +187,27 @@ class OverlayCallScreen(
             }
         })
         if (updating) o!!.update(view, options) else overlay = shard.overlays.show(view, options)
+    }
+
+    /** A separate row keeps the action away from Answer and Hang up. Only its text changes during the pause. */
+    private fun actionButton(action: CallAction) = shard.theme.button(ctx, action.config.label, ButtonKind.PRIMARY).apply {
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
+        accessibilityLiveRegion = TextView.ACCESSIBILITY_LIVE_REGION_POLITE
+        fun refresh() {
+            val wait = action.remainingMs
+            isEnabled = wait == 0L
+            alpha = if (isEnabled) 1f else 0.65f
+            text = if (isEnabled) action.config.label else words("intercom.action.requested")
+            if (!isEnabled) postDelayed({ refresh() }, wait)
+        }
+        setOnClickListener {
+            if (isShown && isEnabled) {
+                action.press()
+                refresh()
+            }
+        }
+        refresh()
     }
 
     /** − , the level, + : the panel's volume, for everyone (it's the master, so the Sound page moves too). */

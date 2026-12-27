@@ -517,7 +517,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 

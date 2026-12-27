@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "E/S cabeada",
+  "dahua_io.detail": "Duas saídas cabeadas, oito entradas de alarme e chave antiviolação expostas ao Home Assistant",
+  "dahua_io.off_note": "As saídas cabeadas e entradas de alarme ficam ocultas no Home Assistant. O estado físico permanece inalterado.",
+  "dahua_io.output_n": "Saída {n}",
+  "dahua_io.alarm_input_n": "Entrada de alarme {n}",
+  "dahua_io.tamper": "Violação",
+  "dahua_io.triggered": "Acionada",
+  "dahua_io.clear": "Normal",
+  "dahua_io.unknown": "Desconhecido"
+}

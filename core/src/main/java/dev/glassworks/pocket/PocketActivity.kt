@@ -43,6 +43,7 @@ import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.TrustedPages
 import dev.glassworks.glassworksRuntime
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.Platform
 import dev.glassworks.i18n.Language
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
@@ -154,6 +155,7 @@ class PocketActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         if (!PocketMode.on(this)) {
             // The settings were wiped, or a stale icon: the panel's entry back on, and the panel, or the question which it is.
             val asks = FirstRun.open(this)

@@ -291,13 +291,13 @@ class MoreInfoRtlMirrorTest {
         )
         store.putLocal(s)
 
-        val rtlCover = MoreInfoCoverView(ctx("he"), s.entityId).apply { update(s) }
+        val rtlCover = MoreInfoCoverView(ctx("he"), s.entityId, wide = true).apply { update(s) }
         layout(rtlCover, 870, 1000)
         val rtlOpen = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
         val rtlClose = all(rtlCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }
         assertTrue("Open must sit right of Close in RTL", leftIn(rtlOpen, rtlCover) > leftIn(rtlClose, rtlCover))
 
-        val ltrCover = MoreInfoCoverView(ctx("en"), s.entityId).apply { update(s) }
+        val ltrCover = MoreInfoCoverView(ctx("en"), s.entityId, wide = true).apply { update(s) }
         layout(ltrCover, 870, 1000)
         val ltrOpen = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.open_cover") }
         val ltrClose = all(ltrCover).first { it.contentDescription == HaText.ui("ui.card.cover.close_cover") }

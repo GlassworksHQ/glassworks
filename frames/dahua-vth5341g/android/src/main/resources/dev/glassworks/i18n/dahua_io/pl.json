@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "Wejścia/wyjścia przewodowe",
+  "dahua_io.detail": "Dwa wyjścia przewodowe, osiem wejść alarmowych i styk sabotażowy widoczne w Home Assistant",
+  "dahua_io.off_note": "Wyjścia przewodowe i wejścia alarmowe są ukryte w Home Assistant. Ich stan fizyczny pozostaje bez zmian.",
+  "dahua_io.output_n": "Wyjście {n}",
+  "dahua_io.alarm_input_n": "Wejście alarmowe {n}",
+  "dahua_io.tamper": "Sabotaż",
+  "dahua_io.triggered": "Wzbudzone",
+  "dahua_io.clear": "Spokój",
+  "dahua_io.unknown": "Nieznany"
+}
