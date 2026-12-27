@@ -67,12 +67,15 @@ class HaAuthLockOrderTest {
     }
 
     @After fun tearDown() {
+        DashboardCompatibility.clear()
+        val drained = CountDownLatch(1)
+        HaAuth.accessToken(force = false) { drained.countDown() }
+        drained.await(5, TimeUnit.SECONDS)
         httpField.set(HaAuth, realHttp)
         HaAuth.dashboardClient = realDashboards
         HaAuth.postMain = realPostMain
         HomeNetwork.read = realNetwork
         DashboardCompatibility.planner = realPlanner
-        DashboardCompatibility.clear()
         Dashboards.clear()
     }
 

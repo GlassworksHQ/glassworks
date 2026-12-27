@@ -532,12 +532,12 @@ class HomesSignInTest {
         val secure = "https://192.0.2.99:8123"
         val authA = StoredAuth(secure, "$secure/glassworks/", "sec-one")
         val authB = StoredAuth(secure, "$secure/glassworks/", "sec-two")
+        val authC = StoredAuth(secure, "$secure/glassworks/", "sec-three")
         val realHttp = HaAuth.http
         val hit1 = CountDownLatch(1)
         val go1 = CountDownLatch(1)
         val hit2 = CountDownLatch(1)
         val go2 = CountDownLatch(1)
-        var calls = 0
         try {
             val homes = prefs.homes!!
             val a = homes.add(secure, "manual", signIn = authA)!!.id
@@ -545,13 +545,17 @@ class HomesSignInTest {
             HaAuth.openHome(a)
             HaAuth.http = object : HttpPoster {
                 override fun postForm(url: String, body: String): Pair<Int, String> {
-                    if (body.contains("refresh_token=sec-one")) {
-                        val n = ++calls
-                        if (n == 1) { hit1.countDown(); go1.await(10, TimeUnit.SECONDS) }
-                        else { hit2.countDown(); go2.await(10, TimeUnit.SECONDS) }
-                        return 400 to """{"error":"invalid_grant"}"""
+                    return when {
+                        body.contains("refresh_token=sec-one") -> {
+                            hit1.countDown(); go1.await(10, TimeUnit.SECONDS)
+                            400 to """{"error":"invalid_grant"}"""
+                        }
+                        body.contains("refresh_token=sec-three") -> {
+                            hit2.countDown(); go2.await(10, TimeUnit.SECONDS)
+                            400 to """{"error":"invalid_grant"}"""
+                        }
+                        else -> 200 to """{"access_token":"tok-new","expires_in":1800}"""
                     }
-                    return 200 to """{"access_token":"tok-new","expires_in":1800}"""
                 }
                 override fun get(url: String, maxBytes: Int) = -1 to ""
             }
@@ -560,7 +564,7 @@ class HomesSignInTest {
             val epoch1 = HaAuth.signInGeneration
             val late1 = ask(force = true)
             assertTrue(hit1.await(5, TimeUnit.SECONDS))
-            HaAuth.storeSignIn(authB, "Signed in on this panel", home = a)
+            HaAuth.storeSignIn(authB, "Signed in on this panel", home = a, notify = false)
             val epochB = HaAuth.signInGeneration
             assertTrue(epochB > epoch1)
             go1.countDown()
@@ -571,7 +575,7 @@ class HomesSignInTest {
             assertEquals("B's sign-in stays intact", authB, homes.signIn(a))
 
             // 2. A -> B -> A switch while A's HTTPS refusal is in flight: reopened home's sign-in must NOT be deleted.
-            HaAuth.storeSignIn(authA, "restore-A", home = a, notify = false)
+            HaAuth.storeSignIn(authC, "restore-C", home = a, notify = false)
             val epoch2 = HaAuth.signInGeneration
             val late2 = ask(force = true)
             assertTrue(hit2.await(5, TimeUnit.SECONDS))
@@ -581,7 +585,7 @@ class HomesSignInTest {
             go2.countDown()
             val res2 = late2.get() as HaAuth.Access.Failed
             assertFalse("A -> B -> A late refusal must not report signedOut", res2.signedOut)
-            assertEquals("reopened home's sign-in stays intact", authA, homes.signIn(a))
+            assertEquals("reopened home's sign-in stays intact", authC, homes.signIn(a))
         } finally {
             go1.countDown(); go2.countDown()
             HaAuth.http = realHttp
