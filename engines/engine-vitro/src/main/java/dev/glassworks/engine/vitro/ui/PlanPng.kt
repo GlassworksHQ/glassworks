@@ -37,7 +37,9 @@ internal object PlanPng {
         return false
     }
 
-    @Volatile private var waitUntil = 0L
+    @Volatile var waitUntil = 0L
+        private set
+    val cooling get() = SystemClock.uptimeMillis() < waitUntil
     fun lowMemory() { waitUntil = SystemClock.uptimeMillis() + BigPictures.TIGHT_MS }
 
     fun size(box: PictureBox?, w: Int, h: Int): Pair<Int, Int>? {
@@ -49,18 +51,21 @@ internal object PlanPng {
     }
 
     /** Called under ImageBody's large decode lock. No full-sized decode of a large original, even temporarily. */
-    fun read(w: Int, h: Int, size: Pair<Int, Int>, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
+    fun read(w: Int, h: Int, size: Pair<Int, Int>, defer: () -> Unit = {}, decode: (BitmapFactory.Options) -> Bitmap?): Bitmap? {
         val (width, height) = size
         var sample = if (maxOf(w, h) > VitroCardContext.MAX_IMAGE_DIM) 2 else 1
         fun side(n: Int) = (n - 1) / sample + 1
         while (side(maxOf(w, h)) > MAX_SIDE || side(w).toLong() * side(h) > MAX_PIXELS) sample *= 2
         if (w / sample < width || h / sample < height) return null
         val peak = 4L * (side(w) * side(h) + width * height) + SCRATCH
-        if (peak > ImageBody.largestRead || SystemClock.uptimeMillis() < waitUntil) return null
+        if (peak > ImageBody.largestRead || cooling) {
+            defer()
+            return null
+        }
         val source = decode(BitmapFactory.Options().apply {
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
-        }) ?: return null
+        }) ?: run { defer(); return null }
         try {
             if (source.width < width || source.height < height || PictureColors.isSoft(source)) return null
             val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

@@ -350,11 +350,13 @@ internal object ImageBody {
         if (part != null) opts.inSampleSize = part
         val png = read.still && bounds.outMimeType == "image/png" && maxDim == VitroCardContext.MAX_IMAGE_DIM && small == null && read.staticPng()
         val target = if (png) PlanPng.size(box, bounds.outWidth, bounds.outHeight) else null
+        var deferred = false
         val filtered = target?.let {
             synchronized(largeLock) {
                 try {
-                    PlanPng.read(bounds.outWidth, bounds.outHeight, it, decode)
+                    PlanPng.read(bounds.outWidth, bounds.outHeight, it, { deferred = true }, decode)
                 } catch (_: OutOfMemoryError) {
+                    deferred = true
                     null
                 } catch (_: RuntimeException) {
                     null
@@ -373,8 +375,8 @@ internal object ImageBody {
             naturalSizeOut[1] = height
         }
         return shown?.also {
-            val plan = filtered != null || (png && target == null && it.config == Bitmap.Config.ARGB_8888)
-            VitroImageCache.recordNaturalSize(it, width, height, plan)
+            val plan = deferred || filtered != null || (png && target == null && it.config == Bitmap.Config.ARGB_8888)
+            VitroImageCache.recordNaturalSize(it, width, height, plan, deferred)
         }
     }
 

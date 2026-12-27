@@ -47,19 +47,20 @@ internal object VitroImageCache {
     }
 
     /** Intrinsic CSS/file dimensions, and whether a smaller box can get its own filtered PNG. */
-    private class Shape(val width: Int, val height: Int, val plan: Boolean)
+    private class Shape(val width: Int, val height: Int, val plan: Boolean, val deferred: Boolean)
     private val naturalSizes = java.util.WeakHashMap<Bitmap, Shape>()
 
-    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false) {
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false, deferred: Boolean = false) {
         if (width <= 0 || height <= 0) return
         synchronized(naturalSizes) {
-            naturalSizes[bitmap] = Shape(width, height, plan)
+            naturalSizes[bitmap] = Shape(width, height, plan, deferred)
         }
     }
 
     private fun shapeOf(bitmap: Bitmap) = synchronized(naturalSizes) { naturalSizes[bitmap] }
     fun naturalSize(bitmap: Bitmap) = shapeOf(bitmap)?.let { it.width to it.height }
     fun isPlan(bitmap: Bitmap) = shapeOf(bitmap)?.plan == true
+    fun deferred(bitmap: Bitmap) = shapeOf(bitmap)?.deferred == true
 
     /** The bitmaps drawn from an SVG, and how many times as wide as high each SVG is. */
     private val drawn = java.util.WeakHashMap<Bitmap, Float>()
@@ -137,7 +138,10 @@ internal object VitroImageCache {
         if (shape == null) return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
         val w = shape.width
         val h = shape.height
-        if (shape.plan) PlanPng.size(box, w, h)?.let { (x, y) -> return "$PNG${x}x$y" }
+        // Keep the fallback under its ordinary key. After a trim, look for the filtered size again.
+        if (shape.plan && (!shape.deferred || loaded == null && !PlanPng.cooling)) {
+            PlanPng.size(box, w, h)?.let { (x, y) -> return "$PNG${x}x$y" }
+        }
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)

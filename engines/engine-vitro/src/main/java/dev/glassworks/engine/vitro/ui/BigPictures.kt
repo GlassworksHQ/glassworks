@@ -352,6 +352,29 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         if (view.isAttachedToWindow && wants()) whenDue()
     }
 
+    /** The usual copy can stand in for a filtered PNG. Retry once for this size, after the last trim. */
+    private var retryFor: Pair<Int, Int>? = null
+    private val retryPlan = object : Runnable {
+        override fun run() {
+            if (retryFor != tried) return
+            if (PlanPng.cooling) {
+                ctx.main.postAtTime(this, PlanPng.waitUntil)
+                return
+            }
+            tried = null
+            if (view.isAttachedToWindow && wants()) whenDue()
+        }
+    }
+
+    private fun deferPlan(target: Pair<Int, Int>) {
+        tried = target
+        if (retryFor == target) return
+        retryFor = target
+        ctx.main.removeCallbacks(retryPlan)
+        if (PlanPng.cooling) ctx.main.postAtTime(retryPlan, PlanPng.waitUntil)
+        else ctx.main.postDelayed(retryPlan, BigPictures.TIGHT_MS)
+    }
+
     /** How many bytes a pixel of a sharp one takes at least: 4 for one that's see-through in parts, 2 for the rest, a flat one too ([PictureColors.canDim]). */
     private var least = 2
 
@@ -406,6 +429,8 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     }
 
     private fun unlisten() {
+        ctx.main.removeCallbacks(retryPlan)
+        retryFor = null
         ctx.main.removeCallbacks(resized)
         resizing = false
         view.removeOnLayoutChangeListener(this)
@@ -423,6 +448,12 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         // Freed while it was on its way here, as the last card that had it let it go: read again.
         if (bitmap?.isRecycled == true) return begin(ask)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
+        val deferred = VitroImageCache.deferred(bitmap)
+        if (deferred && shown > 0) {
+            // A resize can wait. Never replace the good thumbnail with the fallback.
+            planSize(box())?.let(::deferPlan)
+            return
+        }
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
@@ -434,6 +465,13 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         plan = VitroImageCache.isPlan(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
+        if (deferred) {
+            size = null
+            planSize(box())?.let(::deferPlan)
+        } else {
+            ctx.main.removeCallbacks(retryPlan)
+            retryFor = null
+        }
         if ((!big || svg != null || planSize(box()) != null) && wants()) whenDue()
     }
 
@@ -644,7 +682,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             }
             if (sharper != null) {
                 if (target != null || max(sharper.width, sharper.height) > shown) got(ask, sharper)
-            } else if (target != null && tried === target) {
+            } else if (!plan && target != null && tried === target) {
                 // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
                 tried = null
                 if (view.isAttachedToWindow && wants()) pictures.await(this)
