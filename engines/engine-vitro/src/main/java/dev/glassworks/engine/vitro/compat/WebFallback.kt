@@ -277,7 +277,7 @@ object WebFallback {
             if (card.type == "clock" && card.raw.text("clock_style") == "analog") out += Triple(t, card, nextCss)
             CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, t, nextCss) }
         }
-        CardRouter.viewRoots(view).forEach { walk(it.card, view.theme, emptyList()) }
+        CardRouter.viewRoots(view).forEach { walk(it.card, null, emptyList()) }
         return out
     }
 

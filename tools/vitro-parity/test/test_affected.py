@@ -637,6 +637,10 @@ class ChooseTest(unittest.TestCase):
             p = A.plan(self.choose(oracle), self.cases)
             self.assertEqual((p["mode"], p["cases"]), ("selected", list(A.SMOKE)), oracle)
 
+    def test_the_element_theme_generator_is_host_only(self):
+        p = A.plan(self.choose("tools/vitro-parity/ha-element-vars.mjs"), self.cases)
+        self.assertEqual((p["mode"], p["cases"]), ("selected", list(A.SMOKE)))
+
     def test_a_host_only_harness_change_runs_the_smoke_set(self):
         p = A.plan(self.choose("tools/vitro-parity/report_issues.py"), self.cases)
         self.assertEqual((p["mode"], p["cases"], p["affected"]), ("selected", list(A.SMOKE), 0))

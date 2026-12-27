@@ -326,6 +326,8 @@ node tools/vitro-parity/ha-root-vars.mjs           # write the table again (afte
 node tools/vitro-parity/ha-root-vars.mjs --check   # exit 1 when the committed table differs
 ```
 
+A view or card with a selected theme inherits the parent's computed values, then applies its own declarations. Run `node tools/vitro-parity/ha-element-vars.mjs > ha-element-vars.json.tmp && mv ha-element-vars.json.tmp engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json` after a frontend update to measure these declarations in the three supported builds. Run `node tools/vitro-parity/ha-element-vars.mjs --check` to compare the measurements with `ha-element-vars.json`. The script checks the RGB companions separately because Home Assistant generates them after applying each theme.
+
 ### Cases with their own stylesheets
 
 Home Assistant is read-only for the harness, apart from its own dashboard, so a case that needs a stylesheet (a web font, say) doesn't add a Lovelace resource. It lists the sheet instead: `"resources": [{"type": "css", "url": "/local/vitro-harness-fixtures/fonts/cardmod.css"}]`, with the file in `fixtures/fonts/cardmod.css`. Only `type: css` under that path is accepted. Such a case gets a page of its own in the capture, and the next case a fresh one, because what a sheet declares stays in the page. The font cases (`font-*`) use fonts under the SIL Open Font License; their licenses sit next to them.
