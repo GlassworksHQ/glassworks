@@ -344,6 +344,37 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     private var size: Pair<Int, Int>? = null
     private var tried: Pair<Int, Int>? = null
 
+    /** A filtered PNG belongs to one box. Wait for a resize to settle before replacing it. */
+    private var plan = false
+    private var resizing = false
+    private val resized = Runnable {
+        resizing = false
+        if (view.isAttachedToWindow && wants()) whenDue()
+    }
+
+    /** The usual copy can stand in for a filtered PNG. Retry once for this size, after the last trim. */
+    private var retryFor: Pair<Int, Int>? = null
+    private val retryPlan = object : Runnable {
+        override fun run() {
+            if (retryFor != tried) return
+            if (PlanPng.cooling) {
+                ctx.main.postAtTime(this, PlanPng.waitUntil)
+                return
+            }
+            tried = null
+            if (view.isAttachedToWindow && wants()) whenDue()
+        }
+    }
+
+    private fun deferPlan(target: Pair<Int, Int>) {
+        tried = target
+        if (retryFor == target) return
+        retryFor = target
+        ctx.main.removeCallbacks(retryPlan)
+        if (PlanPng.cooling) ctx.main.postAtTime(retryPlan, PlanPng.waitUntil)
+        else ctx.main.postDelayed(retryPlan, BigPictures.TIGHT_MS)
+    }
+
     /** How many bytes a pixel of a sharp one takes at least: 4 for one that's see-through in parts, 2 for the rest, a flat one too ([PictureColors.canDim]). */
     private var least = 2
 
@@ -367,6 +398,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         this.refused = refused
         shown = 0
         natural = null
+        plan = false
         svg = null
         tried = null
         held = null
@@ -397,6 +429,10 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
     }
 
     private fun unlisten() {
+        ctx.main.removeCallbacks(retryPlan)
+        retryFor = null
+        ctx.main.removeCallbacks(resized)
+        resizing = false
         view.removeOnLayoutChangeListener(this)
         view.removeOnAttachStateChangeListener(this)
     }
@@ -412,6 +448,12 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         // Freed while it was on its way here, as the last card that had it let it go: read again.
         if (bitmap?.isRecycled == true) return begin(ask)
         if (bitmap == null) { if (shown == 0) show?.invoke(null); return }
+        val deferred = VitroImageCache.deferred(bitmap)
+        if (deferred && shown > 0) {
+            // A resize can wait. Never replace the good thumbnail with the fallback.
+            planSize(box())?.let(::deferPlan)
+            return
+        }
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val long = max(bitmap.width, bitmap.height)
@@ -419,10 +461,21 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         if (big && shown > 0 && pictures.tight) return pictures.await(this)
         dull = false
         if (big && !hold(bitmap)) return small(bitmap)
+        if (!big && held != null) pictures.drop(this)
+        plan = VitroImageCache.isPlan(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
-        if ((!big || svg != null) && wants()) whenDue()
+        if (deferred) {
+            size = null
+            planSize(box())?.let(::deferPlan)
+        } else {
+            ctx.main.removeCallbacks(retryPlan)
+            retryFor = null
+        }
+        if ((!big || svg != null || planSize(box()) != null) && wants()) whenDue()
     }
+
+    private fun planSize(at: PictureBox?) = if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
 
     private fun hold(bitmap: Bitmap): Boolean = pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null) { small(bitmap) }
 
@@ -438,7 +491,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 val due = ask == asked && turn == step && held === bitmap
                 if (due && copy != null) {
                     svg?.let { VitroImageCache.recordDrawn(copy, it) }
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
                     held = copy
                     dull = true
                     put(copy)
@@ -498,6 +551,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, least.toLong() * w * h)
         }
         val (w, h) = natural ?: return false
+        if (plan && PlanPng.size(box(), w, h) != null) return !pictures.tight
         val long = (box() ?: return false).longSide(w, h).toLong()
         return pictures.fits(this, long * long * min(w, h) / max(w, h) * least * 101 / 100)
     }
@@ -550,7 +604,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
                 if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h, plan) }
                     if (copy != null) dull = false
                     put(copy ?: bitmap)
                     if (copy == null) {
@@ -591,7 +645,12 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
             return if (shrinking != null) target == size else target != size && target != tried
         }
-        return (box() ?: return false).longSide(w, h) > if (shrinking != null) VitroCardContext.MAX_IMAGE_DIM else shown + 1
+        val at = box() ?: return false
+        if (plan) {
+            if (resizing) return false
+            PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
+        }
+        return at.longSide(w, h) > if (shrinking != null) VitroCardContext.MAX_IMAGE_DIM else shown + 1
     }
 
     /** Reads it at its size now, what's shown staying until it's there. */
@@ -609,13 +668,21 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             return
         }
         val ask = asked
-        val target = svg?.let(at::drawn)
+        val target = svg?.let(at::drawn) ?: planSize(at)
         tried = target
         ctx.loadImage(url, view, box = at) { sharper ->
             if (ask != asked) return@loadImage
+            if (plan && (resizing || at != box())) {
+                if (sharper != null && !sharper.isRecycled && max(sharper.width, sharper.height) > VitroCardContext.MAX_IMAGE_DIM) {
+                    SharpPictures.unused(sharper, view)
+                }
+                if (tried === target) tried = null
+                if (!resizing && wants()) whenDue()
+                return@loadImage
+            }
             if (sharper != null) {
                 if (target != null || max(sharper.width, sharper.height) > shown) got(ask, sharper)
-            } else if (target != null && tried === target) {
+            } else if (!plan && target != null && tried === target) {
                 // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
                 tried = null
                 if (view.isAttachedToWindow && wants()) pictures.await(this)
@@ -651,7 +718,12 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
 
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
-        if ((r - l != or - ol || b - t != ob - ot) && wants()) whenDue()
+        if (r - l == or - ol && b - t == ob - ot) return
+        if (plan) {
+            resizing = true
+            ctx.main.removeCallbacks(resized)
+            ctx.main.postDelayed(resized, 150L)
+        } else if (wants()) whenDue()
     }
 
     companion object {
