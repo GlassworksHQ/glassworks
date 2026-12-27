@@ -6,8 +6,9 @@ evidence: read
 # Why can Room light stay blank after startup?
 
 **Status (2026-12-26) · untested on our XL.** [Sopsy, #4703](https://github.com/GlassworksHQ/glassworks/issues/4703)
-reports this on Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. The app waits for a
-sensor event. The XL can also ask the input driver once for the current value.
+reports this on Android 11, builds `vBlake.1b8beae` and `vBlake.7a04f24`. **The unit of
+`ABS_MISC` is open pending paired XL measurements.** Keep the app on Android's listener until
+we know how to interpret the input value.
 
 ## Question
 
@@ -49,32 +50,65 @@ haven't independently checked the library or calibrated that conversion.
    | [X1i](../../shelly-wall-display-x1i/research/hardware.md) | Likely, not tested | STK3A5x and `lightsensor-level` documented. Check for a current value on 0028. |
    | [X2i](../../shelly-wall-display-x2i/README.md) | Likely, not tested | STK3A5x listed. Check for the named node and axis. |
    | [NSPanel Pro 86 Gen 1](../../../docs/research/sonoff-nspanel-pro-86-bringup.md) | Likely, not tested | Confirm the node and axis on this unit. An alternate STK3x3x is listed. |
-   | [NSPanel Pro 86 Gen 2](../../sonoff-nspanel-pro-gen2/research/hardware.md) | Likely, not tested | STK3A5x listed. Check for the named node and axis. |
+   | [NSPanel Pro 86 Gen 2](../../sonoff-nspanel-pro-gen2/research/hardware.md) | Likely, not tested | STK3A5x listed here. [OHpanel](https://github.com/bruestel/ohpanel/blob/0f57e6da02062db863d033757b49ad2fda61f025/docs/nspanel-pro-gen2.md#L170-L175) observed a different part. Check the actual unit. |
    | [NSPanel Pro 120](../../sonoff-nspanel-pro-120/research/hardware.md) | Unknown | Check the fitted sensor, node and axis. |
 
    A shell read alone cannot show whether the app has access, the first event goes missing, or
    the driver uses lux. Compare with Android's readings before enabling another frame.
 
+3. **Trace the units** (2026-12-26, read). [Android's light event](https://developer.android.com/reference/android/hardware/SensorEvent#values)
+   specifies lux. The [XL inventory](hardware-interfaces.md) verified live light events and
+   identified the input node. It contains no simultaneous axis and Android readings.
+
+   - Rockchip's [4.19 input layer](https://github.com/rockchip-linux/kernel/blob/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/sensor-dev.c#L1898-L1905)
+     assigns the same node name and axes to different light drivers. Its
+     [STK3171](https://github.com/rockchip-linux/kernel/blob/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/lsensor/ls_stk3171.c#L175-L206) and [STK3410](https://github.com/rockchip-linux/kernel/blob/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/lsensor/ls_stk3410.c#L240-L274) drivers send a level from
+     0 to 7. Even the [advertised range](https://github.com/rockchip-linux/kernel/blob/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/lsensor/ls_stk3410.c#L323-L335) matches the report's 100 to 65535.
+     That range cannot tell us the unit.
+   - An older Rockchip HAL takes [that axis](https://github.com/rockchip-android/hardware-rockchip-sensor/blob/fff93d34ef015ed8d37f12d6763b5cd6d7c21866/st/nusensors.h#L114-L116)
+     through a lookup table on [enable and subsequent events](https://github.com/rockchip-android/hardware-rockchip-sensor/blob/fff93d34ef015ed8d37f12d6763b5cd6d7c21866/st/LightSensor.cpp#L60-L152).
+     Sopsy reports a table for the initial value and direct conversion for later events on the XL.
+   - A different platform's STK3A5x driver [converts to lux](https://github.com/mer-hybris/s19mps-kernel-modules/blob/2dd216c02c768a5f917de7c0c47c3ed86d6cd3da/input/misc/stk3a5x/stk3a5x.c#L4030-L4037)
+     before [reporting the axis](https://github.com/mer-hybris/s19mps-kernel-modules/blob/2dd216c02c768a5f917de7c0c47c3ed86d6cd3da/input/misc/stk3a5x/stk3a5x.c#L1221-L1237). Neither example identifies the XL's implementation.
+     The [public 4.19 drivers](https://github.com/rockchip-linux/kernel/tree/f39b590ea11da2d897644e42119ba5099b2eefc8/drivers/input/sensors/lsensor)
+     lack the XL's `ls_stk3a5x`. We found no matching public source for its Android 11 HAL.
+
+4. **Check cancellation and restart** (2026-12-26, verified off device). In temporary copies of
+   [the tests](../android/src/test/java/dev/glassworks/shellyxl/frame/Stk3a5xLightTest.kt), removing
+   either cancellation started an unexpected command. Removing the queued-result guard delivered
+   the old value after restart. Bypassing the command failed both tests. The tests use a synthetic
+   conversion to catch accidental delivery of raw counts. It says nothing about the XL's scale.
+
 ## Result
 
-Only the XL opts into [Stk3a5xLight](../../../core/src/main/java/dev/glassworks/screen/Stk3a5xLight.kt).
-Give the sensor 350 ms for its reported 200 ms cycle and scheduling. With no callback, read once
-off the main thread. Stop waiting after two seconds. Any event takes precedence, even while the
-read is running. A failed read leaves Android's listener in place. No setting or file changes.
+The [XL reader](../android/src/main/java/dev/glassworks/shellyxl/frame/Stk3a5xLight.kt) is disconnected
+from brightness control. It waits 350 ms, reads once off the main thread and limits the process to
+two seconds. A real event takes precedence. The reader requires an explicit conversion.
+
+- If the raw value matches Android lux or a fixed factor fits across the range, test the conversion
+  against measured pairs, including darkness and a bright room. Enable it only on confirmed builds.
+- If it is a level, the relationship varies, or the sample is inconclusive, keep Android's normal
+  listener. Leave Room light unknown and keep system brightness until a real event arrives. Even
+  level zero might cover a range of light. Do not invent a table or assume zero lux.
 
 [Photos](../../../shards/photos/src/main/kotlin/dev/glassworks/shard/photos/RoomLight.kt) listens
 separately while the screensaver shows. The [shard SDK](../../../libs/shard-sdk/src/main/kotlin/dev/glassworks/shard/Panel.kt)
-doesn't expose lux. Sharing the app's reading would need a host API that distinguishes unknown
+doesn't expose lux. [Sharing the app's reading](https://github.com/GlassworksHQ/glassworks/issues/4710) would need a host API that distinguishes unknown
 from zero and provides the latest reading when the screensaver starts.
 
 ## How to reproduce
 
 On an authorized XL, leave the installed app running and keep the room as it is. Record the most
 recent existing `Glassworks.Screen` status for that process if available. A missing log says nothing
-about current light. Run five fresh starts of an isolated test app using the same light source and
-name lookup. Record milliseconds to the first lux value and whether lookup ran. Compare with the
-read-only check above. Stop on an unrelated node, negative value, crash or loss of access. If Android
-always responds first, the fallback remains untested. Remove only the test app when done.
+about current light. Run five fresh starts of the isolated probe. Record milliseconds to the
+first value and whether lookup ran. The original probe labels both paths as lux. A result after
+lookup cannot serve as independent evidence for the unit.
+
+Pair a stable axis reading with a genuine Android light event at several light levels on each build.
+Use events after a change to avoid a stale initial sample. Include values above seven and repeat a
+level when possible. Zero alone fits both explanations. A match establishes agreement with Android,
+not physical calibration. Stop on an unrelated node, negative value, crash or loss of access.
+Remove only the test app when done.
 
 ## Open questions
 

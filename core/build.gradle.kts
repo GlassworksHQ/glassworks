@@ -194,7 +194,6 @@ tasks.withType<Test>().configureEach {
 }
 
 dependencies {
-    compileOnly("androidx.annotation:annotation:1.11.0") // @RequiresApi for lint, as in :improv.
     api(project(":glassworks-pane-api"))
     api(project(":esphome-api-android")) // brings :esphome-api
     implementation(project(":improv"))

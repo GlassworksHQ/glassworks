@@ -2,11 +2,12 @@
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
 
-package dev.glassworks.screen
+package dev.glassworks.shellyxl.frame
 
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import dev.glassworks.screen.LightSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,11 +40,21 @@ class Stk3a5xLightTest {
         override fun stop(context: Context) { listener = null }
     }
     private val workers = LinkedBlockingQueue<Thread>()
-    private var read: () -> Float? = { 0f }
-    private val source = Stk3a5xLight(ambient) {
-        workers.add(Thread.currentThread())
-        read()
-    }
+    private fun sample(raw: Int) = FakeProcess(status = 0, output =
+        "name: \"lightsensor-level\"\nABS (0003): 0028 : value $raw, min 0")
+    private var getEvent: () -> Process = { sample(0) }
+    // A made-up conversion makes it visible if a raw value leaks through as lux.
+    private var convert: (Int) -> Float? = { it * 2f }
+    private val source = Stk3a5xLight(
+        ambient,
+        toLux = { convert(it) },
+        findDevice = { if (it == "lightsensor-level") "/dev/input/event8" else null },
+        getEvent = { node ->
+            check(node == "/dev/input/event8")
+            workers.add(Thread.currentThread())
+            getEvent()
+        },
+    )
 
     private fun start() = source.start(app) {
         assertSame(Looper.getMainLooper(), Looper.myLooper())
@@ -78,18 +89,26 @@ class Stk3a5xLightTest {
         main.idleFor(349, TimeUnit.MILLISECONDS)
         ambient.listener!!(17f)
         main.idleFor(1, TimeUnit.SECONDS)
+        assertNull(workers.poll(100, TimeUnit.MILLISECONDS))
         stop()
         start()
         stop()
         main.idleFor(1, TimeUnit.SECONDS)
-        assertTrue(workers.isEmpty())
+        assertNull(workers.poll(100, TimeUnit.MILLISECONDS))
         assertEquals(listOf(17f), values)
+
+        // With neither cancellation, the very same lookup and command must actually run.
+        getEvent = { sample(21) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertEquals(listOf(17f, 42f), values)
     }
 
     @Test fun eventDuringReadWinsEvenWhenTheWorkerReturnsAValue() {
-        read = {
+        getEvent = {
             try { CountDownLatch(1).await() } catch (_: InterruptedException) {}
-            19f
+            sample(19)
         }
         start()
         val worker = beginRead()
@@ -101,31 +120,54 @@ class Stk3a5xLightTest {
 
     @Test fun stopInterruptsTheProcessAndRestartIgnoresOldEvents() {
         val process = FakeProcess(block = true)
-        read = { Stk3a5xLight.readLux(process) }
+        getEvent = { process }
         start()
         val late = ambient.listener!!
         val worker = beginRead()
         assertTrue(process.waiting.await(5, TimeUnit.SECONDS))
         stop()
         assertNull(ambient.listener)
-        read = { 7f }
+        getEvent = { sample(7) }
         start()
         late(42f)
         finish(worker)
         assertTrue(process.killed)
         finish(beginRead())
         main.idle()
-        assertEquals(listOf(7f), values)
+        assertEquals(listOf(14f), values)
     }
 
     @Test fun restartDiscardsAnAlreadyQueuedResult() {
+        getEvent = { sample(11) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertEquals(listOf(22f), values)
+        stop()
+
+        // Queue another successful result, then restart before the main looper can deliver it.
+        getEvent = { sample(33) }
         start()
         finish(beginRead())
         stop()
+        getEvent = { sample(44) }
         start()
-        ambient.listener!!(3f)
         main.idle()
-        assertEquals(listOf(3f), values)
+        assertEquals(listOf(22f), values)
+        finish(beginRead())
+        main.idle()
+        assertEquals(listOf(22f, 88f), values)
+    }
+
+    @Test fun unknownUnitsCannotSetBrightnessEvenInLowLight() {
+        convert = { null }
+        getEvent = { sample(7) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertTrue(values.isEmpty())
+        ambient.listener!!(400f)
+        assertEquals(listOf(400f), values)
     }
 
     @Test fun unavailableSensorOrMissingToolLeavesAndroidInCharge() {
@@ -134,7 +176,7 @@ class Stk3a5xLightTest {
         start()
         assertNull(ambient.listener)
         ambient.present = true
-        read = { throw IOException("no tool") }
+        getEvent = { throw IOException("no tool") }
         start()
         finish(beginRead())
         main.idle()
@@ -151,9 +193,9 @@ class Stk3a5xLightTest {
                 ABS (0003): 001c  : value 92, min 10, max 255
                             0028  : value 0, min 100, max 65535
         """.trimIndent()
-        assertEquals(0f, Stk3a5xLight.parseAbsMisc(sample))
-        assertEquals(123f, Stk3a5xLight.parseAbsMisc(sample.replace("value 0", "value 123")))
-        assertEquals(92f, Stk3a5xLight.parseAbsMisc(sample.replace("001c", "0028")))
+        assertEquals(0, Stk3a5xLight.parseAbsMisc(sample))
+        assertEquals(123, Stk3a5xLight.parseAbsMisc(sample.replace("value 0", "value 123")))
+        assertEquals(92, Stk3a5xLight.parseAbsMisc(sample.replace("001c", "0028")))
         for (bad in listOf("", sample.replace("0028", "001c"), sample.replace("ABS (0003)", "KEY (0001)"),
             sample.replace("lightsensor-level", "other"), sample.replace("value 0", "value -1"),
             sample.replace("value 0", "value 0x20"), sample.replace("value 0", "value 999999999999"))) {
@@ -163,14 +205,14 @@ class Stk3a5xLightTest {
 
     @Test fun timeoutKillsTheProcessAndPublishesNothing() {
         val process = FakeProcess()
-        assertNull(Stk3a5xLight.readLux(process))
+        assertNull(Stk3a5xLight.readAxis(process))
         assertTrue(process.killed)
     }
 
     @Test fun failedCommandCannotSupplyAReadingEvenWithValidOutput() {
         val output = "name: \"lightsensor-level\"\nABS (0003): 0028 : value 16, min 0"
-        assertNull(Stk3a5xLight.readLux(FakeProcess(status = 1, output = output)))
-        assertEquals(16f, Stk3a5xLight.readLux(FakeProcess(status = 0, output = output)))
+        assertNull(Stk3a5xLight.readAxis(FakeProcess(status = 1, output = output)))
+        assertEquals(16, Stk3a5xLight.readAxis(FakeProcess(status = 0, output = output)))
     }
 
     private class FakeProcess(
