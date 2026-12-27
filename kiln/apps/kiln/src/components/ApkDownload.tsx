@@ -6,12 +6,14 @@ import type { Installer } from '@glassworks/frames/catalog';
 import { download, loadRelease, type Release } from '../device/onDevice/model';
 import s from './ApkDownload.module.css';
 
-const builds = [
+export const APK_BUILDS = [
   { line: 'generic', abi: 'arm64-v8a', android: 'Android 8+', bits: 64 },
   { line: 'generic', abi: 'armeabi-v7a', android: 'Android 8+', bits: 32 },
   { line: 'legacy', abi: 'arm64-v8a', android: 'Android 6–7', bits: 64 },
   { line: 'legacy', abi: 'armeabi-v7a', android: 'Android 6–7', bits: 32 },
 ] as const;
+
+const builds = APK_BUILDS;
 
 export function ApkDownload({ lines, load = loadRelease, primary = true, detectHref, buildIndex, onBuildChange }: {
   primary?: boolean;

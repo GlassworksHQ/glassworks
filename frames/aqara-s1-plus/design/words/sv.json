@@ -41,9 +41,9 @@
       "**Dra ur panelen** så att den är avstängd.",
       "**Skruva ur de 9 skruvarna** i bakstycket.",
       "**Lyft av bakstycket.**",
-      "**Hitta återställningsknappen** på kretskortet, till höger om skåran i metallskärmen och under det runda sensorfönstret. Det är inte reset-knappen på höljet.",
+      "**Hitta återställningsknappen** till höger om urtaget i skölden, precis under det runda sensorfönstret. Inte reset-knappen på höljet.",
       "**Håll knappen intryckt och anslut USB-C-kabeln** från den här datorn.",
-      "**Släpp efter cirka 2 sekunder.** Skärmen förblir svart, vilket är normalt."
+      "**Släpp efter 2 sekunder.** En mörk skärm är normalt."
     ],
     "drivers": {
       "win": "Försök hitta panelen först: klicka på Anslut och leta efter USB Device (1f3a:efe8). Om den inte syns (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig och kopplar sedan ur och ansluter kabeln igen.",

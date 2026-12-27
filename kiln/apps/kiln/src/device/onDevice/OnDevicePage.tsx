@@ -353,10 +353,16 @@ export function OnDevicePage({ frame: dev, sim, base }: { frame: UsbFrame & { on
   const t = useKilnT();
   const [start, setStart] = useState<{ on: OnDevice; screen?: TabletScreen; load: (line: Line) => Promise<Release> }>();
   useEffect(() => {
-    const demo = DEMO_ON ? new URLSearchParams(location.search).get('demo') : null;
+    const params = new URLSearchParams(location.search);
+    const demo = DEMO_ON ? params.get('demo') : null;
     const d = demo && sim?.browsers ? onDeviceDemo(dev.onDevice, sim.browsers, demo) : undefined;
     if (d) { setStart(d); return; }
-    void readFacts().then((f) => setStart({ on: dev.onDevice.identify(f), load: (line) => loadRelease(line) }));
+    const step = params.get('step');
+    void readFacts().then((f) => {
+      const on = dev.onDevice.identify(f);
+      const screen: TabletScreen | undefined = step === 'setup' && on.app !== 'too-old' ? 'setup' : undefined;
+      setStart({ on, ...(screen ? { screen } : {}), load: (line) => loadRelease(line) });
+    });
   }, [dev, sim]);
   return (
     <OnDeviceFrame frame={dev} base={base}>
