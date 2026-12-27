@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.energy.CompareMode
 import dev.glassworks.engine.vitro.energy.DateRangeSelection
+import dev.glassworks.engine.vitro.energy.EnergyCollection
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyPeriod
 import dev.glassworks.engine.vitro.energy.EnergyRange
@@ -79,11 +80,15 @@ class EnergyDateSelectionCardView internal constructor(ctx: VitroCardContext, co
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun beforeSubscribe(collection: EnergyCollection) {
+        // energy-view-strategy sets this before any card draws. Changing it in show() would publish twice.
+        if (offersCombining) collection.setDefaultCombineSources(false)
+    }
+
     override fun show(d: EnergyData) {
         loaded()
         comparing = d.compared != null
         combining = if (offersCombining && d.combinable) d.combineSources == true else null
-        if (combining != null && d.combineSources == null) collection?.setDefaultCombineSources(false)
         val zones = collection?.calendar()?.first ?: return
         period = EnergyRange(d.start, d.end ?: EnergyPeriod.endOfDay(ctx.now(), zones.browser))
         render(zones)
