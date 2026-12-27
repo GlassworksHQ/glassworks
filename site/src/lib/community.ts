@@ -50,8 +50,16 @@ export function readCommunity(dir = path.join(process.cwd(), "../marketplace/sha
 /** The link an owner pastes on the Manage page. It stays the same for every version, so a panel finds updates there. */
 export const installLink = (id: string) => `${SITE}/shards/${id}.gwp`;
 
-/** Where an official shard's 480×204 card artwork lives in the repo. */
-export const artworkFile = (id: string) => path.join(process.cwd(), "..", "core/src/main/resources/dev/glassworks/shards", `${id}.webp`);
+const ARTWORK_DIR = path.join(process.cwd(), "..", "core/src/main/resources/dev/glassworks/shards");
+const ARTWORK_FILES = new Map(
+  fs
+    .readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR)
+    .filter((f) => f.endsWith(".webp"))
+    .map((f) => [f.slice(0, -5), new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f)))] as const),
+);
+
+/** The 480×204 WebP card artwork bytes for official shard [id], loaded from core's resources; undefined if none. */
+export const artworkBytes = (id: string): Uint8Array | undefined => ARTWORK_FILES.get(id);
 
 /** Where an official shard's card artwork is hosted for panels fetching the live catalog. */
 export const artworkLink = (id: string) => `${SITE}/shards/${id}/art.webp`;
@@ -67,7 +75,7 @@ export const shardIndex = (entries: CommunityShard[]) => ({
     ...catalog.shards.map((s) => ({
       ...s,
       official: true,
-      ...(fs.existsSync(artworkFile(s.id)) && { artwork: artworkLink(s.id) }),
+      ...(ARTWORK_FILES.has(s.id) && { artwork: artworkLink(s.id) }),
     })),
     ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) })),
   ],
