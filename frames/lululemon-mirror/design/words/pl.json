@@ -168,6 +168,6 @@
       "Kabel micro-USB do przesyłania danych",
       "Przy pierwszej instalacji z oprogramowania lululemon: śrubokręt do tylnej obudowy"
     ],
-    "wayBack": "Bootloader Mirrora nie potrafi odczytać swojego oprogramowania, więc obraz Glassworks nie ma kopii zapasowej, a Kiln zawsze może zamiast niego zainstalować zwykły obraz Lemon Glass Panes. Instalacja na oryginalnym oprogramowaniu zachowuje system lululemon i najpierw zapisuje punkt przywracania."
+    "wayBack": "Dwa sposoby instalacji. Jeden zachowuje system lululemon i najpierw zapisuje punkt przywracania. Drugi zastępuje go na stałe."
   }
 }
