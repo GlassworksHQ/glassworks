@@ -494,7 +494,7 @@ internal class HaBootstrapMetadata(
                 refetchRegistry(kind, gen)
             }
         }.filter { it > 0 }
-        for (kind in HassRegistries.Kind.values()) fetchRegistry(kind, gen, epoch, display = false)
+        for (kind in HassRegistries.Kind.values()) fetchRegistry(kind, gen, epoch, display = false, initial = true)
     }
 
     /**
@@ -534,21 +534,50 @@ internal class HaBootstrapMetadata(
         if (registryGen == transport.generation) registrySubs.forEach(transport::unsubscribe)
         registrySubs = emptyList()
         registryGen = -1
+        if (initialEntities?.epoch == registryEpoch) initialEntities = null
         registryParts.clear()
         registriesNow = null
     }
 
+    /** The two startup consumers can arrive in either order. Share only an outstanding read, never its data. */
+    private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean)
+    private var initialEntities: RegistryRead? = null
+    private var lastEntityRefresh = -1
+
     /**
-     * Reads [kind] on connection [gen]: into [HaDisplay] with [display] (the cards draw again once it is in), and into
-     * the islands' feed of [epoch] (none when -1).
+     * Under [registryLock]. Reads [kind] into [HaDisplay] with [display] and into the feed of [epoch] (none when -1).
+     * The initial compact entity list is the same for both. A change event always starts a separate refresh.
      */
-    private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean) {
+    private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean, initial: Boolean = false) {
         if (display && !displayCount.count(gen)) return
-        // Sent only on connection [gen] (expectedGen): one that ended since sends nothing, and the count is taken back.
+        val read = RegistryRead(gen, epoch, display)
+        val share = initial && kind == HassRegistries.Kind.ENTITIES
+        if (share) {
+            val waiting = initialEntities
+            if (waiting != null && waiting.gen == gen && waiting.display != display) {
+                waiting.display = true
+                if (!display) waiting.epoch = epoch
+                initialEntities = null
+                return
+            }
+            initialEntities = read
+        }
         val sent = transport.request(JSONObject().put("type", kind.command), expectedGen = gen) { res ->
-            // A read cut off by a dropped connection: the next one reads every registry afresh.
             if (gen != transport.generation) return@request
-            if (display) {
+            if (kind == HassRegistries.Kind.ENTITIES) {
+                // Close the join window before callbacks. An older reply must not undo a successful refresh.
+                val late = registryLock.locked {
+                    if (initialEntities === read) initialEntities = null
+                    val id = res.getInt("id")
+                    if (!initial && res.optBoolean("success")) lastEntityRefresh = maxOf(lastEntityRefresh, id)
+                    id < lastEntityRefresh
+                }
+                if (late) {
+                    if (read.display) settleDisplay(gen)
+                    return@request
+                }
+            }
+            if (read.display) {
                 if (res.optBoolean("success", false)) applyDisplay {
                     when (kind) {
                         HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
@@ -563,9 +592,9 @@ internal class HaBootstrapMetadata(
                 if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
                 settleDisplay(gen)
             }
-            if (epoch < 0) return@request
+            if (read.epoch < 0) return@request
             val (set, watchers) = registryLock.locked {
-                if (gen != transport.generation || registryGen != gen || registryEpoch != epoch) return@request
+                if (gen != transport.generation || registryGen != gen || registryEpoch != read.epoch) return@request
                 // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
                 // last answer.
                 if (res.optBoolean("success", false)) registryParts[kind] = res.opt("result")
@@ -578,14 +607,20 @@ internal class HaBootstrapMetadata(
             watchers.forEach { it(set) }
         }
         // Not sent (the connection is going): nothing will settle it.
-        if (sent <= 0 && display) settleDisplay(gen)
+        if (sent <= 0) {
+            if (initialEntities === read) initialEntities = null
+            if (display) settleDisplay(gen)
+        }
     }
 
     /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
     private val bursts = RegistryBursts(transport, ::readRegistryAgain)
 
     /** A registry changed: read it again once its burst of events is over ([RegistryBursts.refetch]). */
-    private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) = bursts.refetch(kind, gen)
+    private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
+        if (kind == HassRegistries.Kind.ENTITIES) registryLock.locked { if (initialEntities?.gen == gen) initialEntities = null }
+        bursts.refetch(kind, gen)
+    }
 
     /** [kind]'s burst on connection [gen] is over: read it once, for whoever still wants it there. */
     private fun readRegistryAgain(kind: HassRegistries.Kind, gen: Int) {
@@ -610,7 +645,12 @@ internal class HaBootstrapMetadata(
      */
     fun connectionEnded() {
         knownUserId = null
-        registryLock.locked { displayCount.reset(); displayChanged.set(false) }
+        registryLock.locked {
+            initialEntities = null
+            lastEntityRefresh = -1
+            displayCount.reset()
+            displayChanged.set(false)
+        }
         generated.connectionEnded()
     }
 
@@ -854,15 +894,7 @@ internal class HaBootstrapMetadata(
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
-            displayCount.count(gen)
-            transport.request(JSONObject().put("type", "config/entity_registry/list_for_display")) { res ->
-                if (gen != transport.generation) return@request
-                if (res.optBoolean("success", false)) res.optJSONObject("result")?.let { r -> applyDisplay { HaDisplay.applyRegistry(r) } }
-                // The integrations' words its entities read by translation_key first (#1793), then what the view lacks.
-                requests.registryLoaded(gen)
-                loadDisplayFor(displayIds())
-                settleDisplay(gen)
-            }
+            registryLock.locked { fetchRegistry(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
             // Device names, for HA's default tile names ("<device> <entity>").
             displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/device_registry/list")) { res ->

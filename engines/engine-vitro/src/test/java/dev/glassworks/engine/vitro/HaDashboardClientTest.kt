@@ -3843,6 +3843,7 @@ class HaDashboardClientTest {
         c.subscribeViewEntities(null)
         c.start("home")
         awaitCondition("the Home panel started") { server.commands("frontend/subscribe_system_data").isNotEmpty() }
+        assertEquals(1, server.commands(entityList).size)
         val configAsked = server.commands("get_config").size
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
         awaitCondition("the config asked again") { server.commands("get_config").size > configAsked }
@@ -4156,6 +4157,82 @@ class HaDashboardClientTest {
         )
         server.deviceRegistry = JSONArray("""[{"id": "dev-1", "name": "Ball Lamp", "area_id": "lounge"}]""")
         server.floorRegistry = JSONArray("""[{"floor_id": "ground", "name": "Ground floor", "level": 0}]""")
+    }
+
+    private val entityList = "config/entity_registry/list_for_display"
+
+    @Test
+    fun overlappingEntityReadsShareTheDisplayReplyButALaterFeedReadsAgain() {
+        withRegistries()
+        server.holdTypes += entityList
+        val c = connected()
+        awaitCondition("display requested") { server.commands(entityList).size == 1 }
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val stop = c.watchRegistries { sets += it }
+        awaitCondition("feed sent") { server.commands("config/floor_registry/list").isNotEmpty() }
+        server.release(entityList)
+        awaitCondition("display and feed") { sets.size == 1 && HaDisplay.platform("light.lounge_lamp") == "hue" }
+        assertTrue(sets.single().getJSONObject("entities").has("light.lounge_lamp"))
+        assertEquals(1, server.commands(entityList).size)
+        stop()
+        c.watchRegistries { sets += it }
+        awaitCondition("fresh feed") { sets.size == 2 }
+        assertEquals(2, server.commands(entityList).size)
+    }
+
+    @Test
+    fun aFeedStartedDuringAuthenticationSharesEvenARefusedEntityList() {
+        val c = newClient()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        listener.duringConnect = { c.watchRegistries { sets += it } }
+        c.subscribeViewEntities(null)
+        c.start(null)
+        awaitCondition("refusal completed both reads") { sets.isNotEmpty() && c.pendingCount() == 0 }
+        assertEquals(0, sets.single().getJSONObject("entities").length())
+        assertEquals(1, server.commands(entityList).size)
+        withRegistries()
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject())
+        awaitCondition("recovered after edit") { sets.size == 2 && HaDisplay.platform("light.lounge_lamp") == "hue" }
+        assertTrue(sets.last().getJSONObject("entities").has("light.lounge_lamp"))
+    }
+
+    @Test
+    fun aRegistryEditOvertakesAnOutstandingSharedEntityRead() {
+        withRegistries()
+        server.holdTypes += entityList
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val c = newClient()
+        c.watchRegistries { sets += it }
+        c.start(null)
+        awaitCondition("shared read held") { server.commands("config/floor_registry/list").isNotEmpty() }
+        assertEquals(1, server.commands(entityList).size)
+        server.holdTypes.remove(entityList)
+        server.pushEvent(server.eventSubscriptionId("entity_registry_updated")!!, JSONObject())
+        awaitCondition("refresh") { sets.isNotEmpty() && HaDisplay.platform("light.lounge_lamp") == "hue" }
+        server.entityRegistryDisplay = JSONObject().put("entities", JSONArray())
+        server.release(entityList)
+        val barrier = AtomicInteger()
+        c.callWs(JSONObject().put("type", "ping")) { _, _, _ -> barrier.incrementAndGet() }
+        awaitCondition("older reply processed") { barrier.get() == 1 }
+        assertEquals("hue", HaDisplay.platform("light.lounge_lamp"))
+        assertEquals(1, sets.size)
+    }
+
+    @Test
+    fun aReconnectDropsTheSharedEntityReadAndStartsOneOnTheNewConnection() {
+        withRegistries()
+        server.holdTypes += entityList
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        val c = newClient()
+        c.watchRegistries { sets += it }
+        c.start(null)
+        awaitCondition("first feed") { server.commands("config/floor_registry/list").isNotEmpty() }
+        server.dropConnection()
+        awaitConnection(2, "second feed") { server.commands("config/floor_registry/list").size == 2 }
+        server.release(entityList)
+        awaitCondition("new connection's set") { sets.isNotEmpty() }
+        assertEquals(2, server.commands(entityList).size)
+        assertTrue(sets.single().getJSONObject("entities").has("light.lounge_lamp"))
     }
 
     @Test
