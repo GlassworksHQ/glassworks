@@ -224,7 +224,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             pageAuth.redirectGuard.reset()
             usePanelLogin = false
             signedOutHere = true
-            if (!testing) prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
+            if (!testing) {
+                page?.onSignedOut()
+                prefs.url.takeIf { it.isNotEmpty() }?.let { page?.load(it) }
+            }
         }
         setupOverlay.justSignedIn = signedIn
         refreshSetup()

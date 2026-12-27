@@ -309,6 +309,54 @@ class HomesSignInTest {
         app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
     }
 
+    @Test fun keystoreOutageIsTransientNotSignedOut() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        var outage = false
+        val aes = javax.crypto.spec.SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+        val flaky = dev.glassworks.secrets.SecretStore { if (outage) null else aes }
+        val panelPrefs = KioskPrefs(app, secrets = flaky)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, panelPrefs)
+        panelPrefs.setHaUrl(x.base, "mdns")
+        panelPrefs.auth = x.signIn("one")
+        // Simulate a temporary Keystore failure on a fresh KioskPrefs instance (cold read of sealed prefs).
+        outage = true
+        val outagePrefs = KioskPrefs(app, secrets = flaky)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, outagePrefs)
+        val res = ask(force = false).get() as HaAuth.Access.Failed
+        assertFalse("Keystore outage must be Transient, not SignedOut: $res", res.signedOut)
+        assertEquals("keystore_unavailable", res.reason)
+        // Once Keystore recovers, the stored sign-in still works.
+        outage = false
+        val recovered = KioskPrefs(app, secrets = flaky)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, recovered)
+        assertTrue("sign-in survives Keystore outage", ask(force = false).get() is HaAuth.Access.Ok)
+        HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+    }
+
+    @Test fun generic400InvalidRequestDoesNotDeleteSignInWhileClientMismatchDoes() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        prefs.setHaUrl(x.base, "mdns")
+        prefs.auth = x.signIn("one")
+        // Generic 400 invalid_request (e.g. startup/proxy hiccup without client_id mismatch): Transient, sign-in kept.
+        x.refusal = 400 to "invalid_request"
+        val hiccup = ask(force = true).get() as HaAuth.Access.Failed
+        assertFalse("generic 400 invalid_request must not sign out", hiccup.signedOut)
+        assertEquals(x.signIn("one"), prefs.auth)
+        // Explicit client_id mismatch: deletes sign-in and reports signedOut = true.
+        val realHttp = HaAuth.http
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String) = 400 to """{"error":"invalid_request","error_description":"Invalid client id"}"""
+            override fun get(url: String, maxBytes: Int) = realHttp.get(url, maxBytes)
+        }
+        val mismatch = ask(force = true).get() as HaAuth.Access.Failed
+        assertTrue("client_id mismatch signs out", mismatch.signedOut)
+        assertNull(prefs.auth)
+        HaAuth.http = realHttp
+        x.refusal = null
+        app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+    }
+
     // ---- as a wall panel and back
 
     /** Runs [step] as the wall panel Pocket turns into, signed in to the open home, and gives that home's sign-in back in Pocket. */

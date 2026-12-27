@@ -99,6 +99,8 @@ class VitroIslandServer(
      * island page's `@font-face` asks for at `/__vitro/font/<name>`. Read once per name. Null (tests) serves none.
      */
     private val fonts: ((String) -> ByteArray?)? = null,
+    private val sessionId: () -> Triple<String?, String?, Long?> = { session().let { Triple(it.first, it.second, null) } },
+    private val renewSessionId: ((done: (Triple<String?, String?, Long?>) -> Unit) -> Unit)? = renewSession?.let { r -> { d -> r { p -> d(Triple(p.first, p.second, null)) } } },
 ) {
     constructor(haBase: () -> String?, accessToken: () -> String?, log: (String) -> Unit = {}) :
         this({ haBase() to accessToken() }, log)
@@ -466,7 +468,7 @@ class VitroIslandServer(
      */
     private fun proxyToHa(req: HttpRequest, path: String, target: String): HttpResponse {
         // Only what the islands load: anything else isn't forwarded with the panel's token.
-        val (origin, firstToken) = session()
+        val (origin, firstToken, firstSignIn) = sessionId()
         var token = firstToken
         if (!proxied(path) && !underResource(path, origin)) {
             log("refused: not a proxied path (${req.method} ${firstSegment(path)})")
@@ -506,8 +508,8 @@ class VitroIslandServer(
                     // for the same Home Assistant. Its answer, whatever it is, goes to the page.
                     if (code == 401 && !renewed && !token.isNullOrEmpty()) {
                         renewed = true
-                        val fresh = renewedSession(token)
-                        if (fresh != null && sameBase(fresh.first, base) && !fresh.second.isNullOrEmpty() && fresh.second != token) {
+                        val fresh = renewedSession(token, firstSignIn)
+                        if (fresh != null && sameBase(fresh.first, base) && fresh.third == firstSignIn && !fresh.second.isNullOrEmpty() && fresh.second != token) {
                             log("retrying a request Home Assistant refused, with a renewed token (${firstSegment(path)})")
                             token = fresh.second
                             targetUrl = base + target
@@ -564,11 +566,13 @@ class VitroIslandServer(
      * The session to retry with after Home Assistant refused [refused]: the current one when another request renewed
      * it already, else what [renewSession] gives within [renewTimeoutMs]. Null when nothing renews it.
      */
-    private fun renewedSession(refused: String?): Pair<String?, String?>? {
-        session().takeIf { it.second != null && it.second != refused }?.let { return it }
-        val renew = renewSession ?: return null
+    private fun renewedSession(refused: String?, signIn: Long?): Triple<String?, String?, Long?>? {
+        val now = sessionId()
+        if (now.third != signIn) return null
+        if (now.second != null && now.second != refused) return now
+        val renew = renewSessionId ?: return null
         val latch = java.util.concurrent.CountDownLatch(1)
-        val got = java.util.concurrent.atomic.AtomicReference<Pair<String?, String?>?>(null)
+        val got = java.util.concurrent.atomic.AtomicReference<Triple<String?, String?, Long?>?>(null)
         runCatching { renew { s -> got.set(s); latch.countDown() } }.onFailure { return null }
         return if (latch.await(renewTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) got.get() else null
     }

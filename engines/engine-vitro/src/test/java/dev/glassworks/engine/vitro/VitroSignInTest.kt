@@ -229,8 +229,8 @@ class VitroSignInTest {
     }
 
     /** A question still open belongs to the Home Assistant it was asked for: its OK could unlock the next one's door. */
-    private fun openQuestionsGoWhen(change: (Page) -> Unit) {
-        val p = readyPage()
+    private fun openQuestionsGoWhen(keepAliveMs: Long? = null, change: (Page) -> Unit) {
+        val p = readyPage(keepAliveMs = keepAliveMs)
         val sent = ArrayList<String>()
         val ctx = VitroCardContext(
             context = activity, haBase = base, store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
@@ -265,34 +265,63 @@ class VitroSignInTest {
         p.load(living)
     }
 
-    @Test fun signOutWhileSocketIsConnectedRetiresClientAndClearsDashboardOnLoad() {
-        val p = readyPage()
-        val vv = vitroView(p)
-        val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
-        assertNotNull(vv.dashboard)
-        assertTrue(vv.contentHost.childCount > 0)
-        assertNotNull(store["light.lounge_lamp"])
-        val readiesBefore = host.messages("ready").size
-        val connectsBefore = server.connectUrls.size
-        // MainActivity.authListener(false) calls page.load(prefs.url) while the socket is still up.
-        cached = HaToken.SignedOut("not signed in")
-        refreshed = HaToken.SignedOut("not signed in")
-        p.load(living)
-        idle()
-        assertNull("client retired on SignedOut", client(p))
-        assertNull("shown dashboard cleared", vv.dashboard)
-        assertEquals("all views dropped", 0, vv.contentHost.childCount)
-        assertNull("entity store cleared", store["light.lounge_lamp"])
-        assertEquals("same-dashboard shortcut did not reuse old views", readiesBefore, host.messages("ready").size)
-        assertEquals("no new connection opened while signed out", connectsBefore, server.connectUrls.size)
-        assertEquals(authorize, host.locations.last())
-        // Signing back in connects a fresh client and loads the dashboard again.
-        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "new-token")
-        cached = HaToken.Ok("new-token", signIn = 2)
-        refreshed = HaToken.Ok("new-token", signIn = 2)
-        p.load(living)
-        awaitMain("signed back in") { host.messages("ready").size > readiesBefore && vv.dashboard != null }
-        assertEquals("new-token", auths().last())
+    @Test fun signOutWithAsyncTokenProviderClearsImmediatelyAndDoesNotReuseViewsOnLoad() {
+        val authExec = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val holdSignOut = java.util.concurrent.CountDownLatch(1)
+        val signOutAsked = java.util.concurrent.CountDownLatch(1)
+        var blockAsync = false
+        try {
+            val e = VitroEngine(
+                fallback = fallback, settings = { settings },
+                tokenProvider = { force, done ->
+                    authExec.execute {
+                        if (blockAsync) {
+                            signOutAsked.countDown()
+                            holdSignOut.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                        if (force) { forcedCalls.incrementAndGet(); done(refreshed) } else done(cached)
+                    }
+                },
+                socketFactory = server::connect,
+                testDashboard = { null },
+            ).also { engine = it }
+            val p = e.open(activity, host, Color.BLACK).also { page = it; idle() }
+            p.load(living)
+            awaitMain("first ready") { host.messages("ready").isNotEmpty() }
+            val vv = vitroView(p)
+            val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
+            assertNotNull(vv.dashboard)
+            assertTrue(vv.contentHost.childCount > 0)
+            assertNotNull(store["light.lounge_lamp"])
+            val readiesBefore = host.messages("ready").size
+            // Production authListener(false) calls page.onSignedOut() then page.load(prefs.url) while token lookup is async.
+            cached = HaToken.SignedOut("not signed in")
+            refreshed = HaToken.SignedOut("not signed in")
+            blockAsync = true
+            p.onSignedOut()
+            assertNull("client retired immediately on sign-out", client(p))
+            assertNull("shown dashboard cleared before async token answers", vv.dashboard)
+            assertEquals("all views dropped immediately", 0, vv.contentHost.childCount)
+            assertNull("entity store cleared immediately", store["light.lounge_lamp"])
+            p.load(living)
+            idle()
+            assertTrue("new client asked async provider", signOutAsked.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertNull("load while signed out must not reuse old views", vv.dashboard)
+            assertEquals("same-dashboard shortcut did not fire", readiesBefore, host.messages("ready").size)
+            holdSignOut.countDown()
+            awaitMain("async SignedOut hands off to /auth/authorize") { host.locations.lastOrNull() == authorize && client(p) == null }
+            // Signing back in connects a fresh client and loads the dashboard again.
+            blockAsync = false
+            server.acceptedTokens = setOf(FakeHaServer.TOKEN, "new-token")
+            cached = HaToken.Ok("new-token", signIn = 2)
+            refreshed = HaToken.Ok("new-token", signIn = 2)
+            p.load(living)
+            awaitMain("signed back in") { host.messages("ready").size > readiesBefore && vv.dashboard != null }
+            assertEquals("new-token", auths().last())
+        } finally {
+            holdSignOut.countDown()
+            authExec.shutdownNow()
+        }
     }
 
     @Test fun signOutWhileSocketIsConnectedIsCaughtByPeriodicTokenCheck() {
@@ -300,6 +329,14 @@ class VitroSignInTest {
         val vv = vitroView(p)
         val store = p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
         assertNotNull(vv.dashboard)
+        // A transient Keystore outage must NOT disconnect a running panel.
+        cached = HaToken.Transient("keystore_unavailable")
+        refreshed = HaToken.Transient("keystore_unavailable")
+        runFor(350)
+        assertNotNull("transient outage keeps client connected", client(p))
+        assertNotNull("transient outage keeps dashboard on screen", vv.dashboard)
+        assertFalse("transient outage never hands off to sign-in", host.locations.contains(authorize))
+        // A real sign-out does retire the client and clear views.
         cached = HaToken.SignedOut("not signed in")
         refreshed = HaToken.SignedOut("not signed in")
         awaitMain("periodic check retires signed-out client") { client(p) == null }
@@ -309,10 +346,71 @@ class VitroSignInTest {
         assertEquals(authorize, host.locations.last())
     }
 
-    @Test fun signOutWhileSocketIsConnectedClosesOpenQuestions() = openQuestionsGoWhen { p ->
+    @Test fun signOutWhileSocketIsConnectedClosesOpenQuestions() = openQuestionsGoWhen(keepAliveMs = 100) { p ->
         cached = HaToken.SignedOut("not signed in")
         refreshed = HaToken.SignedOut("not signed in")
+        awaitMain("periodic sign-out retires client") { client(p) == null }
+    }
+
+    @Test fun signOutAndNewUserClearBackHistory() {
+        server.dashboardConfig = JSONObject(
+            """{"title":"Test Home","views":[
+              {"title":"Living","path":"living","type":"sections","sections":[{"type":"grid","cards":[{"type":"tile","entity":"light.lounge_lamp"}]}]},
+              {"title":"Kitchen","path":"kitchen","type":"sections","sections":[{"type":"grid","cards":[{"type":"tile","entity":"sensor.kitchen_temp"}]}]}
+            ]}""",
+        )
+        val kitchen = "$base/wall-test/kitchen"
+        val p = readyPage(keepAliveMs = 100)
+        p.load(kitchen)
+        idle()
+        assertTrue("history has previous view before sign-out", p.canGoBack)
+        p.onSignedOut()
+        assertFalse("back history cleared on sign-out", p.canGoBack)
+        val loadsBefore = host.locations.size
+        p.goBack()
+        idle()
+        assertEquals("goBack after sign-out does not reload old view", loadsBefore, host.locations.size)
+
+        // New user (signInChanged) also clears back history.
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "other-token")
         p.load(living)
+        awaitMain("reloaded living") { vitroView(p).dashboard != null }
+        p.load(kitchen)
+        idle()
+        assertTrue("history has previous view before new user", p.canGoBack)
+        cached = HaToken.Ok("other-token", signIn = 7)
+        refreshed = HaToken.Ok("other-token", signIn = 7)
+        awaitMain("new user connected") { auths().lastOrNull() == "other-token" }
+        assertFalse("back history cleared on new user", p.canGoBack)
+    }
+
+    @Test fun signOutWhileFallbackOrAssistIsOpenClosesThem() {
+        val p = readyPage(keepAliveMs = 100)
+        // 1. HA's own fallback page open when sign-out arrives via onSignedOut().
+        p.load("$base/config/dashboard")
+        idle()
+        val fbPage = fallback.pages.last()
+        assertFalse("fallback page is open", fbPage.closed)
+        p.onSignedOut()
+        idle()
+        assertTrue("fallback page closed on sign-out", fbPage.closed)
+        assertNull(client(p))
+        assertNull(vitroView(p).dashboard)
+
+        // 2. Assist open when periodic sign-out arrives.
+        host.trust = { true }
+        p.load(living)
+        awaitMain("reloaded for assist") { vitroView(p).dashboard != null }
+        val beforeAssist = fallback.pages.size
+        vitroView(p).openAssist()
+        idle()
+        assertEquals("assist opened a new page", beforeAssist + 1, fallback.pages.size)
+        val assistPage = fallback.pages.last()
+        assertFalse("assist page is open", assistPage.closed)
+        cached = HaToken.SignedOut("not signed in")
+        refreshed = HaToken.SignedOut("not signed in")
+        awaitMain("periodic sign-out closes assist") { client(p) == null && assistPage.closed }
+        assertEquals(authorize, host.locations.last())
     }
 
     @Test fun anotherHomeAssistantClosesTheLastOnesQuestions() = openQuestionsGoWhen { p ->

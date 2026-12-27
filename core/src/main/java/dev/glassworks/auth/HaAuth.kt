@@ -869,6 +869,7 @@ object HaAuth {
                 net = app?.takeIf { owner != null }?.let(HomeNetwork::now)
                 if (a != null && knownRefreshToken == null) knownRefreshToken = a.refreshToken
                 when {
+                    a == null && prefs.authUnavailable -> Access.Failed("keystore_unavailable", signedOut = false)
                     a == null -> Access.Failed("not signed in", signedOut = true)
                     // Before the cache: a cached token must not go out either.
                     !a.isFor(prefs.haBase) -> Access.Failed("Home Assistant moved", signedOut = false)
@@ -907,8 +908,9 @@ object HaAuth {
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
-                    val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
-                    if (refused && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
+                    val invalidClient = r.code == "invalid_request" && r.httpStatus == 400 && r.description.contains("client", ignoreCase = true)
+                    val refused = r.isRevoked || invalidClient
+                    if ((refused || (r.code == "invalid_request" && r.httpStatus == 400)) && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused && home != null && !proves(home, signIn.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
@@ -917,7 +919,7 @@ object HaAuth {
                         refusedNow(home, true, epoch, signIn.haBase)
                         done(Access.Failed(r.code, signedOut = false))
                     } else if (refused) {
-                        // invalid_request = client_id mismatch; the token can't be used either way.
+                        // invalid_grant / access_denied / client_id mismatch; the token can't be used either way.
                         if (home == null) clearLocal() else clearHome(home, signIn)
                         done(Access.Failed(r.code, signedOut = true))
                     } else {

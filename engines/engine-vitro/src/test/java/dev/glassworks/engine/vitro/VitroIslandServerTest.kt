@@ -356,6 +356,69 @@ class VitroIslandServerTest {
     }
 
     @Test
+    fun proxiedPost401AfterSignOutAndNewUserNeverRetriesAsUserB() {
+        island.stop()
+        val inFlight = java.util.concurrent.CountDownLatch(1)
+        val releaseA = java.util.concurrent.CountDownLatch(1)
+        val seenAuths = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        val backend = HttpServer(0, { req ->
+            seenAuths += req.headers["authorization"]
+            if (req.headers["authorization"] == "Bearer token-A") {
+                inFlight.countDown()
+                releaseA.await(5, java.util.concurrent.TimeUnit.SECONDS)
+                HttpResponse.text(401, "401: Unauthorized")
+            } else {
+                HttpResponse.text(200, """{"ok":true}""")
+            }
+        }, InetAddress.getLoopbackAddress()).also { it.start() }
+        try {
+            val base = "http://127.0.0.1:${backend.localPort}"
+            var curToken: String? = "token-A"
+            var curSignIn: Long? = 1L
+            val renewals = java.util.concurrent.atomic.AtomicInteger(0)
+            island = VitroIslandServer(
+                session = { base to curToken },
+                sessionId = { Triple(base, curToken, curSignIn) },
+                renewSessionId = { done -> renewals.incrementAndGet(); done(Triple(base, curToken, curSignIn)) },
+            )
+            val url = island.ensureStarted() + island.capPath + "/api/services/lock/unlock"
+            val result = java.util.concurrent.CompletableFuture<Reply>()
+            Thread { result.complete(get(url, method = "POST", body = """{"entity_id":"lock.front"}""", capability = false)) }.start()
+            assertTrue("user A POST reached HA", inFlight.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // User A signs out, then User B signs in with a new sign-in generation while A's POST is pending.
+            curToken = null; curSignIn = null
+            curToken = "token-B"; curSignIn = 2L
+            releaseA.countDown()
+            val reply = result.get(5, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("user A's POST receives the 401 instead of replaying as B", 401, reply.code)
+            assertEquals("no token was sent as user B", listOf("Bearer token-A"), seenAuths.toList())
+            assertEquals("renewSession was not invoked across sign-ins", 0, renewals.get())
+
+            // Same sign-in generation (user B refreshing B's own token) still retries once as expected.
+            seenAuths.clear()
+            curToken = "token-B-old"; curSignIn = 2L
+            val sameUserServer = VitroIslandServer(
+                session = { base to curToken },
+                sessionId = { Triple(base, curToken, curSignIn) },
+                renewSessionId = { done -> curToken = "token-B-fresh"; done(Triple(base, curToken, 2L)) },
+            )
+            try {
+                // Force first request with token-A on signIn=2 so backend returns 401, then renew keeps signIn=2.
+                curToken = "token-A"
+                val sameUrl = sameUserServer.ensureStarted() + sameUserServer.capPath + "/api/services/light/turn_on"
+                val sameReply = get(sameUrl, method = "POST", body = """{"entity_id":"light.lamp"}""", capability = false)
+                assertEquals(200, sameReply.code)
+                assertEquals(listOf("Bearer token-A", "Bearer token-B-fresh"), seenAuths.toList())
+            } finally {
+                sameUserServer.stop()
+            }
+        } finally {
+            releaseA.countDown()
+            backend.stop()
+        }
+    }
+
+    @Test
     fun theServerListensOnLoopbackAndKeepsItsPort() {
         assertEquals(-1, island.port)
         assertNull(island.origin)
