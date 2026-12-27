@@ -491,7 +491,12 @@ class GeckoEngine(
         }
 
         private val contentDelegate = object : GeckoSession.ContentDelegate {
-            override fun onFirstContentfulPaint(session: GeckoSession) = host.onFirstPaint()
+            override fun onFirstContentfulPaint(session: GeckoSession) {
+                if (session === this@GeckoPage.session) host.onFirstPaint()
+            }
+            override fun onFirstComposite(session: GeckoSession) {
+                if (session === this@GeckoPage.session) host.onFirstComposite()
+            }
             override fun onCrash(session: GeckoSession) = host.onContentGone(killed = false)
             override fun onKill(session: GeckoSession) = host.onContentGone(killed = true)
 
