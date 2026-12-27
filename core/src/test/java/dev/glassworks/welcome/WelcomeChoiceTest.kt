@@ -256,22 +256,22 @@ class WelcomeChoiceTest {
     /** Under 30 fps on faster screens too, and exactly 30 on them. */
     @Test fun mixedVsyncIntervalsAt60And90And120Hz() {
         val slow = listOf(
-            "60 Hz 3x33+50" to floatArrayOf(33.33f, 33.33f, 33.33f, 50f),
-            "90 Hz 33/44" to floatArrayOf(33.33f, 44.44f),
-            "120 Hz 33/42" to floatArrayOf(33.33f, 41.67f),
-            "120 Hz 25/42/42" to floatArrayOf(25f, 41.67f, 41.67f),
+            "60 Hz 3x33+50" to listOf(33.33f, 33.33f, 33.33f, 50f),
+            "90 Hz 33/44" to listOf(33.33f, 44.44f),
+            "120 Hz 33/42" to listOf(33.33f, 41.67f),
+            "120 Hz 25/42/42" to listOf(25f, 41.67f, 41.67f),
         )
         for ((name, p) in slow) {
-            val steps = simulate(repeatPattern(200 / p.size, *p), WelcomeLevel.GOOD)
+            val steps = simulate(List(200) { p[it % p.size] }, WelcomeLevel.GOOD)
             assertEquals(name, listOf(WelcomeChoice.Action.Down(WelcomeLevel.LEAN), WelcomeChoice.Action.Down(WelcomeLevel.BARE)), steps.map { it.second })
             assertTrue("$name took ${steps[0].first} ms", steps[0].first in 1_000..1_150)
         }
         val holds = listOf(
-            "90 Hz 22/44" to floatArrayOf(22.22f, 44.44f),
-            "90 Hz 33/33/22/44" to floatArrayOf(33.33f, 33.33f, 22.22f, 44.44f),
-            "120 Hz 25/25/50" to floatArrayOf(25f, 25f, 50f),
+            "90 Hz 22/44" to listOf(22.22f, 44.44f),
+            "90 Hz 33/33/22/44" to listOf(33.33f, 33.33f, 22.22f, 44.44f),
+            "120 Hz 25/25/50" to listOf(25f, 25f, 50f),
         )
-        for ((name, p) in holds) assertEquals(name, emptyList<Any>(), simulate(repeatPattern(200 / p.size, *p), WelcomeLevel.GOOD))
+        for ((name, p) in holds) assertEquals(name, emptyList<Any>(), simulate(List(200) { p[it % p.size] }, WelcomeLevel.GOOD))
     }
 
     @Test fun aLongStallOrTwoOrThreeSlowFramesDontStepDown() {
