@@ -3207,6 +3207,22 @@ class HaDashboardClientTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
     }
 
+    @Test fun energyUsesTheDeviceRegistryForNestedMeterAreas() {
+        gridEnergy()
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.parent","ai":"hall"},{"ei":"sensor.child","di":"plug"}]}""")
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"kitchen"}]""")
+        server.energyPrefs!!.put("device_consumption", JSONArray("""[
+            {"stat_consumption":"sensor.parent"},{"stat_consumption":"sensor.child","included_in_stat":"sensor.parent"}
+        ]"""))
+        val c = connected()
+        c.fetchDashboard("energy")
+        awaitCondition("the device charts and flow") { listener.configs.any { it.first == "energy" } }
+        val view = listener.configs.last().second.views.single()
+        val flow = view.sections.last().cards.single { it.type == "energy-sankey" }
+        assertFalse(flow.raw.getBoolean("group_by_area"))
+        assertFalse(flow.raw.getBoolean("group_by_floor"))
+    }
+
     @Test fun coldEnergyWaitsForConfigBeforeDecidingWhetherItCanDraw() {
         gridEnergy()
         server.holdTypes += "get_config"

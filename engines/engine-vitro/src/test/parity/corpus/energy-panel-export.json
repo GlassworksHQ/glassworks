@@ -1,0 +1,59 @@
+{
+ "title": "Grid export and solar. Balance above four gauges beside the graphs.",
+ "frames": [],
+ "device_viewports": ["wide"],
+ "route": "native",
+ "panel": "/energy?historyBack=1&backPath=/home",
+ "fixture": {
+  "states": {
+   "sensor.grid_low": {
+    "state": "1205.95",
+    "last_changed": -23880,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy", "friendly_name": "Grid low tariff"},
+    "last_updated": -2280
+   },
+   "sensor.grid_export": {
+    "state": "312.70",
+    "last_changed": -5880,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy", "friendly_name": "Grid export"},
+    "last_updated": -2280
+   },
+   "sensor.roof": {
+    "state": "2218.50",
+    "last_changed": -2280,
+    "attributes": {"state_class": "total_increasing", "unit_of_measurement": "kWh", "device_class": "energy", "friendly_name": "Roof solar"}
+   }
+  },
+  "history": {
+   "sensor.grid_low": {
+    "points": [["-20h", "1204.00"], ["-578m", "1204.60"], ["-518m", "1205.15"], ["-458m", "1205.65"], ["-398m", "1205.95"], ["-338m", "1205.95"], ["-278m", "1205.95"], ["-218m", "1205.95"], ["-158m", "1205.95"], ["-98m", "1205.95"], ["-38m", "1205.95"]]
+   },
+   "sensor.grid_export": {
+    "points": [["-20h", "310.00"], ["-578m", "310.00"], ["-518m", "310.00"], ["-458m", "310.00"], ["-398m", "310.00"], ["-338m", "310.00"], ["-278m", "310.30"], ["-218m", "311.20"], ["-158m", "312.20"], ["-98m", "312.70"], ["-38m", "312.70"]]
+   },
+   "sensor.roof": {
+    "points": [["-20h", "2210.00"], ["-578m", "2210.00"], ["-518m", "2210.00"], ["-458m", "2210.00"], ["-398m", "2210.10"], ["-338m", "2210.70"], ["-278m", "2212.00"], ["-218m", "2214.00"], ["-158m", "2216.20"], ["-98m", "2217.80"], ["-38m", "2218.50"]]
+   }
+  },
+  "energy_prefs": {
+   "energy_sources": [
+    {
+     "type": "grid",
+     "stat_energy_from": "sensor.grid_low",
+     "stat_energy_to": "sensor.grid_export",
+     "stat_cost": null,
+     "entity_energy_price": null,
+     "number_energy_price": null,
+     "stat_compensation": null,
+     "entity_energy_price_export": null,
+     "number_energy_price_export": null
+    },
+    {"type": "solar", "stat_energy_from": "sensor.roof", "config_entry_solar_forecast": null}
+   ],
+   "device_consumption": [],
+   "device_consumption_water": [],
+   "device_consumption_gas": []
+  },
+  "components": ["energy", "frontend", "sensor", "recorder", "lovelace"]
+ }
+}

@@ -41,6 +41,6 @@ internal object EnergyPanelRead {
         val value = settings.takeIf { it.optBoolean("success") }?.optJSONObject("result")?.optJSONObject("value")
         val hidden = value?.optJSONArray("hidden_cards")
         val keys = if (hidden == null) emptySet() else (0 until hidden.length()).mapNotNull { hidden.opt(it) as? String }.toSet()
-        return EnergyPanel.dashboard(EnergyPrefs.parse(prefs), keys) { HaText.ui(it) }
+        return EnergyPanel.dashboard(EnergyPrefs.parse(prefs), keys, HaDisplay::areaOf) { HaText.ui(it) }
     }
 }

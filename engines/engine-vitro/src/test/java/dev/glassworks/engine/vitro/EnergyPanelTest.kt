@@ -47,11 +47,11 @@ class EnergyPanelTest {
     @Test fun noSetupOrPartialDashboardAndNoStaleRead() {
         assertTrue(EnergyPanelRead.generate(result(prefs()), refused) != null)
         assertNull(EnergyPanelRead.generate(refused, refused))
-        for (p in listOf(prefs(""), prefs(live), prefs("$grid,$gas"), prefs(water = meter), prefs(electric = meter),
+        for (p in listOf(prefs(""), prefs(live), prefs("$grid,$gas"), prefs(water = meter), prefs(electric = "{}"),
             prefs("""{"type":"solar"}"""), prefs("$grid,null"), prefs("""{"type":"grid","stat_energy_to":"sensor.export"}"""))) {
             assertNull(p.toString(), EnergyPanelRead.generate(result(p), refused))
         }
-        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs()), emptySet()) { "" })
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs()), emptySet(), { null }) { "" })
     }
 
     @Test fun gridHasOneSharedDateASidebarAndItsSingleColumnEquivalent() {
@@ -84,6 +84,86 @@ class EnergyPanelTest {
         val view = EnergyPanelRead.generate(result(prefs()), settings)!!.getJSONArray("views").getJSONObject(0)
         assertEquals(1, view.getJSONArray("sections").length())
         assertEquals(0, view.getJSONObject("sidebar").getJSONArray("sections").getJSONObject(0).getJSONArray("cards").length())
+    }
+
+    private val export = """{"type":"grid","stat_energy_from":"sensor.import","stat_energy_to":"sensor.export"}"""
+    private val solar = """{"type":"solar","stat_energy_from":"sensor.roof"}"""
+    private val battery = """{"type":"battery","stat_energy_from":"sensor.out","stat_energy_to":"sensor.in"}"""
+    private val home = """{"type":"home","stat_energy_to":"sensor.home"}"""
+
+    private fun view(data: JSONObject, hidden: Set<String> = emptySet(), areas: Map<String, String> = emptyMap()) =
+        EnergyPanel.dashboard(EnergyPrefs.parse(data), hidden, areas::get) { it }!!.getJSONArray("views").getJSONObject(0)
+
+    private fun JSONObject.side() = getJSONObject("sidebar").getJSONArray("sections").getJSONObject(0).getJSONArray("cards")
+    private fun JSONObject.main() = getJSONArray("sections").let { it.getJSONObject(it.length() - 1).getJSONArray("cards") }
+    private fun JSONArray.items() = (0 until length()).map { getJSONObject(it) }
+    private fun JSONArray.types() = items().map { it.getString("type") }
+
+    @Test fun solarAndExportPairGaugesInBothLayouts() {
+        val all = view(prefs("$export,$solar,$battery"))
+        assertEquals(listOf("energy-distribution", "energy-grid-balance", "grid"), all.side().types())
+        val group = all.side().getJSONObject(2)
+        assertEquals(2, group.getInt("columns"))
+        val gauges = group.getJSONArray("cards")
+        assertEquals(listOf("energy-grid-neutrality-gauge", "energy-solar-consumed-gauge",
+            "energy-self-sufficiency-gauge", "energy-carbon-consumed-gauge"), gauges.types())
+        assertTrue(gauges.items().none { it.has("grid_options") })
+        val narrow = all.getJSONArray("sections").getJSONObject(2).getJSONArray("cards")
+        assertEquals(gauges.types(), narrow.types())
+        assertTrue(narrow.items().all { it.getJSONObject("grid_options").getInt("columns") == 6 })
+        val withoutReturn = view(prefs("$grid,$solar"))
+        assertEquals(listOf("energy-distribution", "grid"), withoutReturn.side().types())
+        assertEquals(gauges.types().takeLast(2), withoutReturn.side().getJSONObject(1).getJSONArray("cards").types())
+        val hidden = setOf("electricity.energy-grid-balance", "electricity.energy-self-sufficiency-gauge")
+        val partial = view(prefs("$export,$solar"), hidden)
+        assertEquals(3, partial.side().getJSONObject(1).getJSONArray("cards").length())
+        assertEquals(3, partial.getJSONArray("sections").getJSONObject(1).getJSONArray("cards").length())
+    }
+
+    @Test fun onlyRepeatedGridSolarOrBatterySourcesOfferCombine() {
+        fun combine(sources: String) = view(prefs(sources)).getJSONObject("footer").getJSONObject("card").optBoolean("show_combine_sources")
+        assertFalse(combine("$export,$solar,$battery,$home"))
+        assertFalse(combine("$grid,$home,$home"))
+        for (source in listOf(grid, solar, battery)) assertTrue(combine("$grid,$source,${source.replace("sensor.", "sensor.second_")}"))
+        val direction = """{"type":"battery","stat_energy_from_grid":"sensor.charge","stat_energy_to_home":"sensor.discharge"}"""
+        assertTrue(combine("$grid,$battery,$direction"))
+    }
+
+    @Test fun deviceGraphsAndFlowFollowTheTableAndShareTheDate() {
+        val input = prefs("$export,$solar,$battery", electric = meter)
+        val main = EnergyPanelRead.generate(result(input), refused)!!.getJSONArray("views").getJSONObject(0).main()
+        assertEquals(listOf("energy-compare", "energy-usage-graph", "energy-solar-graph", "energy-sources-table",
+            "energy-devices-detail-graph", "energy-devices-graph", "energy-sankey"), main.types())
+        assertTrue(main.items().all { it.getString("collection_key") == EnergyPanel.DATED && it.getJSONObject("grid_options").getInt("columns") == 36 })
+        assertTrue(main.items().drop(1).all { it.getString("title").isNotBlank() })
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(input), emptySet(), { null }) { if (it.endsWith("sankey_title")) "" else it })
+        assertFalse("energy-sankey" in view(input, setOf("electricity.energy-sankey")).main().types())
+    }
+
+    @Test fun nestedDevicesOnlyLoseGroupingWhenBothRoomsAreKnownAndDifferent() {
+        val child = """{"stat_consumption":"sensor.child","included_in_stat":"sensor.meter"}"""
+        fun checkGrouping(devices: String, areas: Map<String, String>, expected: Boolean) {
+            val flow = view(prefs(electric = devices), areas = areas).main().items().last()
+            assertEquals(expected, flow.getBoolean("group_by_area"))
+            assertEquals(expected, flow.getBoolean("group_by_floor"))
+        }
+        val rooms = mapOf("sensor.meter" to "hall", "sensor.child" to "kitchen")
+        checkGrouping("$meter,$child", rooms, false)
+        checkGrouping("$child,$meter", rooms + ("sensor.child" to "hall"), true)
+        checkGrouping("$child,$meter", rooms - "sensor.child", true)
+        checkGrouping(child, rooms, true)
+    }
+
+    @Test fun electricityNeverDropsAnUnsupportedSourceOrAnotherVisibleTab() {
+        val rate = """{"stat_consumption":"sensor.device","stat_rate":"sensor.power"}"""
+        for (input in listOf(prefs("$grid,$battery,$live"), prefs("$grid,$solar", electric = rate),
+            prefs("$grid,$battery", gas = meter), prefs("$grid,$solar", water = meter), prefs("$grid,$solar,$gas"),
+            prefs("""$grid,{"type":"other"}"""), prefs("""$grid,{"type":"battery"}"""), prefs("""$grid,{"type":"solar"}"""))) {
+            assertNull(input.toString(), EnergyPanelRead.generate(result(input), refused))
+        }
+        val hidden = setOf("overview.energy-distribution", "overview.energy-usage-graph", "overview.energy-sources-table",
+            "overview.power-sources-graph", "now.power-sources-graph")
+        assertEquals("electricity", view(prefs(live), hidden).getString("path"))
     }
 
     @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseOpenFromHome() {
