@@ -1,0 +1,282 @@
+{
+  "bg": [
+    "Изгрев",
+    "Залез",
+    "Зора",
+    "Пладне",
+    "Здрач"
+  ],
+  "ca": [
+    "Sortida del sol",
+    "Posta del sol",
+    "Alba",
+    "Migdia solar",
+    "Capvespre"
+  ],
+  "cs": [
+    "Východ slunce",
+    "Západ slunce",
+    "Svítání",
+    "Sluneční poledne",
+    "Soumrak"
+  ],
+  "da": [
+    "Solopgang",
+    "Solnedgang",
+    "Daggry",
+    "Middag",
+    "Skumring"
+  ],
+  "de": [
+    "Sonnenaufgang",
+    "Sonnenuntergang",
+    "Morgendämmerung",
+    "Mittag",
+    "Abenddämmerung"
+  ],
+  "el": [
+    "Ανατολή",
+    "Δύση",
+    "Αυγή",
+    "Μεσημέρι",
+    "Σούρουπο"
+  ],
+  "en": [
+    "Sunrise",
+    "Sunset",
+    "Dawn",
+    "Solar noon",
+    "Dusk"
+  ],
+  "es": [
+    "Salida del sol",
+    "Puesta del sol",
+    "Amanecer",
+    "Mediodía solar",
+    "Anochecer"
+  ],
+  "et": [
+    "Päikesetõus",
+    "Päikeseloojang",
+    "Koidik",
+    "Keskpäev",
+    "Hämarik"
+  ],
+  "fa": [
+    "طلوع آفتاب",
+    "غروب آفتاب",
+    "سحرگاه",
+    "ظهر",
+    "شامگاه"
+  ],
+  "fi": [
+    "Auringonnousu",
+    "Auringonlasku",
+    "Sarastus",
+    "Keskipäivä",
+    "Hämärä"
+  ],
+  "fr": [
+    "Lever du soleil",
+    "Coucher du soleil",
+    "Aube",
+    "Midi solaire",
+    "Crépuscule"
+  ],
+  "gl": [
+    "Saída do sol",
+    "Atardecer",
+    "Amencer",
+    "Mediodía solar",
+    "Luscofusco"
+  ],
+  "he": [
+    "זריחה",
+    "שקיעה",
+    "עלות השחר",
+    "אמצע היום",
+    "בין הערבים"
+  ],
+  "hr": [
+    "Izlazak sunca",
+    "Zalazak sunca",
+    "Zora",
+    "Sunčano podne",
+    "Sumrak"
+  ],
+  "hu": [
+    "Napkelte",
+    "Napnyugta",
+    "Hajnal",
+    "Dél",
+    "Szürkület"
+  ],
+  "is": [
+    "Sólarupprás",
+    "Sólsetur",
+    "Dögun",
+    "Sólarhádegi",
+    "Rökkur"
+  ],
+  "it": [
+    "Alba",
+    "Tramonto",
+    "Aurora",
+    "Mezzogiorno",
+    "Crepuscolo"
+  ],
+  "ja": [
+    "日の出",
+    "日没",
+    "明け方",
+    "南中",
+    "夕方"
+  ],
+  "ko": [
+    "해돋이",
+    "해넘이",
+    "새벽녘",
+    "태양 남중",
+    "해질녘"
+  ],
+  "lt": [
+    "Saulėtekis",
+    "Saulėlydis",
+    "Aušra",
+    "Vidurdienis",
+    "Prieblanda"
+  ],
+  "lv": [
+    "Saullēkts",
+    "Saulriets",
+    "Rītausma",
+    "Saules kulminācija",
+    "Krēsla"
+  ],
+  "ms": [
+    "Matahari terbit",
+    "Matahari terbenam",
+    "Fajar",
+    "Tengahari",
+    "Senja"
+  ],
+  "nb": [
+    "Soloppgang",
+    "Solnedgang",
+    "Daggry",
+    "Middag",
+    "Skumring"
+  ],
+  "nl": [
+    "Zonsopkomst",
+    "Zonsondergang",
+    "Dageraad",
+    "Middaguur",
+    "Schemer"
+  ],
+  "nn": [
+    "Soloppgang",
+    "Solnedgang",
+    "Daggry",
+    "Middag",
+    "Skumring"
+  ],
+  "pl": [
+    "Wschód",
+    "Zachód",
+    "Świt",
+    "Górowanie",
+    "Zmierzch"
+  ],
+  "pt": [
+    "Nascer do sol",
+    "Pôr do sol",
+    "Amanhecer",
+    "Meio dia",
+    "Anoitecer"
+  ],
+  "pt-BR": [
+    "Nascer do sol",
+    "Pôr do sol",
+    "Amanhecer",
+    "Meio dia solar",
+    "Anoitecer"
+  ],
+  "ro": [
+    "Răsărit",
+    "Apus",
+    "Zori",
+    "Zenit",
+    "Amurg"
+  ],
+  "rs": [
+    "Izlazak sunca",
+    "Zalazak sunca",
+    "Zora",
+    "Sunčano podne",
+    "Sumrak"
+  ],
+  "ru": [
+    "Восход",
+    "Закат",
+    "Рассвет",
+    "Зенит",
+    "Сумерки"
+  ],
+  "sk": [
+    "Východ slnka",
+    "Západ slnka",
+    "Úsvit",
+    "Slnečné poludnie",
+    "Súmrak"
+  ],
+  "sl": [
+    "Sončni vzhod",
+    "Sončni zahod",
+    "Zora",
+    "Sončno poldne",
+    "Mrak"
+  ],
+  "sv": [
+    "Soluppgång",
+    "Solnedgång",
+    "Gryning",
+    "Middag",
+    "Skymning"
+  ],
+  "tr": [
+    "Gündoğumu",
+    "Günbatımı",
+    "Şafak",
+    "Öğle",
+    "Alacakaranlık"
+  ],
+  "uk": [
+    "Схід",
+    "Захід",
+    "Світанок",
+    "Зеніт",
+    "Сутінки"
+  ],
+  "ur": [
+    "طلوع آفتاب",
+    "غروب آفتاب",
+    "سویرا",
+    "دوپہر",
+    "شام"
+  ],
+  "zh-Hans": [
+    "日出",
+    "日落",
+    "拂晓",
+    "日中",
+    "傍晚"
+  ],
+  "zh-Hant": [
+    "日昇",
+    "日落",
+    "黎明",
+    "日正當中",
+    "黃昏"
+  ]
+}
