@@ -62,9 +62,11 @@ class IdentifyOverlay(
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.OPAQUE,
         )
+        screen.stayReadable(REASON, true, keepOn = false)
         screen.wake(REASON)
         runCatching { wm.addView(v, lp) }.onFailure {
             Log.w(AppManage.TAG, "can't show which panel this is", it)
+            finish()
             return
         }
         view = v
@@ -77,6 +79,11 @@ class IdentifyOverlay(
         main.removeCallbacks(end)
         if (view == null) return
         remove()
+        finish()
+    }
+
+    private fun finish() {
+        screen.stayReadable(REASON, false)
         if (wasAsked && !inControl()) screen.sleep(REASON)
         wasAsked = false
     }

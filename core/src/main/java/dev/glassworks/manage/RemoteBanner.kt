@@ -47,7 +47,7 @@ class RemoteBanner(
     private fun put(who: String?, watches: Boolean, stop: () -> Unit) {
         view?.let { runCatching { wm.removeView(it) } }
         view = null
-        screen.stayOn(REASON, who != null && !watches)
+        screen.stayReadable(REASON, who != null, keepOn = !watches)
         if (who == null) return
         before()
         if (!watches) screen.wake(REASON)
@@ -60,6 +60,7 @@ class RemoteBanner(
         runCatching { wm.addView(v, lp) }.onSuccess { view = v }.onFailure {
             // Nobody at the panel would know: it ends.
             Log.w(AppManage.TAG, "can't show that a browser controls the panel, so it stops", it)
+            screen.stayReadable(REASON, false)
             stop()
         }
     }

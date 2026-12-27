@@ -12,6 +12,7 @@ import android.content.Intent
 import android.util.Log
 import dev.glassworks.engine.Engine
 import dev.glassworks.frame.Frame
+import dev.glassworks.frame.SleepMode
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.frame.Input
 import dev.glassworks.frame.NamedBy
@@ -79,7 +80,12 @@ class GlassworksRuntime(
     override val presence = PresenceRelay(frame.presence)
 
     override val screen = ScreenPolicy(
-        presence, frame.light, app.components.admin, settings = ::KioskPrefs,
+        presence, frame.light, app.components.admin,
+        settings = { context ->
+            KioskPrefs(context).apply {
+                if (frame.sleepMode == SleepMode.BACKLIGHT_OFF) migrateManualBrightness()
+            }
+        },
         logTag = "Glassworks.Screen", wakeLockTag = "glassworks:wake", sleepMode = frame.sleepMode,
         screenButton = frame.screenButton,
     ).also { screen -> presence.onArrival = screen::arrived }

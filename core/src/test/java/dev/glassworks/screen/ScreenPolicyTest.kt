@@ -1980,9 +1980,9 @@ class ScreenPolicyTest {
             screen.start(context)
             var window = -1f
             screen.onBrightness = { window = it }
-            for (step in 1..100) {
-                val level = step / 100f
-                screen.setManualBrightness(level)
+            for (step in 0..100) {
+                val level = step.coerceAtLeast(1) / 100f
+                screen.setManualBrightness(step / 100f)
                 assertEquals("$mode at $step%", maxOf(least, level), window, 0f)
                 assertEquals(level, screen.currentBrightness(), 0f)
             }
@@ -2015,6 +2015,37 @@ class ScreenPolicyTest {
         screen.stop()
     }
 
+    @Test fun anAlertLiftsADimScreenUntilTheLastHoldEnds() {
+        val screen = policy(settings = Settings(autoBrightness = false, manualBrightness = 0.05f), sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        screen.hold("alert")
+        assertEquals(0.1f, window, 0f)
+        screen.hold("timer")
+        screen.release("alert")
+        assertEquals(0.1f, window, 0f)
+        screen.release("timer")
+        assertEquals(0.05f, window, 0f)
+        screen.stop()
+    }
+
+    @Test fun movingTheSystemSliderBelowTheFloorEndsADimManualOverride() {
+        systemAdaptiveBrightness(false)
+        val settings = Settings(autoBrightness = false, manualBrightness = 0.05f)
+        val screen = policy(settings = settings, sleepMode = SleepMode.BACKLIGHT_OFF)
+        screen.start(context)
+        var window = -1f
+        screen.onBrightness = { window = it }
+        advance(31_000)
+        assertEquals(0.05f, window, 0f)
+        systemBrightness(5)
+        assertEquals(0f, settings.manualBrightness, 0f)
+        assertEquals(0.1f, window, 0f)
+        assertEquals(0.1f, screen.currentBrightness(), 0f)
+        screen.stop()
+    }
+
     @Test fun onlyAutomaticBrightnessKeepsTheFloorAtTheSameLevel() {
         val light = FakeSource()
         val settings = Settings().apply { maxBrightness = 0.05f }
@@ -2023,8 +2054,12 @@ class ScreenPolicyTest {
         var window = -1f
         screen.onBrightness = { window = it }
         light.lux!!(0f)
+        assertTrue(settings.autoBrightness)
+        assertEquals(0.05f, screen.brightness, 0f)
         assertEquals(ScreenPolicy.VISIBLE_FLOOR, window, 0f)
         screen.setManualBrightness(0.05f)
+        assertFalse(settings.autoBrightness)
+        assertEquals(0.05f, screen.brightness, 0f)
         assertEquals(0.05f, window, 0f)
         settings.autoBrightness = true
         screen.refreshBrightness()

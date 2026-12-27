@@ -61,10 +61,10 @@ class PanelCodeStaysOnTest {
     private fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     @Test fun panelCodeWakesMirrorHoldsStayOnPastIdleTimeoutAndReleasesOnDismiss() {
-        KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.05f }
         service = Robolectric.buildService(KioskService::class.java).create()
         val runtime = app.glassworksRuntime
         val screen = runtime.screen
+        screen.setManualBrightness(0.05f)
         var window = -1f
         screen.onBrightness = { window = it }
         assertEquals(0.05f, window, 0f)

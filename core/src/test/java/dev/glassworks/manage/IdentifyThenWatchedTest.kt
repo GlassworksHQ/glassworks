@@ -11,6 +11,7 @@ import dev.glassworks.frame.SleepMode
 import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.screen.ScreenSettings
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -64,6 +65,25 @@ class IdentifyThenWatchedTest {
         assertNull(panel.identify("Kitchen panel"))
         idle()
         assertTrue("lit for the name", policy.screenOn)
+    }
+
+    @Test fun identifyAndBothBannersLiftADimScreenUntilTheyClose() {
+        policy.setManualBrightness(0.05f)
+        var window = -1f
+        policy.onBrightness = { window = it }
+        assertEquals(0.05f, window, 0f)
+        assertNull(panel.identify("Kitchen panel"))
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.controlled("Alex") {})
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.watched("Alex") {})
+        idle()
+        assertEquals(0.1f, window, 0f)
+        assertNull(panel.controlled(null) {})
+        idle()
+        assertEquals(0.05f, window, 0f)
     }
 
     @Test fun watchedItGoesDarkAgain() {

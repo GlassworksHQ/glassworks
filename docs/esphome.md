@@ -179,7 +179,7 @@ Home Assistant applies `disabled_by_default` only when an entity is registered f
 
 | Entity | `object_id` | Behavior |
 |---|---|---|
-| `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. On the lululemon Mirror, saved manual levels below 10% now request the selected brightness. Visibility below 10% is unverified on a physical Mirror. If the display is too dim, raise brightness here or in Manage → Screen. Setup and Manage codes keep a 10% minimum. |
+| `light` **Screen** | `screen` | Turns the screen on or off (`ScreenPolicy.wake/sleep`). Setting brightness applies a fixed brightness level and turns **Auto brightness** off. On the lululemon Mirror, the first start after updating raises saved manual levels below 10% to 10%, matching the previous display level. You can then choose 1% to 9% and keep it across restarts. Visibility below 10% is unverified on a physical Mirror. If the display is too dim, raise brightness here or in Manage → Screen. Setup on a Mirror without touch, Manage codes, alerts, Identify and remote session banners keep a 10% minimum while visible. |
 | `switch` **Auto brightness** | `auto_brightness` | Adjusts screen brightness automatically using the ambient light sensor (listed only on frames with a light sensor). |
 | `binary_sensor` **Presence** (`occupancy`) | `presence` | Reports `on` when someone is within range of the panel's presence/proximity sensor (VI5300 ToF on S1 Plus). Camera-based presence uses `camera_presence` instead. |
 | `sensor` **Illuminance** (`lx`) | `illuminance` | Ambient light reading in lux (MK6212 on S1 Plus). |

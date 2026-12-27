@@ -94,7 +94,10 @@ class ScreenByFrameMockups {
         settingsApp(frame)
         val runtime = KioskApp.runtime(frame, build = AppBuild("1.0.0", 10000, debug = false))
         val prefs = KioskPrefs(app)
-        if (frame.sleepMode == dev.glassworks.frame.SleepMode.BACKLIGHT_OFF) runtime.screen.start(app)
+        if (frame.sleepMode == dev.glassworks.frame.SleepMode.BACKLIGHT_OFF) {
+            runtime.screen.start(app)
+            runtime.screen.setManualBrightness(0.05f)
+        }
         val model = S1Settings.model(runtime, prefs, runtime.paneDefinitions(app), deviceSettings = true, fullScreen = {}, blueprints = ::card, context = app)
         val o = Mockup.show(KioskSettingsOverlay(Mockup.activity()))
         o.show(model)
@@ -166,7 +169,6 @@ class ScreenByFrameMockups {
     @Test @Config(qualifiers = "w480dp-h960dp-port-hdpi")
     fun mirror() {
         assumeTrue(Mockup.dir != null)
-        KioskPrefs(app).apply { autoBrightness = false; manualBrightness = 0.05f }
         features(PackageManager.FEATURE_MICROPHONE, PackageManager.FEATURE_AUDIO_OUTPUT, PackageManager.FEATURE_CAMERA_ANY)
         shoot("mirror", TestFrames.mirror(app, ProximityPresence("test"), AmbientLight("test")), Mockup.H, Mockup.W)
     }

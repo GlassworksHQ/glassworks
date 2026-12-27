@@ -127,7 +127,7 @@ class ScreenPolicy(
         fun brightnessCap(held: Boolean, max: Float): Float = if (held) 1f else max
 
         /**
-         * The awake floor for automatic and system brightness, touchless setup and Manage codes
+         * The awake floor for automatic and system brightness, alerts, touchless setup and Manage overlays
          * on a [SleepMode.BACKLIGHT_OFF] frame. A manual setting can go lower.
          */
         const val VISIBLE_FLOOR = 0.1f
@@ -316,7 +316,7 @@ class ScreenPolicy(
         if (blackout) return BLACKOUT_BRIGHTNESS
         val b = when {
             visibleFloor == null -> brightness
-            brightness > 0f && !prefs.autoBrightness && readable.isEmpty() -> brightness
+            brightness > 0f && !prefs.autoBrightness && !held && readable.isEmpty() -> brightness
             else -> awakeBrightness(brightness, systemBrightness(), visibleFloor)
         }
         return if (b >= 0f && ::ctx.isInitialized) maxOf(b, leastBrightness) else b
@@ -546,7 +546,7 @@ class ScreenPolicy(
         val first = holds.isEmpty()
         holds += reason
         if (started) wake(reason, dropsWaitingSleep = false)
-        if (first && started) updateBrightness(immediate = true)
+        if (first) refreshBrightness(immediate = true)
     }
 
     /**
@@ -681,9 +681,9 @@ class ScreenPolicy(
         if (pending != null && why != "stopped") sleep(pending, asked = true)
     }
 
-    /** Keep setup and the Manage code readable until both close, without changing the saved brightness. */
-    internal fun stayReadable(reason: String, on: Boolean) {
-        stayOn(reason, on)
+    /** Lift a dim screen while a message is visible. Only [keepOn] pauses the idle timeout. */
+    internal fun stayReadable(reason: String, on: Boolean, keepOn: Boolean = true) {
+        stayOn(reason, on && keepOn)
         if (visibleFloor == null) return
         val changed = if (on) readable.add(reason) else readable.remove(reason)
         if (changed && started && windowBrightness != sentBrightness) sendBrightness()
@@ -774,7 +774,7 @@ class ScreenPolicy(
         if (!holds.remove(reason)) return
         Log.i(logTag, "release ($reason)")
         lastActivity = SystemClock.elapsedRealtime()
-        if (holds.isEmpty() && started) updateBrightness(immediate = true)
+        if (holds.isEmpty()) refreshBrightness(immediate = true)
     }
 
     fun sleep(reason: String) {
@@ -990,7 +990,7 @@ class ScreenPolicy(
     fun refreshBrightness(immediate: Boolean = false) {
         if (!started) return
         updateBrightness(immediate)
-        // Switching between auto and manual can change the floor at the same level.
+        // Changing modes or holding the screen can change the floor at the same level.
         if (visibleFloor != null && windowBrightness != sentBrightness) sendBrightness()
     }
 

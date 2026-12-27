@@ -9,6 +9,7 @@ import android.content.SharedPreferences
 import android.net.Uri
 import android.util.Base64
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.screen.ScreenPolicy
 import dev.glassworks.screen.ScreenSettings
 import dev.glassworks.esphome.ReadableNoiseKeyStore
 import dev.glassworks.esphome.StoredKey
@@ -731,8 +732,17 @@ class KioskPrefs(
 
     /** Fixed brightness (0..1) used while auto brightness is off; -1 = system default. */
     override var manualBrightness: Float
-        get() = sp.getFloat("manual_brightness", -1f)
-        set(v) = sp.edit().putFloat("manual_brightness", v).apply()
+        get() = sp.getFloat(MANUAL_BRIGHTNESS, -1f)
+        set(v) = sp.edit().putFloat(MANUAL_BRIGHTNESS, v).apply()
+
+    /** Keep the Mirror's old visible level on upgrade. Later choices below 10% are intentional. */
+    internal fun migrateManualBrightness() {
+        if (sp.getBoolean(MANUAL_BRIGHTNESS_MIGRATED, false)) return
+        val level = manualBrightness
+        val edit = sp.edit().putBoolean(MANUAL_BRIGHTNESS_MIGRATED, true)
+        if (level > 0f && level < ScreenPolicy.VISIBLE_FLOOR) edit.putFloat(MANUAL_BRIGHTNESS, ScreenPolicy.VISIBLE_FLOOR)
+        edit.apply()
+    }
 
     /**
      * Screen orientation override: [dev.glassworks.screen.ScreenRotation.DEFAULT] follows the frame's own
@@ -881,6 +891,8 @@ class KioskPrefs(
     }
 
     companion object {
+        private const val MANUAL_BRIGHTNESS = "manual_brightness"
+        private const val MANUAL_BRIGHTNESS_MIGRATED = "manual_brightness_migrated"
         internal const val SCREENSAVER = "screensaver"
         internal const val SCREENSAVER_SEC = "screensaver_sec"
         private const val SETUP_UP_AT_RESTART = "setup_up_at_restart"
@@ -904,7 +916,7 @@ class KioskPrefs(
         /** The settings the overlays' theme reads ([overlayPick]): a change to one of them, and they take the theme again. */
         val THEME_KEYS = setOf("overlay_theme", "overlay_custom", KEY_FOLLOW_HA_DARK, KEY_HA_DARK, KEY_HA_COLORS)
 
-        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated")
+        val RESET_KEEPS = setOf("api_key", "api_encryption", "device_mac", "setup_device_steps_migrated", MANUAL_BRIGHTNESS_MIGRATED)
         private val RESET_KEEPS_PREFIXES = listOf("radio_", "setup_radio_")
 
         /** Whether a factory reset keeps the `kiosk.xml` setting [key] ([RESET_KEEPS]). */
