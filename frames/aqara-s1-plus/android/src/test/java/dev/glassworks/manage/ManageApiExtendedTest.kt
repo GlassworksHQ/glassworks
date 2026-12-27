@@ -699,4 +699,122 @@ class ManageApiExtendedTest {
         assertTrue("open-setup" in f.ran)
         assertTrue("close-setup" in f.ran)
     }
+
+    // ------------------------------------------------------------------ MCP shard loopback service-binding isolation (#4813)
+
+    @Test fun loopbackServiceBindingIsolatesMcpAndManageApiTokensAndBlocksHaAdminPassthrough() {
+        fun loopback(token: String?, serviceHeader: String? = ManageApi.MCP_SERVICE) = object {
+            private fun hdr(extra: Map<String, String>) =
+                mapOf("host" to "127.0.0.1:8099") +
+                    (serviceHeader?.let { mapOf(ManageApi.SERVICE_HEADER to it) } ?: emptyMap()) +
+                    (token?.let { mapOf("authorization" to "Bearer $it") } ?: emptyMap()) + extra
+
+            fun get(target: String): HttpResponse {
+                val path = target.substringBefore('?')
+                val query = dev.glassworks.web.HttpServer.parseQuery(target.substringAfter('?', ""))
+                return f.server.handle(HttpRequest("GET", path, query, hdr(emptyMap()), ByteArray(0), "127.0.0.1"))
+            }
+
+            fun postJson(target: String, body: JSONObject, extra: Map<String, String> = emptyMap()): HttpResponse {
+                val path = target.substringBefore('?')
+                val query = dev.glassworks.web.HttpServer.parseQuery(target.substringAfter('?', ""))
+                return f.server.handle(
+                    HttpRequest("POST", path, query, hdr(mapOf("content-type" to "application/json") + extra),
+                        body.toString().toByteArray(Charsets.UTF_8), "127.0.0.1"),
+                )
+            }
+        }
+
+        // Direct enrollment with service="mcp" needs no extra on-panel confirmation.
+        val enrollMcp = client(haAdminToken).postJson(
+            ManageApi.CLIENTS,
+            JSONObject()
+                .put("name", "Local MCP Agent")
+                .put("service", ManageApi.MCP_SERVICE)
+                .put("scopes", JSONArray(listOf("diagnostics", "settings"))),
+        )
+        assertEquals(201, enrollMcp.status)
+        val mcpJson = json(enrollMcp)
+        val mcpToken = mcpJson.getString("token")
+        val mcpClientId = mcpJson.getJSONObject("client").getString("id")
+        assertEquals(ManageApi.MCP_SERVICE, mcpJson.getJSONObject("client").getString("service"))
+        assertTrue(f.shown.isEmpty())
+
+        val (manageToken, _) = enrollDirect("Direct CLI", "diagnostics", "settings")
+
+        // 1. MCP token works over loopback with X-Glassworks-Service: mcp.
+        val mcpCaps = loopback(mcpToken).get(ManageApi.CAPABILITIES)
+        assertEquals(200, mcpCaps.status)
+        assertEquals(ManageApi.MCP_SERVICE, json(mcpCaps).getJSONObject("auth").getString("service"))
+
+        // 2. MCP token is REJECTED on LAN /manage/api/* even if the LAN caller spoofs X-Glassworks-Service: mcp.
+        val lanDirect = client(mcpToken).get(ManageApi.CAPABILITIES)
+        assertEquals(403, lanDirect.status)
+        assertEquals("service_mismatch", json(lanDirect).getString("code"))
+        val lanSpoofed = client(mcpToken).get(ManageApi.CAPABILITIES, extra = mapOf(ManageApi.SERVICE_HEADER to ManageApi.MCP_SERVICE))
+        assertEquals(403, lanSpoofed.status)
+        assertEquals("service_mismatch", json(lanSpoofed).getString("code"))
+
+        // 3. manage-api token is REJECTED on loopback when X-Glassworks-Service: mcp is set.
+        val wrongService = loopback(manageToken).get(ManageApi.CAPABILITIES)
+        assertEquals(403, wrongService.status)
+        assertEquals("service_mismatch", json(wrongService).getString("code"))
+
+        // 4. HA admin token is NEVER accepted over loopback when X-Glassworks-Service: mcp is set.
+        val haViaMcp = loopback(haAdminToken).get(ManageApi.CAPABILITIES)
+        assertEquals(401, haViaMcp.status)
+        assertEquals("token_refused", json(haViaMcp).getString("code"))
+
+        // 5. Malformed loopback X-Glassworks-Service is refused.
+        val badHeader = loopback(mcpToken, serviceHeader = "../bad").get(ManageApi.CAPABILITIES)
+        assertEquals(403, badHeader.status)
+        assertEquals("service_mismatch", json(badHeader).getString("code"))
+
+        // 6. Preview -> apply -> read-back works over loopback MCP service, and instant revocation stops it.
+        val preview = loopback(mcpToken).postJson(
+            ManageApi.SETTINGS_PREVIEW,
+            JSONObject().put("section", "screen").put("key", "Turn off when idle").put("value", "30"),
+        )
+        assertEquals(200, preview.status)
+        assertEquals("ready", json(preview).getString("status"))
+        assertEquals(120, idle)
+
+        val applied = loopback(mcpToken).postJson(
+            ManageApi.SETTINGS,
+            JSONObject().put("section", "screen").put("key", "Turn off when idle").put("value", "30"),
+            extra = mapOf("idempotency-key" to "mcp-idle-30"),
+        )
+        assertEquals(200, applied.status)
+        assertEquals("30", json(applied).getString("value"))
+        assertEquals(30, idle)
+
+        // Revoking the MCP client in Core immediately cuts off loopback access.
+        assertEquals(200, client(haAdminToken).delete("${ManageApi.CLIENTS}/$mcpClientId").status)
+        val afterRevoke = loopback(mcpToken).get(ManageApi.CAPABILITIES)
+        assertEquals(401, afterRevoke.status)
+        assertEquals("token_revoked", json(afterRevoke).getString("code"))
+
+        // 7. A non-diagnostics client still gets Core's accurate operations availability matrix on /clients/self.
+        val swEnroll = client(haAdminToken).postJson(
+            ManageApi.CLIENTS,
+            JSONObject()
+                .put("name", "Software Only MCP")
+                .put("service", ManageApi.MCP_SERVICE)
+                .put("scopes", JSONArray(listOf("software"))),
+        )
+        assertEquals(201, swEnroll.status)
+        val swToken = json(swEnroll).getString("token")
+        assertEquals(403, loopback(swToken).get(ManageApi.CAPABILITIES).status)
+        val swSelf = loopback(swToken).get(ManageApi.CLIENTS_SELF)
+        assertEquals(200, swSelf.status)
+        val swOps = json(swSelf).getJSONArray("operations")
+        val byId = (0 until swOps.length()).associate {
+            val o = swOps.getJSONObject(it)
+            o.getString("id") to o
+        }
+        assertTrue(byId["action_check_updates"]!!.getBoolean("permitted"))
+        assertFalse("unavailable update must not be permitted", byId["action_install_update"]!!.getBoolean("permitted"))
+        assertFalse("unavailable frame update must not be permitted", byId["action_install_frame"]!!.getBoolean("permitted"))
+        assertFalse("ungranted scope must not be permitted", byId["health"]!!.getBoolean("permitted"))
+    }
 }

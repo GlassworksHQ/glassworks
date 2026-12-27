@@ -89,7 +89,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | `POST /manage/api/screen` | `screen` | Capture JPEG snapshot (`size=small\|full`) |
 | `POST /manage/api/clients` | HA Admin | Direct scoped client enrollment |
 | `GET /manage/api/clients` | HA Admin | List enrolled clients (metadata only) |
-| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity and granted scopes |
+| `GET /manage/api/clients/self` | Authenticated | Inspect caller identity, granted scopes, and permitted `operations` availability matrix |
 | `DELETE /manage/api/clients/<id>` | HA Admin / self | Revoke a client immediately |
 | `POST /manage/api/clients/enroll` | Public (rate-limited) | Start owner-approved enrollment request |
 | `POST /manage/api/clients/enroll/poll` | `poll_token` | Poll enrollment request status and collect one-shot token |
@@ -198,8 +198,8 @@ Intercom reports redacted registration and current/last call pipeline fields (no
 - **Direct enrollment with Home Assistant OAuth (no extra confirmation):** Clients signed in with a Home Assistant administrator OAuth token can call the API directly or mint a scoped per-panel `gwc_...` token via `POST /manage/api/clients` with no on-panel tap confirmation. The `/manage/api/clients/enroll` + `/security` flow remains available only as an optional path for clients without a Home Assistant OAuth login.
 - **Bounded snapshot polling over streaming:** Diagnostics and logs use stateless HTTP polling (`GET /manage/api/diagnostics` with top-level `generated_at` and per-shard `updated_at`, and `GET /manage/api/logs` with `since_ms`) rather than SSE or WebSocket streams. This avoids long-lived sockets on embedded panels and matches request/response tool calls used by CLI and agent clients.
 
-### Deferred to follow-up
+### Follow-up and related docs
 
-- **MCP shard integration ([#4813](https://github.com/GlassworksHQ/glassworks/issues/4813)):** `ClientStore` already binds tokens to a `service` name (e.g. `"manage-api"` vs `"mcp"`) so the follow-up MCP shard can reuse Core's client permissions, revocation, and shard diagnostics without duplicating authorization or passing HA admin tokens into shards.
+- **MCP Server shard ([`docs/mcp.md`](mcp.md), [#4813](https://github.com/GlassworksHQ/glassworks/issues/4813)):** The optional `shards/mcp` shard reuses Core's client permissions, revocation, and shard diagnostics over loopback with `X-Glassworks-Service: mcp` (enforced only on loopback addresses), without duplicating authorization or passing HA admin tokens into shards.
 - **Optional local HTTPS/mTLS transport:** Manage currently serves plain HTTP on local port `8099` (consistent with local Home Assistant and browser LAN trust constraints). Optional local TLS or proof-of-possession can be evaluated alongside [#4813](https://github.com/GlassworksHQ/glassworks/issues/4813).
 - **Per-panel write allowlist expansion:** Local-only settings (`perPanel` dashboard choice, relays, HA address) and write-only credentials remain protected on the panel/Manage UI by default; any future opt-in write capability for specific per-panel settings (such as dashboard selection) will be evaluated separately without weakening relay, Wi-Fi, or HA-address protections.
