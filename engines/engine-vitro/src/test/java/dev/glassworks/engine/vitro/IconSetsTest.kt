@@ -134,7 +134,11 @@ class IconSetsTest {
             Thread.sleep(2)
             shadowOf(Looper.getMainLooper()).idle()
         }
-        assertFalse("a run ends", IconSets.running)
+        if (IconSets.running) {
+            val readers = Thread.getAllStackTraces().entries.filter { it.key.name == "vitro-icon-sets" }
+                .joinToString("\n") { (thread, stack) -> "${thread.state}\n" + stack.joinToString("\n") }
+            throw AssertionError("Icon reader still running after 30 s. Last request ${asked.lastOrNull()}\n$readers")
+        }
     }
 
     private fun box(path: Path) = RectF().also { path.computeBounds(it, true) }.let { listOf(it.left, it.top, it.right, it.bottom) }
@@ -659,13 +663,20 @@ class IconSetsTest {
     }
 
     @Test fun aHugeOrEndlessFileIsPassedOver() {
-        files["/endless.js"] = { ex -> ex.sendResponseHeaders(200, 0); while (true) ex.responseBody.write(ByteArray(1 shl 16) { '"'.code.toByte() }) }
+        files["/endless.js"] = { ex ->
+            ex.sendResponseHeaders(200, 0)
+            // The server can finish even if the client drains the response on disconnect.
+            // Reading to EOF would exhaust the whole run's budget before it reached /set.js.
+            val quotes = ByteArray(1 shl 16) { '"'.code.toByte() }
+            repeat((IconSetFiles.MAX_BYTES / quotes.size).toInt() + 1) { ex.responseBody.write(quotes) }
+        }
         files["/huge.js"] = { ex -> ex.sendResponseHeaders(200, 1L shl 30); ex.responseBody.write(ByteArray(1 shl 16)) }
         file("/set.js", set)
         val page = Page(server(), listOf("/huge.js", "/endless.js", "/set.js"))
         follow(page)
         val wide = MdiIcons.pathFor("tst:wide")
         pass(40)
+        assertEquals(listOf("/", "/huge.js", "/endless.js", "/set.js"), asked.toList())
         assertFalse("they're passed over", wide.isEmpty)
     }
 

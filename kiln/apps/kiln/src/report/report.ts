@@ -308,8 +308,6 @@ export function githubForm(raw: ReportFields): { url: string; cut: boolean } {
 }
 
 export const githubUrl = (raw: ReportFields): string => githubForm(raw).url;
-/** Whether GitHub's form gets less of what worked or what didn't than the person wrote. */
-export const githubCuts = (raw: ReportFields): boolean => githubForm(raw).cut;
 
 /** The report's fields from what Kiln read, with the rest empty. */
 export const prefilled = (p: ReportPrefill): ReportFields => ({ ...EMPTY, ...Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined)) });

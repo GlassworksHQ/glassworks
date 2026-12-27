@@ -450,6 +450,7 @@ class EntitiesCardView(
             row.bindHoldAction(ctx, rowCfg.holdAction ?: ActionConfig("none"), rowCfg.entity)
             row.bindDoubleTapAction(ctx, rowCfg.doubleTapAction, rowCfg.entity)
             val toggle = switchView?.let { RowToggle(ctx, rowCfg.entity, row, it) }
+            ctx.followRow(row, rowPaint) { resolveRowTint(rowCfg, ctx.store[rowCfg.entity], null, mode, false) }
             val getState = { row.stateText }
             var rendering = false
             val setState = { t: CharSequence -> if (row.setState(t) && !rendering) row.commit() }
@@ -536,7 +537,7 @@ class EntitiesCardView(
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             val iconView = MdiIconView(ctx.context)
-            val nameView = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val nameView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
@@ -555,7 +556,7 @@ class EntitiesCardView(
             rowViews += shell
             rowVisible += (rowFilter == null)
             val secondaryView = if (control?.hideName != true && (hasSecondary || control?.secondary != null)) {
-                cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply {
+                cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }
@@ -619,6 +620,9 @@ class EntitiesCardView(
                 if (mode.twoLines || hasAttrAffix || rowCfg.isCustom) control?.update?.invoke(null)
             }
 
+            ctx.followRow(row, nameView, valueView, secondaryView, iconView) {
+                resolveRowTint(rowCfg, ctx.store[rowCfg.entity], control, mode, hasAttrAffix)
+            }
             fun renderRow(s: EntityState?) {
                 col.contentChanged(shell)
                 // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
@@ -653,7 +657,7 @@ class EntitiesCardView(
                         } else if (valueView != null) {
                             val disp = EntityRowSupport.rowStateDisplay(mode, rowCfg, s, ctx.now(), ctx.haConfig())
                             ctx.showRelativeOr(valueView, s, disp.text, stateTicker)
-                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme) }
+                            linkOf?.let { AttributeLink.style(valueView, s?.attributes?.get(it), ctx.theme, ctx.primaryInk) }
                         }
                         if (fan?.bind(s) == true) valueView?.visibility = GONE
                     }
