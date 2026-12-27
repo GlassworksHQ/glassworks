@@ -14,6 +14,7 @@ import android.widget.FrameLayout
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.IframeCardView
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -303,6 +304,27 @@ class IslandSessionsTest {
     private val twoViews = """{"views": [
         {"path": "a", "cards": [{"type": "custom:acme-a-card", "entity": "light.lounge_lamp"}]},
         {"path": "b", "cards": [{"type": "custom:acme-b-card", "entity": "sensor.kitchen_temp"}]}]}"""
+
+    @Test
+    @Config(sdk = [23, 27, 30, 34])
+    fun backWorksWhileTheSecondCardStillHasItsColdFill() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(paints = false)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("view a built") { readyCount() == 1 && islandPages().size == 1 }
+        val first = islandPages().single()
+        p.load("$base/wall-test/b")
+        awaitMain("view b built") { islandPages().size == 2 }
+        assertTrue(islandCards(p).any { it.isShown && it.getChildAt(0)?.let { page -> IslandLoad.of(page)?.fill } != null })
+        assertTrue(p.canGoBack)
+        p.goBack()
+        idle()
+        assertTrue(first.active)
+        assertFalse(islandPages().last().active)
+        assertEquals(0, islandPages().last().backs)
+    }
 
     @Test fun aViewSwitchPausesTheHiddenViewsIslandsAndShowsThemAgain() {
         server.dashboardConfig = JSONObject(twoViews)
@@ -871,8 +893,12 @@ class IslandSessionsTest {
         card.setShown(true)
         assertTrue(page.active)
         assertEquals(View.VISIBLE, surface.visibility)
-        assertEquals(1, page.view.layoutParams.height)
+        // Only one pixel shows, but the old buffer stays until the waiting tile has had a frame.
+        assertEquals(height, page.view.layoutParams.height)
+        assertEquals(1, page.view.clipBounds?.height())
         card.scriptArrived()
+        idleFor(32)
+        assertEquals(null, page.view.clipBounds)
         assertTrue(page.active)
         assertEquals(View.VISIBLE, surface.visibility)
         assertEquals(height, page.view.layoutParams.height)
@@ -880,8 +906,9 @@ class IslandSessionsTest {
 
         card.showWaitingError("late")
         visibility(card, hidden = false)
-        idle()
+        idleFor(48)
         assertTrue(page.active)
+        assertEquals(1, page.view.layoutParams.height)
         val errorHeight = card.getChildAt(card.childCount - 1).height
         assertTrue(errorHeight > 0)
         card.scriptArrived()
@@ -889,6 +916,46 @@ class IslandSessionsTest {
         card.handleIslandMessage(JSONObject().put("type", "resize").put("height", 123)) {}
         idle()
         assertEquals(Math.round(123 * card.pageDp), page.view.layoutParams.height)
+    }
+
+    @Test fun anIslandHostsFirstContentPaintUncoversThePageItOwns() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(paints = false)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val card = islandCards(p).single()
+        val load = IslandLoad.of(islandPages().single().view)!!
+        assertEquals(card.surfaceColor, load.fill!!.color)
+        hostOf(islandPages().single()).onFirstPaint()
+        assertEquals(null, load.fill)
+    }
+
+    @Test fun backCountsPaintAndTimeOnlyAfterTheSurfaceIsRestored() {
+        showWindow(activity.window.decorView)
+        fallback = RecordingEngine(paints = false, surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val card = islandCards(p).single()
+        val page = islandPages().single()
+        val load = IslandLoad.of(page.view)!!
+        val surfaces = IslandSurfaces()
+        assertTrue(load.fill != null)
+        surfaces.hide(card)
+        card.setShown(false)
+        card.setShown(true)
+        assertEquals(View.INVISIBLE, LoadWhenSized.surfaceIn(page.view)!!.visibility)
+        assertEquals(null, load.fill)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(5200))
+        surfaces.show()
+        assertTrue(load.fill != null)
+        surfaces.hide(card)
+        hostOf(page).onFirstPaint()
+        surfaces.show()
+        assertEquals(null, load.fill)
     }
 
     @Test fun aWaitingIslandLosesItsSurfaceOnlyWhileTheFallbackIsInFront() {
@@ -1720,7 +1787,19 @@ class IslandSessionsTest {
         val handed = old.handOff()!!
         WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
         assertEquals("the same page", 1, pages.size)
-        assertEquals("loads the island again", listOf(url, url), page.loads)
+        assertEquals(2, page.loads.size)
+        val replacement = page.loads.last()
+        assertTrue(replacement.startsWith("$url?"))
+        assertEquals(200, status(replacement))
+        val load = IslandLoad.of(page.view)!!
+        showWindow(activity.window.decorView)
+        activity.setContentView(page.view.parent as View)
+        load.locationChanged(url)
+        load.painted()
+        assertTrue("the previous document cannot uncover the new load", load.fill != null)
+        load.locationChanged(replacement)
+        load.painted()
+        assertEquals(null, load.fill)
     }
 
     @Test fun aHandedOffIslandWhoseSlotIsGoneClosesAndTheCardOpensANewPage() {

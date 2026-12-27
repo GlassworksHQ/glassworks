@@ -9,6 +9,7 @@ import android.util.Log
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.PageHost
 import dev.glassworks.engine.PagePort
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import org.json.JSONObject
 
@@ -42,8 +43,12 @@ internal class IslandPages(
         override val clearsKeyboard get() = false
         override fun onPageStart(url: String) {}
         override fun onPageStop(success: Boolean) {}
-        override fun onFirstPaint() {}
-        override fun onLocationChange(url: String?) {}
+        override fun onFirstPaint() {
+            page?.view?.let { IslandLoad.of(it)?.painted() }
+        }
+        override fun onLocationChange(url: String?) {
+            page?.view?.let { IslandLoad.of(it)?.locationChanged(url) }
+        }
         override fun redirect(url: String): String? = null
         // The island's page stays the island's: a card's link or `window.open` (a calendar event's link, an `<a
         // href>`) would load that site at card size with no way back. It opens as a native card's `url` action

@@ -47,6 +47,7 @@ class HaCardDrawable : GradientDrawable {
 
     private var fill = Color.TRANSPARENT
     private var solidFill = true
+    internal val solidColor: Int? get() = fill.takeIf { solidFill }
     private var strokeWidth = 0
     private var stroke = Color.TRANSPARENT
     private var solidStroke = true
