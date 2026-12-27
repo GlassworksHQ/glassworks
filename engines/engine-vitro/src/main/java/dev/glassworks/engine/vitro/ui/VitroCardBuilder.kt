@@ -214,7 +214,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
     }
-    colors?.let { result.colors = LiveColors(it, local, override.vars) }
+    colors?.let { result.colors = LiveColors(it, local, theme.elementInputs) }
     return result
 }
 

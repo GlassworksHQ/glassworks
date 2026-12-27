@@ -53,19 +53,23 @@ internal object ElementThemes {
         return rules.filter { (key, value) -> key.startsWith("card-mod-") || ThemeResolver.acceptsThemeValue(value) }
     }
 
+    fun inherited(parent: ResolvedTheme): Map<String, String> {
+        val inherited = parent.vars.toMutableMap()
+        for (key in HaRootVars.of(parent.dark).keys) {
+            if (key !in inherited) parent.pageVar(key)?.let { inherited[key] = it }
+        }
+        // These are Vitro fallbacks, not actual CSS declarations on the parent.
+        for (key in ThemeDefaults.ownNames) if (key !in parent.themeDeclared) inherited.remove(key)
+        return inherited
+    }
+
     /** Inherit computed values. In particular a new --primary-text-color cannot recolor an inherited alias. */
     fun resolve(
         parent: ResolvedTheme, name: String, local: Map<String, String>, around: Map<String, String>,
         background: String? = null, image: JSONObject? = null,
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
-        val inherited = parent.vars.toMutableMap()
-        for (key in HaRootVars.of(parent.dark).keys) {
-            if (key !in inherited && key !in local) parent.pageVar(key)?.let { inherited[key] = it }
-        }
-        // These are Vitro fallbacks, not actual CSS declarations on the parent.
-        for (key in ThemeDefaults.ownNames) if (key !in parent.themeDeclared) inherited.remove(key)
-        inherited.putAll(around)
+        val inherited = parent.elementInputs + around
         val own = local.filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
         val invalid = ThemeResolver.invalidNames(own, inherited.keys)
         val scope = (inherited + own) - invalid

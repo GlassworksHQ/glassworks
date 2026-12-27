@@ -312,6 +312,8 @@ data class ParityCase(
      * case (lib/batches.mjs caseTheme), so the shared themes stay as they are.
      */
     val themeVars: JSONObject? = null,
+    /** A synthetic profile applied to the document before the case's view theme. */
+    val profileVars: JSONObject? = null,
 ) {
     /** This case with its own fixture's states and display data to draw from, for a render without a reference ([frontendFixture]). */
     fun withFixture(root: File): ParityCase = if (frontendFixture != null) this else copy(
@@ -327,9 +329,11 @@ data class ParityCase(
      * shared themes themselves are [shared] as given, for a case with none.
      */
     fun themesFor(shared: JSONObject): JSONObject {
-        val own = themeVars ?: return shared
+        if (themeVars == null && profileVars == null) return shared
         val out = JSONObject(shared.toString())
         val all = out.optJSONObject("themes") ?: JSONObject().also { out.put("themes", it) }
+        profileVars?.let { all.put("Parity profile $id", it) }
+        val own = themeVars ?: return out
         val base = theme ?: viewConfig?.optString("theme")?.ifBlank { null }
         val vars = base?.let { all.optJSONObject(it) }?.let { JSONObject(it.toString()) } ?: JSONObject()
         for (k in own.keys()) vars.put(k, own.get(k))
@@ -429,6 +433,7 @@ data class ParityCase(
                     require(it in ParityRoute.ALL) { "$id: `route` is one of ${ParityRoute.ALL}, not $it" }
                 },
                 frontendFixture = o.optJSONObject("fixture")?.takeIf { o.optString("route") == ParityRoute.FRONTEND },
+                profileVars = o.optJSONObject("profile_vars"),
                 themeVars = if (!o.has("theme_vars") || o.isNull("theme_vars")) {
                     null
                 } else {

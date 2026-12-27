@@ -237,6 +237,8 @@ data class ResolvedTheme(
     private fun themeVar(key: String): String? =
         vars[key]?.takeIf { themeVarNames == null || key in themeVarNames }
 
+    internal val elementInputs by lazy { ElementThemes.inherited(this) }
+
     private val colors = java.util.concurrent.ConcurrentHashMap<String, Int>()
 
     private val inherited = java.util.concurrent.ConcurrentHashMap<String, String>()

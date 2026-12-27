@@ -404,8 +404,9 @@ class KeptViewsTest {
     fun cardModLetsGoOfTheThemesOfEvictedViews() {
         val vv = VitroView(activity, store, 0xFF000000.toInt())
         vv.useTestSession()
-        val views = (0..7).joinToString(",") {
-            """{"path":"v$it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
+        // Different backgrounds force different themes. Unstyled views now share the profile.
+        val views = (0..9).joinToString(",") {
+            """{"path":"v$it","background":"#00000$it","cards":[{"type":"markdown","content":"Room $it","card_mod":{"style":"ha-card { color: var(--primary-color); }"}}]}"""
         }
         val themes = ArrayList<WeakReference<ResolvedTheme>>()
         val maps = ArrayList<WeakReference<Map<String, String>>>()
@@ -414,22 +415,24 @@ class KeptViewsTest {
         activity.setContentView(vv)
         settle(vv)
         for (i in 1 until 40) {
-            vv.go("v${i % 8}")
+            vv.go("v${i % 10}")
             // Navigation and taking a dropped tree apart both leave work for later frames.
             ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
         }
         assertEquals(40, themes.size)
-        assertEquals(setOf(5, 6, 7), vv.kept)
-        // Only the last three builds still have cards on the page.
-        val old = themes.dropLast(vv.kept.size) + maps.dropLast(vv.kept.size)
+        assertEquals(setOf(7, 8, 9), vv.kept)
+        // Three trees are mounted. Eight themes stay warm, so the first 32 must be collectible.
+        val warm = 8
+        assertNotSame(themes[0].get(), themes.last().get())
+        val old = themes.dropLast(warm) + maps.dropLast(warm)
         for (i in 0 until 40) {
             System.gc()
             if (old.none { it.get() != null }) break
             Thread.sleep(25)
             ShadowLooper.idleMainLooper()
         }
-        assertEquals("themes left after eviction", 0, themes.dropLast(vv.kept.size).count { it.get() != null })
-        assertEquals("variable maps left after eviction", 0, maps.dropLast(vv.kept.size).count { it.get() != null })
+        assertEquals("themes left after eviction", 0, themes.dropLast(warm).count { it.get() != null })
+        assertEquals("variable maps left after eviction", 0, maps.dropLast(warm).count { it.get() != null })
     }
 
     /** Its cards leave a few at a time; the view can be opened again meanwhile, and is a new one. */

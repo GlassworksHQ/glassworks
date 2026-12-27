@@ -930,3 +930,16 @@ test('a case\'s own theme is its theme_vars over its named theme, for a card or 
   assert.equal(batchView('b0', [viewCase]).theme, 'Parity case v');
   assert.throws(() => caseTheme({ id: 'p', panel: '/history', theme_vars: rows }), /card or view/);
 });
+
+
+test('a view can apply a theme over a different profile without changing the shared catalog', () => {
+  const profile = { modes: { light: { 'amber-color': '#7c3aed' }, dark: { 'amber-color': '#7c3aed' } } };
+  const entry = { id: 'paper', view_config: {}, profile_vars: profile, theme_vars: { 'ha-card-border-width': '3px' },
+    fixture: { user_data: { theme: { theme: 'Parity profile paper' } } } };
+  const shared = { Glass: {} };
+  const themes = withCaseThemes([entry], shared);
+  assert.deepEqual(shared, { Glass: {} });
+  assert.deepEqual(themes['Parity profile paper'], profile);
+  assert.deepEqual(themes[viewThemeOf(entry)], entry.theme_vars);
+  assert.throws(() => withCaseThemes([{ ...entry, fixture: {} }]), /profile_vars/);
+});
