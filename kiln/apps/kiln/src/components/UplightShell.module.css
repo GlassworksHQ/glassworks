@@ -1,0 +1,569 @@
+/* Kiln Uplight wizard shell: centered step rail in header, two-column desktop (words on ground, stage in light),
+   naturally-scrolling phone layout with stage at top. Scoped to .page so LAN setup and PR 2 pages stay untouched. */
+.page {
+  width: min(100%, 1140px);
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 0 clamp(20px, 3.2vw, 36px);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Top header + horizontal step rail (matches Picker.module.css) ----
+   Scoped under .page .top so specificity cleanly beats global .rail / .steps / .sub rules in globals.css. */
+.page .top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 68px;
+  padding: 12px 0;
+}
+
+.page .top .topBrand {
+  flex: 1;
+  min-width: 0;
+}
+
+.page .top .topRailNav {
+  position: static;
+  top: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.page .top .topRail {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.page .top .topRail.hasSub {
+  padding-bottom: 24px;
+}
+
+.page .top .topRail > li {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.page .top .topRail > li.done {
+  color: var(--muted);
+}
+
+.page .top .topRail > li.now {
+  color: var(--fg);
+  background: none;
+  border-color: transparent;
+  font-weight: 500;
+}
+
+.page .top .topRail > li + li::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: var(--track);
+}
+
+.page .top .topRail > li.done + li::before {
+  background: var(--muted);
+}
+
+.page .top .topRail [aria-current="step"] {
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.page .top .railLink {
+  flex: none;
+  background: none;
+  border: 0;
+  padding: 2px 0;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.page .top .railLink::after {
+  display: none;
+}
+
+.page .top .railLink:hover {
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+/* Sub-steps breadcrumb when inside Set up (App · Wi-Fi · Home Assistant · Shards · Panes · Radio) */
+.page .top .topRail .subTrail {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 4px 14px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.page .top .topRail .subTrail > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.page .top .topRail .subTrail > li::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--track);
+}
+
+.page .top .topRail .subTrail > li.done {
+  color: var(--muted);
+}
+
+.page .top .topRail .subTrail > li.done::before {
+  background: var(--green);
+}
+
+.page .top .topRail .subTrail > li.now {
+  color: var(--fg);
+  background: none;
+  border: 0;
+  font-weight: 500;
+}
+
+.page .top .topRail .subTrail > li.now::before {
+  background: var(--fg);
+}
+
+.page .top .topRail .subTrail a,
+.page .top .topRail .subTrail button {
+  color: inherit;
+  text-decoration: none;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.page .top .topRail .subTrail a:hover,
+.page .top .topRail .subTrail button:hover {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.page .top .topEnd {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.phoneStepBtn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.phoneStepBtn:hover {
+  color: var(--fg);
+  border-color: color-mix(in srgb, var(--fg) 26%, transparent);
+}
+
+@media (max-width: 1180px) {
+  .page .top .topRailNav {
+    display: none;
+  }
+
+  .page .top .phoneStepBtn {
+    display: inline-flex;
+  }
+}
+
+/* ---- Two-column desktop layout ---- */
+.layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  column-gap: clamp(32px, 4.8vw, 68px);
+  align-items: start;
+  padding-top: clamp(12px, 2.2vh, 28px);
+  padding-bottom: 24px;
+}
+
+/* When .layout also carries .howto (for Connect tests), keep the two-column Uplight proportions */
+.layout:global(.howto) {
+  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+  column-gap: clamp(32px, 4.8vw, 68px);
+}
+
+.col {
+  grid-column: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100dvh - 124px);
+}
+
+.stageCol {
+  grid-column: 2;
+  min-width: 0;
+  position: sticky;
+  top: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* ---- Uplight ground styling for screens mounted inside the Uplight shell ----
+   Outer section.card dissolves onto the ground (no box wrapping the whole screen);
+   inner interactive boxes (forms, status wells, backups, radio lists) wear the 1px glass edge. */
+.col > :global(.card) {
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  gap: 18px;
+  flex: 1;
+}
+
+.col > :global(.card.err) {
+  border: 0;
+}
+
+.col > :global(.card) > h2,
+.col :global(.uHeading) {
+  font-size: clamp(32px, 3.6vw, 44px);
+  font-weight: 500;
+  letter-spacing: -0.026em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+.col > :global(.card) > :global(.lede) {
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.45;
+  max-width: 30em;
+  text-wrap: pretty;
+}
+
+/* Inputs & radio lists inside shared setup steps (Wi-Fi, HA, Panes, Radio, Settings, Undo) */
+.col :global(.list) {
+  border-radius: 16px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.col :global(.opt) {
+  padding: 13px 16px;
+}
+
+/* Keep all body/secondary copy on the Uplight ground at >= 4.5:1 WCAG AA */
+.page .col :global(.opt .t small),
+.page .col :global(.pn .t small),
+.page .col :global(.links),
+.page .col :global(.kv dt),
+.page .col :global(.plain),
+.page .col :global(.rawlog),
+.page .col :global(.join) {
+  color: var(--muted);
+}
+
+.col :global(.input),
+.col :global(.select) {
+  min-height: 46px;
+  border-radius: 13px;
+  background: var(--glass);
+  border-color: var(--edge);
+  padding: 10px 14px;
+}
+
+.col :global(.well) {
+  border-radius: 18px;
+  padding: 16px 18px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.col :global(.note) {
+  border-radius: 16px;
+  padding: 13px 16px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.col :global(.note .ico) {
+  background: none;
+  border: 0;
+  width: 22px;
+  height: 22px;
+}
+
+.col :global(.note.ok),
+.col :global(.note.turn),
+.col :global(.note.bad) {
+  border-color: var(--edge);
+  background: var(--glass);
+}
+
+.col :global(.btn) {
+  min-height: 46px;
+  padding: 10px 24px;
+}
+
+.page .col :global(.foot) {
+  margin-top: auto;
+  padding-top: 20px;
+  align-items: center;
+}
+
+.col :global(.foot .link),
+.col :global(.links .link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.col :global(.foot .link:hover),
+.col :global(.links .link:hover) {
+  color: var(--fg);
+}
+
+/* Quiet utility footer under the left column (Report a problem, ADB key, lock note) */
+.utilityFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--edge);
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.utilityFoot :global(.link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.utilityFoot :global(.link:hover) {
+  color: var(--fg);
+}
+
+.lockLine {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* ---- Phone / narrow layout (<= 860px): generous air, natural vertical scroll ---- */
+@media (max-width: 860px) {
+  .page {
+    padding: 0 20px calc(24px + env(safe-area-inset-bottom));
+    overflow-x: clip;
+  }
+
+  .page .top {
+    min-height: 56px;
+    padding: 8px 0;
+    gap: 8px;
+  }
+
+  .page .top .topRailNav {
+    display: none;
+  }
+
+  .page .top .phoneStepBtn {
+    display: inline-flex;
+  }
+
+  .page .top :global(.wide) {
+    display: inline;
+  }
+
+  .page .top :global(.narrow) {
+    display: none;
+  }
+
+  .page .top .topBrand {
+    flex: 0 1 auto;
+  }
+
+  .page .top .topEnd {
+    flex: 0 0 auto;
+    gap: 6px;
+  }
+
+  .layout,
+  .layout:global(.howto) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    padding-top: 4px;
+    gap: 18px;
+  }
+
+  .stageCol {
+    order: 1;
+    position: static;
+    margin: 0 -20px;
+    padding: 0 20px;
+  }
+
+  .col {
+    order: 2;
+    min-height: 0;
+  }
+
+  .col > :global(.card) > h2,
+  .col :global(.uHeading) {
+    font-size: clamp(25px, 6.5vw, 31px);
+    overflow-wrap: break-word;
+    hyphens: auto;
+  }
+
+  .col > :global(.card) > :global(.lede) {
+    font-size: 15.5px;
+  }
+
+  /* On Uplight phones, let the page scroll calmly instead of squeezing behind a sticky footer bar */
+  .page .col :global(.foot) {
+    position: static;
+    margin: 12px 0 0;
+    padding: 8px 0 0;
+    border-top: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .page .col :global(.foot-main) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    width: 100%;
+    gap: 10px 14px;
+  }
+
+  .page .col :global(.foot-main > .btn.ember) {
+    width: 100%;
+  }
+
+  .page .col :global(.foot > .btn.back) {
+    order: 4;
+    align-self: flex-start;
+    height: auto;
+    min-height: 44px;
+  }
+
+  .utilityFoot {
+    margin-top: 24px;
+  }
+}
+
+@media (max-width: 440px) {
+  .page .top :global(.brand) {
+    font-size: 15px;
+    gap: 7px;
+  }
+
+  .page .top :global(.wide) {
+    display: none;
+  }
+
+  .page .top :global(.narrow) {
+    display: inline;
+  }
+
+  .page .top .phoneStepBtn {
+    padding: 4px 9px;
+    font-size: 12.5px;
+    min-height: 34px;
+  }
+
+  .page .top :global(.lang-pick) {
+    padding: 4px 8px;
+    font-size: 12.5px;
+  }
+}
+
+@media (max-width: 375px) {
+  .page {
+    padding: 0 16px calc(24px + env(safe-area-inset-bottom));
+  }
+
+  .stageCol {
+    margin: 0 -16px;
+    padding: 0 16px;
+  }
+}
+
+@media (forced-colors: active) {
+  .topRail [aria-current="step"] {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+}

@@ -11,6 +11,7 @@ import { Assets, BackupRefused, checkRestorable, fmtSize, type BackupFile, type 
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
+import { FRAMES, kilnRoute } from '../frames/catalog';
 import { kilnText as t } from '../i18n/kiln';
 import { cap } from '../i18n/made';
 import { explain, type Written } from './explain';
@@ -19,7 +20,7 @@ import type { AppPhase, DemoFrame } from '@glassworks/kiln-core';
 import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
-export const DEMOS = ['run', 'selftest', 'connect', 'ask-fastboot', 'install', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
+export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
   'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
@@ -306,6 +307,21 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'run':
     case 'connect':
       return;
+    case 'connect-waiting':
+      dispatch({ type: 'busy', busy: 'connect' });
+      return;
+    case 'connect-found':
+      dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      progress(0.005, 'boot', t('wizard.progress.starting'), '');
+      return;
+    case 'wrong-device': {
+      const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
+        ?? FRAMES.find((f) => f.id !== frame.id && kilnRoute(f));
+      if (other) {
+        dispatch({ type: 'wrong-frame', detected: { id: other.id, name: other.name, route: kilnRoute(other)!, hasGlassworks: false } });
+      }
+      return;
+    }
     case 'selftest':
       return selfTest(session);
     case 'ask-fastboot':
@@ -313,12 +329,16 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       void session.asks.open('fastboot', () => new Promise(() => {}), never);
       return;
     case 'install':
+    case 'install-saved':
       install();
       for (const [i, part] of plan.parts.entries()) {
         dispatch({ type: 'partition', part, state: 'done', info: { size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: `${(0x3a7f + i * 977).toString(16)}…${(0x91c2 - i * 313).toString(16)}` } });
       }
       for (const l of sim.installLog) {
         dispatch({ type: 'log', line: `10:15:00 ${l}` });
+      }
+      if (which === 'install-saved') {
+        dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: '' })) } });
       }
       progress(0.68, 'flash', 'Writing the new software', 'Writing boot');
       return;

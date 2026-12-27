@@ -48,9 +48,9 @@
       "**Odłącz panel od zasilania**, aby był wyłączony.",
       "**Wykręć 9 śrub** w tylnej obudowie.",
       "**Zdejmij tylną obudowę.**",
-      "**Znajdź przycisk odzyskiwania** na płytce, na prawo od wycięcia w metalowej osłonie i pod okrągłym oknem czujnika. To nie jest przycisk resetu na obudowie.",
+      "**Znajdź przycisk odzyskiwania** na płytce, na prawo od wycięcia w osłonie, pod oknem czujnika.",
       "**Przytrzymaj przycisk i podłącz kabel USB-C** z tego komputera.",
-      "**Puść po około 2 sekundach.** Ekran pozostanie czarny, co jest normalne."
+      "**Puść po 2 sekundach.** Ciemny ekran jest normalny."
     ],
     "drivers": {
       "win": "Najpierw spróbuj znaleźć panel: kliknij Połącz i poszukaj USB Device (1f3a:efe8). Jeśli go nie ma (lub nie da się go otworzyć), jednorazowo przypisz mu sterownik WinUSB za pomocą Zadig, a potem odłącz i podłącz kabel ponownie.",

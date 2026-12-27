@@ -1,17 +1,17 @@
 'use client';
-// The wizard for one frame: the shell, the screen for the current state, the "your turn" sheet, and
-// live announcements. The routes are useRouteSync's; the leave-page warning and the wake lock are
-// LeaveGuard's (root layout), so they hold on every route.
+// The wizard for one frame: the Uplight shell, the stage in the light, the screen for the current state,
+// the "your turn" sheet, and live announcements. The routes are useRouteSync's; the leave-page warning and
+// the wake lock are LeaveGuard's (root layout), so they hold on every route.
 import { useDisplayFrame } from '../i18n/frameNames';
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import type { BenchDetails } from '../report/progress';
 import { Shell, useBrowserChip } from '../components/Shell';
-import { WrongFrameDialog } from '../components/WrongFrameDialog';
+import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../components/UplightStage';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, YourTurn } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -28,7 +28,6 @@ export function benchOf(s: WizardState): BenchDetails {
 }
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
-/** The live line. [silent]: the same display frame's words Done shows (`sp.frame.silent`), so both say one word. */
 export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pick: string }, milestone?: { text: string; done: boolean }, silent?: Record<string, SilentWords>): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
@@ -36,7 +35,6 @@ export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pi
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
   if (s.screen === 'error') return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: tx(s.failure?.body ?? '') });
-  // the Silent updates read-back lands after Done opens: its word changes the text, so it is read out too
   if (s.screen === 'done') {
     if (!s.done) return '';
     const updates = shownUpdates(s.done, silent);
@@ -64,6 +62,82 @@ export function wizardNav(s: WizardState, session: Session): RailStep[] {
   });
 }
 
+function wizardStage(
+  s: WizardState,
+  frame: KilnFrame,
+  unsupported: boolean,
+  connectShowsRecovery: boolean,
+  t: T,
+) {
+  if (unsupported) {
+    return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />;
+  }
+  if (s.wrongFrame) {
+    return <DevicePreviewStage frameId={s.wrongFrame.id} dim off label={s.wrongFrame.name} />;
+  }
+  if (s.screen === 'connect') {
+    if (!connectShowsRecovery) {
+      return <DevicePreviewStage frameId={frame.id} label={frame.name} />;
+    }
+    const waiting = s.busy === 'connect' || s.loaderRestart?.phase === 'busy';
+    return <RecoveryStage data={frame.recovery} lamp={{ height: waiting ? 0.58 : 0.48 }} />;
+  }
+  if (s.screen === 'firing') {
+    const writesLoader = !!frame.recipe.fel.writes;
+    if (isFoundState(s, writesLoader)) {
+      return <RecoveryStage data={frame.recovery} lamp={{ height: 0.82 }} />;
+    }
+    const overall = s.progress.overall;
+    if (s.flow === 'undo') {
+      const done = overall >= 0.98;
+      return (
+        <StackStage
+          lamp={{ height: 0.42 + 0.58 * overall }}
+          ember={[done ? 0 : 1, 0, 0]}
+          originalInStack={{ at: done ? 'bottom' : 'mid' }}
+        />
+      );
+    }
+    const cool = overall >= 0.996;
+    const aside = s.progress.phase !== 'boot' || s.backupSavedThisRun || s.backup ? 'kept' : 'none';
+    return (
+      <StackStage
+        lamp={{ height: 0.42 + 0.58 * overall, cool }}
+        ember={[1, overall >= 0.6 || s.wrote ? 1 : 0, 0]}
+        coolTop={cool}
+        aside={aside}
+      />
+    );
+  }
+  if (s.screen === 'setup') {
+    const wifiSsid = s.setup.phase === 'wifi' ? (s.setup.on?.ssid ?? s.setup.joining?.ssid) : undefined;
+    const subtitle = wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined;
+    return <PanelStage frameId={frame.id} awake={false} subtitle={subtitle} lamp={{ height: 1 }} />;
+  }
+  if (s.screen === 'done') {
+    if (s.flow === 'undo') {
+      return <StackStage lamp={{ height: 0.64 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom' }} />;
+    }
+    return <PanelStage frameId={frame.id} awake lamp={{ height: 1, cool: true }} />;
+  }
+  if (s.screen === 'undo' || s.screen === 'undo-remove') {
+    return (
+      <StackStage
+        lamp={{ height: s.undo.ready ? 0.42 : 0.24 }}
+        ember={[0, 0, 0]}
+        coolTop
+        aside={s.undo.ready ? 'kept' : 'missing'}
+      />
+    );
+  }
+  // Error / stopped screen: fire goes out
+  if (s.failure?.at === 1 && !s.failure.wrote) {
+    return <RecoveryStage data={frame.recovery} lamp={{ off: true }} dim />;
+  }
+  const hasBackup = !!(s.failure?.wrote || s.failure?.backup || s.backup);
+  return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasBackup ? 'kept' : 'none'} />;
+}
+
 export function Wizard({ session, frame: source, base }: { session: Session; frame: KilnFrame; base: string }) {
   const frame = useDisplayFrame(source);
   const s = useSyncExternalStore(session.store.subscribe, session.store.get, session.store.get);
@@ -71,6 +145,8 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const t = useKilnT();
   const tx = useText();
   const bench = benchOf(s);
+  const defaultShowRecovery = frame.recoveryMethods?.[0] ? !!frame.recoveryMethods[0].showRecovery : true;
+  const [connectShowsRecovery, setConnectShowsRecovery] = useState(defaultShowRecovery);
 
   useEffect(() => {
     document.title = s.ask ? t('wizard.title.ask', { name: frame.name }) : t('wizard.title', { name: frame.name });
@@ -81,11 +157,32 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
   const the = frame.the ?? `the ${frame.short}`;
   const lock = s.screen === 'firing' || s.screen === 'error' ? t('wizard.lock.writing', { the }) : t('wizard.lock', { the });
   const unsupported = chip?.kind === 'bad';
+  const stage = wizardStage(s, frame, unsupported, connectShowsRecovery, t);
+  const isConnectHowto = !unsupported && !s.wrongFrame && s.screen === 'connect' && connectShowsRecovery;
+
   return (
-    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={wizardNav(s, session)} lock={lock} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
-      href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}>
+    <Shell
+      bench={bench}
+      diagnostic={wizardDiagnostic(s)}
+      steps={wizardNav(s, session)}
+      lock={lock}
+      level={stackLevel(s)}
+      error={s.screen === 'error' || !!s.wrongFrame}
+      chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+      stage={stage}
+      howto={isConnectHowto}
+      href={status(s) === 'idle' ? (r) => base + ROUTES[r] + (session.simulated && typeof location !== 'undefined' ? location.search : '') : undefined}
+    >
       {unsupported ? <Browser />
-        : s.screen === 'connect' ? <Connect {...p} />
+        : s.wrongFrame ? (
+          <WrongFrameScreen
+            detected={s.wrongFrame}
+            expectedName={frame.name}
+            onSwitch={() => { session.close(); }}
+            onDismiss={() => { session.dismissWrongFrame(); }}
+          />
+        )
+        : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
         : s.screen === 'firing' ? <Firing {...p} />
         : s.screen === 'setup' ? <SetUp {...sp} />
         : s.screen === 'done' ? <Done {...sp} />
@@ -93,12 +190,6 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <WrongFrameDialog
-        detected={s.wrongFrame}
-        expectedName={frame.name}
-        onSwitch={() => { session.close(); }}
-        onDismiss={() => { session.dismissWrongFrame(); }}
-      />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1), sp.frame.silent)}</p>
     </Shell>
   );

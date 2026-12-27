@@ -60,9 +60,9 @@
       "**Unplug the panel**, so it’s off.",
       "**Take out the 9 screws** in the back cover.",
       "**Lift off the back cover.**",
-      "**Find the recovery button** on the board, right of the metal shield’s notch and below the round sensor window. It’s not the reset button on the case.",
+      "**Find the recovery button** right of the shield’s notch, just below the round sensor window.",
       "**Hold the button and plug in the USB-C cable** from this computer.",
-      "**Let go after about 2 seconds.** The screen stays black, which is normal."
+      "**Let go after 2 seconds.** A dark screen is normal."
     ],
     "felPick": "USB Device (1f3a:efe8)",
     "drivers": {

@@ -46,9 +46,9 @@
       "**Zieh den Stecker des Panels**, damit es aus ist.",
       "**Dreh die 9 Schrauben** der Rückwand heraus.",
       "**Nimm die Rückwand ab.**",
-      "**Such die Wiederherstellungstaste** auf der Platine rechts neben der Aussparung im Abschirmblech, unter dem runden Sensorfenster. Verwechsle sie nicht mit der Reset-Taste am Gehäuse.",
+      "**Such die Wiederherstellungstaste** rechts vom Abschirmblech, unter dem Sensorfenster.",
       "**Halte die Taste gedrückt und steck das USB-C-Kabel** von diesem Computer ein.",
-      "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz. Das ist normal."
+      "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz."
     ],
     "drivers": {
       "win": "Klicke zuerst auf „Verbinden“ und suche nach USB Device (1f3a:efe8). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise dem Gerät einmalig mit Zadig den WinUSB-Treiber zu. Zieh dann das Kabel ab und steck es wieder ein.",

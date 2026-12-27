@@ -41,9 +41,9 @@
       "**Haal de stekker van het paneel eruit**, zodat het uit staat.",
       "**Draai de 9 schroeven** van de achterkant los.",
       "**Haal de achterkant eraf.**",
-      "**Zoek de herstelknop** op de printplaat, rechts van de uitsparing in de metalen afschermplaat en onder het ronde sensorvenster. Het is niet de resetknop op de behuizing.",
+      "**Zoek de herstelknop** op de printplaat, rechts van de uitsparing in het schild, onder het sensorvenster.",
       "**Houd de knop ingedrukt en steek de USB-C-kabel** van deze computer erin.",
-      "**Laat na ongeveer 2 seconden los.** Het scherm blijft zwart, dat is normaal."
+      "**Laat na 2 seconden los.** Een donker scherm is normaal."
     ],
     "drivers": {
       "win": "Probeer het paneel eerst te vinden: klik op Verbinden en zoek naar USB Device (1f3a:efe8). Verschijnt het niet (of gaat het niet open), geef het dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",

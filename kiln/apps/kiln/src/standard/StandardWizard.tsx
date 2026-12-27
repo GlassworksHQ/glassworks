@@ -1,19 +1,19 @@
 'use client';
-// The standard flow's page for a frame whose install ran on its own screens (a device frame's page): the same shell,
-// rail, set-up screens, Done, error screen and "your turn" sheet as the wizard's (wizard/screens.tsx), on any frame's
-// StandardSession. The routes are useRouteSync's, as the wizard's are: /<frame>/set-up, /set-up/wifi, …, /done.
+// The standard flow's page for a frame whose install ran on its own screens (a device frame's page): the same Uplight
+// shell, rail, set-up screens, Done, error screen and "your turn" sheet as the wizard's (wizard/screens.tsx), on any
+// frame's StandardSession. The routes are useRouteSync's, as the wizard's are: /<frame>/set-up, /set-up/wifi, …, /done.
 import { useDisplayFrame } from '../i18n/frameNames';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
 import { wizardDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { DevicePreviewStage, PanelStage, StackStage } from '../components/UplightStage';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
 import { announce, benchOf } from '../wizard/Wizard';
-import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import type { Entry } from '../wizard/registry';
 import { ROUTES, status } from '../wizard/routes';
-import { Browser, Done, Failure, SetUp, Waiting, YourTurn } from '../wizard/screens';
+import { Browser, Done, Failure, SetUp, Waiting, WrongFrameScreen, YourTurn } from '../wizard/screens';
 import { stackLevel, standardRail } from '../wizard/state';
 import { useRouteSync } from '../wizard/useRouteSync';
 import type { StandardSession } from './session';
@@ -33,21 +33,43 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
     document.title = s.ask ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name });
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
+  const unsupported = chip?.kind === 'bad';
+  const wifiSsid = s.screen === 'setup' && s.setup.phase === 'wifi' ? (s.setup.on?.ssid ?? s.setup.joining?.ssid) : undefined;
+  const stage = unsupported
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+    : s.wrongFrame
+    ? <DevicePreviewStage frameId={s.wrongFrame.id} dim off label={s.wrongFrame.name} />
+    : s.screen === 'error'
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={s.failure?.wrote || s.failure?.backup || s.backup ? 'kept' : 'none'} />
+    : s.screen === 'done'
+    ? <PanelStage frameId={f.id} awake lamp={{ height: 1, cool: true }} />
+    : <PanelStage frameId={f.id} awake={false} subtitle={wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined} lamp={{ height: 1 }} />;
+
   return (
-    <Shell bench={bench} diagnostic={wizardDiagnostic(s)} steps={standardRail(s, before, f.steps)} level={stackLevel(s)} error={s.screen === 'error'} chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
-      href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}>
-      {chip?.kind === 'bad' ? <Browser />
+    <Shell
+      bench={bench}
+      diagnostic={wizardDiagnostic(s)}
+      steps={standardRail(s, before, f.steps)}
+      level={stackLevel(s)}
+      error={s.screen === 'error' || !!s.wrongFrame}
+      chip={s.ask ? { kind: 'work', text: t('wizard.yourTurn') } : chip}
+      stage={stage}
+      href={status(s) === 'idle' ? (r) => base + ROUTES[r] : undefined}
+    >
+      {unsupported ? <Browser />
+        : s.wrongFrame ? (
+          <WrongFrameScreen
+            detected={s.wrongFrame}
+            expectedName={f.name}
+            onSwitch={() => { session.close(); }}
+            onDismiss={() => { session.dismissWrongFrame(); }}
+          />
+        )
         : s.screen === 'setup' ? <SetUp {...sp} />
         : s.screen === 'done' ? <Done {...sp}>{outcome}</Done>
         : s.screen === 'error' ? <Failure s={s} session={session} />
         : <Waiting setup={{ phase: 'waiting', note: '' }} />}
       <YourTurn s={s} session={session} asks={{ connect: f.connect }} the={f.the} />
-      <WrongFrameDialog
-        detected={s.wrongFrame}
-        expectedName={f.name}
-        onSwitch={() => { session.close(); }}
-        onDismiss={() => { session.dismissWrongFrame(); }}
-      />
       <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, f.connect, undefined, f.silent)}</p>
     </Shell>
   );

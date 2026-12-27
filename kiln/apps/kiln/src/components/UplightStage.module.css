@@ -1,0 +1,381 @@
+/* Shared Uplight right-column stage (top on phones): one lamp standing on the bottom edge / hairline. */
+.stage {
+  position: relative;
+  width: 100%;
+  min-height: 440px;
+  height: clamp(460px, calc(100dvh - 148px), 660px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 16px 12px 54px;
+  overflow: visible;
+}
+
+.hairline {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 28px;
+  height: 1px;
+  background: var(--edge);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.lampWrap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.lampPos {
+  --x: 50%;
+  --y: calc(100% - 28px);
+  --gw: 760px;
+  --gh: 440px;
+  --sl: 220px;
+  --u: 40px;
+}
+
+.content {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+/* ---- Glass stack (Firing, Error, Undo) ---- */
+.towerArea {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.towerWrap {
+  position: relative;
+  width: 240px;
+  max-width: 72%;
+  color: var(--fg);
+}
+
+.towerSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.towerSvg path {
+  transition: fill-opacity 0.5s var(--lamp-ease), stroke-opacity 0.5s var(--lamp-ease);
+}
+
+.towerLabels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.towerLabel {
+  position: absolute;
+  left: calc(100% - 4px);
+  transform: translateY(-50%);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.25;
+  white-space: nowrap;
+  color: var(--fg);
+  opacity: 0;
+  transition: opacity 0.45s var(--lamp-ease);
+}
+
+.towerLabel.on {
+  opacity: 1;
+}
+
+.aside {
+  position: absolute;
+  top: 24px;
+  right: 8px;
+  width: 92px;
+  text-align: center;
+  color: var(--fg);
+  transition: opacity 0.4s var(--lamp-ease), transform 0.5s var(--lamp-ease);
+}
+
+.aside svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.aside span {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  margin-top: 6px;
+  white-space: nowrap;
+}
+
+.aside.miss span {
+  color: var(--muted);
+}
+
+/* ---- Recovery board grounded above the ember lamp ---- */
+.recoveryWrap {
+  width: min(100%, 420px);
+  margin-top: auto;
+  padding-bottom: 12px;
+  transition: opacity 0.35s var(--lamp-ease);
+}
+
+.recoveryWrap.dim {
+  opacity: 0.62;
+}
+
+/* Blend the recovery illustration calmly onto the Uplight ground while keeping contrast in light & dark mode */
+.recoveryWrap :global(.recview) {
+  border-radius: 20px;
+  border: 1px solid var(--edge);
+  background: color-mix(in srgb, var(--night) 96%, var(--fg));
+}
+
+@media (prefers-color-scheme: dark) {
+  .recoveryWrap :global(.recview) {
+    background: transparent;
+    border-color: transparent;
+  }
+}
+
+.recoveryWrap :global(.guide-controls) {
+  padding: 2px 12px 8px;
+  color: var(--s-mu);
+}
+
+.recoveryWrap :global(.guide-controls button) {
+  color: var(--s-fg);
+}
+
+@media (prefers-color-scheme: light) {
+  .recoveryWrap :global(.recview) {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 14%, transparent);
+  }
+}
+
+/* ---- Panel on the wall (Set up & Done) ---- */
+.panelArea {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 18px;
+}
+
+.panelFrame {
+  position: relative;
+  width: min(100%, 420px);
+  aspect-ratio: 2 / 1;
+  border-radius: 6px;
+  background: var(--night);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
+  overflow: hidden;
+}
+
+.panelFrame.square {
+  width: min(100%, 260px);
+  aspect-ratio: 1 / 1;
+}
+
+.panelFrame.portrait {
+  width: min(100%, 210px);
+  aspect-ratio: 3 / 5;
+}
+
+.panelScreen {
+  position: absolute;
+  inset: 9px;
+  border-radius: 3px;
+  background: var(--night);
+  color: var(--s-fg);
+  overflow: hidden;
+}
+
+.panelWelcome {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 12px 16px 26px;
+  text-align: center;
+  transition: opacity 0.55s var(--lamp-ease);
+}
+
+.panelWelcome b {
+  position: relative;
+  z-index: 1;
+  font-weight: 500;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+  color: var(--s-fg);
+  margin-top: 4px;
+}
+
+.panelWelcome span {
+  position: relative;
+  z-index: 1;
+  font-size: 12.5px;
+  color: var(--s-mu);
+}
+
+.panelMark {
+  position: relative;
+  z-index: 1;
+  color: var(--s-fg);
+}
+
+.panelInnerLamp {
+  --x: 50%;
+  --y: calc(100% - 7px);
+  --h: 0.9;
+  --gw: 380px;
+  --gh: 170px;
+  --sl: 92px;
+  --u: 16px;
+  z-index: 0;
+}
+
+.panelRender {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+  transition: opacity 0.6s var(--lamp-ease);
+}
+
+/* ---- Detected / morph device above the lamp ---- */
+.deviceWrap {
+  width: 100%;
+  margin-top: auto;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.deviceWrap.dim,
+.deviceDim {
+  opacity: 0.65;
+}
+
+/* ---- Phone / narrow viewports (<= 860px) ---- */
+@media (max-width: 860px) {
+  .stage {
+    min-height: 0;
+    height: auto;
+    max-height: none;
+    padding: 8px 0 24px;
+  }
+
+  .stage.stageCompact {
+    min-height: 186px;
+  }
+
+  .hairline {
+    bottom: 8px;
+    opacity: 1;
+  }
+
+  .lampPos {
+    --y: calc(100% - 8px);
+    --gw: 520px;
+    --gh: 180px;
+    --sl: 146px;
+    --u: 24px;
+  }
+
+  .towerArea {
+    min-height: 162px;
+    padding-bottom: 6px;
+  }
+
+  .towerWrap {
+    width: 120px;
+  }
+
+  .towerLabels {
+    display: none;
+  }
+
+  .aside {
+    top: 10px;
+    right: 6px;
+    width: 58px;
+  }
+
+  .aside span {
+    font-size: 11.5px;
+    margin-top: 4px;
+  }
+
+  .recoveryWrap {
+    width: min(100%, 340px);
+    padding-bottom: 4px;
+  }
+
+  .panelArea {
+    min-height: 162px;
+    padding-bottom: 6px;
+  }
+
+  .panelFrame {
+    width: min(100%, 290px);
+  }
+
+  .panelFrame.square {
+    width: 152px;
+  }
+
+  .panelFrame.portrait {
+    width: 108px;
+  }
+
+  .panelWelcome b {
+    font-size: 14px;
+  }
+
+  .panelWelcome span {
+    font-size: 11px;
+  }
+
+  .panelInnerLamp {
+    --gw: 260px;
+    --gh: 110px;
+    --sl: 68px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .towerSvg path,
+  .aside,
+  .towerLabel,
+  .recoveryWrap,
+  .panelWelcome,
+  .panelRender {
+    transition: none;
+  }
+}
