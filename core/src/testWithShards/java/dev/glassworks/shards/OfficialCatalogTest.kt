@@ -18,7 +18,7 @@ class OfficialCatalogTest {
 
     private fun entry(id: String = "chime", version: String = "0.2.0", gwp: Any? = JSONObject.NULL) = JSONObject()
         .put("id", id).put("name", "Chime").put("description", "Rings.").put("version", version)
-        .put("publisher", "Glassworks").put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26)
+        .put("publisher", "Glassworks").put("apiVersion", 1).put("minSdk", 26)
         .put("abis", listOf("arm64-v8a")).put("uses", listOf("network", "speaker")).put("requires", listOf("speaker"))
         .put("key", key).put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/$id")
         .put("gwp", gwp)

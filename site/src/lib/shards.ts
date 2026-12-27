@@ -17,9 +17,8 @@ export type Shard = {
   /** its key's fingerprint, as the panel shows it */
   key: string;
   source: string;
-  /** the oldest Android and Glassworks it runs on */
+  /** the oldest Android it runs on */
   android: string;
-  app: string;
   /** hardware it needs, in the words a frame's `provides` uses */
   requires: string[];
   /** the signed package on GitHub; none before its first release */
@@ -36,9 +35,8 @@ const iconFile = (id: string) => path.join(process.cwd(), "..", "shards", id, "s
 export const shards: Shard[] = catalog.shards.map((s) => {
   const android = ANDROID[s.minSdk];
   if (!android) throw new Error(`shards/catalog.json: ${s.id} has minSdk ${s.minSdk}, which src/lib/shards.ts has no Android version for`);
-  const app = s.minApp.replace(/\.0$/, "");
   return {
-    id: s.id, name: s.name, version: s.version, publisher: s.publisher, license: s.license, key: s.key, source: s.source, android, app,
+    id: s.id, name: s.name, version: s.version, publisher: s.publisher, license: s.license, key: s.key, source: s.source, android,
     requires: s.requires,
     ...(s.gwp && { download: { url: s.gwp.url, bytes: s.gwp.size } }),
     icon: fs.readFileSync(iconFile(s.id), "utf8"),

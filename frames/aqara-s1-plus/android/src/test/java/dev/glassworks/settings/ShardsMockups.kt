@@ -62,7 +62,7 @@ class ShardsMockups {
 
     private fun gwp(id: String, name: String, version: String, publisher: String, uses: List<String>, signer: ShardSigningKey = key): ByteArray {
         val dex = File(work, "$id-$version.dex").apply { writeText("dex\n035\u0000 $id") }
-        val m = ShardManifest(id, name, version, publisher, "com.example.$id.Main", 1, "1.2.0", 26, emptyList(), uses)
+        val m = ShardManifest(id, name, version, publisher, "com.example.$id.Main", 1, 26, emptyList(), uses)
         return File(work, "$id-$version.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), signer) }.readBytes()
     }
 
@@ -84,7 +84,7 @@ class ShardsMockups {
         if (intercomInstalled) host.store.install(gwp("intercom", "Intercom", "0.1.0", "Glassworks", listOf("network", "microphone", "speaker"), glassworks).inputStream())
         fun entry(id: String, name: String, version: String, uses: List<String>, requires: List<String>, description: String) = org.json.JSONObject()
             .put("id", id).put("name", name).put("description", description).put("version", version).put("publisher", "Glassworks")
-            .put("apiVersion", 1).put("minApp", "1.2.0").put("minSdk", 26).put("abis", org.json.JSONArray(emptyList<String>())).put("uses", org.json.JSONArray(uses)).put("requires", org.json.JSONArray(requires))
+            .put("apiVersion", 1).put("minSdk", 26).put("abis", org.json.JSONArray(emptyList<String>())).put("uses", org.json.JSONArray(uses)).put("requires", org.json.JSONArray(requires))
             .put("key", glassworks.publicKey.fingerprint).put("license", "MIT").put("source", "https://github.com/GlassworksHQ/glassworks/tree/main/shards/$id")
             .put("gwp", org.json.JSONObject().put("url", OfficialCatalog.url(id, version)).put("sha256", "0".repeat(64)).put("size", 1))
         val text = org.json.JSONObject().put("format", 1).put("shards", org.json.JSONArray(listOf(
@@ -92,7 +92,7 @@ class ShardsMockups {
             entry("intercom", "Intercom", "0.2.0", listOf("network", "microphone", "speaker"), listOf("microphone", "speaker"), "Turns the panel into an intercom."),
         ))).toString()
         val installer = CatalogInstaller(host.store, { _, _, _ -> error("no downloads in a mock-up") }, File(work, "downloads"), { 8L shl 30 }, {})
-        return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, "1.2.0", 34, "armeabi-v7a")) { true }
+        return CatalogPage(OfficialCatalog.parse(text, official = { true }), host.store, installer, ShardPanel(1, 34, "armeabi-v7a")) { true }
     }
 
     /**
@@ -163,7 +163,7 @@ class ShardsMockups {
         b.post(ManageShards.CANCEL, mapOf("csrf" to b.csrf(), "t" to t))
         // A new shard's install screen.
         f.now += 31_000
-        val m = ShardManifest("intercom", "Intercom", "0.9.0", "Example Labs", "com.example.intercom.Main", 1, "1.2.0", 26, emptyList(), listOf("network", "microphone", "speaker", "camera"))
+        val m = ShardManifest("intercom", "Intercom", "0.9.0", "Example Labs", "com.example.intercom.Main", 1, 26, emptyList(), listOf("network", "microphone", "speaker", "camera"))
         val dex = File(work, "intercom.dex").apply { writeText("dex\n035\u0000 intercom") }
         val gwp = File(work, "intercom.gwp").also { ShardPackageWriter.write(it, m, linkedMapOf("classes.dex" to dex, "icon.svg" to File(work, "icon.svg").apply { writeText("<svg/>") }, "words/en.json" to File(work, "words/en.json").apply { parentFile.mkdirs(); writeText("{}") }), key) }.readBytes()
         val boundary = "----gwmockup"

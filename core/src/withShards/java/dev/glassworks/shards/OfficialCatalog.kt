@@ -41,7 +41,6 @@ class OfficialCatalog(val entries: List<Entry>) {
         val version: String,
         val publisher: String,
         val apiVersion: Int,
-        val minApp: String,
         val minSdk: Int,
         /** The ABIs it has native code for; empty when it has none and runs on any. */
         val abis: List<String>,
@@ -77,7 +76,7 @@ class OfficialCatalog(val entries: List<Entry>) {
         val REQUIRES: List<String> = listOf("microphone", "speaker", "camera")
 
         private val FIELDS = listOf(
-            "id", "name", "description", "version", "publisher", "apiVersion", "minApp", "minSdk", "abis", "uses",
+            "id", "name", "description", "version", "publisher", "apiVersion", "minSdk", "abis", "uses",
             "requires", "key", "license", "source", "gwp",
         )
         private val GWP_FIELDS = setOf("url", "sha256", "size")
@@ -154,7 +153,6 @@ class OfficialCatalog(val entries: List<Entry>) {
 
             val id = str("id").takeIf(ID::matches) ?: formatError("id must be 2 to 32 lowercase letters and digits")
             val version = str("version").takeIf(SEMVER::matches) ?: formatError("version must be MAJOR.MINOR.PATCH")
-            val minApp = str("minApp").takeIf(SEMVER::matches) ?: formatError("minApp must be MAJOR.MINOR.PATCH")
             val uses = list("uses", ShardManifest.USES)
             val requires = list("requires", REQUIRES)
             if (!uses.containsAll(requires)) formatError("requires names hardware it doesn't use")
@@ -174,7 +172,7 @@ class OfficialCatalog(val entries: List<Entry>) {
             }
             return Entry(
                 id = id, name = str("name"), description = str("description"), version = version,
-                publisher = str("publisher"), apiVersion = int("apiVersion"), minApp = minApp, minSdk = int("minSdk"),
+                publisher = str("publisher"), apiVersion = int("apiVersion"), minSdk = int("minSdk"),
                 abis = list("abis", ShardManifest.ABIS), uses = uses, requires = requires, key = key,
                 license = str("license"), source = str("source"), gwp = gwp,
             )

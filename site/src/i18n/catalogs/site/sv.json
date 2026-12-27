@@ -612,7 +612,6 @@
   "shard.guide": "Konfigurationsguide",
   "shard.download": "Ladda ner paketet",
   "shard.android": "Android {version} och senare",
-  "shard.app": "Glassworks {version} eller senare",
   "shard.version": "Version",
   "shard.about": "Om den här sharden",
   "shard.publisher": "Utgivare",

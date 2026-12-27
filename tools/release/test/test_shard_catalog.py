@@ -34,7 +34,7 @@ shard {
 
 ENTRY = {
     "id": "chime", "name": "Chime", "description": "Rings.", "version": "0.2.0", "publisher": "Glassworks",
-    "apiVersion": 1, "minApp": "1.2.0", "minSdk": 26, "abis": ["arm64-v8a"], "uses": ["network", "speaker"],
+    "apiVersion": 1, "minSdk": 26, "abis": ["arm64-v8a"], "uses": ["network", "speaker"],
     "requires": ["speaker"], "key": KEY, "license": "MIT",
     "source": "https://github.com/GlassworksHQ/glassworks/tree/main/shards/chime", "gwp": None,
 }
@@ -142,7 +142,6 @@ class Catalog(unittest.TestCase):
     def test_bad_values_fail(self):
         for change, message in (
             ({"id": "Chime"}, "id must be"),
-            ({"minApp": "1.2"}, "minApp must be"),
             ({"minSdk": True}, "minSdk must be"),
             ({"abis": ["mips"]}, "abis must list"),
             ({"abis": ["x86", "arm64-v8a"]}, "abis must be sorted"),
@@ -198,7 +197,7 @@ class Release(unittest.TestCase):
             c.check_released(e, other, self.keys)
 
     def test_a_manifest_or_key_that_disagrees_fails(self):
-        for data, message in ((gwp({"abis": []}), "manifest's abis"), (gwp({"minApp": "1.3.0"}), "manifest's minApp"),
+        for data, message in ((gwp({"abis": []}), "manifest's abis"), (gwp({"apiVersion": 2}), "manifest's apiVersion"),
                               (gwp(key=f"{'33' * 32} {SLH}"), "isn't signed with key")):
             with self.subTest(message=message), self.assertRaisesRegex(ValueError, message):
                 c.check_released(released(data), data, self.keys)

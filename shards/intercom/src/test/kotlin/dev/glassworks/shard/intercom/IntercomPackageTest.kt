@@ -29,9 +29,9 @@ class IntercomPackageTest {
             assertEquals(abi, listOf("libbaresip.so", "libintercom.so", "libre.so"), libs)
         }
         // The S1 (armeabi-v7a, Android 10) and an Android 8 tablet (arm64) can install it.
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 29, abi = "armeabi-v7a")))
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 26, abi = "arm64-v8a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 29, abi = "armeabi-v7a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 26, abi = "arm64-v8a")))
         // A panel whose ABI has no baresip can't.
-        assertNotNull(shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 34, abi = "riscv64")))
+        assertNotNull(shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 34, abi = "riscv64")))
     }
 }
