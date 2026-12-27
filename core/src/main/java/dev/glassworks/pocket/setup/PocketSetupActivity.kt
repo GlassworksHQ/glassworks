@@ -166,7 +166,7 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun showWelcome() {
-        val w = WelcomeScene(this)
+        val w = WelcomeScene(this, fitTitleWords = true)
         w.onStart = { if (step == Step.WELCOME) begin() }
         // Its glass gets ready beside the app's own start.
         @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also(windowManager.defaultDisplay::getRealMetrics)
