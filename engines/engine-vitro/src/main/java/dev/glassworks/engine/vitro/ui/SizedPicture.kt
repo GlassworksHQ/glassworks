@@ -305,7 +305,7 @@ internal class SizedPicture(
     /** The key the usual, small picture of this address is cached under, as [VitroCardContext.loadImage] has it; null for one it doesn't cache there. */
     private fun smallKey(): String? = url?.trim()?.takeUnless {
         it.startsWith("data:", ignoreCase = true) || MediaSourceResolver.isMediaSource(it) || VitroCardContext.isLive(it)
-    }?.let(ctx::absoluteUrl)
+    }?.let(ctx::absoluteUrl)?.let { if (public) "$it#public" else it }
 
     /**
      * Shows a copy of [bitmap] as small as pictures were before: there's no room for it, or the page has gone far from it. The one the

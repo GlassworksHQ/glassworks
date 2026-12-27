@@ -657,6 +657,37 @@ class SharpCardsTest {
     }
 
     @Test
+    fun publicAndSignedInLoadsDoNotShareCacheEntries() {
+        val secret = photoJpeg(300, 200)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/private.jpg") { ex ->
+                if (ex.requestHeaders.getFirst("Authorization") == "Bearer tok") {
+                    ex.responseHeaders.add("Content-Type", "image/jpeg")
+                    ex.sendResponseHeaders(200, secret.size.toLong())
+                    ex.responseBody.use { it.write(secret) }
+                } else {
+                    ex.sendResponseHeaders(403, -1)
+                    ex.close()
+                }
+            }
+            start()
+        }
+        server = srv
+        val ctx = makeCtx(srv.address.port)
+        var authed: Bitmap? = null
+        var authedDone = false
+        ctx.loadImage("/local/private.jpg", public = false) { bmp -> authed = bmp; authedDone = true }
+        drainMain { authedDone }
+        assertNotNull("signed-in load succeeds", authed)
+
+        var pub: Bitmap? = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        var pubDone = false
+        ctx.loadImage("/local/private.jpg", public = true) { bmp -> pub = bmp; pubDone = true }
+        drainMain { pubDone }
+        assertNull("public load must not reuse signed-in cache entry", pub)
+    }
+
+    @Test
     fun miniMediaPlayerReleasesBudgetAndSharpEntryWhenArtClearedOrReplacementFails() {
         val wide = photoJpeg(1920, 1080)
         val missingGate = CountDownLatch(1)
