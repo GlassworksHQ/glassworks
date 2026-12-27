@@ -86,6 +86,20 @@
       "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/lululemon-mirror-1.1/tools/root/overlays/hotspot-name (built with frames/lululemon-mirror-1.1/tools/root/overlays/build.sh)"
     },
     {
+      "name": "vth-rro-hotspot-name",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/vth-overlays/v1.0.0/hotspot-name.apk",
+      "sha256": "224a2336d9b10b477b5507f30d58bb96832c0537b66013b0fef13deab5b6435c",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/dahua-vth5341g/tools/root/overlays/hotspot-name (built with frames/dahua-vth5341g/tools/root/overlays/build.sh)"
+    },
+    {
+      "name": "vth-rro-boot-strings",
+      "url": "https://github.com/GlassworksHQ/glassworks/releases/download/blobs/vth-overlays/v1.0.0/boot-strings.apk",
+      "sha256": "edfc22116a27f1e541c48abed51ab2883b3ccd1c5ce61d68b1b7a6c479746db8",
+      "license": "MIT",
+      "source": "https://github.com/GlassworksHQ/glassworks/tree/main/frames/dahua-vth5341g/tools/root/overlays/boot-strings (built with frames/dahua-vth5341g/tools/root/overlays/build.sh)"
+    },
+    {
       "name": "magisk",
       "url": "https://github.com/topjohnwu/Magisk/releases/download/v31.1/Magisk-v31.1.apk",
       "sha256": "89cefac0a318afa39fb3880c45c87b036c05bc1ebf02a7a715b7f8d7c26ac6e7",
