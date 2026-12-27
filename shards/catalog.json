@@ -88,7 +88,6 @@
       "version": "1.0.0",
       "publisher": "Glassworks",
       "apiVersion": 2,
-      "minApp": "1.2.0",
       "minSdk": 26,
       "abis": [],
       "uses": ["network"],

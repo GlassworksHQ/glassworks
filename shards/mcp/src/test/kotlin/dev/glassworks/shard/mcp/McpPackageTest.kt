@@ -36,11 +36,11 @@ class McpPackageTest {
         assertTrue("en" in shard.languages)
 
         // Pure Kotlin: installable on both 32-bit and 64-bit panels with SDK apiVersion 2+.
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")))
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, appVersion = "1.2.0", sdkInt = 35, abi = "arm64-v8a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 27, abi = "armeabi-v7a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 35, abi = "arm64-v8a")))
         assertEquals(
             ShardRefusal.Kind.API_VERSION,
-            shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 35, abi = "arm64-v8a"))?.kind,
+            shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 35, abi = "arm64-v8a"))?.kind,
         )
         assertEquals(shard.publisher, ShardPackage.open(file, expectedKey = shard.publisher).publisher)
     }
