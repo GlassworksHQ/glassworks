@@ -1,7 +1,7 @@
 /* Kiln Uplight wizard shell: centered step rail in header, two-column desktop (words on ground, stage in light),
    naturally-scrolling phone layout with stage at top. Scoped to .page so LAN setup and PR 2 pages stay untouched. */
 .page {
-  width: min(100%, 1140px);
+  width: min(100%, 1280px);
   min-height: 100dvh;
   margin: 0 auto;
   padding: 0 clamp(20px, 3.2vw, 36px);
@@ -237,21 +237,21 @@
   }
 }
 
-/* ---- Two-column desktop layout ---- */
+/* ---- Two-column desktop layout: steady text measure on the left, generous stage in the light on the right ---- */
 .layout {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-  column-gap: clamp(32px, 4.8vw, 68px);
+  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  column-gap: clamp(32px, 5vw, 72px);
   align-items: start;
-  padding-top: 28px;
+  padding-top: 0;
   padding-bottom: 24px;
 }
 
 /* When .layout also carries .howto (for Connect tests), keep the two-column Uplight proportions */
 .layout:global(.howto) {
-  grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-  column-gap: clamp(32px, 4.8vw, 68px);
+  grid-template-columns: minmax(0, 500px) minmax(0, 1fr);
+  column-gap: clamp(32px, 5vw, 72px);
 }
 
 .col {
@@ -259,17 +259,26 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  min-height: calc(100dvh - 124px);
+  padding-top: 28px;
+  min-height: calc(100dvh - 96px);
 }
 
 .stageCol {
   grid-column: 2;
   min-width: 0;
   position: sticky;
-  top: 76px;
+  top: 68px;
   display: flex;
   flex-direction: column;
   align-items: stretch;
+}
+
+@media (max-width: 1120px) and (min-width: 861px) {
+  .layout,
+  .layout:global(.howto) {
+    grid-template-columns: minmax(0, 440px) minmax(0, 1fr);
+    column-gap: 32px;
+  }
 }
 
 /* ---- Uplight ground styling for screens mounted inside the Uplight shell ----
@@ -325,6 +334,48 @@
 .page .col :global(.hands) {
   background: var(--glass);
   border-color: var(--edge);
+}
+
+/* Status colors live on 6–8 px dots only: keep labels neutral on Install "Your turn" and Done "Silent updates". */
+.page .col :global(.prow.turn .plabel) {
+  color: var(--fg);
+}
+
+.page .col :global(.su) {
+  border-radius: 18px;
+  padding: 14px 18px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.page .col :global(.su i) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.page .col :global(.su i::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+
+.page .col :global(.su i.y::before) {
+  background: var(--green);
+}
+
+.page .col :global(.su i.w::before) {
+  background: var(--amber);
+}
+
+.page .col :global(.su i.n) {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 /* Calm scanning hairline on Wi-Fi load (override .wait's card padding/border) */
@@ -550,7 +601,14 @@
 
   .col {
     order: 2;
+    padding-top: 0;
     min-height: 0;
+  }
+
+  /* On phones, let the Dashboard list grow naturally instead of clipping a card mid-height inside an inner scroller. */
+  .page .col :global(.card) [role="radiogroup"] {
+    max-height: none;
+    overflow: visible;
   }
 
   .col > :global(.card) > h2,
@@ -592,8 +650,11 @@
     width: 100%;
   }
 
+  .page .col :global(.foot-main > .btn.ghost) {
+    width: 100%;
+  }
+
   .page .col :global(.foot > .btn.back) {
-    order: 4;
     align-self: flex-start;
     height: auto;
     min-height: 44px;

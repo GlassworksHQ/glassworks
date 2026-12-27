@@ -219,7 +219,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
   );
 
   if (stage !== undefined) {
-    const topBadge = badge && badge.kind !== 'ok' ? badge : undefined;
+    const srOnlyBadge = badge && badge.kind === 'bad' && !error ? badge.text : undefined;
     return (
       <LinkContext.Provider value={Link}>
         <div className={u.page}>
@@ -260,10 +260,15 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
             </nav>
 
             <span className={u.topEnd}>
+              {srOnlyBadge && <span className="visually-hidden">{srOnlyBadge}</span>}
               <LanguagePicker />
-              {topBadge && <span className={`chip ${topBadge.kind}`}><span className="dot" />{topBadge.text}</span>}
               <Dialog.Root open={sheet} onOpenChange={setSheet}>
-                <Dialog.Trigger className={u.phoneStepBtn}>
+                <Dialog.Trigger
+                  className={u.phoneStepBtn}
+                  aria-label={allDone
+                    ? t('shell.stepsTrigger.done')
+                    : t('shell.stepsTrigger', { status: t('shell.stepOf', { at, count: steps.length }), current: curName })}
+                >
                   {allDone ? t('shell.done') : t('shell.stepOf', { at, count: steps.length })}
                 </Dialog.Trigger>
                 <Dialog.Portal>
@@ -282,7 +287,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
 
           <div className={`${u.layout}${howto ? ' howto' : ''}`}>
             <main className={u.col} ref={main}>
-              <NavContext.Provider value={{ ...nav, report: reportUnder }}>{children}</NavContext.Provider>
+              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true }}>{children}</NavContext.Provider>
               <div className={u.utilityFoot}>
                 {locked && lock && <span className={u.lockLine}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</span>}
                 {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}

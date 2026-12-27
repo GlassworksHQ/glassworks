@@ -7,7 +7,6 @@ import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
 import type { DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize } from '@glassworks/kiln-core';
-import { hostOs } from './explain';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -34,6 +33,54 @@ import { upperFirst } from '../i18n/made';
 type P = { s: WizardState; session: Session; frame: KilnFrame };
 /** The standard flow's screens (every frame's steps after its install): any frame's session, the frame as the flow reads it. */
 type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
+
+type ClientOs = 'win' | 'linux' | 'cros' | 'other';
+
+function detectClientOs(): ClientOs {
+  if (typeof navigator === 'undefined') return 'other';
+  const ua = navigator.userAgent;
+  if (/Android/.test(ua)) return 'other';
+  if (/CrOS/.test(ua)) return 'cros';
+  if (/Windows/.test(ua)) return 'win';
+  if (/Linux/.test(ua)) return 'linux';
+  return 'other';
+}
+
+/** True when Failure represents a cancelled / empty recovery device picker (NotFoundError), distinct from USB refusals. */
+export function isConnectNotFound(f: WizardState['failure']): boolean {
+  return Boolean(f && f.connectHelp && f.at === 1 && !f.wrote && !f.raw);
+}
+
+/** Frame- and OS-specific step texts for Nothing found, shared by the visible list and live screen-reader announcement. */
+export function notFoundStepTexts(
+  t: ReturnType<typeof useKilnT>,
+  os: ClientOs,
+  frame?: Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>,
+): { step1: string; step2: string; step3: string; showGuide: boolean } {
+  const step1 = t('failure.notPicked.step1');
+  const step2 = frame?.recovery.uart
+    ? t('failure.notPicked.step2.uart')
+    : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
+      ? t('failure.notPicked.step2.adb')
+      : frame?.recovery.button?.bridge
+        ? t('failure.notPicked.step2.bridge')
+        : t('failure.notPicked.step2.button');
+  if (os === 'win') {
+    return {
+      step1,
+      step2,
+      step3: frame?.drivers.winHelp ?? t('failure.notPicked.step3.win'),
+      showGuide: true,
+    };
+  }
+  if (os === 'linux') {
+    return { step1, step2, step3: t('failure.notPicked.step3.linux'), showGuide: true };
+  }
+  if (os === 'cros') {
+    return { step1, step2, step3: t('failure.notPicked.step3.cros'), showGuide: false };
+  }
+  return { step1, step2, step3: t('failure.notPicked.step3.mac'), showGuide: false };
+}
 
 /** True during the brief post-connect handoff before backup/flash progress starts, when nothing has changed yet. */
 export function isFoundState(s: WizardState, writesLoader: boolean): boolean {
@@ -91,6 +138,15 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
 
   if (waitingForBrowser) {
     const listed = restartBusy ? frame.asks.connect.pick : frame.felPick;
+    const pickGuidance = restartBusy
+      ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })
+      : uart
+        ? rich(t, 'connect.waiting.pickUart', { pick: <code>{listed}</code>, the })
+        : adbLoader
+          ? rich(t, 'connect.waiting.pickAdb', { pick: <code>{listed}</code> })
+          : pads
+            ? rich(t, 'connect.waiting.pickBridge', { pick: <code>{listed}</code> })
+            : rich(t, 'connect.waiting.pickButton', { pick: <code>{listed}</code> });
     return (
       <section className="card" aria-labelledby="h">
         <p className={x.eyebrow}>
@@ -99,13 +155,21 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
         </p>
         <h2 id="h">{t('connect.waiting.title')}</h2>
         <p className="lede">
-          {restartBusy
-            ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })
-            : t('connect.waiting.lede')}
+          {undo
+            ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
+            : restartBusy
+              ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })
+              : t('connect.waiting.lede')}
         </p>
+        {note && (
+          <Note tone="info" title={note.title}>
+            {note.body}
+            {note.link && <>{' '}<a className="link" href={note.link.href} target="_blank" rel="noopener">{note.link.text}</a></>}
+          </Note>
+        )}
         <div className={x.waitingAsk}>
           <BrowserAsk listed={listed} short={frame.short} the={the}>
-            {rich(t, 'connect.waiting.pickBody', { pick: <code>{listed}</code> })}
+            {pickGuidance}
           </BrowserAsk>
         </div>
         <div className={x.connectActs}>
@@ -169,7 +233,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       )}
       {steps?.length ? (
         <div className={x.ticksWrap}>
-          <Instructions steps={steps.map((step) => frameRich(step))} label={t('connect.steps')} />
+          <Instructions key={`${frame.id}:${method?.id ?? ''}`} steps={steps.map((step) => frameRich(step))} label={t('connect.steps')} />
         </div>
       ) : null}
       {s.loaderRestart?.phase === 'ok' && (
@@ -224,7 +288,7 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
       <LastRun />
 
       <div className={x.connectFoot}>
-        <Foot back={undo && s.undo.appsBack ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
+        <Foot keepOrder back={undo && s.undo.appsBack ? { run: () => { void session.click('undo', () => session.openUndo()); } } : undefined} busy={!!s.busy || restartBusy}>
           {!undo ? <Usually time={frame.time?.total} /> : <span />}
           <Dialog.Root>
             <Dialog.Trigger className={`btn ghost ${x.quietPhoto}`}>{t('connect.photo')}</Dialog.Trigger>
@@ -257,14 +321,28 @@ export function WrongFrameScreen({
   expectedName,
   onSwitch,
   onDismiss,
+  onHome,
 }: {
   detected: DetectedFrame;
   expectedName: string;
   onSwitch: () => void;
   onDismiss: () => void;
+  onHome: () => void;
 }) {
   const t = useKilnT();
   const target = detected.hasGlassworks ? `${detected.route}/set-up` : detected.route;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === 'escape') {
+        e.preventDefault();
+        onDismiss();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('keydown', onKey); };
+  }, [onDismiss]);
+
   return (
     <section className="card" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
@@ -289,7 +367,7 @@ export function WrongFrameScreen({
         </button>
       </div>
       <div className={x.footRow}>
-        <Link className={x.quietLink} href="/" onClick={onSwitch}>
+        <Link className={x.quietLink} href="/" onClick={onHome}>
           {t('wrongFrame.chooseAnother')}
         </Link>
       </div>
@@ -349,28 +427,54 @@ function TechLog({ s }: { s: WizardState }) {
   );
 }
 
-/** 4 · Install: the firing (plus the transient Found handoff right after Connect). */
+/** 4 · Install: the firing (plus the transient Checking / Found handoff right after Connect). */
 export function Firing({ s, session, frame }: P) {
   const t = useKilnT();
   const tx = useText();
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { const tick = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(tick); }, []);
+  const [now, setNow] = useState(() => s.progress.started);
+  useEffect(() => {
+    setNow(Date.now());
+    const tick = setInterval(() => { setNow(Date.now()); }, 1000);
+    return () => { clearInterval(tick); };
+  }, []);
   const writesLoader = !!frame.recipe.fel.writes;
 
   if (isFoundState(s, writesLoader)) {
+    const chipConfirmed = s.progress.overall >= 0.01;
+    const the = frame.the ?? `the ${frame.short}`;
+    const stepText = chipConfirmed
+      ? t('wizard.firing.start')
+      : s.progress.title && s.progress.title !== t('wizard.progress.starting')
+        ? tx(s.progress.title)
+        : t('connect.checking.step');
+    const stepSub = s.progress.sub ? tx(s.progress.sub) : '';
+    const hasNextPrompt = Boolean(frame.asks.fastboot);
+    const uartPowerStep = frame.recovery.uart && frame.recovery.power ? frame.recoverySteps?.at(-1) : undefined;
     return (
       <section className="card" aria-labelledby="h">
         <p className={x.eyebrow}>
           <i className={x.dot} aria-hidden="true" />
           {t('connect.found.eyebrow')}
         </p>
-        <h2 id="h">{t('connect.found.title', { short: frame.short })}</h2>
+        <h2 id="h">{chipConfirmed ? t('connect.found.title', { short: frame.short }) : t('connect.checking.title')}</h2>
         <p className="lede">{t('connect.found.lede')}</p>
         <div className={x.foundRow} role="status">
           <i className={x.foundSpin} aria-hidden="true" />
-          <span>{t('connect.found.copying')}</span>
+          <div className={x.foundCopy}>
+            <span>{stepText}</span>
+            {stepSub && <small className={x.foundStepSub}>{stepSub}</small>}
+          </div>
         </div>
-        <div className={x.foundFoot}>{t('connect.found.auto')}</div>
+        {uartPowerStep && !chipConfirmed && (
+          <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
+            {frameRich(uartPowerStep)}
+          </Note>
+        )}
+        <p className="small">{t('connect.found.keepPlugged')}</p>
+        <div className={x.foundFoot}>
+          <span>{hasNextPrompt ? t('connect.found.nextPrompt') : t('connect.found.auto')}</span>
+          <TechLog s={s} />
+        </div>
       </section>
     );
   }
@@ -385,11 +489,13 @@ export function Firing({ s, session, frame }: P) {
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
   const backupPhase = !undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup');
+  const etaText = s.ask ? '' : tx(eta(s, now));
+  const remainingText = etaText.includes('·') ? etaText.split('·').slice(1).join('·').trim() : '';
 
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{undo ? (end ? t('undo.restoring.done') : t('undo.restoring.title')) : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
-      <p className="lede">{end ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp')) : t('firing.lede')}</p>
+      <p className="lede">{end ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp')) : (undo ? t('undo.restoring.lede') : t('firing.lede'))}</p>
 
       <div className={x.nums}>
         <div className={x.bigPct} aria-hidden="true"><span>{pct}</span><i>%</i></div>
@@ -398,13 +504,19 @@ export function Firing({ s, session, frame }: P) {
             <span>{clock(elapsedSec)}</span> <small>{t('firing.elapsed')}</small>
           </div>
           <span className={x.clkSub}>
-            {undo ? t('firing.checkingParts') : frame.time?.total ? <Usually time={frame.time.total} /> : tx(eta(s, now))}
+            {remainingText
+              ? remainingText
+              : undo
+                ? t('firing.checkingParts')
+                : frame.time?.total
+                  ? <Usually time={frame.time.total} />
+                  : ''}
           </span>
         </div>
       </div>
 
       <div className={x.firingProgress}>
-        <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : tx(eta(s, now))} />
+        <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : etaText} />
       </div>
 
       {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
@@ -813,49 +925,52 @@ export function UndoRemove({ s, session, frame }: P) {
 }
 
 /** 9 · When something fails: state first, lamp off, rose 8 px status dot, fix, safe way back, details one click away. */
-export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recoveryHelp'> }) {
+export function Failure({ s, session, help, frame }: { s: WizardState; session: StandardSession; help?: KilnFrame['help']; frame?: Pick<KilnFrame, 'drivers' | 'help' | 'recovery' | 'recoveryHelp' | 'recoveryMethods'> }) {
   const t = useKilnT();
   const st = useSetupT();
   const tx = useText();
   const f = s.failure!;
   const [open, setOpen] = useState(false);
-  const os = useMemo(() => hostOs(), []);
-  const driver = f.connectHelp && frame && os !== 'other'
-    ? (os === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
+  const [os, setOs] = useState<ClientOs>('other');
+  useEffect(() => { setOs(detectClientOs()); }, []);
+  const driverOs: 'win' | 'linux' | 'other' = os === 'win' || os === 'linux' ? os : 'other';
+  const driver = f.connectHelp && frame && driverOs !== 'other'
+    ? (driverOs === 'win' ? (frame.drivers.winHelp ?? frame.drivers.win) : frame.drivers.linux)
     : undefined;
   const recoveryHelp = f.connectHelp ? frame?.recoveryHelp : undefined;
   const retry = () => {
     if (s.flow === 'install' && f.at >= 3) void session.click('resume', () => session.route('resume'));
     else session.retryConnection();
   };
-  const connectNotPicked = Boolean(f.connectHelp && f.at === 1 && !f.wrote);
+  const connectNotFound = isConnectNotFound(f);
   const driverGuide = frame?.help.drivers ?? help?.drivers;
+  const steps = notFoundStepTexts(t, os, frame);
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
-        {connectNotPicked ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
+        {connectNotFound ? t('failure.eyebrow.notPicked') : t('failure.eyebrow.stopped')}
       </p>
       <h2 id="h">{tx(f.title)}</h2>
-      {connectNotPicked && f.happened ? (
+      {connectNotFound && f.happened ? (
         <>
-          <Note tone="ok" role="status">{tx(f.happened)}</Note>
+          <p className="lede" role="status">{t('failure.notPicked.nothingWritten')}</p>
           <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.whatToDo')}</b>
             <ol className={x.stepList}>
               <li>
                 <span className={x.stepNum} aria-hidden="true">1</span>
-                <span>{t('failure.notPicked.step1')}</span>
+                <span>{steps.step1}</span>
               </li>
               <li>
                 <span className={x.stepNum} aria-hidden="true">2</span>
-                <span>{t('failure.notPicked.step2')}</span>
+                <span>{steps.step2}</span>
               </li>
               <li>
                 <span className={x.stepNum} aria-hidden="true">3</span>
                 <span>
-                  {driver ?? t('failure.notPicked.step3')}
-                  {driverGuide && (
+                  {steps.step3}
+                  {steps.showGuide && driverGuide && (
                     <>
                       {' '}
                       <a className="link" href={driverGuide} target="_blank" rel="noopener">
@@ -871,7 +986,13 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       ) : f.happened && f.fix ? (
         <>
           {/* whether the device is safe, always first (docs/design/kiln/system.md, errors) */}
-          <Note tone={f.wrote ? 'info' : 'ok'} role="status">{tx(f.happened)}</Note>
+          {f.wrote ? (
+            <Note tone="info" role="status">{tx(f.happened)}</Note>
+          ) : (
+            <div className={x.plainSafeNote}>
+              <Note tone="ok" role="status">{tx(f.happened)}</Note>
+            </div>
+          )}
           <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.fix')}</b>
             <span>{tx(f.fix)}</span>
@@ -883,24 +1004,31 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       {recoveryHelp && (
         <Note tone="info" title={recoveryHelp.title}>{recoveryHelp.body}</Note>
       )}
-      {!connectNotPicked && <DriverNote os={os} line={driver} guide={driverGuide} />}
+      {!connectNotFound && <DriverNote os={driverOs} line={driver} guide={driverGuide} />}
       {f.backup && (
         <div className={x.step} role="group" aria-label={t('failure.savedBackup')}>
           <BackupDownload backup={f.backup} session={session} stopped />
         </div>
       )}
       <Collapsible.Root open={open} onOpenChange={setOpen} className="tech">
-        <Foot back={null}>
-          <span className={x.helpActions}>
-            <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
-          </span>
-          <span className={x.recoveryActions}>
-            {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
-            {f.wrote
-              ? <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
-              : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
-          </span>
-        </Foot>
+        {connectNotFound ? (
+          <div className={x.notPickedActs}>
+            <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+            <Collapsible.Trigger className={x.quietLink}>{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
+          </div>
+        ) : (
+          <Foot back={null}>
+            <span className={x.helpActions}>
+              <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
+            </span>
+            <span className={x.recoveryActions}>
+              {f.wrote
+                ? <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
+                : <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>}
+              {f.wrote && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+            </span>
+          </Foot>
+        )}
         <Collapsible.Content className="more">
           <ol className="tips">{f.tips.map(([b, tip]) => <li key={b}><b>{tx(b)}</b> {tx(tip)}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
@@ -923,7 +1051,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
 /** `children`: what else the frame offers without USB (a download from the device's own browser), as the card's foot. */
 export function Browser({ children }: { children?: ReactNode } = {}) {
   const t = useKilnT();
-  const secure = typeof window !== 'undefined' && isSecureContext;
+  const [secure, setSecure] = useState(true);
+  useEffect(() => { setSecure(isSecureContext); }, []);
   return (
     <section className="card err" aria-labelledby="h">
       <p className={x.eyebrow}>

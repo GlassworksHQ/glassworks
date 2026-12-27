@@ -1,7 +1,7 @@
 'use client';
 // Home entry gate: renders the Android phone/tablet landing page on Android devices (or ?demo=android in dev/demo builds),
 // and the desktop/browser device picker everywhere else — without modifying Picker.tsx.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Release } from '../device/onDevice/model';
 import { AndroidLanding } from './AndroidLanding';
 import { Picker } from './Picker';
@@ -12,11 +12,12 @@ const demoLoad = async (): Promise<Release> => ({
   state: 'out',
   tag: 'v1.0.0',
   version: '1.0.0',
-  assets: ['glassworks-arm64-v8a-1.0.0.apk'],
+  assets: ['glassworks-arm64-v8a-1.0.0.apk', 'glassworks-armeabi-v7a-1.0.0.apk'],
 });
 
 export function HomeGate() {
   const [mode, setMode] = useState<'picker' | 'android' | 'android-demo' | 'android-got'>('picker');
+  const focusPickerRef = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -35,10 +36,22 @@ export function HomeGate() {
     }
   }, []);
 
+  useEffect(() => {
+    if (mode !== 'picker' || !focusPickerRef.current) return;
+    focusPickerRef.current = false;
+    const heading = document.getElementById('pick');
+    if (!heading) return;
+    if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
+    heading.focus();
+  }, [mode]);
+
   if (mode === 'picker') return <Picker />;
   return (
     <AndroidLanding
-      onBrowseAll={() => { setMode('picker'); }}
+      onBrowseAll={() => {
+        focusPickerRef.current = true;
+        setMode('picker');
+      }}
       initialGot={mode === 'android-got'}
       load={mode === 'android-demo' || mode === 'android-got' ? demoLoad : undefined}
     />

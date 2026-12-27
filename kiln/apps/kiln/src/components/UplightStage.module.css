@@ -1,22 +1,46 @@
-/* Shared Uplight right-column stage (top on phones): one lamp standing on the bottom edge / hairline. */
+/* Shared Uplight right-column stage (top on phones): one fixed lit-line y across every wizard screen,
+   larger desktop drawing (~420–450 px at 1440 px) with proportional glow, and a reserved controls row beneath the line. */
 .stage {
   position: relative;
   width: 100%;
-  min-height: 440px;
-  height: clamp(460px, calc(100dvh - 148px), 660px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 28px;
+  overflow: visible;
+}
+
+/* Fixed-height region above the lit line: identical across Connect, Waiting, Found, Nothing found, Wrong device,
+   multi-method panels, Install, Wi-Fi, Dashboard, and Done so the lit line never jumps vertically. */
+.above {
+  position: relative;
+  width: 100%;
+  height: clamp(310px, calc(100dvh - 216px), 490px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: flex-end;
-  padding: 16px 12px 54px;
+  padding: 8px 8px 0;
   overflow: visible;
+}
+
+/* Reserved row under the lit line: holds recovery player controls / pinout card without ever shifting the lamp. */
+.below {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  min-height: 76px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 14px;
 }
 
 .hairline {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 28px;
+  bottom: 0;
   height: 1px;
   background: var(--edge);
   opacity: 0;
@@ -32,11 +56,11 @@
 
 .lampPos {
   --x: 50%;
-  --y: calc(100% - 28px);
-  --gw: 760px;
-  --gh: 440px;
-  --sl: 220px;
-  --u: 40px;
+  --y: 100%;
+  --gw: clamp(680px, 60vw, 1020px);
+  --gh: clamp(380px, 46vh, 520px);
+  --sl: clamp(240px, 24vw, 340px);
+  --u: 44px;
 }
 
 .content {
@@ -44,6 +68,7 @@
   z-index: 1;
   width: 100%;
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -56,15 +81,15 @@
   width: 100%;
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding-bottom: 18px;
+  padding-bottom: 24px;
 }
 
 .towerWrap {
   position: relative;
-  width: 240px;
-  max-width: 72%;
+  width: clamp(220px, 20vw, 280px);
+  max-width: 70%;
   color: var(--fg);
 }
 
@@ -106,7 +131,7 @@
   position: absolute;
   top: 24px;
   right: 8px;
-  width: 92px;
+  width: 96px;
   text-align: center;
   color: var(--fg);
   transition: opacity 0.4s var(--lamp-ease), transform 0.5s var(--lamp-ease);
@@ -131,25 +156,9 @@
   color: var(--muted);
 }
 
-/* ---- Recovery board grounded directly above the ember lamp; controls live quietly beneath the lit line ---- */
-.stageRecovery {
-  padding-bottom: 18px;
-}
-
-.recoveryWrap {
-  position: relative;
-  width: min(100%, 450px);
-  margin-top: auto;
-  transition: opacity 0.35s var(--lamp-ease);
-}
-
-.recoveryWrap.dim {
-  opacity: 0.62;
-}
-
-/* Transparent ground on both dark and light themes: the dark hardware stands directly above the lit line */
-.recoveryWrap :global(.recview) {
-  position: relative;
+/* ---- Recovery board standing cleanly above the lit line; controls sit beneath in .below ---- */
+.stageRecovery :global(.recview) {
+  width: 100%;
   border-radius: 0;
   border: 0;
   background: transparent;
@@ -157,101 +166,80 @@
   overflow: visible;
 }
 
-.recoveryWrap :global(.recview > svg) {
+.recoveryAbove {
+  padding-bottom: 10px;
+}
+
+.recoveryAbove > svg {
   position: relative;
   z-index: 1;
+  display: block;
+  width: min(100%, 540px);
+  max-height: 100%;
+  height: auto;
+  transition: opacity 0.35s var(--lamp-ease);
 }
 
-.recoveryLampAnchor {
-  position: relative;
-  height: 16px;
-  pointer-events: none;
-  z-index: 0;
+.stageRecovery.dim .recoveryAbove > svg {
+  opacity: 0.6;
 }
 
-.recoveryHairline {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 4px;
-  height: 1px;
-  background: var(--edge);
-  opacity: 0;
-}
-
-.recoveryLampPos {
-  --x: 50%;
-  --y: 4px;
-  --gw: 760px;
-  --gh: 440px;
-  --sl: 220px;
-  --u: 22px;
-}
-
-.recoveryWrap :global(.guide-controls) {
-  position: relative;
-  z-index: 2;
-  margin-top: 16px;
+.stageRecovery .below :global(.guide-controls) {
+  width: min(100%, 480px);
+  margin-top: 0;
   padding: 2px 6px 0;
   color: var(--muted);
   opacity: 0.88;
 }
 
-.recoveryWrap :global(.guide-controls button) {
+.stageRecovery .below :global(.guide-controls button) {
   color: var(--fg);
 }
 
-.recoveryWrap :global(.guide-track) {
+.stageRecovery .below :global(.guide-track) {
   margin: -6px 4px -4px;
 }
 
-.recoveryWrap :global(.pinout-card) {
-  position: relative;
-  z-index: 2;
+.stageRecovery .below :global(.pinout-card) {
+  width: min(100%, 480px);
   margin-top: 12px;
   border: 1px solid var(--edge);
   border-radius: 14px;
 }
 
-/* ---- Panel on the wall (Set up & Done) ---- */
+/* ---- Panel on the wall (Set up & Done): scales generously with window width ---- */
 .panelArea {
   width: 100%;
   flex: 1;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   padding-bottom: 18px;
 }
 
-/* Grounded on the line (Wrong device, matching c4) */
-.panelAreaGrounded {
-  align-items: flex-end;
-  padding-bottom: 0;
-}
-
 .panelFrame {
   position: relative;
-  width: min(100%, 420px);
+  width: min(100%, 456px);
   aspect-ratio: 2 / 1;
-  border-radius: 6px;
+  border-radius: 7px;
   background: var(--night);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--fg) 22%, transparent);
   overflow: hidden;
 }
 
 .panelFrame.square {
-  width: min(100%, 260px);
+  width: min(100%, 300px);
   aspect-ratio: 1 / 1;
 }
 
 .panelFrame.portrait {
-  width: min(100%, 210px);
+  width: min(100%, 226px);
   aspect-ratio: 3 / 5;
 }
 
 .panelScreen {
   position: absolute;
-  inset: 9px;
+  inset: 10px;
   border-radius: 3px;
   background: var(--night);
   color: var(--s-fg);
@@ -275,7 +263,7 @@
   position: relative;
   z-index: 1;
   font-weight: 500;
-  font-size: 18px;
+  font-size: 19px;
   letter-spacing: -0.02em;
   color: var(--s-fg);
   margin-top: 4px;
@@ -284,7 +272,7 @@
 .panelWelcome span {
   position: relative;
   z-index: 1;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--s-mu);
 }
 
@@ -298,9 +286,9 @@
   --x: 50%;
   --y: calc(100% - 7px);
   --h: 0.9;
-  --gw: 380px;
-  --gh: 170px;
-  --sl: 92px;
+  --gw: 420px;
+  --gh: 180px;
+  --sl: 102px;
   --u: 16px;
   z-index: 0;
 }
@@ -315,40 +303,56 @@
   transition: opacity 0.6s var(--lamp-ease);
 }
 
-/* ---- Detected / morph device above the lamp ---- */
-.deviceWrap {
+/* ---- Exact picker hardware preview standing above the fixed lit line (Wrong device & USB-only method) ---- */
+.deviceArea {
   width: 100%;
-  margin-top: auto;
+  flex: 1;
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  padding-bottom: 14px;
+  transition: opacity 0.35s var(--lamp-ease);
 }
 
-.deviceWrap.dim,
-.deviceDim {
-  opacity: 0.65;
+.deviceArea.deviceDim {
+  opacity: 0.62;
+}
+
+/* Override DeviceMorphStage.module.css .body absolute positioning so it rests directly above the line inside .above */
+.deviceBody {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  transform: none;
+  max-width: 100%;
 }
 
 /* ---- Phone / narrow viewports (<= 860px) ---- */
 @media (max-width: 860px) {
   .stage {
-    min-height: 0;
-    height: auto;
-    max-height: none;
-    padding: 8px 0 24px;
+    padding-top: 8px;
   }
 
-  .stage.stageCompact {
-    min-height: 186px;
+  .above {
+    height: auto;
+    min-height: 184px;
+    padding: 4px 0 0;
+  }
+
+  .below {
+    min-height: 0;
+    padding-top: 10px;
+  }
+
+  .below:empty {
+    display: none;
   }
 
   .hairline {
-    bottom: 8px;
     opacity: 1;
   }
 
   .lampPos {
-    --y: calc(100% - 8px);
     --gw: 520px;
     --gh: 180px;
     --sl: 146px;
@@ -357,11 +361,11 @@
 
   .towerArea {
     min-height: 162px;
-    padding-bottom: 6px;
+    padding-bottom: 12px;
   }
 
   .towerWrap {
-    width: 120px;
+    width: 124px;
   }
 
   .towerLabels {
@@ -369,7 +373,7 @@
   }
 
   .aside {
-    top: 10px;
+    top: 8px;
     right: 6px;
     width: 58px;
   }
@@ -379,25 +383,18 @@
     margin-top: 4px;
   }
 
-  .recoveryWrap {
+  .recoveryAbove {
+    min-height: 204px;
+    padding-bottom: 8px;
+  }
+
+  .recoveryAbove > svg {
     width: min(100%, 340px);
-    padding-bottom: 0;
-  }
-
-  .recoveryHairline {
-    opacity: 1;
-  }
-
-  .recoveryLampPos {
-    --gw: 520px;
-    --gh: 180px;
-    --sl: 146px;
-    --u: 24px;
   }
 
   .panelArea {
     min-height: 162px;
-    padding-bottom: 6px;
+    padding-bottom: 12px;
   }
 
   .panelFrame {
@@ -425,15 +422,21 @@
     --gh: 110px;
     --sl: 68px;
   }
+
+  .deviceArea {
+    min-height: 166px;
+    padding-bottom: 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .towerSvg path,
   .aside,
   .towerLabel,
-  .recoveryWrap,
+  .recoveryAbove > svg,
   .panelWelcome,
-  .panelRender {
+  .panelRender,
+  .deviceArea {
     transition: none;
   }
 }

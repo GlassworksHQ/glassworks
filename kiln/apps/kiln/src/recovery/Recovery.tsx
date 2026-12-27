@@ -99,12 +99,16 @@ export function Recovery({
   uplight = false,
   pose = 'play',
   lamp,
+  aboveClass,
+  belowClass,
 }: {
   data: RecoveryData;
   uplight?: boolean;
   pose?: RecoveryPose;
-  /** Optional Uplight lamp rendered directly beneath the SVG, above the quiet playback controls. */
+  /** Optional Uplight lamp rendered inside the fixed-height stage above the reserved controls row. */
   lamp?: ReactNode;
+  aboveClass?: string;
+  belowClass?: string;
 }) {
   const t = useKilnT();
   const tx = useText();
@@ -154,10 +158,9 @@ export function Recovery({
     setPlaying(!playing);
   }
   const showControls = pose === 'play';
-  return (
-    <div className="recview">
-      <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
-      {lamp}
+  const showPinout = (pose === 'play' || pose === 'waiting') && Boolean(data.button?.bridge?.header);
+  const controls = showControls || showPinout ? (
+    <>
       {showControls && (
         <div className="guide-controls" role="group" aria-label={t('recovery.controls')}>
           <div className="guide-track">
@@ -183,7 +186,26 @@ export function Recovery({
           </button>
         </div>
       )}
-      {showControls && data.button?.bridge?.header && <PinoutCard header={data.button.bridge.header} />}
+      {showPinout && data.button?.bridge?.header && <PinoutCard header={data.button.bridge.header} />}
+    </>
+  ) : null;
+
+  if (uplight) {
+    return (
+      <div className="recview">
+        <div className={aboveClass}>
+          {lamp}
+          <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
+        </div>
+        <div className={belowClass}>{controls}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="recview">
+      <svg ref={svg} role="img" aria-label={t('recovery.label', { name: data.name, steps: labels.join(', '), button: data.button?.what ?? '' }) + wiring} />
+      {controls}
     </div>
   );
 }

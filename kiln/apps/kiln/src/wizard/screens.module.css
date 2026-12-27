@@ -184,19 +184,30 @@
   border: 1px solid color-mix(in srgb, var(--sky) 32%, transparent);
 }
 
-/* ---- Connect Found (con=2): calm handoff, no card and no button ---- */
+/* ---- Connect Checking / Found (con=2): calm handoff, real step + tech log ---- */
 .foundRow {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
   margin-top: 8px;
   font-size: 15px;
+  color: var(--fg);
+}
+
+.foundCopy {
+  display: grid;
+  gap: 3px;
+}
+
+.foundStepSub {
+  font-size: 13.5px;
   color: var(--muted);
 }
 
 .foundSpin {
   width: 18px;
   height: 18px;
+  margin-top: 2px;
   border-radius: 50%;
   border: 2px solid var(--track);
   border-top-color: var(--fg);
@@ -209,6 +220,11 @@
 }
 
 .foundFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  flex-wrap: wrap;
   margin-top: auto;
   padding-top: 24px;
   font-size: 14px;
@@ -602,7 +618,31 @@
   color: var(--muted);
 }
 
-/* ---- Nothing found (con=3): 3 numbered steps matching c3 ---- */
+/* ---- Plain unboxed lede when nothing was written (keeps .note.ok in DOM for screen tests, without a shield card) ---- */
+.plainSafeNote :global(.note) {
+  border: 0;
+  background: none;
+  border-radius: 0;
+  padding: 0;
+  gap: 0;
+  color: var(--muted);
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+.plainSafeNote :global(.note .ico) {
+  display: none;
+}
+
+/* ---- Nothing found (con=3): 3 numbered steps + Try again left, More help quietly beside it ---- */
+.notPickedActs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin-top: 8px;
+}
+
 .notPickedSteps {
   display: grid;
   gap: 10px;
@@ -719,6 +759,47 @@
   .recoveryActions > a {
     flex: 1 1 100%;
     width: 100%;
+  }
+
+  .notPickedActs {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .notPickedActs :global(.btn.ember) {
+    width: 100%;
+  }
+
+  .notPickedActs .quietLink {
+    align-self: flex-start;
+  }
+
+  /* Tidy Connect bottom row on phones: Back left and Show me a photo right on one row, quiet time line below */
+  .connectFoot :global(.foot) {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
+  .connectFoot :global(.foot > .btn.back) {
+    align-self: center;
+    min-height: 36px;
+  }
+
+  .connectFoot :global(.foot-main) {
+    display: contents;
+  }
+
+  .connectFoot :global(.foot-main > .btn.ghost.quietPhoto) {
+    width: auto;
+    margin-left: auto;
+  }
+
+  .connectFoot :global(.foot-main > .usual) {
+    flex: 0 0 100%;
+    order: 2;
   }
 
   .nums {

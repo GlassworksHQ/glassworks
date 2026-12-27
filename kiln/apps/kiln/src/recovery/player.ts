@@ -455,7 +455,8 @@ ${uartNote}
   const cam0: Cam = { f: [bx, by], a: [bx, by], z: 1, r: 700, dim: 0 };
   const moves: { span: Span; to: Cam }[] = [];
   if (tl.toUart && header) moves.push({ span: tl.toUart, to: { f: header, a: [320, 185], z: 16 / (k * s), r: 20 * k * s, dim: 1 } });
-  if (!uplight) {
+  // Keep camera moves for UART frames so the view moves on from the UART close-up to the USB port and power switch.
+  if (!uplight || uart) {
     if (tl.focus) moves.push({ span: tl.focus, to: closeUp([bx, by], pads ? 4.5 : 1.16, 90) });
     if (tl.toCord && CORD) moves.push({ span: tl.toCord, to: closeUp(CORD, 1.1, 190) });
     if (tl.toPort && PORT) {
@@ -631,7 +632,16 @@ ${uartNote}
     if (pads) {
       set('bridge', 'opacity', pressed ? '1' : '0');
       pads.forEach((_, i) => { set('pad' + i, 'opacity', '0'); });
-      if (resistorText) set('resistor', 'opacity', '0');
+      if (resistorText) {
+        if (pressed) {
+          const rx = Math.min(Math.max(bx, resistorW / 2 + 8), VB.w - resistorW / 2 - 8);
+          const ry = Math.min(Math.max(by - 34, 20), VB.h - 20);
+          set('resistor', 'transform', `translate(${rx.toFixed(1)} ${ry.toFixed(1)})`);
+          set('resistor', 'opacity', '1');
+        } else {
+          set('resistor', 'opacity', '0');
+        }
+      }
     } else if (BTN) {
       [0, 1, 2].forEach((i) => {
         set('r' + i, 'r', ((14 + i * 7) * g).toFixed(1));

@@ -312,7 +312,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       return;
     case 'connect-found':
       dispatch({ type: 'start', flow: 'install', now: Date.now() });
-      progress(0.005, 'boot', t('wizard.progress.starting'), '');
+      progress(0.01, 'boot', t('wizard.firing.start'), '');
       return;
     case 'wrong-device': {
       const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))

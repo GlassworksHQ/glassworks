@@ -1,6 +1,7 @@
 'use client';
-// Shared Uplight stage for Kiln's wizard screens: one lamp standing on the bottom edge (or hairline on phones),
-// illuminating the glass stack, recovery board, waking panel, or detected device above it.
+// Shared Uplight stage for Kiln's wizard screens: one fixed lit-line y across every wizard screen,
+// illuminating the glass stack, recovery board, waking panel, or exact picker hardware body above it,
+// with a reserved row beneath the line so controls never move the lamp.
 import { platePath } from '@glassworks/brand';
 import type { FrameDesign } from '@glassworks/frame-card';
 import type { CSSProperties, ReactNode } from 'react';
@@ -8,7 +9,8 @@ import { FRAMES, RENDERS } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
 import { Recovery } from '../recovery/Recovery';
 import type { RecoveryData, RecoveryPose } from '../recovery/player';
-import { DeviceMorphStage } from './DeviceMorphStage';
+import { COMPACT_STAGE, poseFromModel, type StageBounds } from './deviceMorph';
+import m from './DeviceMorphStage.module.css';
 import { GlassworksMark } from './Mark';
 import { usePhone } from './Shell';
 import s from './UplightStage.module.css';
@@ -18,6 +20,18 @@ const PLATE_MID = platePath(60, 31, 60, 9);
 const PLATE_TOP = platePath(60, 4, 60, 9);
 const PLATE_ASIDE = platePath(60, 20, 60, 9);
 
+/** Generous desktop stage bounds for wizard previews (Wrong device & USB-only method) at ~420–450 px width. */
+const WIZARD_DEVICE_STAGE: StageBounds = {
+  wideMaxW: 440,
+  stdMaxW: 390,
+  tallMaxH: 340,
+  uprightMaxH: 300,
+  squareMaxH: 270,
+  landMaxH: 276,
+  slitMin: 160,
+  slitMax: 320,
+};
+
 export interface LampSpec {
   /** Lamp height / intensity in 0..1. */
   height?: number;
@@ -25,25 +39,41 @@ export interface LampSpec {
   cool?: boolean;
   /** Unlit lamp (errors, stopped, wrong device). */
   off?: boolean;
+  /** Optional custom lit-line width in px (matches real device width on hardware previews). */
+  slitWidth?: number;
 }
 
-export function UplightStageFrame({ lamp = {}, compact = true, children }: {
+function lampStyleOf(lamp: LampSpec): CSSProperties {
+  const h = Math.max(0, Math.min(1, lamp.height ?? 0.6));
+  const style: Record<string, string> = { '--h': h.toFixed(3) };
+  if (lamp.slitWidth !== undefined) style['--sl'] = `${lamp.slitWidth}px`;
+  return style as CSSProperties;
+}
+
+export function UplightStageFrame({
+  lamp = {},
+  compact = true,
+  below,
+  children,
+}: {
   lamp?: LampSpec;
   compact?: boolean;
+  below?: ReactNode;
   children: ReactNode;
 }) {
-  const h = Math.max(0, Math.min(1, lamp.height ?? 0.6));
-  const style = { '--h': h.toFixed(3) } as CSSProperties;
   return (
     <div className={`${s.stage} ${compact ? s.stageCompact : ''}`}>
-      <div className={s.hairline} aria-hidden="true" />
-      <div className={s.lampWrap} aria-hidden="true">
-        <div
-          className={`uplight-lamp ${s.lampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
-          style={style}
-        />
+      <div className={s.above}>
+        <div className={s.hairline} aria-hidden="true" />
+        <div className={s.lampWrap} aria-hidden="true">
+          <div
+            className={`uplight-lamp ${s.lampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
+            style={lampStyleOf(lamp)}
+          />
+        </div>
+        <div className={s.content}>{children}</div>
       </div>
-      <div className={s.content}>{children}</div>
+      <div className={s.below}>{below}</div>
     </div>
   );
 }
@@ -134,26 +164,26 @@ export function RecoveryStage({ data, lamp = {}, dim = false, pose = 'play' }: {
   dim?: boolean;
   pose?: RecoveryPose;
 }) {
-  const h = Math.max(0, Math.min(1, lamp.height ?? 0.6));
-  const style = { '--h': h.toFixed(3) } as CSSProperties;
   return (
-    <div className={`${s.stage} ${s.stageRecovery}`}>
-      <div className={`${s.recoveryWrap} ${dim ? s.dim : ''} howto-art`}>
-        <Recovery
-          data={data}
-          uplight
-          pose={pose}
-          lamp={
-            <div className={s.recoveryLampAnchor} aria-hidden="true">
-              <div className={s.recoveryHairline} />
+    <div className={`${s.stage} ${s.stageRecovery} ${dim ? s.dim : ''} howto-art`}>
+      <Recovery
+        data={data}
+        uplight
+        pose={pose}
+        aboveClass={`${s.above} ${s.recoveryAbove}`}
+        belowClass={s.below}
+        lamp={
+          <>
+            <div className={s.hairline} aria-hidden="true" />
+            <div className={s.lampWrap} aria-hidden="true">
               <div
-                className={`uplight-lamp ${s.recoveryLampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
-                style={style}
+                className={`uplight-lamp ${s.lampPos}${lamp.cool ? ' cool' : ''}${lamp.off ? ' off' : ''}`}
+                style={lampStyleOf(lamp)}
               />
             </div>
-          }
-        />
-      </div>
+          </>
+        }
+      />
     </div>
   );
 }
@@ -188,7 +218,7 @@ export function PanelStage({ frameId, awake = false, subtitle, lamp }: {
           <div className={s.panelScreen}>
             <div className={s.panelWelcome} style={{ opacity: awake ? 0 : 1 }}>
               <div className={`uplight-lamp cool ${s.panelInnerLamp}`} />
-              <span className={s.panelMark}><GlassworksMark width={54} /></span>
+              <span className={s.panelMark}><GlassworksMark width={58} /></span>
               <b>{t('stage.welcome')}</b>
               {subtitle && <span>{subtitle}</span>}
             </div>
@@ -202,6 +232,11 @@ export function PanelStage({ frameId, awake = false, subtitle, lamp }: {
   );
 }
 
+/**
+ * Real-geometry hardware preview standing on the exact same fixed lit line as every other wizard stage.
+ * Uses the picker's own `poseFromModel` geometry (bezels, screen ratio, physical side buttons, finish) so
+ * Wrong device and USB-only recovery methods show the exact recognizable device with zero SSR/hydration drift.
+ */
 export function DevicePreviewStage({ frameId, dim = false, off = false, label }: {
   frameId: string;
   dim?: boolean;
@@ -210,25 +245,71 @@ export function DevicePreviewStage({ frameId, dim = false, off = false, label }:
 }) {
   const phone = usePhone();
   const design = FRAMES.find((f) => f.id === frameId) ?? FRAMES[0];
-  if (off && design) {
-    const renderSrc = RENDERS[design.id] ?? Object.values(RENDERS)[0];
-    const aspect = panelAspect(design);
-    const frameCls = `${s.panelFrame} ${aspect === 'square' ? s.square : aspect === 'portrait' ? s.portrait : ''}`;
-    return (
-      <UplightStageFrame lamp={{ off: true }}>
-        <div className={`${s.panelArea} ${s.panelAreaGrounded} ${dim ? s.deviceDim : ''}`} role="img" aria-label={label ?? design.name}>
-          <div className={frameCls}>
-            <div className={s.panelScreen}>
-              {renderSrc && <img className={s.panelRender} src={renderSrc} alt="" />}
-            </div>
-          </div>
-        </div>
-      </UplightStageFrame>
-    );
-  }
+  if (!design) return null;
+  const pose = poseFromModel(design.id, design.model, phone ? COMPACT_STAGE : WIZARD_DEVICE_STAGE);
+  const renderSrc = RENDERS[design.id];
+  const lamp: LampSpec = off
+    ? { off: true, slitWidth: pose.slitWidth }
+    : { height: 0.72, slitWidth: pose.slitWidth };
+
   return (
-    <div className={`${s.deviceWrap} ${dim ? s.dim : ''}`}>
-      <DeviceMorphStage design={design} compact={phone} label={label} />
-    </div>
+    <UplightStageFrame lamp={lamp}>
+      <div
+        className={`${s.deviceArea} ${dim ? s.deviceDim : ''}`}
+        role="img"
+        aria-label={label ?? design.name}
+      >
+        <div
+          className={`${m.body} ${s.deviceBody}`}
+          style={{
+            width: `${pose.width}px`,
+            height: `${pose.height}px`,
+            borderRadius: `${pose.radius}px`,
+          }}
+          aria-hidden="true"
+        >
+          <div className={m.silvered} style={{ opacity: pose.silvered }} />
+          <div className={m.lightFace} style={{ opacity: pose.faceLight }} />
+          <div
+            className={`${m.screen} ${pose.silvered > 0.5 ? m.silveredScreen : ''}`}
+            style={{
+              top: `${pose.bezelTop}px`,
+              right: `${pose.bezelRight}px`,
+              bottom: `${pose.bezelBottom}px`,
+              left: `${pose.bezelLeft}px`,
+              borderRadius: `${pose.screenRadius}px`,
+            }}
+          >
+            {renderSrc && (
+              <img
+                className={m.render}
+                src={renderSrc}
+                alt=""
+                style={{ opacity: pose.silvered > 0.5 ? 0.92 : 1 }}
+              />
+            )}
+          </div>
+          {pose.buttons.map((b, i) => (
+            <span
+              key={i}
+              className={m.btnPart}
+              style={{
+                right: `${b.right}px`,
+                top: `${b.topFrac * pose.height}px`,
+                height: `${b.heightFrac * pose.height}px`,
+                width: `${b.width}px`,
+                borderRadius: `${b.radius}px`,
+                opacity: pose.buttonPresence,
+              }}
+            >
+              {b.dots.map(([dx, dy], j) => (
+                <span key={j} className={m.btnDot} style={{ left: `${dx * 100}%`, top: `${dy * 100}%` }} />
+              ))}
+            </span>
+          ))}
+          <div className={m.sheen} />
+        </div>
+      </div>
+    </UplightStageFrame>
   );
 }

@@ -11,7 +11,7 @@ import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../co
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
 import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isFoundState } from './screens';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isConnectNotFound, isFoundState, notFoundStepTexts } from './screens';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -28,13 +28,30 @@ export function benchOf(s: WizardState): BenchDetails {
 }
 
 /** What a screen reader hears as the wizard moves on. Shared with the standard flow's page (`askTitle`/`pick`: its ask). */
-export function announce(t: T, tx: Tx, s: WizardState, ask?: { title: string; pick: string }, milestone?: { text: string; done: boolean }, silent?: Record<string, SilentWords>): string {
+export function announce(
+  t: T,
+  tx: Tx,
+  s: WizardState,
+  ask?: { title: string; pick: string },
+  milestone?: { text: string; done: boolean },
+  silent?: Record<string, SilentWords>,
+  frame?: Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>,
+): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
     if (!milestone) return '';
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
-  if (s.screen === 'error') return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: tx(s.failure?.body ?? '') });
+  if (s.screen === 'error') {
+    if (isConnectNotFound(s.failure)) {
+      const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
+      const os = /Android/.test(ua) ? 'other' : /CrOS/.test(ua) ? 'cros' : /Windows/.test(ua) ? 'win' : /Linux/.test(ua) ? 'linux' : 'other';
+      const steps = notFoundStepTexts(t, os, frame);
+      const body = `${t('failure.notPicked.nothingWritten')} ${steps.step1} ${steps.step2} ${steps.step3}`;
+      return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body });
+    }
+    return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: tx(s.failure?.body ?? '') });
+  }
   if (s.screen === 'done') {
     if (!s.done) return '';
     const updates = shownUpdates(s.done, silent);
@@ -108,18 +125,23 @@ function wizardStage(
       );
     }
     const cool = overall >= 0.996;
-    const aside = s.progress.phase !== 'boot' || s.backupSavedThisRun || s.backup ? 'kept' : 'none';
+    // Show "Your original" only once a full, unpatched, restorable backup is confirmed in this run.
+    const restorable = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint && !s.backup.bootWasPatched);
     return (
       <StackStage
         lamp={{ height: 0.42 + 0.58 * overall, cool }}
         ember={[1, overall >= 0.6 || s.wrote ? 1 : 0, 0]}
         coolTop={cool}
-        aside={aside}
+        aside={restorable ? 'kept' : 'none'}
       />
     );
   }
   if (s.screen === 'setup') {
-    const wifiSsid = s.setup.phase === 'wifi' ? (s.setup.on?.ssid ?? s.setup.joining?.ssid) : undefined;
+    const wifiSsid = s.setup.phase === 'wifi'
+      ? (s.setup.joining
+          ? (s.setup.joining.step === 'ok' ? s.setup.joining.ssid : undefined)
+          : s.setup.on?.ssid)
+      : undefined;
     const subtitle = wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined;
     return <PanelStage frameId={frame.id} awake={false} subtitle={subtitle} lamp={{ height: 1 }} />;
   }
@@ -146,8 +168,14 @@ function wizardStage(
     }
     return <RecoveryStage data={frame.recovery} pose="stopped" lamp={{ off: true }} dim />;
   }
-  const hasBackup = Boolean(s.failure?.wrote || s.failure?.backup || s.backup);
-  return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasBackup ? 'kept' : 'none'} />;
+  const hasRestorableBackup = Boolean(
+    s.failure?.backup &&
+    !s.failure.backup.diagnostic &&
+    s.backup &&
+    !s.backup.checkpoint &&
+    !s.backup.bootWasPatched,
+  );
+  return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasRestorableBackup ? 'kept' : 'none'} />;
 }
 
 export function Wizard({ session, frame: source, base }: { session: Session; frame: KilnFrame; base: string }) {
@@ -198,6 +226,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
             expectedName={frame.name}
             onSwitch={() => { session.close(); }}
             onDismiss={() => { session.dismissWrongFrame(); }}
+            onHome={() => { session.dismissWrongFrame(); }}
           />
         )
         : s.screen === 'connect' ? <Connect {...p} onShowRecovery={setConnectShowsRecovery} />
@@ -208,7 +237,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
         : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
-      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1), sp.frame.silent)}</p>
+      <p className="visually-hidden" aria-live="polite">{announce(t, tx, s, s.ask && frame.asks[s.ask.kind], milestones(s, frame.short, !!frame.recipe.fel.writes).at(-1), sp.frame.silent, frame)}</p>
     </Shell>
   );
 }

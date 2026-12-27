@@ -34,13 +34,24 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
   }, [s.ask, f, t]);
   const sp = { s, session, frame: f };
   const unsupported = chip?.kind === 'bad';
-  const wifiSsid = s.screen === 'setup' && s.setup.phase === 'wifi' ? (s.setup.on?.ssid ?? s.setup.joining?.ssid) : undefined;
+  const wifiSsid = s.screen === 'setup' && s.setup.phase === 'wifi'
+    ? (s.setup.joining
+        ? (s.setup.joining.step === 'ok' ? s.setup.joining.ssid : undefined)
+        : s.setup.on?.ssid)
+    : undefined;
+  const hasRestorableBackup = Boolean(
+    s.failure?.backup &&
+    !s.failure.backup.diagnostic &&
+    s.backup &&
+    !s.backup.checkpoint &&
+    !s.backup.bootWasPatched,
+  );
   const stage = unsupported
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : s.wrongFrame
     ? <DevicePreviewStage frameId={s.wrongFrame.id} dim off label={s.wrongFrame.name} />
     : s.screen === 'error'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={s.failure?.wrote || s.failure?.backup || s.backup ? 'kept' : 'none'} />
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasRestorableBackup ? 'kept' : 'none'} />
     : s.screen === 'done'
     ? <PanelStage frameId={f.id} awake lamp={{ height: 1, cool: true }} />
     : <PanelStage frameId={f.id} awake={false} subtitle={wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined} lamp={{ height: 1 }} />;
@@ -63,6 +74,7 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
             expectedName={f.name}
             onSwitch={() => { session.close(); }}
             onDismiss={() => { session.dismissWrongFrame(); }}
+            onHome={() => { session.dismissWrongFrame(); }}
           />
         )
         : s.screen === 'setup' ? <SetUp {...sp} />
