@@ -15,16 +15,15 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
-import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,12 +40,7 @@ import org.robolectric.shadows.ShadowLooper.idleMainLooper
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureElementsStyleTest {
-    private val started = System.nanoTime()
-
-    // A pending image can outlive this test's looper and make later tests wait until their timeout.
-    @After fun noImageLeftForTheNextTest() {
-        assertEquals(0, ImageLoads.startedSince(started))
-    }
+    @get:Rule val pictures = PictureLoads()
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()

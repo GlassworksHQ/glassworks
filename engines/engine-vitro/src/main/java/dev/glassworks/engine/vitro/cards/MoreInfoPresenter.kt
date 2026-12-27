@@ -74,6 +74,9 @@ internal fun interface MoreInfoBinding {
     /** The connection to HA came back. */
     fun onReconnected() {}
 
+    /** A state [state] delivered at [seenVersion] before [liveVersion]: cancel earlier edits without drawing it. */
+    fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {}
+
     /** The sheet closes, or draws its body again (the History button): stop what runs. */
     fun release() {}
 }

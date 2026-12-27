@@ -62,10 +62,27 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     }
 
     /**
+     * May re-measure this column if its cached width went stale; call from measure or after measure, never from onDraw.
      * The exact height the last measure stacked, px: the children's exact heights (or their own, for the rest), margins
-     * and padding, unrounded. The column's own height is that, rounded from [originOffset].
+     * and padding, unrounded.
      */
-    var exactHeight = 0f
+    val exactHeight: Float
+        get() {
+            if (exactWidth >= 0 && measuredWidth != exactWidth) {
+                exactHeightRemeasures++
+                forceMeasure(this)
+                measure(
+                    MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                )
+            }
+            return measuredExactHeight
+        }
+
+    private var measuredExactHeight = 0f
+    internal var exactWidth = -1
+        private set
+    internal var exactHeightRemeasures = 0
         private set
 
     /** What the paddings and a child's margin above it lost to whole px ([cssPadding], [cssMarginAbove]). */
@@ -175,7 +192,8 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
                 changed = true
             }
         }
-        exactHeight = total - offset + paddingBottom + lostBottom
+        measuredExactHeight = total - offset + paddingBottom + lostBottom
+        exactWidth = measuredWidth
         if (changed) {
             lastPasses = 2
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -203,17 +221,22 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     private fun exactOf(c: View): Float? {
         val h = exact(c)?.invoke() ?: return null
         // A FractionalHeight is its own judge; a given height counts while it describes the child as measured.
-        return if (c is FractionalHeight || abs(h - c.measuredHeight) < 1f) h else null
+        return if (this is DialogColumn || c is FractionalHeight || abs(h - c.measuredHeight) < 1f) h else null
     }
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         measuredSinceLayout = false
         super.onLayout(changed, l, t, r, b)
+        if (this is DialogColumn) return // The dialog settles its origin once it knows the panel's position.
         val settled = originOffset()
         if (abs(settled - offset) > 0.01f) {
             offset = settled
             requestLayout()
         }
+        positionChildren()
+    }
+
+    protected fun positionChildren(place: ((View, Float, Float) -> Unit)? = null) {
         // What the children place by their own fractional offsets settles now they have their tops.
         var total = offset + paddingTop + lostTop
         for (i in 0 until childCount) {
@@ -221,8 +244,12 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
             if (c.visibility == GONE) continue
             val lp = c.layoutParams as LayoutParams
             total += lp.topMargin + (lostAbove[c] ?: 0f)
-            if (moves) c.offsetTopAndBottom(Math.round(total) - c.top)
             val h = exactOf(c)
+            if (place != null) {
+                val height = h ?: c.measuredHeight.toFloat()
+                c.layout(c.left, Math.round(total), c.right, Math.round(total + height))
+                place(c, total, height)
+            } else if (moves) c.offsetTopAndBottom(Math.round(total) - c.top)
             if (h == null) {
                 total += c.height + lp.bottomMargin
                 continue
@@ -250,11 +277,24 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     /** How many children the column keeps something for (tests): never more than it holds. */
     internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys + lostAbove.keys).size
 
-    private companion object {
+    internal companion object {
         /** [v] and everything in it measure again, whatever their measure caches hold. */
         fun forceMeasure(v: View) {
             v.forceLayout()
             if (v is ViewGroup) for (i in 0 until v.childCount) forceMeasure(v.getChildAt(i))
         }
+    }
+}
+
+/** A centered dialog knows its exact origin only after it has measured its contents. Carry the
+ * fraction down the rows in that same layout, including when adding a row moves the whole panel. */
+internal class DialogColumn(context: Context) : FractionalColumn(context) {
+    private var fraction = 0f
+    init { originOffset = { fraction } }
+
+    fun placeFrom(top: Float, place: (View, Float, Float) -> Unit = { _, _, _ -> }) {
+        fraction = top
+        settleOrigin()
+        positionChildren(place)
     }
 }
