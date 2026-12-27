@@ -9,6 +9,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.View
 import android.view.ViewGroup
 import androidx.test.core.app.ActivityScenario
@@ -20,10 +23,12 @@ import dev.glassworks.ui.SetupLight
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -31,6 +36,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 @SdkSuppress(minSdkVersion = 26) // WindowPicture
 class StageDotsTest {
+    private val main = Handler(Looper.getMainLooper())
+
     @Test fun noDotsAroundThePlates() {
         ActivityScenario.launch(Activity::class.java).use { window ->
             val chosen = Ramp.Factory()
@@ -48,16 +55,25 @@ class StageDotsTest {
         }
     }
 
-    /** Wait for this very frame, even if the previous surface is still in the queue. Compare only the view, never system bars. */
-    private fun picture(window: ActivityScenario<Activity>, gradients: Ramp.Factory, marker: Int): Bitmap {
+    // On APIs 29 and 34 the window can return #0000FE for the blue marker. Only the marker gets this tolerance.
+    private fun matchesMarker(pixel: Int, marker: Int) =
+        Color.alpha(pixel) == 255 && abs(Color.red(pixel) - Color.red(marker)) <= 1 &&
+            abs(Color.green(pixel) - Color.green(marker)) <= 1 && abs(Color.blue(pixel) - Color.blue(marker)) <= 1
+
+    /** A configuration change can replace the activity while the first frame is still being drawn. */
+    private fun capture(window: ActivityScenario<Activity>, gradients: Ramp.Factory, marker: Int, deadline: Long): Bitmap? {
         val result = Bitmap.createBitmap(288, 256, Bitmap.Config.ARGB_8888)
         val ready = CountDownLatch(1)
+        val last = AtomicReference("no copy returned")
+        var captured = false
         window.onActivity { a ->
             val start = System.nanoTime()
             val paint = StagePaint(gradients)
             val tone = paint.Tones(SetupLight.BRAND)
             android.util.Log.i("Glassworks", "stage gradients: ${gradients.bytes} bytes in ${(System.nanoTime() - start) / 1000} us")
-            val view = object : View(a) {
+            val view = object : View(a), Runnable {
+                private var pending = false
+
                 override fun onDraw(c: Canvas) {
                     c.drawColor(NIGHT)
                     val p = StagePaint.Pose()
@@ -67,19 +83,54 @@ class StageDotsTest {
                         else paint.glass(c, p, StagePaint.Glass(), 2.05f, tone)
                     }
                     c.drawRect(0f, 0f, 1f, 1f, Paint().apply { color = marker })
+                    if (!pending && ready.count != 0L) {
+                        pending = true
+                        postOnAnimation(this)
+                    }
                 }
 
-                fun copy() {
-                    WindowPicture.copy(a.window, this, result, handler) { ok ->
-                        if (ok && result.getPixel(0, 0) == marker) ready.countDown()
-                        else if (isAttachedToWindow) postOnAnimation(::copy)
+                override fun run() {
+                    if (!isAttachedToWindow || ready.count == 0L) return
+                    WindowPicture.copy(a.window, this, result, main) { ok ->
+                        if (!isAttachedToWindow || ready.count == 0L) return@copy
+                        val pixel = if (ok) result.getPixel(0, 0) else null
+                        if (pixel != null && matchesMarker(pixel, marker)) {
+                            captured = true
+                            ready.countDown()
+                        } else {
+                            last.set(if (pixel == null) "copy failed" else "saw ${pixel.toUInt().toString(16)}")
+                            pending = false
+                            invalidate()
+                        }
                     }
+                }
+
+                override fun onDetachedFromWindow() {
+                    removeCallbacks(this)
+                    ready.countDown()
+                    super.onDetachedFromWindow()
                 }
             }
             a.setContentView(view, ViewGroup.LayoutParams(result.width, result.height))
-            view.postOnAnimation(view::copy)
         }
-        assertTrue("the plates reached the surface", ready.await(10, TimeUnit.SECONDS))
+        val left = deadline - SystemClock.uptimeMillis()
+        try {
+            if (left <= 0 || !ready.await(left, TimeUnit.MILLISECONDS)) {
+                fail("Timed out waiting for plate marker ${marker.toUInt().toString(16)}: ${last.get()}")
+            }
+        } finally {
+            ready.countDown()
+        }
+        return if (captured) result else null
+    }
+
+    /** Compare only the view, never the system bars. A replacement window shares the same deadline. */
+    private fun picture(window: ActivityScenario<Activity>, gradients: Ramp.Factory, marker: Int): Bitmap {
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        var result: Bitmap?
+        do {
+            result = capture(window, gradients, marker, deadline)
+        } while (result == null)
         result.setPixel(0, 0, NIGHT)
         assertTrue("the lower plate is lit", Color.blue(result.getPixel(144, 190)) > 80)
         if (InstrumentationRegistry.getArguments().getString("saveStage") == "true") {

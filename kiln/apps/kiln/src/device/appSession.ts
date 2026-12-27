@@ -68,8 +68,6 @@ export interface AppDeps {
   release?: typeof fetch;
   /** How long Refract may stay silent, and how often a release download resumes (apk.ts ReleaseFetch); tests make it short. */
   releaseFetch?: ReleaseFetch;
-  /** Opens Home Assistant's sign-in for set-up; the browser's own tab by default. */
-  openTab?: (url: string) => Window | null;
   /**
    * The install is through: the standard flow takes the device from here (its App step first). The session lets go of
    * it, and keeps the result for Done's lines about the home screen.

@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.drawnBorderPx
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
@@ -178,9 +179,12 @@ internal fun TileCardView.buildMushroomTemplate() {
     val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    // Lines under each other stack at their fractional heights, each baseline on the px nearest its place.
-    val primaryLine = if (multiline) geckoLines(primary, primaryHeight * dp) else null
-    val secondaryLine = if (multiline) geckoLines(secondary, secondaryHeight * dp) else null
+    // Theme line heights can cross the row minimum even when only their rounded sum does (#4721).
+    // Keep HA's ordinary single-line layout and the separate boxes in fixed sections rows.
+    val customLines = !fixedInfo && hasCustomLines()
+    val stackLines = multiline || customLines
+    val primaryLine = if (stackLines) geckoLines(primary, primaryHeight * dp) else null
+    val secondaryLine = if (stackLines) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
         primary.gravity = Gravity.CENTER_HORIZONTAL
         secondary.gravity = Gravity.CENTER_HORIZONTAL
@@ -189,14 +193,33 @@ internal fun TileCardView.buildMushroomTemplate() {
         (primary as? GeckoCutText)?.centreExactly = true
         (secondary as? GeckoCutText)?.centreExactly = true
     }
-    // Where lines set the card's height, add their fractional heights before rounding, even in a
-    // horizontal row whose theme makes the lines taller than its 56 px minimum.
-    val labels = (if ((vertical || multiline || primaryHeight + secondaryHeight > 56f) && !fixedInfo) CssLinesColumn(ctx.context).apply {
-        // The content starts over the card's border, which the browser draws a whole px wide.
-        if (multiline) originPx = { containerMarginPx }
+    fun labelTop(): Float {
+        if (vertical) return if (avatarFrame.visibility == GONE) 10 * dp else 56 * dp
+        val lines = (if (primary.visibility == GONE) 0f else primaryHeight) +
+            (if (secondary.visibility == GONE) 0f else secondaryHeight * secondary.lineCount.coerceAtLeast(1))
+        // A short block centers in 56 px even with multiline enabled. Taller ones keep its 10 px padding.
+        return maxOf(if (multiline) 10f else 0f, (56 - lines) / 2) * dp
+    }
+    fun exactTop(): Double {
+        val pad = activeCardMod.paddingInsets?.top ?: activeCardMod.paddingDp
+        val lost = if (pad != null && ctx.px(pad) == paddingTop) pad * dp - paddingTop else 0f
+        // Themed labels snap from the stack. Keep ordinary wrapped rows relative to the card:
+        // at 4/3 zoom the stack's Android fraction puts their first line a pixel high (#4754).
+        val origin = if (customLines) ExactOrigin.ofY(this) else 0f
+        return origin.toDouble() + lost + containerMarginPx + labelTop()
+    }
+    val column = when {
+        fixedInfo -> null
+        customLines -> CssLinesColumn.FromOrigin(ctx.context)
+        vertical || multiline -> CssLinesColumn(ctx.context)
+        else -> null
+    }
+    val labels = (column?.apply {
+        // placeInBorder and the row already place the whole pixels. Only the fraction enters the line boxes.
+        if (stackLines) originPx = { ExactOrigin.fraction(exactTop()) }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
-    } else LinearLayout(ctx.context)).apply {
+    } ?: LinearLayout(ctx.context)).apply {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
         if (fixedInfo) {
@@ -259,6 +282,12 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(row, LayoutParams(MATCH_PARENT, if (fillRow) MATCH_PARENT else WRAP_CONTENT, if (fillRow) Gravity.TOP else Gravity.CENTER_VERTICAL))
     }
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
+    if (stackLines && !fixedInfo) mushroom?.placeLabels = {
+        // The row has already moved by the whole margin. Keep the extra space of a stretched row.
+        val start = ExactOrigin.roundHalfUp(exactTop()) - Math.round(containerMarginPx)
+        val extra = if (vertical) 0 else row.height - maxOf(row.minimumHeight, labels.height + 2 * linesPad)
+        labels.offsetTopAndBottom(start + maxOf(0, extra) / 2 - labels.top)
+    }
     if (interactiveIcon) {
         avatar.isClickable = true
         avatar.setGuardedClickListener { if (iconAction.action != "none") ctx.performAction(iconAction, config.entity) }
@@ -337,6 +366,8 @@ internal fun TileCardView.buildMushroomTemplate() {
     fun refreshAvatar() {
         // template-card.ts renders `ha-tile-icon` only for `icon || picture`: with neither, no shape at all.
         val noIcon = iconName.isBlank() && pictureValue.isBlank()
+        // In the vertical column the icon changes the origin of its sibling, even at the same width.
+        if (vertical && (avatarFrame.visibility == GONE) != noIcon) labels.requestLayout()
         avatarFrame.visibility = if (noIcon) GONE else VISIBLE
         refreshContent()
         // The content's own `padding: 0 10px`: the icon box's 6 px (taken back by its -6 px margin) sits in it, so
@@ -509,6 +540,20 @@ internal class MushroomTemplateViews(
     val primary: TextView,
     val secondary: TextView,
 ) {
+    var placeLabels: (() -> Unit)? = null
     var iconColor: Int = 0
     var badgeColor: Int = 0
+
+    fun layoutLabels(available: Int, paddingTop: Int, grownPx: Int) {
+        if (row.visibility == GONE) return
+        val lp = row.layoutParams as? LayoutParams
+        if (lp != null && lp.gravity and Gravity.VERTICAL_GRAVITY_MASK == Gravity.CENTER_VERTICAL) {
+            val free = available - row.measuredHeight - lp.topMargin - lp.bottomMargin
+            // Pixels restored to the padding and lines at measure time are not free space.
+            val space = if (placeLabels == null) free else free - grownPx
+            val want = paddingTop + kotlin.math.floor(space / 2f + 0.5f).toInt() + lp.topMargin
+            if (want != row.top) row.offsetTopAndBottom(want - row.top)
+        }
+        placeLabels?.invoke()
+    }
 }

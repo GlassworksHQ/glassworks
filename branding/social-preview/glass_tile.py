@@ -26,13 +26,6 @@ from common import (AMBER, FA, MU, SKY, SS, STAGE, TX, VIOLET, BORDER_A, GLASS_A
                     Mask, Stage, _XS, _YS, ambient, backdrop, cap_height, ease, font,
                     lerp, mix, seg, text_width, wave)
 
-META = {
-    "name": "Glass Tile",
-    "rationale": "One glass card in the dashboard's anatomy: a small label, a big thin S1 like "
-                 "the card's clock, and a status dot. On boot, light sweeps across the glass "
-                 "and the card lights up, the same surface you then live with on the dashboard.",
-}
-
 N_INTRO, N_LOOP = 60, 60
 # The card is the light source; the room glows stay low (they also cost ~40% of
 # every frame's PNG size).
