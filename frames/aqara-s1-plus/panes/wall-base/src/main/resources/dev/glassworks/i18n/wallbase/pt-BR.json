@@ -36,7 +36,7 @@
   "wallbase.none.title": "Monte o painel em uma base de parede",
   "wallbase.none.text": "Uma base de interruptor Aqara adiciona relés e botões. Eles aparecem aqui e, no Home Assistant, como Base relay e Base button. Para uma base Ethernet, só aparece o tipo.",
   "wallbase.title": "Base de parede",
-  "wallbase.detail": "A base com fio do S1",
+  "wallbase.detail": "O que está ligado atrás",
   "wallbase.off_note": "A base de parede está desativada. O painel fecha a porta de comunicação, e os relés e botões da base ficam indisponíveis no Home Assistant até você reativá-la.",
   "wallbase.none.native": "O que uma base de parede adiciona"
 }

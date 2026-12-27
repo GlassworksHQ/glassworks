@@ -33,6 +33,7 @@ import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.manage.PanelHosts
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
+import dev.glassworks.dashboard.DashboardOutline
 import dev.glassworks.dashboard.DashboardPlanner
 import dev.glassworks.dashboard.DashboardSession
 import dev.glassworks.dashboard.DashboardOptions
@@ -214,12 +215,33 @@ object HaAuth {
 
     /** Asks the sign-in's Home Assistant who it is and how its theme looks ([HaGatewayClient.greeting]), on a thread of its own. */
     internal fun askGreeting(done: (HaGatewayClient.Greeting?) -> Unit) {
-        val base = stored?.haBase ?: return done(null)
-        accessToken(force = false) { a ->
-            val token = (a as? Access.Ok)?.accessToken ?: return@accessToken done(null)
+        val from = stored ?: return done(null)
+        val base = from.haBase
+        val home = home()
+        accessToken(force = false, home) { a ->
+            if (stored != from) return@accessToken askGreeting(done) // as in [askThreadNetwork]
+            val ok = a as? Access.Ok ?: return@accessToken done(null)
             Thread({
-                done(runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, token) }.getOrNull())
+                done(if (stillFor(ok, base, home)) runCatching { HaGatewayClient(tokens) { url -> WsHaSocket.connect(url) }.greeting(base, ok.accessToken) }.getOrNull() else null)
             }, "ha-greeting").apply { isDaemon = true }.start()
+        }
+    }
+
+    /**
+     * Whether the sign-in's Home Assistant has a Thread network, for setup's question about the radio. Never the network's
+     * dataset. On a thread of its own.
+     */
+    fun askThreadNetwork(done: (ThreadKnown) -> Unit) {
+        val from = stored ?: return done(ThreadKnown.UNKNOWN)
+        val base = from.haBase
+        val home = home()
+        accessToken(force = false, home) { a ->
+            // Another sign-in came in between: its token is for its own Home Assistant, which is the one to ask now.
+            if (stored != from) return@accessToken askThreadNetwork(done)
+            val ok = a as? Access.Ok ?: return@accessToken done(ThreadKnown.UNKNOWN)
+            Thread({
+                done(if (stillFor(ok, base, home)) runCatching { HaThreadClient { url -> WsHaSocket.connect(url) }.hasPreferred(base, ok.accessToken) }.getOrDefault(ThreadKnown.UNKNOWN) else ThreadKnown.UNKNOWN)
+            }, "ha-thread-known").apply { isDaemon = true }.start()
         }
     }
 
@@ -259,7 +281,8 @@ object HaAuth {
         // A sign-in started while a .local Home Assistant had no address yet trades its code through the one found since.
         // Once signed in, only a Manage session may replace the sign-in (signedIn).
         val signIn = SignInServer(OAuth.SIGNIN_PORT, { prefs.haBase }, tokens, ::onSignedIn, states, thread = threadJoin,
-            reach = prefs::route, signedIn = { signedIn })
+            reach = prefs::route, signedIn = { signedIn }, onPhone = dev.glassworks.setup.SetupSignals::onPhone,
+            onScreen = { dev.glassworks.setup.SetupSignals.code })
         // A Manage page that can't load (a class Android 6 refuses, #435) leaves the QR pages up, and the app with them.
         val m = manage ?: orWithout("The Manage page", { AuthLog.w(it) }) {
             val page = context.glassworks.managePage(context, signIn, tokens, prefs)
@@ -368,6 +391,7 @@ object HaAuth {
         // a connection that authenticated with the old one's (Vitro's) can tell it runs as the wrong user.
         cache.replace(first.accessToken, first.expiresIn)
         AuthLog.i("Refresh token stored for ${auth.haBase}")
+        dev.glassworks.setup.SetupSignals.onPhone(null)
         // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
         // then closes every connection still authenticated with it, so none runs on as the old user.
         if (replaced != null && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) {
@@ -749,7 +773,10 @@ object HaAuth {
             if (access !is Access.Ok || access.signIn != session.epoch || !current()) return@accessToken
             Thread({
                 val origin = OAuth.origin(session.auth.haBase)?.takeIf { stillFor(access, it, home) } ?: return@Thread
-                dashboardGateway.checkDashboards(origin, access.accessToken, paths, current, publish) { user, resources, config ->
+                // One after the other, on this thread: what was read last is what's published next.
+                var outline: List<String>? = null
+                dashboardGateway.checkDashboards(origin, access.accessToken, paths, current, { path, count -> DashboardCompatibility.looks(path, outline); publish(path, count) }) { user, resources, config ->
+                    outline = DashboardOutline.of(config)
                     planner.openingView(context, origin, user, resources, config)
                 }
             }, "ha-dashboard-checks").apply { isDaemon = true }.start()

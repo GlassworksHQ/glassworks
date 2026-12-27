@@ -94,11 +94,14 @@ interface SetupCard {
     /** The step's own view, under the title. */
     fun content(view: View?)
 
-    /** The main button. A disabled one is dimmed. */
+    /** The main button. Not [enabled] it's at what it was asked for: [text] says that, and a ring turns beside it. */
     fun primary(text: String, enabled: Boolean = true, onClick: () -> Unit)
 
     /** The second button; null hides it. */
     fun secondary(text: String?, onClick: () -> Unit = {})
+
+    /** "More", the quietest button: opens [title] with [items], each a lead and its text. For the exact names and the reasons. */
+    fun more(title: String, items: List<Pair<String, String>>) = Unit
 
     /** Less room above the buttons, for a step whose content fills the card. */
     fun tightButtons()
