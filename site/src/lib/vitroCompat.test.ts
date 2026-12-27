@@ -32,6 +32,12 @@ describe("mixed colors", () => {
   ).cases;
   const names = new Set<string>(published.nativeOptions.defs.cssNamedOpaque.values);
 
+  it("rejects inherited JavaScript keys as color spaces", () => {
+    for (const space of ["constructor", "__proto__"]) {
+      expect(cssPaint(`color-mix(in ${space}, #fff, #000)`, "mix", names)).toBe(false);
+    }
+  });
+
   it("are read where the engine reads them", () => {
     expect(mixes.length).toBeGreaterThan(350);
     for (const { css, vitro = true } of mixes) expect(cssPaint(css, "mix", names), css).toBe(vitro);
@@ -51,6 +57,11 @@ function pythonSet(name: string): string[] {
 }
 
 describe("the published compatibility manifest", () => {
+  it("requires the closing parenthesis of a Kotlin set initializer", () => {
+    expect(kotlinSet("TEST", 'val TEST = setOf("x")')).toEqual(["x"]);
+    expect(() => kotlinSet("TEST", 'val TEST = setOf("x"')).toThrow(/initializer/);
+  });
+
   it("is what the checker uses", () => {
     expect(VITRO_COMPAT).toEqual(published);
     expect(published.version).toBe("0.0.3");
@@ -309,6 +320,13 @@ describe("auditDashboard with JSON", () => {
       { view: "a", path: "a/section[0]/card[2]", type: "map", reasons: ["Home Assistant's frontend draws this view: the built-in `map` card"] },
     ]);
     expect(r.warnings).toEqual(["a/section[0]/card[3]: no `type`, so Vitro draws it as an entities card"]);
+  });
+
+  it("does not give a dashboard with no usable views a native score", () => {
+    for (const views of [[], [null], ["oops", false]]) {
+      expect(auditDashboard(JSON.stringify({ views }))).toMatchObject({ ok: false, isFullyNative: false });
+    }
+    expect(auditDashboard(JSON.stringify({ views: [null, { title: "Empty" }] })).views).toHaveLength(1);
   });
 
   it("reads the lovelace/config websocket response and storage files", () => {
@@ -580,6 +598,16 @@ describe("parseYaml", () => {
     });
   });
 
+  it("preserves relative indentation and the actual line breaks at the end of a block", () => {
+    expect(parseYaml("a: |2\n    x\n")).toEqual({ a: "  x\n" });
+    expect(parseYaml("- a: |+2\n      x\n\n")).toEqual([{ a: "  x\n\n" }]);
+    expect(parseYaml("a: |+\n  x\n")).toEqual({ a: "x\n" });
+    expect(parseYaml("a: |+\n  x")).toEqual({ a: "x" });
+    expect(parseYaml("a: >+\n\n")).toEqual({ a: "\n" });
+    expect(parseYaml("a: |2-\n    x\n  y\nb: z\n")).toEqual({ a: "  x\ny", b: "z" });
+    expect(() => parseYaml("a: |0\n  x\n")).toThrow();
+  });
+
   it("keeps # inside quotes and URLs, and strips real comments", () => {
     expect(parseYaml("a: 'x # y'\nb: http://h/#frag\nc: v # gone\nd: \"q\" # gone\n")).toEqual({
       a: "x # y",
@@ -656,6 +684,15 @@ describe("auditDashboard and the cards built from a configuration", () => {
     expect(r.ok).toBe(true);
     expect(r.totals.tier3).toBe(0);
     expect(r.isFullyNative).toBe(true);
+  });
+
+  it("counts a generated card only once when a malformed explicit entry is skipped", () => {
+    const audit = auditDashboard(JSON.stringify({ views: [{ cards: [{
+      type: "custom:auto-entities", card_param: "cards", card: { type: "grid" },
+      entities: [null], filter: { include: [{ domain: "sensor", options: { type: "custom:apexcharts-card" } }] },
+    }] }] }));
+    expect(audit.triggers.map((t) => t.path)).toEqual(["view_0/card[0].generated"]);
+    expect(audit.totals.tier3).toBe(1);
   });
 
   it("inspects what auto-entities builds: its inner card and explicit card entries", () => {
@@ -974,8 +1011,13 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "entity-filter", "entities": ["light.a"], "state_filter": ["on"]}, "--ha-switch-thumb-border-color: red", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: #223344; --ha-card-border-radius: 28px; --ha-card-border-width: 0; --ha-card-border-color: red; --ha-card-box-shadow: none", false],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(12px * 2); --ha-card-border-width: 1.5em; --ha-card-background: linear-gradient(red, blue)", false],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 50%", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20px / 10px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(20px / 2)", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(50% + 4px)", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 12px 0 0 12px", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 20pt 1cm 3pc 1mm / 1in 2q", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(25% + 2pt)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
@@ -1132,16 +1174,16 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     frontend(icon({ color: "hsla(0, 100%, 50% / 50%)" }), "elements[0].style.color");
     frontend(icon({ transform: "scale(2, 1) rotate(45deg)" }), "elements[0].style.transform");
     native(icon({ color: "rgba(255, 0, 0, .5)", left: "33.33333333%", width: "40px", height: "auto", transform: "none" }));
-    frontend({ type: "markdown", content: '<ha-alert alert-type="warning">Door open</ha-alert>' }, "`<ha-alert>`");
+    frontend({ type: "markdown", content: "<ha-alert><video></video></ha-alert>" }, "`<video>`");
     frontend({ type: "markdown", content: "<details><summary>More</summary>x</details>" }, "`<details>`");
     // GitHub's alerts and task lists, outside code (the same texts as CompatCheckerTest).
     for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION", "note", "Warning"]) {
       for (const content of [`> [!${type}]\n> Door open`, `Hi\n\n>[!${type}] Door open`, `- a\n    > [!${type}]\n    > b`, `1. > [!${type}]`]) {
-        frontend({ type: "markdown", content }, "Markdown alerts");
+        native({ type: "markdown", content });
       }
     }
     for (const content of ["> hi [!NOTE]", "> **[!NOTE]**", ">\n> [!NOTE]", "> # [!TIP]", "> > [!NOTE]", "- a\n\n  > [!NOTE]"]) {
-      frontend({ type: "markdown", content }, "Markdown alerts");
+      native({ type: "markdown", content });
     }
     for (const content of ["- [ ] Filters", "* [x] Filters", "1. [X] Filters", "- a\n    - [ ] b", "> - [ ] b",
       "- ```\n  literal\n  ```\n\n- [ ] real", "> ```\n> a\n\n- [ ] b", "1) [x] b", "a\n- [ ] b", "> a\n2) [ ] b"]) {

@@ -1802,6 +1802,12 @@ class VitroEngineTest {
     @Test
     fun viewAddressesJoinOriginDashboardAndView() {
         assertEquals("$base/wall-test/living", buildViewUrl("$base/", "wall-test", "living"))
+        for (path in listOf("Küche plan", "K%C3%BCche%20plan")) {
+            val url = buildViewUrl(base, "wall-test", path)!!
+            assertEquals("$base/wall-test/K%C3%BCche%20plan", url)
+            assertEquals("wall-test" to "Küche plan", LovelaceParser.parseRoute(url))
+        }
+        assertEquals("wall-test" to "Upper%20floor", LovelaceParser.parseRoute("$base/wall-test/Upper%2520floor"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, null, "0"))
         assertEquals("$base/lovelace/0", buildViewUrl(base, "  ", "0"))
         // The Lights panel's one view has no path: its address is the panel's, with its back arrow.

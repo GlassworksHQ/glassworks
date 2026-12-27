@@ -23,6 +23,7 @@ import dev.glassworks.ui.Dither
 import dev.glassworks.assist.OrbArt
 import dev.glassworks.assist.OrbBakes
 import dev.glassworks.assist.OrbBakes.Companion.bitmap
+import dev.glassworks.assist.Prebake
 import kotlin.math.sin
 
 /**
@@ -37,7 +38,7 @@ import kotlin.math.sin
  * dark. Not Choreographer as TimerDoneView: a Choreographer loop's next frame is always due at once
  * under Robolectric's paused looper, so every test that showed the alert hung.
  *
- * Its layers bake once it is attached, as TimerDoneView's, so the first alert has its orb; the sphere
+ * Its layers bake once it is attached, as TimerDoneView's, while the pane is on ([prebake]), so the first alert has its orb; the sphere
  * and shine are the timer's own bitmaps ([OrbBakes]). Main thread.
  */
 class CriticalOrb(
@@ -95,7 +96,9 @@ class CriticalOrb(
             main.postDelayed(this, FRAME_MS)
         }
     }
-    private val bakeLater = Runnable { bake() }
+
+    /** After the backdrop and the voice orb, as TimerDoneView: ready before the first alert. */
+    val prebake = Prebake(BAKE_AFTER_MS) { bake() }
 
     init {
         clipChildren = false
@@ -114,7 +117,11 @@ class CriticalOrb(
         if (light == this.light) return
         this.light = light
         art = OrbArt(dp, light = light)
-        if (baked) { baked = false; bake() }
+        if (baked) {
+            baked = false
+            if (wanted) bake() else prebake.check()
+            if (!baked) orbLayers().forEach { it.setImageDrawable(null) }
+        }
     }
 
     fun start() {
@@ -144,14 +151,13 @@ class CriticalOrb(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         attached = true
-        // After the backdrop and the voice orb, as TimerDoneView: ready before the first alert.
-        main.postDelayed(bakeLater, BAKE_AFTER_MS)
+        prebake.attach()
         sync()
     }
 
     override fun onDetachedFromWindow() {
         attached = false
-        main.removeCallbacks(bakeLater)
+        prebake.detach()
         sync()
         super.onDetachedFromWindow()
     }
@@ -178,10 +184,11 @@ class CriticalOrb(
     /** The core's scale now, for tests: it pulses while the loop runs. */
     val coreScale: Float get() = core.scaleX
 
+    private fun orbLayers() = listOf(glow, core, sphere, shine)
+
     private fun bake() {
         if (baked) return
         baked = true
-        main.removeCallbacks(bakeLater)
         val art = art // this theme's, even if another is picked while it bakes (that one bakes after)
         val light = light
         // The rose layers are its own; a dark glass's sphere and shine are the timer's (OrbBakes), a light one's are baked here.
@@ -189,8 +196,8 @@ class CriticalOrb(
             val d = Dither(0x51ED270B)
             listOf(art.glow(OrbArt.Tint.ROSE).bitmap(d), art.core(OrbArt.Tint.ROSE).bitmap(d)) +
                 if (light) listOf(art.sphere().bitmap(d), art.shine().bitmap(d)) else emptyList()
-        }) { b -> if (light == this.light) listOf(glow, core, sphere, shine).zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
-        if (!light) orbs.layers(art) { l -> if (!this.light) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) } }
+        }) { b -> if (art === this.art) orbLayers().zip(b).forEach { (view, bmp) -> view.setImageBitmap(bmp) } }
+        if (!light) orbs.layers(art) { l -> if (art === this.art) { sphere.setImageBitmap(l.sphere); shine.setImageBitmap(l.shine) } }
     }
 
     private fun layer() = object : ImageView(context) { override fun hasOverlappingRendering() = false }

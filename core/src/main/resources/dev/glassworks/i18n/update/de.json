@@ -2,13 +2,13 @@
   "update.silent.step": "Stille Updates",
   "update.silent.continue": "Weiter",
   "update.silent.not_now": "Nicht jetzt",
-  "update.silent.allow.title": "Automatische Updates erlauben?",
-  "update.silent.allow.body": "Erlaube „Unbekannte Apps installieren“ für Glassworks, damit Updates aus Home Assistant automatisch installiert werden. Glassworks installiert nur seine eigenen, signierten Updates.",
-  "update.silent.off": "Derzeit aus – jedes Update fragt auf diesem Bildschirm nach einer Bestätigung.",
-  "update.silent.on": "Aktiviert – Updates aus Home Assistant werden automatisch installiert.",
-  "update.silent.no_settings": "Diese Seite ließ sich nicht automatisch öffnen. Aktiviere es in den Android-Einstellungen → Apps → Glassworks → Unbekannte Apps installieren.",
+  "update.silent.allow.title": "Immer aktuell bleiben?",
+  "update.silent.allow.body": "Lass das Panel neue Versionen selbst installieren. Android nennt das „Unbekannte Apps installieren“. Glassworks installiert nur seine eigenen signierten Updates.",
+  "update.silent.off": "Jetzt aus: Jedes Update fragt dich vorher.",
+  "update.silent.on": "An: Neue Versionen installieren sich von selbst.",
+  "update.silent.no_settings": "Android hat die Seite nicht geöffnet. Sie ist in den Android-Einstellungen unter Apps, Glassworks, „Unbekannte Apps installieren“.",
   "update.silent.open_settings": "Android-Einstellungen öffnen",
-  "update.silent.owner.title": "Updates per Tippen",
+  "update.silent.owner.title": "Updates fragen dich vorher",
   "update.silent.optional": "Optional",
   "update.silent.checking.title": "Updates werden geprüft",
   "update.silent.checking.body": "Es wird geprüft, ob Updates auf diesem Gerät automatisch installiert werden können…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "Der Frame ist aktuell.",
   "update.frame.app_busy": "Ein App-Update wird gerade installiert. Versuche es erneut, wenn es fertig ist.",
   "update.frame.service_busy": "Der Bundle-Dienst des Panels ist beschäftigt. Versuche es in einer Minute erneut.",
-  "update.frame.no_loader": "Der Loader des Panels hat seinen Eintrag noch nicht geschrieben. Versuche es nach einem Neustart erneut."
+  "update.frame.no_loader": "Der Loader des Panels hat seinen Eintrag noch nicht geschrieben. Versuche es nach einem Neustart erneut.",
+  "update.silent.owner.short": "Wenn es eine neue Version gibt, sagt es dir das Panel, und du tippst zum Installieren. Damit das von selbst geht, schließe es einmal an einen Computer an und öffne Kiln.",
+  "update.silent.more": "Warum es fragt"
 }

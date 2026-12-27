@@ -1,20 +1,20 @@
 package dev.glassworks.setup
 
 import android.app.Application
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ImageView
 import android.widget.TextView
 import dev.glassworks.frame.Frame
 import dev.glassworks.frame.Input
+import dev.glassworks.ui.Mockup
 import org.robolectric.RuntimeEnvironment
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -26,6 +26,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class SetupNoTouchTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
     private val ip = "192.0.2.10"
     private val online = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Example-WiFi")
     private val offline = WifiSetupStatus.Snapshot(WifiSetupStatus.State.NOT_CONNECTED)
@@ -40,7 +42,7 @@ class SetupNoTouchTest {
         step: String, frame: Frame, wifi: WifiSetupStatus.Snapshot = online, panelIp: String? = ip, done: Set<String> = emptySet(),
         signedIn: Boolean = false, setUp: (SetupOverlay) -> Unit = {},
     ): SetupOverlay {
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = SetupOverlay(a, frame).also(setUp)
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(model(step, wifi, panelIp, done, signedIn))
@@ -75,7 +77,7 @@ class SetupNoTouchTest {
         for (step in listOf(SetupFlow.SIGNIN, SetupFlow.HA, SetupFlow.PANES, "radio")) {
             val s = screen(step, theMirror())
             val texts = shown(s).map { it.first }
-            assertTrue("$step: $texts", "Scan to set it up" in texts)
+            assertTrue("$step: $texts", "Choose the rest on your phone" in texts)
             assertTrue("$step: $texts", texts.any { "http://$ip:8099/setup" in it })
             assertEquals("$step: nothing to tap", emptyList<String>(), taps(s))
         }
@@ -96,16 +98,16 @@ class SetupNoTouchTest {
         val s = screen(SetupFlow.HA, theMirror(), done = setOf(SetupFlow.WIFI, SetupFlow.SIGNIN), signedIn = true)
         val texts = shown(s).map { it.first }
         assertTrue(texts.toString(), "Waiting for Home Assistant…" in texts)
-        assertTrue(texts.toString(), texts.any { "Devices & services" in it && "Discovered" in it && "re-authenticate" in it })
-        assertTrue(texts.toString(), "Scan to set it up" !in texts)
+        assertTrue(texts.toString(), texts.any { "Devices & services" in it } && texts.any { "Add, next to lululemon Studio Mirror" in it })
+        assertTrue(texts.toString(), "Choose the rest on your phone" !in texts)
         assertTrue("the address stays, for a second computer: $texts", texts.any { "http://$ip:8099/setup" in it })
-        assertTrue("no QR code", views(s).none { it is ImageView && it.isShown && it.drawable is BitmapDrawable })
+        assertTrue("no QR code", SetupEyes.code(s) == null)
         assertEquals(emptyList<String>(), taps(s))
     }
 
     @Test fun onceAddedTheNextStepPointsAtTheSetupPageAgain() {
         val s = screen(SetupFlow.PANES, theMirror(), done = setOf(SetupFlow.WIFI, SetupFlow.HA, SetupFlow.SIGNIN), signedIn = true)
-        assertTrue("Scan to set it up" in shown(s).map { it.first })
+        assertTrue("Choose the rest on your phone" in shown(s).map { it.first })
     }
 
     @Test fun theSetupScreenWakesAScreenNothingElseCanWakeOnceEachTimeItAppears() {
@@ -156,7 +158,7 @@ class SetupNoTouchTest {
     @Test fun withoutWifiItSaysToUseKiln() {
         val s = screen(SetupFlow.WIFI, theMirror(), wifi = offline, panelIp = null)
         val texts = shown(s).map { it.first }
-        assertTrue(texts.toString(), "Waiting for Wi-Fi" in texts)
+        assertTrue(texts.toString(), "Let's get you online" in texts)
         assertEquals(emptyList<String>(), taps(s))
     }
 
@@ -174,15 +176,15 @@ class SetupNoTouchTest {
         val tethering = HotspotStep.card(
             SetupHotspot.View.Off(null, dev.glassworks.platform.HotspotFailure.TETHERING_ON), HotspotPermission.Step.Ready, null,
         )
-        val a = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val a = Mockup.activity()
         val s = SetupOverlay(a, theMirror())
         a.setContentView(s, ViewGroup.LayoutParams(-1, -1))
         s.render(SetupOverlay.Model(step = SetupFlow.WIFI, done = emptySet(), wifi = offline, haUrl = null, haSource = "",
             panelIp = dev.glassworks.platform.PanelAddress.now(app), signedIn = false, hotspot = tethering))
         val texts = shown(s).map { it.first }
-        assertTrue(texts.toString(), "Waiting for Wi-Fi" in texts)
+        assertTrue(texts.toString(), "Let's get you online" in texts)
         assertTrue(texts.toString(), dev.glassworks.platform.HotspotFailure.TETHERING_ON.text in texts)
-        assertTrue(texts.toString(), texts.none { "192.168.43.1" in it || "Scan to set it up" in it })
+        assertTrue(texts.toString(), texts.none { "192.168.43.1" in it || "Choose the rest on your phone" in it })
         assertEquals(emptyList<String>(), taps(s))
     }
 
@@ -202,7 +204,7 @@ class SetupNoTouchTest {
 
     @Test fun aTouchFrameKeepsItsButtons() {
         val taps = taps(screen(SetupFlow.HA, TestFrames.s1()))
-        assertTrue(taps.toString(), "Skip" in taps)
+        assertTrue(taps.toString(), "Do this later" in taps)
     }
 
 }

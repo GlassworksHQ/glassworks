@@ -17,7 +17,8 @@ internal class MeteredSink(private val inner: AudioSink, private val loudness: L
     }
 
     override fun write(buf: ShortArray, frames: Int): Int {
-        loudness.feed(buf, frames * channels)
-        return inner.write(buf, frames)
+        val written = inner.write(buf, frames)
+        if (written > 0) loudness.feed(buf, written * channels)
+        return written
     }
 }

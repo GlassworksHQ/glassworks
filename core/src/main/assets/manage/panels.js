@@ -33,8 +33,27 @@ const shardsCard = h('section', { class: 'card list', id: 'gw-shards', hidden: t
 copyCard.before(settingsCard, shardsCard);
 /** The page's three parts. The one that shows is remembered in this tab, over a sign-in at Home Assistant too. */
 const TABS = [['panels', words.tabPanels, listCard], ['settings', words.tabSettings, settingsCard], ['shards', words.shards, shardsCard]];
-const tabs = h('div', { class: 'ftabs', role: 'tablist', 'aria-label': words.parts, hidden: true });
-listCard.before(tabs);
+const tabs = h('div', { class: 'seg', role: 'tablist', 'aria-label': words.parts, hidden: true });
+const headline = document.getElementById('gw-head');
+headline.append(tabs);
+words.title = headline.querySelector('h1').textContent;
+const about = headline.querySelector('.say').textContent;
+
+let latest = [];
+const headHeld = pressing(headline, () => top(...latest));
+
+/** The page's headline, and the line under it. Without words, the ones it came with. */
+function top(title = words.title, ...line) {
+  // Sign out is in that line: while it's pressed, the button must stay the one its click comes to.
+  latest = [title, ...line];
+  if (headHeld()) return;
+  const h1 = headline.querySelector('h1');
+  const say = headline.querySelector('.say');
+  if (h1.textContent !== title) h1.textContent = title;
+  const kids = line.length ? line : [about];
+  // Only when it says something else: a press on Sign out must still find it there.
+  if (say.textContent !== kids.map((x) => x.textContent ?? x).join('')) redraw(say, ...kids);
+}
 const clientId = location.origin + '/';
 const KEY = 'gw-ha';
 const STATE = 'gw-ha-state';
@@ -47,7 +66,7 @@ function drawTabs() {
   const on = has.some(([id]) => id === want) ? want : 'panels';
   root.dataset.tab = on;
   tabs.hidden = has.length < 2;
-  redraw(tabs, ...has.map(([id, label]) => h('button', { class: 'pc' + (id === on ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
+  redraw(tabs, ...has.map(([id, label]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(id === on), 'data-f': 'tab:' + id, onclick: () => { keep('gw-tab', id); drawTabs(); if (id === 'settings') check(); } }, label)));
 }
 
 /** Every panel found, with what it answered: { ...panel, reach, settings }. */
@@ -69,6 +88,7 @@ function say(card, title, text, ...buttons) {
     many.clear();
     addOns.clear();
     drawTabs();
+    top();
   }
 }
 
@@ -357,10 +377,10 @@ const otherSettings = (before, now) => !applying && copying.includes(now.origin)
 /** [p] with its settings and its health; one that doesn't answer as a panel gets no token for either ([usable]). */
 async function readAll(p, t, stale) {
   const got = await readPanel(p, t, undefined, undefined, undefined, undefined, stale);
-  return { ...got, health: undefined, old: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
+  return { ...got, health: undefined, old: undefined, silent: undefined, ...(await readHealth(got, t, undefined, undefined, undefined, stale)) };
 }
 
-const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, stale: () => { const mine = generation; return () => mine !== generation; } };
+const ctx = { panels: () => panels, access: askToken, again, open, signOut, tone: TONE, head: top, stale: () => { const mine = generation; return () => mine !== generation; } };
 const view = cards({ ...ctx, card: listCard });
 const several = settings({ ...ctx, card: settingsCard });
 const many = { ...several, draw: () => { several.draw(); drawTabs(); } };

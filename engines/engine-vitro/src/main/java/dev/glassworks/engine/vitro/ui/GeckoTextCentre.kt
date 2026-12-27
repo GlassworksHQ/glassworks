@@ -40,6 +40,7 @@ internal class GeckoTextCentre {
     private var centredDir = 0
     private var cachedOffset = 0f
     private var cachedAndroidLeft = 0f
+    private var cachedRtlWidth = Float.NaN
 
     private fun refresh(line: Layout?, text: CharSequence, box: Int, paint: TextPaint, dp: Float) {
         val size = paint.textSize
@@ -64,6 +65,7 @@ internal class GeckoTextCentre {
         centredFeatures = features
         centredAu = au
         centredDir = dir
+        cachedRtlWidth = Float.NaN
         if (line != null && line.lineCount == 1 && text.isNotEmpty() && box > 0 && line.getEllipsisCount(0) == 0) {
             val left = androidCentredLeft(line, box, paint)
             cachedAndroidLeft = left
@@ -82,6 +84,16 @@ internal class GeckoTextCentre {
     fun androidCentredLeft(line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
         refresh(line, text, box, paint, dp)
         return cachedAndroidLeft
+    }
+
+    /** Undo the centering of a line laid out one pixel wider, keeping its paragraph's start at the box's start. */
+    fun ownBoxOffset(line: Layout, text: CharSequence, box: Int, paint: TextPaint, dp: Float): Float {
+        refresh(line, text, line.width, paint, dp)
+        val left = if (centredDir == Layout.DIR_RIGHT_TO_LEFT) {
+            if (cachedRtlWidth.isNaN()) cachedRtlWidth = line.getLineMax(0)
+            box - cachedRtlWidth
+        } else 0f
+        return left + paint.letterSpacing * paint.textSize / 2f - cachedAndroidLeft
     }
 
     companion object {

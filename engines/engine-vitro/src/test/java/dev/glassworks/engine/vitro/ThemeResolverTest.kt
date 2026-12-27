@@ -735,10 +735,19 @@ class ThemeResolverTest {
     }
 
     @Test
+    fun aRadiusCompetesBeforeItsVariablesAreResolved() {
+        fun radius(css: String) = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "ha-card { border-radius: 28px; border-radius: $css; }")).borderRadiusDp
+        assertEquals(28f, radius("4px / !important"))
+        assertEquals(10f, radius("calc(6px + 4px)"))
+        val substituted = ThemeResolver.parseCardMod("ha-card { --r: 4px /; border-radius: 28px; border-radius: var(--r); }")
+        assertEquals(0f, substituted.borderRadiusDp)
+    }
+
+    @Test
     fun cardModReadsPlainDeclarations() {
         val m = ThemeResolver.parseCardMod(mapOf("card-mod-card" to "background-color: #123456\nborder-radius: 0.5rem\nopacity: 1.5\nborder-width: 4px\nborder-color: #00ff00"))
         assertEquals(argb(0xFF123456), m.backgroundColor)
-        assertEquals(8f, m.borderRadiusDp!!, 0.001f)
+        assertEquals("0.5rem on Home Assistant's 14px root", 7f, m.borderRadiusDp!!, 0.001f)
         assertEquals(1f, m.opacity!!, 0.001f) // clamped
         assertEquals(4f, m.borderWidthDp!!, 0.001f)
         assertEquals(argb(0xFF00FF00), m.borderColor)

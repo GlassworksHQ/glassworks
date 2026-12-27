@@ -27,6 +27,11 @@ concurrency:
   cancel-in-progress: false
   queue: max
 
+# As in pr.yml: a checkout that gets no answer is tried again.
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   comment:
     if: github.event.workflow_run.event == 'pull_request'

@@ -937,6 +937,8 @@ class ManageServer(
             SettingsChange.restarts(item) -> "$page?done=restart"
             // A pane's switch on the Overview: back to it there, unless it leaves something to choose on its page (the radio's role).
             fromOverview -> host.status().sections.firstOrNull { it.id == id }?.master?.see?.let { "$page#${pages.anchor(it)}" } ?: ManagePages.TO_PANES
+            // Turned up step by step: the page opens where the keyboard was.
+            item is SettingsItem.Slider -> "$page#${pages.anchor(key)}"
             else -> page
         })
         // As the panel: a typed value, a duration, a choice or a window keeps its sheet open with why; the rest say it on the page.
@@ -990,7 +992,7 @@ class ManageServer(
         return pages.codeDialog(name(), manageText("manage.code.enter"), manageText("manage.code.action", "title" to title),
             "/settings", item.confirm?.action ?: item.label, page,
             mapOf("csrf" to viewer.csrf, "section" to section, "key" to key, "value" to run, "answer" to ask(s.id, section, key, run)), problem,
-            // An action that asks first costs something (the reset): its button is rose, as Reboot's.
+            // An action that asks first costs something (the reset): its button has a rose dot, as Reboot's.
             danger = item.confirm != null,
             behindHtml = behind.substringAfter("<body>").substringBeforeLast("</body>"))
     }

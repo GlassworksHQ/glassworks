@@ -4,7 +4,7 @@
   "sendspin.codec": "{codec} · 48 kHz · stereo",
   "sendspin.connected": "Connesso a {name}",
   "sendspin.connecting": "Connessione a Music Assistant",
-  "sendspin.detail": "Un altoparlante Sendspin",
+  "sendspin.detail": "Ascolta musica qui",
   "sendspin.disconnected": "Non connesso a Music Assistant",
   "sendspin.held": "In attesa che {name} autorizzi il pannello",
   "sendspin.noSources": "Nessuna sorgente attiva",

@@ -15,7 +15,6 @@ import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardCompatibility
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
-import dev.glassworks.settings.S1Settings
 
 private val T = Catalog("onboarding")
 
@@ -40,6 +39,7 @@ internal class SetupDashboard(
             dashboards = DashboardOptions.pickerOptions(list, current),
             dashboard = current,
             compatibility = if (check) compatibility(list) else emptyMap(),
+            outlines = if (check) DashboardCompatibility.outlines(list) else emptyMap(),
         )
     }
 
@@ -49,7 +49,8 @@ internal class SetupDashboard(
         markAnswered = { if (!setup.dashboardAnswered) setup.dashboardAnswered = true },
         save = { label, mode ->
             val result = save(label, DisplayEngine.entries.single { it.wire == mode })
-            if (result.restart) S1Settings.restartLater(runtime, context)
+            // What draws the dashboard is the process's from its start: one restart, at setup's very end.
+            if (result.restart) runtime.restartAfterSetup = true
             else result.reload(runtime)
             result.error
         },

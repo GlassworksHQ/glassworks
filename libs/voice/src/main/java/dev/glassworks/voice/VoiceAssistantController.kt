@@ -83,6 +83,7 @@ public class VoiceAssistantController(
         private const val CONVERSATION_TIMEOUT_MS = 300_000L // esphome conversation_timeout default
         private const val MAX_PREROLL_CHUNKS = 25 // 2 s of 80 ms chunks
         private val IGNORED_ERRORS = setOf("wake-word-timeout", "wake_word_detection_aborted", "no_wake_word")
+        private val ERROR_CODE = Regex("[a-z0-9_-]{1,64}")
     }
 
     /** A voice timer, as Home Assistant reports it. */
@@ -141,7 +142,9 @@ public class VoiceAssistantController(
     private fun locked(block: MutableList<() -> Unit>.() -> Unit) {
         val fx = ArrayList<() -> Unit>()
         synchronized(lock) { fx.block() }
-        for (f in fx) try { f() } catch (t: Throwable) { VoiceLog.w("voice effect failed", t) }
+        for (f in fx) try { f() } catch (t: Throwable) {
+            VoiceLog.w("voice effect failed (${t.javaClass.simpleName}) ${t.stackTrace.take(3).joinToString()}")
+        }
     }
 
     // ------------------------------------------------------------------ device side
@@ -194,7 +197,7 @@ public class VoiceAssistantController(
             fx += { emit(VoiceEvent.Error("Could not request a pipeline run")) }
             return false
         }
-        VoiceLog.i("voice: requested run (wake word '${phrase ?: "-"}', conversation '${conv.ifEmpty { "-" }}')")
+        VoiceLog.i("voice: requested run (wake word=${phrase != null}, continuing=${conv.isNotEmpty()})")
         fx += { emit(if (phrase != null) VoiceEvent.WakeDetected else VoiceEvent.Listening) }
         return true
     }
@@ -332,7 +335,6 @@ public class VoiceAssistantController(
                 }
                 VoiceEventType.STT_END -> {
                     val text = data["text"].orEmpty()
-                    VoiceLog.i("voice: heard \"$text\"")
                     if (discardRun) return@locked
                     add { emit(VoiceEvent.Heard(text)) }
                     if (state == State.STREAMING || state == State.STARTING) {
@@ -353,7 +355,6 @@ public class VoiceAssistantController(
                 }
                 VoiceEventType.TTS_START -> {
                     val text = data["text"].orEmpty()
-                    VoiceLog.i("voice: response \"$text\"")
                     if (!discardRun) add { emit(VoiceEvent.Reply(text, announcement = false)) }
                 }
                 VoiceEventType.TTS_END -> {
@@ -372,7 +373,7 @@ public class VoiceAssistantController(
                     val code = data["code"].orEmpty()
                     if (code in IGNORED_ERRORS) return@locked
                     val message = data["message"].orEmpty()
-                    VoiceLog.w("voice: pipeline error $code: $message")
+                    VoiceLog.w("voice: pipeline error ${code.takeIf(ERROR_CODE::matches) ?: "unknown"}")
                     if (state == State.STARTING || state == State.STREAMING || state == State.AWAITING) {
                         if (state != State.AWAITING) send(Msg.VOICE_ASSISTANT_REQUEST, ProtoWriter()) // start=false
                         setState(State.IDLE)
@@ -389,7 +390,6 @@ public class VoiceAssistantController(
         val gen = ++playGen
         setState(State.RESPONDING)
         val resolved = resolveUrl(url)
-        VoiceLog.i("voice: playing response $resolved")
         fx += { startPlayback(gen, listOf(resolved), startConversation = false) { emit(VoiceEvent.Speaking) } }
     }
 
@@ -419,7 +419,6 @@ public class VoiceAssistantController(
     /** Home Assistant asks for an announcement: play it, then start a conversation if [startConversation]. */
     override fun onAnnounce(mediaId: String, text: String, preannounceMediaId: String, startConversation: Boolean) {
         locked {
-            VoiceLog.i("voice: announce '$text' media=$mediaId preannounce=$preannounceMediaId")
             if (mediaId.isEmpty() || closed) {
                 send(Msg.VOICE_ASSISTANT_ANNOUNCE_FINISHED, ProtoWriter().bool(1, false))
                 return@locked
@@ -441,7 +440,7 @@ public class VoiceAssistantController(
     override fun onTimer(type: Int, id: String, name: String, totalSeconds: Int, secondsLeft: Int, active: Boolean) {
         locked {
             val t = Timer(id, name, totalSeconds, secondsLeft, active)
-            VoiceLog.i("voice: timer event $type $t")
+            VoiceLog.i("voice: timer event $type")
             when (type) {
                 TimerEventType.STARTED, TimerEventType.UPDATED -> timers[id] = t
                 TimerEventType.CANCELLED -> timers.remove(id)
@@ -461,7 +460,7 @@ public class VoiceAssistantController(
 
     /** Home Assistant picked the wake words to listen for. */
     override fun setActiveWakeWords(ids: List<String>) {
-        VoiceLog.i("voice: HA set active wake words $ids")
+        VoiceLog.i("voice: HA set active wake words (${ids.size})")
         wakeWords.setActive(ids.take(1))
     }
 }

@@ -185,6 +185,9 @@ class NotificationOverlay(
     private val stage = FrameLayout(context)
     /** The critical alert's animated orb: one, kept while the stage's text is rebuilt, so its motion runs on. Public for tests. */
     val criticalOrb = CriticalOrb(context, orbs)
+    /** Prepares the critical alert's orb ahead only while the pane is on: [file] is its settings. */
+    fun prepareWith(file: SharedPreferences) = NotificationsPrefs(file).let { prefs -> criticalOrb.prebake.onlyWhile(file) { prefs.enabled } }
+
     /** The stage's text and buttons, rebuilt on each change. */
     private val stageContent = FrameLayout(context)
     private val sheetLayer = FrameLayout(context)

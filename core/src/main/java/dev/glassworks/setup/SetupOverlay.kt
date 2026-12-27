@@ -4,22 +4,19 @@
 
 package dev.glassworks.setup
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.content.Context
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.DashPathEffect
-import android.graphics.LinearGradient
-import android.graphics.Paint
-import android.graphics.Shader
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.TransitionDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.InputType
-import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.TextUtils
-import android.text.style.ForegroundColorSpan
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
@@ -27,20 +24,26 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
-import dev.glassworks.pane.PaneChoice
+import dev.glassworks.auth.OAuth
+import dev.glassworks.auth.SignInServer
+import dev.glassworks.dashboard.DashboardOptions
+import dev.glassworks.discovery.HaDiscovery
+import dev.glassworks.frame.Frame
+import dev.glassworks.frame.Input
+import dev.glassworks.frame.friendlyName
+import dev.glassworks.glassworks
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.SetupCard
-import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
-import dev.glassworks.auth.OAuth
+import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.onKeyboardCovers
+import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
-import dev.glassworks.ui.GroupedRail
 import dev.glassworks.ui.Glass.Companion.AMBER
 import dev.glassworks.ui.Glass.Companion.FA
 import dev.glassworks.ui.Glass.Companion.GREEN
@@ -48,30 +51,26 @@ import dev.glassworks.ui.Glass.Companion.MU
 import dev.glassworks.ui.Glass.Companion.ROSE
 import dev.glassworks.ui.Glass.Companion.TX
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.Motion
-import dev.glassworks.frame.Frame
-import dev.glassworks.frame.Input
-import dev.glassworks.frame.friendlyName
-import dev.glassworks.glassworks
-import dev.glassworks.i18n.Catalog
 import dev.glassworks.ui.QrCode
-import dev.glassworks.ui.StackView
-import dev.glassworks.ui.StackView.Look
+import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeLevel
+import dev.glassworks.welcome.WelcomeScene
 
 private val T = Catalog("onboarding")
 
 /**
- * The first-boot setup screen (docs/onboarding.md, step 4), as drawn in #63: a native, full-screen
- * overlay over the page. Left, the steps (Wi-Fi, Home Assistant, Panes) and the stack, whose
- * plates set one per step. Right, a glass card for the current step: one idea, a short heading, one
- * white button. Done is the lit stack on its own, the same picture as boot.
+ * The first-boot setup screen (docs/onboarding.md, step 4), as drawn in #1878: a native, full-screen overlay over the
+ * page. The stack of plates ([SetupStage]) holds up what a step is about, a code to scan, a phone, the dashboard, and each
+ * plate lies down lit once the panel has that. Everything turned on has a small tile on it. The words and choices of the
+ * step are beside it, or under it on a screen that is square or stands upright ([SetupWords], [StageShape]). At the end the
+ * last plate opens into the dashboard.
  *
- * The rail groups the steps (#63 round 2): Wi-Fi, Home Assistant (sign in, add it), Panes (choose which,
- * then each step of a pane that is on, drawn by the pane through [SetupCard]), Done. A step that is done
- * shows so, with Continue; the rail and Continue move between steps, also in a preview. Panes only asks
- * which panes are on: one card per pane that offers one ([PaneChoice]). The Wi-Fi step shows Improv (Wi-Fi over Bluetooth) inline, Allow included, so
- * no separate ImprovOverlay window covers this screen. Laid out for 960×480 dp (1440×720 px at density
- * 1.5); on a screen taller than wide (the Mirror's 1080×1920) the same card stacks into one column. Main thread only.
+ * What the steps are and which one is current is [SetupFlow]'s and [SetupState]'s; this only draws them. Two moments are
+ * its own, and hold no step back for long: "There it is" before the panel's first sign-in, and "Hi" right after it. A
+ * step that is done shows so, with Continue; the arrow at the top goes back to the one before. A pane's own step is
+ * drawn by the pane through [SetupCard]. Main thread only.
  */
 class SetupOverlay(
     context: Context,
@@ -85,13 +84,15 @@ class SetupOverlay(
      * None: no Panes group.
      */
     private val setupPanes: List<SetupPane> = emptyList(),
-    /** The device's own steps (#422's Silent updates): each a row of its own after Panes (Glassworks.deviceSetupSteps). */
+    /** The device's own steps (#422's Silent updates), after Panes (Glassworks.deviceSetupSteps). */
     private val ownSteps: List<SetupStep> = emptyList(),
     /**
      * The Panes step's answer, shared with the setup channel's `panes.set` (Glassworks.panesStep): Kiln's answer is this
      * screen's too. Over [setupPanes].
      */
     private val panesStep: PanesStep = PanesStep(setupPanes),
+    /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
+    private val shards: ShardsInSetup? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -113,8 +114,18 @@ class SetupOverlay(
         val preview: Boolean = false,
         /** Improv's status block for the Wi-Fi step (SetupDecision.improv). */
         val improv: WifiStep.ImprovLine = WifiStep.improv(ImprovFacts()),
-        /** A Wi-Fi join sent from the computer (web installer), if any. */
+        /** A Wi-Fi join with details from a computer, the setup page or this screen, if any. */
         val installer: InstallerWifi? = null,
+        /** The networks around the panel, where it can join one by itself ([NetworksHere]); null: Android's own page does it. */
+        val networks: Networks? = null,
+        /** Android's own Wi-Fi settings are a way here: not where they'd make the panel forget its networks ([WifiSettingsWay]). */
+        val androidWifi: Boolean = true,
+        /** Every Home Assistant found so far ([dev.glassworks.discovery.HaDiscovery.homes]). */
+        val homes: List<HaDiscovery.Found> = emptyList(),
+        /** Somebody picked or typed [haUrl]: nobody asks whose home it is. */
+        val homeChosen: Boolean = false,
+        /** Whoever is here may pick or type another home than that. */
+        val homeMayChange: Boolean = true,
         /** The setup hotspot's part of the Wi-Fi step (#197); null where the app has none, and in a preview. */
         val hotspot: dev.glassworks.setup.HotspotStep.Card? = null,
         /** Signed in for an address Home Assistant left (#467): Sign in says why it asks again. */
@@ -125,24 +136,41 @@ class SetupOverlay(
         val haChecking: Boolean = false,
         /** [SetupDecision.signinChecking]: Sign in says it connects until the page shows whether one is needed. */
         val signinChecking: Boolean = false,
+        /** What the phone that opened the sign-in code did last ([SetupSignals.phone]). */
+        val phone: SetupSignals.PhoneSignIn? = null,
+        /** What the sign-in code has at its end ([SetupSignals.code]). */
+        val signinCode: String = "",
+        /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
+        val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
         val closable: Boolean = false,
     )
 
     var onChooseNetwork: (() -> Unit)? = null
+    /** A network picked here, with the password typed for it (none for an open one). */
+    var onJoinNetwork: ((ssid: String, password: String) -> Unit)? = null
+    /** Somebody is choosing a network here: nothing else may take the radio meanwhile. */
+    var onChoosingNetwork: (() -> Unit)? = null
+    var onTurnOnWifi: (() -> Unit)? = null
     var onSkipHa: (() -> Unit)? = null
     /** "Sign in on this panel instead". */
     var onUsePanel: (() -> Unit)? = null
-    /** Manual URL submitted; call [manualResult] with the outcome. */
+    /** An address was typed for Home Assistant; call [manualResult] with the outcome. */
     var onManualUrl: ((String) -> Unit)? = null
+    /** The search for Home Assistant begins, or begins again. */
+    var onLookForHome: (() -> Unit)? = null
+    /** One of several homes was picked. */
+    var onPickHome: ((HaDiscovery.Found, then: (String?) -> Unit) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** Somebody wants another network while the panel is online. False: it's behind the settings PIN, which is asked for now. */
+    var mayChangeWifi: () -> Boolean = { true }
     /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
     var onClose: (() -> Unit)? = null
     /** An inline Improv button (Allow / Not now / Stop / Use Bluetooth / Try again). */
     var onImprovAction: ((WifiStep.Action) -> Unit)? = null
     /** The setup hotspot's button (Set up from a phone / Allow / Close it / Try again). */
     var onHotspotAction: ((dev.glassworks.setup.HotspotStep.Action) -> Unit)? = null
-    /** Panes applied with Continue. [restart]: a card that only takes effect at start changed. */
+    /** Panes applied with Continue. */
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
@@ -180,10 +208,22 @@ class SetupOverlay(
     var model: Model? = null
         private set
 
-    private val g = Glass(context)
+    /** How the dashboard under this screen is doing. The activity's, once it has a page; else there's nothing to wait for. */
+    var page: () -> PageState = { PageState.READY }
+
+    /** A picture of the dashboard as it is now, or null, for the plate that unfolds into it. */
+    var takePicture: ((Bitmap?) -> Unit) -> Unit = { it(null) }
+
+    enum class PageState {
+        LOADING, READY,
+
+        /** Something of its own to say, that nothing here may cover: no network, or no Home Assistant. */
+        STUCK,
+    }
+
+    private val pieces = SetupPieces(context)
+    private val g = pieces.g
     private fun px(v: Float) = g.px(v)
-    private var finishing: Runnable? = null
-    private var qrFor: String? = null
     private val main = Handler(Looper.getMainLooper())
 
     /** Each pane's steps, by id, and which pane (its index in [choices]) they belong to; the device's own, [OWN]. */
@@ -192,8 +232,8 @@ class SetupOverlay(
     private val ownIds = ownSteps.map { it.id }
 
     /**
-     * The step on screen when it isn't the current one: one picked on the rail or reached with Continue
-     * on a step that is done (always reachable in a preview).
+     * The step on screen when it isn't the current one: one gone back to, or reached with Continue on a step that is done
+     * (always reachable in a preview).
      */
     private var viewing: String? = null
 
@@ -201,536 +241,353 @@ class SetupOverlay(
     private fun flow(): List<String> = SetupFlow.ids(
         choices.isNotEmpty(),
         stepsById.filter { (_, v) -> v.first != OWN && (model?.preview == true || wanted(v.first)) }.keys.toList(),
-        ownIds,
+        // Nothing to add (they need Android 8, and one that is there already isn't offered): no such step.
+        ownIds.filter { it != ShardsStep.ID || shards == null || shards.left.isNotEmpty() },
     )
 
-    // ---- left: the brand, the steps, the stack
-    private val railRows = GroupedRail(context).apply { onTap = { id -> open(id) } }
-    private val railStack = StackView(context)
-    private val previewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
+    // ---- the pieces
 
-    /** Pushes the rail's stack art to its foot. */
-    private val railSpacer = View(context)
+    private val lamp = SetupLamp(context)
+    private val stage = SetupStage(context)
 
-    private val railFoot = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.BOTTOM
-        addView(railStack, LinearLayout.LayoutParams(px(78f), px(76f)).apply { marginStart = px(6f); bottomMargin = px(12f) })
-        addView(View(context), LinearLayout.LayoutParams(0, 1, 1f))
-        addView(previewChip)
+    /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
+    private val cardLabel = g.text(14f, SetupPieces.SOFT, Inter.MEDIUM).apply { layoutParams = under(0f).apply { bottomMargin = px(8f) } }
+    private val cardTitle = pieces.heading().apply {
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        dev.glassworks.platform.PaneTitle.heading(this)
     }
+    private val cardBody = pieces.body().apply { layoutParams = under(9f) }
 
-    /**
-     * The brand, the steps and the stack art at the foot. In landscape the art steps aside when the rows need its room:
-     * on the S1, Silent updates is a seventh row while Sign in or a pane's step is open (#422).
-     */
-    private val rail = object : LinearLayout(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            if (portrait || compact) return
-            val above = (0 until childCount).map(::getChildAt).filter { it !== railSpacer && it !== railFoot }
-                .sumOf { it.measuredHeight + (it.layoutParams as LayoutParams).let { lp -> lp.topMargin + lp.bottomMargin } }
-            val fits = above + px(RAIL_ART_DP) <= MeasureSpec.getSize(heightMeasureSpec) - paddingTop - paddingBottom
-            val want = if (fits) View.VISIBLE else View.GONE
-            if (railStack.visibility != want) {
-                railStack.visibility = want
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }
-    }.apply {
-        orientation = LinearLayout.VERTICAL
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(4f), 0, 0, 0)
-            addView(StackView(context), LinearLayout.LayoutParams(px(24f), px(23f)).apply { marginEnd = px(14f) })
-            addView(g.text(19f, TX, Inter.REGULAR).apply { text = "Glassworks" })
-        })
-        addView(railRows, railRowsLp)
-        addView(railSpacer, LinearLayout.LayoutParams(-1, 0, 1f))
-        addView(railFoot, LinearLayout.LayoutParams(-1, -2))
-    }
+    /** What somebody should know before they pick, over the tiles: there it's read without a tap, or a scroll to the end of them. */
+    private val fine = g.text(14f, SetupPieces.SOFT).apply { setLineSpacing(0f, 1.15f); layoutParams = under(8f) }
 
-    /** Where the rail's rows sit under the brand: 33 dp down on the S1, closer on a phone. */
-    private val railRowsLp get() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(if (compact) 14f else 33f) }
+    /** The step's own view: a list, a line that waits, the address field, the tiles. */
+    private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; layoutParams = under(SLOT_GAP) }
+    private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.15f); breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED; layoutParams = under(STATUS_GAP); accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
+    private val foot = g.text(14f, SetupPieces.SOFT).apply { setLineSpacing(0f, 1.15f); layoutParams = under(12f) }
 
-    /** A phone held upright: the rows in a strip that scrolls sideways, under the brand ([arrange]). */
-    private val railStrip = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        isHorizontalFadingEdgeEnabled = true
-        setFadingEdgeLength(px(24f))
-        overScrollMode = View.OVER_SCROLL_NEVER
-    }
-
-    // ---- right: the current step's card
-    private val cardLabel = g.label()
-    private val cardTitle = g.heading(45f).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-    private val cardBody = g.text(16f, MU).apply { setLineSpacing(0f, 1.3f) }
-    /** The step's own view: the Bluetooth tile, the waiting line, the URL field, the pane cards. */
-    private val slot = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-    private val slotLp = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(SECTION_GAP_DP) }
-    /** Pushes the buttons to the card's foot; a step whose view fills the room ([setContent]) takes its place. */
-    private val stretch = View(context)
-    private val stretchLp = LinearLayout.LayoutParams(-1, 0, 1f)
-    private val status = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
-    private val foot = g.text(15f, FA)
-    private val primary = g.primary("").apply { setPadding(px(30f), px(15f), px(30f), px(15f)) }
-    private val ghost = g.ghost("").apply { setPadding(px(28f), px(15f), px(28f), px(15f)) }
-    private val plainLeft = g.plain("").apply { setPadding(0, px(14f), px(12f), px(14f)) }
-    private val plain = g.plain("")
+    private val primary = pieces.go()
+    private val ghost = pieces.quiet()
+    private val plainLeft = pieces.quiet()
+    private val plain = pieces.quiet()
 
     /** The quietest action at the foot: Bluetooth's Not now (or Stop) on the Wi-Fi step (#468). */
-    private val quiet = g.text(15f, FA, Inter.MEDIUM).apply {
-        gravity = Gravity.CENTER
-        setPadding(px(12f), px(14f), px(12f), px(14f))
-        isClickable = true
-        isFocusable = true
-    }
+    private val quiet = pieces.quiet()
+    private val buttons = listOf(primary, ghost, plainLeft, plain, quiet)
 
-    // ---- the Wi-Fi step's other ways (#468): folded behind one link, which opens them in its place
-    private val waysLink = g.plain(T("onboarding.wifi.other_ways")).apply { setSingleLine(); setPadding(0, px(14f), px(12f), px(14f)) }
-    /** Each lines up with the card's text, where the link was; the gap to the next is its own end padding. */
-    private val wayButtons = List(2) { g.plain("").apply { setSingleLine(); setPadding(0, px(14f), px(24f), px(14f)) } }
-    private val waysRow = object : LinearLayout(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            // Side by side, unless the room is too narrow for them (a small phone): then one under the other.
-            val room = MeasureSpec.getSize(widthMeasureSpec) - paddingLeft - paddingRight
-            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            val need = shownChildren().sumOf { it.measure(free, free); it.measuredWidth }
-            orientation = if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED && need > room) VERTICAL else HORIZONTAL
-            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        }
-    }.apply {
-        gravity = Gravity.CENTER_VERTICAL
-        addView(waysLink)
-        wayButtons.forEach { addView(it) }
-    }
+    private fun under(top: Float) = LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(top) }
 
-    /** The other ways are open: their link was tapped on this step. */
-    private var waysOpen = false
+    /** Whoever signed in, by the first letter of their name, over "Hi". */
+    private val face = g.text(27f, 0xFF20140A.toInt(), 600).apply { gravity = Gravity.CENTER; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
+    private val faceRow = FrameLayout(context).apply { addView(face, LayoutParams(px(64f), px(64f))); layoutParams = under(0f).apply { bottomMargin = px(16f) } }
 
-    /**
-     * The card's buttons in a row: the quiet ones at the left, the primary at the right. When they don't all fit across
-     * the card (a phone), one under the other across its whole width instead: the foot's words, then the primary, then
-     * the rest. A row that fits is laid out as before, untouched.
-     */
-    private val buttons = object : LinearLayout(context) {
-        private var stacked = false
-        private val stackOrder get() = listOf(foot, primary, ghost, plain, plainLeft, quiet).filter { it.visibility != View.GONE }
+    private val column = SetupColumn(context, listOf(cardLabel, faceRow, cardTitle, cardBody, fine, slot, status, foot), buttons)
+    private val words = SetupWords(context, column)
 
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            stacked = false
-            if (MeasureSpec.getMode(widthMeasureSpec) != MeasureSpec.UNSPECIFIED) {
-                val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-                val need = stackOrder.sumOf { v ->
-                    v.measure(free, free)
-                    v.measuredWidth + (v.layoutParams as LayoutParams).let { it.marginStart + it.marginEnd }
-                }
-                stacked = need > MeasureSpec.getSize(widthMeasureSpec)
-            }
-            if (!stacked) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            var h = 0
-            stackOrder.forEachIndexed { i, v ->
-                v.measure(exactly(w), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-                h += v.measuredHeight + if (i > 0) px(STACK_GAP_DP) else 0
-            }
-            setMeasuredDimension(w, h)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            if (!stacked) { super.onLayout(changed, l, t, r, b); return }
-            var y = 0
-            stackOrder.forEach { v ->
-                v.layout(0, y, r - l, y + v.measuredHeight)
-                y += v.measuredHeight + px(STACK_GAP_DP)
-            }
-        }
-    }.apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(ghost, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = px(22f) })
-        addView(plainLeft, LinearLayout.LayoutParams(-2, -2))
-        addView(foot, LinearLayout.LayoutParams(-2, -2))
-        addView(View(context), LinearLayout.LayoutParams(0, 0, 1f)) // no height: without buttons the foot takes no room
-        addView(plain, LinearLayout.LayoutParams(-2, -2))
-        addView(quiet, LinearLayout.LayoutParams(-2, -2))
-        addView(primary, LinearLayout.LayoutParams(-2, -2))
-    }
-
-    /**
-     * The card's foot: its [buttons], and on the Wi-Fi step its other ways at the left (#468). They sit beside the
-     * buttons when the widest of them fits in the room the buttons leave, else on a line of their own above them (a
-     * phone, or a card the hotspot's button fills), so every size keeps the whole foot.
-     */
-    private val buttonRow = object : ViewGroup(context) {
-        private var above = false
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            if (waysRow.visibility == View.GONE) {
-                buttons.measure(exactly(w), free)
-                setMeasuredDimension(w, buttons.measuredHeight)
-                return
-            }
-            buttons.measure(free, free)
-            val room = w - buttons.measuredWidth
-            above = waysRow.shownChildren().maxOf { it.measure(free, free); it.measuredWidth } > room
-            waysRow.measure(MeasureSpec.makeMeasureSpec(if (above) w else room, MeasureSpec.AT_MOST), free)
-            buttons.measure(exactly(if (above) w else buttons.measuredWidth), free)
-            val h = if (above) waysRow.measuredHeight + buttons.measuredHeight else maxOf(waysRow.measuredHeight, buttons.measuredHeight)
-            setMeasuredDimension(w, h)
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            val h = b - t
-            if (waysRow.visibility == View.GONE) { buttons.layout(0, 0, w, buttons.measuredHeight); return }
-            if (above) {
-                waysRow.layout(0, 0, waysRow.measuredWidth, waysRow.measuredHeight)
-                buttons.layout(0, waysRow.measuredHeight, w, h)
-            } else {
-                val wy = (h - waysRow.measuredHeight) / 2
-                val by = (h - buttons.measuredHeight) / 2
-                waysRow.layout(0, wy, waysRow.measuredWidth, wy + waysRow.measuredHeight)
-                buttons.layout(w - buttons.measuredWidth, by, w, by + buttons.measuredHeight)
-            }
-        }
-    }.apply {
-        addView(waysRow)
-        addView(buttons)
-    }
-
-    private fun exactly(size: Int) = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
-
-    private fun ViewGroup.shownChildren() = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != View.GONE }
-    private val qrImage = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-    /** Square, [QR_DP] at most: smaller only where the room under a portrait card's text is shorter. */
-    private val qrTile = object : FrameLayout(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            // A side it may take any of (the card's scroll on a phone) doesn't limit it.
-            fun room(spec: Int) = if (MeasureSpec.getMode(spec) == MeasureSpec.UNSPECIFIED) Int.MAX_VALUE else MeasureSpec.getSize(spec)
-            val side = MeasureSpec.makeMeasureSpec(minOf(px(QR_DP), room(widthMeasureSpec), room(heightMeasureSpec)), MeasureSpec.EXACTLY)
-            super.onMeasure(side, side)
-        }
-    }.apply {
-        background = GradientDrawable().apply { cornerRadius = 20 * g.dp; setColor(Color.WHITE) }
+    private val back = ImageView(context).apply {
+        setImageDrawable(LineIcon.BACK.drawable(MU))
         setPadding(px(14f), px(14f), px(14f), px(14f))
-        addView(qrImage, LayoutParams(-1, -1))
-    }
-    private val qrGlow = FrameLayout(context).apply {
-        background = GradientDrawable().apply {
-            gradientType = GradientDrawable.RADIAL_GRADIENT
-            gradientRadius = 125 * g.dp
-            colors = intArrayOf(Color.argb(70, 56, 189, 248), Color.TRANSPARENT)
-        }
-        addView(qrTile, LayoutParams(-1, -1, Gravity.CENTER))
+        isFocusable = true
+        setOnClickListener { goBack() }
         visibility = View.GONE
     }
-
-    private val column = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        addView(cardLabel)
-        addView(cardTitle, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) })
-        addView(cardBody, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(16f) })
-        addView(slot, slotLp)
-        addView(status, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
-        addView(stretch, stretchLp)
-    }
-    // Landscape's places (the S1, tablets); portrait swaps them in stack().
-    private val columnBeside = LinearLayout.LayoutParams(0, -1, 1f)
-    /**
-     * 6 dp more gap before the code (12 dp to its tile), so text that runs the column's full width doesn't touch it
-     * (#422). Any more and the Mirror's "Scan to set it up." wraps. Gone with the code.
-     */
-    private val qrBeside = LinearLayout.LayoutParams(px(238f), -1).apply { marginStart = px(6f) }
-    private val railBeside = LinearLayout.LayoutParams(px(227f), -1).apply { marginEnd = px(26f) }
-    private val cardBeside = LinearLayout.LayoutParams(0, -1, 1f)
-    /** The text and the QR code beside it (under it in portrait). */
-    private val textAndQr = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        addView(column, columnBeside)
-        addView(qrGlow, qrBeside)
-    }
-    /**
-     * The buttons are the card's foot, across its whole width (#422, #403): Continue stays in the corner with a QR
-     * code beside the text too, not at the text's edge in the middle of the card.
-     */
-    private val card = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        background = g.surface(34f)
-        setPadding(px(41f), px(36f), px(28f), px(30f))
-        // [cardScroll], holding the text, goes in above the buttons once it exists.
-        addView(buttonRow, LinearLayout.LayoutParams(-1, -2))
-    }
-    /**
-     * The card's text and the step's view scroll above its buttons, so a long step never loses its end and never
-     * squeezes what it holds (#2130): a longer translation or a bigger font scrolls instead of shrinking a button. It
-     * fills the room it has, so a short step's buttons still sit at the card's foot. A step that scrolls its own view
-     * ([ownScroll]: the Panes grid, This device's rows) gets exactly the room on a panel, and scrolls inside it as before.
-     * The Panes grid fills that room ([fillsRoom]); if that leaves it less than [PANES_FLOOR_DP] (a big font, a short
-     * window), the card scrolls as any other step's does, the heading and the whole grid together, rather than a grid of
-     * no height.
-     */
-    private val cardScroll = object : ScrollView(context) {
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            if (!ownScroll || childCount == 0 || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-                return
-            }
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val h = MeasureSpec.getSize(heightMeasureSpec)
-            getChildAt(0).measure(exactly(w - paddingLeft - paddingRight), exactly(h - paddingTop - paddingBottom))
-            if (fillsRoom && slot.measuredHeight < px(PANES_FLOOR_DP)) { super.onMeasure(widthMeasureSpec, heightMeasureSpec); return }
-            setMeasuredDimension(w, h)
-        }
-    }.apply {
-        isFillViewport = true
-        isVerticalFadingEdgeEnabled = true
-        setFadingEdgeLength(px(24f))
-        overScrollMode = View.OVER_SCROLL_NEVER
-        addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
-        card.addView(this, 0, LinearLayout.LayoutParams(-1, 0, 1f))
-    }
-    private val wizard = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setPadding(px(49f), px(44f), px(45f), px(40f))
-        addView(rail, railBeside)
-        addView(card, cardBeside)
-    }
-
-    /** The step's view scrolls itself, on a panel ([setContent]): [cardScroll] gives it exactly the room. */
-    private var ownScroll = false
-
-    /** The step's view is the Panes grid, which fills that room ([setContent], [fill]). */
-    private var fillsRoom = false
-
-    /** The screen stands taller than wide (the Mirror's 1080×1920): one column. */
-    private var portrait = false
-
-    /** In [portrait], the QR code is on and sits under the card's text, filling the room left. */
-    private var qrBelow = false
-
-    /** In [portrait], the QR code stays beside the text inside the full-width card (short square screens). */
-    private var qrInline = false
-
-    /**
-     * The screen is a phone's: its short side under [COMPACT_DP] (the S1's is 480 dp, the Mirror's 720 dp). From the
-     * screen's own size, so a keyboard that takes half of it doesn't change the layout under the person typing.
-     */
-    private var compact = false
-
-    /** Config-dependent compact sub-modes that affect [arrange] paddings and QR width. */
-    private var squareCard = false
-    private var tallCompact = false
-    private var shortRail = false
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val c = resources.configuration
-        // Narrow touch screens (< 600 dp wide, e.g. 500x889 dp NSPanel Pro 120 or 480x408 dp Shelly X1i where
-        // Android subtracts system bars from a 480x480 dp square display) cannot fit the two-column landscape layout,
-        // so keep the step strip across the top and stack text over the QR code.
-        val narrowTouch = input == Input.TOUCH && c.screenWidthDp in 1 until 600
-        val upright = narrowTouch || MeasureSpec.getSize(heightMeasureSpec) > MeasureSpec.getSize(widthMeasureSpec)
-        val small = narrowTouch || minOf(c.screenWidthDp, c.screenHeightDp) in 1 until COMPACT_DP
-        val sq = small && c.screenWidthDp >= 440 && c.screenHeightDp < 540
-        val tall = upright && c.screenWidthDp >= COMPACT_DP && c.screenHeightDp > c.screenWidthDp
-        val railShort = small && c.screenHeightDp <= c.screenWidthDp
-        if (small != compact || sq != squareCard || tall != tallCompact || railShort != shortRail) {
-            compact = small
-            squareCard = sq
-            tallCompact = tall
-            shortRail = railShort
-            arrange(upright)
-        }
-        stack(upright)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    /**
-     * A phone's screen, [compact], or a panel's: the paddings, the rail's size, where the rail's rows sit, and whether
-     * the card's text scrolls. [stack] then places them for the screen's way up.
-     */
-    private fun arrange(upright: Boolean) {
-        val k = compact
-        // Tall portrait panels have room to keep the panel's footer clear of the navigation bar; square panels don't.
-        val tall = tallCompact
-        if (k) {
-            wizard.setPadding(px(16f), px(if (upright) 18f else 14f), px(16f), px(if (tall) 40f else 16f))
-            card.setPadding(px(22f), px(20f), px(20f), px(if (tall) 30f else 16f))
-        } else {
-            wizard.setPadding(px(49f), px(44f), px(45f), px(40f))
-            card.setPadding(px(41f), px(36f), px(28f), px(30f))
-        }
-        card.background = g.surface(if (k) 26f else 34f)
-        cardTitle.maxLines = if (k) 3 else 2
-        cardTitle.textSize = titleSp(titleBig)
-        railRows.rowDp = if (k) 32f else 39f
-        railRows.childDp = if (k) 28f else 34f
-        railRows.gapDp = if (k) 2f else 4f
-        railBeside.width = px(if (k) 176f else 227f)
-        railBeside.marginEnd = px(if (k) 16f else 26f)
-        qrBeside.width = px(if (squareCard) 156f else if (k) 180f else 238f)
-        qrBeside.marginStart = px(if (squareCard) 14f else 26f)
-        // The card's text in its scroll, on a phone and on a panel alike (#2130).
-        if (textAndQr.parent !== cardScroll) {
-            (textAndQr.parent as? ViewGroup)?.removeView(textAndQr)
-            cardScroll.addView(textAndQr, FrameLayout.LayoutParams(-1, -2))
-        }
-        if (cardScroll.parent !== card) card.addView(cardScroll, 0, LinearLayout.LayoutParams(-1, 0, 1f))
-        // The Panes list scrolls with the card on a phone, rather than inside it.
-        model?.let { setContent(slot.getChildAt(0)) }
-        railStrip(false)
-        stripped = null
-        portrait = !upright // stack() lays out again
-    }
-
-    /** The rail's rows are in [railStrip] (a phone held upright), or in the rail's column. */
-    private var stripped: Boolean? = null
-
-    /** The step [railStrip] was last auto-centered on, so periodic refreshes don't yank a user's swipe back. */
-    private var stripCenteredFor: String? = null
-
-    private fun railStrip(on: Boolean) {
-        if (stripped == on) return
-        stripped = on
-        stripCenteredFor = null
-        (railRows.parent as? ViewGroup)?.removeView(railRows)
-        rail.removeView(railStrip)
-        railRows.horizontal = on
-        if (on) {
-            railStrip.addView(railRows, FrameLayout.LayoutParams(-2, -2))
-            rail.addView(railStrip, 1, railRowsLp)
-        } else rail.addView(railRows, 1, railRowsLp)
-        model?.let(::bindRail)
-    }
-
-    /** The heading on the card is a core step's (Wi-Fi, Home Assistant, Panes), not a pane's own step's. */
-    private var titleBig = true
-
-    /** A step's heading: [big] for Wi-Fi, Home Assistant and Panes, a little smaller for a pane's own step. */
-    private fun titleSp(big: Boolean) = when {
-        compact && big -> 30f
-        compact -> 28f
-        big -> 45f
-        else -> 40f
-    }
-
-    /**
-     * The same card, stacked when [on] (#412): the rail over the card, and in the card the text over the QR code
-     * (except on a short square screen like the 480x408 dp X1i, where the QR stays beside the text inside the full-width
-     * card so the entire code stays scannable without scrolling). Landscape keeps its own layout params, untouched.
-     */
-    private fun stack(on: Boolean) {
-        val qrInCardRow = on && squareCard
-        val stackQr = on && !qrInCardRow
-        val below = stackQr && qrGlow.visibility == View.VISIBLE
-        if (on == portrait && below == qrBelow && qrInCardRow == qrInline) return
-        portrait = on
-        qrBelow = below
-        qrInline = qrInCardRow
-        // A phone held upright: the rows across the top, under the brand.
-        railStrip(on && compact)
-        wizard.orientation = if (on) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        textAndQr.orientation = if (stackQr) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        val railGap = if (shortRail) 14f else 26f
-        rail.layoutParams = if (on) LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = px(railGap) } else railBeside
-        card.layoutParams = if (on) LinearLayout.LayoutParams(-1, 0, 1f) else cardBeside
-        column.layoutParams = when {
-            !stackQr -> columnBeside
-            below -> LinearLayout.LayoutParams(-1, -2)
-            else -> LinearLayout.LayoutParams(-1, 0, 1f)
-        }
-        // A gap between the text and the code, and between the code and the buttons (#422's portrait tablet). On a
-        // phone the card scrolls, so the code takes its own size rather than the room left.
-        qrGlow.layoutParams = if (stackQr) LinearLayout.LayoutParams(-1, if (compact) -2 else 0, if (compact) 0f else 1f).apply { topMargin = px(TIGHT_GAP_DP); bottomMargin = px(TIGHT_GAP_DP) } else qrBeside
-        // A plain View measured to wrap takes all the room it may: the spacers go, or the rail fills the screen and
-        // the text the card.
-        railSpacer.visibility = if (on) View.GONE else View.VISIBLE
-        stretch.visibility = if (below) View.GONE else View.VISIBLE
-        // On a phone the rail has no room for the art either way up.
-        railStack.visibility = if (on || compact) View.GONE else View.VISIBLE
-    }
-
-    // ---- Done: the lit stack on its own
-    private val doneTitle = g.heading(44f)
-    private val doneOpening = g.text(17f, MU)
-    private val donePreviewChip = g.plain(T("onboarding.preview.close")).apply { textSize = 14f; setOnClickListener { onClosePreview?.invoke() } }
-    private val doneView = LinearLayout(context).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER
-        addView(StackView(context), LinearLayout.LayoutParams(px(108f), px(103f)))
-        addView(doneTitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(40f) })
-        addView(doneOpening, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(18f) })
-        addView(donePreviewChip, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(28f) })
-        visibility = View.GONE
-    }
+    /** Made when it's first needed: most panels never show it. */
+    private val welcomeScene = lazy { WelcomeScene(context).apply {
+        onStart = { endWelcome() }
+        onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
+        onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
+        onPlain = { see(0f); fade(1f, 250) }
+        onBehind = { behind = true; see(seen) }
+        onLamp = { still -> stage.lampComes(still) }
+        // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
+        this@SetupOverlay.addView(this, lamp.views().size)
+    } }
+    private val welcome by welcomeScene
+    private val welcomeUp get() = welcomeScene.isInitialized() && welcome.visibility != View.GONE
+    private val previewChip = g.plain("").apply { textSize = 14f; minHeight = px(48f); setOnClickListener { if (model?.preview == false) onClose?.invoke() else onClosePreview?.invoke() }; visibility = View.GONE }
 
     // ---- the steps' own views
-    private val improvTile = ImprovTile()
-    private val waitingText = g.text(17f, MU)
+
+    private val waitingText = g.text(16f, TX).apply { setLineSpacing(0f, 1.15f) }
+    private val spinner = SetupSpinner(context)
     private val waiting = LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
+        addView(spinner, LinearLayout.LayoutParams(px(20f), px(20f)).apply { marginEnd = px(13f); topMargin = px(4f); bottomMargin = px(4f) })
         addView(waitingText, LinearLayout.LayoutParams(0, -2, 1f))
     }
-    /** The same spinner while the setup hotspot starts (#460), with its own line. */
-    private val spotWaitingText = g.text(17f, MU)
-    private val spotWaiting = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        addView(Pulse(context), LinearLayout.LayoutParams(px(44f), px(44f)).apply { marginEnd = px(19f) })
-        addView(spotWaitingText, LinearLayout.LayoutParams(0, -2, 1f))
-    }
     private val urlField = TypingField(context).apply {
-        textSize = 18f
-        typeface = Inter.typeface(context, Inter.REGULAR, 18f)
+        textSize = 17f
+        typeface = Inter.typeface(context, Inter.REGULAR, 17f)
         setTextColor(TX)
         setHintTextColor(FA)
         hint = "http://homeassistant.local:8123"
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_FULLSCREEN
         setSingleLine()
-        background = g.surface(16f, Glass.S2)
+        background = g.surface(18f, 0x0EFFFFFF, 0x26FFFFFF)
+        minHeight = px(56f)
         setPadding(px(18f), px(14f), px(18f), px(14f))
         setOnEditorActionListener { _, id, ev ->
-            if (id == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
+            if (id == EditorInfo.IME_ACTION_GO || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { search.submit(); true } else false
         }
     }
     private val panes = PanesView()
+    private val more = SetupMore(context).apply { onUp = { up ->
+        for (v in listOf(words, back, previewChip)) v.importantForAccessibility = if (up) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        words.descendantFocusability = if (up) ViewGroup.FOCUS_BLOCK_DESCENDANTS else ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        back.isFocusable = !up && arrowOn
+    }
+        onVeil = { v -> veil = v; words.alpha = seen * (1f - .92f * v) }
+    }
+    /** This screen's words and buttons, for the parts of it that draw scenes of their own. */
+    private val scenes: SetupScene = object : SetupScene {
+        override fun title(text: String) = cardTitle.put(text)
+        override fun body(text: String) { cardBody.put(text); used += cardBody }
+        override fun line(text: String, bad: Boolean) { sceneLine = true; showStatus(text, if (bad) ROSE else MU) }
+        override fun seeks() { seeks = true }
+        override fun trouble(dot: Boolean) { trouble = dot; low = true }
+        override fun content(view: View) { stepContentSet = true; setContent(view) }
+        override fun go(text: String, tap: () -> Unit) = primary.shows(text, tap)
+        override fun quiet(text: String, tap: () -> Unit) = plainLeft.shows(text, tap)
+        override fun quieter(text: String, tap: () -> Unit) = plain.shows(text, tap)
+        override fun more(title: String, items: List<SetupMore.Item>) = quiet.shows(T("onboarding.more")) { more.show(title, items) }
+        override fun again() { model?.let { bind(it, stepChanged = false) } }
+    }
+
+    /** That draw said something under it all. */
+    private var sceneLine = false
+
+    /** Has [draw] fill the step from nothing with [scenes]; the step's own view, or null. */
+    private fun scene(draw: () -> Unit): View? {
+        sceneLine = false
+        used -= cardBody
+        stepContentSet = false
+        draw()
+        if (!sceneLine) status.visibility = View.GONE
+        return if (stepContentSet) slot.getChildAt(0) else null
+    }
+
+    private val search: HomeSearch = HomeSearch(context, urlField, scenes).apply {
+        onAddress = { onManualUrl?.invoke(it) }
+        onLookAgain = { onLookForHome?.invoke() }
+        onChangeWifi = { if (mayChangeWifi()) { open(SetupFlow.WIFI); if (model?.networks != null && model?.preview != true) wifiHere.change() } }
+        onPick = { h -> onPickHome?.invoke(h, ::homePicked) ?: homePicked(null) }
+    }
+    private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
+        onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
+        onChoosing = { onChoosingNetwork?.invoke() }
+        onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
+        onSettings = { onChooseNetwork?.invoke() }
+        onHotspot = { onHotspotAction?.invoke(it) }
+        onImprov = { onImprovAction?.invoke(it) }
+    }
+
+    /** Setup is up for want of Wi-Fi: a phone nearby may send it ([dev.glassworks.provisioning.ImprovController.listen]). */
+    val asksForWifi: Boolean get() = model?.let { isShowing && !it.preview && !it.wifi.online && it.step == SetupFlow.WIFI } == true
+
+    /** The Wi-Fi step lists the networks around the panel now, or is about to: it wants them fresh ([NetworksHere.tick]). Under the welcome too, so they're there when it goes. */
+    val listsNetworks: Boolean get() {
+        val m = model ?: return false
+        return isShowing && input == Input.TOUCH && !m.preview && (moment == null || moment == Moment.WELCOME) && shown() == SetupFlow.WIFI && m.hotspot?.title == null &&
+            wifiHere.wantsScan
+    }
 
     init {
-        background = Backdrop()
+        clipChildren = false
         isClickable = true // swallow touches meant for the page underneath
         isFocusable = true
         elevation = 20 * g.dp
-        addView(wizard, LayoutParams(-1, -1))
-        addView(doneView, LayoutParams(-1, -1))
+        lamp.into(this)
+        addView(stage)
+        addView(words)
+        addView(back)
+        addView(previewChip)
+        addView(more)
+        // The app may make this screen again halfway: Android does when Glassworks becomes the home screen. It goes on in the
+        // light it had.
+        if (SetupLight.now != SetupLight.BRAND) { lamp.lamp(SetupLight.now); stage.turnTo(SetupLight.now) }
+        stage.lamp = lamp
         visibility = View.GONE
+        onKeyboardCovers { covered = it }
     }
+
+    // ------------------------------------------------------------------ where things are
+
+    /** Where everything is on this screen. */
+    private var shape = StageShape.of(960f, 480f)
+
+    /** The width and height it was made for, in pixels, and the size of the letters. */
+    private val shapedFor = floatArrayOf(0f, 0f, 1f)
+
+    /** So much of this view the keyboard covers, in pixels: Android makes no full-screen window smaller for it. */
+    var covered = 0
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
+    /** The keyboard takes a good part of the screen: the words have the rest, and the stack is small or not there. */
+    private var keyboard = false
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        val dp = g.dp
+        val letters = resources.configuration.fontScale
+        val free = h - covered
+        val typing = w.toFloat() == shapedFor[0] && free < shapedFor[1] * 0.85f && letters == shapedFor[2]
+        if (typing != keyboard) { keyboard = typing; post { model?.let(::bindStage) } }
+        if (!typing && (w.toFloat() != shapedFor[0] || h.toFloat() != shapedFor[1] || letters != shapedFor[2])) {
+            shapedFor[0] = w.toFloat(); shapedFor[1] = h.toFloat(); shapedFor[2] = letters
+            shape = StageShape.of(w / dp, h / dp, letters)
+            stage.shape = shape
+            lamp.glass(w.toFloat(), h.toFloat(), shape)
+            stage.namesFit = letters < StageShape.LARGE_LETTERS
+            // What the stack holds up may have no room on this one ([bare]).
+            model?.let(::bindStage)
+        }
+        val ends = shown() == SetupFlow.DONE
+        val at = wordsAt(free / dp, ends)
+        words.size = if (ends) 1f else shape.scale
+        words.under = shape.over || ends
+        column.fromTop = ends || (shape.over && (at == shape.words || letters >= StageShape.LARGE_LETTERS))
+        column.centered = ends
+        // Keep four rows of choices above Continue when the shard notice takes a second line.
+        val notice = shown() == SetupFlow.PANES && fine.visibility == VISIBLE
+        column.tight = keyboard || notice || (shape.over && !column.fromTop)
+        // A shard can be the first step after a restart. Only now do we know how large the letters are.
+        val keepTrustInView = shown() == ShardsStep.ID && letters >= StageShape.LARGE_LETTERS
+        column.spare = spare ?: cardBody.takeIf { keyboard || keepTrustInView }
+        gap(slot, if (keyboard || notice) 10f else SLOT_GAP)
+        gap(status, if (keyboard) 6f else STATUS_GAP)
+        // The arrow's corner is the arrow's: a heading that begins up there stands beside it.
+        val aside = if ((keyboard || bare) && arrowOn && at.x < StageShape.BACK_ENDS) (StageShape.BACK_ENDS + 4f - at.x) / words.size else 0f
+        for (v in listOf(cardTitle, cardBody)) if (v.paddingLeft != px(aside)) v.setPadding(px(aside), 0, 0, 0)
+        write(ends, at.width / words.size - aside, letters)
+        val area = words.layoutParams as LayoutParams
+        area.leftMargin = (at.x * dp).toInt()
+        area.topMargin = (at.y * dp).toInt()
+        fun exact(v: Int) = MeasureSpec.makeMeasureSpec(v.coerceAtLeast(0), MeasureSpec.EXACTLY)
+        for (v in lamp.views() + stage) v.measure(exact(w), exact(maxOf(h, shapedFor[1].toInt())))
+        words.measure(exact((at.width * dp / words.size).toInt()), exact((at.height * dp / words.size).toInt()))
+        if (welcomeUp) welcome.measure(exact(w), exact(h))
+        back.measure(exact(px(StageShape.BACK_SIZE)), exact(px(StageShape.BACK_SIZE)))
+        previewChip.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        if (more.visibility != View.GONE) {
+            // Over the words, not over what the stack holds up.
+            if (shape.over) more.area.set(14 * dp, h * .3f, w - 14 * dp, h - 14 * dp) else more.area.set(w * .485f, 14 * dp, w * .985f, h - 14 * dp)
+            more.size = shape.scale
+            more.measure(exact(w), exact(h))
+        }
+        setMeasuredDimension(w, h)
+    }
+
+    private fun gap(v: View, dp: Float) = (v.layoutParams as LinearLayout.LayoutParams).let { if (it.topMargin != px(dp)) { it.topMargin = px(dp); v.layoutParams = it } }
+
+    /** The words' place, in dp, on a screen that is [h] high just now. */
+    private fun wordsAt(h: Float, ends: Boolean): StageShape.Box = when {
+        ends -> (shape.endTitle - shape.endLetters * 0.6f + if (shape.over) 18f else 6f).let { y -> StageShape.Box(24f, y, shape.width - 48f, h - y - 12f) }
+        keyboard -> shape.words.let { StageShape.Box(it.x, KEYBOARD_EDGE, it.width, h - 2 * KEYBOARD_EDGE) }
+        bare -> StageShape.Box(22f, 14f, shape.width - 44f, h - 28f)
+        held != null -> shape.wordsHeld
+        else -> shape.words
+    }
+
+    /** With large letters on a small upright or square screen, a drawing that only repeats the words makes room for them. */
+    private val bare get() = shape.over && shape.height < 600f && resources.configuration.fontScale >= StageShape.LARGE_LETTERS && held.let { it is SetupStage.Held.Phone || it is SetupStage.Held.Dashboard }
+
+    /** The heading as large as it can be on one line, in a column [wide] dp wide; the line under it goes along. */
+    private fun write(ends: Boolean, wide: Float, letters: Float) {
+        // Headings grow less than the words do, as Android has it from version 14 on.
+        val k = 1f + (letters - 1f) * if (shape.over) 0.22f else 0.45f
+        val hello = moment == Moment.HELLO
+        cardTitle.gravity = if (ends) Gravity.CENTER_HORIZONTAL else Gravity.START
+        cardBody.gravity = cardTitle.gravity
+        // The last words stand in the light.
+        if (cardBody.currentTextColor != if (ends) LAST_WORDS else SetupPieces.SOFT) cardBody.setTextColor(if (ends) LAST_WORDS else SetupPieces.SOFT)
+        if (ends) {
+            size(cardTitle, shape.endLetters * 0.92f, 650)
+            size(cardBody, maxOf(SetupPieces.BODY, shape.endLetters * 0.35f) * letters.coerceIn(1f, 1.7f), Inter.REGULAR)
+            return
+        }
+        val top = if (hello) 44f else SetupPieces.HEADING
+        fun fits(v: Float): Boolean { size(cardTitle, v * k, 650); return cardTitle.paint.measureText(cardTitle.text.toString()) + (if (trouble) 20 * g.dp else 0f) <= wide * g.dp }
+        if (!fits(top) && (hello || SMALLER.none { it * k > SetupPieces.BODY * letters * 1.1f && fits(it) })) size(cardTitle, top * k, 650)
+        size(cardBody, (if (hello) 19f else SetupPieces.BODY) * letters, Inter.REGULAR)
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        val area = words.layoutParams as LayoutParams
+        for (v in lamp.views() + stage) v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+        words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
+        if (welcomeUp) {
+            welcome.layout(0, 0, right - left, bottom - top)
+            if (welcoming) stage.welcomeLimit = welcome.lampLimit
+        }
+        if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
+        val edge = px(StageShape.BACK_EDGE)
+        back.layout(edge, edge, edge + back.measuredWidth, edge + back.measuredHeight)
+        val w = right - left
+        previewChip.layout(w - edge - previewChip.measuredWidth, edge, w - edge, edge + previewChip.measuredHeight)
+    }
+
+    /** [v]'s letters [size] dp large: that's with whatever size of letters somebody chose already in it. */
+    private fun size(v: TextView, size: Float, weight: Int) {
+        if (v.tag == size) return
+        v.tag = size
+        v.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
+        v.typeface = Inter.typeface(context, weight, size)
+    }
+
+    // ------------------------------------------------------------------ showing
 
     /** Shows (or updates) the screen for [m]. */
     fun render(m: Model) {
         cancelFinish()
-        val before = shown()
-        if (model?.step != m.step && !m.preview) viewing = null // progress: back to the current step
+        val before = model
+        val shownBefore = shown()
+        if (before?.step != m.step && !m.preview) viewing = null // progress: back to the current step
+        // Signed in just now, on this screen's own step or on Home Assistant's login page it opened.
+        val asked = (isShowing && before?.preview == false && before.step == SetupFlow.SIGNIN && SetupFlow.SIGNIN !in before.done) || justSignedIn
         model = m
-        bind(m, shown() != before)
+        if (m.signedIn && !m.preview && asked && SetupFlow.SIGNIN in m.done) hello()
+        else if (isShowing && !m.preview && before?.preview == false && stepDrawn == SetupFlow.HA && SetupFlow.HA !in before.done && SetupFlow.HA in m.done && phone != null) added()
+        if (awaitsName) return
+        bind(m, shown() != shownBefore)
         reveal()
     }
 
     /** The step on screen. */
     private fun shown(): String? = viewing ?: model?.step
 
-    /** The rail or Continue picked [id]: show it, if it can be shown. */
+    /** The step before the one on screen, if it can be opened. */
+    private fun previous(): String? {
+        val m = model ?: return null
+        val f = flow()
+        val id = f.getOrNull(f.indexOf(shown()) - 1) ?: return null
+        return id.takeIf { m.preview || it in m.done }
+    }
+
+    private fun goBack() { if (!sceneBack()) previous()?.let(::open) }
+
+    /** The step's own scene before, if it has one. */
+    private fun sceneBack() = (wifiBack && wifiHere.back()) || (searchBack && search.back()) || askHomeAgain() || inStep?.let { it.back(); true } == true
+
+    /** The step on screen, while it's at a scene that isn't its first. */
+    private val inStep: ScenesOfItsOwn? get() = stepDrawn?.takeIf { moment == null }?.let { screens[it] as? ScenesOfItsOwn }?.takeIf { it.canGoBack }
+    private val searchBack get() = searchDrawn && search.canGoBack
+
+    /** Android's Back: closes "More", or does what the arrow does while there is one. False when there's neither. */
+    fun back(): Boolean = isShowing && (more.close() || arrowOn.also { if (it) goBack() })
+
+    /** The arrow leads to the Wi-Fi step's own scene before, not to another step. */
+    private val wifiBack get() = moment == null && stepDrawn == SetupFlow.WIFI && wifiDrawn && wifiHere.canGoBack
+
+    /** Back or Continue picked [id]: show it, if it can be shown. */
     private fun open(id: String) {
         val m = model ?: return
-        val f = flow()
         // Live, only steps that are done and the current one; a preview shows them all.
         if (!m.preview && id != m.step && id !in m.done) return
-        if (id !in f) return
+        if (id !in flow()) return
+        homeAgain = false // whoever leaves the homes without a pick keeps theirs
         viewing = if (id == m.step) null else id
         bind(m, true)
     }
@@ -747,28 +604,417 @@ class SetupOverlay(
         open(next)
     }
 
+    // ---- the moments of its own
+
+    private enum class Moment { WELCOME, FOUND, HELLO, ADDED }
+
+    /** "Welcome to Glassworks" is up, over whatever step setup is at ([welcome]). */
+    var welcoming = false
+        private set
+
+    /** When its words were there; before that, when it was asked for. */
+    private var welcomeSince = 0L
+    private var welcomeReady = false
+
+    /** What waits for it to end: the restart Home Assistant's address needs, or the end of setup. */
+    private var afterWelcome: (() -> Unit)? = null
+    private val welcomeEnds = Runnable { endWelcome() }
+
+    /** The boot screen under this one, which the welcome goes on from ([WelcomeScene.show]). The activity's. */
+    var boot: (() -> WelcomeScene.Boot?)? = null
+
     /**
-     * Shows Done, calls [loaded] (load the dashboard behind it), then fades out after [holdMs]. A
-     * preview (`--es setup_step done`) holds Done until it is closed, like every other step.
+     * The next draw is "Welcome to Glassworks": the first scene of a setup, before any step. Everything goes on under it,
+     * the steps too. It goes on to them with its button, or by itself: where nobody can tap or somebody sets the panel up
+     * from elsewhere [WELCOME_MS] after its words are there, and where nobody taps after a while. [still]: it was there
+     * already, before Android made the screen again. [only]: how much of it to draw, and [until] and
+     * [untilGone]: where it stops, on its way in and out, for a preview.
      */
-    fun finish(from: Model? = model, holdMs: Long = 1_800, loaded: () -> Unit) {
-        val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
-        cancelFinish()
-        viewing = null
-        model = m
-        bind(m, true)
-        reveal()
-        loaded()
-        if (m.preview) return
-        val r = Runnable { finishing = null; hide() }
-        finishing = r
-        postDelayed(r, holdMs)
+    fun welcome(still: Boolean = false, only: WelcomeLevel? = null, until: Float = Float.MAX_VALUE, untilGone: Float = Float.MAX_VALUE) {
+        welcome.until = until
+        welcome.untilGone = untilGone
+        welcoming = true
+        welcomeReady = false
+        behind = false
+        welcomeSince = SystemClock.uptimeMillis()
+        stage.alpha = 0f
+        welcome.screen(screenOn)
+        welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
     }
 
-    fun manualResult(ok: Boolean, message: String) {
-        primary.isEnabled = true
-        primary.alpha = 1f
-        showStatus(message, if (ok) GREEN else ROSE)
+    /** The welcome comes with this start, on a screen of [width] by [height] pixels: it gets ready beside everything else. */
+    fun warmWelcome(width: Int, height: Int) = welcome.warm(width, height)
+
+    /** It won't come after all. */
+    fun noWelcome() { if (!welcoming && !leavingWelcome && welcomeScene.isInitialized()) welcome.gone() }
+
+    /** Runs [then] once the welcome has gone, in the next scene's place. False when it isn't up. */
+    fun afterWelcome(then: () -> Unit): Boolean {
+        val up = welcoming || leavingWelcome
+        if (up) afterWelcome = then
+        return up
+    }
+
+    private fun timeWelcome(m: Model) {
+        if (!welcoming) return // on its way out
+        val alone = input == Input.NONE || (!m.preview && (m.helped || m.step == SetupFlow.DONE || m.installer != null || m.improv.phase in WifiHere.ASKED))
+        // Not there yet: it takes its own time, and never more than a while.
+        val stays = if (!welcomeReady) WELCOME_WAITS_MS else when { alone -> WELCOME_MS; m.preview -> { removeCallbacks(welcomeEnds); return }; reads() -> 3 * WELCOME_WAITS_MS; else -> WELCOME_WAITS_MS }
+        removeCallbacks(welcomeEnds)
+        postDelayed(welcomeEnds, (welcomeSince + stays - SystemClock.uptimeMillis()).coerceAtLeast(0))
+    }
+
+    /** TalkBack is on: hearing the screen and finding the button takes longer. */
+    private fun reads() = (context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? android.view.accessibility.AccessibilityManager)?.isTouchExplorationEnabled == true
+
+    /** On to the step setup is at by now, or to what waited: the mark goes along, to where the stack stands. */
+    private fun endWelcome() {
+        if (!welcoming) return
+        welcoming = false
+        leavingWelcome = true
+        removeCallbacks(welcomeEnds)
+        arriving = true
+        lamp.show(seen) // under the glass, which covers it until it's gone
+        stage.show(SetupStage.Scene())
+        // The step's words come while the mark is on its way; none do where something else waits for its end.
+        fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
+        // Setup's own plates, still empty, come up inside the mark's outlines while it travels: the light never goes out.
+        along = welcome.drawsAll
+        val mark = welcome.mark
+        if (along) stage.alongWelcome(0f, mark) else stage.lampTravels()
+        welcome.wordsWait = shape.over
+        stage.alpha = if (along) seen else 0f
+        welcome.leave(stage.box, going = { if (along) stage.alongWelcome(it, mark) }, arriving = { if (!along) stage.alpha = it * seen }, next = { if (afterWelcome == null) uncover() }) {
+            val then = afterWelcome
+            afterWelcome = null
+            arriving = false
+            leavingWelcome = false
+            if (along) stage.alongWelcome(null)
+            along = false
+            stage.alpha = seen
+            onWelcomed?.invoke()
+            if (then != null) then() else model?.let(::bindStage)
+        }
+    }
+
+    /** The welcome's glass covers the boot screen by now, and lets setup's own night and lamp through. */
+    private var behind = false
+
+    /** The mark travels as the glass has it, and the stack's plates with it. */
+    private var along = false
+
+    // Not onVisibilityAggregated: Android 6 never calls that.
+    override fun onVisibilityChanged(changedView: View, visibility: Int) { super.onVisibilityChanged(changedView, visibility); if (isAttachedToWindow) seen() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); if (isAttachedToWindow && visibility == View.VISIBLE) seen() }
+    private fun seen() { if (isShown) lamp.retry() }
+
+    /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
+    override fun onDetachedFromWindow() {
+        removeCallbacks(welcomeEnds)
+        afterWelcome = null
+        // Nor does it end setup, or start the app anew, once it's gone.
+        for (r in listOf(opener, helloEnds, nameless, addedEnds, pictureLate)) removeCallbacks(r)
+        restarts = null
+        afterHello = null
+        unfolding = false
+        unfoldings++
+        // Nor is it anywhere in the welcome if it's ever put on a window again.
+        welcoming = false
+        leavingWelcome = false
+        arriving = false
+        if (welcomeUp) welcome.gone()
+        stage.alpha = seen
+        wifiHere.password.forget()
+        stopMoves()
+        super.onDetachedFromWindow()
+    }
+
+    /** The welcome is over. */
+    var onWelcomed: (() -> Unit)? = null
+
+    /** "Get started" was tapped, and nothing of what comes next is there yet: the steps still go on underneath. */
+    private var leavingWelcome = false
+
+    /** The mark is on its way to the stack's place: no plate lands before it. */
+    private var arriving = false
+
+    private fun dropWelcome() {
+        val was = welcoming || arriving
+        welcoming = false
+        leavingWelcome = false
+        arriving = false
+        afterWelcome = null
+        removeCallbacks(welcomeEnds)
+        if (welcomeScene.isInitialized()) welcome.gone()
+        if (was) onWelcomed?.invoke()
+    }
+
+    /** "That's my home" was tapped, or needn't be. */
+    private var homeSeen = false
+
+    /** Somebody went back from the code to the homes there are: they may pick again. */
+    private var homeAgain = false
+
+    /** Only now the code: it leads to whichever home the panel uses. [why]: it uses the one before. */
+    private fun homePicked(why: String?) {
+        if (why == null) { homeSeen = true; homeAgain = false }
+        search.picked(why)
+        if (why == null) model?.let { bind(it, true) }
+    }
+
+    /**
+     * Before the code comes the question whose home it is, also while the panel still tries to connect: it's the way out if
+     * nothing answers there. Not on a panel that only has to sign in again: that knows its home.
+     */
+    private val homeBack: Boolean get() = model.let { m -> m != null && !m.preview && input == Input.TOUCH && moment == null && !searchDrawn && !m.signedIn && !m.signinMoved &&
+        m.haUrl != null && m.homeMayChange && m.step == SetupFlow.SIGNIN && shown() == SetupFlow.SIGNIN && !homeAgain && setsUp(m) }
+
+    /** Something other than the sign-in is still to do: this is no panel that was set up long ago. */
+    private fun setsUp(m: Model) = flow().any { it != SetupFlow.SIGNIN && it != SetupFlow.DONE && it !in m.done }
+
+    private fun askHomeAgain(): Boolean {
+        if (!homeBack) return false
+        homeAgain = true
+        val m = model ?: return true
+        // Nothing answered there, and there's no other: the address is what's wrong.
+        if (page() == PageState.STUCK && m.wifi.online && m.homes.none { it.url != m.haUrl }) search.ask(dev.glassworks.i18n.Catalog("panel")("panel.find.none")) else bind(m, true)
+        return true
+    }
+
+    /**
+     * The panel was signed in this moment, on Home Assistant's own login page too, which this screen went for: if it comes
+     * back now, it's with "Hi". The activity sets it around that one draw.
+     */
+    var justSignedIn = false
+
+    private var helloing = false
+    private var person: String? = null
+
+    /** What waits for "Hi" to end: the way to the dashboard, when that was the last step. */
+    private var afterHello: (() -> Unit)? = null
+    private val helloEnds = Runnable { endHello() }
+
+    /** Whose home it is is a question still: nobody picked or typed it. Nor while somebody types: that scene stays. */
+    private fun asksHome(m: Model) = input == Input.TOUCH && (homeAgain || (!homeSeen && !m.homeChosen)) && m.haUrl != null && !(searchDrawn && moment == null && search.typing)
+
+    private fun moment(m: Model): Moment? = when {
+        welcoming || leavingWelcome -> Moment.WELCOME
+        helloing -> Moment.HELLO
+        justAdded -> Moment.ADDED
+        // Only while the panel is being set up, also again after a reset, when Home Assistant still has it: one that only
+        // has to sign in again has every other step done, and knows its home.
+        asksHome(m) && settling(m) -> Moment.FOUND
+        asksHome(m) && shown() == SetupFlow.SIGNIN && m.haUrl != null && !m.signinMoved &&
+            SetupFlow.SIGNIN !in m.done && setsUp(m) -> Moment.FOUND
+        else -> null
+    }
+
+    /**
+     * Setup is past Sign in without a sign-in of its own, because the page has the dashboard's address and asked for none.
+     * Until that page is drawn for the first time it may still turn into Home Assistant's login page, and Sign in come first
+     * after all: nothing after it shows before that's known. That's Add it on a new panel, and whatever comes next on one
+     * that was reset, which Home Assistant still has.
+     */
+    private fun settling(m: Model): Boolean {
+        if (m.preview || m.signedIn || pageDrawn || m.haUrl == null || m.step in listOf(SetupFlow.WIFI, SetupFlow.SIGNIN, SetupFlow.DONE)) return false
+        val page = page()
+        if (page == PageState.READY) pageDrawn = true
+        return page == PageState.LOADING && m.step == shown()
+    }
+
+    /** The dashboard's page was drawn and asked for no sign-in: when it loads again later, setup stays where it is. */
+    private var pageDrawn = false
+
+    /** Signed in, and the name is on its way: the scene before it stays that long, or somebody would read "Signed in" for a blink. */
+    private var awaitsName = false
+    private val nameless = Runnable { if (awaitsName) { awaitsName = false; model?.let { bind(it, true) } } }
+
+    private fun hello() {
+        helloing = true
+        if (person == null && isShowing) { awaitsName = true; removeCallbacks(nameless); postDelayed(nameless, NAME_MS) }
+        homeSeen = true
+        removeCallbacks(helloEnds)
+        postDelayed(helloEnds, HELLO_MS)
+    }
+
+    /** Home Assistant has added the panel while somebody was at that step: it says so for a moment. */
+    private var justAdded = false
+    private val addedEnds = Runnable { endAdded() }
+
+    private fun added() {
+        justAdded = true
+        phone?.second?.added = true
+        stage.sweep()
+        removeCallbacks(addedEnds)
+        postDelayed(addedEnds, ADDED_MS)
+    }
+
+    private fun endAdded() {
+        if (!justAdded) return
+        justAdded = false
+        removeCallbacks(addedEnds)
+        phone = null // the next one starts at its first page
+        val next = afterHello
+        afterHello = null
+        if (next != null) next() else model?.let { bind(it, true) }
+    }
+
+    private fun endHello() {
+        if (!helloing) return
+        helloing = false
+        awaitsName = false
+        removeCallbacks(helloEnds)
+        val next = afterHello
+        afterHello = null
+        if (next != null) next() else model?.let { bind(it, true) }
+    }
+
+    /**
+     * Who signed in, and the light of their Home Assistant's theme ([SetupLight.of]): the glow turns to it while the
+     * second plate lands. Null: not known, and the brand's stays.
+     */
+    fun greet(name: String?, light: SetupLight?) {
+        person = name?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }
+        turnTo(light ?: SetupLight.BRAND)
+        if (helloing) { awaitsName = false; removeCallbacks(nameless); model?.let { bind(it, false) } }
+    }
+
+    private fun turnTo(light: SetupLight) {
+        if (SetupLight.now == light) return
+        SetupLight.now = light
+        relight(this)
+        // The light is the whole screen, 1.7 s long: a panel that can't hold it changes it while the plate's landing has the eye. Android 6
+        // and 7 can't move it ([Uplight]). The plates' rims go with it, spread or at once.
+        val moves = SetupMove.LIGHT in can && AppWindow.movingShaders && moves()
+        lamp.lamp(light, if (moves) SetupStage.TURN_MS.toLong() else 0, SetupStage.TURN_AFTER.toLong())
+        stage.turnTo(light, if (moves) SetupStage.TURN_MS else 0f)
+    }
+
+    private fun relight(v: View) {
+        when (v) { is ChoiceTile -> v.relight(); is SetupList -> v.relight() }
+        if (v is ViewGroup) for (i in 0 until v.childCount) relight(v.getChildAt(i))
+    }
+
+    /** What this panel can hold of setup's movement. Tests set it, and the measuring does. */
+    var can: Set<SetupMove> = SetupMove.of(context)
+        set(v) { field = v; stage.can = v; words.lines = SetupMove.WORDS in v }
+
+    init { stage.can = can; words.lines = SetupMove.WORDS in can }
+
+    private var screenOn = true
+
+    /**
+     * The panel's screen went off or on. Off, setup draws nothing: what was on its way is there, or waits where it is. The
+     * steps go on by their own rules all the same, so whoever switches it on again finds the one setup is at, whole.
+     */
+    fun screenChanged(on: Boolean) {
+        if (screenOn == on) return
+        screenOn = on
+        words.awake = on
+        primary.awake = on
+        spinner.awake = on
+        lamp.awake = on
+        urlField.isCursorVisible = on
+        wifiHere.password.blinks(on)
+        if (!on) { arrowMoves?.end(); fading?.end() }
+        if (welcomeScene.isInitialized()) welcome.screen(on)
+        stage.awake = on // at the very end that's the end of setup
+    }
+
+    /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
+    private fun moves() = screenOn && isShown && isAttachedToWindow && width > 0 && Motion.animatorsOn(context)
+
+    // ---- the end: the last plate becomes the dashboard
+
+    private var openingSince = 0L
+    private val opener = Runnable { openWhenReady() }
+
+    /**
+     * Shows Done, calls [loaded] (load the dashboard behind it), then unfolds the last plate into the dashboard once
+     * that is there, [holdMs] at the least and [OPEN_WAIT_MS] at the most. A preview (`--es setup_step done`) holds Done
+     * until it is closed or Continue plays that last move. [restart]: the app has to start again first, which it does once the last
+     * plate lies there; the new process goes on from the same picture ([resume]).
+     */
+    fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
+        val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        cancelFinish()
+        restarts = restart
+        viewing = null
+        model = m
+        loaded()
+        if ((welcoming || leavingWelcome) && !m.preview) { if (afterWelcome == null) afterWelcome = { opening(m, holdMs) }; timeWelcome(m); return }
+        if ((helloing || justAdded) && !m.preview) { afterHello = { opening(m, holdMs) }; return }
+        opening(m, holdMs)
+    }
+
+    private var restarts: (() -> Unit)? = null
+
+    /** The shards that were added before the app started again: they're no longer on offer, and have their tiles. */
+    private var shardTiles = 0
+
+    /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+        shardTiles = addedShards
+        SetupLight.now = light
+        lamp.lamp(light)
+        stage.turnTo(light)
+        homeSeen = true
+        finish(m, holdMs = 0) {}
+        fading?.cancel()
+        see(1f)
+    }
+
+    private fun opening(m: Model, holdMs: Long) {
+        bind(m, true)
+        reveal()
+        if (m.preview) return
+        openingSince = SystemClock.uptimeMillis()
+        postDelayed(opener, if (restarts != null) minOf(holdMs, RESTART_MS) else holdMs)
+    }
+
+    private fun openWhenReady() {
+        if (!isShowing || model?.step != SetupFlow.DONE) return
+        restarts?.let { restarts = null; it(); return }
+        val waited = SystemClock.uptimeMillis() - openingSince
+        when {
+            page() == PageState.READY -> unfold()
+            page() == PageState.STUCK || waited > OPEN_WAIT_MS -> hide()
+            else -> postDelayed(opener, 200)
+        }
+    }
+
+    /** The picture of the dashboard took too long: the plate opens without it. */
+    private val pictureLate = Runnable { late?.invoke() }
+    private var late: (() -> Unit)? = null
+
+    private var unfolding = false
+    private var unfoldings = 0
+
+    private fun unfold() {
+        if (unfolding) return
+        val preview = model?.preview == true
+        fun over() { gone(); if (preview) onClosePreview?.invoke() }
+        if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
+        unfolding = true
+        val run = ++unfoldings
+        words.settle()
+        words.animate().alpha(0f).setDuration(200).start()
+        var asked = true
+        fun go(b: Bitmap?) {
+            if (!asked) return
+            asked = false
+            if (!unfolding || run != unfoldings) return // called off, or called off and started again
+            stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
+        }
+        late = { go(null) }
+        postDelayed(pictureLate, PICTURE_MS)
+        takePicture(::go)
+    }
+
+    /** How the typed address did ([onManualUrl]): [why] not, or null when Home Assistant is there. */
+    fun manualResult(why: String?) {
+        if (why == null) { homeSeen = true; homeAgain = false } // whoever typed it knows whose it is
+        search.answered(why)
     }
 
     /**
@@ -786,154 +1032,421 @@ class SetupOverlay(
 
     private fun wanted(pane: Int): Boolean = pane == OWN || panes.wanted(pane)
 
-    /** Every couple of seconds while the app runs: the panes' steps follow their state. */
-    fun tick() {
-        screens.forEach { (id, screen) -> screen.tick(current = isShowing && shown() == id) }
+    /** The home's own name, where it said one. */
+    private fun homeName(m: Model) = m.homes.firstOrNull { it.url == m.haUrl }?.name.orEmpty()
+
+    /** What somebody had typed when Android made the activity anew (another language, larger letters). Handed over in memory: never saved, never said. */
+    class Typed internal constructor(internal val address: String?, internal val wifi: WifiHere.Typed?)
+
+    /** Not from a preview, nor from Wi-Fi setup that was opened with the PIN: that's asked for again. */
+    fun typed(): Typed? {
+        val m = model?.takeIf { isShowing && !it.preview && !it.closable } ?: return null
+        val t = Typed(search.typed(), wifiHere.typed().takeIf { m.step == SetupFlow.WIFI })
+        return t.takeIf { it.address != null || it.wifi != null }
     }
 
-    /** Improv identify: pulse the Bluetooth tile a few times. */
+    /** Before the first draw: it goes on where the last screen was. */
+    fun again(t: Typed) { t.address?.let(search::again); t.wifi?.let(wifiHere::again) }
+
+    /** Every couple of seconds while the app runs: the panes' steps follow their state. */
+    fun tick() {
+        screens.forEach { (id, screen) -> screen.tick(current = isShowing && moment == null && shown() == id) }
+        if (isShowing) { spinner.still = page() == PageState.LOADING && model?.wifi?.online == true; bindStage(model ?: return) }
+    }
+
+    /** Improv identify: pulse what the Wi-Fi step shows a few times. */
     fun flashImprov() {
-        val v = improvTile.view
-        if (!isShowing || v.parent == null) return
-        v.animate().cancel()
-        android.animation.ObjectAnimator.ofFloat(v, "scaleX", 1f, 1.03f).apply {
+        if (!isShowing || shown() != SetupFlow.WIFI) return
+        android.animation.ObjectAnimator.ofFloat(slot, "scaleX", 1f, 1.03f).apply {
             duration = 220; repeatMode = ValueAnimator.REVERSE; repeatCount = 7
-            addUpdateListener { v.scaleY = v.scaleX }
+            addUpdateListener { slot.scaleY = slot.scaleX }
             start()
         }
     }
 
+    private fun stopMoves() {
+        if (measures.isInitialized()) measures.value.end()
+        words.settle()
+        words.forget()
+    }
+
     fun hide() {
+        stopMoves()
         cancelFinish()
         panes.forgetPreview()
+        shards?.forgetPreview()
+        wifiHere.forget()
+        search.forget()
+        more.close()
         viewing = null // opened again, it starts on its own step, not the one last looked at
-        stripCenteredFor = null
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
-        manualShown = false
-        waysOpen = false // opened again, the Wi-Fi step's other ways start folded
+        dropWelcome()
+        helloing = false
+        awaitsName = false
+        removeCallbacks(nameless)
+        justAdded = false
+        removeCallbacks(addedEnds)
+        afterHello = null
+        removeCallbacks(helloEnds)
         if (!isShowing) return
         isShowing = false
         hideKeyboard()
-        animate().cancel()
-        animate().alpha(0f).setDuration(300).withEndAction { if (!isShowing) visibility = View.GONE }.start()
+        fade(0f, 300) { if (!isShowing) gone() }
+    }
+
+    /** The light setup ended in, for what comes right after it. */
+    var leftIn = SetupLight.BRAND
+        private set
+
+    /** When the dashboard last had the screen back from setup (uptimeMillis), or null. */
+    var goneAt: Long? = null
+        private set
+
+    /** Off the screen: the dashboard is there. */
+    private fun gone() {
+        if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
+        stopMoves()
+        code = null
+        phone = null
+        held = null
+        screens.values.forEach { (it as? ScenesOfItsOwn)?.letGo() }
+        unfolding = false
+        isShowing = false
+        model = null
+        viewing = null
+        visibility = View.GONE
+        stage.letGo()
+        stage.fold()
+        if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
+        SetupLight.now = SetupLight.BRAND
+        lamp.rest()
+        stage.turnTo(SetupLight.BRAND)
+        relight(this)
     }
 
     /** Hides at once without a fade (screen off while Wi-Fi setup was unlocked behind the settings PIN). */
     fun hideNow() {
         hide()
-        animate().cancel()
-        alpha = 0f
-        visibility = View.GONE
+        fading?.cancel()
+        see(0f)
+        gone()
     }
 
     private fun cancelFinish() {
-        finishing?.let { removeCallbacks(it) }
-        finishing = null
+        removeCallbacks(opener)
+        if (model?.step == SetupFlow.DONE) afterWelcome = null // the end that waited for it is called off
+        if (!unfolding) return
+        // Something brought setup back while its last plate became the dashboard: all of the screen comes back.
+        unfolding = false
+        stage.fold()
+        words.animate().cancel()
+        words.settle()
+        see(1f)
+    }
+
+    private var seen = 0f
+
+    /** How far the card behind "More" is up: the words under it step back. */
+    private var veil = 0f
+    private var fading: ValueAnimator? = null
+
+    /** How much of the screen there is. Each part fades on its own: never the whole screen as one layer. */
+    private fun see(v: Float) {
+        seen = v
+        lamp.show(if (welcoming && welcome.drawsAll && !behind) 0f else v) // the boot screen is still there, until the glass is
+        stage.alpha = if (welcoming || (arriving && !along)) 0f else v
+        if (welcomeUp && !welcome.drawsAll) welcome.alpha = v
+        words.alpha = v * (1f - .92f * veil)
+        back.alpha = v * arrow
+        previewChip.alpha = v
+    }
+
+    private fun fade(to: Float, ms: Long, end: () -> Unit = {}) {
+        fading?.cancel()
+        words.animate().cancel()
+        if (!isAttachedToWindow || !screenOn || !Motion.animatorsOn(context)) { see(to); end(); return }
+        val from = seen
+        fading = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = ms
+            var stopped = false
+            addUpdateListener { see(from + (to - from) * it.animatedFraction) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: Animator) { stopped = true }
+                override fun onAnimationEnd(animation: Animator) { if (!stopped) { see(to); end() } }
+            })
+            start()
+        }
+    }
+
+    private fun reveal() {
+        if (isShowing && visibility == View.VISIBLE) return
+        // Nothing else can turn this screen on: no touch, no presence sensor, and Home Assistant hasn't added the panel
+        // (#484) or has moved (#467).
+        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen("setup")
+        val fresh = visibility != View.VISIBLE
+        isShowing = true
+        if (fresh) see(0f)
+        visibility = View.VISIBLE
+        bringToFront()
+        fade(1f, if (welcoming && welcome.drawsAll) 0 else 250)
     }
 
     // ------------------------------------------------------------------ binding
 
+    /** The moment on screen as it was last drawn. */
+    private var moment: Moment? = null
+
+    /** The scene last drawn, and its heading: another one comes in from the right. */
+    private var scene: String? = null
+    private var sceneTitle: String? = null
+
     private fun bind(m: Model, stepChanged: Boolean) {
-        if (stepChanged) manualShown = false // "Add it by hand" folds again on another step, or when opened again
-        relabel()
-        val done = shown() == SetupFlow.DONE
-        doneView.visibility = if (done) View.VISIBLE else View.GONE
-        donePreviewChip.visibility = if (m.preview) View.VISIBLE else View.GONE
-        wizard.visibility = if (done) View.GONE else View.VISIBLE
-        if (done) { hideKeyboard(); return }
-        bindRail(m)
-        bindCard(m, stepChanged)
+        moment = moment(m)
+        val covered = moment == Moment.WELCOME
+        if ((words.visibility == View.INVISIBLE) != covered) words.visibility = if (covered) View.INVISIBLE else View.VISIBLE
+        if (covered) timeWelcome(m)
+        // A moment is a scene of its own: the step under it may change while it's up.
+        val now = moment?.name ?: shown()
+        // Never a password: a picture of it would outlive its field.
+        if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
+        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
+        val focused = findFocus()
+        draw(m, stepChanged)
+        if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
+        val title = cardTitle.text.toString()
+        // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
+        if (title != sceneTitle) {
+            words.letGo()
+            if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
+            column.toTop()
+            more.close()
+        } else words.stays()
+        scene = now
+        sceneTitle = title
+        previewChip.put(if (m.closable && !m.preview) T("onboarding.wifi.close") else T("onboarding.preview.close"))
+        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
+        back.contentDescription = T("onboarding.back")
+        // Not while the step does what its button asked for: it goes on by itself, and would take whoever left it along.
+        val works = primary in used && !primary.isEnabled
+        showArrow(input == Input.TOUCH && moment != Moment.HELLO && moment != Moment.ADDED && !covered && m.step != SetupFlow.DONE && !works && (wifiBack || searchBack || inStep != null || previous() != null))
+        bindStage(m)
     }
 
-    private fun bindRail(m: Model) {
-        val flow = flow()
-        val shown = shown()
-        railRows.bind(
-            flow.map { id ->
-                GroupedRail.Row(
-                    id, title(id), SetupFlow.group(id, ownIds),
-                    mark = when { id == shown || id == m.step -> GroupedRail.Mark.CURRENT; id in m.done -> GroupedRail.Mark.DONE; else -> GroupedRail.Mark.PENDING },
-                    // Without touch (Input.NONE) nothing on this screen takes a tap, the rail included.
-                    enabled = input == Input.TOUCH && (m.preview || id == m.step || id in m.done),
-                )
-            },
-            groups(),
-            shown,
-        )
-        // A phone's strip brings the step on screen into view when the step changes, without fighting a user's swipe.
-        if (stripped == true && stripCenteredFor != shown) {
-            stripCenteredFor = shown
-            railStrip.post {
-                val v = railRows.current ?: return@post
-                val x = v.left - (railStrip.width - v.width) / 2
-                railStrip.scrollTo(x.coerceAtLeast(0), 0)
-            }
-        }
-        // The plates set one per step: none on the first, all three on the last.
-        val current = flow.indexOf(m.step).coerceAtLeast(0)
-        val set = if (flow.size < 2) 3 else 3 * current / (flow.size - 1)
-        railStack.looks = List(3) { plate -> if (2 - plate < set) Look.OUTLINE else Look.GHOST }
-        previewChip.visibility = if (m.preview || m.closable) View.VISIBLE else View.GONE
-        if (m.preview) {
-            previewChip.text = T("onboarding.preview.close")
-            previewChip.setOnClickListener { onClosePreview?.invoke() }
-        } else if (m.closable) {
-            previewChip.text = T("onboarding.wifi.close")
-            previewChip.setOnClickListener { onClose?.invoke() }
+    /** How much of the arrow there is, and where it's going. */
+    private var arrow = 0f
+    private var arrowOn = false
+    private var arrowMoves: ValueAnimator? = null
+
+    /** The arrow comes and goes in a fifth of a second, wherever that is. */
+    private fun showArrow(on: Boolean) {
+        if (arrowOn == on) return
+        arrowOn = on
+        arrowMoves?.cancel()
+        back.isClickable = on
+        back.isFocusable = on && !more.up
+        if (on) back.visibility = View.VISIBLE
+        if (keyboard || bare) words.requestLayout()
+        fun at(v: Float) { arrow = v; back.alpha = seen * v }
+        val to = if (on) 1f else 0f
+        if (!moves()) { at(to); if (!on) back.visibility = View.GONE; return }
+        arrowMoves = ValueAnimator.ofFloat(arrow, to).apply {
+            duration = ARROW_MS
+            addUpdateListener { at(it.animatedValue as Float) }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) { if (arrowMoves === animation) { arrowMoves = null; if (!arrowOn) back.visibility = View.GONE } }
+            })
+            start()
         }
     }
+
+    // ---- what the stack does at this step
+
+    /** The dashboard that was picked last, by its name. */
+    private var opens: String? = null
+
+    /** What the last draw has the stack hold up, and how it's going: it looks for something ([seeks]), it went wrong ([trouble]), the light goes low ([low]). */
+    private var held: SetupStage.Held? = null
+    private var seeks = false
+    private var trouble = false
+    private var low = false
+
+    /** What of the step's words may go where it's tight ([SetupColumn.spare]). */
+    private var spare: View? = null
+
+    private val measures = lazy { SetupMeasure(stage, lamp, words, object : SetupMeasure.Screen {
+        override var can by this@SetupOverlay::can
+        override fun picture(then: (Bitmap?) -> Unit) = takePicture(then)
+        override fun back() { lamp.lamp(SetupLight.now); model?.let(::bindStage) }
+    }) }
+
+    /** Plays one of setup's moves for `tools/perf/setup_moves.py`, in a preview. False: there's none of that name. */
+    fun measure(name: String, can: Set<SetupMove>, level: Float, ms: Long, layer: String? = null): Boolean {
+        val play = SetupMeasure.Play.entries.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return false
+        val draws = dev.glassworks.ui.Uplight.Draws.entries.firstOrNull { it.name.equals(layer, ignoreCase = true) } ?: dev.glassworks.ui.Uplight.Draws.BOTH
+        measures.value.play(play, can, level, ms, draws)
+        return true
+    }
+
+    /** The stage as the step has it. */
+    private fun bindStage(m: Model) {
+        if (awaitsName) return // the code stays up until it's known whose it was
+        if (welcoming || arriving || (measures.isInitialized() && measures.value.on)) return // the mark is still on its way here
+        val flow = flow()
+        val current = flow.indexOf(m.step)
+        // Read only once setup is at the panes: a panel that is set up never opens the catalog.
+        val extras = if (shardTiles > 0) List(shardTiles) { LineIcon.PUZZLE } else if (ShardsStep.ID in flow && current >= flow.indexOf(SetupFlow.HA)) shards?.offers.orEmpty().map { ShardsStep.icon(it.id) } else emptyList()
+        stage.tiles(choices.map { LineIcon.ofPane(it.icon) } + extras)
+        val on = BooleanArray(choices.size + extras.size) { i ->
+            if (i >= choices.size) return@BooleanArray shardTiles > 0 ||
+                current >= flow.indexOf(SetupFlow.PANES).coerceAtLeast(0) && shards?.let { it.picked(it.offers[i - choices.size].id, m.preview) } == true
+            val c = choices[i]
+            val asks = stepsById.entries.firstOrNull { it.value.first == i }?.key
+            when {
+                m.step == SetupFlow.DONE -> if (c.asksItself) c.on() else panes.wanted(i)
+                current < flow.indexOf(SetupFlow.PANES).coerceAtLeast(0) || choices.isEmpty() -> false
+                c.asksItself -> asks != null && current >= flow.indexOf(asks) && (picked[i] ?: c.on())
+                stepDrawn == SetupFlow.PANES -> panes.shows(i)
+                else -> panes.wanted(i)
+            }
+        }
+        // Their plate comes with the sign-in, and until that is known there's nothing for them to lie on.
+        val waits = settling(m)
+        if (waits) on.fill(false)
+        stage.turnOn(on)
+        val plates = when {
+            m.step == SetupFlow.DONE -> 3
+            !m.wifi.online || m.haUrl == null -> 0
+            SetupFlow.SIGNIN !in m.done || waits -> 1
+            else -> 2
+        }
+        val radio = stepDrawn?.takeIf { it == RADIO && m.step != SetupFlow.DONE }?.let { stepsById[it]?.first }
+        stage.show(SetupStage.Scene(
+            plates = plates,
+            held = held.takeIf { m.step != SetupFlow.DONE && !bare },
+            seeks = seeks && isShowing,
+            camera = when {
+                m.step == SetupFlow.DONE -> SetupStage.Camera.END
+                keyboard || bare -> SetupStage.Camera.KEYBOARD
+                moment == Moment.HELLO || (moment == Moment.FOUND && !(searchDrawn && search.asks)) -> SetupStage.Camera.BIG
+                else -> SetupStage.Camera.REST
+            },
+            names = listOf(if (plates > 0) homeName(m) else "", person.orEmpty()),
+            linked = radio?.let { picked[it] ?: choices[it].on() }?.takeUnless { shape.over && shapedFor[2] >= StageShape.LARGE_LETTERS },
+            trouble = low,
+        ))
+    }
+
+    /** What the panes that ask for themselves are on their step now, before it's applied ([SetupHost.picked]). */
+    private val picked = HashMap<Int, Boolean>()
 
     /** The step the card was last drawn for: another one clears what that step left (its status line). */
     private var cardStep: String? = null
 
-    private fun bindCard(m: Model, stepChanged: Boolean) {
-        // Each refresh draws the card again, and the reset in drawCard hides its buttons for a moment. Android drops a
-        // key's focus from a view that goes GONE, so a button that is still shown after the draw gets it back (#468).
-        val focused = findFocus()
-        drawCard(m, stepChanged)
-        if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
+    /** What the step being drawn uses of the pieces every step shares. */
+    private val used = HashSet<View>()
+    private val shared by lazy { listOf(cardLabel, faceRow, cardBody, fine, foot) + buttons }
+
+    /** Draws the step. A redraw touches only what changed: the focus stays, and nothing is read out again. */
+    private fun draw(m: Model, stepChanged: Boolean) {
+        val before = stepDrawn
+        stepDrawn = null
+        used.clear()
+        used += cardBody
+        val heldBefore = held
+        val spareBefore = spare
+        held = null; seeks = false; trouble = false; low = false; spare = null
+        val waited = primary.waits
+        drawStep(m, entered = stepChanged || shown() != before)
+        if (trouble != dotted(cardTitle)) cardTitle.text = cardTitle.text.toString().let { if (trouble) RoseDot.before(it, g.dp) else it }
+        // The words' place depends on it.
+        if ((held == null) != (heldBefore == null) || held?.javaClass != heldBefore?.javaClass || spare !== spareBefore) words.requestLayout()
+        for (v in shared) {
+            val on = v in used
+            if (!on && v in buttons) v.setOnClickListener(null)
+            if (on && fades.remove(v)) { v.animate().cancel(); v.alpha = 1f }
+            when {
+                v in fades -> {}
+                // The way on turned into the wait: what stood beside it fades while it does.
+                !on && v !== primary && v in buttons && primary.waits && !waited && v.visibility == View.VISIBLE && moves() -> {
+                    fades += v
+                    v.animate().alpha(0f).setDuration(SetupGo.CHANGE_MS).withEndAction { if (fades.remove(v)) { v.visibility = View.GONE; v.alpha = 1f } }.start()
+                }
+                (v.visibility == View.VISIBLE) != on -> v.visibility = if (on) View.VISIBLE else View.GONE
+            }
+        }
     }
 
-    private fun drawCard(m: Model, stepChanged: Boolean) {
-        qrGlow.visibility = View.GONE
-        cardBody.visibility = View.VISIBLE
-        titleBig = true
-        cardTitle.textSize = titleSp(true)
-        slotLp.topMargin = px(SECTION_GAP_DP)
-        primary.visibility = View.GONE; ghost.visibility = View.GONE
-        plain.visibility = View.GONE; plainLeft.visibility = View.GONE; foot.visibility = View.GONE
-        quiet.visibility = View.GONE; waysRow.visibility = View.GONE
-        primary.isEnabled = true; primary.alpha = 1f
-        listOf(primary, ghost, plain, plainLeft, quiet).forEach { it.setOnClickListener(null) }
+    /** Buttons on their way out. */
+    private val fades = HashSet<View>()
+
+    private fun dotted(v: TextView) = (v.text as? Spanned)?.getSpans(0, v.text.length, RoseDot::class.java)?.isNotEmpty() == true
+
+    /**
+     * The step whose own words the last draw had; null when that was one of the [Moment]s, or a check. A step may become
+     * the current one under those: it is entered when its own words first come, whoever else saw the change.
+     */
+    private var stepDrawn: String? = null
+
+    private fun drawStep(m: Model, entered: Boolean) {
+        primary.isEnabled = true
         val shown = shown()
+        if (shown != SetupFlow.WIFI) wifiHere.forget()
         // Also when the caller saw no change: a pane step's Continue clears `viewing` before the screen draws
         // the current step again, so that draw can't tell (the tablet run on 28c157d: the camera's
         // "Android allows the camera." stayed on Sign in).
-        if (stepChanged || shown != cardStep) status.visibility = View.GONE
-        // The other ways fold when the card shows another step, not when the rail opens the one already shown.
-        if (shown != cardStep) waysOpen = false
-        cardStep = shown
+        // A moment under which the step changed isn't entered again at every draw: its line would go and come back, and be read out.
+        val card = moment?.name ?: shown
+        if (card != cardStep || (entered && moment == null)) status.visibility = View.GONE
+        cardStep = card
+        val typing = searchDrawn && search.typing
+        searchDrawn = false
         if (shown == null) return
+        if (shown == SetupFlow.DONE) {
+            cardTitle.put(T("onboarding.done.title"))
+            cardBody.put(opens?.let { T("onboarding.done.opening_name", "name" to it) } ?: T("onboarding.done.opening"))
+            status.visibility = View.GONE
+            setContent(null)
+            // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
+            if (m.preview && input == Input.TOUCH) primary.shows(T("onboarding.continue")) { unfold() }
+            hideKeyboard()
+            return
+        }
+        when (moment) {
+            Moment.WELCOME -> { hideKeyboard(); return } // its own view has its words
+            Moment.HELLO -> { bindHello(); hideKeyboard(); return }
+            Moment.ADDED -> {
+                cardTitle.put(T("onboarding.ha.added.title"))
+                cardBody.put(T("onboarding.ha.added.body"))
+                status.visibility = View.GONE
+                setContent(null)
+                held = phone?.second?.let { SetupStage.Held.Phone(it) }
+                hideKeyboard()
+                return
+            }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
+            null -> {}
+        }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
         val done = shown in m.done
-        cardLabel.text = SetupFlow.group(shown, ownIds)?.let { grp -> T("onboarding.step.label", "group" to groups().getValue(grp), "step" to title(shown)) } ?: title(shown)
         // Moments after the app started (it restarts once it finds Home Assistant): no sign-in asked before the page
         // shows whether one is needed, so a session it has goes on to the dashboard with nothing in between.
-        if (shown == SetupFlow.SIGNIN && !done && m.signinChecking) {
-            cardTitle.text = SIGNIN_CHECKING
-            cardBody.text = T("onboarding.signin.checking_session")
+        if ((shown == SetupFlow.SIGNIN && !done && m.signinChecking) || (input == Input.TOUCH && settling(m))) {
+            cardTitle.put(connecting(m))
+            used -= cardBody
+            seeks = true
             setContent(null)
             hideKeyboard()
             return
         }
+        stepDrawn = shown
         if (input == Input.NONE) {
             // Nothing here takes a tap: the steps happen on a computer, or on a phone for Sign in. Before Home Assistant
             // added the panel, Sign in is the setup page's, which also finds Home Assistant.
             if (shown == SetupFlow.SIGNIN && (done || SetupFlow.HA in m.done || m.signinMoved)) {
                 bindSignin(m, done)
                 // Neither "on this panel instead" nor a done step's Continue: the next step comes by itself.
-                plainLeft.visibility = View.GONE
-                primary.visibility = View.GONE
+                used -= plainLeft
+                used -= primary
                 setContent(null)
             } else setContent(bindFromComputer(m))
             hideKeyboard()
@@ -941,328 +1454,287 @@ class SetupOverlay(
         }
         // The URL field never goes GONE and back while shown: a view that goes GONE (even for one
         // frame) loses focus, and this runs on every discovery/Wi-Fi refresh, i.e. while the user types.
-        var content: View? = null
-        when (shown) {
-            SetupFlow.WIFI -> content = bindWifi(m, done)
+        val content: View? = when (shown) {
+            SetupFlow.WIFI -> bindWifi(m, done)
             // Both Home Assistant steps need its address first.
-            SetupFlow.SIGNIN, SetupFlow.HA -> content = when {
-                !done && m.haUrl == null -> bindFind()
+            SetupFlow.SIGNIN, SetupFlow.HA -> when {
+                !done && (m.haUrl == null || typing) -> { searchDrawn = true; scene { search.bind(m.wifi.ssid.takeIf { !m.wifi.ethernet }) } }
                 shown == SetupFlow.HA -> bindHa(m, done)
                 else -> { bindSignin(m, done); null }
             }
-            SetupFlow.PANES -> content = bindPanes(m, stepChanged)
+            SetupFlow.PANES -> bindPanes(m, entered)
             else -> {
                 // A pane's step fills the card itself (SetupCard.content), slot included, and sets its status
                 // on every draw: it starts from none (SetupCard's promise). Its view stays attached when the step
                 // sets the same one again, so a redraw every couple of seconds never cuts a drag short (#524).
-                status.visibility = View.GONE
+                // It only goes if there's none this time: gone and back at every draw, a screen reader would read it every time.
                 stepContentSet = false
-                stepsById[shown]?.let { (_, step) -> bindPaneStep(step, stepChanged) }
+                statusSet = false
+                used -= quiet
+                stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
+                if (!statusSet) status.visibility = View.GONE
                 if (!stepContentSet) setContent(null)
                 hideKeyboard()
                 return
             }
         }
+        if (!searchDrawn) search.rest()
         setContent(content)
-        if (content !== urlField) hideKeyboard()
+        if (content !== urlField && content !== wifiHere.password) hideKeyboard()
     }
 
-    /**
-     * The step's own view under the heading. The Panes step's list fills the room down to the buttons
-     * and scrolls there, a section gap above them, so Continue stays put however many panes there are.
-     */
+    /** The step's own view under the heading. */
     private fun setContent(v: View?) {
-        // On a phone the whole card scrolls ([cardScroll]): the list takes its own height in it.
-        val fills = v != null && v === panes.view && !compact
-        fill(fills)
-        val own = v != null && !compact && (v === panes.view || v is ScrollView)
-        if (fillsRoom != fills || ownScroll != own) { fillsRoom = fills; ownScroll = own; cardScroll.requestLayout() }
-        if (v != null && v === panes.view) (v.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
-            val h = if (fills) -1 else -2
-            if (lp.height != h) { lp.height = h; v.layoutParams = lp }
-        }
         if (v == null) { if (slot.childCount > 0) slot.removeAllViews(); slot.visibility = View.GONE; return }
         slot.visibility = View.VISIBLE
         if (slot.childCount == 1 && slot.getChildAt(0) === v) return
         slot.removeAllViews()
         (v.parent as? ViewGroup)?.removeView(v)
-        slot.addView(v, LinearLayout.LayoutParams(-1, if (v === panes.view && !compact) -1 else -2))
+        slot.addView(v, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun fill(on: Boolean) {
-        if ((slotLp.weight == 1f) == on) return
-        slotLp.height = if (on) 0 else -2
-        slotLp.weight = if (on) 1f else 0f
-        slotLp.bottomMargin = if (on) px(SECTION_GAP_DP) else 0
-        stretchLp.weight = if (on) 0f else 1f
-        slot.layoutParams = slotLp
-        stretch.layoutParams = stretchLp
+    private fun label(text: String?) {
+        cardLabel.put(text.orEmpty())
+        if (text.isNullOrEmpty()) used -= cardLabel else used += cardLabel
     }
+
+    /** Sets it only when it's another: the step is drawn again every couple of seconds, and TalkBack reads what changes. */
+    private fun TextView.put(text: CharSequence?) { if (this.text.toString() != text?.toString().orEmpty()) this.text = text }
+
+    /** The white button is at it: [text] says what it does meanwhile. */
+    private fun waitsFor(text: String) {
+        primary.says(text, waits = true)
+        primary.isEnabled = false
+        primary.setOnClickListener(null)
+        used += primary
+    }
+
+    private fun TextView.shows(text: String, tap: () -> Unit) {
+        if (this is SetupGo) says(text, waits = false) else put(text)
+        used += this
+        setOnClickListener { tap() }
+    }
+
+    // ---- the moments
+
+    /** Whose colors setup is lit in (tests). */
+    val lampColors: SetupLight get() = lamp.colors
+    val lampSpreads: Boolean get() = lamp.spreads
+
+    private var faceLight: SetupLight? = null
+
+    private fun bindHello() {
+        val name = person
+        cardTitle.put(if (name != null) T("onboarding.hello.title", "name" to name) else T("onboarding.signin.done.title"))
+        cardBody.put(T("onboarding.hello.body"))
+        status.visibility = View.GONE
+        if (name != null) {
+            face.text = name.take(1).uppercase()
+            if (faceLight != SetupLight.now) {
+                faceLight = SetupLight.now
+                // It takes its color from below, with the plates.
+                fun round(l: SetupLight) = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(SetupLight.mix(l.a, 0xFFFFFFFF.toInt(), 0.7f), l.a)).apply { shape = GradientDrawable.OVAL }
+                face.background = TransitionDrawable(arrayOf(round(SetupLight.BRAND), round(SetupLight.now))).apply { startTransition(if (SetupMove.LIGHT !in can || !moves()) 0 else SetupStage.TURN_MS.toInt()) }
+            }
+            used += faceRow
+        }
+        setContent(null)
+    }
+
+    // ---- Wi-Fi
+
+    /** The last draw of the Wi-Fi step was [wifiHere]'s. */
+    private var wifiDrawn = false
+
+    /** The last draw was [search]'s. */
+    private var searchDrawn = false
+
+    /** The panel has a network and no Home Assistant yet, or asks which one: it goes on looking ([dev.glassworks.discovery.HaDiscovery]). */
+    val looksForHome: Boolean get() = model?.let { isShowing && !it.preview && it.wifi.online && !it.signedIn && (it.haUrl == null || moment == Moment.FOUND) } == true
 
     private fun bindWifi(m: Model, done: Boolean): View? {
+        wifiDrawn = false
         val w = m.wifi
         val inst = m.installer
         val spot = m.hotspot?.takeIf { !w.online && !done }
         if (spot?.title != null) return bindHotspotCard(spot)
-        if (w.online || done) {
-            cardTitle.text = if (w.ethernet) T("onboarding.wifi.connected_ethernet") else T("onboarding.wifi.connected", "network" to network(w.ssid))
-            cardBody.text = T("onboarding.wifi.online")
-            // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
-            status.visibility = View.GONE
-            // Already there: on to the next step, or change the network.
-            continueButton()
-            ghost.text = T("onboarding.wifi.use_another")
-            ghost.visibility = View.VISIBLE
-            ghost.setOnClickListener { onChooseNetwork?.invoke() }
-            return null
+        // Another network was picked, and the panel is on it: done here.
+        if (wifiHere.changing && inst?.phase == InstallerWifi.Phase.CONNECTED && inst !== changedFrom) wifiHere.forget()
+        if (!(w.online || done) || (wifiHere.changing && m.networks != null)) {
+            wifiDrawn = true
+            return scene { wifiHere.bind(m.networks, m.improv, inst, spot, m.androidWifi) }
         }
-        val plan = WifiWays.plan(m.improv, spot)
-        // A way that can't open says what fixes it (Turn on Wi-Fi), whichever way leads. It opens Android's Wi-Fi
-        // settings, as Choose a network does, so it stands in for that way too.
-        val turnOnWifi = spot?.action?.takeIf { plan.lead != WifiWays.Way.HOTSPOT && it == dev.glassworks.setup.HotspotStep.Action.WIFI_SETTINGS }
-        val others = if (turnOnWifi != null) plan.others - WifiWays.Way.MANUAL else plan.others
-        // The hotspot's line goes with its button (Allow, Try again, Turn on Wi-Fi), so it wins over an older line
-        // (CodeRabbit on #418): a failed installer join, then the Wi-Fi status. A line about opening the hotspot shows
-        // only while its button does: as the lead, or among the opened other ways (#468).
-        val spotButtonShown = plan.lead == WifiWays.Way.HOTSPOT || (waysOpen && WifiWays.Way.HOTSPOT in others)
-        val spotStatus = spot?.status?.takeIf { spot.action !in WifiWays.OPENS || spotButtonShown }
-        when {
-            spotStatus != null -> showStatus(spotStatus, tone(spot.tone))
-            !w.online && inst?.phase == InstallerWifi.Phase.FAILED -> showStatus(T("onboarding.wifi.join_failed", "network" to inst.ssid, "detail" to (inst.detail?.let { WifiWords.failure(it, inst.restored) } ?: T("onboarding.wifi.unknown_error"))), ROSE)
-            else -> w.message?.let { showStatus(it, AMBER) } ?: run { status.visibility = View.GONE } // nor the hotspot card's line from a moment ago
-        }
-        if (inst?.phase == InstallerWifi.Phase.CONNECTING) {
-            // The computer is setting it up (Kiln, over USB): nothing to choose here.
-            cardTitle.text = T("onboarding.wifi.connecting", "network" to inst.ssid)
-            cardBody.text = inst.detail?.let { T("onboarding.wifi.from_computer.detail", "detail" to WifiWords.progress(it)) } ?: T("onboarding.wifi.from_computer")
-            return null
-        }
-        val joining = w.state == WifiSetupStatus.State.CONNECTING
-        val firstTime = m.done.isEmpty() && !m.signedIn && m.haUrl == null
-        // Turn on Wi-Fi: quiet words at the left, so a phone keeps it on one line with the lead's button.
-        turnOnWifi?.let { a ->
-            plainLeft.text = a.label
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { onHotspotAction?.invoke(a) }
-        }
-        val content: View? = when (plan.lead) {
-            WifiWays.Way.IMPROV -> {
-                if (m.improv.phase == WifiStep.Phase.AUTHORIZED || m.improv.phase == WifiStep.Phase.FAILED) {
-                    cardLabel.text = m.improv.label
-                }
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.improv.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.improv.welcome") else T("onboarding.wifi.improv.body")
-                improvTile.bind(m.improv)
-                // Not now and Stop end the Bluetooth window: the quietest words on the card.
-                m.improv.actions.firstOrNull { it == WifiStep.Action.NOT_NOW || it == WifiStep.Action.STOP }?.let { a ->
-                    quiet.text = a.label
-                    quiet.visibility = View.VISIBLE
-                    quiet.setOnClickListener { onImprovAction?.invoke(a) }
-                }
-                improvTile.view
-            }
-            WifiWays.Way.HOTSPOT -> {
-                val a = spot!!.action!!
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.hotspot.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.hotspot.welcome") else T("onboarding.wifi.hotspot.body")
-                if (m.improv.expired && status.visibility != View.VISIBLE) {
-                    showStatus(T("onboarding.wifi.improv.timed_out"), MU)
-                }
-                primary.text = if (a == dev.glassworks.setup.HotspotStep.Action.ALLOW) a.label else dev.glassworks.setup.HotspotStep.Action.OPEN.label
-                primary.visibility = View.VISIBLE
-                primary.setOnClickListener { onHotspotAction?.invoke(a) }
-                null
-            }
-            WifiWays.Way.MANUAL -> {
-                cardTitle.text = if (joining) T("onboarding.wifi.connecting", "network" to network(w.ssid)) else T("onboarding.wifi.manual.title")
-                cardBody.text = if (firstTime) T("onboarding.wifi.manual.welcome") else T("onboarding.wifi.manual.body")
-                primary.text = T("onboarding.wifi.choose")
-                primary.visibility = View.VISIBLE
-                primary.setOnClickListener { onChooseNetwork?.invoke() }
-                null
-            }
-        }
-        bindOtherWays(others, m, spot)
-        return content
+        wifiHere.forget()
+        cardTitle.put(T("onboarding.wifi.online"))
+        cardBody.put(if (w.ethernet) T("onboarding.wifi.cable") else network(w.ssid))
+        // Nor an older line: a failed join from before it connected (a preview keeps the step across refreshes).
+        status.visibility = View.GONE
+        // Already there: on to the next step, or change the network.
+        continueButton()
+        ghost.shows(T("onboarding.wifi.use_another")) { if (!mayChangeWifi()) return@shows; if (m.networks != null && !m.preview) { changedFrom = inst; wifiHere.change() } else onChooseNetwork?.invoke() }
+        return null
     }
 
-    /**
-     * The Wi-Fi step's other ways, in [WifiWays] order: folded behind "Other ways to connect ›", which opens them in its
-     * place, one quiet tap each. They stay open until the card shows another step.
-     */
-    private fun bindOtherWays(others: List<WifiWays.Way>, m: Model, spot: dev.glassworks.setup.HotspotStep.Card?) {
-        if (others.isEmpty()) return
-        waysRow.visibility = View.VISIBLE
-        waysLink.visibility = if (waysOpen) View.GONE else View.VISIBLE
-        waysLink.setOnClickListener {
-            // The link goes, so a key's focus moves on to the first way that took its place.
-            val focused = waysLink.isFocused
-            waysOpen = true
-            bind(m, false)
-            if (focused) wayButtons.first().requestFocus()
-        }
-        wayButtons.forEachIndexed { i, b ->
-            val way = others.getOrNull(i)
-            b.visibility = if (waysOpen && way != null) View.VISIBLE else View.GONE
-            b.setOnClickListener(null)
-            when (way) {
-                WifiWays.Way.IMPROV -> {
-                    // Off: start it (or restart after a timeout). Couldn't start: start it again, and say so.
-                    val a = if (WifiStep.Action.RETRY in m.improv.actions) WifiStep.Action.RETRY else WifiStep.Action.START
-                    b.text = when {
-                        a == WifiStep.Action.RETRY -> T("onboarding.wifi.improv.try_again")
-                        m.improv.expired -> T("onboarding.wifi.improv.restart")
-                        else -> a.label
-                    }
-                    b.setOnClickListener { onImprovAction?.invoke(a) }
-                }
-                WifiWays.Way.HOTSPOT -> {
-                    val a = spot?.action ?: dev.glassworks.setup.HotspotStep.Action.OPEN
-                    b.text = dev.glassworks.setup.HotspotStep.Action.OPEN.label
-                    b.setOnClickListener { onHotspotAction?.invoke(a) }
-                }
-                WifiWays.Way.MANUAL -> { b.text = T("onboarding.wifi.choose"); b.setOnClickListener { onChooseNetwork?.invoke() } }
-                null -> {}
-            }
-        }
-    }
+    /** The join there was when "Use another network" was tapped: only a newer one ends that. */
+    private var changedFrom: InstallerWifi? = null
 
     /**
      * The setup hotspot fills the Wi-Fi card: starting (the spinner), on (its QR code, to join it or, once a phone is on
      * it, to open the setup page), or a start the person asked for that failed (why, in the status line). Returns the
      * step's own view: the spinner's row while it starts.
      */
-    private fun bindHotspotCard(spot: dev.glassworks.setup.HotspotStep.Card): View? {
-        spot.label?.let { cardLabel.text = it }
-        cardTitle.text = spot.title
-        if (spot.body == null) cardBody.visibility = View.GONE else cardBody.text = spot.body
-        spot.qr?.let(::showQr)
+    private fun bindHotspotCard(spot: HotspotStep.Card): View? {
+        label(spot.label)
+        cardTitle.put(spot.title)
+        if (spot.body == null) used -= cardBody else cardBody.put(spot.body)
+        spot.qr?.let { showCode(it) }
         // Also clears a line from a moment ago, on the same step (CodeRabbit on #418).
         spot.status?.let { showStatus(it, tone(spot.tone)) } ?: run { status.visibility = View.GONE }
-        val content = spot.waiting?.let { spotWaitingText.text = it; spotWaiting }
+        val content = spot.waiting?.let { seeks = true; waits(it) }
         if (input == Input.NONE) return content
-        ghost.text = T("onboarding.wifi.choose")
-        ghost.visibility = View.VISIBLE
-        ghost.setOnClickListener { onChooseNetwork?.invoke() }
-        spot.action?.let { a ->
-            plainLeft.text = a.label
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { onHotspotAction?.invoke(a) }
-        }
+        // Its own Wi-Fi goes off for that: the panel's list has the networks, else Android's page.
+        plainLeft.shows(T("onboarding.wifi.here")) { if (model?.networks != null) onHotspotAction?.invoke(HotspotStep.Action.STOP) else onChooseNetwork?.invoke() }
+        spot.action?.takeIf { it != HotspotStep.Action.STOP }?.let { a -> primary.shows(a.label) { onHotspotAction?.invoke(a) } }
+        spot.why?.let { why -> scenes.more(T("onboarding.wifi.saw.title"), listOf(SetupMore.Item(null, why))) }
         return content
     }
 
-    private fun showQr(text: String) {
-        if (qrFor != text) {
-            qrImage.setImageBitmap(QrCode.bitmap(text, px(200f)))
-            qrFor = text
-        }
-        qrGlow.visibility = View.VISIBLE
-    }
-
-    private fun tone(t: dev.glassworks.setup.HotspotStep.Tone) = when (t) {
-        dev.glassworks.setup.HotspotStep.Tone.MUTED -> MU
-        dev.glassworks.setup.HotspotStep.Tone.AMBER -> AMBER
-        dev.glassworks.setup.HotspotStep.Tone.ROSE -> ROSE
-    }
-
-    private fun bindHa(m: Model, done: Boolean): View? {
-        if (done) {
-            cardTitle.text = T("onboarding.ha.added.title")
-            cardBody.text = withName(T("onboarding.ha.added.body", "name" to haName))
-            continueButton()
-            // Re-adding by hand: the address and port, on request.
-            plainLeft.text = if (manualShown) T("onboarding.ha.address", "ip" to panelIp(m)) else T("onboarding.ha.show_address")
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { manualShown = true; bind(m, false) }
-            return null
-        }
-        cardTitle.text = T("onboarding.ha.title")
-        waitingText.text = if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting")
-        cardBody.text = withName(T("onboarding.ha.how", "name" to haName))
-        // Manual add: Add integration → ESPHome → host + port.
-        foot.text = T("onboarding.ha.manual", "ip" to panelIp(m))
-        foot.visibility = View.VISIBLE
-        plain.text = T("onboarding.skip")
-        plain.visibility = View.VISIBLE
-        plain.setOnClickListener { onSkipHa?.invoke() }
+    private fun waits(text: String): View {
+        waitingText.put(text)
         return waiting
     }
 
-    /** Home Assistant not found yet: the panel looks for it, or takes its address. */
-    private fun bindFind(): View {
-        cardTitle.text = T("onboarding.find.title")
-        cardBody.text = T("onboarding.find.body")
-        primary.text = T("onboarding.find.connect")
-        primary.visibility = View.VISIBLE
-        primary.setOnClickListener { submit() }
-        return urlField
+    /** The stack holds up a code with [text] in it. [opened]: a phone has it already. */
+    private fun showCode(text: String, opened: Boolean = false) {
+        val side = (shape.code * g.dp).toInt().coerceAtLeast(px(150f))
+        val made = code?.takeIf { it.first == text && it.second.picture.width >= side * 3 / 4 }?.second ?: QrCode.plate(text, side).also { code = text to it }
+        held = SetupStage.Held.Code(made, opened)
     }
 
-    private fun bindPanes(m: Model, stepChanged: Boolean): View {
-        cardTitle.text = T("onboarding.panes.title")
-        cardBody.visibility = View.GONE
-        if (stepChanged) { panes.load(); panes.view.scrollTo(0, 0) }
+    private var code: Pair<String, QrCode.Plate>? = null
+
+    /** The stack holds up a phone, which shows the three taps. */
+    private fun showPhone(steps: SetupSteps) {
+        val width = (shape.phone.x * g.dp).toInt()
+        val key = listOf(width, haName, SetupLight.now, T("onboarding.phone.add"))
+        val p = phone?.takeIf { it.first == key }?.second ?: PhonePicture(context, haName, width, SetupLight.now).also { phone = key to it }
+        p.onStep = { steps.mark(it) }
+        steps.mark(if (moves() || Motion.animatorsOn(context)) p.step else null)
+        held = SetupStage.Held.Phone(p)
+    }
+
+    private var phone: Pair<List<Any>, PhonePicture>? = null
+
+    private fun tone(t: HotspotStep.Tone) = when (t) {
+        HotspotStep.Tone.MUTED -> MU
+        HotspotStep.Tone.AMBER -> AMBER
+        HotspotStep.Tone.ROSE -> ROSE
+    }
+
+    // ---- Home Assistant
+
+    private fun bindHa(m: Model, done: Boolean): View? {
+        if (done) {
+            cardTitle.put(T("onboarding.ha.added.title"))
+            cardBody.put(T("onboarding.ha.added.body"))
+            continueButton()
+            byHand(m, again = false)
+            return null
+        }
+        plainLeft.shows(T("onboarding.skip")) { onSkipHa?.invoke() }
+        byHand(m, again = true)
+        return bindAdd(m)
+    }
+
+    /** The three taps in Home Assistant that add the panel, and that it waits for them. */
+    private fun bindAdd(m: Model): View {
+        cardTitle.put(T("onboarding.ha.steps.title"))
+        cardBody.put(T("onboarding.ha.steps.body"))
+        steps.rows(listOf(T("onboarding.ha.step.settings"), T("onboarding.ha.step.devices"), T("onboarding.ha.step.add", "name" to haName)))
+        waitingText.put(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        // Shared with the hotspot's card, so it may be there still.
+        if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
+        showPhone(steps)
+        spare = cardBody
+        return addSteps
+    }
+
+    /** Behind More: what to do when Home Assistant doesn't show the panel. */
+    private fun byHand(m: Model, again: Boolean) = scenes.more(T("onboarding.ha.more.title"), listOfNotNull(
+        SetupMore.Item(T("onboarding.ha.more.again"), T("onboarding.ha.more.again.text")).takeIf { again },
+        SetupMore.Item(T("onboarding.ha.more.hand"), T("onboarding.ha.more.hand.text", "ip" to panelIp(m))),
+    ))
+
+    /** Numbered lines, and the wait under them. */
+    private val addSteps by lazy { LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(steps, LinearLayout.LayoutParams(-1, -2)) } }
+    private val steps by lazy { SetupSteps(context) }
+
+    private fun bindPanes(m: Model, entered: Boolean): View {
+        cardTitle.put(T("onboarding.panes.title"))
+        used -= cardBody
+        if (entered) panes.load()
         panes.bindTitles()
-        // The tighter gap under the heading leaves the list room to show the top of a row it hides.
-        slotLp.topMargin = px(TIGHT_GAP_DP)
-        foot.text = T("onboarding.panes.foot")
-        foot.visibility = View.VISIBLE
-        primary.text = T("onboarding.continue")
-        primary.visibility = View.VISIBLE
-        primary.isEnabled = !panes.applying
-        primary.alpha = if (panes.applying) 0.5f else 1f
-        primary.setOnClickListener { panes.apply(m.preview) }
+        panes.shardLine?.let { fine.put(it); used += fine }
+        if (!panes.applying) scenes.more(T("onboarding.panes.more"), listOf(SetupMore.Item(null, T("onboarding.panes.foot"))) + panes.uses())
+        val failed = panes.problem != null && panes.failed.isNotEmpty()
+        if (panes.applying) waitsFor(T("onboarding.panes.applying"))
+        else primary.shows(if (failed) T("onboarding.again") else T("onboarding.continue")) { panes.apply(m.preview) }
+        if (failed && !panes.applying) plainLeft.shows(T("onboarding.panes.without")) { panes.without(m.preview) }
         // Nothing to say: no line left from an earlier draw (a refusal an answer since cleared).
-        if (panes.problem == null && !panes.applying) status.visibility = View.GONE
-        panes.problem?.let { showStatus(it, ROSE) }
-        if (panes.applying) showStatus(T("onboarding.panes.applying"), AMBER)
+        if (panes.problem == null) status.visibility = View.GONE
+        panes.problem?.let { showStatus(it, ROSE); low = true }
         return panes.view
     }
 
-    /** A pane's step: the screen sets the label, the step fills the rest ([paneCard]). */
-    private fun bindPaneStep(step: SetupStep, stepChanged: Boolean) {
-        titleBig = false
-        cardTitle.textSize = titleSp(false)
-        slotLp.topMargin = px(TIGHT_GAP_DP)
-        screens.getValue(step.id).bind(paneCard, stepChanged)
-    }
-
-    private fun continueButton() {
-        primary.text = T("onboarding.continue")
-        primary.visibility = View.VISIBLE
-        primary.setOnClickListener { advance() }
-    }
+    private fun continueButton() = primary.shows(T("onboarding.continue")) { advance() }
 
     /** How long Continue on Panes waits for every card in all ([BUDGET_MS]; tests shorten it). Public for tests. */
     var panesBudgetMs = BUDGET_MS
 
-    /** "Add it by hand" was tapped on the Home Assistant step that is done. */
-    private var manualShown = false
+    /** What the phone did that somebody has seen: "Show the code again" was tapped. */
+    private var phoneSeen: SetupSignals.PhoneSignIn? = null
+
+    /** What the phone's sign-in means for this screen now. One that opened the page and never came back has run out by itself. */
+    private fun phoneNow(m: Model): SignInServer.Phone? {
+        val p = m.phone?.takeIf { it !== phoneSeen } ?: return null
+        return if (p.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - p.at >= SetupTimes.PHONE_MS) SignInServer.Phone.RAN_OUT else p.did
+    }
+
+    private fun showSigninCode(m: Model, opened: Boolean = false) = showCode("http://${m.panelIp ?: "<panel-ip>"}:${OAuth.SIGNIN_PORT}/signin${if (m.signinCode.isEmpty()) "" else "?${m.signinCode}"}", opened)
 
     private fun bindSignin(m: Model, done: Boolean) {
         if (done) {
-            cardTitle.text = T("onboarding.signin.done.title")
-            cardBody.text = T("onboarding.signin.done.body")
+            cardTitle.put(T("onboarding.signin.done.title"))
+            cardBody.put(T("onboarding.signin.done.body"))
             continueButton()
             return
         }
-        val ip = m.panelIp ?: "<panel-ip>"
-        val url = "http://$ip:${OAuth.SIGNIN_PORT}/signin"
-        if (qrFor != url) {
-            qrImage.setImageBitmap(QrCode.bitmap(url, px(200f)))
-            qrFor = url
+        val phone = phoneNow(m)
+        if (phone == SignInServer.Phone.OPENED) {
+            cardTitle.put(T("onboarding.signin.phone.title"))
+            cardBody.put(T("onboarding.signin.phone.body"))
+            // Nobody could ask for the code again here: it stays.
+            showSigninCode(m, opened = input != Input.NONE)
+            if (input != Input.NONE) plainLeft.shows(T("onboarding.signin.phone.again")) { phoneSeen = m.phone; model?.let { bind(it, false) } }
+            return
         }
-        qrGlow.visibility = View.VISIBLE
-        cardTitle.text = T("onboarding.signin.title")
-        cardBody.text = when {
-            !m.signinMoved -> T("onboarding.signin.body")
-            m.signinChosen -> T("onboarding.signin.chosen")
-            else -> T("onboarding.signin.moved")
+        showSigninCode(m)
+        val (title, body) = when (phone) {
+            SignInServer.Phone.RAN_OUT -> T("onboarding.signin.expired.title") to T("onboarding.signin.expired.body")
+            SignInServer.Phone.FAILED -> T("onboarding.signin.failed.title") to T("onboarding.signin.failed.body")
+            else -> when {
+                !m.signinMoved -> T("onboarding.signin.title") to T("onboarding.signin.body")
+                m.signinChosen -> T("onboarding.signin.title") to T("onboarding.signin.chosen")
+                else -> T("onboarding.signin.moved.title") to T("onboarding.signin.moved")
+            }
         }
-        plainLeft.text = T("onboarding.signin.on_panel")
-        plainLeft.visibility = View.VISIBLE
-        plainLeft.setOnClickListener { onUsePanel?.invoke() }
+        if (phone == SignInServer.Phone.FAILED) { trouble = true; low = true }
+        cardTitle.put(title)
+        cardBody.put(body)
+        // The phone gets nowhere either then. It may only be starting again, so the code stays.
+        if (page() == PageState.STUCK && m.wifi.online && !m.preview) showStatus(if (homeBack) T("onboarding.signin.no_answer.arrow") else T("onboarding.signin.no_answer"), MU)
+        else status.visibility = View.GONE
+        plainLeft.shows(T("onboarding.signin.on_panel")) { onUsePanel?.invoke() }
     }
 
     /**
@@ -1274,59 +1746,35 @@ class SetupOverlay(
         m.hotspot?.takeIf { it.title != null && !m.wifi.online }?.let { return bindHotspotCard(it) }
         // Bluetooth setup open by itself for its first minutes (#611): a phone or Home Assistant sends the Wi-Fi.
         if (!m.wifi.online && m.improv.phase in NO_TOUCH_IMPROV) {
-            cardLabel.text = m.improv.label
-            cardTitle.text = m.improv.title
-            cardBody.text = m.improv.detail
+            label(m.improv.label)
+            cardTitle.put(m.improv.title)
+            cardBody.put(m.improv.detail)
             status.visibility = View.GONE // nor the hotspot's line from before: the join turns Wi-Fi on itself
+            seeks = m.improv.phase != WifiStep.Phase.FAILED
             return null
         }
         val ip = m.panelIp
         if (ip == null) {
-            cardTitle.text = T("onboarding.computer.no_wifi.title")
-            cardBody.text = T("onboarding.computer.no_wifi.body")
+            cardTitle.put(T("onboarding.computer.no_wifi.title"))
+            cardBody.put(T("onboarding.computer.no_wifi.body"))
             // Why the panel's own Wi-Fi isn't up (Wi-Fi off, Android closed it): nothing to press here, but said (A-N3).
             m.hotspot?.status?.let { showStatus(it, tone(m.hotspot.tone)) }
             return null
         }
-        val url = "http://$ip:${OAuth.SIGNIN_PORT}${dev.glassworks.setup.LanSetup.PAGE}"
+        val url = "http://$ip:${OAuth.SIGNIN_PORT}${LanSetup.PAGE}"
         // Signed in, and only Home Assistant's add is left: nothing to scan any more (#484).
-        if (shown() == SetupFlow.HA && SetupFlow.SIGNIN in m.done && SetupFlow.HA !in m.done) return bindAddWait(url, m.haChecking)
-        if (qrFor != url) {
-            qrImage.setImageBitmap(QrCode.bitmap(url, px(200f)))
-            qrFor = url
-        }
-        qrGlow.visibility = View.VISIBLE
-        cardTitle.text = T("onboarding.computer.title")
-        cardBody.text = T("onboarding.computer.body", "url" to url)
+        if (shown() == SetupFlow.HA && SetupFlow.SIGNIN in m.done && SetupFlow.HA !in m.done) return bindAddWait(m, url)
+        showCode(url)
+        cardTitle.put(T("onboarding.computer.title"))
+        cardBody.put(T("onboarding.computer.body", "url" to url))
         return null
     }
 
     /** Without touch, signed in: waiting for Home Assistant to add the panel, and where to do that. */
-    private fun bindAddWait(url: String, checking: Boolean): View {
-        cardTitle.text = T("onboarding.ha.title")
-        cardBody.text = withName(T("onboarding.ha.how_reinstall", "name" to haName))
-        waitingText.text = if (checking) HA_CHECKING else T("onboarding.ha.waiting")
-        foot.text = T("onboarding.computer.browser", "url" to url)
-        foot.visibility = View.VISIBLE
-        return waiting
-    }
-
-    /**
-     * The words made with the screen, set again at each draw: the HA profile's language can arrive after the screen
-     * showed in Android's (docs/i18n.md), and the screen draws again at its next tick.
-     */
-    private fun relabel() {
-        previewChip.text = T("onboarding.preview.close")
-        donePreviewChip.text = T("onboarding.preview.close")
-        waysLink.text = T("onboarding.wifi.other_ways")
-        doneTitle.text = T("onboarding.done.title")
-        doneOpening.text = T("onboarding.done.opening")
-    }
-
-    /** [text] with the panel's name in it drawn in the text's own white ([haName]), as a word to look for. */
-    private fun withName(text: String) = SpannableStringBuilder(text).apply {
-        val at = text.indexOf(haName)
-        if (at >= 0) setSpan(ForegroundColorSpan(TX), at, at + haName.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+    private fun bindAddWait(m: Model, url: String): View {
+        foot.put(T("onboarding.computer.browser", "url" to url))
+        used += foot
+        return bindAdd(m)
     }
 
     /** The network's name, or "Wi-Fi" when Android won't say it. */
@@ -1335,32 +1783,12 @@ class SetupOverlay(
     private fun panelIp(m: Model) = m.panelIp ?: T("onboarding.ha.no_ip")
 
     private fun showStatus(text: String, color: Int) {
-        status.text = text
-        status.setTextColor(color)
+        // What went wrong has a rose dot before it, and the same quiet letters as the rest.
+        val dot = color == ROSE
+        if (dot && (status.visibility != View.VISIBLE || status.text.toString() != text)) column.reveal(status)
+        if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp, hangs = true) else text
+        status.setTextColor(if (dot) SetupPieces.SOFT else color)
         status.visibility = View.VISIBLE
-    }
-
-    private fun reveal() {
-        if (isShowing && visibility == View.VISIBLE && alpha == 1f) return
-        // Nothing else can turn this screen on: no touch, no presence sensor, and Home Assistant hasn't added the panel
-        // (#484) or has moved (#467).
-        if (!isShowing && input == Input.NONE && !presenceSensor && needsHomeAssistant) wakeScreen("setup")
-        isShowing = true
-        animate().cancel()
-        if (visibility != View.VISIBLE) alpha = 0f
-        visibility = View.VISIBLE
-        bringToFront()
-        animate().alpha(1f).setDuration(250).start()
-    }
-
-    private fun submit() {
-        val v = urlField.text.toString().trim()
-        if (v.isEmpty()) return
-        primary.isEnabled = false
-        primary.alpha = 0.5f
-        showStatus(T("onboarding.find.checking"), AMBER)
-        hideKeyboard()
-        onManualUrl?.invoke(v)
     }
 
     private fun hideKeyboard() {
@@ -1368,105 +1796,11 @@ class SetupOverlay(
             ?.hideSoftInputFromWindow(windowToken, 0)
     }
 
-    // ------------------------------------------------------------------ pieces
-
-    /** "Waiting for Home Assistant": a ring with a sky-to-violet dot that breathes. */
-    internal class Pulse(context: Context) : View(context) {
-        private val dp = resources.displayMetrics.density
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var t = 0f
-        private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1600; repeatCount = ValueAnimator.INFINITE
-            addUpdateListener { t = it.animatedValue as Float; invalidate() }
-        }
-
-        // Runs only while it can be seen: a hidden overlay (a closed preview) keeps its views attached. With
-        // animations off it holds still (Motion.animatorsOn).
-        private fun follow() {
-            if (isShown && isAttachedToWindow && Motion.animatorsOn(context)) { if (!anim.isStarted) anim.start() } else anim.cancel()
-        }
-        /** Whether the breathing loop runs (MotionTest). */
-        internal val looping: Boolean get() = anim.isStarted
-        override fun onAttachedToWindow() { super.onAttachedToWindow(); follow() }
-        override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
-        override fun onVisibilityAggregated(isVisible: Boolean) { super.onVisibilityAggregated(isVisible); post { follow() } }
-
-        override fun onDraw(c: Canvas) {
-            val r = width / 2f
-            paint.shader = null
-            paint.style = Paint.Style.FILL; paint.color = Glass.S1
-            c.drawCircle(r, r, r, paint)
-            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f * dp; paint.color = Color.WHITE
-            paint.shader = LinearGradient(0f, 0f, width.toFloat(), height.toFloat(), Color.argb(90, 56, 189, 248), Color.argb(90, 167, 139, 250), Shader.TileMode.CLAMP)
-            c.drawCircle(r, r, r - dp, paint)
-            paint.shader = null
-            paint.color = Color.argb((140 + 80 * kotlin.math.sin(t * Math.PI * 2).toFloat()).toInt().coerceIn(0, 255), 56, 189, 248)
-            c.drawCircle(r, r, r * 0.6f, paint)
-            paint.style = Paint.Style.FILL
-            paint.shader = LinearGradient(r * 0.7f, r * 0.7f, r * 1.3f, r * 1.3f, Glass.SKY, Glass.VIOLET, Shader.TileMode.CLAMP)
-            c.drawCircle(r, r, r * 0.3f, paint)
-        }
-    }
-
-    /** Improv inline: a status dot with its halo, what is happening, and the one thing to do. */
-    private inner class ImprovTile {
-        private val dot = View(context)
-        private val halo = FrameLayout(context).apply { addView(dot, LayoutParams(px(9f), px(9f), Gravity.CENTER)) }
-        private val title = g.text(16.5f, TX, Inter.MEDIUM).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
-        private val detail = g.text(15f, MU).apply { setLineSpacing(0f, 1.2f) }
-        private val action = g.primary("").apply { setPadding(px(26f), px(12f), px(26f), px(12f)) }
-        private val words = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(title)
-            addView(detail, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(5f) })
-        }
-        private val actionBeside = LinearLayout.LayoutParams(-2, -2)
-        private val actionUnder = LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) }
-        val view = object : LinearLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                // A narrow card (a phone) puts the button under the words, so neither is cut (#468).
-                val under = MeasureSpec.getSize(widthMeasureSpec) < px(NARROW_TILE_DP)
-                if (under != (action.parent === words)) {
-                    (action.parent as ViewGroup).removeView(action)
-                    if (under) words.addView(action, actionUnder) else addView(action, actionBeside)
-                }
-                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            background = g.surface(19f, Glass.S1)
-            setPadding(px(13f), px(15f), px(18f), px(15f))
-            addView(halo, LinearLayout.LayoutParams(px(18f), px(18f)).apply { marginEnd = px(14f) })
-            addView(words, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(14f) })
-            addView(action, actionBeside)
-        }
-
-        fun bind(line: WifiStep.ImprovLine) {
-            val color = when (line.tone) {
-                WifiStep.Tone.MUTED -> FA; WifiStep.Tone.AMBER -> AMBER; WifiStep.Tone.GREEN -> GREEN; WifiStep.Tone.ROSE -> ROSE
-            }
-            dot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
-            halo.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(46, Color.red(color), Color.green(color), Color.blue(color))) }
-            title.text = line.title
-            detail.text = line.detail
-            val a = line.actions.firstOrNull { it != WifiStep.Action.NOT_NOW && it != WifiStep.Action.STOP }
-            if (a == null) {
-                action.visibility = View.GONE
-                action.setOnClickListener(null)
-            } else {
-                action.text = if (a == WifiStep.Action.START && line.expired) T("onboarding.wifi.improv.restart") else a.label
-                action.visibility = View.VISIBLE
-                action.setOnClickListener { onImprovAction?.invoke(a) }
-            }
-        }
-    }
-
     /**
-     * The Panes step: one card per [PaneChoice], two to a row, in a list that scrolls above Continue.
-     * It only chooses which panes are on: a
-     * pane that is on is set up in its own steps after this one. What the person sets stays here; Continue
-     * applies every card through [panesStep] (the setup channel's too), each within [BUDGET_MS].
+     * The Panes step: one tile per [dev.glassworks.pane.PaneChoice], two to a row. It only chooses which panes are on: a
+     * pane that is on is set up in its own steps after this one, and one that asks for itself there has no tile here
+     * ([dev.glassworks.pane.PaneChoice.asksItself]). What the person sets stays here; Continue applies every card
+     * through [panesStep] (the setup channel's too), each within [BUDGET_MS].
      */
     private inner class PanesView {
         private val on = BooleanArray(choices.size)
@@ -1475,8 +1809,6 @@ class SetupOverlay(
          * it marked the live Panes step chosen). Cleared when the screen hides.
          */
         private var previewApplied: BooleanArray? = null
-        private val titles = choices.map { g.text(16.5f, TX, Inter.MEDIUM) }
-        private val toggles = ArrayList<Glass.Toggle>()
         var applying = false
             private set
         /**
@@ -1489,160 +1821,152 @@ class SetupOverlay(
         private var problemAt = -1
         val chosen: Boolean get() = panesStep.chosen
 
-        /** Two cards to a row, in a list that scrolls when they don't all fit (#121, the maintainer's review). */
-        val view = ScrollView(context).apply {
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(px(28f))
-            isScrollbarFadingEnabled = false
-            // The bar in a gutter of its own, beside the cards rather than over them.
-            scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY
-            setPadding(0, 0, px(10f), 0)
-            addView(CardGrid().apply { choices.forEachIndexed { i, c -> addView(card(i, c)) } }, FrameLayout.LayoutParams(-1, -2))
+        private val tiles = choices.mapIndexed { i, c ->
+            ChoiceTile(context, LineIcon.ofPane(c.icon), wide = false, ChoiceTile.Role.SWITCH).apply {
+                say(c.setupTitle, c.detail)
+                onTap = { flip(i) } // locked while Continue applies
+            }
         }
+        private val question = PanesQuestion(panesStep, shards, { main.post(it) }, { ms, run -> main.postDelayed(run, ms) })
+
+        /** The shards asked about here, each with a tile among the others. Made on the step: a panel that is set up never opens the catalog. */
+        private var extras = emptyList<Pair<dev.glassworks.PanelExtensions.Offer, ChoiceTile>>()
+
+        private fun fillExtras() {
+            if (extras.map { it.first } == question.extras) return
+            extras.forEach { (_, t) -> view.removeView(t) }
+            extras = question.extras.map(::extra)
+            extras.forEach { (_, t) -> view.addView(t) }
+        }
+
+        private fun extra(o: dev.glassworks.PanelExtensions.Offer) =
+            o to ChoiceTile(context, ShardsStep.icon(o.id), wide = false, ChoiceTile.Role.SWITCH).apply {
+                say(o.name, ShardsStep.line(o))
+                onTap = {
+                    if (!applying) {
+                        val preview = model?.preview == true
+                        question.pick(o, !question.picked(o, preview), preview)
+                        sync()
+                        model?.let(::bindStage)
+                    }
+                }
+            }
+
+        val view = SetupGrid(context).apply { tiles.forEachIndexed { i, t -> if (!choices[i].asksItself) addView(t) } }
+
+        /** What to know before one of the shards here is picked. */
+        val shardLine: String? get() = ShardsStep.ours(extras.map { it.first })
+
+        /** What the shards here use, under More: the panes say it on their own pages. */
+        fun uses() = extras.map { (o, _) -> SetupMore.Item(o.name, "${o.description} ${T("onboarding.extras.uses", "what" to dev.glassworks.PanelExtensions.usesInWords(o.uses))}".trim()) }
+
+        /** The panes that didn't start at the last Continue. */
+        var failed = emptyList<Int>()
+            private set
+
+        /** On without those that didn't start. */
+        fun without(preview: Boolean) { failed.forEach { on[it] = false }; apply(preview) }
 
         /** Card [i] is on: as Continue applied it, else as the pane runs. A preview reads its own answer. */
         fun wanted(i: Int): Boolean = if (model?.preview == true) previewApplied?.get(i) ?: choices[i].on() else panesStep.wanted(i)
 
+        /** Card [i] is on as it's drawn now. */
+        fun shows(i: Int) = on[i]
+
         fun forgetPreview() { previewApplied = null }
 
-        private fun card(i: Int, c: PaneChoice): View {
-            val t = g.toggle(false, c.title) { v -> if (!applying) on[i] = v; sync() } // locked while Continue applies
-            toggles += t
-            return LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                background = g.surface(19f, Glass.S1)
-                minimumHeight = px(68f)
-                setPadding(px(17f), px(12f), px(16f), px(12f))
-                // Names and lines wrap rather than end in "…": a card grows, and its row with it.
-                addView(LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    addView(titles[i])
-                    addView(g.text(15f, MU).apply { text = c.detail },
-                        LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(5f) })
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(10f) })
-                addView(t)
-                isClickable = true
-                setOnClickListener { t.performClick() }
-            }
+        fun bindTitles() {
+            tiles.forEachIndexed { i, t -> t.say(choices[i].setupTitle, choices[i].detail) }
+            extras.forEach { (o, t) -> t.say(o.name, ShardsStep.line(o)) }
         }
 
-        fun bindTitles() {
-            titles.forEachIndexed { i, view ->
-                val title = choices[i].title
-                if (view.text != title) { view.text = title; toggles[i].contentDescription = title }
-            }
-        }
+        /** The cards were read: before that they say nothing, and nothing may be applied from them. */
+        private var loaded = false
 
         /** Reads every card as it is (the step was just entered). */
         fun load() {
-            choices.indices.forEach { on[it] = wanted(it) }
+            loaded = true
+            fillExtras()
+            choices.indices.forEach { on[it] = choices[it].asksItself || wanted(it) }
             problem = null
             sync()
         }
 
-        private fun sync() = toggles.forEachIndexed { i, t -> t.checked = on[i] }
+        private fun flip(i: Int) {
+            if (applying) return
+            on[i] = !on[i]
+            sync()
+            model?.let(::bindStage)
+        }
+
+        private fun sync() {
+            tiles.forEachIndexed { i, t -> if (t.on != on[i]) t.on = on[i] }
+            extras.forEach { (o, t) -> question.picked(o, model?.preview == true).let { if (t.on != it) t.on = it } }
+        }
 
         /** Continue: every card, each on its own thread, within [BUDGET_MS] in all; then on, or every problem. */
         fun apply(preview: Boolean) {
             if (applying) return
+            if (!loaded) { load(); redraw(); return }
             if (preview) { previewApplied = on.copyOf(); advance(); return } // nothing applied, nothing told
             applying = true
             problem = null
-            val wanted = on.copyOf()
+            // One that asks on a step of its own has no tile here: it is never turned off from here either.
+            val wanted = BooleanArray(on.size) { on[it] || choices[it].asksItself }
             redraw()
-            val budget = panesBudgetMs
-            Thread({
-                val o = panesStep.attempt(wanted, budget)
-                main.post {
-                    applying = false
-                    problem = o.problem
-                    problemAt = o.answer
-                    if (o.problem == null) onPanesDone?.invoke() else redraw()
-                }
-            }, "glassworks-setup-panes").apply { isDaemon = true; start() }
-        }
-
-        private fun redraw() { sync(); model?.let { bindCard(it, stepChanged = false) } }
-    }
-
-    /**
-     * The pane cards two to a row, each row as tall as its tallest card; one to a row where two would each get less
-     * than [PANE_CARD_MIN_DP] (a phone held upright).
-     */
-    private inner class CardGrid : ViewGroup(context) {
-        private var columns = 2
-        private val rowHeights = ArrayList<Int>()
-
-        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-            val w = MeasureSpec.getSize(widthMeasureSpec)
-            val gap = px(CARD_GAP_DP)
-            // On tall screens prefer another row to splitting “Notifications” beside its toggle.
-            columns = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED || w >= 2 * px(if (portrait) 216f else PANE_CARD_MIN_DP) + gap) 2 else 1
-            val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
-            rowHeights.clear()
-            for (row in (0 until childCount).chunked(columns)) {
-                // Measured to wrap at its column's width, then all at the row's height.
-                val tallest = row.maxOf { i -> getChildAt(i).let { it.measure(exactly(colWidth(w, i % columns)), free); it.measuredHeight } }
-                row.forEach { i -> getChildAt(i).measure(exactly(colWidth(w, i % columns)), exactly(tallest)) }
-                rowHeights += tallest
-            }
-            setMeasuredDimension(w, rowHeights.sum() + gap * (rowHeights.size - 1).coerceAtLeast(0))
-        }
-
-        /** Column [c]'s width: the room less the gap, shared out as a row of weighted views shares it. */
-        private fun colWidth(w: Int, c: Int): Int {
-            if (columns == 1) return w
-            val room = w - px(CARD_GAP_DP)
-            return if (c == 0) room / 2 else room - room / 2
-        }
-
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            val w = r - l
-            var y = 0
-            for ((n, row) in (0 until childCount).chunked(columns).withIndex()) {
-                var x = 0
-                row.forEach { i ->
-                    val v = getChildAt(i)
-                    v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
-                    x += v.measuredWidth + px(CARD_GAP_DP)
-                }
-                y += rowHeights[n] + px(CARD_GAP_DP)
+            question.answer(wanted, panesBudgetMs) { o ->
+                applying = false
+                problem = o.problem
+                failed = o.failed
+                problemAt = o.answer
+                // Gone back to from a later step: on with that one, as after every other step ([Host.next]).
+                if (o.problem == null) { viewing = null; onPanesDone?.invoke() } else redraw()
             }
         }
+
+        private fun redraw() { sync(); model?.let { bind(it, stepChanged = false) } }
     }
 
     /** The step being drawn set its own view ([SetupCard.content]) during this draw. */
     private var stepContentSet = false
 
+    /** The step has said how it stands. */
+    private var statusSet = false
+
     /** What the setup screen offers a pane's step. */
-    private val stepHost = object : SetupHost {
+    private inner class Host(private val pane: Int) : StageHost {
         override val preview: Boolean get() = model?.preview == true
-        override fun redraw() { model?.let { bindCard(it, stepChanged = false) } }
+        override fun redraw() { model?.let { bind(it, stepChanged = false) } }
         override fun next() { if (model?.preview == true) advance() else { viewing = null; onStepDone?.invoke() } }
+        override fun picked(on: Boolean) { if (picked.put(pane, on) != on) model?.let(::bindStage) }
+        override fun hold(picture: Bitmap, name: String) { held = SetupStage.Held.Dashboard(picture, name); opens = name.takeIf { it != DashboardOptions.DEFAULT && it != DashboardOptions.CUSTOM } }
+        override fun sweep() = stage.sweep()
     }
 
     /** Each pane step's part of this screen. */
-    private val screens: Map<String, SetupScreen> by lazy { stepsById.mapValues { (_, v) -> v.second.screen(context, stepHost) } }
+    private val screens: Map<String, SetupScreen> by lazy { stepsById.mapValues { (_, v) -> v.second.screen(context, Host(v.first)) } }
 
-    private val paneCard = object : SetupCard {
-        override fun title(text: String) { cardTitle.text = text }
+    private val paneCard = object : SetupCard, ShardsStep.Card {
+        override fun fine(text: String) {
+            fine.put(text)
+            used += fine
+        }
+
+        override fun title(text: String) { cardTitle.put(text) }
 
         override fun body(text: String?) {
-            if (text == null) cardBody.visibility = View.GONE
-            else { cardBody.text = text; cardBody.visibility = View.VISIBLE }
+            if (text == null) used -= cardBody
+            else { cardBody.put(text); used += cardBody }
         }
 
         override fun status(text: String?, tone: SetupCard.Tone) {
-            if (text == null) { status.visibility = View.GONE; return }
-            showStatus(text, when (tone) { SetupCard.Tone.MUTED -> FA; SetupCard.Tone.AMBER -> AMBER; SetupCard.Tone.GREEN -> GREEN; SetupCard.Tone.ROSE -> ROSE })
+            statusSet = text != null
+            if (text == null) return
+            if (tone == SetupCard.Tone.ROSE) low = true
+            showStatus(text, when (tone) { SetupCard.Tone.MUTED -> MU; SetupCard.Tone.AMBER -> AMBER; SetupCard.Tone.GREEN -> GREEN; SetupCard.Tone.ROSE -> ROSE })
         }
 
-        override fun qr(url: String?) {
-            if (url == null) { qrGlow.visibility = View.GONE; return }
-            if (qrFor != url) { qrImage.setImageBitmap(QrCode.bitmap(url, px(200f))); qrFor = url }
-            qrGlow.visibility = View.VISIBLE
-        }
+        override fun qr(url: String?) { if (url == null) held = null else showCode(url) }
 
         override fun content(view: View?) {
             stepContentSet = true
@@ -1650,39 +1974,23 @@ class SetupOverlay(
         }
 
         override fun primary(text: String, enabled: Boolean, onClick: () -> Unit) {
-            primary.text = text
-            primary.isEnabled = enabled
-            primary.alpha = if (enabled) 1f else 0.5f
-            primary.visibility = View.VISIBLE
-            primary.setOnClickListener { onClick() }
+            if (enabled) primary.shows(text, onClick) else waitsFor(text)
         }
 
         override fun secondary(text: String?, onClick: () -> Unit) {
-            if (text == null) { plainLeft.visibility = View.GONE; return }
-            plainLeft.text = text
-            plainLeft.visibility = View.VISIBLE
-            plainLeft.setOnClickListener { onClick() }
+            if (text == null) { used -= plainLeft; return }
+            plainLeft.shows(text, onClick)
         }
 
-        override fun tightButtons() { slotLp.topMargin = px(12f) }
-    }
+        override fun more(title: String, items: List<Pair<String, String>>) =
+            quiet.shows(T("onboarding.more")) { more.show(title, items.map { (lead, text) -> SetupMore.Item(lead, text) }) }
 
-    /** A step's name on the rail and its card's label. */
-    private fun title(id: String): String = when (id) {
-        SetupFlow.WIFI -> T("onboarding.step.wifi")
-        SetupFlow.HA -> T("onboarding.step.ha")
-        SetupFlow.SIGNIN -> T("onboarding.step.signin")
-        SetupFlow.PANES -> T("onboarding.step.panes")
-        SetupFlow.DONE -> T("onboarding.step.done")
-        else -> stepsById[id]?.second?.title ?: id
+        override fun tightButtons() = Unit // the words and the buttons share the room there is ([SetupColumn])
     }
 
     companion object {
-        /** The rail's groups of steps, by their first step: a group's name goes before a step's on the card's label. */
-        private fun groups() = mapOf(SetupFlow.HA to T("onboarding.group.ha"), SetupFlow.PANES to T("onboarding.group.panes"))
-
-        /** Sign in's title while the page hasn't shown yet whether one is needed ([Model.signinChecking]). */
-        val SIGNIN_CHECKING: String get() = T("onboarding.signin.checking")
+        /** "Connecting to" somebody's home, while the page hasn't shown yet whether a sign-in is needed ([Model.signinChecking]). */
+        fun connecting(m: Model): String = T("onboarding.connecting", "home" to HomeSearch.name(m.homes.firstOrNull { it.url == m.haUrl } ?: HaDiscovery.Found("", "")))
 
         /** Add panel's waiting line while Home Assistant may still connect on its own ([Model.haChecking]). */
         val HA_CHECKING: String get() = T("onboarding.ha.checking")
@@ -1690,42 +1998,48 @@ class SetupOverlay(
         /** Without touch, Bluetooth setup fills the Wi-Fi card while it takes Wi-Fi: open by itself, a retry, a join. */
         private val NO_TOUCH_IMPROV = setOf(WifiStep.Phase.AUTHORIZED, WifiStep.Phase.FAILED, WifiStep.Phase.CONNECTING)
 
-        /**
-         * The card's spacing (#63): the gap between its heading and the step's view, and between the
-         * Panes list and its buttons; and the gap between two pane cards.
-         */
-        const val SECTION_GAP_DP = 26f
-        /** The gap under the heading when the step's view needs the room (the Panes list). */
-        const val TIGHT_GAP_DP = 18f
-        const val CARD_GAP_DP = 11f
-        /** The narrowest a pane card gets two to a row, in dp: narrower, one to a row. */
-        const val PANE_CARD_MIN_DP = 160f
-
-        /**
-         * The least room the Panes grid gets inside a card that fills ([cardScroll]): one whole row of its cards (68 dp). The
-         * S1 shows about a row and a half, so a two-row floor would take its grid's own scroll away.
-         */
-        const val PANES_FLOOR_DP = 68f
-
-        /** The QR code's white tile, its quiet zone included. */
-        const val QR_DP = 226f
-
-        /** A screen whose short side is under this, in dp, is a phone's ([compact]): the S1's is 480 dp. */
-        const val COMPACT_DP = 460
-
-        /** The gap between buttons stacked on a phone. */
-        const val STACK_GAP_DP = 6f
-
-        /** The rail's stack art with the gap under it. */
-        const val RAIL_ART_DP = 88f
-
-        /** The Bluetooth tile narrower than this (a phone's card) puts its button under its words (#468). */
-        const val NARROW_TILE_DP = 360f
+        /** The line under "You're all set". */
+        private const val LAST_WORDS = 0xFFECECF1.toInt()
 
         /** [stepsById]'s pane index for the device's own steps: always wanted. */
         private const val OWN = -1
 
         /** Continue on Panes waits this long for every card in all (the radio's Off waits for its helper). */
         const val BUDGET_MS = PanesStep.BUDGET_MS
+
+        /** "Welcome to Glassworks" stays this long where it goes on by itself, and this long for somebody to tap. */
+        const val WELCOME_MS = 3_000L
+        const val WELCOME_WAITS_MS = 20_000L
+
+        /** "Hi, …" stays this long. */
+        const val HELLO_MS = 2_700L
+
+        /** Home Assistant says whose sign-in it was within this, or it's "Signed in". */
+        private const val NAME_MS = 900L
+
+        /** "You're connected" stays this long. */
+        const val ADDED_MS = 1_500L
+        private const val ARROW_MS = 200L
+
+        /** Done stays at least this long: the last plate lands, and all three light up. */
+        const val DONE_MS = 3_100L
+
+        /** Where the app has to start again for it, that falls into this time: once all three plates are lit. */
+        private const val RESTART_MS = 2_000L
+
+        /** A heading that doesn't fit on one line may be this much smaller, in dp. */
+        private val SMALLER = floatArrayOf(30f, 28f, 27f)
+        private const val SLOT_GAP = 18f
+        private const val STATUS_GAP = 12f
+        private const val KEYBOARD_EDGE = 6f
+
+        /** The step whose answer reaches the devices around the stack. */
+        private const val RADIO = "radio"
+
+        /** Done waits this long for the dashboard; after it, the connecting screen says how that goes. */
+        const val OPEN_WAIT_MS = 30_000L
+
+        /** The dashboard's picture comes within this, or the plate unfolds without one. */
+        private const val PICTURE_MS = 700L
     }
 }
