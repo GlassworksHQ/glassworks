@@ -175,6 +175,47 @@ class DenseScrollTest {
         assertFalse(cull.skips(card))
     }
 
+    @Test fun aGridOfUnchangedHeightDrawsCardsThatMoveUpOrReturnWithoutScrolling() {
+        val section = HaGridLayout(activity, 2, 0, 0, true).apply { cullsChildren = true }
+        val gate = Card()
+        class CountingCard : View(activity) {
+            var draws = 0
+            override fun onDraw(canvas: Canvas) { draws++ }
+        }
+        val first = CountingCard()
+        val second = CountingCard()
+        section.addView(Card(), HaGridLayout.LayoutParams(1, 1024, rowSpan = 16))
+        section.addView(gate, HaGridLayout.LayoutParams(1, 512, rowSpan = 8))
+        section.addView(first, HaGridLayout.LayoutParams(1, 64))
+        section.addView(second, HaGridLayout.LayoutParams(1, 64))
+        // Pin the section's bounds even when distributing the tall card over the rows rounds differently.
+        show(FrameLayout(activity).apply { addView(section, 320, 1024) })
+        val canvas = Canvas(Bitmap.createBitmap(320, 256, Bitmap.Config.ARGB_8888))
+        fun checkDraws(expected: Int) {
+            ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+            assertEquals(1024, section.height)
+            assertEquals(0, scroll.scrollY)
+            first.draws = 0
+            second.draws = 0
+            section.draw(canvas)
+            assertEquals(expected, first.draws)
+            assertEquals(expected, second.draws)
+        }
+        assertTrue(cull.skips(first) && cull.skips(second))
+        gate.visibility = View.GONE
+        checkDraws(1)
+        gate.visibility = View.VISIBLE
+        checkDraws(0)
+        assertTrue(cull.skips(first) && cull.skips(second))
+        first.visibility = View.GONE
+        second.visibility = View.GONE
+        gate.visibility = View.GONE
+        checkDraws(0)
+        first.visibility = View.VISIBLE
+        second.visibility = View.VISIBLE
+        checkDraws(1)
+    }
+
     @Test fun aSectionChangedWhileDetachedDrawsItsNewFirstCardAtTheSameOffset() {
         val content = FrameLayout(activity)
         // A layout requested during the first column's pause drops the list while the pass finishes the second.
