@@ -44,6 +44,10 @@
       "title": "Netzstrom getrennt lassen",
       "body": "Lass die hintere Stromversorgung getrennt, solange das Gehäuse offen ist. Versorge das Panel nur über das interne Micro-USB-Kabel von diesem Computer."
     },
+    "recoveryHelp": {
+      "title": "Zeigt der Bildschirm das SONOFF-Logo oder einen Android-Roboter („No command“)?",
+      "body": "Das Panel hat entweder die UBOOT–GND-Brücke verpasst oder keine USB-Datenverbindung zu diesem Computer erkannt. Lass Netzstrom und hintere Stromversorgung getrennt, zieh USB ab, probiere ein anderes Micro-USB-Datenkabel oder einen anderen Computeranschluss und überbrücke UBOOT und GND beim Wiedereinstecken."
+    },
     "recoverySteps": [
       "**Trenne alle Stromquellen**, auch USB.",
       "**Entferne die vier Schrauben** der hinteren Abdeckung.",
@@ -54,9 +58,9 @@
       "**Entferne die Brücke nach 3–5 Sekunden.** Im RockUSB Loader bleibt der Bildschirm schwarz."
     ],
     "drivers": {
-      "win": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise ihm einmalig mit Zadig den WinUSB-Treiber zu und steck es dann aus und wieder ein. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
-      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Steck das Panel danach aus und wieder ein. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
-      "linux": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:330d hinzu und steck es dann aus und wieder ein."
+      "win": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise ihm einmalig mit Zadig den WinUSB-Treiber zu. Zieh danach (bei getrenntem Netzstrom und hinterer Stromversorgung) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
+      "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 330D, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh danach (bei getrenntem Netzstrom und hinterer Stromversorgung) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken. Das ersetzt den Treiber von Rockchip, sodass RKDevTool das Panel nicht mehr sieht, bis du ihn zurücksetzt.",
+      "linux": "Such zuerst das Panel: Klicke auf „Verbinden“ und suche nach Rockchip Loader (2207:330d). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:330d hinzu. Zieh danach (bei getrenntem Netzstrom und hinterer Stromversorgung) Micro-USB ab und überbrücke UBOOT und GND beim Wiedereinstecken."
     },
     "undo": {
       "factory": {
