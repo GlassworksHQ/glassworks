@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.data
 
 import dev.glassworks.engine.vitro.model.ClimatePanel
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.HaStringCompare
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
@@ -34,7 +35,7 @@ import org.json.JSONObject
  *   at each generation as `ha-panel-home` reads them at its setup. It's generated again when the areas change, when Home
  *   Assistant's config does (`core_config_updated`: it has started, [configChanged]) and when the `security` system
  *   data does, as the panel does; a generation that makes the same dashboard again delivers nothing.
- * - **Home summary panels** ([StrategyPanels]): each generates one view from the states, registries and panels.
+ * - **Home summary panels** ([StrategyPanels]): Energy uses its own preferences. The other panels generate one view from states and registries.
  *   Registry, config and panel changes trigger regeneration. A state change alone updates the cards in place.
  *
  * What it reads, it reads as HA's frontend does: `get_states` for `hass.states` (in Home Assistant's order), the four
@@ -518,17 +519,15 @@ internal class GeneratedDashboards(
     }
 
     /**
-     * [panel]'s dashboard: `hass.states` (`get_states`, in Home Assistant's order), the
-     * entity and device registries (the feed's), the area and floor lists in their registries' order, and `hass.panels`.
-     * A dropped connection, or registries the feed hasn't given yet, make nothing now ([done] with neither): the
-     * reconnect or the feed's answer generates it. A read Home Assistant refused is its error, and so is a panel HA doesn't
-     * list for this user ([StrategyPanels.unlisted]: `config_not_found`): HA's page answers the panel's URL then. A new
-     * connection's panels not answered yet decide nothing: the panel keeps its view, and their answer generates it again.
+     * Wait for registries and check this user's panel list before and after the reads. A disconnect
+     * waits for the next generation. A missing panel or a refused required read sends the whole page to HA.
      */
     private fun readPanel(panel: String, mine: Int, done: (JSONObject?, String?) -> Unit) {
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
-        val commands = linkedMapOf(
+        val energy = panel == EnergyPanel.PANEL
+        if (energy && !EnergyPanelRead.available(haConfig())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        val commands = if (energy) EnergyPanelRead.commands() else linkedMapOf(
             "states" to JSONObject().put("type", "get_states"),
             "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
             "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
@@ -544,7 +543,9 @@ internal class GeneratedDashboards(
                 val panelsNow = panels()
                 // Checked again as the reads end: the panels may have gone, or be a new connection's not answered yet.
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
-                lock.locked { if (epoch == mine) homeRead = readNow(haConfig(), panelsNow) }
+                val core = haConfig()
+                lock.locked { if (epoch == mine) homeRead = readNow(core, panelsNow) }
+                if (energy) return@settle EnergyPanelRead.finish(core, all, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
