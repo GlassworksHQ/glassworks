@@ -8,11 +8,20 @@ import dev.glassworks.engine.vitro.ui.ImageLoads
 import org.junit.rules.ExternalResource
 import org.robolectric.shadows.ShadowLooper.idleMainLooper
 
-/** Check before Robolectric discards the looper that delivers the last image callback. */
-class PictureLoads(private val awaitPictures: Boolean = false) : ExternalResource() {
+/**
+ * Check before Robolectric discards the looper that delivers the last image callback.
+ * Layout and gesture fixtures need no images. Tests that decode pictures let their own work finish first.
+ */
+class PictureLoads(private val awaitPictures: Boolean = false, private val close: () -> Unit = {}) : ExternalResource() {
     private val started = System.nanoTime()
 
-    override fun after() {
+    override fun after() = try {
+        checkPictures()
+    } finally {
+        close()
+    }
+
+    private fun checkPictures() {
         if (awaitPictures) {
             val deadline = System.nanoTime() + 10_000_000_000L
             while (ImageLoads.startedSince(started) > 0 && System.nanoTime() < deadline) {
@@ -21,6 +30,6 @@ class PictureLoads(private val awaitPictures: Boolean = false) : ExternalResourc
             }
         }
         val pending = ImageLoads.startedSince(started)
-        if (pending != 0) throw AssertionError("$pending image loads still pending from this test. All pending loads: ${ImageLoads.describe()}")
+        if (pending != 0) throw AssertionError("Pending image loads from this test: $pending. All pending loads: ${ImageLoads.describe()}")
     }
 }

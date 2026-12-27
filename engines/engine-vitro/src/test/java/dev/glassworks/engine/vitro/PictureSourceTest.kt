@@ -20,7 +20,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -44,8 +43,6 @@ import java.net.InetSocketAddress
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PictureSourceTest {
-    @get:Rule val pictures = PictureLoads(awaitPictures = true)
-
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
@@ -60,7 +57,7 @@ class PictureSourceTest {
     // The two proxy tests inspect the URL. Let those requests finish with a local 404.
     private val proxy = lazy { HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply { start() } }
 
-    @After fun stopProxy() {
+    @get:Rule val pictures = PictureLoads(awaitPictures = true) {
         if (proxy.isInitialized()) proxy.value.stop(0)
     }
 
