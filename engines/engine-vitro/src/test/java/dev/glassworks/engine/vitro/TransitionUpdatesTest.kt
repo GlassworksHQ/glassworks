@@ -289,7 +289,7 @@ class TransitionUpdatesTest {
     @Test fun aPictureElementTakesNoTapOrHoldWhileItsEntityIsMissing() {
         answered("light.kitchen")
         store.putLocal(light())
-        val card = PictureElementsCardView(ctx, card("""{"type": "picture-elements", "image": "/local/floor.png", "elements": [
+        val card = PictureElementsCardView(ctx, card("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
             {"type": "state-icon", "entity": "light.kitchen", "style": {"left": "50%", "top": "50%"},
              "tap_action": {"action": "perform-action", "perform_action": "light.turn_off"},
              "hold_action": {"action": "perform-action", "perform_action": "light.turn_on"}}]}"""))
