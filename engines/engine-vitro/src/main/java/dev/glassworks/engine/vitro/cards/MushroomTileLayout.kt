@@ -181,7 +181,8 @@ internal fun TileCardView.buildMushroomTemplate() {
     }
     // Theme line heights can cross the row minimum even when only their rounded sum does (#4721).
     // Keep HA's ordinary single-line layout and the separate boxes in fixed sections rows.
-    val stackLines = multiline || (!fixedInfo && hasCustomLines())
+    val customLines = !fixedInfo && hasCustomLines()
+    val stackLines = multiline || customLines
     val primaryLine = if (stackLines) geckoLines(primary, primaryHeight * dp) else null
     val secondaryLine = if (stackLines) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
@@ -202,12 +203,15 @@ internal fun TileCardView.buildMushroomTemplate() {
     fun exactTop(): Double {
         val pad = activeCardMod.paddingInsets?.top ?: activeCardMod.paddingDp
         val lost = if (pad != null && ctx.px(pad) == paddingTop) pad * dp - paddingTop else 0f
-        return ExactOrigin.ofY(this).toDouble() + lost + containerMarginPx + labelTop()
+        // Themed labels snap from the stack. Keep ordinary wrapped rows relative to the card:
+        // at 4/3 zoom the stack's Android fraction puts their first line a pixel high (#4754).
+        val origin = if (customLines) ExactOrigin.ofY(this) else 0f
+        return origin.toDouble() + lost + containerMarginPx + labelTop()
     }
     val column = when {
         fixedInfo -> null
-        stackLines -> CssLinesColumn.FromOrigin(ctx.context)
-        vertical -> CssLinesColumn(ctx.context)
+        customLines -> CssLinesColumn.FromOrigin(ctx.context)
+        vertical || multiline -> CssLinesColumn(ctx.context)
         else -> null
     }
     val labels = (column?.apply {

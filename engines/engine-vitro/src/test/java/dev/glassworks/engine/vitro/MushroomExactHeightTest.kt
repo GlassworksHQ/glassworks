@@ -148,6 +148,15 @@ class MushroomExactHeightTest {
         assertEquals(41, GeckoSnap.topIn(title, card) + title.baseline)
     }
 
+    @Test fun explicitlySettingTheDefaultRatiosKeepsTheOrdinaryBaselines() {
+        // 12f * 1.2f differs very slightly from 14.4f.
+        val ctx = at(160, mapOf("ha-line-height-normal" to "1.6", "ha-line-height-condensed" to "1.2"))
+        val card = build(ctx, template(""""primary":"Desk","secondary":"On","icon":"mdi:desk",${borderStyle(0)}""")) as TileCardView
+        activity.setContentView(card)
+        card.lay(324)
+        checkDefaultLines("default ratios", card, 160, 0, false, 7)
+    }
+
     @Test fun sweepTileLines() {
         val ordinary = TextSizes(14, 1.6, 12, 1.2)
         val sizes = listOf(

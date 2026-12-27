@@ -12,6 +12,7 @@ import dev.glassworks.engine.vitro.theme.CardModStyle
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Literal CSS `px` length for card_mod `height:` / `min-height:` on a tile (#3444). */
@@ -234,7 +235,8 @@ internal fun tileLinePx(ctx: VitroCardContext, style: TileInfoStyle): Pair<Float
 
 /** A theme can change the line boxes through either font size or line height. */
 internal fun TileCardView.hasCustomLines(): Boolean =
-    cardContext.scaledSp(infoStyle.primary.line) != 22.4f || cardContext.scaledSp(infoStyle.secondary.line) != 14.4f
+    abs(cardContext.scaledSp(infoStyle.primary.line) - 22.4f) >= 0.001f ||
+        abs(cardContext.scaledSp(infoStyle.secondary.line) - 14.4f) >= 0.001f
 
 /**
  * The secondary line's box, whole px. Under a primary, when the lines set the tile's height, it ends where they do
