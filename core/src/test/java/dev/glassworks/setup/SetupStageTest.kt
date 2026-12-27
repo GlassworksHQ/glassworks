@@ -841,7 +841,9 @@ class SetupStageTest {
         assertNull(stage.holding)
         assertEquals(0f, lamp.level, 0f)
         assertEquals(1f, lamp.lit, 0f)
-        assertTrue("drawn picture right after reset matches fresh stage", render(fresh).sameAs(render(stage)))
+        val nothing = Bitmap.createBitmap(960, 480, Bitmap.Config.ARGB_8888).also { it.eraseColor(0xFF0A0B0F.toInt()) }
+        assertTrue("without a scene there's no stack, reset", nothing.sameAs(render(stage)))
+        assertTrue("without a scene there's no stack, fresh", nothing.sameAs(render(fresh)))
 
         // Next scene starts clean: neither squeezed gap nor lingering glow leaks into the next stack.
         val next = SetupStage.Scene(plates = 1)

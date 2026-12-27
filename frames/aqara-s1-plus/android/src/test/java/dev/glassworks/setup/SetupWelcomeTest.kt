@@ -523,6 +523,25 @@ class SetupWelcomeTest {
         assertTrue("lamp turned on during welcome", lamp.lit > 0.99f)
     }
 
+    /** Closed in the middle of the welcome, it fades without a stack nobody has seen yet, in the corner or anywhere. */
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun closingAPreviewDuringTheWelcomeShowsNoStack() {
+        val s = up(offline.copy(preview = true))
+        Mockup.layout(s, 1440, 720)
+        after(500)
+        assertTrue("still the welcome", s.welcoming)
+        s.hide()
+        after(100)
+        val stage = SetupEyes.stage(s)
+        assertEquals("on its way out", View.VISIBLE, s.visibility)
+        assertTrue("the stage fades with it", stage.alpha > 0f)
+        val drawn = Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)
+        stage.draw(Canvas(drawn))
+        assertTrue("no stack on it", drawn.sameAs(Bitmap.createBitmap(stage.width, stage.height, Bitmap.Config.ARGB_8888)))
+        after(500)
+        assertEquals(View.GONE, s.visibility)
+    }
+
     /** With reduced motion, the finished picture and centered lamp appear at once. */
     @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
     fun reducedMotionShowsFinishedPictureAndCenteredLampAtOnce() {

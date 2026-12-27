@@ -99,8 +99,8 @@ class SetupStage(context: Context) : View(context) {
 
     // ---- what there is now
 
-    /** The camera: where the stack's middle is, how large, how far its plates are apart, and whether it's there. */
-    private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(1f)
+    /** The camera: where the stack's middle is, how large, how far its plates are apart, and whether it's there: not before a scene or the welcome brings it. */
+    private val camX = Num(0f); private val camY = Num(0f); private val camU = Num(1f); private val gap = Num(GAP); private val camA = Num(0f)
     private var settledUnit = camU.now
     private var landingUnit = camU.now
 
@@ -743,7 +743,7 @@ class SetupStage(context: Context) : View(context) {
         clock.clear()
         rests = false
         // Camera
-        clock.set(camX, 0f); clock.set(camY, 0f); clock.set(camU, 1f); clock.set(gap, GAP); clock.set(camA, 1f)
+        clock.set(camX, 0f); clock.set(camY, 0f); clock.set(camU, 1f); clock.set(gap, GAP); clock.set(camA, 0f)
         settledUnit = camU.now
         landingUnit = camU.now
         // Plates and scene effects

@@ -115,8 +115,8 @@ object WelcomeChoice {
 
     /**
      * Watches real playback frame intervals in a 128-frame ring (newest first), excluding the single longest frame in
-     * each span so one stall or vsync jitter never steps down. Acts quickly over [FAST_SPAN_MS] at `>= [FAST_MS]` on
-     * any level, and more patiently over [SLOW_SPAN_MS] at `> [SLOW_MS]` above `BARE` (since 3D at 22-27 fps still
+     * each span so one stall, or a true 30 fps shown as alternating short and long frames, doesn't step down. Acts
+     * quickly over [FAST_SPAN_MS] at `>= [FAST_MS]` on any level, and more patiently over [SLOW_SPAN_MS] at `> [SLOW_MS]` above `BARE` (since 3D at 22-27 fps still
      * beats the plain fallback). Skips a level at `>= [SKIP_MS]`. Call [reset] on pause and resume; level changes clear
      * the ring automatically.
      */
@@ -200,7 +200,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     /** Its surface went while it ran (the window was put away), or takes no more pictures: there's nothing left of it. */
     var onLost: (() -> Unit)? = null
 
-    /** Even the last level is clearly too slow in playback; its last frame is still on the surface to crossfade out of. */
+    /** Playback is clearly too slow and there's no level left to step down to; its last frame is still on the surface to crossfade out of. */
     var onTooSlow: (() -> Unit)? = null
 
     /** Why there's no picture of it: a token for the log. */
