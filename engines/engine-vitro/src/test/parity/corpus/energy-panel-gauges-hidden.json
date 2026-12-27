@@ -4,8 +4,14 @@
  "device_viewports": ["phone"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
+ "transition": {
+  "states": {
+   "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
+  }
+ },
  "fixture": {
   "states": {
+   "sensor.hall_temperature": {"state": "20", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}},
    "sensor.grid_low": {
     "state": "1205.95",
     "last_changed": -23880,
