@@ -8,6 +8,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -287,7 +288,7 @@ object ButtonCardCss {
             "border" -> lv == "none" || lv == "0" || borderOk(lv)
             "border-width" -> length(lv) != null
             "border-style" -> lv in setOf("solid", "none", "hidden")
-            "box-shadow" -> lv == "none" || shadowOk(lv)
+            "box-shadow" -> CssShadow.kind(v) != CssShadow.Kind.BROWSER
             "transform" -> lv == "none" || TRANSFORM_TRANSLATE.matchEntire(lv)?.groupValues?.get(2)?.split(',')?.all { length(it.trim()) != null } == true
             "animation" -> lv == "none" || animation(lv) != null
             "position" -> lv in setOf("absolute", "relative", "static")
@@ -348,9 +349,6 @@ object ButtonCardCss {
         }
         return Triple(width, style, color)
     }
-
-    /** `box-shadow` layers Vitro draws as an elevation (outer, not inset). */
-    private fun shadowOk(lv: String): Boolean = "inset" !in lv
 
     /** One of button-card's own keyframes ([name]), [ms] long and run [times] over, null for `infinite`. */
     data class Animation(val name: String, val ms: Long, val times: Int?)

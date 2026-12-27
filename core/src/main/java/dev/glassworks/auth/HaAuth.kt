@@ -888,7 +888,8 @@ object HaAuth {
                 val h = prefs.homes?.get(home) ?: run { done(ANOTHER_HOME); return@onAuthThread }
                 if (!mayCarry(h, signIn.haBase)) { done(Access.Failed("not_at_home", signedOut = false)); return@onAuthThread }
             }
-            when (val r = tokens.refresh(signIn)) {
+            dev.glassworks.OpeningTime.mark("refresh")
+            when (val r = tokens.refresh(signIn).also { dev.glassworks.OpeningTime.mark("refreshed") }) {
                 is TokenResult.Ok -> {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache.
                     var here = false

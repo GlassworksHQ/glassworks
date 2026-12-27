@@ -148,7 +148,7 @@ Accept climate_entity and an optional lights array in the Lovelace card config.`
       "Rewrites an existing custom JS or HACS Lovelace dashboard (including two-way mirror panels) into pure Vitro-native Sections YAML and a matching theme so GeckoView never has to boot.",
     entities: ["light.*", "weather.<home>", "climate.<room>", "media_player.<room>"],
     tips: [
-      "Stick to built-in Lovelace cards plus Vitro's 26 native HACS cards (the whole Mushroom suite, Bubble Card, mini-graph-card, mini-media-player, clock-weather-card, modern-circular-gauge, bar-card, auto-entities, stack-in-card and layout-card) so zero browser processes start.",
+      "Use the built-in Lovelace and native HACS cards listed in the prompt. Run the result through the Vitro compatibility checker to spot anything that still needs a browser.",
       "Replace custom JS presence timers with Home Assistant visibility conditions backed by a binary_sensor with delay_off.",
       "Move visual polish (pure #000000 mirror black, translucent glass cards, shadows, accents) into a Home Assistant YAML theme instead of Shadow-DOM card-mod.",
     ],

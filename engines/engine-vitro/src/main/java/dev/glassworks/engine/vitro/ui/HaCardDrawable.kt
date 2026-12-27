@@ -230,6 +230,13 @@ class HaCardDrawable : GradientDrawable {
             invalidateSelf()
         }
 
+    /** The `inset` layers of the card's `box-shadow`, drawn over its fill, under its border and inside it, under its content. */
+    internal var insetShadows: BoxShadows? = null
+        set(v) {
+            field = v
+            invalidateSelf()
+        }
+
     /** When true, draw [boxShadows] even over an opaque fill (e.g. a sections view footer's `--ha-box-shadow-l`), where they show at all. */
     internal var drawOpaqueBoxShadows: Boolean = false
 
@@ -307,18 +314,31 @@ class HaCardDrawable : GradientDrawable {
             if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
             boxShadows?.draw(canvas, ringOuter, ringOuterRadii, settle = ::shadowAgain)
         }
+        drawBox(canvas)
+    }
+
+    private fun drawInsets(canvas: Canvas) {
+        val inset = insetShadows?.takeIf { rectangle && !bounds.isEmpty } ?: return
+        if (pathsDirty || bounds != pathBounds) buildPaths(bounds)
+        val (box, corners) = if (borderHidden) ringOuter to ringOuterRadii else ringInner to ringInnerRadii
+        if (!box.isEmpty) inset.draw(canvas, box, corners, alpha = alpha / 255f, settle = ::shadowAgain)
+    }
+
+    private fun drawBox(canvas: Canvas) {
         if (sided && !borderHidden) {
             drawSided(canvas)
             return
         }
         if (!css) {
             if (!fillElsewhere) super.draw(canvas)
+            drawInsets(canvas)
             return
         }
         val b = bounds
         if (b.isEmpty) return
         if (pathsDirty || b != pathBounds) buildPaths(b)
-        if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return
+        // The border and the fill are two whole shapes there, one on the other: what's inside the border comes last.
+        if (!Platform.hasDoubleRoundRect && drawRounds(canvas)) return drawInsets(canvas)
         val a = alpha
         val filter = colorFilter
         if (Color.alpha(fill) > 0 && !fillElsewhere) {
@@ -326,6 +346,7 @@ class HaCardDrawable : GradientDrawable {
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
         }
+        drawInsets(canvas)
         if (Color.alpha(stroke) > 0 && !borderHidden) {
             ringPaint.color = modulate(stroke, a)
             ringPaint.colorFilter = filter
@@ -403,6 +424,7 @@ class HaCardDrawable : GradientDrawable {
             fillPaint.colorFilter = filter
             canvas.drawPath(outer, fillPaint)
         }
+        drawInsets(canvas)
         val colors = sideColors ?: return
         ringPaint.colorFilter = filter
         if (colors.all { it == colors[0] }) {

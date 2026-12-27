@@ -119,6 +119,8 @@ data class PaneStepFacts(
     val reason: String,
     /** Its pane is on (as chosen on the Panes step, or as it runs): only then is it a sub-step. */
     val wanted: Boolean = true,
+    /** Back opened a completed step after Panes. Its answer is in progress again. */
+    val reopened: Boolean = false,
 )
 
 data class SetupInputs(
@@ -249,8 +251,8 @@ object SetupState {
         val wifiDone = i.online
         val haDone = i.haKnown && haEverRecorded
         val pending = i.paneSteps.firstOrNull { !it.done }
-        val panesDone = i.panesChosen || pending == null
-        val pendingWanted = i.paneSteps.firstOrNull { it.wanted && !it.done }
+        val panesDone = i.panesChosen || i.paneSteps.none { !it.done && !it.reopened }
+        val pendingWanted = i.paneSteps.firstOrNull { (it.wanted || it.reopened) && !it.done }
         val ownPending = i.ownSteps.firstOrNull { !it.done }
 
         val reasons = ArrayList<String>(4)
