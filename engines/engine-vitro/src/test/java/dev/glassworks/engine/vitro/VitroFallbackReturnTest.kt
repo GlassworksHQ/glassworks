@@ -2423,6 +2423,19 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
+    @Test fun energyArrowResolvesRelativeBackPathsFromTheSelectedView() {
+        gridMeter()
+        server.otherPanels = summaryPanels + ("home" to "home")
+        val fb = RecordingEngine()
+        val page = readyPage(fb, "$base/energy?historyBack=1&backPath=home")
+        assertEquals("$base/energy/electricity?historyBack=1&backPath=home", host.locations.last())
+        vitroView(page).header.navigationView!!.performClick()
+        awaitMain("the relative path on HA") { fb.opens.isNotEmpty() || host.locations.last() == "$base/home/overview" }
+        assertTrue("the relative path opens the bare Energy panel", fb.opens.isNotEmpty())
+        awaitMain("the selected view's sibling") { fb.fallbackPage().loads.isNotEmpty() }
+        assertEquals("$base/energy/home", fb.fallbackPage().loads.single())
+    }
+
     @Test fun energyArrowLeavesTheDefaultPanelToHAForAnExternalBackPath() {
         gridMeter()
         server.otherPanels = summaryPanels + ("home" to "home")
@@ -2495,11 +2508,11 @@ class VitroFallbackReturnTest {
 
     /** Every summary that opens one of HA's panels Vitro doesn't draw yet hands it to HA's frontend, with its query. */
     @Test fun remainingWebSummaryPanelsKeepTheirQueryAndReturnToHome() {
-        // The test's user is an admin: the Security panel's pencil makes theirs HA's page too.
+        // The admin's Security panel has an editor. Bare Energy uses the sidebar even with a supported meter.
+        gridMeter()
         val fb = RecordingEngine()
         val page = homePanel(fb)
-        val paths = listOf("/security?historyBack=1",
-            "/energy?historyBack=1&backPath=/home")
+        val paths = listOf("/security?historyBack=1", "/energy?backPath=/home")
         for (path in paths) {
             val loads = fb.opens.size.let { if (it == 0) 0 else fb.fallbackPage().loads.size }
             page.load(path)

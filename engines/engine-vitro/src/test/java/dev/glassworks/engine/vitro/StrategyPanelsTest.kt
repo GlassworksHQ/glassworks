@@ -32,7 +32,7 @@ class StrategyPanelsTest {
 
     @Test fun withoutHistoryBackAPanelIsHAsToDraw() {
         // HA's header holds the sidebar's menu button there, which Vitro doesn't draw.
-        for (p in listOf("light", "climate", "security", "maintenance", "energy")) {
+        for (p in listOf("light", "climate", "security", "maintenance")) {
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p"))
             assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBackish=1"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/$p?historyBack=1"))
@@ -41,7 +41,12 @@ class StrategyPanelsTest {
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/lovelace/$p"))
             assertFalse(StrategyPanels.webOnly("http://192.0.2.10:8123/${p}s"))
         }
-        assertTrue(StrategyPanels.webOnly("http://192.0.2.10:8123/energy"))
+        val config = JSONObject("""{"version":"2026.12.2","components":["energy"]}""")
+        val url = "http://192.0.2.10:8123/energy"
+        assertTrue(StrategyPanels.webOnly(url, config))
+        assertTrue(StrategyPanels.webOnly("$url?historyBackish=1", config))
+        assertFalse(StrategyPanels.webOnly("$url?historyBack=1&backPath=/home", config))
+        assertFalse(StrategyPanels.webOnly("$url/electricity?a=b&historyBack", config))
     }
 
     @Test fun aPanelHaDoesntListIsHAsToAnswer() {

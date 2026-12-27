@@ -9,6 +9,8 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
@@ -3199,11 +3201,87 @@ class HaDashboardClientTest {
         assertTrue("no alerts", view.sidebar?.sections.orEmpty().flatMap { it.cards }.none { it.type == "alert" })
     }
 
-    @Test
-    fun energyRechecksAccessAndNeverReusesPreferencesAfterARefusal() {
+    private fun gridEnergy() {
         server.otherPanels = mapOf("energy" to "energy")
         server.haConfig.put("version", "2026.12.2").put("components", JSONArray().put("energy"))
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
+    }
+
+    @Test fun coldEnergyWaitsForConfigBeforeDecidingWhetherItCanDraw() {
+        gridEnergy()
+        server.holdTypes += "get_config"
+        val c = newClient()
+        c.start("energy")
+        awaitCondition("the panel list and registries") { c.panels() != null && server.commands("config/area_registry/list").isNotEmpty() }
+        val answered = CompletableFuture<Boolean>()
+        c.callWs(JSONObject().put("type", "get_states")) { ok, _, _ -> answered.complete(ok) }
+        assertTrue(answered.get(10, TimeUnit.SECONDS))
+        assertTrue(listener.failedConfigs.isEmpty())
+        assertTrue(listener.configs.isEmpty())
+        server.release("get_config")
+        awaitCondition("the config resumes generation") { listener.configs.isNotEmpty() }
+        assertEquals("electricity", listener.configs.single().second.views.single().path)
+        assertEquals(1, server.commands("get_config").size)
+    }
+
+    @Test fun aRefusedEnergyConfigHandsOverWithoutWaitingForever() {
+        gridEnergy()
+        server.failGetConfig = true
+        newClient().start("energy")
+        awaitCondition("configuration refused") { listener.failedConfigs.any { it.first == "energy" } }
+        assertTrue(listener.configs.isEmpty())
+    }
+
+    @Test fun coldEnergyWaitsForTheFragmentMissingFromAnOlderCache() = delayedEnergyWords(true)
+    @Test fun coldEnergyHandsOverAfterTheFragmentFetchFails() = delayedEnergyWords(false)
+
+    private fun delayedEnergyWords(succeeds: Boolean) {
+        gridEnergy()
+        val release = java.util.concurrent.CountDownLatch(1)
+        val pending = java.util.concurrent.CountDownLatch(1)
+        val cache = HaFrontend.cacheDir
+        HaFrontend.cacheDir = null
+        HaFrontend.fetch = { url ->
+            when {
+                url.endsWith("/") -> "/frontend_latest/app.abc123.js"
+                url.endsWith(".js") -> """const r=JSON.parse('{"fragments":["energy"],"translations":{"en":{"hash":"e1"}}}');"""
+                url.endsWith("/energy/en-e1.json") -> {
+                    pending.countDown()
+                    release.await(15, TimeUnit.SECONDS)
+                    if (succeeds) """{"ui":{"panel":{"energy":{"title":{"electricity":"Grid power"}}}}}""" else null
+                }
+                else -> "{}"
+            }?.toByteArray()
+        }
+        try {
+            val c = connected()
+            assertTrue(pending.await(10, TimeUnit.SECONDS))
+            // An explicit empty key also masks the English table provided only on the test classpath.
+            HaText.install("en", mapOf("ui.panel.energy.title.electricity" to ""))
+            c.fetchDashboard("energy")
+            c.roundTrip()
+            c.roundTrip()
+            assertTrue(listener.failedConfigs.isEmpty())
+            assertTrue(listener.configs.none { it.first == "energy" })
+            release.countDown()
+            awaitCondition("a decision after the fragment settles") {
+                listener.configs.any { it.first == "energy" } || listener.failedConfigs.isNotEmpty()
+            }
+            if (succeeds) {
+                assertTrue(listener.failedConfigs.isEmpty())
+                assertEquals("Grid power", listener.configs.last().second.views.single().title)
+            } else assertEquals("energy", listener.failedConfigs.single().first)
+        } finally {
+            release.countDown()
+            HaFrontend.awaitIdle()
+            HaFrontend.cacheDir = cache
+            HaText.reset()
+        }
+    }
+
+    @Test
+    fun energyRechecksAccessAndNeverReusesPreferencesAfterARefusal() {
+        gridEnergy()
         val c = connected()
         c.fetchDashboard("energy")
         awaitCondition("a single Electricity view") { listener.configs.any { it.first == "energy" } }
