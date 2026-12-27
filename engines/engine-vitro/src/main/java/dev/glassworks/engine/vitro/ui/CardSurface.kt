@@ -857,12 +857,13 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var restyled = false
 
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
-    fun applyStyleCss(css: String) {
-        // A template's answer that changes nothing: what it styled stays as it is, undrawn. Not once something else changed the
-        // surface since: a stack that took it, or a picture behind it that was put on or off.
-        val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
+    fun applyStyleCss(css: String) = applyStyleCss(css, null)
+
+    internal fun applyStyleCss(css: String, live: Map<String, String>?) {
+        // An enclosing template can change a variable while this card's CSS stays the same.
+        val untouched = live == null && activeCardCss != null && !sharedSinceStyled && background === styledBackground
         if (untouched && css == activeCardCss) return
-        val mod = ThemeResolver.parseCardMod(css, ctx.styleVars(), ctx.theme)
+        val mod = ThemeResolver.parseCardMod(css, if (live == null) ctx.styleVars() else ctx.theme.vars + live, ctx.theme)
         val previous = activeCardMod
         val same = untouched && !borderless && mod.sameAs(previous)
         activeCardMod = mod
@@ -870,8 +871,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
         if (same) return onCardModApplied(mod)
-        // Its own variables as they are now. What it was built with is already in the card's theme, and changes nothing.
-        val shape = if (mod.customProperties.isEmpty()) emptyMap() else mod.customProperties.filterKeys { it in CardShape.NAMES }
+        val vars = if (live == null) mod.customProperties else live + mod.customProperties
+        val shape = if (vars.isEmpty()) emptyMap() else vars.filterKeys { it in CardShape.NAMES }
         val theme = ctx.theme.withCardShape(shape)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||

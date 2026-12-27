@@ -214,7 +214,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
     }
-    colors?.let { result.colors = LiveColors(it, local, theme.vars) }
+    colors?.let { result.colors = LiveColors(it, local, override.vars) }
     return result
 }
 
@@ -496,7 +496,10 @@ internal fun VitroView.buildCardWithVars(
     val islandStyles = built is WebIslandCardView && built.config === card && WebIslandCardView.stylesOwnCardMod(ctx, card)
     // A conditional may return its card itself, which has its own.
     (built as? CardSurface)?.takeIf { it !is HidesItself && cardModStyles(card) }?.applyCardMod(card, surfaceOnly = islandStyles)
-    if (ctx.scope.colors != null && built is CardSurface) ctx.followTitle(built)
+    if (ctx.scope.colors != null && built is CardSurface) {
+        ctx.followTitle(built)
+        built.cardScope.colors?.refreshSurface(built)
+    }
     // swipe-card has no card of its own (no background to restyle): its `:host` opacity still applies to the pager.
     // Its guard ([contain]) is what a visibility change fades, so the pager keeps this opacity throughout.
     if (built is SwipeCardView) stackMod.opacity?.let { built.alpha = it.coerceIn(0f, 1f) }

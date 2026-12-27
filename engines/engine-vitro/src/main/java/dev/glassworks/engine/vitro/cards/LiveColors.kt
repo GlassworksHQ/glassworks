@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.CardShape
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -54,11 +55,21 @@ internal class LiveColors(
 
     operator fun get(name: String): String? = values()[name]
 
+    /** A child built after an answer starts with that same radius. Withdrawal restores the built surface. */
+    fun refreshSurface(view: CardSurface) {
+        val css = view.activeCardCss.orEmpty()
+        val live = values()
+        if ("var(" in css || view.cardTheme !== view.cardScope.theme || CardShape.NAMES.any { it in live }) {
+            view.applyStyleCss(css, live)
+        }
+    }
+
     fun answer(view: View, vars: Map<String, String>) {
         if (own == vars) return
         own = vars
         inherited = null
         fun visit(v: View) {
+            if (v is CardSurface && v !== view) v.cardScope.colors?.refreshSurface(v)
             (v.getTag(R.id.vitro_colors) as? Runnable)?.run()
             if (v is ViewGroup) for (i in 0 until v.childCount) visit(v.getChildAt(i))
         }
