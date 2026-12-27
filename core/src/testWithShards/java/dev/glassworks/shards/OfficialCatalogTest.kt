@@ -40,7 +40,15 @@ class OfficialCatalogTest {
         val intercom = shipped.entry("intercom")!!
         assertEquals(listOf("microphone", "speaker"), intercom.requires)
         assertEquals("shards/intercom/v${intercom.version}", intercom.tag)
-        for (e in shipped.entries) assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
+        for (e in shipped.entries) {
+            assertTrue(e.id, OfficialShards.keys.any { it.fingerprint == e.key })
+            val bytes = dev.glassworks.settings.ShardCatalogRows.Card(
+                e.id, e.name, dev.glassworks.pane.SettingsItem.Note { e.description },
+                dev.glassworks.pane.SettingsItem.Info({ "Uses" }, { "" }),
+                dev.glassworks.pane.SettingsItem.Info({ "" }, { "" }),
+            ).artwork()?.use { it.readBytes() }
+            assertTrue("${e.id} has no card artwork", bytes != null && bytes.isNotEmpty())
+        }
     }
 
     @Test fun `a released entry's package is its URL on its own release, its SHA-256 and size`() {
