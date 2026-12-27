@@ -315,23 +315,24 @@ class DashboardHeaderTest {
                     header.dockedSidebarRendered = false
                     measureAt(498)
                     val toolbar = bar()
+                    val toggle = toolbar.sidebarToggle!!
                     assertEquals(View.GONE, toolbar.backButton.visibility)
-                    assertEquals(View.VISIBLE, toolbar.sidebarToggle!!.visibility)
-                    assertEquals(12, startOf(toolbar.sidebarToggle!!, toolbar))
+                    assertEquals(View.VISIBLE, toggle.visibility)
+                    assertEquals(12, startOf(toggle, toolbar))
                     assertEquals(68, startOf(toolbar.titleView, toolbar))
 
                     // Wide bare /light with docked sidebar: no menu button, title at 12 + 24 = 36 px.
                     header.dockedSidebarRendered = true
                     measureAt(1080)
                     assertEquals(View.GONE, toolbar.backButton.visibility)
-                    assertEquals(View.GONE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(View.GONE, toggle.visibility)
                     assertEquals(36, startOf(toolbar.titleView, toolbar))
 
                     // Wide bare /light with always_hidden sidebar: menu button at 12 px, title at 12 + 48 + 24 = 84 px.
                     header.dockedSidebarRendered = false
                     measureAt(1080)
-                    assertEquals(View.VISIBLE, toolbar.sidebarToggle!!.visibility)
-                    assertEquals(12, startOf(toolbar.sidebarToggle!!, toolbar))
+                    assertEquals(View.VISIBLE, toggle.visibility)
+                    assertEquals(12, startOf(toggle, toolbar))
                     assertEquals(84, startOf(toolbar.titleView, toolbar))
 
                     // Switching to ?historyBack=1 flips to the back arrow (mdi:arrow-right in RTL) in place.
@@ -339,7 +340,7 @@ class DashboardHeaderTest {
                     refreshHeader()
                     measureAt(1080)
                     assertEquals(View.VISIBLE, toolbar.backButton.visibility)
-                    assertEquals(View.GONE, toolbar.sidebarToggle!!.visibility)
+                    assertEquals(View.GONE, toggle.visibility)
                     assertEquals(if (rtl) "mdi:arrow-right" else "mdi:arrow-left", (toolbar.backButton as MdiIconView).icon)
                     assertEquals(12, startOf(toolbar.backButton, toolbar))
                     assertEquals(84, startOf(toolbar.titleView, toolbar))
