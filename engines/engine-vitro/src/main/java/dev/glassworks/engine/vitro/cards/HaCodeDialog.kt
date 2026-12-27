@@ -414,7 +414,7 @@ internal class EnterCodeView(
             inputType = codeInputType()
             isSaveEnabled = false
             Platform.noAutofill(this)
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI or IME_FLAG_NO_PERSONALIZED_LEARNING
             contentDescription = codeLabel
             setOnEditorActionListener { _, action, event ->
                 val enter = action == EditorInfo.IME_ACTION_DONE || (event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_DOWN)
@@ -596,6 +596,8 @@ internal class EnterCodeView(
     }
 
     private companion object {
+        // EditorInfo names this flag from API 26. Earlier keyboards ignore it.
+        const val IME_FLAG_NO_PERSONALIZED_LEARNING = 0x1000000
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
 

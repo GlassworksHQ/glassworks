@@ -616,4 +616,22 @@ class MoreInfoClimateTest {
         ShadowLooper.idleMainLooper(1001, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertTrue(services.isEmpty())
     }
+
+    @Test fun aCommitBeforeTheNewUnitsBindDoesNotSendTheOldNumber() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        config.put("unit_system", JSONObject().put("temperature", "°F"))
+        dial.onCommit(22.5)
+        assertTrue(services.isEmpty())
+        assertTrue("°F" in dial.contentDescription)
+    }
+
+    @Test fun aDialRefreshSeesTheNewStateForMenusToo() {
+        val sheet = open("supported_features" to 1)
+        val mode = menus(sheet).single()
+        mode.onPick!!("auto")
+        store.putLocal(store[AC]!!.copy(state = "dry"))
+        all(sheet).filterIsInstance<ThermostatDialView>().first().refresh()
+        assertEquals("Dry", texts(mode).last())
+    }
 }

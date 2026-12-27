@@ -444,8 +444,9 @@ class DialStepsTest {
         val key = KeyEvent.KEYCODE_DPAD_RIGHT
         d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
         hold(d, 22.0)
-        touch(d, MotionEvent.ACTION_UP, 22.0)
         d.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        assertEquals(emptyList<String>(), calls)
+        touch(d, MotionEvent.ACTION_UP, 22.0)
         assertEquals(listOf(single("22")), calls)
         d.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
         hold(d, 23.0)
