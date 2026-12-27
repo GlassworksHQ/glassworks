@@ -1347,7 +1347,7 @@
   "firing.note.loaderBackup": "Kiln heeft het tijdelijke installatieprogramma gestart en slaat nu je volledige back-up op voordat het systeem wordt gewijzigd.",
   "firing.note.loaderBackupCheckpoint": "Kiln heeft de loader-back-up gecontroleerd en slaat nu je volledige back-up op voordat het systeem wordt gewijzigd.",
   "done.backup.savedNeutral": "Je back-up is opgeslagen. Bewaar een kopie op een veilige plek voor het geval je terug wilt.",
-  "explain.fix.retryNoBackup": "Zet het paneel opnieuw in herstelmodus en klik op Opnieuw proberen. Er is bij deze poging geen volledige back-up opgeslagen — gebruik Ongedaan maken alleen als je een back-up van een eerdere installatie hebt.",
+  "explain.fix.retryNoBackup": "Zet het paneel opnieuw in herstelmodus en klik op Opnieuw proberen. Er is bij deze poging geen volledige back-up opgeslagen. Gebruik Ongedaan maken alleen als je een back-up van een eerdere installatie hebt.",
   "explain.tips.written.recoveryRetry.body": "Ook als het paneel niet normaal opstart, kun je het altijd weer in herstelmodus zetten en het opnieuw proberen.",
   "explain.tips.written.noBackup.title": "Nog geen back-up van deze poging.",
   "explain.tips.written.noBackup.body": "Kiln stopte voordat de volledige back-up klaar was. Zet het paneel opnieuw in herstelmodus en probeer het opnieuw, of gebruik een back-up-ZIP van een eerdere installatie.",

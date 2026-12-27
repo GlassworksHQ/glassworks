@@ -1347,7 +1347,7 @@
   "firing.note.loaderBackup": "O Kiln iniciou o instalador temporário e está salvando seu backup completo antes de alterar o sistema.",
   "firing.note.loaderBackupCheckpoint": "O Kiln verificou o backup do loader e está salvando seu backup completo antes de alterar o sistema.",
   "done.backup.savedNeutral": "Seu backup está salvo. Guarde uma cópia em local seguro caso queira voltar atrás.",
-  "explain.fix.retryNoBackup": "Coloque o painel novamente em modo de recuperação e clique em Tentar novamente. Nenhum backup completo foi salvo nesta tentativa — use Desfazer somente se você tiver um backup de uma instalação anterior.",
+  "explain.fix.retryNoBackup": "Coloque o painel novamente em modo de recuperação e clique em Tentar novamente. Nenhum backup completo foi salvo nesta tentativa. Use Desfazer somente se você tiver um backup de uma instalação anterior.",
   "explain.tips.written.recoveryRetry.body": "Mesmo se o painel não iniciar normalmente, você sempre pode colocá-lo novamente em modo de recuperação e tentar de novo.",
   "explain.tips.written.noBackup.title": "Ainda não há backup desta tentativa.",
   "explain.tips.written.noBackup.body": "O Kiln parou antes de concluir o backup completo. Coloque o painel novamente em modo de recuperação e tente de novo, ou use um arquivo ZIP de uma instalação anterior.",

@@ -660,7 +660,8 @@
 }
 
 /* ---- Plain unboxed lede when nothing was written (keeps .note.ok in DOM for screen tests, without a shield card) ---- */
-.plainSafeNote :global(.note) {
+/* twice: the shell's own .note.ok (UplightShell .col) would win and leave a box behind the line */
+.plainSafeNote.plainSafeNote :global(.note.ok) {
   border: 0;
   background: none;
   border-radius: 0;

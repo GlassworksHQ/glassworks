@@ -499,6 +499,8 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       // every other way explain.ts can put a failure, one demo each (ERRORS)
       const e = ERRORS[which as keyof typeof ERRORS];
       if (!e) return;
+      // an earlier try that got as far as writing the system left its backup
+      if (e.earlier === 'written') dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: 1 << 20, sha256: '' })) } });
       install();
       dispatch({ type: 'fail', failure: explain(e.error, e.at, e.written ?? 'none', e.installed, e.earlier) });
     }

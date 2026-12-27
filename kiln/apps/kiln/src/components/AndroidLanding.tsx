@@ -160,9 +160,16 @@ export function AndroidLanding({
         )}
         <LastRun />
 
-        <div className={s.head}>
-          <h1>{t('landing.android.title')}</h1>
-          <p className={s.lede}>{t('landing.android.lede')}</p>
+        {/* too old: the headline itself says so, never "Get the app right here" above it */}
+        <div className={s.head} aria-live="polite">
+          <h1>{tooOld ? t('onDevice.tooOld.title') : t('landing.android.title')}</h1>
+          <p className={s.lede}>
+            {!tooOld
+              ? t('landing.android.lede')
+              : tooOld.release
+                ? t('onDevice.tooOld.lede', { form: tooOld.form, release: tooOld.release })
+                : t('onDevice.tooOld.noVersion')}
+          </p>
         </div>
 
         <div className={s.stage} aria-hidden="true">
@@ -177,99 +184,88 @@ export function AndroidLanding({
           </div>
         </div>
 
-        <div className={s.ctaBlock}>
-          {tooOld ? (
-            <div className={s.tooOldBox} role="alert">
-              <b>{t('onDevice.tooOld.title')}</b>
-              <p>
-                {tooOld.release
-                  ? t('onDevice.tooOld.lede', { form: tooOld.form, release: tooOld.release })
-                  : t('onDevice.tooOld.noVersion')}
-              </p>
-            </div>
-          ) : (
-            <>
-              {got && file ? (
-                <>
-                  <Link className={`btn ember ${s.ctaBtn}`} href={setupHref}>
-                    {t('landing.android.setupSteps')}
-                  </Link>
-                  <a className={s.quietLink} href={file.href} download={file.name}>
-                    {t('landing.android.downloadAgain')}
-                  </a>
-                </>
-              ) : file ? (
-                <a
-                  className={`btn ember ${s.ctaBtn}`}
-                  href={file.href}
-                  download={file.name}
-                  onClick={() => { setGot(true); }}
-                >
-                  {t('landing.android.get')}
+        {!tooOld && (
+          <div className={s.ctaBlock}>
+            {got && file ? (
+              <>
+                <Link className={`btn ember ${s.ctaBtn}`} href={setupHref}>
+                  {t('landing.android.setupSteps')}
+                </Link>
+                <a className={s.quietLink} href={file.href} download={file.name}>
+                  {t('landing.android.downloadAgain')}
                 </a>
-              ) : unavailable ? (
-                <button
-                  type="button"
-                  className={`btn ember ${s.ctaBtn}`}
-                  onClick={() => { setResult(undefined); setAttempt((n) => n + 1); }}
-                >
-                  {t('apk.retry')}
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  className={`btn ember ${s.ctaBtn}`}
-                  disabled
-                >
-                  {t('apk.checking')}
-                </button>
-              )}
+              </>
+            ) : file ? (
+              <a
+                className={`btn ember ${s.ctaBtn}`}
+                href={file.href}
+                download={file.name}
+                onClick={() => { setGot(true); }}
+              >
+                {t('landing.android.get')}
+              </a>
+            ) : unavailable ? (
+              <button
+                type="button"
+                className={`btn ember ${s.ctaBtn}`}
+                onClick={() => { setResult(undefined); setAttempt((n) => n + 1); }}
+              >
+                {t('apk.retry')}
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`btn ember ${s.ctaBtn}`}
+                disabled
+              >
+                {t('apk.checking')}
+              </button>
+            )}
 
-              {unavailable && (
-                <p className={s.errLine} role="alert">
-                  {release?.state === 'error' ? t('apk.failed') : t('apk.unavailable')}
-                </p>
-              )}
-
-              <div className={s.buildRow}>
-                <select
-                  className={s.buildSelect}
-                  aria-label={t('apk.select')}
-                  value={buildIndex}
-                  onChange={(e) => {
-                    manualRef.current = true;
-                    setDetecting(false);
-                    setBuildIndex(Number(e.target.value));
-                    setAbiSure(true);
-                  }}
-                >
-                  {APK_BUILDS.map((b, i) => (
-                    <option key={b.line + b.abi} value={i}>
-                      {t('apk.build', { android: b.android, bits: b.bits })}
-                    </option>
-                  ))}
-                </select>
-                {!abiSure && (
-                  <Link className={s.quietLink} href={onDeviceRoute}>
-                    {t('apk.detect')}
-                  </Link>
-                )}
-              </div>
-
-              <p className={s.note}>
-                {got && file ? (
-                  t('landing.android.notifications')
-                ) : (
-                  <>
-                    {t('landing.android.pocket')}
-                    <br />
-                    <Link className={s.quietLink} href={onDeviceRoute}>{t('landing.android.legacy')}</Link>
-                  </>
-                )}
+            {unavailable && (
+              <p className={s.errLine} role="alert">
+                {release?.state === 'error' ? t('apk.failed') : t('apk.unavailable')}
               </p>
-            </>
-          )}
-        </div>
+            )}
+
+            <div className={s.buildRow}>
+              <select
+                className={s.buildSelect}
+                aria-label={t('apk.select')}
+                value={buildIndex}
+                onChange={(e) => {
+                  manualRef.current = true;
+                  setDetecting(false);
+                  setBuildIndex(Number(e.target.value));
+                  setAbiSure(true);
+                }}
+              >
+                {APK_BUILDS.map((b, i) => (
+                  <option key={b.line + b.abi} value={i}>
+                    {t('apk.build', { android: b.android, bits: b.bits })}
+                  </option>
+                ))}
+              </select>
+              {!abiSure && (
+                <Link className={s.quietLink} href={onDeviceRoute}>
+                  {t('apk.detect')}
+                </Link>
+              )}
+            </div>
+
+            <p className={s.note}>
+              {got && file ? (
+                t('landing.android.notifications')
+              ) : (
+                <>
+                  {t('landing.android.pocket')}
+                  <br />
+                  <Link className={s.quietLink} href={onDeviceRoute}>{t('landing.android.legacy')}</Link>
+                </>
+              )}
+            </p>
+          </div>
+        )}
 
         <section className={s.panelCard} aria-labelledby="wall-panel-h">
           <div className={s.panelCardInner}>

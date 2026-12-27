@@ -1347,7 +1347,7 @@
   "firing.note.loaderBackup": "Kiln uruchomił tymczasowy instalator i zapisuje teraz pełną kopię zapasową przed zmianą systemu.",
   "firing.note.loaderBackupCheckpoint": "Kiln zweryfikował kopię loadera i zapisuje teraz pełną kopię zapasową przed zmianą systemu.",
   "done.backup.savedNeutral": "Twoja kopia zapasowa jest zapisana. Zachowaj ją w bezpiecznym miejscu na wypadek powrotu.",
-  "explain.fix.retryNoBackup": "Przełącz panel z powrotem w tryb odzyskiwania i kliknij Spróbuj ponownie. Z tej próby nie zapisano pełnej kopii zapasowej — użyj Cofnij tylko wtedy, gdy masz kopię z wcześniejszej instalacji.",
+  "explain.fix.retryNoBackup": "Przełącz panel z powrotem w tryb odzyskiwania i kliknij Spróbuj ponownie. Z tej próby nie zapisano pełnej kopii zapasowej. Użyj Cofnij tylko wtedy, gdy masz kopię z wcześniejszej instalacji.",
   "explain.tips.written.recoveryRetry.body": "Nawet jeśli panel nie uruchamia się normalnie, zawsze możesz przełączyć go w tryb odzyskiwania i spróbować ponownie.",
   "explain.tips.written.noBackup.title": "Brak kopii z tej próby.",
   "explain.tips.written.noBackup.body": "Kiln zatrzymał się przed ukończeniem pełnej kopii zapasowej. Przełącz panel w tryb odzyskiwania i spróbuj ponownie, lub użyj pliku ZIP z wcześniejszej instalacji.",

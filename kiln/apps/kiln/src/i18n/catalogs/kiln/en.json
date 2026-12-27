@@ -1361,7 +1361,7 @@
   "firing.note.loaderBackup": "Kiln started the temporary installer and is saving your full backup before changing the system.",
   "firing.note.loaderBackupCheckpoint": "Kiln verified the loader backup and is saving your full backup before changing the system.",
   "done.backup.savedNeutral": "Your backup is saved. Keep a copy somewhere safe in case you want to go back.",
-  "explain.fix.retryNoBackup": "Put the panel back into recovery mode and click Try again. No full backup was saved from this attempt — use Undo only if you have a backup from an earlier install.",
+  "explain.fix.retryNoBackup": "Put the panel back into recovery mode and click Try again. No full backup was saved from this attempt. Use Undo only if you have a backup from an earlier install.",
   "explain.tips.written.recoveryRetry.body": "Even if the panel doesn’t start normally, you can always put it back into recovery mode and try again.",
   "explain.tips.written.noBackup.title": "No backup from this attempt yet.",
   "explain.tips.written.noBackup.body": "Kiln stopped before the full backup finished. Put the panel back into recovery mode and try again, or use a backup ZIP from an earlier install.",

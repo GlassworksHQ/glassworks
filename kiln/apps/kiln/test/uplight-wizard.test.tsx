@@ -593,7 +593,9 @@ describe('On Android phone landing page', () => {
       />,
     );
     expect(await screen.findByText('Glassworks needs Android 6 or newer')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Glassworks needs Android 6 or newer');
     expect(document.body.textContent).toContain('Android 5.1.1');
+    expect(document.body.textContent).not.toContain('Get the app right here');
     expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
     expect(screen.queryByLabelText('Android APK build')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Browse all devices' }));

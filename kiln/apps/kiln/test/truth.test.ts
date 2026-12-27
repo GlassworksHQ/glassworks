@@ -152,6 +152,8 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
   it.each(FRAMES)('$label: macOS SecurityError after an earlier write keeps recovery instructions in fix and announcement', ({ frame }) => {
     const s = run(
       initial(),
+      { type: 'backup', backup: { id: 'full-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'b' }] } },
+      { type: 'start', flow: 'install', now: 0 },
       { type: 'changed', by: 'written' },
       { type: 'fail', failure: explain(new DOMException('Access denied.', 'SecurityError'), 1, 'none', false, 'written') },
     );
@@ -162,6 +164,21 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(adv.fix).toContain('Undo');
     expect(adv.announceBody).toContain('earlier try did');
     expect(adv.announceBody).toContain('Undo');
+  });
+
+  it.each(['SecurityError', 'NotFoundError'])('%s after a try that wrote only the loader never points to a backup that was not made', (name) => {
+    const failure = explain(new DOMException('Refused.', name), 1, 'none', false, 'written');
+    const checkpoint = { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] };
+    for (const before of [[], [{ type: 'backup', backup: checkpoint } as Action]]) {
+      const s = run(initial(), ...before, { type: 'start', flow: 'install', now: 0 }, { type: 'changed', by: 'written' }, { type: 'fail', failure });
+      const adv = failureAdvice(s, 'mac', xlFrame, t, tx, true);
+      expect(adv.primaryAction).toBe('retry');
+      expect(adv.secondaryUndo).toBe(true);
+      expect(adv.fix).toContain('No full backup was saved from this attempt. Use Undo only if you have a backup from an earlier install.');
+      expect(adv.announceBody).toContain('earlier try did');
+      expect(adv.announceBody).not.toContain('saved backup');
+      expect(adv.tips.some(([, body]) => body.includes('saved backup'))).toBe(false);
+    }
   });
 
   it('non-serial Windows SecurityError without earlier write keeps the driver note below and standard fix', () => {

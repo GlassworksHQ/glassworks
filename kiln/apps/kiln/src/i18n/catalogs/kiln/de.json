@@ -1347,7 +1347,7 @@
   "firing.note.loaderBackup": "Kiln hat den temporären Installer gestartet und speichert jetzt dein vollständiges Backup, bevor das System geändert wird.",
   "firing.note.loaderBackupCheckpoint": "Kiln hat das Loader-Backup geprüft und speichert jetzt dein vollständiges Backup, bevor das System geändert wird.",
   "done.backup.savedNeutral": "Dein Backup ist gespeichert. Bewahre eine Kopie an einem sicheren Ort auf, falls du zurückkehren möchtest.",
-  "explain.fix.retryNoBackup": "Versetze das Panel wieder in den Wiederherstellungsmodus und klicke auf „Erneut versuchen“. Von diesem Versuch wurde noch kein vollständiges Backup gespeichert – nutze „Rückgängig machen“ nur, wenn du ein Backup von einer früheren Installation hast.",
+  "explain.fix.retryNoBackup": "Versetze das Panel wieder in den Wiederherstellungsmodus und klicke auf „Erneut versuchen“. Von diesem Versuch wurde noch kein vollständiges Backup gespeichert. Nutze „Rückgängig machen“ nur, wenn du ein Backup von einer früheren Installation hast.",
   "explain.tips.written.recoveryRetry.body": "Auch wenn das Panel nicht normal startet, kannst du es jederzeit wieder in den Wiederherstellungsmodus versetzen und es erneut versuchen.",
   "explain.tips.written.noBackup.title": "Noch kein Backup aus diesem Versuch.",
   "explain.tips.written.noBackup.body": "Kiln hat angehalten, bevor das vollständige Backup abgeschlossen war. Versetze das Panel wieder in den Wiederherstellungsmodus und versuche es erneut, oder nutze eine Backup-ZIP aus einer früheren Installation.",
