@@ -1583,7 +1583,7 @@ class VitroHaSlider extends HTMLElement {
     this._thumb.style.setProperty('--position', this._pct(value) + '%');
     const s = this._slider;
     s.setAttribute('aria-disabled', this.disabled ? 'true' : 'false');
-    s.setAttribute('aria-readonly', this.disabled ? 'true' : 'false');
+    s.setAttribute('aria-readonly', this.disabled || this.readonly ? 'true' : 'false');
     s.setAttribute('aria-valuemin', String(this.min));
     s.setAttribute('aria-valuenow', String(value));
     s.setAttribute('aria-valuemax', String(this.max));

@@ -174,66 +174,122 @@ object HaGraph {
         useMean: Boolean,
         holdLast: Boolean = true,
     ): List<DoubleArray> {
-        if (data.size <= maxDetails) return data
-        if (data.isEmpty()) return data
-        val min = minX ?: data[0][0]
-        val max = maxX ?: data[data.size - 1][0]
-        val rawStep = ceil((max - min) / floor(maxDetails))
-        if (!rawStep.isFinite() || rawStep <= 0) return data
-        val step = snapFrameSize(rawStep)
-        if (useMean) {
-            val frames = LinkedHashMap<Double, DoubleArray>() // sumX, sumY, count
-            for (p in data) {
-                val x = p[0]
-                val y = p[1]
-                if (x.isNaN() || y.isNaN()) continue
-                val idx = floor(x / step)
-                val f = frames[idx]
-                if (f == null) frames[idx] = doubleArrayOf(x, y, 1.0) else { f[0] += x; f[1] += y; f[2] += 1.0 }
-            }
-            return frames.values.map { doubleArrayOf(it[0] / it[2], it[1] / it[2]) }
-        }
-        class Frame(var hasValue: Boolean, var minP: DoubleArray, var maxP: DoubleArray, var lastP: DoubleArray, var gap: DoubleArray?)
-        val frames = LinkedHashMap<Double, Frame>()
-        for (p in data) {
-            val x = p[0]
-            if (x.isNaN()) continue
-            val y = p[1]
-            val idx = floor(x / step)
-            if (y.isNaN()) {
-                val f = frames[idx]
-                if (f != null) f.gap = p else frames[idx] = Frame(false, p, p, p, p)
-                continue
-            }
-            val f = frames[idx]
-            when {
-                f == null -> frames[idx] = Frame(true, p, p, p, null)
-                f.hasValue -> {
-                    f.lastP = p
-                    if (y < f.minP[1]) f.minP = p
-                    if (y > f.maxP[1]) f.maxP = p
-                }
-                else -> { f.hasValue = true; f.minP = p; f.maxP = p; f.lastP = p }
-            }
-        }
+        if (data.isEmpty() || data.size <= maxDetails) return data
+        val step = sampleStep(minX ?: data.first()[0], maxX ?: data.last()[0], maxDetails) ?: return data
         val out = ArrayList<DoubleArray>()
-        for ((idx, f) in frames) {
-            val gap = f.gap
-            val keepGap = gap != null && if (holdLast) {
-                gap[0] >= f.lastP[0]
-            } else {
-                gap[0] >= (if (f.hasValue) maxOf(f.minP[0], f.maxP[0]) else gap[0])
-            }
-            if (f.hasValue) {
-                if (f.minP[0] > f.maxP[0]) out += f.maxP
-                out += f.minP
-                if (f.minP[0] < f.maxP[0]) out += f.maxP
-                val laterExtreme = if (f.minP[0] < f.maxP[0]) f.maxP[1] else f.minP[1]
-                if (holdLast && !keepGap && !frames.containsKey(idx + 1) && f.lastP[1] != laterExtreme) out += f.lastP
-            }
-            if (keepGap) out += gap!!
+        frames(data.size, step, useMean, { data[it][0] }, { data[it][1] }) { frame, next ->
+            if (useMean) out += doubleArrayOf(frame.sumX / frame.count, frame.sumY / frame.count)
+            else frame.keep(holdLast, next, { data[it][0] }, { data[it][1] }) { out += data[it] }
         }
         return out
+    }
+
+    /** Sample a statistics line in its original arrays, without a pair of coordinates per input point. */
+    internal fun downSample(
+        xs: DoubleArray, ys: DoubleArray, maxDetails: Double, minX: Double, maxX: Double?, holdLast: Boolean,
+    ): Pair<DoubleArray, DoubleArray> {
+        if (xs.isEmpty() || xs.size <= maxDetails) return xs to ys
+        val step = sampleStep(minX, maxX ?: xs.last(), maxDetails) ?: return xs to ys
+        val size = maxDetails.toInt().coerceIn(0, xs.size)
+        val times = ChartValues(size)
+        val values = ChartValues(size)
+        frames(xs.size, step, false, { xs[it] }, { ys[it] }) { frame, next ->
+            frame.keep(holdLast, next, { xs[it] }, { ys[it] }) { i ->
+                times.add(xs[i])
+                values.add(ys[i])
+            }
+        }
+        return times.array() to values.array()
+    }
+
+    private fun sampleStep(min: Double, max: Double, details: Double): Double? {
+        val step = ceil((max - min) / floor(details))
+        return if (step.isFinite() && step > 0) snapFrameSize(step) else null
+    }
+
+    /**
+     * Recorder times normally increase. Keep just one frame until we know if the next one is present.
+     * For unordered times preserve the order frames first appeared in, including later returns to a frame.
+     */
+    private inline fun frames(
+        size: Int, step: Double, mean: Boolean, x: (Int) -> Double, y: (Int) -> Double, emit: (Frame, Boolean) -> Unit,
+    ) {
+        var previous = 0.0
+        for (i in 0 until size) {
+            val time = x(i)
+            if (time.isNaN()) continue
+            // The map distinguishes signed zeros. Above 2^53, adding one needn't advance the frame.
+            if (time.compareTo(previous) < 0 || time >= (1L shl 53)) {
+                val frames = LinkedHashMap<Double, Frame>()
+                for (j in 0 until size) {
+                    val t = x(j)
+                    val v = y(j)
+                    if (t.isNaN() || mean && v.isNaN()) continue
+                    frames.getOrPut(floor(t / step)) { Frame() }.add(j, t, v, mean, y)
+                }
+                for ((key, frame) in frames) emit(frame, frames.containsKey(key + 1))
+                return
+            }
+            previous = time
+        }
+        val frame = Frame()
+        var key = Double.NaN
+        for (i in 0 until size) {
+            val time = x(i)
+            val value = y(i)
+            if (time.isNaN() || mean && value.isNaN()) continue
+            val at = floor(time / step)
+            if (at != key) {
+                if (!key.isNaN()) emit(frame, key + 1 == at)
+                frame.reset()
+                key = at
+            }
+            frame.add(i, time, value, mean, y)
+        }
+        if (!key.isNaN()) emit(frame, false)
+    }
+
+    private class Frame {
+        var count = 0
+        var sumX = 0.0
+        var sumY = 0.0
+        private var low = 0
+        private var high = 0
+        private var last = 0
+        private var gap = -1
+        fun reset() {
+            count = 0
+            gap = -1
+        }
+
+        inline fun add(index: Int, x: Double, y: Double, mean: Boolean, value: (Int) -> Double) {
+            if (mean) {
+                sumX = if (count == 0) x else sumX + x
+                sumY = if (count == 0) y else sumY + y
+            } else if (y.isNaN()) {
+                // In a frame of gaps only, HA compares the last gap with the first.
+                if (count == 0 && gap < 0) last = index
+                gap = index
+                return
+            } else {
+                if (count == 0 || y < value(low)) low = index
+                if (count == 0 || y > value(high)) high = index
+                last = index
+            }
+            count++
+        }
+
+        inline fun keep(holdLast: Boolean, next: Boolean, x: (Int) -> Double, y: (Int) -> Double, take: (Int) -> Unit) {
+            val keepGap = gap >= 0 && if (holdLast) x(gap) >= x(last) else count == 0 || x(gap) >= maxOf(x(low), x(high))
+            if (count > 0) {
+                if (x(low) > x(high)) take(high)
+                take(low)
+                if (x(low) < x(high)) take(high)
+                val later = if (x(low) < x(high)) high else low
+                if (holdLast && !keepGap && !next && y(last) != y(later)) take(last)
+            }
+            if (keepGap) take(gap)
+        }
     }
 
     // --- coordinates.ts / get-path.ts ------------------------------------------------------------------------------
@@ -423,4 +479,17 @@ object HaGraph {
         path.quadTo(x(last), y(last), x(last), y(last))
         return path
     }
+}
+
+/** Primitive chart coordinates. Only gaps or repeats normally take a series past the initial row count. */
+internal class ChartValues(capacity: Int) {
+    private var values = DoubleArray(capacity)
+    private var size = 0
+
+    fun add(value: Double) {
+        if (size == values.size) values = values.copyOf(size + size / 2 + 1)
+        values[size++] = value
+    }
+
+    fun array(): DoubleArray = if (size == values.size) values else values.copyOf(size)
 }
