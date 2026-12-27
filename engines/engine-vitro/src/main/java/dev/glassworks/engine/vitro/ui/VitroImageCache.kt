@@ -32,9 +32,14 @@ internal object VitroImageCache {
      */
     internal const val MAX_BACKDROPS = 3
     internal const val MAX_BACKDROP_BYTES = 12 * 1024 * 1024
+    internal const val LARGE_BACKDROP_BYTES = 15 * 1024 * 1024
 
-    /** Cache key for decoded view backgrounds: always raw config/media-source id, never a signed URL. */
-    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int, val box: PictureBox? = null)
+    /** Backdrop cache budget: 12 MiB on 1 GB panels, 15 MiB where [ImageBody.largestRead] indicates >= 2 GB RAM (#4153). */
+    internal fun maxBackdropBytes(): Int =
+        if (ImageBody.largestRead > MAX_BACKDROP_BYTES) LARGE_BACKDROP_BYTES else MAX_BACKDROP_BYTES
+
+    /** Cache key for decoded view backgrounds: always raw config/media-source id (never a signed URL) and stepped decode long side. */
+    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int, val decodeLong: Int = 0)
 
     private class CachedBackdrop(
         val decoded: MediaSourceResolver.DecodedBitmap,
@@ -243,12 +248,13 @@ internal object VitroImageCache {
     ) = synchronized(bitmaps) {
         if (gen != generation || trim != trimEpoch || decoded.bitmap.isRecycled) return@synchronized
         backdrops.remove(key)?.let { backdropBytes = (backdropBytes - it.bytes).coerceAtLeast(0) }
+        val limit = maxBackdropBytes()
         val bytes = max(1, decoded.bitmap.allocationByteCount)
-        if (bytes > MAX_BACKDROP_BYTES) return@synchronized
+        if (bytes > limit) return@synchronized
         backdrops[key] = CachedBackdrop(decoded, entityStamp, bytes)
         backdropBytes += bytes
         val it = backdrops.entries.iterator()
-        while (it.hasNext() && (backdrops.size > MAX_BACKDROPS || backdropBytes > MAX_BACKDROP_BYTES)) {
+        while (it.hasNext() && (backdrops.size > MAX_BACKDROPS || backdropBytes > limit)) {
             val eldest = it.next()
             it.remove()
             backdropBytes = (backdropBytes - eldest.value.bytes).coerceAtLeast(0)
