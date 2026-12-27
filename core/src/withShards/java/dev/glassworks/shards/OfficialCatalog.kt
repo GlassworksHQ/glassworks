@@ -17,9 +17,10 @@ import org.json.JSONObject
  * in the repo, built into the app ([shipped]), so a shard update comes with an app release. The panel downloads a
  * listed `.gwp` itself, refuses any other bytes, and then installs it as any package: signature, key pin, install code.
  *
- * Format 1. Every field is required and no other is allowed, as in a shard's manifest; a later format (1.3's community
- * catalogs, #941) is refused instead of half-read. tools/release/check_shard_catalog.py checks the same file in CI,
- * and checks each released `.gwp` against it before an app is built (docs/releasing.md, "3e. Official shards").
+ * Format 1. Every field is required and no other is allowed by default, as in a shard's manifest (`allowRetired` lets
+ * persisted update offers written by older app versions ignore retired fields like `minApp`); a later format (1.3's
+ * community catalogs, #941) is refused instead of half-read. tools/release/check_shard_catalog.py checks the same file
+ * in CI, and checks each released `.gwp` against it before an app is built (docs/releasing.md, "3e. Official shards").
  */
 class OfficialCatalog(val entries: List<Entry>) {
     /** A released shard's signed package: where it is, and the only bytes the panel takes from there. */
@@ -79,6 +80,8 @@ class OfficialCatalog(val entries: List<Entry>) {
             "id", "name", "description", "version", "publisher", "apiVersion", "minSdk", "abis", "uses",
             "requires", "key", "license", "source", "gwp",
         )
+        /** Retired fields that persisted offers written by older app versions may still carry. */
+        private val RETIRED_FIELDS = setOf("minApp")
         private val GWP_FIELDS = setOf("url", "sha256", "size")
         private val ID = Regex("^[a-z][a-z0-9]{1,31}$")
         private val SEMVER = Regex("^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$")
@@ -114,12 +117,15 @@ class OfficialCatalog(val entries: List<Entry>) {
         /**
          * [text] read as a catalog. [official] says whether a key fingerprint is Glassworks' own: an entry signed with
          * any other key is refused. [packageUrl] says whether an entry's package may be at a URL: its own release's,
-         * [url], unless a debug build's test catalog says otherwise ([debugCatalog]). Throws [Refused].
+         * [url], unless a debug build's test catalog says otherwise ([debugCatalog]). With [allowRetired], retired
+         * entry fields (currently `minApp`) are accepted and ignored for persisted offers written before an upgrade.
+         * Throws [Refused].
          */
         fun parse(
             text: String,
             official: (String) -> Boolean = { fp -> OfficialShards.keys.any { it.fingerprint == fp } },
             packageUrl: (id: String, version: String, url: String) -> Boolean = { id, version, url -> url == url(id, version) },
+            allowRetired: Boolean = false,
         ): OfficialCatalog {
             val o = try {
                 JSONObject(text)
@@ -131,16 +137,22 @@ class OfficialCatalog(val entries: List<Entry>) {
             if (format != FORMAT) throw Refused("format $format, but this panel reads format $FORMAT")
             val list = o.opt("shards") as? JSONArray ?: throw Refused("shards must be a list")
             val entries = (0 until list.length()).map { i ->
-                entry(list.opt(i) as? JSONObject ?: throw Refused("entry $i isn't an object"), official, packageUrl)
+                entry(list.opt(i) as? JSONObject ?: throw Refused("entry $i isn't an object"), official, packageUrl, allowRetired)
             }
             if (entries.map { it.id }.toSet().size != entries.size) throw Refused("an id is listed twice")
             return OfficialCatalog(entries)
         }
 
-        private fun entry(o: JSONObject, official: (String) -> Boolean, packageUrl: (String, String, String) -> Boolean): Entry {
+        private fun entry(
+            o: JSONObject,
+            official: (String) -> Boolean,
+            packageUrl: (String, String, String) -> Boolean,
+            allowRetired: Boolean,
+        ): Entry {
             val where = (o.opt("id") as? String)?.take(40) ?: "entry"
             fun formatError(what: String): Nothing = throw Refused("$where: $what")
-            o.keys().asSequence().firstOrNull { it !in FIELDS }?.let { formatError("an unknown field \"${it.take(40)}\"") }
+            val allowed = if (allowRetired) FIELDS + RETIRED_FIELDS else FIELDS
+            o.keys().asSequence().firstOrNull { it !in allowed }?.let { formatError("an unknown field \"${it.take(40)}\"") }
             FIELDS.firstOrNull { !o.has(it) }?.let { formatError("no $it") }
             fun str(k: String) = (o.opt(k) as? String)?.takeIf { it.isNotBlank() } ?: formatError("$k must be a string")
             fun int(k: String) = (o.opt(k) as? Int)?.takeIf { it > 0 } ?: formatError("$k must be a whole number")

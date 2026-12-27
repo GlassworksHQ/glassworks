@@ -41,7 +41,7 @@ ENTRY = {
 
 
 def gwp(manifest=None, key=f"{ED} {SLH}"):
-    m = {k: ENTRY[k] for k in c.MANIFEST_FIELDS} | {"format": 1, "main": "dev.example.Chime"}
+    m = {k: ENTRY[k] for k in c.MANIFEST_FIELDS} | {"format": 2, "main": "dev.example.Chime"}
     m.update(manifest or {})
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
@@ -183,8 +183,8 @@ class Release(unittest.TestCase):
     keys = {KEY: f"{ED} {SLH}"}
 
     def test_the_released_gwp_passes(self):
-        data = gwp()
-        c.check_released(released(data), data, self.keys)
+        for data in (gwp(), gwp({"format": 1, "minApp": "1.2.0"})):
+            c.check_released(released(data), data, self.keys)
 
     def test_other_bytes_fail(self):
         data = gwp()

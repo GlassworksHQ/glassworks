@@ -134,6 +134,7 @@ public class ShardManifest(
             fun str(k: String) = o[k] as? String ?: bad("$k must be a string")
             fun int(k: String) = (o[k] as? Long)?.takeIf { it in 0..Int.MAX_VALUE }?.toInt() ?: bad("$k must be a whole number")
             fun list(k: String) = (o[k] as? List<*>)?.map { it as? String ?: bad("$k must be a list of strings") } ?: bad("$k must be a list")
+            if (format == 1L && !SEMVER.matches(str("minApp"))) bad("minApp must be MAJOR.MINOR.PATCH")
             return ShardManifest(
                 id = str("id"), name = str("name"), version = str("version"), publisher = str("publisher"),
                 main = str("main"), apiVersion = int("apiVersion"), minSdk = int("minSdk"),
@@ -143,7 +144,7 @@ public class ShardManifest(
 
         /**
          * `MAJOR.MINOR.PATCH` versions compared: negative when [a] is older than [b], 0 when equal, positive when newer.
-         * A Glassworks prerelease (`1.2.0-beta.3`) counts as its release, so a beta of 1.2.0 runs shards that need 1.2.0.
+         * Any prerelease suffix (`-beta.3`) is ignored so prereleases compare equal to their base version.
          */
         public fun compareVersions(a: String, b: String): Int {
             fun parts(v: String) = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: -1 }

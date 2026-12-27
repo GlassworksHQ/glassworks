@@ -67,6 +67,8 @@ class OfficialCatalogTest {
     @Test fun `another format, an unknown or missing field, or an id twice is refused`() {
         refused(JSONObject().put("format", 2).put("shards", listOf(entry())).toString(), "format 2")
         refused(catalog(entry().put("rating", 5)), "unknown field")
+        refused(catalog(entry().put("minApp", "1.2.0")), "unknown field")
+        assertEquals("chime", OfficialCatalog.parse(catalog(entry().put("minApp", "1.2.0")), allowRetired = true).entry("chime")!!.id)
         refused(catalog(entry().apply { remove("requires") }), "no requires")
         refused(catalog(entry(), entry()), "listed twice")
         refused(JSONObject().put("format", 1).put("shards", listOf(entry())).put("catalogs", listOf<String>()).toString(), "{format, shards}")

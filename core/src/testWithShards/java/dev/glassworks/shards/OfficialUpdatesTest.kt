@@ -161,6 +161,21 @@ class OfficialUpdatesTest {
         assertEquals(1, fetched.size)
     }
 
+    @Test fun `a persisted offer saved before minApp was retired still loads after an app upgrade`() {
+        val p = Panel()
+        p.store.install(gwp("1.0.0").inputStream())
+        p.start().device.listed(listOf(release("1.1.0", gwp("1.1.0"))))
+        val saved = org.json.JSONObject(offers.getString("chime.entry", null)!!)
+        saved.getJSONArray("shards").getJSONObject(0).put("minApp", "1.2.0")
+        val legacy = saved.toString()
+        assertTrue(legacy.contains("\"minApp\":\"1.2.0\""))
+        org.junit.Assert.assertThrows(OfficialCatalog.Refused::class.java) {
+            OfficialCatalog.parse(legacy, official = { true })
+        }
+        offers.edit().putString("chime.entry", legacy).commit()
+        assertEquals("1.1.0", Panel().start().entity().seen().latest)
+    }
+
     @Test fun `only bytes that were checked install`() {
         val p = Panel()
         p.store.install(gwp("1.0.0").inputStream())

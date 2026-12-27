@@ -62,6 +62,9 @@ class ShardManifestTest {
             }
         """.trimIndent()
         assertEquals(good, ShardManifest.parse(v1))
+        rejects("minApp must be a string", v1.replace("  \"minApp\": \"1.2.0\",\n", ""))
+        rejects("minApp must be a string", v1.replace("\"minApp\": \"1.2.0\"", "\"minApp\": 120"))
+        rejects("minApp must be MAJOR.MINOR.PATCH", v1.replace("\"minApp\": \"1.2.0\"", "\"minApp\": \"1.2\""))
         rejects("an unknown field \"sandbox\"", v1.replace("\"format\": 1,", "\"format\": 1, \"sandbox\": true,"))
         rejects("an unknown field \"minApp\"", good.toJson().replace("\"apiVersion\": 1,", "\"apiVersion\": 1, \"minApp\": \"1.2.0\","))
     }
