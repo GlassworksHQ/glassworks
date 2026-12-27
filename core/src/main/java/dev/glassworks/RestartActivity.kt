@@ -18,6 +18,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.widget.ImageView
 import dev.glassworks.engine.hideBars
+import dev.glassworks.platform.Platform
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -41,6 +42,7 @@ open class RestartActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         // Keep the frame's orientation through both kinds of restart.
         requestedOrientation = intent.getIntExtra(EXTRA_ORIENTATION, ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED)
         val activity = intent.getStringExtra(EXTRA_ACTIVITY)

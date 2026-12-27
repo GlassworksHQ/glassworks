@@ -29,10 +29,10 @@ import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -253,9 +253,12 @@ class ButtonCardPictureTest {
 
     @Test fun nothingShowsBeforeItLoadsOrWhenItCant() {
         val at = 100 to 50
-        assertEquals(listOf("none"), shot(card("background" to "url(/local/missing.jpg)")).at(at))
-        assertEquals(listOf("card"), shot(card("background-image" to "url(/local/missing.jpg)")).at(at))
+        up = false
+        assertEquals(listOf("none"), shot(card("background" to photo("missing"))).at(at))
+        assertEquals(listOf("card"), shot(card("background-image" to photo("missing"))).at(at))
+        up = true
         assertEquals(listOf("none"), shot(card("background" to quarters, loaded = false)).at(at))
+        settle()
     }
 
     @Test fun aStateBringsItsOwn() {
@@ -311,7 +314,7 @@ class ButtonCardPictureTest {
         start()
     }
 
-    @After fun stopServer() = server.stop(0)
+    @get:Rule val pictures = PictureLoads(awaitPictures = true, close = { server.stop(0) })
 
     private fun photo(name: String) = "url(http://127.0.0.1:${server.address.port}/$name.png)"
 

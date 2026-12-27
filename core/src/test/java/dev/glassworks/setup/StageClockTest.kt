@@ -67,6 +67,21 @@ class StageClockTest {
         assertEquals(listOf("phone"), did)
     }
 
+    /** Setup's end clears the stage from within the frame that brings it: that frame doesn't go on with the old time. */
+    @Test fun clearedFromWithinAFrameItStartsAnew() {
+        val n = Num(0f)
+        var late = false
+        c.advance(500f)
+        c.after(10f) { c.clear(); c.to(n, 1f, 100f) }
+        c.after(12f) { late = true }
+        c.advance(50f)
+        assertEquals(0f, c.time, 0f)
+        assertFalse(late)
+        c.advance(100f)
+        assertEquals(1f, n.now, 0f)
+        assertTrue(c.idle)
+    }
+
     @Test fun stillItIsThereAtOnce() {
         c.still = true
         val n = Num(0f)

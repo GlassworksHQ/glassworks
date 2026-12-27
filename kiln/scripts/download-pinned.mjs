@@ -6,7 +6,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 const FDROID = 'https://f-droid.org';
 const MIRRORS = ['https://plug-mirror.rcac.purdue.edu', 'https://ftp.agdsn.de'];
 const GITHUB = 'https://github.com';
-const SOURCES = [GITHUB, FDROID, ...MIRRORS];
+const RAW_GITHUB = 'https://raw.githubusercontent.com';
+const SOURCES = [GITHUB, RAW_GITHUB, FDROID, ...MIRRORS];
 // The same release file hosts as Refract. Only GitHub downloads may redirect there.
 const RELEASES = [GITHUB, 'https://release-assets.githubusercontent.com', 'https://objects.githubusercontent.com'];
 const MAX_BYTES = 12 * 1024 * 1024; // Largest pin: Magisk v31.1, 10,679,283 bytes.
@@ -46,7 +47,7 @@ function fetchFrom(target, allowed, signal) {
 
 async function download(source, sha256) {
   const signal = AbortSignal.timeout(30_000);
-  const redirects = source.origin === GITHUB ? RELEASES : [FDROID, ...MIRRORS];
+  const redirects = source.origin === GITHUB ? RELEASES : source.origin === RAW_GITHUB ? [] : [FDROID, ...MIRRORS];
   let target = source;
   for (let hop = 0; hop < 4; hop++) {
     const r = await fetchFrom(target, hop === 0 ? SOURCES : redirects, signal);

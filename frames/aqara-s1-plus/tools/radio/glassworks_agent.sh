@@ -122,6 +122,7 @@ OV_STAGE=$DIR/hotspot-name-module.new
 OV_NEWAPK=$DIR/hotspot-name.apk.new
 HN_PKG=sh.edm.s1kiosk.overlay.hotspotname
 HN_OVERLAY_NAME=S1HotspotName
+export ANIM_DST=/system/media/bootanimation.zip
 
 if [ -n "${GW_AGENT_LIB:-}" ] && [ -f "$GW_AGENT_LIB" ]; then
   # shellcheck disable=SC1090
@@ -1358,7 +1359,9 @@ fw_request() {
   case "$id_" in ""|*[!a-z0-9-]*) fwstat "error request: bad image id"; return 0 ;; esac
   case "$sha_" in *[!0-9a-f]*) sha_="" ;; esac
   [ ${#sha_} -ge 12 ] || { fwstat "error $id_: the request names no image hash"; return 0; }
+  trap - TERM
   fw_do "$id_" "$sha_"
+  trap gw_agent_term TERM
 }
 
 # At start: a flash that was interrupted (the agent was killed, the panel lost power) may have left
@@ -1389,7 +1392,9 @@ fw_recover() {
 fw_init() { # status at start: an interrupted flash, the last verified version, or idle
   mkdir -p "$FW_DIR" && chmod 700 "$FW_DIR"
   if [ -s "$FW_DIR/in-progress" ]; then
+    trap - TERM
     fw_recover
+    trap gw_agent_term TERM
   elif [ -s "$FW_DIR/last" ]; then
     fwstat "$(head -1 "$FW_DIR/last")"
   else
@@ -1580,7 +1585,7 @@ while true; do
     WANT=""; enforce; br_net_off; fw_off
     status error "radio firmware missing after an interrupted flash: flash Aqara stock"
     if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-    sleep ${GWA_SLEEP:-3}; continue
+    gw_sleep ${GWA_SLEEP:-3}; continue
   fi
   # Re-enforce every 3 s, in every mode incl. off: Aqara's boot sequence (zigbee_cpcd_factory ->
   # sys.gateway.config=10, sys.svc.gateway=5 -> ha_matter) and its watchdog (sys.gateway.config=11)
@@ -1607,5 +1612,5 @@ while true; do
   fi
   if [ $FAILS -gt 20 ]; then status error "giving up after repeated failures"; exec sleep 2147483647; fi
   if [ -n "$LOOPS" ]; then LOOPS=$((LOOPS - 1)); [ $LOOPS -le 0 ] && { loops_stop; exit 0; }; fi
-  sleep ${GWA_SLEEP:-3}
+  gw_sleep ${GWA_SLEEP:-3}
 done
