@@ -27,6 +27,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AnimatorScale
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.setPaneTitle
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
@@ -499,6 +500,7 @@ internal class IslandSurfaces {
         if (root is SurfaceView && root.visibility == View.VISIBLE) {
             hidden.getOrPut(root) { watch(root) }
             root.visibility = View.INVISIBLE
+            IslandLoad.surfaceShown(root, false)
         } else if (root is android.view.ViewGroup) {
             for (i in 0 until root.childCount) hide(root.getChildAt(i))
         }
@@ -524,7 +526,10 @@ internal class IslandSurfaces {
     private fun release(restore: Boolean) {
         for ((view, callback) in hidden) {
             view.holder.removeCallback(callback)
-            if (restore && view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
+            if (restore) {
+                if (view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
+                IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+            }
         }
         hidden.clear()
     }

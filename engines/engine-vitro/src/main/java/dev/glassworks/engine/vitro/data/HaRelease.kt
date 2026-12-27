@@ -86,6 +86,9 @@ enum class HaChange(val year: Int, val month: Int) {
      */
     DEFAULT_NAME_FROM_REGISTRY(2026, 11),
 
+    /** Home rooms leave tile names to the cards and label their area power buttons. */
+    HOME_AREA_NAMES(2026, 11),
+
     /** An empty entry in a list of visibility conditions is left out; before, the page broke on it and never showed the card. */
     CONDITION_LIST_LEFTOVERS(2026, 11),
 

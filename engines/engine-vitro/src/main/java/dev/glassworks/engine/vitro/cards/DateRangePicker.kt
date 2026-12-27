@@ -159,7 +159,7 @@ internal class DateRangePicker(
             surface.isClickable = true
             VitroAccess.notAControl(surface)
             surface.background = GradientDrawable().apply {
-                setColor(theme.plainCardColor)
+                setColor(if (sheet) dialogSurface(theme, wide = false, unfiltered = theme.plainCardColor) else theme.plainCardColor)
                 if (sheet) cornerRadii = FloatArray(8) { if (it < 4) radius else 0f }
                 else {
                     cornerRadius = radius

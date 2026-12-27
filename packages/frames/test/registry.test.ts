@@ -57,4 +57,11 @@ describe('the frames registry', () => {
     expect(detectFrameFromIdentity({ hardware: 'rk30board', productVersion: 'ns_relay_4.7.0', packages: [] }))
       .toEqual({ id: 'sonoff-nspanel-pro-gen2', name: 'SONOFF NSPanel Pro (Gen 2)', route: '/sonoff-nspanel-pro-gen2', hasGlassworks: false });
   });
+
+  it('recognizes a Dahua VTH5341G-W by frame id or dedicated app package', () => {
+    expect(detectFrameFromIdentity({ frameId: 'dahua-vth5341g' }))
+      .toEqual({ id: 'dahua-vth5341g', name: 'Dahua VTH5341G-W', route: '/dahua-vth5341g', hasGlassworks: true });
+    expect(detectFrameFromIdentity({ packages: ['dev.glassworks.dahua_vth5341g'] }))
+      .toEqual({ id: 'dahua-vth5341g', name: 'Dahua VTH5341G-W', route: '/dahua-vth5341g', hasGlassworks: true });
+  });
 });

@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "Trådbunden I/O",
+  "dahua_io.detail": "Två trådbundna utgångar, åtta larmingångar och sabotageskydd exponerade till Home Assistant",
+  "dahua_io.off_note": "Trådbundna utgångar och larmingångar är dolda från Home Assistant. Deras fysiska tillstånd är oförändrat.",
+  "dahua_io.output_n": "Utgång {n}",
+  "dahua_io.alarm_input_n": "Larmingång {n}",
+  "dahua_io.tamper": "Sabotage",
+  "dahua_io.triggered": "Utlöst",
+  "dahua_io.clear": "Normal",
+  "dahua_io.unknown": "Okänd"
+}

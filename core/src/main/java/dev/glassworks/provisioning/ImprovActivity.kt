@@ -12,6 +12,7 @@ import dev.glassworks.glassworks
 import dev.glassworks.improv.*
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
+import dev.glassworks.platform.Platform
 
 /**
  * Invisible trampoline for the Improv intent extras (see [ImprovController.handleIntent]):
@@ -26,6 +27,7 @@ import dev.glassworks.pocket.PocketMode
 open class ImprovActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         val extras = intent?.extras
         Log.i("Glassworks.Improv", "ImprovActivity: ${extras?.keySet()?.joinToString()}")
         if (PocketMode.on(this)) { // no service to set Wi-Fi up with, nor a wall panel to set up

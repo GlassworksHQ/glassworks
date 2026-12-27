@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 )
 class CornerHintTest {
     private fun GeckoPinHarness.hint(): CornerHint? = rootChildren().filterIsInstance<CornerHint>().singleOrNull()
-    private fun GeckoPinHarness.menu(): KioskSettingsOverlay = rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+    private fun GeckoPinHarness.menu(): KioskSettingsOverlay? = rootChildren().filterIsInstance<KioskSettingsOverlay>().singleOrNull()
     private fun GeckoPinHarness.setup(): SetupOverlay = rootChildren().filterIsInstance<SetupOverlay>().single()
 
     /** The dashboard, drawn: the page says so as content.js does. */
@@ -52,7 +52,7 @@ class CornerHintTest {
         if (armed) it.armCornerHint()
     })
 
-    private fun GeckoPinHarness.state() = "setup ${setup().isShowing}, loading ${loading.isShowing}, menu ${menu().isShowing}"
+    private fun GeckoPinHarness.state() = "setup ${setup().isShowing}, loading ${loading.isShowing}, menu ${menu()?.isShowing == true}"
 
     private fun tap(v: View, x: Float, y: Float) {
         val t = SystemClock.uptimeMillis()
@@ -84,9 +84,10 @@ class CornerHintTest {
         repeat(SettingsMenu.CORNER_TAPS - 1) { tap(h.activity.window.decorView, 20 * d, 20 * d); assertEquals("a dot for each", it + 1, h.hint()!!.filled) }
         h.advance(SettingsMenu.CORNER_WINDOW_MS + 100)
         assertEquals("too slow: from the start again", 0, h.hint()!!.filled)
+        assertEquals("not built before the gesture", null, h.menu())
         repeat(SettingsMenu.CORNER_TAPS) { tap(h.activity.window.decorView, 20 * d, 20 * d) }
         h.idle()
-        assertTrue("five taps in the corner open the menu", h.menu().isShowing)
+        assertTrue("five taps in the corner open the menu", h.menu()?.isShowing == true)
         assertFalse("and the hint goes", h.hint()!!.isShowing)
         assertFalse(KioskPrefs(h.app).cornerHintArmed)
     }

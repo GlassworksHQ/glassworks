@@ -74,4 +74,14 @@ class SipConfigTest {
         assertNull(SipConfig.target("sip:door@192.0.2.20;transport=tcp", "192.0.2.10"))
         assertNull(SipConfig.target("door station", "192.0.2.10"))
     }
+
+    @Test fun `the call button matches the exact SIP user, regardless of SIP host and transport`() {
+        assertTrue(SipConfig.matchesCaller("sip:8001@VDP", "8001"))
+        assertTrue(SipConfig.matchesCaller("sip:gate@192.0.2.10:5060;transport=udp", "gate"))
+        for (address in listOf("sip:80010@VDP", "8001", "sip:phone@8001", "sip:8001@", "sip:8001@door@VDP")) {
+            assertFalse(address, SipConfig.matchesCaller(address, "8001"))
+        }
+        assertFalse(SipConfig.matchesCaller("sip:door@VDP", ""))
+        assertFalse(SipConfig.matchesCaller("sip:door@VDP", "*"))
+    }
 }
