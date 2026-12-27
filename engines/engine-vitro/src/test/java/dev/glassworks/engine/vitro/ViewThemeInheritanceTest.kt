@@ -15,9 +15,12 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.fallbackReason
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -106,6 +109,20 @@ class ViewThemeInheritanceTest {
         assertEquals(0xff111111.toInt(), edge.backgroundColor)
         assertEquals(0xff1c1c1c.toInt(), edge.cardBackgroundColor)
         assertEquals("#7c3aed", edge.vars["state-light-active-color"])
+    }
+
+    @Test
+    fun onlyNamedRowColorsNeedAThemeCheckBeforeAutoEntitiesFindsAMatch() {
+        val page = paper(dark = false)
+        fun reason(color: String) = page.fallbackReason(LovelaceParser.parseView(0, JSONObject(
+            """{"theme":"Thick edge","cards":[{"type":"custom:auto-entities","card":{"type":"entities","theme":"Probe"},
+                "filter":{"include":[{"domain":"weather","options":{"color":"$color"}}]}}]}""",
+        )))
+        assertNull(reason("oklch(0.7 0.1 150)"))
+        assertNull(reason("amber"))
+        val unreadable = ThemeCatalog.ThemeDefinition(mapOf("amber-color" to "oklch(0.7 0.1 150)"))
+        page.setThemes(page.themeCatalog.copy(themes = page.themeCatalog.themes + ("Paper" to unreadable)))
+        assertNotNull(reason("amber"))
     }
 
     @Test

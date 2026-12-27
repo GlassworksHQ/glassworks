@@ -93,7 +93,8 @@ private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision?
         val parent = viewTheme(view)
         val theme = override?.let { themes().card(parent, it) } ?: parent
         if (theme.themeDeclared.isEmpty()) continue
-        colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
+        // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
+        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
     }

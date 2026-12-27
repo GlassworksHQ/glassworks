@@ -279,8 +279,7 @@ internal object HaStateColor {
      * A missing resolved value for a declared key means a broken var() chain. Let HA draw it.
      */
     fun badgeColor(theme: ResolvedTheme, value: String): Int? {
-        val name = value.removePrefix("var(--").removeSuffix("-color)")
-        if (name !in NAMED && name !in BADGE_THEME_NAMES) return CssColors.parse(value)
+        val name = badgeThemeName(value) ?: return CssColors.parse(value)
         val key = "$name-color"
         theme.vars[key]?.let { return CssColors.parse(it) }
         if (key in theme.themeDeclared) return null
@@ -292,6 +291,9 @@ internal object HaStateColor {
             else -> haNamed(theme, name)
         }
     }
+
+    internal fun badgeThemeName(value: String) = value.removePrefix("var(--").removeSuffix("-color)")
+        .takeIf { it in NAMED || it in BADGE_THEME_NAMES }
 
     private val BADGE_THEME_NAMES = setOf("primary", "accent", "primary-text", "secondary-text")
 
