@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -37,6 +38,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
@@ -113,6 +115,49 @@ class MushroomExactHeightTest {
             assertEquals(13f * ctx.dp, info.secondary.textSize, 0.001f)
             assertEquals(600, card.infoStyle.secondary.weight)
         }
+    }
+
+    private fun largeText() = at(240, mapOf(
+        "ha-font-size-m" to "18px", "ha-font-size-s" to "15px",
+        "ha-font-weight-medium" to "700", "ha-font-weight-normal" to "600",
+        "ha-line-height-normal" to "1.8", "ha-line-height-condensed" to "1.6",
+    ))
+
+    @Test fun tallTemplateLinesShareTheFractionOfTheFirstLine() {
+        val ctx = largeText()
+        fun middle(v: TextView): Float {
+            val fm = v.paint.fontMetrics
+            return v.top + v.baseline + (ceil(fm.descent) - ceil(-fm.ascent)) / 2f
+        }
+        for (vertical in listOf(false, true)) {
+            val card = build(ctx, template(""""primary":"Attic","secondary":"21.5 °C","icon":"mdi:thermometer","vertical":$vertical""")) as TileCardView
+            activity.setContentView(card)
+            ShadowLooper.idleMainLooper()
+            card.lay(486)
+            val info = requireNotNull(card.mushroom)
+            // The distance between the two text centers is half of each CSS line box, rounded at each baseline.
+            assertEquals("vertical=$vertical", (18 * 1.8f + 15 * 1.6f) * ctx.dp / 2, middle(info.secondary) - middle(info.primary), 1f)
+        }
+    }
+
+    @Test fun tallTilesAndTemplatesKeepTheirFractionalHeightsInAStack() {
+        val ctx = largeText()
+        val stack = ExactStackColumn(activity)
+        for (type in listOf("tile", "custom:mushroom-template-card")) {
+            for (vertical in listOf(false, true)) {
+                val card = build(ctx, """{"type":"$type","entity":"light.desk","primary":"Desk","secondary":"On","icon":"mdi:desk","vertical":$vertical}""")
+                stack.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
+                    if (stack.childCount > 0) topMargin = ctx.px(8f)
+                })
+            }
+        }
+        activity.setContentView(stack)
+        ShadowLooper.idleMainLooper()
+        stack.lay(486)
+        // Two 56.4 px rows and two with 66 px of padding, icon and gap, three 8 px gaps and four border overlaps.
+        val height = (4 * 56.4f + 2 * 66 + 3 * 8) * ctx.dp + 4 * border(ctx.dp)
+        assertEquals(height, stack.exactHeightPx, 0.01f)
+        assertEquals(568, stack.height)
     }
 
     @Test fun aHorizontalTemplateGrowsPastItsMinimumForTallerLines() {
