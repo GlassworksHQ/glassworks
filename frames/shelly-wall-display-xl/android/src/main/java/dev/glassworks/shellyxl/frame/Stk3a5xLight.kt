@@ -106,22 +106,24 @@ internal class Stk3a5xLight(
             }
         }
 
+        private val deviceHeader = Regex("""^add\s+device\b""")
         private val name = Regex("""name:\s*"lightsensor-level"""")
+        private val absSection = Regex("""^ABS\s+\(0003\):\s*""")
         private val axis = Regex("""0028\s*:\s*value\s+(\d+)(?:,.*)?""")
 
         fun parseAbsMisc(output: String): Int? {
             var named = false
             var inAbs = false
             for (line in output.lineSequence().map { it.trim() }) {
-                if (line.startsWith("add device")) {
+                if (deviceHeader.containsMatchIn(line)) {
                     named = false
                     inAbs = false
                 }
                 if (line.startsWith("name:")) named = name.matches(line)
                 if (!named) continue
-                if ('(' in line) inAbs = line.startsWith("ABS (0003):")
+                if ('(' in line) inAbs = absSection.containsMatchIn(line)
                 if (inAbs) {
-                    val match = axis.matchEntire(line.removePrefix("ABS (0003):").trimStart()) ?: continue
+                    val match = axis.matchEntire(absSection.replaceFirst(line, "")) ?: continue
                     return match.groupValues[1].toIntOrNull()
                 }
             }
