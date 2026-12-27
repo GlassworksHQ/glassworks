@@ -77,7 +77,7 @@ class ShardDiagnosticsStore(
     }
 
     companion object {
-        private val KEY = Regex("^[a-z][a-z0-9_.-]{0,63}$")
+        private val KEY = Regex("^[a-z0-9_.-]{1,64}$")
         private val WHITESPACE = Regex("\\s+")
 
         private fun clean(text: String, max: Int): String {

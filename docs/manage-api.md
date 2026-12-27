@@ -100,7 +100,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
    ```json
    { "section": "screen", "key": "Turn off when idle", "value": "60" }
    ```
-   Returns `200` with `status` (`"ready"`, `"unchanged"`, `"approval_required"`, `"invalid"`, `"blocked"`, or `"insufficient_scope"`), `current`, `proposed`, `changed`, `restarts`, `requires_confirmation`, `panel_step_required`, and `reason_code`.
+   Returns `200` with `status` (`"ready"`, `"unchanged"`, `"approval_required"`, `"invalid"`, `"blocked"`, or `"insufficient_scope"`), `valid`, `allowed`, `panel_step_required`, and `current`. Conditional fields depend on `status`: `proposed`, `changed`, `restarts`, and `requires_confirmation` are present when `valid == true` (omitted on `"invalid"` and `"blocked"`), `confirmation` is included when `requires_confirmation == true`, and `reason_code` / `problem` are included on `"invalid"`, `"blocked"`, and `"insufficient_scope"` (omitted on `"ready"`, `"unchanged"`, and `"approval_required"`).
 2. **Apply (`POST /manage/api/settings`) with `Idempotency-Key`:**
    ```http
    POST /manage/api/settings HTTP/1.1

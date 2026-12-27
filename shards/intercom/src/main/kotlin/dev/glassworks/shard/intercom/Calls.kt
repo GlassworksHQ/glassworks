@@ -185,12 +185,11 @@ class Calls(
             is SipEvent.Video -> if (s is State.InCall && e.id == s.id) videoChanged(s, e.media)
             is SipEvent.CameraRefused -> cameraLost(e.id)
             is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
-                val reconfigured = diagnostics.firstFrameDisplayed && (diagnostics.width != e.width || diagnostics.height != e.height)
                 updateDiagnostics(diagnostics.copy(
                     decoderConfigured = true,
                     width = e.width,
                     height = e.height,
-                    firstFrameDisplayed = if (reconfigured) false else diagnostics.firstFrameDisplayed,
+                    firstFrameDisplayed = false,
                 ))
                 screen.videoSize(s.video, e.width, e.height)
             }

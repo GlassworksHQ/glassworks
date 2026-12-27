@@ -1268,13 +1268,15 @@ class ManageServer(
                     logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
                     securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
                 } else {
+                    val checkedHa = kept[s.id]?.haBase
                     val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
-                    if (denied != null) {
+                    val currentHa = haBase()?.trim()?.trimEnd('/')
+                    if (denied != null || checkedHa == null || currentHa != checkedHa) {
                         logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
-                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied)
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied ?: manageText("manage.api.changed"))
                     } else {
                         val id = req.form["id"].orEmpty()
-                        val approved = pendingEnrollments.approve(id, clients, who(s), haBase())
+                        val approved = pendingEnrollments.approve(id, clients, who(s), checkedHa)
                         if (approved != null) {
                             logClients("${who(s)} approved API client ${approved.name} (${approved.id}, scopes: ${approved.scopes.map { it.wire }.sorted().joinToString(", ")})")
                             HttpResponse.seeOther("/security?done=clientapproved")

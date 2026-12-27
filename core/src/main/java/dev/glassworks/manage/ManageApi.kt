@@ -941,10 +941,12 @@ class ManageApi(
             return json(req, code, body)
         }
         val fingerprint = ApiIdempotency.fingerprint("POST", SETTINGS, section.id, resolvedKey, normalized)
+        val rawFingerprint = ApiIdempotency.fingerprint("POST", SETTINGS, sectionId, path ?: key, raw)
         return idempotency.execute(
             owner = owner,
             requestId = requestId,
             fingerprint = fingerprint,
+            altFingerprint = rawFingerprint,
             onHit = { statusCode, body -> json(req, statusCode, JSONObject(body.toString()).put("replayed", true)) },
             onConflict = { error(req, 409, "idempotency_conflict", manageText("manage.api.idempotencyConflict")) },
             onPersistenceFailed = { error(req, 500, "persistence_failed", manageText("manage.auth.temporary")) },

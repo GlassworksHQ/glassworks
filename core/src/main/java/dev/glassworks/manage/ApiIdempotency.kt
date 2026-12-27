@@ -35,25 +35,29 @@ class ApiIdempotency(
     private data class Entry(
         val key: String,
         val fingerprint: String,
+        val altFingerprint: String?,
         val status: Int,
         val body: String,
         val atMs: Long,
     )
 
     private val entries = LinkedHashMap<String, Entry>()
-    private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    /** Fixed-size lock stripes prevent unbounded lock-map growth across lifetime request IDs. */
+    private val stripes = Array(16) { Any() }
 
     init { load() }
 
     /**
      * Runs [action] serialized per `(owner, requestId)` so concurrent retries with the same key cannot double-apply.
      * Writes a durable in-flight reservation before mutating so unwritable storage fails cleanly before any change.
-     * Stored response bodies are redacted via [Redact.text] before writing to disk.
+     * Pending (`202`) outcomes retain their reservation so retries do not cancel or duplicate an in-flight write;
+     * error (`>= 400`) outcomes release the reservation. Stored response bodies are redacted via [Redact.text].
      */
     fun <T> execute(
         owner: String,
         requestId: String,
         fingerprint: String,
+        altFingerprint: String? = null,
         onHit: (Int, JSONObject) -> T,
         onConflict: () -> T,
         onPersistenceFailed: () -> T,
@@ -61,18 +65,21 @@ class ApiIdempotency(
         onResult: (Int, JSONObject) -> T,
     ): T {
         val k = compositeKey(owner, requestId)
-        val lock = keyLocks.computeIfAbsent(k) { Any() }
+        val lock = stripes[(k.hashCode() and 0x7fffffff) % stripes.size]
         return synchronized(lock) {
-            when (val seen = lookup(owner, requestId, fingerprint)) {
+            when (val seen = lookup(owner, requestId, fingerprint, altFingerprint)) {
                 is Result.Hit -> onHit(seen.status, seen.body)
                 Result.Conflict -> onConflict()
                 Result.Miss -> {
-                    if (!reserve(owner, requestId, fingerprint)) return@synchronized onPersistenceFailed()
+                    if (!reserve(owner, requestId, fingerprint, altFingerprint)) return@synchronized onPersistenceFailed()
                     val (status, body, persist) = action()
                     if (persist) {
                         val safe = redactJson(body)
-                        if (!record(owner, requestId, fingerprint, status, safe)) return@synchronized onPersistenceFailed()
+                        if (!record(owner, requestId, fingerprint, status, safe, altFingerprint)) return@synchronized onPersistenceFailed()
                         onResult(status, safe)
+                    } else if (status == 202) {
+                        // Keep the durable reservation while the async write is still in progress.
+                        onResult(status, body)
                     } else {
                         unreserve(owner, requestId)
                         onResult(status, body)
@@ -83,11 +90,14 @@ class ApiIdempotency(
     }
 
     @Synchronized
-    private fun reserve(owner: String, requestId: String, fingerprint: String): Boolean {
+    private fun reserve(owner: String, requestId: String, fingerprint: String, altFingerprint: String?): Boolean {
         prune()
         val k = compositeKey(owner, requestId)
         val snapshot = LinkedHashMap(entries)
-        entries[k] = Entry(k, fingerprint, 202, JSONObject().put("pending", true).put("status", "pending").toString(), clock())
+        entries[k] = Entry(
+            k, fingerprint, altFingerprint?.takeIf { it != fingerprint },
+            202, JSONObject().put("pending", true).put("status", "pending").toString(), clock(),
+        )
         while (entries.size > maxEntries) entries.remove(entries.keys.first())
         if (!save()) {
             entries.clear()
@@ -103,22 +113,35 @@ class ApiIdempotency(
     }
 
     @Synchronized
-    fun lookup(owner: String, requestId: String, fingerprint: String): Result {
+    fun lookup(owner: String, requestId: String, fingerprint: String, altFingerprint: String? = null): Result {
         prune()
         val k = compositeKey(owner, requestId)
         val existing = entries[k] ?: return Result.Miss
-        if (existing.fingerprint != fingerprint) return Result.Conflict
+        val matches = existing.fingerprint == fingerprint ||
+            (existing.altFingerprint != null && existing.altFingerprint == fingerprint) ||
+            (altFingerprint != null && (existing.fingerprint == altFingerprint || existing.altFingerprint == altFingerprint))
+        if (!matches) return Result.Conflict
         val json = runCatching { JSONObject(existing.body) }.getOrNull() ?: return Result.Miss
         return Result.Hit(existing.status, json)
     }
 
     @Synchronized
-    fun record(owner: String, requestId: String, fingerprint: String, status: Int, body: JSONObject): Boolean {
+    fun record(
+        owner: String,
+        requestId: String,
+        fingerprint: String,
+        status: Int,
+        body: JSONObject,
+        altFingerprint: String? = null,
+    ): Boolean {
         prune()
         val k = compositeKey(owner, requestId)
         val snapshot = LinkedHashMap(entries)
         entries.remove(k)
-        entries[k] = Entry(k, fingerprint, status, redactJson(body).toString(), clock())
+        entries[k] = Entry(
+            k, fingerprint, altFingerprint?.takeIf { it != fingerprint },
+            status, redactJson(body).toString(), clock(),
+        )
         while (entries.size > maxEntries) entries.remove(entries.keys.first())
         if (!save()) {
             entries.clear()
@@ -141,7 +164,6 @@ class ApiIdempotency(
     @Synchronized
     fun clear() {
         entries.clear()
-        keyLocks.clear()
         val f = file ?: return
         runCatching { if (f.exists()) f.delete() }
     }
@@ -162,6 +184,7 @@ class ApiIdempotency(
                 val e = Entry(
                     key = o.getString("k"),
                     fingerprint = o.getString("fp"),
+                    altFingerprint = o.optString("afp").ifEmpty { null },
                     status = o.getInt("st"),
                     body = o.getString("b"),
                     atMs = o.getLong("at"),
@@ -177,7 +200,9 @@ class ApiIdempotency(
         val f = file ?: return true
         val arr = JSONArray()
         for (e in entries.values) {
-            arr.put(JSONObject().put("k", e.key).put("fp", e.fingerprint).put("st", e.status).put("b", e.body).put("at", e.atMs))
+            val row = JSONObject().put("k", e.key).put("fp", e.fingerprint).put("st", e.status).put("b", e.body).put("at", e.atMs)
+            if (e.altFingerprint != null) row.put("afp", e.altFingerprint)
+            arr.put(row)
         }
         return runCatching {
             f.parentFile?.mkdirs()

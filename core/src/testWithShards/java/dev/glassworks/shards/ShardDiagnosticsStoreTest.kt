@@ -54,16 +54,18 @@ class ShardDiagnosticsStoreTest {
         assertEquals("<removed>", snap.fields["password"])
         assertTrue(snap.fields["a_long_value"]!!.length <= ShardDiagnostics.MAX_VALUE_LENGTH)
 
-        // Summary-only truncation sets truncated=true even with zero fields.
+        // Summary-only truncation sets truncated=true even with zero fields, and SDK-allowed keys like "1" and "_stage" are kept.
         store.publish(
             ShardDiagnostics.Snapshot(
                 schemaVersion = 1,
                 state = ShardStatus.State.OK,
                 summary = "s".repeat(ShardDiagnostics.MAX_SUMMARY_LENGTH + 5),
-                fields = emptyMap(),
+                fields = mapOf("1" to "a", "_stage" to "b"),
             ),
         )
         assertTrue(store.current!!.truncated)
+        assertEquals("a", store.current!!.fields["1"])
+        assertEquals("b", store.current!!.fields["_stage"])
     }
 
     @Test fun `stop clears diagnostics and ignores later publishes`() {
