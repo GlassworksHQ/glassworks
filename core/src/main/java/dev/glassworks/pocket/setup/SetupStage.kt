@@ -180,7 +180,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     /** Schedules early linking of the light spread's GPU programs once Pocket setup has opened and settled. */
     private fun scheduleWarm() {
         removeCallbacks(warmLamp)
-        if (welcome != null || !sky.lamp.awake || !isAttachedToWindow || pose == Pose.LAUNCH ||
+        if (welcome != null || !sky.lamp.awake || pose == Pose.LAUNCH ||
             !AppWindow.movingShaders || !Motion.animatorsOn(context)) return
         postDelayed(warmLamp, WARM_DELAY_MS)
     }

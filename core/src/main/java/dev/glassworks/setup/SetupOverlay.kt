@@ -971,7 +971,8 @@ class SetupOverlay(
     private fun scheduleWarm() {
         removeCallbacks(warmLamp)
         if (!isShowing || !screenOn || seen < 1f || welcoming || leavingWelcome || arriving || unfolding ||
-            model?.step == SetupFlow.DONE || SetupMove.LIGHT !in can || !AppWindow.movingShaders || !moves()) return
+            model?.step == SetupFlow.DONE || SetupMove.LIGHT !in can || !AppWindow.movingShaders ||
+            !Motion.animatorsOn(context)) return
         postDelayed(warmLamp, WARM_DELAY_MS)
     }
 

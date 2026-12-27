@@ -293,12 +293,13 @@ class Uplight(context: Context) : View(context) {
             xfermode = behind
         }
         val haze = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(0f, 0f, 1f, intArrayOf(0, 0, 0), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            // Distinct 32-bit stops with alpha = 0 so Skia never collapses the gradient into a solid color shader.
+            shader = RadialGradient(0f, 0f, 1f, intArrayOf(0x00000000, 0x00010101, 0x00020202), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
             alpha = 1
             xfermode = behind
         }
         val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0, 0, 0), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
+            shader = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(0x00000000, 0x00010101, 0x00020202), floatArrayOf(0f, .5f, 1f), Shader.TileMode.CLAMP)
             alpha = 1
             xfermode = behind
         }
