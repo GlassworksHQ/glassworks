@@ -19,6 +19,7 @@ import dev.glassworks.shard.Setting
 import dev.glassworks.shard.SettingEntity
 import dev.glassworks.shard.Shard
 import dev.glassworks.shard.ShardContext
+import dev.glassworks.shard.ShardDiagnostics
 import dev.glassworks.shard.ShardEvent
 import dev.glassworks.shard.ShardStatus
 import java.util.concurrent.ExecutorService
@@ -138,7 +139,10 @@ class IntercomShard(
         this.camera = camera
         calls = Calls(
             s, shard.microphone, shard.speaker, screen, makeRinger(shard.appContext), thread,
-            changed = shard::publishStates,
+            changed = {
+                shard.publishStates()
+                publishDiagnostics()
+            },
             rang = { shard.sendEvent(ring, RING) },
             log = { Log.i(TAG, it) },
             registration = { ok, why ->
@@ -151,6 +155,7 @@ class IntercomShard(
             camera = camera,
             actionConfig = ::actionConfig,
             actionPressed = { shard.sendEvent(callAction, PRESS) },
+            onDiagnostics = { publishDiagnostics(it) },
         )
         network = makeNetwork(shard.appContext)
         network.start({ ips ->
@@ -479,6 +484,7 @@ class IntercomShard(
         }
         // The same line, on the Shards page (#2492).
         shard.status.show(line, state)
+        publishDiagnostics()
         val pairingNow = pairingLine
         shard.settings.show(p?.rows(pairingNow?.text, pairingNow?.askingHere == true).orEmpty() + listOfNotNull(
             cameraSetting(),
@@ -497,6 +503,55 @@ class IntercomShard(
                 Setting.Option(CallAction.IN_CALL, w("intercom.action.in_call")),
             ), CallAction.BOTH, SettingEntity.NONE),
         ))
+    }
+
+    /**
+     * Publishes redacted, machine-readable SIP and video call diagnostics through [ShardContext.diagnostics] (#4812).
+     * Exposes no credentials, caller names/URIs, SDP, audio, video frames, or door controls.
+     */
+    private fun publishDiagnostics(video: Calls.VideoDiagnostics = calls?.diagnostics ?: Calls.VideoDiagnostics()) {
+        if (!::shard.isInitialized || shard.apiVersion < 2) return
+        val regStatus = status
+        val regCode = when (regStatus) {
+            Status.NotSetUp -> "not_configured"
+            Status.Registering -> "registering"
+            Status.Registered -> "registered"
+            is Status.Failed -> "failed"
+            Status.Unavailable -> "unavailable"
+        }
+        val callState = calls?.state?.word ?: Calls.State.Idle.word
+        val diagState = when {
+            regStatus is Status.Failed || regStatus is Status.Unavailable || video.isProblem -> ShardStatus.State.PROBLEM
+            regStatus is Status.Registering || callState == "ringing" || callState == "calling" -> ShardStatus.State.WORKING
+            else -> ShardStatus.State.OK
+        }
+        val summary = when {
+            video.scope != "none" && video.audioEstablished -> "video_${video.diagnosis}"
+            regStatus is Status.NotSetUp && panels != null -> "panels_only"
+            else -> regCode
+        }
+        val fields = linkedMapOf(
+            "sip_registration" to regCode,
+            "panels_ready" to (panels != null).toString(),
+            "call_state" to callState,
+            "call_scope" to video.scope,
+            "call_direction" to video.direction,
+            "audio_established" to video.audioEstablished.toString(),
+            "video_offered" to video.videoOffered.toString(),
+            "video_direction" to video.videoDirection,
+            "video_packets_received" to video.packetsReceived.toString(),
+            "video_packets_dropped" to video.packetsDropped.toString(),
+            "video_surface_attached" to video.surfaceAttached.toString(),
+            "video_decoder_configured" to video.decoderConfigured.toString(),
+            "video_first_frame_displayed" to video.firstFrameDisplayed.toString(),
+            "video_width" to video.width.toString(),
+            "video_height" to video.height.toString(),
+            "video_diagnosis" to video.diagnosis,
+        )
+        if (regStatus is Status.Failed && regStatus.why.isNotBlank()) {
+            fields["sip_registration_detail"] = regStatus.why.take(60)
+        }
+        shard.diagnostics.publish(ShardDiagnostics.Snapshot(DIAGNOSTICS_SCHEMA, diagState, summary, fields))
     }
 
     /**
@@ -531,5 +586,6 @@ class IntercomShard(
         const val HA_MIN_MS = 10_000L
         const val EXPIRE_EVERY_S = 5L
         const val BIND_MAX_S = 60L
+        const val DIAGNOSTICS_SCHEMA = 1
     }
 }
