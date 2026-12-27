@@ -1129,13 +1129,17 @@ class ParityGatesTest {
                 else -> 0
             })
         }
-        fun problems(last: Int) = ParityGates.placeProblems(
-            listOf(pair), image(1, 34), 40, 30, 1, image(5, last), 40, 30, 5, 0.75f,
+        fun problems(web: Int, vitro: Int) = ParityGates.placeProblems(
+            listOf(pair), image(1, web), 40, 30, 1, image(5, vitro), 40, 30, 5, 0.75f,
         )
+        // Last-row contrast in four captures of the same sidebar. Only GeckoView varied.
+        assertEquals("CI heading", emptyList<String>(), problems(34, 29))
+        assertEquals("Emulator heading", emptyList<String>(), problems(29, 29))
+        assertEquals("Emulator picture", emptyList<String>(), problems(34, 29))
+        assertEquals("CI tiles", emptyList<String>(), problems(29, 29))
         val cut = listOf("cut off at the bottom: “Overview” ends 1 device px above the web's")
-        assertEquals(cut, problems(0))
-        assertEquals(cut, problems(6))
-        assertEquals(emptyList<String>(), problems(29))
+        assertEquals(cut, problems(34, 0))
+        assertEquals(cut, problems(34, 6))
     }
 
     @Test
