@@ -784,7 +784,9 @@ fi
 if [ -f "$T/busy_first" ] && [ "$1" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; then exit 1; fi
 if [ -f "$T/fail_first" ] && { [ "$1" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ] || [ "$2" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; }; then exit 1; fi
 if [ -f "$T/hang" ]; then exec sleep 10; fi'
-mock bb 'cmd=$1; shift
+cat > "$T/bin/bb" <<'MOCK'
+#!/bin/sh
+cmd=$1; shift
 case "$cmd" in
   kill)
     echo "$*" >> "$T/actions"
@@ -804,7 +806,9 @@ case "$cmd" in
     exec /usr/bin/timeout --foreground $sig "$dur" "$@" ;;
   awk) exec awk "$@" ;;
   *) exit 1 ;;
-esac'
+esac
+MOCK
+chmod +x "$T/bin/bb"
 sed -e "s|^proc=/proc\$|proc=$T/proc|" -e "s|^data_root=/data\$|data_root=$T/data|" -e 's|^dst_root=""$|dst_root='"$T"'/fs|' \
   "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
 
