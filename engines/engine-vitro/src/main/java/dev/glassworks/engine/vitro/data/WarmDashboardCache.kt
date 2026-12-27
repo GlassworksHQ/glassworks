@@ -56,6 +56,16 @@ internal class WarmDashboardCache(
         override fun hashCode() = 31 * digest.hashCode() + epoch
         override fun toString() = "Key(${digest.take(8)}…)"
 
+        /** Require both role flags and the authenticated identity on the current connection. */
+        fun home(client: HaDashboardClient): Key? {
+            val id = client.knownUserId ?: return null
+            val user = client.currentUser
+            if (id != user.opt("id")) return null
+            val admin = user.opt("is_admin") as? Boolean ?: return null
+            val owner = user.opt("is_owner") as? Boolean ?: return null
+            return home(id, admin, owner, client.haVersion)
+        }
+
         /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */
         fun home(user: String, admin: Boolean, owner: Boolean, version: String): Key? {
             if (epoch != HaPageData.warmStartEpoch || user.isBlank() || version.isBlank()) return null

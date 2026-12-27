@@ -93,17 +93,11 @@ internal class WarmStart(
         if (path == HomeDashboardStrategy.PANEL) homeRequested() else take()
     }
 
-    /** The authenticated user on this connection, including the exact role and HA release used to generate Home. */
     private fun homeKey(): WarmDashboardCache.Key? {
         val signIn = key ?: return null
         val c = client() ?: return null
         if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
-        val id = c.knownUserId ?: return null
-        val user = c.currentUser
-        if (id != user.opt("id")) return null
-        val admin = user.opt("is_admin") as? Boolean ?: return null
-        val owner = user.opt("is_owner") as? Boolean ?: return null
-        return signIn.home(id, admin, owner, c.haVersion)
+        return signIn.home(c)
     }
 
     private fun readableHome(): WarmDashboardCache.Key? {
