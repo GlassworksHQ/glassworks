@@ -5,8 +5,8 @@
   Read, check, sign and write a <code>.gwp</code>, the signed zip a shard ships in.
 </p>
 
-> **Developer preview.** Shards are beta and coming in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)).
-> The format can still change before 1.2 ships, and nothing is on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); published on Maven
+> Central as `dev.glassworks:shard-format:0.1.0`.
 
 A [shard](../../docs/design/shards/README.md) is an add-on a panel owner installs: code from someone else that runs
 inside Glassworks. It ships as one `.gwp` file. This library is that format: the

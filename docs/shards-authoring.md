@@ -1,8 +1,8 @@
 # Writing a shard
 
-> **Beta: a developer preview.** Shards arrived in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)),
-> and panels install yours from the Manage page. The SDK, the plugin and the package format can still change, and none
-> of them is on Maven Central yet.
+> **Beta.** Shards arrived in Glassworks 1.2 ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)),
+> and panels install yours from the Manage page. The SDK, plugin, and package format are live on Maven Central (`0.1.0`)
+> and still in beta.
 
 **Where shards run.** Use the GitHub or Kiln version of Glassworks to test or install a shard.
 The Google Play version can't install a shard: Play lets an app run only code that came with it from Play. It
@@ -29,9 +29,8 @@ npx @glassworks/shard check          # what a panel and the marketplace check
 You need **JDK 17** or later and the Android SDK (Android Studio brings it). You don't need an Android device until you
 want to try your shard on a real panel. `npx @glassworks/shard doctor` says what's missing.
 
-> **Until the libraries are on Maven Central,** build them from a Glassworks checkout first
-> (`./gradlew publishToMavenLocal`), run the tool from there (`node packages/shard-cli/src/cli.ts`), and add `--local` to
-> each command.
+> **Testing against an unreleased Glassworks checkout:** run `./gradlew publishToMavenLocal` in the Glassworks checkout
+> and pass `--local` to `@glassworks/shard` (or `-Pglassworks.mavenLocal` to Gradle).
 
 There are three templates: `card` (a button in Home Assistant shows a card on the panel), `action` (Home Assistant asks a
 question and gets the answer back) and `screensaver`. A new project has tests, a workflow that builds and releases it, and
@@ -92,10 +91,6 @@ dependencies {
 }
 ```
 
-**Today, before 1.2:** the SDK, the package format and the plugin aren't on Maven Central yet. Publish them from a
-Glassworks checkout and build with `-Pglassworks.mavenLocal` first, as described just below, after the settings. Once
-they're published, the setup here is all you need.
-
 The plugin, the SDK and D8 come from Maven Central and Google's repository, so `settings.gradle.kts` lists them for
 plugins and for dependencies alike, as the template's does:
 
@@ -122,25 +117,18 @@ Then:
 ./gradlew assemble
 ```
 
-Until the libraries are on Maven Central, build against a Glassworks checkout, as CI does:
+To build against an unreleased local Glassworks checkout instead of Maven Central (as CI does), publish to Maven local
+and pass `-Pglassworks.mavenLocal`:
 
 ```sh
-# In the Glassworks checkout, once (and again after you update it):
+# In the Glassworks checkout:
 ./gradlew publishToMavenLocal
-# The template, from the checkout:
+# In your shard (or the hello template):
 ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
 ```
 
-The template has no Gradle wrapper of its own. In your own copy, run `gradle wrapper --gradle-version 9.8.1` once, or
-build it with the checkout's wrapper and `-p <your folder>`:
-
-```sh
-# From the checkout, for a copy at ~/my-shard:
-./gradlew -p ~/my-shard -Pglassworks.mavenLocal assemble
-```
-
-Keep `-Pglassworks.mavenLocal` until the libraries are published: the template's `settings.gradle.kts` then adds Maven
-local for `dev.glassworks` only.
+The `shards/hello` template has no Gradle wrapper of its own; projects created with `npx @glassworks/shard new` include
+one. In a copied template, run `gradle wrapper --gradle-version 9.8.1` once.
 
 What goes in the package:
 
