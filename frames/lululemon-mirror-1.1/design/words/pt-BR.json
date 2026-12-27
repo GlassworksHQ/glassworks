@@ -55,12 +55,12 @@
       "factory": {
         "title": "Restaurar a inicialização original do Mirror",
         "detail": "Coloca de volta o software de inicialização do seu backup para o Mirror voltar a iniciar no próprio sistema. Os dados dos apps continuam intactos, a menos que você restaure um backup completo da eMMC à mão.",
-        "restored": "Seu Mirror está reiniciando no Mirror OS original pelo boot_a intacto."
+        "restored": "Seu Mirror está reiniciando no próprio sistema."
       },
       "keep": {
         "title": "Reativar os apps do Mirror e restaurar a inicialização",
         "detail": "Reativa os próprios apps do Mirror, remove o Glassworks e coloca de volta o software de inicialização do seu backup.",
-        "restored": "Seu Mirror está reiniciando no Mirror OS original com os apps originais ativados."
+        "restored": "Seu Mirror está reiniciando no próprio sistema com seus apps ativados."
       },
       "giveBack": {
         "lede": "Deixe o Mirror ligado e conectado por USB. O Kiln reativa os apps do Mirror e remove o Glassworks antes de restaurar o boot_b e apagar o ambiente U-Boot.",
