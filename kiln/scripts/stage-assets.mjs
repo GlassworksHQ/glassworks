@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { downloadPinned } from './download-pinned.mjs';
 
 const WEB = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const REPO = resolve(WEB, '..');
@@ -162,12 +163,6 @@ const DYNAMIC_APKS = new Set(
 );
 const sha = (b) => createHash('sha256').update(b).digest('hex');
 
-async function download(url) {
-  const r = await fetch(url, { redirect: 'follow', headers: { 'user-agent': 's1-unleashed-installer-build' } });
-  if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
-  return Buffer.from(await r.arrayBuffer());
-}
-
 rmSync(join(OUT, 'blobs'), { recursive: true, force: true });
 mkdirSync(join(OUT, 'blobs'), { recursive: true });
 const manifest = [];
@@ -178,9 +173,9 @@ for (const a of assets) {
   if (REMOTE && DYNAMIC_APKS.has(a.name)) continue;
   let data;
   if (pinned) {
-    data = await download(pinned.url);
-    if (sha(data) !== pinned.sha256) { console.error(`BAD SHA-256 ${a.name}: ${pinned.url} is ${sha(data)}, expected ${pinned.sha256}`); process.exit(1); }
-    a.license = pinned.license; a.source = pinned.source; a.file = pinned.url;
+    const verified = await downloadPinned(pinned);
+    data = verified.data;
+    a.license = pinned.license; a.source = pinned.source; a.file = verified.url;
   } else {
     if (!existsSync(a.file)) {
       if (REMOTE && (a.name === 'keyboard-apk' || a.remoteOptional)) continue;
