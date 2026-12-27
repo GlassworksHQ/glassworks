@@ -245,7 +245,7 @@ internal class EnterCodeView(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 cornerRadii = if (wide) FloatArray(8) { radius } else floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)
             }
             clipToOutline = true

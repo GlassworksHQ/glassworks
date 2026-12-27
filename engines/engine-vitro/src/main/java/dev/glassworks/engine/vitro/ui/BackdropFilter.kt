@@ -18,6 +18,35 @@ internal class BackdropFilter(val blurPx: Float, val before: List<ColorMatrix>, 
         private val LENGTH = Regex("""([0-9]*\.?[0-9]+)px""")
         private val AMOUNT = Regex("""[0-9]*\.?[0-9]+%?""")
 
+        private val RADIUS = Regex("""([0-9]*\.?[0-9]+)(px|em|rem)?""")
+        private val ZERO_PRODUCT = Regex("""blur\(\s*calc\(\s*0\s*\*\s*[0-9]*\.?[0-9]+(?:px|em|rem)\s*\)\s*\)""")
+
+        /** Dialogs need only know if a valid filter blurs. Frosted Glass appends a zero-length calc to its blur. */
+        fun hasBlur(css: String?): Boolean {
+            if (css == null) return false
+            val value = css.trim().lowercase(java.util.Locale.ROOT)
+            var at = 0
+            var blurs = false
+            while (at < value.length) {
+                val zero = ZERO_PRODUCT.matchAt(value, at)
+                if (zero != null) {
+                    at = zero.range.last + 1
+                } else {
+                    val function = FUNCTION.matchAt(value, at) ?: return false
+                    val (name, amount) = function.destructured
+                    if (name == "blur" && amount.isNotEmpty()) {
+                        val length = RADIUS.matchEntire(amount) ?: return false
+                        val radius = length.groupValues[1].toFloatOrNull() ?: return false
+                        if (!radius.isFinite() || radius > 0f && length.groupValues[2].isEmpty()) return false
+                        if (radius > 0f) blurs = true
+                    } else if (name != "blur" && (name !in COLORS || amount.isNotEmpty() && !AMOUNT.matches(amount))) return false
+                    at = function.range.last + 1
+                }
+                while (at < value.length && value[at].isWhitespace()) at++
+            }
+            return blurs
+        }
+
         /** GeckoView blurs no wider (`MAX_BLUR_RADIUS`, WebRender's picture.rs). */
         private const val WIDEST = 100f
 

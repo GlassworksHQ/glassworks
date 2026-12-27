@@ -26,6 +26,9 @@ import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeBackground
+import dev.glassworks.engine.vitro.theme.ThemeDefaults
+import dev.glassworks.engine.vitro.ui.BackdropFilter
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.span
@@ -144,13 +147,22 @@ internal fun Window.keepPanelFullscreen(context: Context): Boolean {
  */
 internal fun View.avoidKeyboard() = onKeyboardCovers { setPadding(0, 0, 0, it) }
 
-/**
- * HA's dialog surface: `--ha-dialog-surface-background`, else `--card-background-color` (never `--ha-card-background`).
- */
-internal fun dialogSurface(theme: ResolvedTheme): Int =
-    ThemeResolver.parseColor(theme.vars["ha-dialog-surface-background"])
-        ?: ThemeResolver.parseColor(theme.vars["card-background-color"])
+/** Keep dashboard text from showing through a surface that HA would blur (#4648). */
+internal fun dialogSurface(theme: ResolvedTheme, wide: Boolean = true): Int {
+    val vars = theme.vars
+    val dialog = ThemeResolver.parseColor(vars["ha-dialog-surface-background"])
+        ?: ThemeResolver.parseColor(vars["card-background-color"])
         ?: theme.plainCardColor
+    val filter = if (wide) null else vars["ha-bottom-sheet-surface-backdrop-filter"]
+    if (!BackdropFilter.hasBlur(filter ?: vars["ha-dialog-surface-backdrop-filter"])) return dialog
+    val surface = if (wide) dialog else ThemeResolver.parseColor(vars["ha-bottom-sheet-surface-background"]) ?: dialog
+    if (Color.alpha(surface) == 255) return surface
+
+    // A picture or gradient has the theme's page color underneath. Even that color can be transparent.
+    val page = (theme.background as? ThemeBackground.Solid)?.color ?: theme.color("primary-background-color")
+    val base = ThemeDefaults.color("primary-background-color", theme.dark)!!
+    return ThemeResolver.over(surface, ThemeResolver.over(page, base))!!
+}
 
 /**
  * HA's dialog surface: in dialog mode ([wide]) as tall as its content, at most the window's height less 48 px (its 40 px
@@ -172,7 +184,7 @@ internal class DialogSurface(
     fun style(theme: ResolvedTheme, dialog: Boolean, radius: Float) {
         wide = dialog
         background = GradientDrawable().apply {
-            setColor(dialogSurface(theme))
+            setColor(dialogSurface(theme, wide))
             // A single radius gives a round-rect outline that clips sticky footers even before Android 13.
             if (wide) cornerRadius = radius
             else cornerRadii = floatArrayOf(radius, radius, radius, radius, 0f, 0f, 0f, 0f)

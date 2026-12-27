@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.cards.LogbookEntry
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
+import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.cards.dialogSurface
 import dev.glassworks.engine.vitro.cards.UpdateBackupDialog
 import dev.glassworks.engine.vitro.data.EntityState
@@ -67,6 +68,8 @@ class DialogThemeTest {
     private var toggled = 0
 
     private val catalog = ThemeCatalog.parse(JSONObject("""{"default_theme": "default", "themes": {
+        "Frost": {"ha-dialog-surface-backdrop-filter": "blur(10px)", "ha-dialog-surface-background": "transparent",
+                  "modes": {"light": {"primary-background-color": "#fafafa"}, "dark": {"primary-background-color": "#111111"}}},
         "Page": {"card-background-color": "#112233", "primary-text-color": "#ddeeff", "ha-dialog-border-radius": "6px"},
         "View": {"card-background-color": "#445566", "primary-text-color": "#ffcc00", "ha-dialog-border-radius": "30px"},
         "Card": {"card-background-color": "#778899", "primary-text-color": "#00ffcc", "ha-dialog-border-radius": "1px"},
@@ -113,6 +116,67 @@ class DialogThemeTest {
     }
 
     private fun latest(): View = ShadowDialog.getLatestDialog().window!!.decorView
+
+    private fun glass(filter: String?, surface: String = "rgba(255, 255, 255, 0.5)", page: String = "#000000",
+                      sheet: String? = null, wallpaper: String? = null, dark: Boolean = true, sheetColor: String? = null): ResolvedTheme {
+        val vars = mapOf(
+            "ha-dialog-surface-backdrop-filter" to filter, "ha-bottom-sheet-surface-backdrop-filter" to sheet,
+            "ha-dialog-surface-background" to surface, "ha-bottom-sheet-surface-background" to sheetColor,
+            "primary-background-color" to page, "lovelace-background" to wallpaper,
+            "ha-dialog-scrim-backdrop-filter" to "blur(8px)", "popup" to "blur(18px) saturate(1.2)",
+        ).mapNotNull { (name, value) -> value?.let { name to it } }.toMap()
+        return ThemeResolver.resolve(ThemeCatalog("t", themes = mapOf("t" to ThemeCatalog.ThemeDefinition(vars))), dark, "t")
+    }
+
+    @Test fun onlyARealSurfaceBlurHidesTheDashboard() {
+        for (css in listOf(null, "none", "", "saturate(2)", "blur()", "blur(0.0px)", "blur(-1px)", "blur(4)",
+            "blur(4px) contrast(bad)", "blur(3px", "blu blur(0px)r(3px)", "blur(4px) blur(calc(0 * garbage))")) {
+            assertEquals(css, 0x80FFFFFF.toInt(), dialogSurface(glass(css)))
+        }
+        for (css in listOf("blur(12px)", "BLUR(.5rem)", "blur(2px) saturate(170%)", "var(--popup) blur(calc(0 * var(--ha-space-1)))")) {
+            assertEquals(css, 0xFF808080.toInt(), dialogSurface(glass(css)))
+        }
+    }
+
+    @Test fun evenAClearSurfaceHasAnOpaqueBaseInBothModes() {
+        val blur = "blur(5px)"
+        assertEquals(0xFF123456.toInt(), dialogSurface(glass(blur, "#123456")))
+        assertEquals(0xFF02060B.toInt(), dialogSurface(glass(blur, "transparent", "#02060b", wallpaper = "url(/local/photo.jpg)")))
+        assertEquals(0xFFEEEEEE.toInt(), dialogSurface(glass(blur, "transparent", "#eeeeee", wallpaper = "linear-gradient(red, blue)", dark = false)))
+        assertEquals(0xFF334455.toInt(), dialogSurface(glass(blur, "transparent", wallpaper = "#334455")))
+        assertEquals(0xFF111111.toInt(), dialogSurface(glass(blur, "transparent", "transparent")))
+        assertEquals(0xFFFAFAFA.toInt(), dialogSurface(glass(blur, "transparent", "transparent", dark = false)))
+        assertEquals(0xFF010101.toInt(), dialogSurface(glass(blur, "rgba(255, 255, 255, 0.004)")))
+    }
+
+    @Test fun theSheetHasItsOwnFilterThenFallsBackToTheDialog() {
+        val panel = DialogSurface(activity, false, 1f) { false }
+        fun drawn(theme: ResolvedTheme, wide: Boolean): Int {
+            panel.style(theme, wide, 12f)
+            return (panel.background as GradientDrawable).color!!.defaultColor
+        }
+        val blur = "blur(4px)"
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(null, sheet = blur), true))
+        assertEquals(0xFF808080.toInt(), drawn(glass(null, sheet = blur), false))
+        assertEquals(0xFF808080.toInt(), drawn(glass(blur), false))
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "none"), false))
+        assertEquals(0x80FFFFFF.toInt(), drawn(glass(blur, sheet = "blur(bad)"), false))
+        assertEquals(0xFF800000.toInt(), drawn(glass(blur, sheetColor = "rgba(255,0,0,0.5)"), false))
+    }
+
+    @Test fun anOpenDialogKeepsItsSurfaceAndTheNextUsesTheNewTheme() {
+        open("Frost", dark = false)
+        tap()
+        val first = HaConfirmDialog.lastView!!
+        fun hasSurface(root: View, color: Int) = all(root).any { (it.background as? GradientDrawable)?.color?.defaultColor == color }
+        assertTrue(hasSurface(first, 0xFFFAFAFA.toInt()))
+        vv.setUserTheme("Frost", true); idle()
+        assertSame(first, HaConfirmDialog.lastView)
+        assertTrue(hasSurface(first, 0xFFFAFAFA.toInt()))
+        first.confirmButton.performClick(); idle()
+        tap()
+        assertTrue(hasSurface(HaConfirmDialog.lastView!!, 0xFF111111.toInt()))
+    }
 
     @Test fun everyDialogHasThePagesTheme() {
         open("Page")

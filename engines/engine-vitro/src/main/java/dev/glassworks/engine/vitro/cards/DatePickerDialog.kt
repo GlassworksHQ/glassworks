@@ -161,7 +161,7 @@ internal class DatePickerDialog(
                 isClickable = true
                 VitroAccess.notAControl(this)
                 background = GradientDrawable().apply {
-                    setColor(dialogSurface(theme))
+                    setColor(dialogSurface(theme, wide))
                     cornerRadii = FloatArray(8) { if (wide || it < 4) radius else 0f }
                 }
                 clipToOutline = true
