@@ -45,8 +45,13 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
     var keepsInfoHeight = true
     private var taken = false
 
-    /** The info row before the column rounded its margins and the features below it. */
-    val infoHeightPx: Double get() = exactOf(row)
+    /** Apply the slot's fraction before the min-height, as ha-tile-container does. At 0.75x a 1 px
+     * border and a −0.75 px margin leave 41.5 px, but the row still takes all 42 px (#4339). */
+    fun infoHeightPx(slotFraction: Double): Double {
+        val room = exactOf(row) + slotFraction
+        val least = (row.layoutParams as? RowParams)?.heightPx ?: return room
+        return if (keepsInfoHeight && room < least) least.toDouble() else room
+    }
 
     /**
      * The info is never less than its `min-height` (`.content`): what a slot of fixed height has no room for, inside a border

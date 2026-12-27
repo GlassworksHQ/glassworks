@@ -216,6 +216,20 @@ class TrendGraphOriginYTest {
     fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
 
     @Test
+    @Config(qualifiers = "w2160dp-h1440dp-land-ldpi")
+    fun aFractionalBorderCannotShrinkTheInfoRowBelowItsMinimum() {
+        // #4339. The 1 device px border less the 0.75 px negative margin leaves 41.5 px, but
+        // ha-tile-container's .content is at least 56 CSS px (42 device px), starting 0.25 px in.
+        // The two centers at 15.85 and 29.65 plus Roboto's 3.5 and 3 put the baselines at 19 and 33.
+        val card = """{"type":"tile","entity":"sensor.lounge"}"""
+        for (f in listOf(0f, -0.375f, 0.35f)) {
+            val tile = laid(120f + f, card, 1, cardLayout = "grid").tile
+            val expected = listOf(19.35, 32.65).map { floor(f + it + 0.5).toInt() }
+            assertEquals("0.75 at $f", expected, baselines(tile))
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w960dp-h480dp-land-213dpi")
     fun aTallStateFontStillFollowsTheFixedRow() {
         val card = """{"type":"tile","entity":"sensor.lounge","vertical":true}"""

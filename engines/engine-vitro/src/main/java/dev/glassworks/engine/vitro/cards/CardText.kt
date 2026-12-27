@@ -106,8 +106,20 @@ internal fun TextView.cssStyle(ctx: VitroCardContext, sp: Float, color: Int, wei
 
 /** Keep both lines at the CSS origin without a View transform, which would force an outline clip on every tile. */
 internal class TileLabelColumn(context: Context) : LinearLayout(context) {
-    var startOffsetPx = 0f
+    private var startOffsetPx = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
+
+    /** When the icon or gap has a fraction, keep it from the icon's snapped start. ExactOrigin.alignTileText
+     * carries the icon start's own fraction. At 0.75x the two 10 CSS px spaces are 7.5 px each (#4339). */
+    fun placeStart(ctx: VitroCardContext, over: Float, near: Int, far: Int, rtl: Boolean) {
+        val pad = 10f * ctx.dp
+        val afterIcon = (36f * ctx.dp - ctx.px(36f)) + (pad - ctx.px(10f))
+        startOffsetPx = when {
+            rtl -> far - over
+            afterIcon == 0f -> over - near
+            else -> Math.round(over + pad) - near - ctx.px(10f) + afterIcon
+        }
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
         if (startOffsetPx == 0f) return super.dispatchDraw(canvas)

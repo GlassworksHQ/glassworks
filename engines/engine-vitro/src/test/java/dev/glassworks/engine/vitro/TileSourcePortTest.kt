@@ -313,6 +313,19 @@ class TileSourcePortTest {
         }
     }
 
+    @Test @Config(qualifiers = "ldpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLabelsKeepTheFractionOfBothGapsAtThreeQuarterZoom() {
+        val tile = lightTile(false, 184)
+        val lines = listOf(tile.titleView, tile.stateView)
+        // The foreground records the column's drawing offset. Each line also translates its own text.
+        val origins = paintedStarts(tile, lines).zip(lines) { x, line ->
+            x + (line as dev.glassworks.engine.vitro.ui.GeckoCutText).textOriginPx
+        }
+        // 1 px border, minus 0.75 px of margin, plus (10 + 36 + 10) CSS px to the text.
+        assertEquals(listOf(42.25f, 42.25f), origins)
+    }
+
     private fun paintedStarts(root: View, lines: List<View>): List<Float> {
         val starts = mutableListOf<Float>()
         for (line in lines) {

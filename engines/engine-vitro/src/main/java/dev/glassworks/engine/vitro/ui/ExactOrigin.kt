@@ -350,7 +350,7 @@ internal object ExactOrigin {
         val features = row.parent as? FeatureColumn
         val grid = !slot.isNaN() && features != null
         if (grid) {
-            down = (slot - card.height + features.infoHeightPx - row.height) / 2.0
+            down = (features.infoHeightPx(slot - card.height) - row.height) / 2.0
         }
         val (primary, secondary) = lines
         val showsTitle = title.visibility == View.VISIBLE
