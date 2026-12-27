@@ -34,7 +34,7 @@ import java.util.Base64
 @Config(sdk = [34], application = Application::class)
 class ThinWallsTest {
     private val png = File("src/test/parity/fixtures/images/thin-walls.png").readBytes()
-    private fun box(w: Int) = PictureBox(w, 0, true, 1440)
+    private fun box(w: Int) = PictureBox(w, 0, true, 1440, filterPng = true)
     private fun read(w: Int, bytes: ByteArray = png) = checkNotNull(ImageBody.decodeBytes(bytes, box = box(w)))
 
     @Test fun thinWallsRemainContinuousAtBothDensities() {
@@ -98,7 +98,9 @@ class ThinWallsTest {
             awaitCondition("first picture", tick = { main.idle() }) { seen.isNotEmpty() }
             assertEquals(listOf(223), seen)
             for (width in 224..248) {
-                picture.onLayoutChange(view, 0, 0, width, 125, 0, 0, w, 125).also { w = width }
+                val old = w
+                w = width
+                picture.onLayoutChange(view, 0, 0, width, 125, 0, 0, old, 125)
                 main.idleFor(Duration.ofMillis(16))
             }
             assertEquals(listOf(223), seen)

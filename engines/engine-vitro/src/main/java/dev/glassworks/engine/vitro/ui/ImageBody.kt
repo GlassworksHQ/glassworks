@@ -244,7 +244,7 @@ internal object ImageBody {
      * How a picture is read: in [full] color, or in 16 bits a pixel, dithered ([PictureColors]) unless it's a camera's, which changes too
      * often to spend time on ([still] false). [parts] opens it to read strip by strip, which one that comes [inPasses] isn't.
      */
-    private class Read(val full: Boolean, val still: Boolean, val parts: () -> BitmapRegionDecoder?, val inPasses: () -> Boolean) {
+    private class Read(val full: Boolean, val still: Boolean, val parts: () -> BitmapRegionDecoder?, val staticPng: () -> Boolean, val inPasses: () -> Boolean) {
         /** 32 bits, to begin with at least. */
         val deep get() = full || still
 
@@ -284,7 +284,8 @@ internal object ImageBody {
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(bytes, 0, length, true) }
-        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(bytes, length) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(bytes, length) }) { PictureColors.inPasses(bytes, length) }
+        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
     }
 
     /**
@@ -347,7 +348,20 @@ internal object ImageBody {
         val opts = options(bounds, read.deep, maxDim) ?: return null
         val part = small?.let { if (turned.quarter) it.part(bounds.outHeight, bounds.outWidth) else it.part(bounds.outWidth, bounds.outHeight) }
         if (part != null) opts.inSampleSize = part
-        val fitting = box?.takeIf { !it.small }?.let { decodeFitting(bounds, turned, read, it, maxDim, decode) }
+        val png = read.still && bounds.outMimeType == "image/png" && maxDim == VitroCardContext.MAX_IMAGE_DIM && small == null && read.staticPng()
+        val target = if (png) PlanPng.size(box, bounds.outWidth, bounds.outHeight) else null
+        val filtered = target?.let {
+            synchronized(largeLock) {
+                try {
+                    PlanPng.read(bounds.outWidth, bounds.outHeight, it, decode)
+                } catch (_: OutOfMemoryError) {
+                    null
+                } catch (_: RuntimeException) {
+                    null
+                }
+            }
+        }
+        val fitting = filtered ?: box?.takeIf { !it.small }?.let { decodeFitting(bounds, turned, read, it, maxDim, decode) }
         val stored = if (fitting == null) smoothly(bounds, opts, if (part != null) 1 else maxDim, decode) else null
         val upright = stored?.let { turned.apply(it) }
         val few = bounds.outWidth.toLong() * bounds.outHeight <= FEW_PX
@@ -358,7 +372,10 @@ internal object ImageBody {
             naturalSizeOut[0] = width
             naturalSizeOut[1] = height
         }
-        return shown?.also { VitroImageCache.recordNaturalSize(it, width, height) }
+        return shown?.also {
+            VitroImageCache.recordNaturalSize(it, width, height)
+            if (png && target == null && it.config == Bitmap.Config.ARGB_8888) PlanPng.mark(it, false)
+        }
     }
 
     /** [decodeBytes] of the image in [file], read from the file, never whole into memory. */
@@ -378,7 +395,8 @@ internal object ImageBody {
         fun turn(): PhotoTurn = PhotoTurn.of(head)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(file.path, true) }
-        return decodeTurned(bounds, ::turn, Read(fullColor || box?.small == true, still, parts) { PictureColors.inPasses(head) }, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
+        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(head) }) { PictureColors.inPasses(head) }
+        return decodeTurned(bounds, ::turn, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
     }
 
     /**

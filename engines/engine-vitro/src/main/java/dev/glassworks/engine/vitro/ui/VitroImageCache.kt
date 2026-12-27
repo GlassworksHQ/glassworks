@@ -93,8 +93,9 @@ internal object VitroImageCache {
     }
 
     /** Own sizes (`w << 32 | h`), by address, of the last [MAX_SIZES] pictures loaded for a box. */
-    private val shapes = object : LinkedHashMap<String, Long>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Long>?) = size > MAX_SIZES
+    private class Shape(val width: Int, val height: Int, val plan: Boolean)
+    private val shapes = object : LinkedHashMap<String, Shape>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shape>?) = size > MAX_SIZES
     }
 
     /** The SVGs' among them, by [drawnRatio]. */
@@ -110,7 +111,7 @@ internal object VitroImageCache {
     fun boxKey(url: String, box: PictureBox?, loaded: Bitmap? = null): String {
         if (box == null && loaded == null) return ""
         val ratio: Float?
-        val shape: Long?
+        val shape: Shape?
         synchronized(shapes) {
             // One address can change from an SVG to a photo or back, even on a load without a box.
             if (loaded != null) {
@@ -120,7 +121,7 @@ internal object VitroImageCache {
                     if (box != null) ratios[url] = svg
                 } else {
                     ratios.remove(url)
-                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = (w.toLong() shl 32) or (h.toLong() and 0xFFFFFFFFL) }
+                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = Shape(w, h, PlanPng.filtered(loaded) != null) }
                 }
             }
             ratio = ratios[url]
@@ -133,7 +134,9 @@ internal object VitroImageCache {
             return if (max(w, h) <= VitroCardContext.MAX_IMAGE_DIM) "#${w}x$h" else "$BOX${w}x$h"
         }
         if (shape == null) return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
-        val (w, h) = (shape ushr 32).toInt() to (shape and 0xFFFFFFFFL).toInt()
+        val w = shape.width
+        val h = shape.height
+        if (shape.plan) PlanPng.size(box, w, h)?.let { (x, y) -> return "\u0000png${x}x$y" }
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)
@@ -260,6 +263,7 @@ internal object VitroImageCache {
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) PlanPng.lowMemory()
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
                 trimEpoch++
