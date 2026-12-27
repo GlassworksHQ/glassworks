@@ -370,6 +370,41 @@ class SetupStageTest {
         assertEquals(148.75f, canvas.drawn.values.last().centerY(), .001f)
     }
 
+    @Test fun theOrbitingGlassTurnsWithoutNewPaths() {
+        val paint = StagePaint()
+        val canvas = Paths(hardware = true)
+        for (piece in paint.sparks) {
+            piece.stand(80f, 60f, 16f, 12f, 3f)
+            for (turn in listOf(0f, .13f, .37f)) {
+                piece.turn(turn)
+                paint.bit(canvas, piece, .8f, Color.BLUE, 1f)
+            }
+        }
+        assertTrue(canvas.drawn.isEmpty())
+    }
+
+    @Test fun aTiltedPieceKeepsItsColorFadeAndWhiteRim() {
+        val paint = StagePaint()
+        val piece = paint.sparks.first()
+        // The two edges of a piece in orbit when z cos(angle) = 20 and z sin(angle) = 10.
+        floatArrayOf(40f, 12f, -14f, 26f, 40.5f, 20.5f, .25f, .25f).copyInto(piece.v)
+        val image = Bitmap.createBitmap(96, 72, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(image)
+        fun check(a: Float, color: Int, face: Int, rim: Int) {
+            image.eraseColor(Color.TRANSPARENT)
+            paint.bit(canvas, piece, a, color, 4f)
+            assertEquals(face, image.getPixel(53, 39))
+            // Just outside the middle of each edge, then beyond the rim.
+            assertEquals(rim, image.getPixel(60, 25))
+            assertEquals(rim, image.getPixel(32, 33))
+            assertEquals(Color.TRANSPARENT, image.getPixel(60, 22))
+            assertEquals(Color.TRANSPARENT, image.getPixel(29, 33))
+        }
+        check(.8f, Color.RED, Color.argb(126, 255, 0, 0), Color.argb(153, 255, 255, 255))
+        check(.4f, Color.BLUE, Color.argb(63, 0, 0, 255), Color.argb(77, 255, 255, 255))
+        check(0f, Color.BLUE, Color.TRANSPARENT, Color.TRANSPARENT)
+    }
+
     @Test fun theMaskKeepsUpWithThePlateSizeAndCorners() {
         val canvas = Paths()
         val paint = StagePaint()
