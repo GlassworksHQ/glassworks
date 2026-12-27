@@ -24,7 +24,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 internal fun VitroView.layoutGridDecision(view: ViewConfig): WebFallback.Decision? {
     if (view.layoutGrids.isEmpty()) return null
     val scripts = IslandScripts.of(resourcesList)
-    val theme by lazy { ThemeResolver.resolve(themeCatalog, darkMode, view.theme ?: userThemeName) }
+    val theme by lazy { viewTheme(view) }
     for (grid in view.layoutGrids) {
         // The real card draws itself.
         if (grid.card?.inIsland(scripts) == true) continue

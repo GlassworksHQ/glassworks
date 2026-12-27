@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
 private val T = Catalog("vitro")
@@ -91,9 +90,9 @@ internal fun VitroView.iconSetReason(names: Set<String>): String? =
 private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
     if (themeCatalog.themes.isEmpty()) return null
     for ((override, colors) in view.iconColors) {
-        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
-        if (name == "default" || name !in themeCatalog.themes) continue
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        val parent = viewTheme(view)
+        val theme = override?.let { themes().card(parent, it) } ?: parent
+        if (theme.themeDeclared.isEmpty()) continue
         colors.entries.firstOrNull { HaStateColor.badgeColor(theme, it.key) == null }?.let {
             return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
         }
@@ -109,8 +108,8 @@ private fun VitroView.analogFaceThemeDecision(view: ViewConfig): WebFallback.Dec
     val clocks = WebFallback.analogClockCards(view)
     if (clocks.isEmpty()) return null
     for ((override, card, inheritedCss) in clocks) {
-        val name = ThemeResolver.pickedName(themeCatalog, darkMode, override ?: userThemeName)
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, name)
+        val parent = viewTheme(view)
+        val theme = override?.let { themes().card(parent, it) } ?: parent
         if (WebFallback.hasUnsupportedAnalogFaceBackground(card, theme.vars, inheritedCss, deferUnresolvedVar = false)) {
             return WebFallback.Decision(T("vitro.fallback.analogFaceBackground"), "clock")
         }

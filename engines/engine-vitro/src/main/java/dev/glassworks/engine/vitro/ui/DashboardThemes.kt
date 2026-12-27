@@ -1,0 +1,54 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro.ui
+
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.theme.ElementThemes
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import org.json.JSONObject
+
+/** Main-thread cache owned by one dashboard. A new profile, mode or catalog replaces the whole cache. */
+internal class DashboardThemes(private val catalog: ThemeCatalog, private val dark: Boolean, private val user: String?) {
+    private class Recent<K>(private val limit: Int) : LinkedHashMap<K, ResolvedTheme>(limit, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, ResolvedTheme>?) = size > limit
+    }
+
+    private data class ViewKey(val name: String?, val background: String?, val image: String?)
+
+    // The parent and the inherited card-mod variables live as long as the card's scope. Never hash a whole theme.
+    private class CardKey(val parent: ResolvedTheme, val name: String, val vars: Map<String, String>) {
+        override fun hashCode() = (System.identityHashCode(parent) * 31 + name.hashCode()) * 31 + vars.hashCode()
+        override fun equals(other: Any?) = other is CardKey && parent === other.parent && name == other.name && vars == other.vars
+    }
+
+    private val views = Recent<ViewKey>(8)
+    private val cards = Recent<CardKey>(32)
+    private val rules = mutableMapOf<String, Map<String, String>>()
+    private fun declarations(name: String) = rules.getOrPut(name) { ElementThemes.rules(catalog, dark, name) }
+    val profile by lazy { ThemeResolver.resolve(catalog, dark, user) }
+
+    fun matches(input: ThemeCatalog, mode: Boolean, profileName: String?) =
+        catalog === input && dark == mode && user == profileName
+
+    fun view(name: String?, background: String? = null, image: JSONObject? = null): ResolvedTheme {
+        if (name.isNullOrEmpty() && background == null && image == null) return profile
+        return views.getOrPut(ViewKey(name, background, image?.toString())) {
+            if (name.isNullOrEmpty() || declarations(name).isEmpty()) {
+                if (background == null && image == null) profile
+                else ThemeResolver.resolve(catalog, dark, user, background, image)
+            } else ElementThemes.resolve(profile, name, declarations(name), emptyMap(), background, image)
+        }
+    }
+
+    fun card(parent: ResolvedTheme, name: String, vars: Map<String, String> = emptyMap()): ResolvedTheme {
+        val local = declarations(name)
+        if (local.isEmpty()) return parent
+        return cards.getOrPut(CardKey(parent, name, vars)) { ElementThemes.resolve(parent, name, local, vars) }
+    }
+}
+
+internal fun VitroView.viewTheme(view: ViewConfig) = themes().view(view.theme, view.background, view.backgroundObject)

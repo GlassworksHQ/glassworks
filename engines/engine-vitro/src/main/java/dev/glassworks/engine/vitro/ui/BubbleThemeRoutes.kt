@@ -17,8 +17,6 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.CardTier
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
 private val T = Catalog("vitro")
@@ -41,25 +39,25 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
     }
 
     /** The last answer, and the theme it's for. */
-    private var known: Pair<Triple<ThemeCatalog, Boolean, String?>, List<Web>>? = null
+    private var known: Pair<DashboardThemes, List<Web>>? = null
 
-    /** The ones that are web cards with [user]'s theme of [catalog], in [dark] mode or light. Main thread. */
-    fun web(catalog: ThemeCatalog, dark: Boolean, user: String?): List<Web> {
+    fun web(themes: DashboardThemes): List<Web> {
         if (cards.isEmpty()) return emptyList()
-        val at = Triple(catalog, dark, user)
-        known?.let { (asked, answer) -> if (asked == at) return answer }
-        val themes = HashMap<String?, ResolvedTheme>()
-        return cards.filter { c -> unreadable(c, user) { name -> themes.getOrPut(name) { ThemeResolver.resolve(catalog, dark, name) } } }
-            .map { Web(it.around.last(), it.where) }.also { known = at to it }
+        known?.let { (asked, answer) -> if (asked === themes) return answer }
+        return cards.filter { unreadable(it, themes) }
+            .map { Web(it.around.last(), it.where) }.also { known = themes to it }
     }
 
-    /** As the card finds it when it's built: under its own theme, else the view's, else [user]'s, with what the cards around it set by card-mod ([makeCard]). */
-    private fun unreadable(c: Themed, user: String?, resolve: (String?) -> ResolvedTheme): Boolean {
-        var theme = resolve(c.theme ?: user)
+    private fun unreadable(c: Themed, themes: DashboardThemes): Boolean {
+        var theme = themes.view(c.theme)
         var outer = emptyMap<String, String>()
         var parent: CardConfig? = null
         for (card in c.around) {
-            if (card.theme != null && card.theme != theme.name) theme = resolve(card.theme)
+            if (card.theme != null) {
+                val next = themes.card(theme, card.theme, outer)
+                if (next !== theme) outer = outer - next.localRules.keys
+                theme = next
+            }
             val mod = cardModAround(card, theme, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
             if (mod.customProperties.isNotEmpty()) outer = outer + mod.customProperties
             parent = card
@@ -93,7 +91,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
 
 /** [view]'s Bubble cards that are web cards in the theme there is now. */
 internal fun VitroView.bubbleWebCards(view: ViewConfig, bubbles: ThemedBubbles = islands.scriptVerdict(view, resourcesList).bubbles): List<ThemedBubbles.Web> =
-    bubbles.web(themeCatalog, darkMode, userThemeName)
+    bubbles.web(themes())
 
 /** A pop-up's close button has `background: var(--a, var(--b, …))`: what the theme has there is a gradient or an image, which CSS draws. */
 private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =

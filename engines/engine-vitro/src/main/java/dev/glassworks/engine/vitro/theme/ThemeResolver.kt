@@ -208,6 +208,8 @@ data class ResolvedTheme(
      * resolve them, as HA's page does.
      */
     val themeDeclared: Map<String, String> = emptyMap(),
+    /** Declarations on this element alone. Invalid declarations still shadow outer ones. */
+    val localRules: Map<String, String> = emptyMap(),
     /**
      * The variables a card_mod sets on the card this is for, or on one around it, that shape its surface (`--ha-card-background`
      * and its kin, [dev.glassworks.engine.vitro.ui.CardShape]); empty in the page's theme. The next four are what only they give.
@@ -512,7 +514,7 @@ object ThemeResolver {
     }
 
     /** Reject a value before substitution when style.setProperty would leave the theme variable unset. */
-    private fun acceptsThemeValue(value: String): Boolean {
+    internal fun acceptsThemeValue(value: String): Boolean {
         if (value.isEmpty()) return false
         if (value.none { it in "!;()[]{}" }) return true
         val css = stripCssComments(value)
@@ -590,7 +592,7 @@ object ThemeResolver {
      * [vars] with the card style card-mod 4.2.1 reads for them (`get_theme`, helpers/themes.ts): the one of the theme
      * `card-mod-theme` names, whichever theme sets it, and none without that name. `card-mod-card-yaml` goes first.
      */
-    private fun cardModTheme(vars: Map<String, String>, catalog: ThemeCatalog): Map<String, String> {
+    internal fun cardModTheme(vars: Map<String, String>, catalog: ThemeCatalog): Map<String, String> {
         val named = catalog.themes[vars["card-mod-theme"]?.trim()]?.base.orEmpty()
         val yaml = named["card-mod-card-yaml"]
         val sheet = if (yaml.isNullOrEmpty()) named["card-mod-card"] else CardModYaml.rootSheet(yaml)
@@ -668,6 +670,15 @@ object ThemeResolver {
             if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0).let(CssColorFrom::fillIn)
         }
 
+        return finish(pickedName, dark, resolved, themeDeclared, themeVars.keys, emptyMap(),
+            raw["card-mod-card"], scope, viewBackground, viewBackgroundObject)
+    }
+
+    internal fun finish(
+        pickedName: String, dark: Boolean, resolved: Map<String, String>, themeDeclared: Map<String, String>,
+        names: Set<String>, local: Map<String, String>, cardSheet: String?, scope: Map<String, String>,
+        viewBackground: String?, viewBackgroundObject: JSONObject?,
+    ): ResolvedTheme {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
         // An existing value like "banana" instead invalidates color after substitution. The root has no parent
         // to inherit from, so it takes the initial black even on a dark card. Keep the variable itself intact.
@@ -686,8 +697,8 @@ object ThemeResolver {
         fun colorOf(name: String): Int = parseColor(resolved[name]) ?: ThemeDefaults.color(name, dark)!!
         val bg = colorOf("primary-background-color")
         // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
-        val sheet = raw["card-mod-card"]?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
-        val cardMod = parseCardMod(if (sheet == null || ha.isEmpty()) resolved else mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
+        val sheet = cardSheet?.let { css -> CardModUnset.inSheet(css) { it in scope && (it !in ThemeDefaults.ownNames || it in themeDeclared) } }
+        val cardMod = parseCardMod(if (sheet == null) resolved else mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
         val cardBg = cardMod.backgroundColor
             ?: parseColor(resolved["ha-card-background"])
             ?: colorOf("card-background-color")
@@ -736,7 +747,8 @@ object ThemeResolver {
             cardElevationDp = parseBoxShadowElevationDp(resolved["ha-card-box-shadow"]),
             cardGapDp = cardGap,
             viewPaddingDp = viewPad,
-            themeVarNames = themeVars.keys,
+            themeVarNames = names,
+            localRules = local,
             themeDeclared = themeDeclared,
             fontScale = fontScale,
         )
@@ -790,10 +802,6 @@ object ThemeResolver {
         return if (replaced == input) replaced.trim() else resolveValue(replaced, map, depth + 1)
     }
 
-    /**
-     * The names of [raw] that are invalid at computed-value time: those in a cycle, and (to a fixed point) those whose
-     * value uses a missing or invalid name through a `var()` with no fallback (a fallback that does the same counts).
-     */
     /**
      * [raw] with [ha] around it, cut to what [raw]'s values reach: every name of [raw], and each of [ha]'s that a
      * value reached names (through any number of [ha]'s), with the value in force ([raw]'s over [ha]'s).

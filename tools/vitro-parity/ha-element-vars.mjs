@@ -51,8 +51,9 @@ async function capture(browser, release) {
       assert.ok(values.Probe['primary-text-color']);
       // processTheme adds these after the theme overrides. Recreate them at that point in Vitro too.
       for (const [name, value] of Object.entries(values.Probe)) {
-        if (!/^#[a-f0-9]{6}$/i.test(value)) continue;
-        const rgb = value.slice(1).match(/../g).map(v => parseInt(v, 16)).join(',');
+        if (!/^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) continue;
+        const hex = value.length <= 5 ? value.slice(1, 4).replace(/./g, '$&$&') : value.slice(1, 7);
+        const rgb = hex.match(/../g).map(v => parseInt(v, 16)).join(',');
         assert.equal(values.Probe['rgb-' + name], rgb, name);
         delete values.Probe['rgb-' + name];
       }

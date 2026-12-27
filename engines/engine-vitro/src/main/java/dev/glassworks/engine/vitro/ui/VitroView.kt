@@ -128,7 +128,7 @@ class VitroView(
      * HA's `notification-manager`: the toasts HA's frontend shows over the page (an update that failed after its dialog
      * closed, a tap with nothing to do, the connection lost), over the view and any sheet.
      */
-    private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }.also { it.viewport = viewport }
+    private val toasts = HaToastHost(context) { headerTheme() }.also { it.viewport = viewport }
 
     /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
     internal val toastsHost: HaToastHost get() = toasts
@@ -576,6 +576,7 @@ class VitroView(
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
         header.clear()
+        dashboardThemes = null
         themeCatalog = ThemeCatalog()
         userThemeName = null
         selectedTheme = null
@@ -599,7 +600,7 @@ class VitroView(
     fun showThemeBackdrop() {
         if (dashboard != null) return
         themeBackdropOnly = true
-        applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
+        applyBackdrop(headerTheme())
     }
 
     fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog)
@@ -695,6 +696,7 @@ class VitroView(
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
+        if (dashboard !== config) dashboardThemes = null
         dashboard = config
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
@@ -843,7 +845,7 @@ class VitroView(
         }
         fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
-        val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
+        val cardCtx by lazy { cardContext(headerTheme(), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
             val talk = entityId.startsWith("camera.") && session?.canTalk == true
@@ -878,7 +880,7 @@ class VitroView(
         closeMoreInfo()
         moreInfoEntityId = entityId
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
+        val theme = headerTheme()
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
         val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return before?.dismiss() ?: Unit
         var sheetRef: MoreInfoSheet? = null
@@ -966,7 +968,13 @@ class VitroView(
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
-    internal fun headerTheme(): ResolvedTheme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
+    private var dashboardThemes: DashboardThemes? = null
+
+    internal fun themes(): DashboardThemes =
+        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName) }
+            ?: DashboardThemes(themeCatalog, darkMode, userThemeName).also { dashboardThemes = it }
+
+    internal fun headerTheme(): ResolvedTheme = themes().profile
 
     /**
      * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,

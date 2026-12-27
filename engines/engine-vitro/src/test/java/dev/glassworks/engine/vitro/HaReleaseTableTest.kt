@@ -93,6 +93,7 @@ class HaReleaseTableTest {
             "TILE_FIXED_INFO_HEIGHT" to "2026.8",
             "LIGHT_GROUP_MEMBER_COLOR" to "2026.11",
             "STATE_BADGE_PICTURE_CORNERS" to "2026.11",
+            "ELEMENT_PICTURE_RADII" to "2026.11",
             "HISTORY_ZOOM_BAR" to "2026.11",
             "TIMELINE_TAP_LINE" to "2026.11",
             "CHART_DRAG_BOX" to "2026.11",
