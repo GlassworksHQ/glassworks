@@ -643,7 +643,7 @@ describe('SSR hydration without mismatches or initial flicker', () => {
         // Server render: no browser Image constructor, matching Node SSR.
         Object.defineProperty(globalThis, 'Image', { configurable: true, value: undefined });
         const html = renderToString(c.frames ? <Picker frames={c.frames} /> : <Picker />);
-        container.innerHTML = html;
+        container.replaceChildren(...new DOMParser().parseFromString(html, 'text/html').body.childNodes);
 
         // Restore browser Image with pending decode() before client hydration.
         if (origImageDesc) Object.defineProperty(globalThis, 'Image', origImageDesc);
