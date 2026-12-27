@@ -241,10 +241,14 @@ class DashboardThemesTest {
     }
 
     @Test fun aColorFunctionOrImageOutsideTheParserDoesNotClearTheCardsFill() {
-        for (value in listOf("oklch(0.7 0.15 200)", "light-dark(red,blue)", "rgb(from red r g b)", "url('/local/a.png')")) {
-            val mod = ThemeResolver.parseCardMod("ha-card { --shade: $value; background: var(--shade); }")
-            assertNull(value, mod.backgroundColor)
+        for (property in listOf("background", "background-color")) {
+            for (value in listOf("oklch(0.7 0.15 200)", "light-dark(red,blue)", "rgb(from red r g b)")) {
+                val mod = ThemeResolver.parseCardMod("ha-card { --shade: $value; $property: var(--shade); }")
+                assertNull("$property $value", mod.backgroundColor)
+            }
         }
+        val image = ThemeResolver.parseCardMod("ha-card { --photo: url('/local/a.png'); background: var(--photo); }")
+        assertNull(image.backgroundColor)
     }
 
     @Test fun themeSheetsKeepTheSameParserWhenTheyUseVariables() {

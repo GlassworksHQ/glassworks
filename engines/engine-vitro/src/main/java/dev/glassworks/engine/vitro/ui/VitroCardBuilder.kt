@@ -228,6 +228,9 @@ internal fun ResolvedTheme.styleVars(around: Map<String, String>) =
 
 internal fun VitroCardContext.styleVars() = theme.styleVars(cardVars)
 
+internal fun VitroCardContext.styleVars(own: Map<String, String>) =
+    if (own.isEmpty()) styleVars() else CssVariables(CssVariables.page(styleVars(), theme), own)
+
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
     if (cardModStyles(card)) effectiveTheme(card, ctx).let {
         val vars = if (it === ctx.theme) ctx.styleVars() else it.vars

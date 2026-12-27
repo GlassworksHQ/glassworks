@@ -46,8 +46,7 @@ internal class CssVariables(
             val raw = CssVariables(parent, if (invalid.isEmpty()) rules else rules.mapValues { (k, v) ->
                 if (k in invalid) "initial" else v
             })
-            return rules.mapValues { (name, source) ->
-                if (theme && name == "card-mod-card") return@mapValues source
+            return rules.mapValues { (name, _) ->
                 val value = raw[name]?.let { ThemeResolver.resolveValue(it, raw, 0) } ?: return@mapValues "initial"
                 if (theme) CssColorFrom.fillIn(value) else value
             }

@@ -185,8 +185,7 @@ internal object CardModClasses {
 
     fun select(theme: String?, local: String?, mod: JSONObject?, card: JSONObject?): String? {
         // Plain theme declarations still compete with matched rules, including !important.
-        // card-mod reads the sheet from hass.themes and installs it on the card. Its var()s see local values.
-        if (theme?.contains("var(") != true && theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
+        if (theme?.let(::hasClassTest) != true && local?.let(::hasClassTest) != true &&
             (local == null || theme?.contains('!') != true)) return local
         val result = collect(theme, local, mod, card)
         // An empty local result resets styles from a previous template render.

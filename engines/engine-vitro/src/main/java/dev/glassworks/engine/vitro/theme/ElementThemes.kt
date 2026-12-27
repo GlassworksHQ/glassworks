@@ -85,7 +85,7 @@ internal object ElementThemes {
             resolved.remove("card-mod-card")
         } else {
             declared["card-mod-card"] = sheet
-            resolved["card-mod-card"] = sheet
+            resolved["card-mod-card"] = CssColorFrom.fillIn(ThemeResolver.resolveValue(sheet, scope, 0))
         }
         return ThemeResolver.finish(name, parent.dark, resolved, declared, parent.themeVarNames.orEmpty() + own.keys,
             own, scope, background, image, hostText)

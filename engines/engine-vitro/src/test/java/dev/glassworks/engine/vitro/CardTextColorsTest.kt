@@ -480,30 +480,6 @@ class CardTextColorsTest {
         assertEquals(Color.RED, HaStateColor.rawCssColor(ctx, "var(--brand, red)"))
     }
 
-    @Test fun theThemeSheetReadsTheCardAndItsStackWhenTheStyleIsApplied() {
-        // GeckoView, frontend 20261125.5. The unmodified card uses both fallbacks.
-        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Sheet":{"card-mod-theme":"Sheet",
-            "card-mod-card":"ha-card { background: var(--ink, lime); border-radius: var(--curve, 5px); --read: var(--ink, red); }"}}}""")))
-        val root = stack("""{"type":"entities","theme":"Sheet","entities":[]},
-            {"type":"entities","theme":"Sheet","entities":[],"card_mod":{"style":"ha-card { --ink: #992277; --curve: 22px; }"}},
-            {"type":"vertical-stack","card_mod":{"style":":host { --ink: #773399; --curve: 15px; }"},
-            "cards":[{"type":"entities","theme":"Sheet","entities":[]}]}""")
-        val cards = root.all<CardSurface>().filter { it.cardType == "entities" }
-        fun check(index: Int, color: Int, radius: Float, read: String) {
-            val mod = cards[index].activeCardMod
-            assertEquals(color, mod.backgroundColor)
-            assertEquals(radius, mod.borderRadiusDp)
-            assertEquals(read, mod.customProperties["read"])
-        }
-        check(0, Color.GREEN, 5f, "red")
-        answer("shade", ":host { --ink: #663344; --curve: 18px; }")
-        check(0, 0xff663344.toInt(), 18f, "#663344")
-        check(1, 0xff992277.toInt(), 22f, "#992277")
-        check(2, 0xff773399.toInt(), 15f, "#773399")
-        answer("shade", "")
-        check(0, Color.GREEN, 5f, "red")
-    }
-
     @Test fun theInnerStackUsesTheFallbackGapToo() {
         val root = card("""{"type":"custom:stack-in-card","card_mod":{"style":
             "ha-card { --vertical-stack-card-gap: var(--missing); --stack-card-gap: 20px; }"},
