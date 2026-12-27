@@ -239,7 +239,7 @@ describe('frame names', () => {
     localStorage.setItem(LANG_KEY, 'de');
     const wifi = { the, click: vi.fn(), wifi: vi.fn(), scanWifi: vi.fn(), joinWifi: vi.fn(), homeAssistant: vi.fn() };
     render(<KilnI18n><Wifi busy={false} steps={wifi} setup={{ phase: 'wifi', status: '' }} /></KilnI18n>);
-    expect(screen.getByRole('button', { name: `Skip, do it on ${the ?? 'the panel'}` })).toBeTruthy();
+    expect(screen.getByRole('button', { name: `Do it on ${the ?? 'the panel'}` })).toBeTruthy();
     expect(await screen.findByRole('button', { name: skip })).toBeTruthy();
   });
 
@@ -259,11 +259,11 @@ describe('frame names', () => {
   it('shows English arguments from a session in the current language', async () => {
     localStorage.setItem(LANG_KEY, 'de');
     const note = kilnText('standard.connecting', { the: 'the Mirror' });
-    expect(note).toBe('Connecting to the Mirror. It should be running and plugged in.');
+    expect(note).toBe('Connecting to the Mirror. Make sure it\'s powered on and plugged in.');
     render(<KilnI18n><Show s={note} /></KilnI18n>);
     expect(await screen.findByText('Verbindung zu dem Mirror wird hergestellt. Achte darauf, dass der Mirror läuft und angeschlossen ist.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'en' }));
-    expect(await screen.findByText('Connecting to the Mirror. It should be running and plugged in.')).toBeTruthy();
+    expect(await screen.findByText('Connecting to the Mirror. Make sure it\'s powered on and plugged in.')).toBeTruthy();
   });
 });
 
@@ -295,7 +295,7 @@ describe('text made outside React', () => {
   it("names the device by its Noun: English's text in the state, the language's own on screen (#1948)", () => {
     const panel = { text: 'das Panel', forms: { acc: 'das Panel', dat: 'dem Panel' }, en: 'the panel' };
     const skip = setupText('wifi.skip', { the: panel });
-    expect(skip).toBe('Skip, do it on the panel');
+    expect(skip).toBe('Do it on the panel');
     render(<I18nProvider loaders={{ setup: loadSetup }} initial={german()}><Show s={skip} /></I18nProvider>);
     // the German asks for the dative (`auf {the.dat}`), and the Noun has it
     expect(screen.getByTestId('shown').textContent).toBe('Überspringen, auf dem Panel erledigen');

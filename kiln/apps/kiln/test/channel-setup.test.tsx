@@ -210,7 +210,7 @@ describe('the setup steps over the LAN', () => {
     };
     const { unmount } = render(<HomeAssistant busy={false} steps={steps} setup={{ phase: 'ha', ha: panelState.ha }} />);
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Skip, sign in on the panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in on the panel' }));
     expect(calls).toEqual(['sign-in', 'signIn http://homeassistant.local:8123', 'skip-ha', 'skipHa http://homeassistant.local:8123']);
     unmount();
     render(<Radio busy={false} steps={steps} setup={{ phase: 'radio', radio: panelState.radio, note: '' }} />);

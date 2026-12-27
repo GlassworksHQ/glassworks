@@ -83,7 +83,7 @@ describe('the standard flow after the Mirror\'s image install', () => {
     show(ha.standard(), IMAGE);
     await settle();
     expect(screen.getByRole('heading', { name: 'Sign in to Home Assistant' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Skip, sign in later' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign in later' })).toBeTruthy();
   });
 
   it('Done is the S1\'s, with the Manage page, and the image\'s own lines under it: the key, the way back', async () => {
@@ -180,7 +180,7 @@ describe('the setup-error demo', () => {
     const ss = h.standard();
     expect(ss.store.state.setup).toMatchObject({ phase: 'wifi', unreachable: true });
     show(ss, APP);
-    expect(screen.getByText(/Couldn't reach Glassworks on the panel\. Try again\./)).toBeTruthy();
+    expect(screen.getByText(/Can't reach Glassworks on your panel\. Try again\./)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await settle();
     expect((ss.store.state.setup as { unreachable?: boolean }).unreachable).toBeFalsy();
