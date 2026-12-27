@@ -65,6 +65,17 @@ class ThinWallsTest {
         assertEquals(1024, read(1000).width)
     }
 
+    @Test fun aHalfSampleDoesNotPullTheWallUpAtTabletDensity() {
+        val b = read(496)
+        assertEquals(496 to 279, b.width to b.height)
+        // GeckoView gives 30, 196, 135 along this edge. Treating a skipped pair as an average gives 65, 212, 86.
+        for (x in 50..190) {
+            assertTrue(Color.red(b.getPixel(x, 132)) < 55)
+            assertTrue(Color.red(b.getPixel(x, 133)) >= 175)
+            assertTrue(Color.red(b.getPixel(x, 134)) >= 105)
+        }
+    }
+
     @Test fun transparentWhiteEdgesStayWhite() {
         val src = Bitmap.createBitmap(1920, 1080, Bitmap.Config.ARGB_8888)
         for (y in 515..520) src.setPixels(IntArray(1920) { Color.WHITE }, 0, 1920, 0, y, 1920, 1)

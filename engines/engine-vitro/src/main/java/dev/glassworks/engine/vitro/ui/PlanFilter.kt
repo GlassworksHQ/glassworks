@@ -13,16 +13,19 @@ import kotlin.math.sin
 
 /** Lanczos-2 for a flat PNG drawn small. A filtered bitmap draw takes just two rows, missing a wall between
  * them (#4687). Each pass here sees the whole footprint. Only the rows for one vertical kernel are live. */
-internal class PlanFilter(private val source: Bitmap, private val width: Int, private val height: Int) {
-    private class Axis(input: Int, output: Int) {
+internal class PlanFilter(private val source: Bitmap, private val width: Int, private val height: Int, sample: Int) {
+    private class Axis(input: Int, output: Int, sample: Int) {
         private val scale = input.toDouble() / output
         val taps = ceil(4 * scale).toInt()
         val start = IntArray(output)
         val weights = FloatArray(output * taps)
 
         init {
+            // Android takes pixel 1 of each pair, 2 of each four, etc. Its center lies half an original
+            // pixel beyond the block center. Measure the output centers from that first sample.
+            val offset = if (sample > 1) 0.5 / sample else 0.0
             for (i in 0 until output) {
-                val center = (i + 0.5) * scale - 0.5
+                val center = (i + 0.5) * scale - 0.5 - offset
                 val first = floor(center - 2 * scale).toInt() + 1
                 start[i] = maxOf(0, first)
                 var sum = 0.0
@@ -40,9 +43,10 @@ internal class PlanFilter(private val source: Bitmap, private val width: Int, pr
         }
     }
 
-    private val across = Axis(source.width, width)
-    private val down = Axis(source.height, height)
+    private val across = Axis(source.width, width, sample)
+    private val down = Axis(source.height, height, sample)
     private val pixels = IntArray(source.width)
+    private val previous = IntArray(source.width)
     private val rows = Array(minOf(source.height, down.taps)) { FloatArray(width * 4) }
     private val line = FloatArray(width * 4)
 
@@ -50,6 +54,12 @@ internal class PlanFilter(private val source: Bitmap, private val width: Int, pr
     private fun horizontal(y: Int) {
         source.getPixels(pixels, 0, source.width, 0, y, source.width, 1)
         val row = rows[y % rows.size]
+        // Long straight walls leave many consecutive rows identical.
+        if (y > 0 && pixels.contentEquals(previous)) {
+            rows[(y - 1) % rows.size].copyInto(row)
+            return
+        }
+        pixels.copyInto(previous)
         for (x in 0 until width) {
             val first = across.start[x]
             var a = 0f

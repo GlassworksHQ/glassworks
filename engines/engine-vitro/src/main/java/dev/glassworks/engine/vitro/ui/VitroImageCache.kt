@@ -23,6 +23,8 @@ internal object VitroImageCache {
     private const val MAX_SIZES = 64
     /** Marks a key as a picture's read for a box. No address has it: the control character would be encoded there ([ImageBody.browserUrl]). */
     private const val BOX = "\u0000box"
+    /** Like [BOX], but a thumbnail lives in the bounded cache with the other small pictures. */
+    private const val PNG = "\u0000png"
     /**
      * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
      * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
@@ -135,7 +137,7 @@ internal object VitroImageCache {
         if (shape == null) return if (box.small) "#s${box.width}x${box.height}" else "$BOX${box.width}x${box.height}${if (box.fills) "c" else ""}"
         val w = shape.width
         val h = shape.height
-        if (shape.plan) PlanPng.size(box, w, h)?.let { (x, y) -> return "\u0000png${x}x$y" }
+        if (shape.plan) PlanPng.size(box, w, h)?.let { (x, y) -> return "$PNG${x}x$y" }
         // As [sizeKey] names it: a part of its size, which the shared cache keeps.
         if (box.small) return box.part(w, h).let { if (it == ImageBody.sampleOf(max(w, h), VitroCardContext.MAX_IMAGE_DIM)) "" else "#1/$it" }
         val long = max(w, h)

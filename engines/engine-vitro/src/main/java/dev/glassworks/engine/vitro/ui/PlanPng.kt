@@ -12,6 +12,8 @@ import android.os.SystemClock
  * Larger pictures keep the ordinary sharing and memory limits. */
 internal object PlanPng {
     private const val MAX_PIXELS = 512 * 1024
+    // Each exact-size thumbnail takes at most 1 MiB in the shared 12 MiB cache.
+    private const val MAX_THUMB = 512
     private const val MAX_SIDE = 1440
     private const val SCRATCH = 256 * 1024L
     private const val IDAT = 0x49444154
@@ -42,7 +44,7 @@ internal object PlanPng {
         if (box == null || !box.filterPng || box.small || w <= 0 || h <= 0) return null
         val target = box.drawn(w.toFloat() / h) ?: return null
         val (x, y) = target
-        if (maxOf(x, y) > VitroCardContext.MAX_IMAGE_DIM || x > w / 2 || y > h / 2) return null
+        if (maxOf(x, y) > MAX_THUMB || x > w / 2 || y > h / 2) return null
         return target
     }
 
@@ -64,7 +66,7 @@ internal object PlanPng {
             val out = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             var complete = false
             try {
-                PlanFilter(source, width, height).draw(out)
+                PlanFilter(source, width, height, sample).draw(out)
                 PictureColors.lookThrough(out)
                 complete = true
                 return out

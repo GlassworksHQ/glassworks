@@ -5,5 +5,9 @@
  "card": {
   "type": "picture",
   "image": "/local/vitro-harness-fixtures/images/thin-walls.png"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
  }
 }
