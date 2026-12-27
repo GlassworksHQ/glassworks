@@ -12,6 +12,7 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -140,6 +141,26 @@ class RowExactHeightTest {
                 (both.parent as View).pass()
                 assertEquals("pass $it", 153.2, exact(both), 1e-3)
             }
+        }
+    }
+
+    @Test fun aTileFollowsItsNeighborWithinTheSamePixel() {
+        val store = EntityStore().apply { putLocal(EntityState("light.a", "on", mapOf("friendly_name" to "Lamp"))) }
+        val tile = TileCardView(testContext(activity, store), LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.a"}""")))
+        val beside = card(100.55)
+        val grid = grid(2, false, beside, tile)
+        // At 1.5x, the 33.6 and 21.6 px lines put their centers 10.8 above and 16.8 below the midpoint.
+        // Roboto baselines are 7 and 6 px below those centers. Both cross a half pixel in the same 101 px row.
+        for (h in listOf(100.55f, 101.45f, 100.55f)) {
+            beside.exact = h
+            beside.requestLayout()
+            grid.pass()
+            assertEquals(101, tile.height)
+            val baselines = listOf(tile.titleView, tile.stateView).map { text ->
+                generateSequence(text as View) { it.parent as? View }.takeWhile { it !== tile }.sumOf { it.top } +
+                    text.drawnBaseline + text.translationY.toInt()
+            }
+            assertEquals("at $h", listOf(Math.round(h / 2 - 3.8f), Math.round(h / 2 + 22.8f)), baselines)
         }
     }
 

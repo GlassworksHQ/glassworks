@@ -20,9 +20,11 @@ import dev.glassworks.engine.vitro.cards.HaSelectMenuBox
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -320,10 +322,36 @@ class TileSourcePortTest {
         val lines = listOf(tile.titleView, tile.stateView)
         // The foreground records the column's drawing offset. Each line also translates its own text.
         val origins = paintedStarts(tile, lines).zip(lines) { x, line ->
-            x + (line as dev.glassworks.engine.vitro.ui.GeckoCutText).textOriginPx
+            x + (line as GeckoCutText).textOriginPx
         }
         // 1 px border, minus 0.75 px of margin, plus (10 + 36 + 10) CSS px to the text.
         assertEquals(listOf(42.25f, 42.25f), origins)
+    }
+
+    @Test @Config(qualifiers = "ldpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewTileAtThreeQuarterZoom() = hebrewStart(42.25f)
+
+    @Test @Config(qualifiers = "208dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun hebrewTileAtOnePointThreeZoom() = hebrewStart(72.5f)
+
+    // ha-tile-container: from the right, 1 device px of border and (-1 + 10 + 36 + 10) CSS px.
+    private fun hebrewStart(inset: Float) {
+        val saved = HaLocale.current
+        try {
+            HaLocale.set(saved.copy(language = "he"), notify = false)
+            put("sensor.room", "דולק", mapOf("friendly_name" to "מאוורר"))
+            val tile = TileCardView(ctx(), card("""{"type":"tile","entity":"sensor.room"}"""))
+            layoutTile(tile, 180, 421)
+            val lines = listOf(tile.titleView, tile.stateView)
+            val starts = paintedStarts(tile, lines).zip(lines) { x, line ->
+                tile.width - (x + line.width + (line as GeckoCutText).textOriginPx)
+            }
+            assertEquals(listOf(inset, inset), starts)
+        } finally {
+            HaLocale.set(saved, notify = false)
+        }
     }
 
     private fun paintedStarts(root: View, lines: List<View>): List<Float> {
