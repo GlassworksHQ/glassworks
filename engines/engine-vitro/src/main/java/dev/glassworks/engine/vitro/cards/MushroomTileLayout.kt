@@ -151,7 +151,19 @@ internal fun TileCardView.buildMushroomTemplate() {
         addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
         addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
     }
-    val avatarFrame = MirrorFrameLayout(ctx.context).apply {
+    val dp = ctx.dp
+    val avatarFrame = object : MirrorFrameLayout(ctx.context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            if (badgeText.visibility != VISIBLE) return
+            // Gecko snaps the badge and its baseline separately. Truncating the 3 px inset before
+            // centering the 16 px line puts the digits two device pixels too high at 4/3 zoom.
+            val inset = GeckoSnap.au(3f * dp, dp)
+            val above = GeckoSnap.baselineInLine(badgeText.paint, GeckoSnap.au(16f * dp, dp), dp, badgeText.typeface)
+            badge.offsetTopAndBottom(GeckoSnap.snap(inset, dp) - badge.top)
+            badgeText.baselineAt(GeckoSnap.snap(inset + above, dp) - badge.top)
+        }
+    }.apply {
         clipChildren = false
         clipToPadding = false
         addView(avatar, LayoutParams(shapeSize, shapeSize, Gravity.CENTER))
@@ -161,7 +173,6 @@ internal fun TileCardView.buildMushroomTemplate() {
             rightMargin = ctx.px(3f)
         })
     }
-    val dp = ctx.dp
     fun style(line: TileInfoStyle.Line, height: Float) = MdStyle().apply {
         fontSize = ctx.scaledSp(line.size)
         fontWeight = line.weight
