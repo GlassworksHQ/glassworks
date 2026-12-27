@@ -3,11 +3,11 @@
  "frames": [],
  "card": {
   "type": "tile",
-  "entity": "switch.salon_fan"
+  "entity": "switch.room_device"
  },
  "text_rows": true,
  "expect": {
-  "switch.salon_fan": "off"
+  "switch.room_device": "off"
  },
  "fixture": {
   "admin": false,
@@ -19,19 +19,19 @@
    }
   },
   "states": {
-   "switch.salon_fan": {
+   "switch.room_device": {
     "state": "off",
     "last_changed": "-80m",
     "attributes": {
-     "friendly_name": "מאוורר"
+     "friendly_name": "מאוורר תקרה"
     }
    }
   },
   "entities": [
    {
-    "ei": "switch.salon_fan",
+    "ei": "switch.room_device",
     "pl": "template",
-    "en": "מאוורר"
+    "en": "מאוורר תקרה"
    }
   ]
  },
