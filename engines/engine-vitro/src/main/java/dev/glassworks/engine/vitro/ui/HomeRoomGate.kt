@@ -29,7 +29,8 @@ internal class HomeRoomGate(private val view: VitroView) {
             held = config
             path = selected
             view.discardAdminHome()
-            view.showStatus(HaText.ui("ui.common.loading"))
+            // HA ships its generic “Loading…” label with the Energy cards.
+            view.showStatus(HaText.ui("ui.panel.lovelace.cards.energy.loading"))
         }
     }
 
