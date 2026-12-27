@@ -101,6 +101,7 @@ class HaAuthLockOrderTest {
         val openHomeBlocked = CountDownLatch(1)
         val openHomeDone = CountDownLatch(1)
         val homeLockFreeDuringClear = CountDownLatch(1)
+        val openHomeReachedMonitor = java.util.concurrent.atomic.AtomicBoolean(false)
         val homeLockFreeOk = java.util.concurrent.atomic.AtomicBoolean(false)
 
         val holder = Thread {
@@ -121,6 +122,7 @@ class HaAuthLockOrderTest {
                 val t = Thread { HaAuth.openHome(home2); openHomeDone.countDown() }.apply { isDaemon = true; start() }
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                 while (t.state != Thread.State.BLOCKED && openHomeDone.count > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+                openHomeReachedMonitor.set(t.state == Thread.State.BLOCKED && openHomeDone.count > 0)
                 openHomeBlocked.countDown()
                 t.join(5_000)
             }
@@ -128,6 +130,7 @@ class HaAuthLockOrderTest {
 
         assertTrue("openHome must complete once checksMonitor is released", openHomeDone.await(5, TimeUnit.SECONDS))
         holder.join(2_000); switcher.join(2_000)
+        assertTrue("openHome must actually block on CompatibilityChecks monitor before probe runs", openHomeReachedMonitor.get())
         assertTrue("openHome must release homeLock before acquiring CompatibilityChecks monitor", homeLockFreeOk.get())
 
         // Order 2: Thread A holds homeLock while Thread B runs DashboardCompatibility.results(dashboards).
@@ -138,6 +141,7 @@ class HaAuthLockOrderTest {
         val resultsBlocked = CountDownLatch(1)
         val clearFinished = CountDownLatch(1)
         val resultsFinished = CountDownLatch(1)
+        val resultsReachedHomeLock = java.util.concurrent.atomic.AtomicBoolean(false)
         val clearFinishedOk = java.util.concurrent.atomic.AtomicBoolean(false)
         val dashboards = listOf(Dashboard("work-room", "Room"))
 
@@ -159,6 +163,7 @@ class HaAuthLockOrderTest {
             if (holdingHome.await(5, TimeUnit.SECONDS)) {
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3)
                 while (resultsThread.state != Thread.State.BLOCKED && resultsFinished.count > 0 && System.nanoTime() < deadline) Thread.sleep(5)
+                resultsReachedHomeLock.set(resultsThread.state == Thread.State.BLOCKED && resultsFinished.count > 0)
                 resultsBlocked.countDown()
                 DashboardCompatibility.clear()
                 clearFinished.countDown()
@@ -167,7 +172,7 @@ class HaAuthLockOrderTest {
 
         assertTrue("results() must finish once homeLock is released", resultsFinished.await(5, TimeUnit.SECONDS))
         homeHolder.join(2_000); resultsThread.join(2_000); clearer.join(2_000)
-        assertTrue("results() must reach homeLock before clear() runs", resultsBlocked.await(1, TimeUnit.SECONDS))
+        assertTrue("results() must actually block on homeLock before clear() runs", resultsReachedHomeLock.get())
         assertTrue("DashboardCompatibility.clear() must not block while results() waits on homeLock", clearFinishedOk.get())
     }
 
@@ -210,6 +215,32 @@ class HaAuthLockOrderTest {
             assertEquals("no listener or main-thread post may run under homeLock", null, lockViolation.get())
         } finally {
             Dashboards.removeListener(dashListener)
+        }
+    }
+
+    @Test fun staleDashboardListIsNotDeliveredAfterHomeChangeClearsLatest() {
+        val delivered = java.util.concurrent.CopyOnWriteArrayList<List<Dashboard>>()
+        val listener: (List<Dashboard>) -> Unit = { delivered += it }
+        Dashboards.addListener(listener)
+        try {
+            val stale = listOf(Dashboard("old-home", "Old Home"))
+            val fresh = listOf(Dashboard("new-home", "New Home"))
+            // Home change clears Dashboards.latest between homeLock release and deferred delivery: stale list is dropped.
+            Dashboards.setLatest(stale)
+            Dashboards.clear()
+            Dashboards.notifyIfCurrent(stale)
+            assertTrue("cleared Dashboards.latest must suppress deferred stale notification", delivered.isEmpty())
+
+            // Another list installed meanwhile (even with equal contents or a new list): stale instance is dropped.
+            Dashboards.setLatest(fresh)
+            Dashboards.notifyIfCurrent(stale)
+            assertTrue("replaced Dashboards.latest must suppress stale instance", delivered.isEmpty())
+
+            // Current instance delivers normally.
+            Dashboards.notifyIfCurrent(fresh)
+            assertEquals(listOf(fresh), delivered.toList())
+        } finally {
+            Dashboards.removeListener(listener)
         }
     }
 }

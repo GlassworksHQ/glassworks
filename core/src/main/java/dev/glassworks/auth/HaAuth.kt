@@ -868,7 +868,7 @@ object HaAuth {
                 true
             }
             if (!kept) return@Thread
-            Dashboards.notify(list)
+            Dashboards.notifyIfCurrent(list)
             AuthLog.i("Fetched ${list.size} Lovelace dashboard(s)${if (inPocket) "" else " from ${auth.haBase}"}")
         }, "ha-dashboards").apply { isDaemon = true; start() }
         if (waitMs > 0L) runCatching { t.join(waitMs) }
