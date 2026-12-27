@@ -88,17 +88,6 @@ export function kotlinSetMap(name: string): Record<string, string[]> {
   return Object.fromEntries(entries(body(name, "mapOf(")).map(([k, v]) => [k, strings(v)]));
 }
 
-/** `val NAME = mapOf("card" to mapOf("option" to "what"))`. */
-export function kotlinNestedMap(name: string): Record<string, Record<string, string>> {
-  return Object.fromEntries(
-    entries(body(name, "mapOf(")).map(([k, v]) => {
-      const inner = v.match(/^mapOf\(([\s\S]*)\)$/)?.[1];
-      if (inner === undefined) throw new Error(`${name}.${k} isn't a mapOf`);
-      return [k, Object.fromEntries(entries(inner).map(([ik, iv]) => [ik, strings(iv).join("")]))];
-    }),
-  );
-}
-
 /** `fun cardModSheets(type)`: the sheets per card type, with `"*"` for the `else` branch. */
 export function kotlinCardModSheets(): Record<string, string[]> {
   const fn = kotlin.match(/fun cardModSheets\(type: String\): Set<String> = when \(type\) \{([\s\S]*?)\n {4}\}/)?.[1];
