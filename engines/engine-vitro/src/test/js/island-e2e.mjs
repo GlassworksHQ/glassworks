@@ -12,6 +12,7 @@
 // Prints one JSON line per case on stdout. Touches: a throwaway headless Chromium (Playwright's, from
 // tools/vitro-parity/node_modules); it loads only the loopback addresses the job names.
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -19,6 +20,22 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 
 const { launch } = await import(pathToFileURL(join(ROOT, 'tools', 'vitro-parity', 'lib', 'browser.mjs')).href);
 const job = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const WAIT_MS = Number(process.env.ISLAND_E2E_WAIT_MS || 20000);
+
+// Drive the island's own ha-slider through both state changes and keyboard input.
+function sliderStates() {
+  const slider = document.body.appendChild(document.createElement('ha-slider'));
+  const control = slider.shadowRoot.querySelector('[role=slider]');
+  const states = [];
+  for (const disabled of [false, true]) {
+    for (const readonly of [false, true]) {
+      Object.assign(slider, { disabled, readonly, value: 10 });
+      control.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+      states.push([control.getAttribute('aria-disabled'), control.getAttribute('aria-readonly'), slider.value]);
+    }
+  }
+  slider.remove();
+  return states;
+}
 
 // What a card shows: the text of every node, open shadow roots included, and whether anything in it has a box.
 function drawn(tag) {
@@ -79,6 +96,12 @@ try {
         // A moment more for a redraw that comes after the text (a graph's path).
         await page.waitForTimeout(500);
         result = await page.evaluate(drawn, c.tag);
+        if (c === job.cases[0]) {
+          assert.deepEqual(await page.evaluate(sliderStates), [
+            ['false', 'false', 11], ['false', 'true', 10],
+            ['true', 'true', 10], ['true', 'true', 10],
+          ], 'ha-slider accessibility state and ArrowUp behavior');
+        }
       }
     } catch (e) {
       result = { card: false, failure: String(e.message).slice(0, 300) };

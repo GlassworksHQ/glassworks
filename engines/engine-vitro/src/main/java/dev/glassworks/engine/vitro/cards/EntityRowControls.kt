@@ -72,7 +72,7 @@ internal object EntityRowControls {
     class Control(
         val view: View,
         val hideName: Boolean = false,
-        val rowHeightDp: Float? = null,
+        val rowHeightDp: (() -> Float)? = null,
         /**
          * The row's host is a block (`hui-input-number-entity-row`, `hui-number-entity-row`: `:host { display: block }`),
          * which the card's `#states > div > * { overflow: clip visible }` clips at its end edge, where the control runs
@@ -84,7 +84,7 @@ internal object EntityRowControls {
         /** What goes under the name whatever the row's `secondary_info` asks for (`secondaryText`). */
         val secondary: ((EntityState?) -> String)? = null,
         /** A line of its own under the row. */
-        val below: View? = null,
+        val below: MediaPlayerRow.VolumeLine? = null,
         /** It draws past its box at both sides, inside the row's padding (a slider's thumb, a word too wide for it). */
         val spills: Boolean = false,
         /** The row is the control alone: it takes no tap of its own. */
@@ -477,7 +477,7 @@ internal object EntityRowControls {
                 choose(ctx, row.entity, value, showAtOnce = s.domain == "select")
             }
         }
-        return Control(field, hideName = true, rowHeightDp = 56f, update = { s ->
+        return Control(field, hideName = true, rowHeightDp = { 56f }, update = { s ->
             current = s
             // The field's visible label is the drawn name: `name: ""` or `name: []` leaves it empty. name() is the spoken one.
             field.label.text = if (row.nameFor(s) == "") "" else name()
@@ -654,7 +654,7 @@ internal object EntityRowControls {
         val holder = NumberHolder(ctx.context).apply { clipChildren = false }
         holder.addView(slider, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL or Gravity.END))
         holder.addView(box, android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START))
-        val control = Control(holder, clipsRowEnd = true, update = { s ->
+        val control = Control(holder, clipsRowEnd = true, rowHeightDp = { if (box.visibility == View.VISIBLE) 64f else 0f }, update = { s ->
             val asSlider = showsSlider(s)
             slider.visibility = if (asSlider) View.VISIBLE else View.GONE
             box.visibility = if (asSlider) View.GONE else View.VISIBLE
