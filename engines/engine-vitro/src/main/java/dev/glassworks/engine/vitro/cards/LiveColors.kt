@@ -34,6 +34,20 @@ internal class LiveColors(
 ) {
     private var inherited: Map<String, String>? = null
     private lateinit var resolved: CssVariables
+    internal var subscribed = false
+    private var followStop: (() -> Unit)? = null
+
+    /** Claims the card's template subscription for its own surface, ending any wrapper fallback subscription. */
+    fun claimSubscription() {
+        subscribed = true
+        followStop?.invoke()
+        followStop = null
+    }
+
+    internal fun attachFollow(stop: () -> Unit) {
+        followStop?.invoke()
+        followStop = stop
+    }
 
     private fun values(): CssVariables {
         val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
@@ -58,11 +72,14 @@ internal class LiveColors(
     // A new answer replaces this card's old declarations. Only the surrounding ones still apply.
     fun surrounding() = parent?.values()
 
+    /** The current resolved variables of this layer, including any template answer already received. */
+    fun current(): CssVariables = values()
+
     /** A child built after an answer starts with that same radius. Withdrawal restores the built surface. */
     fun refreshSurface(view: CardSurface) {
         val css = view.activeCardCss.orEmpty()
         val mod = view.activeCardMod
-        val live = if (mod.rawCustomProperties.isEmpty()) values() else surrounding() ?: values()
+        val live = if (view.cardScope.ownColors) surrounding() ?: values() else values()
         val applied = view.cardTheme.cardShape
         val base = view.cardScope.theme
         val changed = mod.inputs.any { (key, before) -> live[key] != before }
@@ -131,17 +148,25 @@ internal fun VitroCardContext.followTitle(root: View) {
 /** A stack has no CardSurface to subscribe for it. Its own shadow root has no ha-card either. */
 internal fun VitroCardContext.followStack(root: View, card: CardConfig, template: String) {
     val colors = scope.colors ?: return
+    if (colors.subscribed) return
+    colors.subscribed = true
     fun subscribe() = subscribeCardModTemplate(template, card.source) { css ->
-        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, styleVars(), theme, css).rawCustomProperties)
+        colors.answer(root, ThemeResolver.cardStyleForLayout(card.raw, colors.surrounding() ?: styleVars(), theme, css, hasHaCard = false).rawCustomProperties)
     }
     var end: (() -> Unit)? = subscribe()
+    var active = true
     fun stop() {
         end?.invoke()
         end = null
     }
-    root.endOnDrop(::stop)
+    fun release() {
+        active = false
+        stop()
+    }
+    colors.attachFollow(::release)
+    root.endOnDrop(::release)
     root.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) { if (end == null) end = subscribe() }
+        override fun onViewAttachedToWindow(v: View) { if (active && end == null) end = subscribe() }
         override fun onViewDetachedFromWindow(v: View) = stop()
     })
 }

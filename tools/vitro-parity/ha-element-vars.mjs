@@ -74,7 +74,9 @@ function delta(base, next) {
 
 const browser = await launch();
 try {
-  const base = await capture(browser, '2026.12');
+  const newest = python(pin, '--default');
+  assert.equal(newest, '2026.12', `Update ha-element-vars.mjs for new default release ${newest}`);
+  const base = await capture(browser, newest);
   const table = { _comment: 'HA frontend element declarations (Apache-2.0, Copyright Home Assistant contributors). Run tools/vitro-parity/ha-element-vars.mjs to update.',
     frontend: base.frontend, light: base.light, dark: delta(base.light, base.dark) };
   for (const release of ['2026.11', '2026.10']) {
