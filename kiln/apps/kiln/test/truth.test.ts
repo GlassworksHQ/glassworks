@@ -1,11 +1,12 @@
 // Table-driven truth tests across every wizard frame kind: FEL, XL (loader without checkpoint),
-// RockUSB with checkpoint (X1i), X2i, NSPanel 120, Mirror 1.1 (UART), and USB/image frame (no flash frame).
+// RockUSB with checkpoint (X1i), X2i, NSPanel 120, VTH5341G-W (MaskROM), Mirror 1.1 (UART), and USB/image frame (no flash frame).
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
 import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
+import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
 import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
@@ -37,6 +38,7 @@ const FRAMES: { label: string; frame?: TruthFrame; writesLoader: boolean; checkp
   { label: 'RockUSB checkpoint (X1i)', frame: x1iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB multi-method (X2i)', frame: x2iFrame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
   { label: 'RockUSB bridge (NSPanel 120)', frame: ns120Frame, writesLoader: true, checkpoint: true, uart: false, provesOriginal: true },
+  { label: 'RockUSB through MaskROM (VTH5341G-W)', frame: dahuaFrame, writesLoader: false, checkpoint: false, uart: false, provesOriginal: true },
   { label: 'UART (Mirror 1.1)', frame: mirror11Frame, writesLoader: false, checkpoint: false, uart: true, provesOriginal: false },
   { label: 'USB / no flash frame (Mirror)', frame: undefined, writesLoader: false, checkpoint: false, uart: false, provesOriginal: true },
 ];

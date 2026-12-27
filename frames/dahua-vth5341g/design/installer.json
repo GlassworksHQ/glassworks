@@ -56,7 +56,7 @@
     "recoverySteps": [
       "**Remove the rear cover** (4 screws) to expose the mainboard and connect a **Micro-USB data cable** from this computer to port **J2** (top-right edge of the board).",
       "**Unplug PoE Ethernet** (and any 12 V DC power) so the panel is powered off.",
-      "**Bridge `TP1` and `TP2`** (next to the eMMC chip in the center of the board) with tweezers, then **plug PoE Ethernet back in**.",
+      "**Bridge TP1 and TP2** (next to the eMMC chip in the center of the board) with tweezers, then **plug PoE Ethernet back in**.",
       "**Wait ~2 seconds, then remove the bridge completely.** The screen stays dark in Rockchip MaskROM (`2207:330d`), which is normal."
     ],
     "felPick": "Rockchip MaskROM / Loader (2207:330d)",
