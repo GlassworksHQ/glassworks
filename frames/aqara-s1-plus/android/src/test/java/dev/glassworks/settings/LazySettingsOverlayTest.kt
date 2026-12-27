@@ -24,12 +24,20 @@ import dev.glassworks.camera.CameraDot
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.glassworks
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.i18n.Language
+import dev.glassworks.pane.LocalRelay
+import dev.glassworks.pane.LocalRelays
+import dev.glassworks.pane.Pane
+import dev.glassworks.relays.OfflineRelayScreen
 import dev.glassworks.s1.KioskApp
 import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupSignals
 import dev.glassworks.setup.ThreadJoinOverlay
 import dev.glassworks.theme.Themes
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.notifications.NotificationOverlay
+import dev.glassworks.TimerOverlay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -229,20 +237,39 @@ class LazySettingsOverlayTest {
     }
 
     @Test
-    fun opensFromOfflineRelaysButton() = GeckoPinHarness(prefs = {
-        it.urlSetting = dash
-        it.haSeen = true
-    }).use { h ->
-        assertNull(h.menuOrNull())
-        val relays = call("getOfflineRelays", h.activity)!!
-        val openSettings = field("openSettings", relays) as () -> Unit
-        openSettings()
-        h.advance(300)
-        val menu = h.menuOrNull()
-        assertNotNull("built from offline relays button", menu)
-        assertTrue("showing", menu!!.isShowing)
-        assertTrue("below ThreadJoin by elevation", menu.elevation < h.threadJoin().elevation)
-        assertTrue("above Setup by elevation", menu.elevation > h.setup().elevation)
+    fun opensFromOfflineRelaysButton() {
+        goOffline()
+        GeckoPinHarness(prefs = {
+            it.urlSetting = dash
+            it.haSeen = true
+            it.haSetupSkipped = true
+        }).use { h ->
+            val relayPane = object : Pane, LocalRelays {
+                override val id = "test-relays"
+                override val localRelays = listOf(LocalRelay(1, { false }, { true }))
+            }
+            h.signIn(ha)
+            h.app.glassworks.panes = listOf(relayPane)
+            // OfflineRelays shows after HomeAssistantReach.FAILURES checks over GRACE_MS (10 s) while offline.
+            repeat(7) { h.advance(2_100) }
+
+            val screen = h.rootChildren().filterIsInstance<OfflineRelayScreen>().single()
+            assertTrue("offline relays screen is covering", screen.covers)
+            assertNull("settings not built while offline screen covers", h.menuOrNull())
+
+            val label = Catalog("panel")("panel.service.panel_settings")
+            val button = views(screen).single { it.isShown && it.contentDescription?.toString() == label }
+            button.performClick()
+            h.advance(300)
+
+            val menu = h.menuOrNull()
+            assertNotNull("built from offline screen settings button", menu)
+            assertTrue("showing", menu!!.isShowing)
+            assertTrue("above OfflineRelayScreen", menu.elevation > screen.elevation)
+            assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+            assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
+            assertTrue("below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
+        }
     }
 
     @Test
@@ -379,21 +406,35 @@ class LazySettingsOverlayTest {
     }
 
     @Test
-    fun insertsDirectlyBelowThreadJoinOnFirstCreation() = GeckoPinHarness(prefs = {
+    fun openedSettingsSitsAboveCoveredLayersAndBelowThreadJoinAndCameraDot() = GeckoPinHarness(prefs = {
         it.urlSetting = dash
         it.haSeen = true
     }).use { h ->
         assertNull(h.menuOrNull())
-        val menu = call("settings", h.activity) as KioskSettingsOverlay
+        h.newIntent(Intent().putExtra(SettingsMenu.EXTRA, true))
+        h.advance(300)
+        val menu = h.menuOrNull()
+        assertNotNull("built on real opening", menu)
+        assertTrue("showing", menu!!.isShowing)
+
         val kids = h.rootChildren()
-        assertEquals(
-            "placed directly below ThreadJoinOverlay",
-            kids.indexOf(h.threadJoin()) - 1,
-            kids.indexOf(menu),
-        )
-        assertTrue("above SetupOverlay by elevation", menu.elevation > h.setup().elevation)
-        assertTrue("below ThreadJoinOverlay by elevation", menu.elevation < h.threadJoin().elevation)
-        assertTrue("ThreadJoinOverlay below CameraDot by elevation", h.threadJoin().elevation < h.cameraDot().elevation)
+        val timers = kids.filterIsInstance<TimerOverlay>().single()
+        val notifications = kids.filterIsInstance<NotificationOverlay>().single()
+        val voice = kids.filterIsInstance<VoiceOverlay>().single()
+        assertTrue("above TimerOverlay", menu.elevation > timers.elevation)
+        assertTrue("above NotificationOverlay", menu.elevation > notifications.elevation)
+        assertTrue("above VoiceOverlay", menu.elevation > voice.elevation)
+        assertTrue("above SetupOverlay", menu.elevation > h.setup().elevation)
+        assertTrue("below ThreadJoinOverlay", menu.elevation < h.threadJoin().elevation)
+        assertTrue("ThreadJoinOverlay below CameraDot", h.threadJoin().elevation < h.cameraDot().elevation)
+
+        // When ThreadJoin arrives over open Settings, Settings hides and ThreadJoin takes the top.
+        val showThreadJoin = MainActivity::class.java.getDeclaredMethod("showThreadJoin", ThreadJoin.State::class.java)
+            .apply { isAccessible = true }
+        showThreadJoin.invoke(h.activity, ThreadJoin.State.Joined("Home"))
+        h.advance(300)
+        assertFalse("Settings hides for ThreadJoin", menu.isShowing)
+        assertTrue("ThreadJoin is on top", h.threadJoin().isShowing)
     }
 
     @Test

@@ -525,6 +525,7 @@ class GeckoBehaviourPinTest {
         h.idle()
         val menu = h.rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
         menu.overview = null
+        menu.reload = null
         menu.hide()
         h.advance(300)
         val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
