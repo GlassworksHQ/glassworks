@@ -633,6 +633,20 @@ ${bridgeJs}</script>
         return mod.backgroundGradient?.colors?.firstOrNull()?.let { composite(it, solid) } ?: solid
     }
 
+    /** The bridge message that restyles the island to [ctx]'s theme and optional stack-in-card rules. */
+    internal fun themeMessage(
+        ctx: VitroCardContext,
+        fillViewport: Boolean,
+        inheritedVars: Map<String, String>,
+        backdrop: Backdrop,
+        stackKeep: JSONObject?,
+    ): JSONObject = JSONObject()
+        .put("type", "theme")
+        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
+        .put("dark", ctx.theme.dark)
+        .put("name", ctx.theme.name)
+        .put("stack", stackKeep ?: JSONObject.NULL)
+
     /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
     internal fun over(top: Int, under: Int): Int {
         val a = android.graphics.Color.alpha(top) / 255f

@@ -1,0 +1,794 @@
+// @vitest-environment jsdom
+// Uplight wizard screens, device-truth checks, and Android phone landing page (#4448).
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { BrowserFacts } from '@glassworks/kiln-core';
+import type { ReactNode } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+vi.mock('next/link', () => ({ default: ({ href, children, ...p }: { href: string; children: ReactNode }) => <a href={href} {...p}>{children}</a> }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }));
+
+import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
+import { kilnSim as mirror11Sim } from '@glassworks/lululemon-mirror-1.1-installer/sim';
+import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
+import { kilnSim as x2iSim } from '@glassworks/shelly-wall-display-x2i-installer/sim';
+import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
+import { kilnSim as xlSim } from '@glassworks/shelly-wall-display-xl-installer/sim';
+import { kilnFrame as ns120Frame } from '@glassworks/sonoff-nspanel-pro-120-installer/kiln';
+import { kilnSim as ns120Sim } from '@glassworks/sonoff-nspanel-pro-120-installer/sim';
+import { BROWSERS } from '../../../../frames/generic-android/installer/test/browsers';
+import { AndroidLanding } from '../src/components/AndroidLanding';
+import { HomeGate } from '../src/components/HomeGate';
+import { Foot, NavContext } from '../src/components/Nav';
+import { demoSession, enterDemo, type Demo } from '../src/wizard/demo';
+import { explain } from '../src/wizard/explain';
+import { failureLog, registry } from '../src/wizard/registry';
+import { status } from '../src/wizard/routes';
+import type { Session } from '../src/wizard/session';
+import { Wizard } from '../src/wizard/Wizard';
+import { demoFrame as s1Demo, frame as s1PlusUi } from './s1-frame';
+
+const ORIG_UA = navigator.userAgent;
+const setUa = (ua: string) => {
+  Object.defineProperty(navigator, 'userAgent', { configurable: true, value: ua });
+};
+
+beforeAll(() => {
+  Object.defineProperty(navigator, 'usb', { configurable: true, value: {} });
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+  window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+  globalThis.ResizeObserver = class { observe() {} disconnect() {} } as never;
+  HTMLCanvasElement.prototype.getContext = (() => null) as never;
+});
+
+const open: Session[] = [];
+afterEach(() => {
+  cleanup();
+  for (const s of open.splice(0)) s.close();
+  registry.clear();
+  setUa(ORIG_UA);
+  window.history.replaceState({}, '', '/');
+  vi.restoreAllMocks();
+});
+
+async function show(which: Demo, demo = s1Demo, frame = s1PlusUi, base = '/aqara-s1-plus') {
+  const s = demoSession(demo, which);
+  open.push(s);
+  render(<Wizard session={s} frame={frame} base={base} />);
+  await act(() => enterDemo(s, demo, which));
+  return s;
+}
+
+describe('Uplight wizard Connect states', () => {
+  it('Steps: keeps one quiet inline browser line, lit lamp, and S1 reset-button warning', async () => {
+    await show('connect');
+    expect(document.querySelector('.ask')).toBeNull();
+    expect(document.body.textContent).toContain('Your browser will ask which device. Pick USB Device (1f3a:efe8).');
+    expect(document.body.textContent).toContain('Not the reset button on the case.');
+    expect(document.querySelectorAll('.uplight-lamp')).toHaveLength(1);
+    expect(document.querySelector('.uplight-lamp.off')).toBeNull();
+    const stepsTrigger = screen.getByRole('button', { name: 'Steps: Step 2 of 5, Connect' });
+    expect(stepsTrigger).toBeTruthy();
+  });
+
+  it('Waiting: keeps frame safety notice, timed removal steps, serial wording, pinout, and Undo erase warning', async () => {
+    // S1 Plus waiting keeps batch note and button guidance
+    await show('connect-waiting');
+    expect(screen.getByRole('heading', { name: 'Pick the panel in the browser’s list' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Kiln may not be able to flash batch 2023-W16');
+    expect(document.querySelector('.ask-row')?.textContent).toContain('USB Device (1f3a:efe8)');
+    expect((screen.getByRole('button', { name: 'Waiting for browser…' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(0);
+    expect(document.querySelector('.guide-controls')).toBeNull();
+    cleanup();
+
+    // NSPanel Pro 120 waiting keeps mains warning, bridge wording, and 3-5 seconds removal step
+    await show('connect-waiting', { frame: ns120Frame, sim: ns120Sim }, ns120Frame, '/sonoff-nspanel-pro-120');
+    expect(document.body.textContent).toContain('Keep mains power disconnected');
+    expect(document.body.textContent).toContain('recovery pads bridged');
+    expect(document.body.textContent).toMatch(/3[–-]5 seconds/);
+    expect(document.body.textContent).not.toMatch(/Hold the recovery button/i);
+    cleanup();
+
+    // Mirror 1.1 waiting uses serial port heading/lede, 1.8 V UART warning, and power-on guidance
+    await show('connect-waiting', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('heading', { name: 'Pick the serial port in your browser’s list' })).toBeTruthy();
+    expect(document.body.textContent).toContain('serial port list');
+    expect(document.body.textContent).not.toContain('USB device list');
+    expect(document.body.textContent).toContain('1.8 V UART ONLY');
+    expect(document.body.textContent).toContain('switch on the mirror so Kiln catches U-Boot');
+    expect(document.body.textContent).not.toMatch(/Hold the recovery button/i);
+    cleanup();
+
+    // X2i resistor waiting keeps pinhole G warning, 240 kΩ pinout card, and ~2 seconds removal step
+    const x2i = await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
+    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    await act(async () => { x2i.store.dispatch({ type: 'busy', busy: 'connect' }); });
+    expect(document.body.textContent).toContain('do not use pinhole G');
+    expect(document.body.textContent).toContain('Wait ~2 seconds, then remove the resistor');
+    expect(document.querySelector('.pinout-card')).not.toBeNull();
+    cleanup();
+
+    // Undo factory waiting preserves explicit erase warning
+    const undo = await show('undo-connect');
+    await act(async () => { undo.store.dispatch({ type: 'busy', busy: 'connect' }); });
+    expect(document.body.textContent).toContain('restore your backup and erase the panel');
+  });
+
+  it('X2i resets checklist ticks when switching between USB and resistor recovery methods', async () => {
+    await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
+    const firstStep = screen.getByRole('button', { name: 'Step 1' });
+    fireEvent.click(firstStep);
+    expect(firstStep.getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(screen.getByRole('radio', { name: /240 kΩ resistor/i }));
+    const resistorStep1 = screen.getByRole('button', { name: 'Step 1' });
+    expect(resistorStep1.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('Checking vs Found: shares identification across install, retries, Undo, shared chips, and Mirror power-on', async () => {
+    // Mirror 1.1 before chip check (overall = 0.005) on install
+    const m = await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    await act(async () => {
+      m.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      m.store.dispatch({ type: 'progress', p: { overall: 0.005, phase: 'boot', phasePct: 0, title: 'Checking the panel', sub: 'Reading its chip over USB' } });
+    });
+    expect(screen.getByRole('heading', { name: 'Checking your panel.' })).toBeTruthy();
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Checking your panel.');
+    expect(document.body.textContent).not.toMatch(/Found your/i);
+    expect(document.body.textContent).not.toMatch(/copying/i);
+    expect(document.body.textContent).toContain('Switch on the mirror now');
+    expect(screen.getByRole('button', { name: 'Technical log' })).toBeTruthy();
+    cleanup();
+
+    // Mirror 1.1 retry with recorded prior change (bypasses Found handoff -> regular Firing) STILL shows power-on note
+    const mRetry = await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    await act(async () => {
+      mRetry.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      mRetry.store.dispatch({ type: 'changed', by: 'written' });
+      mRetry.store.dispatch({ type: 'progress', p: { overall: 0.005, phase: 'boot', phasePct: 0, title: 'Catching U-Boot', sub: 'Waiting for UART prompt' } });
+    });
+    expect(document.body.textContent).toContain('Switch on the mirror now');
+    expect(document.body.textContent).not.toContain('Nothing to do but wait');
+    cleanup();
+
+    // Mirror 1.1 Undo at 0.005 announces "Checking your panel." and shows power-on note (not "Found your")
+    const mUndo = await show('undo-connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    await act(async () => {
+      mUndo.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      mUndo.store.dispatch({ type: 'progress', p: { overall: 0.005, phase: 'boot', phasePct: 0, title: 'Catching U-Boot', sub: '' } });
+    });
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Checking your panel.');
+    expect(document.body.textContent).toContain('Switch on the mirror now');
+    expect(document.body.textContent).not.toContain('Checking every part');
+    cleanup();
+
+    // Shared loader ID (X2i, 2207:330d) at 0.01 says neutral "Your panel is connected." rather than claiming the exact model
+    const x2iFound = await show('connect', { frame: x2iFrame, sim: x2iSim }, x2iFrame, '/shelly-wall-display-x2i');
+    await act(async () => {
+      x2iFound.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      x2iFound.store.dispatch({ type: 'progress', p: { overall: 0.01, phase: 'boot', phasePct: 1, title: 'Starting temporary installer', sub: '' } });
+    });
+    expect(screen.getByRole('heading', { name: 'Your panel is connected.' })).toBeTruthy();
+    expect(document.body.textContent).not.toContain('Found your Wall Display X2i');
+    cleanup();
+
+    // Unique loader ID (S1 Plus, 1f3a:efe8) at 0.01 says "Found your S1 Plus." and "may ask once more"
+    await show('connect-found');
+    expect(screen.getByRole('heading', { name: 'Found your S1 Plus.' })).toBeTruthy();
+    expect(screen.getByText('Nothing is written yet.')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('Start the installer in its memory');
+    expect(document.body.textContent).not.toMatch(/copying/i);
+    expect(document.body.textContent).toContain('Your browser may ask once more when the installer starts.');
+    expect(screen.getByRole('button', { name: 'Technical log' })).toBeTruthy();
+    expect(document.querySelector('.guide-controls')).toBeNull();
+    expect(document.querySelector('header nav [aria-current="step"]')?.textContent).toBe('Connect');
+  });
+
+  it('Nothing found vs USB refusals: respects tx(f.happened), UART drivers, unknown OS, and empty SecurityError', async () => {
+    // Windows cancelled picker uses tx(f.happened) ("Nothing was written.") and never claims "original software"
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-no-recovery');
+    expect(document.querySelector('.uplight-lamp.off')).not.toBeNull();
+    expect(document.querySelector('.guide-controls')).toBeNull();
+    expect(screen.getByText('Nothing was written.')).toBeTruthy();
+    expect(document.body.textContent).not.toContain('original software');
+    expect(document.querySelector('main .note.ok')).toBeNull();
+    expect(screen.getAllByRole('link', { name: 'Setup guide' })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Choose another device' }).getAttribute('href')).toBe('/');
+    expect([...document.querySelectorAll('.btn.ember')].map((b) => b.textContent)).toEqual(['Try again']);
+    cleanup();
+
+    // Cancelled picker with changed: 'unknown' displays & announces the qualified unknown-history warning
+    const unknownHist = await show('connect');
+    await act(async () => {
+      unknownHist.store.dispatch({
+        type: 'fail',
+        failure: explain(new DOMException('No device selected.', 'NotFoundError'), 1, 'none', false, 'unknown'),
+      });
+    });
+    expect(document.body.textContent).toContain('Kiln can\'t tell if an earlier try in this browser tab did.');
+    expect(document.body.textContent).not.toContain('original software');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain('Kiln can\'t tell if an earlier try in this browser tab did.');
+    cleanup();
+
+    // Mirror 1.1 cancelled picker on Windows shows frame.drivers.win (USB download gadget when Fastboot connects), never generic Zadig for USB-TTL
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-no-recovery', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('1.8 V USB-TTL adapter');
+    expect(document.body.textContent).toContain('USB download gadget');
+    expect(document.body.textContent).not.toContain('Windows may need the WinUSB driver once');
+    cleanup();
+
+    // Mirror 1.1 cancelled picker on Linux keeps dialout/plugdev group guidance
+    setUa('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0');
+    await show('error-no-recovery', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('dialout/plugdev');
+    cleanup();
+
+    // Android / unknown OS gets neutral guidance, never Mac instructions
+    setUa('Mozilla/5.0 (Linux; Android 14; Pixel 8) Chrome/131.0 Mobile Safari/537.36');
+    await show('error-no-recovery');
+    expect(document.body.textContent).toContain('directly on this computer');
+    expect(document.body.textContent).not.toContain('on your Mac');
+    cleanup();
+
+    // macOS cancelled picker: no Windows/Linux driver guide link, and live region matches visible guidance
+    setUa('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0');
+    await show('error-no-recovery');
+    expect(screen.queryByRole('link', { name: 'Setup guide' })).toBeNull();
+    expect(document.body.textContent).toContain('directly on your Mac');
+    const liveMac = document.querySelector('[aria-live="polite"]')?.textContent ?? '';
+    expect(liveMac).toContain('directly on your Mac');
+    expect(liveMac).not.toMatch(/Windows|Linux/);
+    cleanup();
+
+    // NSPanel Pro 120 cancelled picker says pads bridged (never 2 seconds)
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-no-recovery', { frame: ns120Frame, sim: ns120Sim }, ns120Frame, '/sonoff-nspanel-pro-120');
+    expect(document.body.textContent).toContain('recovery pads bridged');
+    expect(document.body.textContent).not.toContain('2 seconds');
+    cleanup();
+
+    // Mirror 1.1 Windows SecurityError uses serial advice in fix and More help, with no WinUSB driver note
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0');
+    await show('error-denied', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('serial terminal');
+    expect(document.body.textContent).not.toContain('One-time USB setup on Windows');
+    expect(document.body.textContent).not.toContain('USB download gadget');
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('Serial port busy or blocked?');
+    expect(document.body.textContent).toContain('do not install WinUSB');
+    cleanup();
+
+    // macOS SecurityError after an earlier write preserves recovery guidance in Failure and live announcement
+    setUa('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0');
+    await show('error-denied-written');
+    expect(document.body.textContent).toContain('earlier try did');
+    expect(document.body.textContent).toContain('Put the panel back into recovery mode and use Undo');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toContain('Put the panel back into recovery mode and use Undo');
+    cleanup();
+
+    // Empty-message SecurityError is NEVER misclassified as Nothing was picked
+    const emptySec = await show('connect');
+    await act(async () => {
+      emptySec.store.dispatch({
+        type: 'fail',
+        failure: explain(new DOMException('', 'SecurityError'), 1, 'none'),
+      });
+    });
+    expect(document.body.textContent).toContain('The install stopped');
+    expect(document.body.textContent).not.toContain('Nothing was picked');
+    // On macOS where no driver card is shown below, access-denied copy never points "below"
+    expect(document.body.textContent).not.toContain('setup below');
+    cleanup();
+
+    // USB access denied on Linux (where driver card IS shown below) keeps f.fix
+    setUa('Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0');
+    const denied = await show('connect');
+    await act(async () => {
+      denied.store.dispatch({
+        type: 'fail',
+        failure: explain(new DOMException("Failed to execute 'open' on 'USBDevice': Access denied.", 'SecurityError'), 1, 'none'),
+      });
+    });
+    expect(document.body.textContent).toContain('The install stopped');
+    expect(document.body.textContent).not.toContain('Nothing was picked');
+    expect(document.body.textContent).toContain('Complete the one-time USB driver setup below');
+    cleanup();
+
+    // Claimed USB interface keeps adb kill-server advice
+    const claimed = await show('connect');
+    await act(async () => {
+      claimed.store.dispatch({
+        type: 'fail',
+        failure: explain(new DOMException("Failed to execute 'claimInterface' on 'USBDevice': Unable to claim interface.", 'NetworkError'), 1, 'none'),
+      });
+    });
+    expect(document.body.textContent).toContain('The install stopped');
+    expect(document.body.textContent).toContain('adb kill-server');
+  });
+
+  it('Wrong device: Escape closes an open dialog first, then a second Escape dismisses Wrong device', async () => {
+    const s = await show('connect');
+    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: s });
+    await act(async () => {
+      s.store.dispatch({ type: 'go', screen: 'setup', flow: 'install' });
+      s.store.dispatch({ type: 'setup', setup: { phase: 'waiting', note: 'Connecting to the panel' } });
+      s.store.dispatch({
+        type: 'wrong-frame',
+        detected: { id: 'shelly-wall-display-xl', name: 'Shelly Wall Display XL', route: '/shelly-wall-display-xl', hasGlassworks: true },
+      });
+    });
+    expect(screen.getByRole('heading', { name: 'This is the Shelly Wall Display XL.' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Switch to Shelly Wall Display XL' }).getAttribute('href')).toBe('/shelly-wall-display-xl/set-up');
+    expect(document.querySelector('.uplight-lamp.off')).not.toBeNull();
+
+    // Open Steps dialog over Wrong device: first Escape closes dialog while Wrong device stays open
+    fireEvent.click(screen.getByRole('button', { name: /^Steps:/ }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(s.store.state.wrongFrame).toBeDefined();
+
+    // Second Escape dismisses Wrong device
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(s.store.state.wrongFrame).toBeUndefined();
+
+    // Re-trigger Wrong device and verify "Choose another device" leaves session paused & resumable
+    await act(async () => {
+      s.store.dispatch({
+        type: 'wrong-frame',
+        detected: { id: 'shelly-wall-display-xl', name: 'Shelly Wall Display XL', route: '/shelly-wall-display-xl', hasGlassworks: false },
+      });
+    });
+    expect(screen.getByRole('link', { name: 'Switch to Shelly Wall Display XL' }).getAttribute('href')).toBe('/shelly-wall-display-xl');
+    fireEvent.click(screen.getByRole('link', { name: 'Choose another device' }));
+    expect(s.store.state.wrongFrame).toBeUndefined();
+    expect(status(s.store.state)).not.toBe('running');
+    await act(async () => { await s.route('wifi'); });
+    expect(s.store.state.screen).toBe('setup');
+    expect(s.store.state.setup.phase).toBe('wifi');
+  });
+});
+
+describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () => {
+  it('Firing displays percentage, elapsed time, remaining time, and honest XL loader-write safety copy', async () => {
+    await show('install');
+    expect(document.body.textContent).toContain('68%');
+    expect(document.body.textContent).toMatch(/\d+:\d+ elapsed/);
+    expect(document.body.textContent).toMatch(/under a minute left|~\d+ min left/);
+    expect(document.querySelector('aside')?.textContent).toContain('Your original');
+    cleanup();
+
+    // Mid-backup before backup completes -> no "Your original", and no "Your backup is saved"
+    const backingUp = await show('connect');
+    await act(async () => {
+      backingUp.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      backingUp.store.dispatch({ type: 'progress', p: { overall: 0.2, phase: 'backup', phasePct: 0.4, title: 'Backing up', sub: '' } });
+    });
+    const stageText = () => document.querySelector('aside')?.textContent ?? '';
+    expect(stageText()).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('Your backup is saved');
+
+    // Checkpoint backup -> still NOT "Your original"
+    await act(async () => {
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] } });
+    });
+    expect(stageText()).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('cp-1.zip');
+
+    // Already-patched backup -> NOT "Your original"
+    await act(async () => {
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'patched-1', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1024, sha256: 'b' }] } });
+    });
+    expect(stageText()).not.toContain('Your original');
+
+    // Confirmed full unpatched original backup -> shows "Your original"
+    await act(async () => {
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'orig-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'c' }] } });
+    });
+    expect(stageText()).toContain('Your original');
+    cleanup();
+
+    // XL temporary loader write (overall = 0.02, phase = 'flash', no checkpoint in recipe):
+    // must NOT claim backup is saved or mention a loader checkpoint
+    await show('install-loader', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect(document.body.textContent).toContain('Kiln is starting the temporary installer. Your full backup comes next');
+    expect(document.body.textContent).not.toContain('Your backup is saved');
+    expect(document.body.textContent).not.toContain('loader backup');
+    cleanup();
+
+    // XL at 7% (temporary loader written, first backup partition reading):
+    // loader-aware safety line and live announcement never claim "Backed up and verified" or "before it writes anything"
+    await show('install-backup', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect(document.body.textContent).toContain('Kiln started the temporary installer and is saving your full backup');
+    expect(document.body.textContent).not.toContain('before it writes anything');
+    expect(document.querySelector('[aria-live="polite"]')?.textContent).toBe('Backing up and verifying the copy.');
+    cleanup();
+
+    // XL failure at 7% (after loader write, before full backup): leads with Try again and says no full backup from this attempt
+    await show('error-loader', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect([...document.querySelectorAll('.btn.ember')].map((b) => b.textContent)).toEqual(['Try again']);
+    expect(document.body.textContent).toContain('No full backup was saved from this attempt');
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('No backup from this attempt yet.');
+    cleanup();
+
+    // Mirror 1.1 restores boot_b/uboot_env rather than boot -> stage says "Your backup", and BackupDownload never says "original" on Installing, Done, or Failure
+    const m = await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    await act(async () => {
+      m.store.dispatch({ type: 'backup', backup: { id: 'mirror-1', created: '', bootWasPatched: false, files: [{ part: 'boot_b', size: 1024, sha256: 'm' }] } });
+    });
+    const mirrorStage = document.querySelector('aside')?.textContent ?? '';
+    expect(mirrorStage).toContain('Your backup');
+    expect(mirrorStage).not.toContain('Your original');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toContain('Your original software is backed up');
+    cleanup();
+
+    await show('done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toMatch(/Original software, backed up|Your original software is backed up/i);
+    cleanup();
+
+    await show('error-written', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Your backup is saved.');
+    expect(document.body.textContent).not.toMatch(/Original software, backed up|Your original software is backed up/i);
+  });
+
+  it('Undo with refused backup shows no copy beside the stack: there is one, but it can’t be used', async () => {
+    await show('undo-refused');
+    const stageText = document.querySelector('aside')?.textContent ?? '';
+    expect(stageText).not.toContain('No copy yet');
+    expect(stageText).not.toContain('Your original');
+  });
+
+  it('Wi-Fi stage subtitle appears only once connected, never while joining or after failure', async () => {
+    const s = await show('wifi-new');
+    await act(async () => {
+      s.store.dispatch({
+        type: 'setup',
+        setup: {
+          phase: 'wifi',
+          on: { ip: '192.0.2.50', ssid: 'Old Net' },
+          status: '',
+          networks: [{ ssid: 'New Net', rssi: -50, secure: true }],
+          joining: { ssid: 'New Net', step: 'join' },
+        },
+      });
+    });
+    expect(document.body.textContent).not.toContain('Connected to New Net');
+    expect(document.body.textContent).not.toContain('Connected to Old Net');
+
+    await act(async () => {
+      s.store.dispatch({
+        type: 'setup',
+        setup: {
+          phase: 'wifi',
+          on: { ip: '192.0.2.50', ssid: 'Old Net' },
+          status: '',
+          networks: [{ ssid: 'New Net', rssi: -50, secure: true }],
+          joining: { ssid: 'New Net', step: 'err', error: 'Wrong password' },
+        },
+      });
+    });
+    expect(document.body.textContent).not.toContain('Connected to New Net');
+
+    await act(async () => {
+      s.store.dispatch({
+        type: 'setup',
+        setup: {
+          phase: 'wifi',
+          on: { ip: '192.0.2.50', ssid: 'Old Net' },
+          status: '',
+          networks: [{ ssid: 'New Net', rssi: -50, secure: true }],
+          joining: { ssid: 'New Net', step: 'ok' },
+        },
+      });
+    });
+    expect(document.body.textContent).toContain('Connected to New Net');
+  });
+
+  it('Undo Firing keeps keep-plugged-in warning, shows remaining time, and shows Checking every part only while verifying', async () => {
+    const s = await show('restore');
+    expect(document.body.textContent).toContain('Keep the panel plugged in and leave this tab open.');
+    expect(document.body.textContent).toContain('under a minute left');
+    cleanup();
+
+    // Starting loader (boot) or reconnect prompt never says "Checking every part"; verify phase does
+    const u = await show('undo-connect');
+    await act(async () => {
+      u.store.dispatch({ type: 'start', flow: 'undo', now: Date.now() });
+      u.store.dispatch({ type: 'progress', p: { overall: 0.03, phase: 'boot', phasePct: 0.5, title: 'Starting', sub: '' } });
+    });
+    expect(document.body.textContent).not.toContain('Checking every part');
+    await act(async () => {
+      u.store.dispatch({ type: 'progress', p: { overall: 0.7, phase: 'verify', phasePct: 0.5, title: 'Verifying', sub: '' } });
+    });
+    expect(document.body.textContent).toContain('Checking every part');
+    await act(async () => {
+      u.store.dispatch({ type: 'ask', kind: 'fastboot' });
+    });
+    expect(document.body.textContent).not.toContain('Checking every part');
+    void s;
+  });
+
+  it('Foot flattens fragments so compact Uplight footer puts ember button first (Undo Remove)', () => {
+    const origMatch = window.matchMedia;
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
+    try {
+      render(
+        <NavContext.Provider value={{ uplight: true }}>
+          <Foot back={{ run: () => {} }}>
+            <>
+              <button type="button" className="btn ghost">Restore boot only</button>
+              <button type="button" className="btn ember">Connect</button>
+            </>
+          </Foot>
+        </NavContext.Provider>,
+      );
+      const buttons = [...document.querySelectorAll('footer button, .foot button')].map((b) => b.textContent);
+      expect(buttons[0]).toBe('Connect');
+      expect(buttons.at(-1)).toBe('Back');
+    } finally {
+      window.matchMedia = origMatch;
+    }
+  });
+
+  it('Done uses real apostrophe and cools the Uplight lamp to sky-violet', async () => {
+    await show('done');
+    expect(screen.getByRole('heading', { name: 'You’re all set' })).toBeTruthy();
+    expect(document.querySelector('.uplight-lamp.cool')).not.toBeNull();
+  });
+
+  it('Round 6: XL Connect explains loader-first, Mirror 1.1 Connect and Install avoid "original", and Mirror 1.1 Undo denied uses serial advice', async () => {
+    // XL Connect lede mentions temporary installer before backup
+    await show('connect', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    expect(document.body.textContent).toContain('starts a temporary installer on the panel first');
+    expect(document.body.textContent).not.toContain('Nothing changes yet. Kiln backs up the original software first.');
+    cleanup();
+
+    // Mirror 1.1 Connect and Installing avoid claiming "original"
+    await show('connect', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Kiln backs up the software on the panel first.');
+    expect(document.body.textContent).not.toContain('original software');
+    cleanup();
+    await show('install', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(document.body.textContent).toContain('Back up the panel’s software and check the copy');
+    expect(document.body.textContent).not.toContain('Back up your original software');
+    cleanup();
+
+    // Mirror 1.1 Undo serial port refused on Windows: no WinUSB in fix, driver note, or More help tip
+    setUa('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0');
+    await show('error-undo-denied', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
+    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent).toContain('serial terminal');
+    expect(screen.getByRole('group', { name: 'How to fix it' }).textContent).not.toMatch(/WinUSB|Zadig/i);
+    expect(document.querySelector('.note')?.textContent ?? '').not.toMatch(/WinUSB|Zadig/i);
+    fireEvent.click(screen.getByRole('button', { name: 'More help' }));
+    expect(document.body.textContent).toContain('Serial port busy or blocked?');
+  });
+
+  it('Round 6: Undo BackupRefused and WipeRefused never loop back to the refused choice, and failureLog exports screen advice', async () => {
+    // Unlocked Undo BackupRefused: Choose another backup (ember) + Restore by hand (ghost), no Try again
+    await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    const chooseBtn = screen.getByRole('button', { name: 'Choose another backup' });
+    expect(chooseBtn.className).toContain('ember');
+    // An undo says so: never the install, never the new software
+    expect(document.body.textContent).toContain('The restore stopped');
+    expect(document.body.textContent).toContain('Kiln may have started writing to the panel.');
+    expect(document.body.textContent).not.toMatch(/The install stopped|new software/);
+    // By hand: More help opens on the frame's own command, and the focus goes there
+    fireEvent.click(screen.getByRole('button', { name: 'Restore by hand' }));
+    await waitFor(() => { expect(document.activeElement?.textContent).toContain(xlFrame.help.undoCli); });
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    cleanup();
+
+    // Locked Undo BackupRefused: Restore by hand is the ember action, never reopens the locked choice
+    const lockedSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
+    await act(async () => {
+      lockedSess.store.dispatch({ type: 'undo', patch: { locked: true, ready: true } });
+    });
+    const guideEmber = screen.getByRole('button', { name: 'Restore by hand' });
+    expect(guideEmber.className).toContain('ember');
+    expect(screen.queryByRole('button', { name: 'Choose another backup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    cleanup();
+
+    // Undo WipeRefused with Remove Glassworks skipped: Choose restore option leads back to Undo depth screen
+    const wipeSess = await show('error-undo-wipe-refused');
+    const optBtn = screen.getByRole('button', { name: 'Choose restore option' });
+    expect(optBtn.className).toContain('ember');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    fireEvent.click(optBtn);
+    await waitFor(() => {
+      expect(wipeSess.store.state.screen).toBe('undo');
+    });
+    cleanup();
+
+    // failureLog exports the screen's advice (no stale saved-backup claim after a loader-only write)
+    const xlSess = demoSession({ frame: xlFrame, sim: xlSim }, 'error-loader');
+    open.push(xlSess);
+    registry.set({ base: '/shelly-wall-display-xl', name: xlFrame.name, session: xlSess, frame: xlFrame });
+    await act(() => enterDemo(xlSess, { frame: xlFrame, sim: xlSim }, 'error-loader'));
+    xlSess.retryConnection();
+    const last = registry.lastFailure()!;
+    const exported = failureLog(last);
+    expect(exported).toContain('No full backup was saved from this attempt');
+    expect(exported).not.toContain('use Undo with your saved backup');
+  });
+});
+
+describe('On Android phone landing page', () => {
+  const dualRelease = async () => ({
+    state: 'out' as const,
+    tag: 'v1.0.0',
+    version: '1.0.0',
+    assets: ['glassworks-arm64-v8a-1.0.0.apk', 'glassworks-armeabi-v7a-1.0.0.apk'],
+  });
+
+  it('selects 32-bit APK for Galaxy Tab A 2016 Samsung Browser, Fire Silk, and armv7l UA-only; blocks Android 5', async () => {
+    const uaOnlyArmv7: BrowserFacts = {
+      userAgent: 'Mozilla/5.0 (Linux; Android 11; armv7l) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
+      platform: '',
+      maxTouchPoints: 5,
+      screen: { width: 412, height: 915, dpr: 2 },
+    };
+    for (const fixture of [BROWSERS.GALAXY_TAB_A_2016_SAMSUNG, BROWSERS.FIRE_SILK, uaOnlyArmv7]) {
+      const browse = vi.fn();
+      render(
+        <AndroidLanding
+          onBrowseAll={browse}
+          load={dualRelease}
+          read={async () => fixture}
+        />,
+      );
+      const getLink = await screen.findByRole('link', { name: 'Get Glassworks' });
+      expect(getLink.getAttribute('download')).toBe('glassworks-armeabi-v7a-1.0.0.apk');
+      expect(screen.getByRole('link', { name: 'Android 6 or 7?' }).getAttribute('href')).toBe('/android/tablet');
+      expect(screen.getByText('Setting up a wall panel or display?')).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Send the link to my computer' })).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse all devices' }));
+      expect(browse).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(getLink);
+      const cont = screen.getByRole('link', { name: 'Continue setup steps' });
+      expect(cont.getAttribute('href')).toBe('/android/tablet?step=setup');
+      expect(screen.getByRole('link', { name: 'Download again' }).getAttribute('download')).toBe('glassworks-armeabi-v7a-1.0.0.apk');
+      expect(screen.getByLabelText('Android APK build')).toBeTruthy();
+      cleanup();
+    }
+
+    // Android 5.1 (LOLLIPOP): too old, offers no download, keeps Browse all devices reachable
+    const browseOld = vi.fn();
+    render(
+      <AndroidLanding
+        onBrowseAll={browseOld}
+        load={dualRelease}
+        read={async () => BROWSERS.LOLLIPOP}
+      />,
+    );
+    expect(await screen.findByText('Glassworks needs Android 6 or newer')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Glassworks needs Android 6 or newer');
+    expect(document.body.textContent).toContain('Android 5.1.1');
+    expect(document.body.textContent).not.toContain('Get the app right here');
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    expect(screen.queryByLabelText('Android APK build')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Browse all devices' }));
+    expect(browseOld).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for detection before enabling download and preserves manual selection against late detection', async () => {
+    let resolveFacts!: (f: BrowserFacts) => void;
+    const pendingFacts = new Promise<BrowserFacts>((r) => { resolveFacts = r; });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={() => pendingFacts}
+      />,
+    );
+    // While detection is pending, download button is not active yet
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    // User manually picks 64-bit before late 32-bit detection resolves
+    const select = await screen.findByLabelText('Android APK build');
+    fireEvent.change(select, { target: { value: '0' } });
+    await act(async () => {
+      resolveFacts(BROWSERS.GALAXY_TAB_A_2016_SAMSUNG);
+      await pendingFacts;
+    });
+    const getLink = await screen.findByRole('link', { name: 'Get Glassworks' });
+    expect(getLink.getAttribute('download')).toBe('glassworks-arm64-v8a-1.0.0.apk');
+    cleanup();
+
+    // Manual pick before detection finishes never bypasses Android 5 version gate
+    let resolveOld!: (f: BrowserFacts) => void;
+    const pendingOld = new Promise<BrowserFacts>((r) => { resolveOld = r; });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={() => pendingOld}
+      />,
+    );
+    const oldSelect = await screen.findByLabelText('Android APK build');
+    fireEvent.change(oldSelect, { target: { value: '1' } });
+    // Download stays blocked while version check is still pending
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    await act(async () => {
+      resolveOld(BROWSERS.LOLLIPOP);
+      await pendingOld;
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Glassworks needs Android 6 or newer' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+    expect(screen.queryByLabelText('Android APK build')).toBeNull();
+    cleanup();
+
+    // Missing release or missing asset never fakes a download
+    render(<AndroidLanding onBrowseAll={() => {}} load={async () => ({ state: 'none' })} read={async () => BROWSERS.FIRE_SILK} />);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(screen.getByText('Build unavailable')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Get Glassworks' })).toBeNull();
+  });
+
+  it('surfaces active running install AND setup sessions on Android landing page', async () => {
+    const running = demoSession(s1Demo, 'install');
+    open.push(running);
+    await act(() => enterDemo(running, s1Demo, 'install'));
+    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: running });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={async () => BROWSERS.FIRE_SILK}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Return to install' }).getAttribute('href')).toBe('/aqara-s1-plus/install');
+    cleanup();
+    registry.clear();
+
+    const setupSess = demoSession(s1Demo, 'wifi');
+    open.push(setupSess);
+    await act(() => enterDemo(setupSess, s1Demo, 'wifi'));
+    registry.set({ base: '/aqara-s1-plus', name: s1PlusUi.name, session: setupSess });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={async () => BROWSERS.FIRE_SILK}
+      />,
+    );
+    expect(screen.getByRole('link', { name: 'Return to install' }).getAttribute('href')).toBe('/aqara-s1-plus/set-up/wifi');
+  });
+
+  it('ignores AbortError on native share cancel without writing clipboard, and moves focus on Browse all devices', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    Object.defineProperty(navigator, 'share', {
+      configurable: true,
+      value: vi.fn().mockRejectedValue(new DOMException('Share canceled', 'AbortError')),
+    });
+    render(
+      <AndroidLanding
+        onBrowseAll={() => {}}
+        load={dualRelease}
+        read={async () => BROWSERS.FIRE_SILK}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Send the link to my computer' }));
+    await act(async () => { await Promise.resolve(); });
+    expect(writeText).not.toHaveBeenCalled();
+    cleanup();
+
+    // HomeGate moves focus to Picker's h1#pick after clicking Browse all devices
+    setUa('Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36');
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ release: null }), { status: 200 }));
+    render(<HomeGate />);
+    const browseBtn = await screen.findByRole('button', { name: 'Browse all devices' });
+    fireEvent.click(browseBtn);
+    await waitFor(() => {
+      expect(document.activeElement?.id).toBe('pick');
+    });
+  });
+});

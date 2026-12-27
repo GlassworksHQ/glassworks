@@ -139,6 +139,9 @@ internal object ImageBody {
         return ::releaseSpool
     }
 
+    /** Tests: how many loads are waiting for the spool right now. */
+    internal fun spoolWaiterCountForTests(): Int = synchronized(spoolLock) { spoolWaiters.size }
+
     /**
      * Tests: the spool as a new process has it, free, no waiters and no turn running: a test that stopped between a
      * waiter's retry and its [endTurn] doesn't leave the next test's waiters stuck until their deadline (#1846).

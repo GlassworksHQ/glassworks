@@ -41,9 +41,9 @@
       "**Desconecte o painel da energia** para desligá-lo.",
       "**Retire os 9 parafusos** da tampa traseira.",
       "**Levante e retire a tampa traseira.**",
-      "**Localize o botão de recuperação** na placa, à direita do recorte da blindagem metálica, abaixo da janela redonda do sensor. Não confunda com o botão de redefinição na carcaça.",
+      "**Encontre o botão de recuperação** à direita do recorte da blindagem, logo abaixo da janela redonda do sensor. Não o botão de redefinição na carcaça.",
       "**Mantenha o botão pressionado e conecte o cabo USB-C** deste computador.",
-      "**Solte o botão após cerca de 2 segundos.** É normal a tela continuar preta."
+      "**Solte após 2 segundos.** Uma tela escura é normal."
     ],
     "drivers": {
       "win": "Primeiro, tente localizar o painel. Clique em Conectar e procure USB Device (1f3a:efe8). Se não aparecer ou não abrir, use o Zadig para instalar o driver WinUSB uma única vez. Depois, desconecte e reconecte o painel.",

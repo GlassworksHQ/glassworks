@@ -137,6 +137,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
       dir,
       get visibilityState() { return docHidden ? 'hidden' : 'visible'; },
       addEventListener(type, fn) { (docListeners[type] = docListeners[type] || []).push(fn); },
+      removeEventListener(type, fn) { docListeners[type] = (docListeners[type] || []).filter((f) => f !== fn); },
       getElementById: (id) => (id === 'mount' ? mount : mount.children.find((c) => c.id === id) || null),
       createElement: (t) => {
         const el = {
@@ -153,6 +154,7 @@ async function openPage({ card, strings = STRINGS, height = 40, mountHeight, min
     // frontend-watch.js's watcher: [watchFrontend] gets its report callback (a test calls it as the watcher would).
     vitroWatchFrontend(el, opts) { return watchFrontend ? watchFrontend(opts.report) : () => {}; },
   };
+  sandbox.removeEventListener = (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
   const ws = () => sockets[sockets.length - 1];
@@ -1740,4 +1742,54 @@ test('icons-only patch updates __vitroStateIcons, refreshes only changed state r
   // Capability is re-announced on reconnect.
   await reconnect(page);
   assert.deepEqual(page.sockets.at(-1).sent.filter((m) => m.type === 'caps'), [{ type: 'caps', icons: true }]);
+});
+
+test('frame handshake handles latest size, 420 dpi rounding, restore (height 0), and hidden-to-visible resume', async () => {
+  const page = await openPage({ card: () => {} });
+  const frames = [];
+  Object.assign(page.sandbox, { innerHeight: 1, devicePixelRatio: 1.5, requestAnimationFrame: (f) => frames.push(f) });
+  const resize = (h) => { page.sandbox.innerHeight = h; for (const fn of page.listeners.resize || []) fn(); };
+  const ask = (id, height) => page.ws().push({ type: 'frame', id, height });
+  const draw = () => frames.splice(0).forEach((f) => f());
+
+  // Supersede an older size with a newer one; acknowledge only the newest after two frames.
+  ask(1, 84);
+  resize(56);
+  draw();
+  ask(2, 265);
+  draw();
+  assert.equal(page.sent('frame').length, 0);
+  resize(177);
+  draw();
+  assert.equal(page.sent('frame').length, 0);
+  draw();
+  assert.deepEqual(page.sent('frame'), [{ type: 'frame', id: 2 }]);
+  assert.equal((page.listeners.resize || []).length, 0);
+
+  // 420 dpi (60/23 = 2.608695652173913): integer CSS height rounding must not stall for 5 s.
+  page.sandbox.devicePixelRatio = 60 / 23;
+  resize(115); // 115 * 60/23 = 300.0; target 302 (or 114 -> 297.3913 vs 300)
+  ask(3, 302);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 3);
+  resize(114); // diff = 2.60869565... (> dpr/2, <= dpr + 0.01)
+  ask(4, 300);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+
+  // Surface restore (height 0) while document is hidden waits until visibilitychange -> visible, then two frames by default.
+  page.setHidden(true);
+  ask(5, 0);
+  draw(); draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+  page.setHidden(false);
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 4);
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 5);
+  // Restored surface with frames: 1 acknowledges after a single visible frame.
+  page.ws().push({ type: 'frame', id: 6, height: 0, frames: 1 });
+  draw();
+  assert.equal(page.sent('frame').at(-1).id, 6);
+  assert.equal((page.listeners.resize || []).length, 0);
 });

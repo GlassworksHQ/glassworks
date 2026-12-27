@@ -5059,6 +5059,31 @@ class HaDashboardClientTest {
     }
 
     @Test
+    fun aRefusedTemplateSubscriptionReportsErrorOnceAndIsNotSentAgain() {
+        val c = connected()
+        val rendered = LinkedBlockingQueue<String>()
+        val errors = CopyOnWriteArrayList<JSONObject?>()
+        // A transient disconnect does not trigger onError.
+        val stopGood = c.subscribeTemplate("{{ now() }}", { rendered.put(it) }, { errors += it })
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        server.dropConnection()
+        awaitConnection(2)
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        assertTrue("disconnect is not a template error", errors.isEmpty())
+        stopGood()
+        // A server refusal reports onError once and is not resent after a later reconnect.
+        server.failTemplate = true
+        c.subscribeTemplate("{{ bad() }}", { rendered.put(it) }, { errors += it })
+        awaitCondition("refused template") { errors.size == 1 }
+        assertEquals("template_error", errors.single()?.optString("code"))
+        server.dropConnection()
+        awaitConnection(3, "entities subscribed again") { server.commands("subscribe_entities").size == 3 }
+        Thread.sleep(200)
+        assertEquals(1, server.commands("render_template").count { it.optString("template") == "{{ bad() }}" })
+        assertEquals(1, errors.size)
+    }
+
+    @Test
     fun aFreshSubscriptionIsBuiltAgainForEachConnectionAndSaysWhenItStartsOver() {
         val c = connected()
         val built = AtomicInteger(0)

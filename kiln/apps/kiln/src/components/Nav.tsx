@@ -4,7 +4,7 @@
 // screen's other actions as ghost buttons, the one ember button on the right. Leaving the path (Start over) is a
 // dialog that says what starts again and what stays.
 import * as Dialog from '@radix-ui/react-dialog';
-import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
 
@@ -17,6 +17,8 @@ export interface NavValue {
   back?: Go;
   /** No way back, and why (something is written to the device). */
   lock?: string;
+  /** True inside Kiln's Uplight shell so phone footers put ember first, secondary second, Back last in DOM order. */
+  uplight?: boolean;
 }
 
 export const NavContext = createContext<NavValue>({});
@@ -55,20 +57,68 @@ export function BackButton({ go, label, disabled }: { go: Go; label?: string; di
   return <GoControl go={go} className="btn back" disabled={disabled}><Chevron />{label ?? t('nav.back')}</GoControl>;
 }
 
+function useCompactFoot(): boolean {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia('(max-width: 860px)');
+    const update = () => { setCompact(mq.matches); };
+    update();
+    mq.addEventListener('change', update);
+    return () => { mq.removeEventListener('change', update); };
+  }, []);
+  return compact;
+}
+
+function isEmberNode(node: ReactNode): boolean {
+  if (!isValidElement<{ className?: string }>(node)) return false;
+  const cls = node.props.className;
+  return typeof cls === 'string' && /\bember\b/.test(cls);
+}
+
+/** Recursively flatten React.Fragment children so fragment-wrapped foot actions (e.g. Undo Remove) still reorder cleanly. */
+function flattenFootNodes(nodes: ReactNode): ReactNode[] {
+  const out: ReactNode[] = [];
+  for (const child of Children.toArray(nodes)) {
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      out.push(...flattenFootNodes(child.props.children));
+    } else {
+      out.push(child);
+    }
+  }
+  return out;
+}
+
 /**
  * Every screen's foot. `back`: this screen's own way back (inside its step), in place of the rail's; `null`: none here,
  * even if the rail has one. `children`: the other actions, the ember one last.
  */
-export function Foot({ back, backLabel, children, busy }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean }) {
+export function Foot({ back, backLabel, children, busy, keepOrder = false }: { back?: Go | null; backLabel?: string; children?: ReactNode; busy?: boolean; keepOrder?: boolean }) {
   const nav = useContext(NavContext);
+  const compact = useCompactFoot();
   // the lock may be a session's made text (i18n/made.ts), as on the rail
   const tx = useText();
   const to = back === null ? undefined : back ?? nav.back;
+  const backNode = to ? <BackButton go={to} label={backLabel} disabled={busy} />
+    : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{tx(nav.lock)}</span>
+    : null;
+
+  // On Uplight phones, keep keyboard/DOM order identical to visual order: ember first, secondary choice, then Back.
+  if (nav.uplight && compact && !keepOrder) {
+    const flat = flattenFootNodes(children);
+    const primary = flat.filter(isEmberNode);
+    const rest = flat.filter((n) => !isEmberNode(n));
+    return (
+      <div className="foot">
+        <div className="foot-main">{primary}{rest}</div>
+        {backNode}
+      </div>
+    );
+  }
+
   return (
     <div className="foot">
-      {to ? <BackButton go={to} label={backLabel} disabled={busy} />
-        : back === undefined && nav.lock ? <span className="foot-lock"><LockGlyph />{tx(nav.lock)}</span>
-        : null}
+      {backNode}
       <div className="foot-main">{children}</div>
     </div>
   );
