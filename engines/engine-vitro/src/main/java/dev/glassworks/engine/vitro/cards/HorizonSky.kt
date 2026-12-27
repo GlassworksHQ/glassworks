@@ -85,9 +85,9 @@ internal class HorizonSky private constructor(
         return checkNotNull(today)
     }
 
-    /** Upstream `isWinterDarkness`: uses the current instant's month, not the selected solar noon's. */
-    fun winterDarkness(now: Long): Boolean {
-        val month = Calendar.getInstance(zone).apply { timeInMillis = now }.get(Calendar.MONTH)
+    /** Upstream `isWinterDarkness`: uses the current instant's month in the device's zone (`Date.getMonth()`). */
+    fun winterDarkness(now: Long, monthZone: TimeZone): Boolean {
+        val month = Calendar.getInstance(monthZone).apply { timeInMillis = now }.get(Calendar.MONTH)
         return (month in 2..8) == flip
     }
 

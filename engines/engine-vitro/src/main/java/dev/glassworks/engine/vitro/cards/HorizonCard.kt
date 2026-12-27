@@ -37,7 +37,8 @@ internal object HorizonCardSpec : CardSpec(
     build = {
         val sky = HorizonSky.from(ctx.haConfig())
         val themeOverrides = ctx.theme.vars.keys.any { it.startsWith("hc-") } ||
-            ctx.theme.cardMod.customProperties.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") }
+            ctx.theme.cardMod.customProperties.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") } ||
+            ctx.cardVars.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") }
         if (sky == null || themeOverrides) island()
         else OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String))
     },
@@ -90,10 +91,11 @@ internal class HorizonCardView(ctx: VitroCardContext, private val sky: HorizonSk
     internal fun update(): Boolean {
         val now = ctx.now()
         val day = sky.day(now)
-        val winter = sky.winterDarkness(now)
+        val deviceZone = HaLocale.deviceTimeZone()
+        val winter = sky.winterDarkness(now, deviceZone)
         val path = track?.takeIf { it.day === day && (day.rise != null || it.winterDarkness == winter) }
             ?: HorizonTrack(day, sky.flip, winter).also { track = it }
-        val zone = if (locale.timeZone == "local") HaLocale.deviceTimeZone() else sky.zone
+        val zone = if (locale.timeZone == "local") deviceZone else sky.zone
         val zoneKey = "${zone.id}:${zone.getOffset(now)}"
         if (formattedDay !== day || formattedZoneKey != zoneKey) {
             formattedDay = day

@@ -38,7 +38,7 @@ class HorizonSkyTest {
             val sky = places[values[0].toInt()]
             val now = values[1].toLong()
             val day = sky.day(now)
-            val track = HorizonTrack(day, sky.flip, sky.winterDarkness(now))
+            val track = HorizonTrack(day, sky.flip, sky.winterDarkness(now, sky.zone))
             val sun = track.sun(now)
             val pos = sky.position(now)
             val moon = track.moon(pos, sky.flip)
@@ -87,18 +87,21 @@ class HorizonSkyTest {
     }
 
     @Test fun polarSeasonUsesCurrentInstantNotSelectedSolarNoon() {
+        val utc = TimeZone.getTimeZone("UTC")
+        val ny = TimeZone.getTimeZone("America/New_York")
         val sky = requireNotNull(HorizonSky.from(location(89, 0, 0, "UTC")))
-        val mar1 = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        val mar1 = Calendar.getInstance(utc).apply {
             clear()
             set(2026, Calendar.MARCH, 1, 0, 5, 0)
         }.timeInMillis
         val day = sky.day(mar1)
-        val noonCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = day.noon }
+        val noonCal = Calendar.getInstance(utc).apply { timeInMillis = day.noon }
         assertEquals("selected solar noon is still Feb 28", 28, noonCal.get(Calendar.DAY_OF_MONTH))
         assertNull(day.rise)
-        assertFalse("March 1 is northern spring, not winter darkness", sky.winterDarkness(mar1))
-        val track = HorizonTrack(day, sky.flip, sky.winterDarkness(mar1))
+        assertFalse("March 1 in device UTC is northern spring, not winter darkness", sky.winterDarkness(mar1, utc))
+        assertTrue("March 1 00:05Z is still Feb 28 in device America/New_York -> winter darkness", sky.winterDarkness(mar1, ny))
+        val track = HorizonTrack(day, sky.flip, sky.winterDarkness(mar1, utc))
         assertEquals("polar-day curve puts horizon at bottom of curve (146 * scale)", 146.0 * track.scale, track.horizon, 0.2)
-        assertTrue(sky.winterDarkness(mar1 - 600_000L)) // Feb 28 23:55 UTC is still winter
+        assertTrue(sky.winterDarkness(mar1 - 600_000L, utc)) // Feb 28 23:55 UTC is still winter
     }
 }

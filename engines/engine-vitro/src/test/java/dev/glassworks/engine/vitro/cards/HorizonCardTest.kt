@@ -396,6 +396,19 @@ class HorizonCardTest {
             val all = collect(view)
             assertFalse("theme --hc-* override must not build native HorizonCardView", all.any { it is HorizonCardView })
             assertTrue("theme --hc-* override falls back to WebIslandCardView", all.any { it is WebIslandCardView })
+
+            // Inherited --hc-* from a wrapping stack's card_mod arrives via ctx.cardVars.
+            val stackDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{"type":"vertical-stack","card_mod":{"style":":host { --hc-day-color: red; }"},"cards":[{"type":"custom:horizon-card"}]}]}]}"""))
+            val stackView = VitroView(activity, EntityStore(), 0).apply {
+                holdFirstBuildForStatesMs = 0
+                useTestSession(haConfig = { goodLoc })
+            }
+            stackView.setDashboard(stackDash, null)
+            activity.setContentView(stackView)
+            ShadowLooper.idleMainLooper()
+            val stackAll = collect(stackView)
+            assertFalse("stack card_mod --hc-* override must not build native HorizonCardView", stackAll.any { it is HorizonCardView })
+            assertTrue("stack card_mod --hc-* override falls back to WebIslandCardView", stackAll.any { it is WebIslandCardView })
         }
     }
 
@@ -461,18 +474,34 @@ class HorizonCardTest {
         }.timeInMillis
         val mar1 = feb28 + 600_000L
         VitroClock.freeze(feb28)
-        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
-            val activity = controller.get()
-            val card = HorizonCardView(ctx(activity, dark = true, polar), requireNotNull(HorizonSky.from(polar)), "en")
-            activity.setContentView(card)
-            layoutAt(card, 486)
-            val before = drawIntoBitmap(card.graphView)
-            VitroClock.freeze(mar1)
-            assertTrue("crossing into March 1 invalidates polar graph", card.update())
-            val after = drawIntoBitmap(card.graphView)
-            assertFalse("polar-day curve differs from winter darkness curve", before.sameAs(after))
-            before.recycle()
-            after.recycle()
+        try {
+            HaLocale.deviceZoneChanged("UTC")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                val card = HorizonCardView(ctx(activity, dark = true, polar), requireNotNull(HorizonSky.from(polar)), "en")
+                activity.setContentView(card)
+                layoutAt(card, 486)
+                val before = drawIntoBitmap(card.graphView)
+                VitroClock.freeze(mar1)
+                assertTrue("crossing into March 1 in device UTC invalidates polar graph", card.update())
+                val after = drawIntoBitmap(card.graphView)
+                assertFalse("polar-day curve differs from winter darkness curve", before.sameAs(after))
+                // Same instant 2026-03-01 00:05Z is still Feb 28 in device America/New_York -> reverts to winter darkness.
+                HaLocale.deviceZoneChanged("America/New_York")
+                assertTrue("switching device zone back into Feb 28 invalidates polar graph", card.update())
+                val nyWinter = drawIntoBitmap(card.graphView)
+                assertFalse("device-zone winter curve differs from UTC polar-day curve at same instant", after.sameAs(nyWinter))
+                val freshNy = HorizonCardView(ctx(activity, dark = true, polar), requireNotNull(HorizonSky.from(polar)), "en")
+                layoutAt(freshNy, 486)
+                val expectedNy = drawIntoBitmap(freshNy.graphView)
+                assertTrue("updated device-zone winter curve matches fresh winter card at same instant", expectedNy.sameAs(nyWinter))
+                before.recycle()
+                after.recycle()
+                nyWinter.recycle()
+                expectedNy.recycle()
+            }
+        } finally {
+            HaLocale.deviceZoneChanged(null)
         }
     }
 
