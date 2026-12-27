@@ -6,6 +6,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.graphics.drawable.GradientDrawable
+import android.util.Log
 import android.view.Gravity
 import android.view.Surface
 import android.view.TextureView
@@ -32,6 +33,7 @@ internal class CallPicture(ctx: Context, theme: ShardTheme, private val stream: 
     private var ownPixels: Bitmap? = null
     private var sourceWidth = 16
     private var sourceHeight = 9
+    private var displayed = false
 
     init {
         background = GradientDrawable().apply {
@@ -101,6 +103,7 @@ internal class CallPicture(ctx: Context, theme: ShardTheme, private val stream: 
     }
 
     override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        displayed = false
         surface = Surface(texture).also { stream?.attach(it) }
     }
 
@@ -114,7 +117,12 @@ internal class CallPicture(ctx: Context, theme: ShardTheme, private val stream: 
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {}
-    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {}
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+        // Negotiating H.264 and even starting the decoder don't tell us whether a picture reached the screen.
+        if (displayed || surface == null) return
+        displayed = true
+        Log.i("Glassworks.Intercom", "First video frame displayed")
+    }
 
     private companion object {
         /** Of the other side's picture, in hundredths. */

@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "I/O cablato",
+  "dahua_io.detail": "Due uscite cablate, otto ingressi allarme e interruttore antimanomissione esposti a Home Assistant",
+  "dahua_io.off_note": "Le uscite cablate e gli ingressi allarme sono nascosti in Home Assistant. Il loro stato fisico resta invariato.",
+  "dahua_io.output_n": "Uscita {n}",
+  "dahua_io.alarm_input_n": "Ingresso allarme {n}",
+  "dahua_io.tamper": "Manomissione",
+  "dahua_io.triggered": "Attivo",
+  "dahua_io.clear": "Normale",
+  "dahua_io.unknown": "Sconosciuto"
+}

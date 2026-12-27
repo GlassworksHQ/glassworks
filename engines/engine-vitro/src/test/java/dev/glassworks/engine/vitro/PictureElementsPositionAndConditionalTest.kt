@@ -24,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -41,6 +42,8 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h600dp-land-mdpi")
 class PictureElementsPositionAndConditionalTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
 
@@ -64,7 +67,7 @@ class PictureElementsPositionAndConditionalTest {
             val card = PictureElementsCardView(
                 ctx,
                 LovelaceParser.parseCard(
-                    JSONObject("""{"type":"picture-elements","image":"/x.png","aspect_ratio":"2:1","elements":[$elements]}"""),
+                    JSONObject("""{"type":"picture-elements","camera_image":"camera.floor_plan","aspect_ratio":"2:1","elements":[$elements]}"""),
                 ),
             )
             val host = FrameLayout(activity).apply { layoutDirection = if (rtl) View.LAYOUT_DIRECTION_RTL else View.LAYOUT_DIRECTION_LTR }

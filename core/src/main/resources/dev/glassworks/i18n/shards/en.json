@@ -4,7 +4,7 @@
   "shards.add.cantRun": "Can't run on this panel",
   "shards.add.configure": "Configure {name}",
   "shards.add.description.gestures": "Touch gestures that tell Home Assistant, change the view or start Assist.",
-  "shards.add.description.intercom": "Call another panel or answer your SIP door station right from the wall.",
+  "shards.add.description.intercom": "Voice and video calls between panels, with an optional Home Assistant button on SIP door calls.",
   "shards.add.description.nowplaying": "See what a media player is playing, full screen, with artwork, playback controls and lyrics.",
   "shards.add.description.photos": "Your photos and Immich videos as the panel's screensaver, with a clock and a night mode, or just a large clock.",
   "shards.add.failed": "Couldn't install it. Try again.",

@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,6 +40,10 @@ import java.util.concurrent.TimeUnit
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // a label is touched on its text, which has no size in the legacy mode
 @Config(sdk = [34], application = Application::class)
 class PictureElementsTouchTest {
+    @get:Rule val pictures = PictureLoads(awaitPictures = true)
+
+    private val dot = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=="
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val dp get() = activity.resources.displayMetrics.density
     private val store = EntityStore()
@@ -64,7 +69,7 @@ class PictureElementsTouchTest {
                 calls += "$d.$s"
                 entities += (target?.opt("entity_id") ?: data?.opt("entity_id")).toString()
             }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", $extra"elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", $extra"elements": [$elements]}""")))
         if (rtl) card.layoutDirection = View.LAYOUT_DIRECTION_RTL
         activity.setContentView(card)
         idleMainLooper()
@@ -147,7 +152,7 @@ class PictureElementsTouchTest {
             assertEquals("$a / $b", listOf("light.b"), touch(card, 170f, 60f))
         }
         // Over a picture with an action, the touch is the picture's.
-        val picture = """{"type": "image", "entity": "light.b", "image": "/y.png", "style": {"left": "100px", "top": "60px", "width": "120px", "height": "60px"}}"""
+        val picture = """{"type": "image", "entity": "light.b", "image": "$dot", "style": {"left": "100px", "top": "60px", "width": "120px", "height": "60px"}}"""
         assertEquals("the label's own", listOf("light.a"), touch(card(picture + "," + label("light.a", 100)), 100f, 60f))
         assertEquals("through it", listOf("light.b"), touch(card(picture + "," + label("light.a", 100, none)), 100f, 60f))
         assertEquals("through the picture", listOf("light.a"), touch(card(label("light.a", 100) + "," + picture.replace("60px\"}}", "60px\", \"pointer-events\": \"none\"}}")), 100f, 60f))
@@ -155,7 +160,7 @@ class PictureElementsTouchTest {
 
     @Test
     fun aTouchIsTheTopLayersAndALabelsPlaceInTheConfigDecidesATie() {
-        fun picture(entity: String, z: String) = """{"type": "image", "entity": "$entity", "image": "/y.png", "style": {"left": "100px", "top": "60px", "width": "80px", "height": "40px"$z}}"""
+        fun picture(entity: String, z: String) = """{"type": "image", "entity": "$entity", "image": "$dot", "style": {"left": "100px", "top": "60px", "width": "80px", "height": "40px"$z}}"""
         assertEquals("the later of two", listOf("light.b"), touch(card(picture("light.a", "") + "," + picture("light.b", "")), 100f, 60f))
         assertEquals("equal layers", listOf("light.b"), touch(card(picture("light.a", ", \"z-index\": 1") + "," + picture("light.b", ", \"z-index\": \"1\"")), 100f, 60f))
         assertEquals("the higher layer", listOf("light.a"), touch(card(picture("light.a", ", \"z-index\": 1") + "," + picture("light.b", "")), 100f, 60f))
@@ -237,7 +242,7 @@ class PictureElementsTouchTest {
     private val lock = """{"type": "state-icon", "entity": "lock.door", "tap_action": {"action": "perform-action", "perform_action": "lock.unlock"},
         "style": {"left": "100px", "top": "60px"}}"""
 
-    private fun glow(left: String) = """{"type": "image", "image": "/glow.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"},
+    private fun glow(left: String) = """{"type": "image", "image": "$dot", "tap_action": {"action": "none"}, "hold_action": {"action": "none"},
         "style": {"left": "$left", "top": "60px", "width": "60px", "height": "60px"}}"""
 
     @Test
