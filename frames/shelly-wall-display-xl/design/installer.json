@@ -114,6 +114,7 @@
     }
   },
   "picker": {
+    "label": "XL",
     "needs": [
       "A USB-C to USB-A data cable (USB-C to USB-C cables can brown out the panel), ideally through a powered 5 V / 3 A USB hub",
       "Nothing to open: the top bezel button starts the installer"

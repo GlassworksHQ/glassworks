@@ -147,8 +147,6 @@ CARDS = [
     # developers' machines: downloaded into the cache, never committed, shipped in an app or redistributed.
     {"name": "apexcharts-card", "repo": "RomRider/apexcharts-card", "tag": "v2.2.3", "license": "MIT",
      "main": "apexcharts-card.js", "assets": ["apexcharts-card.js"]},
-    {"name": "lovelace-horizon-card", "repo": "rejuvenate/lovelace-horizon-card", "tag": "v1.5.3", "license": "MIT",
-     "main": "lovelace-horizon-card.js", "assets": ["lovelace-horizon-card.js"]},
     # The tablet's blank island (#885). AGPL-3.0: downloaded into the cache for the harness only, never committed or
     # shipped in an app. On demand: served at /hacsfiles/ but not a Lovelace resource of the fake, so the other cases'
     # pages don't load it (it bundles its own Mushroom elements and wraps customElements.define).

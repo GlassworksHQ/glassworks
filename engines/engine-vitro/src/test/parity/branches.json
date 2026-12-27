@@ -54,7 +54,7 @@
   }
  },
  "inputs": {
-  "cards.json": "d64a55d23cbbba3c42e1799274de575c9cd6ba035c0bf527d3a241ab158b8f0d"
+  "cards.json": "35bc876de05e3b9aaed0aa136737880cbb4feec47434247c5d78bb8254c361da"
  },
  "targets": {
   "card:alarm-panel": {

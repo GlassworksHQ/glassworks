@@ -97,6 +97,7 @@ class HaReleaseTableTest {
             "TIMELINE_TAP_LINE" to "2026.11",
             "CHART_DRAG_BOX" to "2026.11",
             "DEFAULT_NAME_FROM_REGISTRY" to "2026.11",
+            "HOME_AREA_NAMES" to "2026.11",
             "CONDITION_LIST_LEFTOVERS" to "2026.11",
             "SECTION_SIDEBAR_BACKGROUND" to "2026.11",
         )

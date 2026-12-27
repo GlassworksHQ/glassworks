@@ -303,9 +303,6 @@ test("a layout-card grid, a media player's speech row, a Bubble separator with s
   const timer = (feature) => ({ id: 't', card: { type: 'vertical-stack', cards: [{ type: 'tile', entity: 'timer.oven', features: [{ type: 'timer-actions' }, feature] }] } });
   assert.deepEqual(WIDTHS.map((w) => spillsRight(timer({ type: 'timer-presets' }), w.css)), WIDTHS.map((w) => w.css <= 324), 'a row of presets runs past 324 px');
   assert.ok(!spillsRight(timer({ type: 'timer-presets', style: 'dropdown' }), 150), 'a dropdown stays in its card');
-  assert.ok(spillsRight({ id: 'h-sv', card: { type: 'custom:horizon-card', language: 'sv' } }, 150), 'long translated horizon labels run past 150 px');
-  assert.ok(!spillsRight({ id: 'h-sv', card: { type: 'custom:horizon-card', language: 'sv' } }, 324));
-  assert.ok(!spillsRight({ id: 'h-en', card: { type: 'custom:horizon-card' } }, 150));
 });
 
 test("a spilling section ends its row, so its spill runs onto no other case; the rest pack as before", () => {
