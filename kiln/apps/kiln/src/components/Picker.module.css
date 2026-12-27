@@ -84,17 +84,16 @@
   flex: 1;
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: auto auto auto 1fr auto;
   column-gap: clamp(32px, 4.8vw, 68px);
   align-items: start;
   padding-top: clamp(10px, 1.8vh, 22px);
 }
 
-/* Left column: heading, lede, search */
+/* Left column: heading, lede, search (single mounted input positioned by CSS across breakpoints) */
 .head {
   grid-column: 1;
   grid-row: 1;
-  padding-bottom: 18px;
 }
 
 .head h1 {
@@ -114,11 +113,14 @@
 }
 
 .find {
+  grid-column: 1;
+  grid-row: 2;
   display: flex;
   align-items: center;
   gap: 11px;
   height: 48px;
   margin-top: 22px;
+  margin-bottom: 18px;
   padding: 0 17px;
   border-radius: 999px;
   border: 1px solid var(--edge);
@@ -152,7 +154,7 @@
 /* Brand rows catalog */
 .catalog {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: 3;
   min-width: 0;
   margin: 0 -10px;
   padding: 0 10px 8px;
@@ -291,7 +293,7 @@
 /* Quiet APK download strip: mounted at every width (including desktop & unsupported browsers) without competing with Continue */
 .apkBar {
   grid-column: 1;
-  grid-row: 3;
+  grid-row: 4;
   align-self: end;
   margin-top: 14px;
   min-width: 0;
@@ -338,7 +340,7 @@
 /* Right column: Uplight morphing hardware + full device details (no inner scroll, no cut text) */
 .stageCol {
   grid-column: 2;
-  grid-row: 1 / 4;
+  grid-row: 1 / 5;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -459,7 +461,7 @@
 /* Sticky bottom bar on desktop: shares the exact grid columns of .picker so time aligns with the stage column */
 .footBar {
   grid-column: 1 / -1;
-  grid-row: 4;
+  grid-row: 5;
   align-self: end;
   position: sticky;
   bottom: 0;
@@ -727,14 +729,15 @@
     font-size: 15px;
   }
 
-  /* Search box sits below the stage and device title on phones */
-  .phoneFind {
+  /* Search box sits below the stage and device title on phones without unmounting */
+  .find {
     order: 3;
     margin-top: 8px;
+    margin-bottom: 0;
     height: 46px;
   }
 
-  .needOpen .phoneFind,
+  .needOpen .find,
   .needOpen .catalog,
   .needOpen .apkBar {
     display: none;

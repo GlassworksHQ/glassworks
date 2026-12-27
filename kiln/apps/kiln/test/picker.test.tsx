@@ -293,6 +293,72 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     }
   });
 
+  it('falls back to the APK build select when the migrated download button starts disabled across 860 px, in both directions', async () => {
+    const deferred: Array<() => void> = [];
+    let failNext = true;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(() => {
+      if (failNext) return Promise.reject(new Error('offline'));
+      return new Promise<Response>((_res, rej) => { deferred.push(() => { rej(new Error('offline')); }); });
+    });
+
+    try {
+      render(<Picker />);
+      // Desktop popover -> compact inline: enable the popover action button first, focus it, then shrink while replacement is still loading.
+      fireEvent.click(screen.getByRole('button', { name: 'Download APK' }));
+      const popRetry = await screen.findByRole('button', { name: 'Check again' });
+      expect(popRetry).toHaveProperty('disabled', false);
+      act(() => { popRetry.focus(); });
+      expect(document.activeElement).toBe(popRetry);
+
+      failNext = false;
+      media.setCompact(true);
+      const inlineSelect = screen.getByRole('combobox', { name: 'Android APK build' });
+      expect(document.activeElement).toBe(inlineSelect);
+
+      // Finish inline loading -> enable inline action button -> focus it -> widen back while popover replacement is still loading.
+      await act(async () => { deferred.shift()?.(); });
+      const inlineRetry = await screen.findByRole('button', { name: 'Check again' });
+      expect(inlineRetry).toHaveProperty('disabled', false);
+      act(() => { inlineRetry.focus(); });
+      expect(document.activeElement).toBe(inlineRetry);
+
+      media.setCompact(false);
+      const popSelect = screen.getByRole('combobox', { name: 'Android APK build' });
+      expect(document.activeElement).toBe(popSelect);
+
+      // Moving focus away before the replacement finishes loading must not steal focus back later.
+      const continueBtn = screen.getByRole('button', { name: 'Continue' });
+      act(() => { continueBtn.focus(); });
+      await act(async () => { deferred.shift()?.(); });
+      expect(document.activeElement).toBe(continueBtn);
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
+  it('keeps the single search input mounted with focus and selection range intact when crossing 860 px', () => {
+    render(<Picker />);
+    const search = screen.getByRole('searchbox', { name: 'Search devices' }) as HTMLInputElement;
+    act(() => { search.focus(); });
+    fireEvent.change(search, { target: { value: 'shelly' } });
+    search.setSelectionRange(2, 5);
+    expect(document.activeElement).toBe(search);
+
+    media.setCompact(true);
+    expect(screen.getByRole('searchbox', { name: 'Search devices' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('shelly');
+    expect(search.selectionStart).toBe(2);
+    expect(search.selectionEnd).toBe(5);
+
+    media.setCompact(false);
+    expect(screen.getByRole('searchbox', { name: 'Search devices' })).toBe(search);
+    expect(document.activeElement).toBe(search);
+    expect(search.value).toBe('shelly');
+    expect(search.selectionStart).toBe(2);
+    expect(search.selectionEnd).toBe(5);
+  });
+
   it('scopes html scroll-padding-bottom strictly to pages containing the picker (#6)', () => {
     const css = readFileSync(join(process.cwd(), 'src/components/Picker.module.css'), 'utf8');
     const blocks = [...css.matchAll(/([^{}\r\n]+)\s*\{\s*scroll-padding-bottom:/g)].map((m) => m[1]!.trim());

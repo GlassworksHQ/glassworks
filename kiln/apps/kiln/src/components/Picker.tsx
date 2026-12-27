@@ -3,7 +3,6 @@ import {
   STAGE_TEXT,
   cardCredit,
   cardTags,
-  ships,
   testedText,
   type FrameDesign,
 } from '@glassworks/frame-card';
@@ -12,7 +11,7 @@ import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
-import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, type FrameClarity } from '../frames/catalog';
+import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered, type FrameClarity } from '../frames/catalog';
 import { useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
 import { ReportProblem } from '../report/ProblemDialog';
@@ -223,7 +222,7 @@ function DevicePill({
 }) {
   const t = useKilnT();
   const id = useId();
-  const installable = ships(f.status) && !!kilnRoute(f);
+  const installable = offered([f]).length > 0;
   const stage = f.status === 'stable' ? '' : `, ${STAGE_TEXT[f.status]}`;
   const tags = cardTags(f.ratings).map((x) => x.text);
   const tested = f.tested && testedText(f.tested);
@@ -300,10 +299,13 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   const focusApkControl = (root: HTMLElement | null, kind: 'select' | 'detect' | 'action') => {
     if (!root) return;
     const selector = kind === 'select' ? 'select' : kind === 'detect' ? 'a.link' : '.btn';
-    root.querySelector<HTMLElement>(selector)?.focus();
+    const match = root.querySelector<HTMLElement>(selector);
+    const unavailable = !match || match.hasAttribute('disabled') || match.getAttribute('aria-disabled') === 'true';
+    const target = unavailable ? root.querySelector<HTMLElement>('select') : match;
+    target?.focus();
   };
 
-  const installable = useMemo(() => frames.filter((f) => ships(f.status) && kilnRoute(f)), [frames]);
+  const installable = useMemo(() => offered(frames), [frames]);
   const soon = useMemo(() => frames.filter((f) => !installable.includes(f)), [frames, installable]);
   const genericBase = useMemo(() => installable.find((f) => f.kind === 'device' && !f.display), [installable]);
 
@@ -454,25 +456,6 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     }
   };
 
-  const searchInput = (className?: string) => (
-    <label className={[p.find, className].filter(Boolean).join(' ')}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7.5" />
-        <path d="m20.5 20.5-4-4" />
-      </svg>
-      <input
-        ref={searchRef}
-        type="search"
-        aria-label={t('picker.searchDevices')}
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={onSearchKeyDown}
-        placeholder={t('picker.searchDevicesHint')}
-        autoComplete="off"
-      />
-    </label>
-  );
-
   const railSteps = [
     t('wizard.rail.panel'),
     t('wizard.rail.connect'),
@@ -522,10 +505,24 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
           <div className={p.head}>
             <h1 id="pick">{t('picker.choose')}</h1>
             <p className={p.lede}>{t('picker.lede')}</p>
-            {!compact && searchInput()}
           </div>
 
-          {compact && searchInput(p.phoneFind)}
+          <label className={p.find}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="m20.5 20.5-4-4" />
+            </svg>
+            <input
+              ref={searchRef}
+              type="search"
+              aria-label={t('picker.searchDevices')}
+              value={query}
+              onChange={(e) => { setQuery(e.target.value); }}
+              onKeyDown={onSearchKeyDown}
+              placeholder={t('picker.searchDevicesHint')}
+              autoComplete="off"
+            />
+          </label>
 
           <div className={p.catalog} ref={catalogRef}>
             <RadioGroup.Root
