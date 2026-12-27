@@ -1055,8 +1055,15 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         applyHidden()
     }
 
-    /** [setViewHidden]'s own state, apart from [culled]. Main thread. */
+    /** [setViewHidden]'s own state, apart from [culled] and [hiddenByPagers]. Main thread. */
     private var hiddenByView = false
+    private var hiddenByPagers: MutableSet<View>? = null
+
+    internal fun setPagerHidden(pager: View, hidden: Boolean) {
+        val set = hiddenByPagers
+        val changed = if (hidden) (set ?: HashSet<View>(2).also { hiddenByPagers = it }).add(pager) else set?.remove(pager) == true
+        if (changed) { if (set != null && set.isEmpty()) hiddenByPagers = null; applyHidden() }
+    }
 
     /**
      * True while the card is outside the band of the view its column draws ([ViewportCull]):
@@ -1066,17 +1073,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     internal var culled = false
         private set
 
-    internal fun setCulled(culled: Boolean) {
-        if (this.culled == culled) return
-        this.culled = culled
-        applyHidden()
-    }
+    internal fun setCulled(culled: Boolean) { if (this.culled != culled) { this.culled = culled; applyHidden() } }
 
-    /**
-     * True while the card's live changes wait: its view is hidden ([setViewHidden]: another view shown, HA's frontend
-     * in front, the activity behind or the screen off) or it isn't drawn ([culled]). Main thread.
-     */
-    internal val paused: Boolean get() = hiddenByView || culled
+    /** True while live changes wait: hidden view ([setViewHidden]), scrolled off ([culled]), or off-slide ([setPagerHidden]). */
+    internal val paused: Boolean get() = hiddenByView || culled || hiddenByPagers != null
 
     /**
      * Whether the card waits, or last waited, only for being scrolled or laid out away from the screen. That it's back then
@@ -1093,7 +1093,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     protected open fun onPausedChanged(paused: Boolean) {}
 
     private fun applyHidden() {
-        val hidden = hiddenByView || culled
+        val hidden = paused
         if (viewHidden == hidden) return
         val due = synchronized(renderLock) {
             viewHidden = hidden

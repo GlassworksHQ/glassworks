@@ -13,7 +13,9 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import dev.glassworks.engine.vitro.cards.AlertCardView
 import dev.glassworks.engine.vitro.cards.SwipeCardView
+import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -480,6 +482,135 @@ class SwipeCardTest {
             assertTrue("$parameters: its own page shows", (250 to 70) in red)
             assertEquals("$parameters: past its edge", emptyList<Pair<Int, Int>>(), red.filter { (x, y) -> x !in 100 until 400 || y !in 20 until 120 }.take(3))
         }
+    }
+
+    /** #4817: off-screen swipe-card slides pause timers/caches and catch up as soon as they slide into view. */
+    @Test fun offScreenSlidesPauseAndResumeOnSwipeDragLoopMultiViewAndCull() {
+        val store = EntityStore().apply {
+            for (i in 0..2) putLocal(EntityState("lock.door_$i", "unlocked", mapOf("friendly_name" to "Door $i"), lastChanged = 1_700_000_000.0))
+        }
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = store,
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+            now = { 1_700_000_300_000L },
+        )
+        fun cardPager(parameters: String = "{}"): Pair<SwipeCardView, List<AlertCardView>> {
+            val cards = (0..2).joinToString(",") { """{"type":"alert","entity":"lock.door_$it"}""" }
+            val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":$parameters,"cards":[$cards]}"""))
+            val built = ArrayList<AlertCardView>()
+            val pager = SwipeCardView(ctx, cfg) { c -> AlertCardView(ctx, c).also { built += it } }
+            activity.setContentView(pager, ViewGroup.LayoutParams(300, 120))
+            idle(32)
+            return pager to built
+        }
+
+        // 1) Initial state: only slide 0 runs; slides 1 & 2 are paused with timers stopped.
+        val (p, alerts) = cardPager()
+        assertEquals(listOf(false, true, true), alerts.map { it.paused })
+        assertEquals(listOf(true, false, false), alerts.map { it.tickPosted })
+
+        // 2) Partial drag immediately un-pauses the incoming slide before it finishes settling.
+        drag(p, 250f, 220f, 100, up = false)
+        assertEquals("slide 1 wakes as it enters viewport", listOf(false, false, true), alerts.map { it.paused })
+        assertTrue(alerts[1].tickPosted)
+
+        // 3) Completing swipe to slide 1 pauses slide 0 and keeps slide 1 running.
+        drag(p, 250f, 50f, 150)
+        assertEquals(1, page(p))
+        assertEquals(listOf(true, false, true), alerts.map { it.paused })
+        assertEquals(listOf(false, true, false), alerts.map { it.tickPosted })
+
+        // 4) Composes cleanly with ViewportCull (setCulled) and VitroView (setViewHidden): un-culling resumes only active slide.
+        alerts.forEach { it.setCulled(true) }
+        assertEquals(listOf(true, true, true), alerts.map { it.paused })
+        alerts.forEach { it.setCulled(false) }
+        assertEquals("inactive slides stay paused after un-cull", listOf(true, false, true), alerts.map { it.paused })
+        alerts.forEach { it.setViewHidden(true) }
+        assertEquals(listOf(true, true, true), alerts.map { it.paused })
+        alerts.forEach { it.setViewHidden(false) }
+        assertEquals("inactive slides stay paused after view shown", listOf(true, false, true), alerts.map { it.paused })
+
+        // 5) slidesPerView: 1.5 shows slides 0 and 1, pauses slide 2; swiping to page 1 hides slide 0 and wakes slide 2.
+        val (multi, mAlerts) = cardPager("""{"slidesPerView":1.5}""")
+        assertEquals(listOf(false, false, true), mAlerts.map { it.paused })
+        drag(multi, 250f, 220f, 100)
+        idle(1_000)
+        assertEquals(listOf(true, false, false), mAlerts.map { it.paused })
+
+        // 6) loop: true dragging backwards from slide 0 wraps slide 2 into view via drawTheOtherEnd and wakes it.
+        val (looped, lAlerts) = cardPager("""{"loop":true}""")
+        assertEquals(listOf(false, true, true), lAlerts.map { it.paused })
+        drag(looped, 100f, 140f, 100, up = false)
+        assertFalse("wrapped slide 2 wakes during loop drag", lAlerts[2].paused)
+
+        // 7) Nested SwipeCard: hiding outer slide pauses inner autoplay and inner active slide; returning restores only inner active slide.
+        val innerBuilt = ArrayList<AlertCardView>()
+        val innerCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"autoplay":{"delay":1000}},"cards":[{"type":"alert","entity":"lock.door_0"},{"type":"alert","entity":"lock.door_1"}]}"""))
+        val inner = SwipeCardView(ctx, innerCfg) { c -> AlertCardView(ctx, c).also { innerBuilt += it } }
+        val outerCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{},"cards":[{"type":"alert","entity":"lock.door_2"},{"type":"markdown","content":"inner"}]}"""))
+        var slot = 0
+        val outer = SwipeCardView(ctx, outerCfg) { c -> if (slot++ == 0) AlertCardView(ctx, c) else inner }
+        activity.setContentView(outer, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        assertFalse("inner autoplay paused while outer slide 1 is off-screen", inner.autoplayPosted)
+        assertEquals(listOf(true, true), innerBuilt.map { it.paused })
+        drag(outer, 250f, 50f, 150)
+        assertEquals(1, page(outer))
+        assertTrue("inner autoplay resumes when outer slide 1 shows", inner.autoplayPosted)
+        assertEquals("only inner active slide wakes", listOf(false, true), innerBuilt.map { it.paused })
+
+        // 8) RTL: slide 0 active, slides 1 & 2 paused.
+        val savedLocale = HaLocale.current
+        try {
+            HaLocale.set(FrontendLocale(language = "he"), notify = false)
+            val (rtlPager, rtlAlerts) = cardPager()
+            assertEquals(listOf(false, true, true), rtlAlerts.map { it.paused })
+            drag(rtlPager, 50f, 250f, 150)
+            idle(1_000)
+            assertEquals(listOf(true, false, true), rtlAlerts.map { it.paused })
+        } finally {
+            HaLocale.set(savedLocale, notify = false)
+        }
+
+        // 9) Off-screen slides skip drawChild so paused cards don't re-draw or re-allocate cached bitmaps behind the clip.
+        val draws = IntArray(2)
+        val drawCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        var drawSlot = 0
+        val drawPager = SwipeCardView(ctx, drawCfg) {
+            val idx = drawSlot++
+            object : View(activity) {
+                init { minimumHeight = 40 }
+                override fun onDraw(canvas: Canvas) { draws[idx]++ }
+            }
+        }
+        activity.setContentView(drawPager, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        val bmp = Bitmap.createBitmap(300, 120, Bitmap.Config.ARGB_8888)
+        drawPager.draw(Canvas(bmp))
+        assertTrue("active slide drew", draws[0] > 0)
+        assertEquals("off-screen slide skipped draw", 0, draws[1])
+        drag(drawPager, 250f, 220f, 100, up = false)
+        drawPager.draw(Canvas(bmp))
+        assertTrue("incoming slide draws during drag", draws[1] > 0)
+
+        // 10) Dynamic child replacement (auto-entities / entity-filter via ViewportCull.contentChanged) inside an off-screen slide pauses immediately and unpauses cleanly.
+        val holder = FrameLayout(activity)
+        val dynCfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","cards":[{"type":"alert","entity":"lock.door_0"},{"type":"markdown","content":"dyn"}]}"""))
+        var dynSlot = 0
+        val dynPager = SwipeCardView(ctx, dynCfg) { c -> if (dynSlot++ == 0) AlertCardView(ctx, c) else holder }
+        activity.setContentView(dynPager, ViewGroup.LayoutParams(300, 120))
+        idle(32)
+        val added = AlertCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"alert","entity":"lock.door_1"}""")))
+        holder.addView(added)
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(holder)
+        assertTrue("dynamically added child in hidden slide pauses immediately", added.paused)
+        assertFalse("dynamically added child's timer is not posted", added.tickPosted)
+        // Idempotent: a second contentChanged doesn't double-count.
+        dev.glassworks.engine.vitro.ui.ViewportCull.contentChanged(holder)
+        drag(dynPager, 250f, 50f, 150)
+        assertFalse("dynamically added child resumes cleanly when swiped into view", added.paused)
+        assertTrue(added.tickPosted)
     }
 
     private companion object {
