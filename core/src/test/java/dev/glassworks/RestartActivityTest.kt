@@ -137,6 +137,22 @@ class RestartActivityTest {
         assertEquals(android.os.Process.myPid(), sent.getIntExtra(RestartActivity.EXTRA_PID, 0))
     }
 
+    @Test fun setupAloneGetsThePlainWindowAndStartsThePanelOnce() {
+        val from = Robolectric.buildActivity(Activity::class.java).setup().get()
+        assertTrue(RestartActivity.start(from, MainActivity::class.java, opening = true))
+        val sent = shadowOf(from).nextStartedActivity
+        assertEquals(OpeningActivity::class.java.name, sent.component?.className)
+        RestartActivity.alive = { false }
+        val controller = Robolectric.buildActivity(OpeningActivity::class.java, sent).setup()
+        waitFor(500)
+        val activity = shadowOf(controller.get())
+        assertEquals(MainActivity::class.java.name, activity.nextStartedActivity.component?.className)
+        assertNull(activity.nextStartedActivity)
+        assertEquals(0, exits)
+        controller.pause().stop()
+        assertEquals(1, exits)
+    }
+
     /** Every app gets it from the core's manifest: in its own process (it outlives the app's), and only the app starts it. */
     @Test fun theCoresManifestDeclaresItInItsOwnProcessUnexported() {
         val manifest = RepoFiles.file("core/src/main/AndroidManifest.xml").readText()
