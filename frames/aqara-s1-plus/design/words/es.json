@@ -41,9 +41,9 @@
       "**Desenchufa el panel** para apagarlo.",
       "**Retira los 9 tornillos** de la tapa trasera.",
       "**Retira la tapa trasera.**",
-      "**Busca el botón de recuperación** en la placa, a la derecha de la muesca del blindaje metálico, bajo la ventana redonda del sensor. No lo confundas con el botón de reinicio de la carcasa.",
+      "**Encuentra el botón de recuperación** a la derecha de la muesca del blindaje, justo bajo la ventana redonda del sensor. No el botón de reinicio de la carcasa.",
       "**Mantén pulsado el botón y conecta el cable USB-C** de este ordenador.",
-      "**Suelta el botón al cabo de unos 2 segundos.** Es normal que la pantalla siga en negro."
+      "**Suelta el botón tras unos 2 segundos.** Una pantalla oscura es normal."
     ],
     "drivers": {
       "win": "Pulsa Conectar y busca USB Device (1f3a:efe8). Si no aparece o no se abre, instala el controlador WinUSB con Zadig. Después, desconecta el panel y vuelve a conectarlo.",

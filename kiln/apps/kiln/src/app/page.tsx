@@ -1,5 +1,5 @@
-import { Picker } from '../components/Picker';
+import { HomeGate } from '../components/HomeGate';
 
 export default function Home() {
-  return <Picker />;
+  return <HomeGate />;
 }
