@@ -233,11 +233,11 @@ export function failureAdvice(
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === 1);
   const bTruth = backupTruth(s, frame?.recipe ? { recipe: frame.recipe } : undefined);
   const hasRunFullBackup = Boolean((f.backup && !f.backup.diagnostic) || bTruth.hasFullBackup);
-  // An earlier try wrote and this one didn't: Undo leads only when Kiln knows of a full backup. A try that stopped right
-  // after the loader write left none.
+  // An earlier try wrote and this one didn't: its full backup came first, so Undo leads. Only where a loader is written
+  // before the backup may that try have left none; there Undo leads when Kiln knows of a full backup.
   const earlierOnly = f.happened === kilnText('explain.said.earlierWrote') || f.happened === kilnText('explain.said.earlierApps');
-  const knowsFullBackup = Boolean(s.backup && !s.backup.checkpoint);
-  const wroteBeforeBackup = Boolean(s.flow === 'install' && f.wrote && !hasRunFullBackup && !(earlierOnly && knowsFullBackup));
+  const earlierBackup = !frame?.recipe?.fel.writes || Boolean(s.backup && !s.backup.checkpoint);
+  const wroteBeforeBackup = Boolean(s.flow === 'install' && f.wrote && !hasRunFullBackup && !(earlierOnly && earlierBackup));
 
   // Driver note: suppress Windows Fastboot/WinUSB note on a serial-port refusal so it never contradicts serial advice.
   const driver = f.connectHelp && frame?.drivers && driverOs !== 'other' && !(isSerialConnect && isDenied && driverOs === 'win')

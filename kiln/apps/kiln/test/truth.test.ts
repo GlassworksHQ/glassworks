@@ -181,6 +181,12 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     }
   });
 
+  it('a frame without a loader write had its full backup before any write, so Undo leads even when this tab has lost it', () => {
+    const s = run(initial(), { type: 'start', flow: 'install', now: 0 }, { type: 'changed', by: 'written' },
+      { type: 'fail', failure: explain(new DOMException('Refused.', 'SecurityError'), 1, 'none', false, 'written') });
+    expect(failureAdvice(s, 'mac', s1PlusFrame, t, tx, true).primaryAction).toBe('undo');
+  });
+
   it('non-serial Windows SecurityError without earlier write keeps the driver note below and standard fix', () => {
     const s = run(
       initial(),
