@@ -350,6 +350,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val lampDeadline = SystemClock.uptimeMillis() + 4_000L
         OpeningTime.mark("activity")
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         prefs = KioskPrefs(this)
         if (FirstRun.opens(this, intent)) {
             // A fresh install that hasn't been told yet what it is: nothing of a panel is made before that.

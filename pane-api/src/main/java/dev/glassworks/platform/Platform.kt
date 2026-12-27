@@ -34,11 +34,13 @@ import android.system.Os
 import android.system.OsConstants
 import android.text.StaticLayout
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.autofill.AutofillManager
 import java.io.File
 
 /**
@@ -238,8 +240,38 @@ open class PlatformApi(
     /** `View.setImportantForAutofill` is Android 8's: before, no autofill service reads a view. */
     private val hasAutofill: Boolean get() = apiLevel >= 26
 
-    /** No autofill service may read what's typed in [view], or offer to keep it. */
+    @Volatile
+    private var autofillSupported: Boolean? = null
+
+    /**
+     * Whether Android has a working autofill service on this device (API 26+), cached once per process.
+     * In AOSP 8.0–12+, `AutofillManager.isAutofillSupported()` returns false immediately when `mService` is null,
+     * without throwing; `PackageManager.FEATURE_AUTOFILL` is checked as a second reason to say no (#4660).
+     */
+    fun supportsAutofill(context: Context): Boolean {
+        if (!hasAutofill) return false
+        autofillSupported?.let { return it }
+        return Api26.isAutofillSupported(context).also { autofillSupported = it }
+    }
+
+    /** Clears the cached [supportsAutofill] result for unit tests that switch autofill availability in one process. */
+    fun resetAutofillSupportForTest() { autofillSupported = null }
+
+    /** No autofill service may read what's typed in [view] (or its children when a [ViewGroup]), or offer to keep it. */
     fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
+
+    /**
+     * Keeps a window's root [view] (decor view, popup content, or overlay root) and its descendants out of autofill
+     * when this build has no working autofill service (#4660). Leaves autofill untouched where the OS supports it.
+     */
+    fun guardAutofill(view: View) {
+        if (hasAutofill && !supportsAutofill(view.context)) Api26.noAutofill(view)
+    }
+
+    /** Same as [guardAutofill] for a [Window]'s `decorView`. */
+    fun guardAutofill(window: Window) {
+        if (hasAutofill && !supportsAutofill(window.context)) Api26.noAutofill(window.decorView)
+    }
 
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
     val hasAccessibilityPaneTitle: Boolean get() = apiLevel >= 28
@@ -666,7 +698,22 @@ open class PlatformApi(
     }
 
     private object Api26 {
-        fun noAutofill(view: View) { if (Build.VERSION.SDK_INT >= 26) view.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO }
+        fun isAutofillSupported(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < 26) return false
+            val manager = context.getSystemService(AutofillManager::class.java) ?: return false
+            val supported = try {
+                manager.isAutofillSupported()
+            } catch (_: RuntimeException) {
+                false
+            }
+            return supported && context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOFILL)
+        }
+        fun noAutofill(view: View) {
+            if (Build.VERSION.SDK_INT >= 26) {
+                view.importantForAutofill = if (view is ViewGroup) View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+                    else View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+        }
         fun hintText(info: AccessibilityNodeInfo, text: String) { if (Build.VERSION.SDK_INT >= 26) info.hintText = text }
     }
 
