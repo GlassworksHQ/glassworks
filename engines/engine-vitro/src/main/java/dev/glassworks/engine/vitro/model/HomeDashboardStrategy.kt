@@ -14,14 +14,23 @@ import org.json.JSONObject
  * strategy config [config] makes, from the panel's `home` and `security` system data (`frontend/get_system_data`).
  *
  * Home lists the overview, a subview per area, Media players and Other devices. Vitro draws the starting view,
- * then the overview and Media players. Non-admins also get area views and Other devices ([NATIVE_VIEWS]).
- * Recovery mode, admins’ area and Other devices views and any view Vitro
+ * then the overview, areas and Media players. Non-admins also get Other devices ([NATIVE_VIEWS]).
+ * Recovery mode, admins’ Other devices view and any view Vitro
  * cannot render in full go to HA's frontend ([drawsView], [dev.glassworks.engine.vitro.compat.WebFallback.viewReason]).
  */
 object HomeDashboardStrategy {
     /** The Home panel's url path (`src/data/panel.ts` HOME_PANEL). */
     const val PANEL = "home"
     const val TYPE = "home"
+
+    /** A saved room or a queued tap may outlive the role that supplied its management links. */
+    internal fun requiresAreaAdmin(action: ActionConfig, url: String?): Boolean {
+        if (action.homePanelEvent != "add_integration" && action.navigationPath != "/home/other-devices" &&
+            action.navigationPath?.startsWith("/config/") != true
+        ) return false
+        val (panel, view) = LovelaceParser.parseRoute(url ?: return false)
+        return panel == PANEL && view?.startsWith("areas-") == true
+    }
 
     /** True when [dashboard] is the Home panel's strategy config ([config]). */
     fun uses(dashboard: JSONObject?): Boolean = dashboard?.optJSONObject("strategy")?.optString("type") == TYPE

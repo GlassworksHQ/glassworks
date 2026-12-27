@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_F
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -102,20 +103,12 @@ internal class HaBootstrapMetadata(
         haVersion = authOk.optString("ha_version", "")
     }
 
-    /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
-    @Volatile var currentUser: JSONObject = JSONObject()
-        private set
-
-    /**
-     * True once `auth/current_user` has answered on this connection: with the user, or with an error, which leaves no
-     * user and so no administrator (as HA's frontend has `hass.user` undefined). Each connection asks again: the user
-     * may have changed since (another sign-in, a role changed in HA).
-     */
-    @Volatile private var userKnown = false
-
-    /** [currentUser]'s `id` from this connection's answer until the connection ends, else null (#3885). */
-    @Volatile var knownUserId: String? = null
-        private set
+    // This connection's confirmed auth/current_user answer (null while disconnected or pending).
+    @Volatile private var account: HomeAccess? = null
+    // Kept across short disconnects of the same sign-in so visible headers and views do not flicker; cleared on close().
+    @Volatile private var lastAccount: HomeAccess? = null
+    val currentUser: JSONObject get() = (account ?: lastAccount)?.user ?: JSONObject()
+    val knownUserId: String? get() = account?.userId
 
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
@@ -152,7 +145,7 @@ internal class HaBootstrapMetadata(
     /** Answers that wait for HA to say who the user is and which panels they have ([afterAccessKnown]). */
     private val heldForAccess = ArrayList<() -> Unit>()
 
-    private fun accessKnown(): Boolean = userKnown && panelsAnswered
+    private fun accessKnown(): Boolean = account != null && panelsAnswered
 
     /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
     fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
@@ -190,7 +183,7 @@ internal class HaBootstrapMetadata(
      * and HA's frontend decides for any other.
      */
     fun mayOpen(urlPath: String?): Boolean {
-        if (currentUser.optBoolean("is_admin", false)) return true
+        if (account?.admin == true) return true
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
         return panel in known.components
@@ -336,7 +329,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { currentUser }, { panels?.components }, { panelsAnswered }, { ready ->
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, core, { account }, { panels?.components }, { panelsAnswered }, { ready ->
         ensureStrings()
         HaFrontend.afterRead(ready)
     }) { listener.onEnergyPrefs(it) }
@@ -435,7 +428,7 @@ internal class HaBootstrapMetadata(
                 }
             }
         }
-        GeneratedDashboards.requestConfig(transport, urlPath, msg, answer)
+        DashboardConfigRead.requestConfig(transport, urlPath, msg, answer)
     }
 
     // ---- Registries for native cards and web islands ----
@@ -489,7 +482,7 @@ internal class HaBootstrapMetadata(
         if (registryWatchers.isEmpty() || !transport.isAuthenticated || registryGen == gen) return
         registryGen = gen
         val epoch = ++registryEpoch
-        registryParts.clear()
+        registryParts.clear(); registriesNow = null
         // The registries native cards draw with have their events on every connection, and
         // a refetch of one feeds the islands too. Only the floors' are the islands' alone.
         registrySubs = HassRegistries.Kind.values().filter { it !in DISPLAY_REGISTRIES }.map { kind ->
@@ -601,12 +594,8 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        knownUserId = null
-        registryLock.locked {
-            registryReads.connectionEnded()
-            displayCount.reset()
-            displayChanged.set(false)
-        }
+        clearConnectionAccess()
+        registryLock.locked { registryReads.connectionEnded(); displayCount.reset(); displayChanged.set(false); registriesNow = null }
         generated.connectionEnded()
     }
 
@@ -738,15 +727,7 @@ internal class HaBootstrapMetadata(
      * the client's startup). The client subscribes the entities (5) and then calls [onAuthenticatedAfterEntities].
      */
     fun onAuthenticatedBeforeEntities() {
-        // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
-        // one's answers. What a dropped connection held goes too: this one asks for it again, and decides afresh.
-        accessLock.locked {
-            heldForAccess.clear()
-            userKnown = false
-            knownUserId = null
-            panels = null
-            panelsAnswered = false
-        }
+        clearConnectionAccess()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -807,19 +788,22 @@ internal class HaBootstrapMetadata(
      */
     fun onAuthenticatedAfterEntities() {
         // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
-        transport.request(JSONObject().put("type", "auth/current_user")) { res ->
-            // A dropped connection asks again on the reconnect.
+        // HA's ws-user.ts uses getUser on subscribe and on ready. It has no event subscription.
+        val connection = transport.generation
+        transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
             if (isTransportError(res)) return@request
-            // A refusal leaves no user, not the last one: no administrator.
-            if (!res.optBoolean("success", false) || res.optJSONObject("result") == null) currentUser = JSONObject()
-            if (res.optBoolean("success", false)) {
-                res.optJSONObject("result")?.let {
-                    currentUser = it
-                    listener.onCurrentUser(it)
-                }
+            val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
+            val confirmed = HomeAccess(user ?: JSONObject(), connection)
+            val roleChanged = accessLock.locked {
+                // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
+                if (closed.get() || connection != transport.generation) return@request
+                val prev = lastAccount
+                account = confirmed
+                lastAccount = confirmed
+                prev != null && !prev.sameRole(confirmed.user)
             }
-            knownUserId = currentUser.optString("id", "").ifEmpty { null }
-            userKnown = true
+            if (roleChanged) generated.userChanged()
+            listener.onCurrentUser(confirmed.user)
             releaseHeldForAccess()
         }
         // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
@@ -919,8 +903,22 @@ internal class HaBootstrapMetadata(
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
 
-    /** The client closed: the Bubble Card probe stops. */
+    /** Drops this connection's confirmation while keeping the last confirmed user and panels on screen. */
+    private fun clearConnectionAccess() = accessLock.locked {
+        account = null
+        panelsAnswered = false
+        heldForAccess.clear()
+    }
+
+    /** The client closed: no user, role or panel list carries over, and the Bubble Card probe stops. */
     fun close() {
+        accessLock.locked {
+            account = null
+            lastAccount = null
+            panels = null
+            panelsAnswered = false
+            heldForAccess.clear()
+        }
         bubbleProbeExecutor.shutdownNow()
     }
 

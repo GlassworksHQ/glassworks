@@ -23,6 +23,10 @@ PAGE = 16 * 1024
 # The ABIs whose devices may have 16 KB pages, which Play's rule covers.
 SIXTEEN_K_ABIS = {"arm64-v8a", "x86_64"}
 INTERCOM = ("libre.so", "libbaresip.so", "libintercom.so")
+UNUSED_BC_RESOURCES = (
+    "base/root/org/bouncycastle/pqc/crypto/picnic/",
+    "base/root/org/bouncycastle/x509/CertPathReviewerMessages",
+)
 LIB = re.compile(r"^base/lib/([^/]+)/([^/]+\.so)$")
 PT_LOAD = 1
 
@@ -81,6 +85,12 @@ def check(aab, abis, budgets):
             missing = [n for n in INTERCOM if n not in libs.get(abi, set())]
             if missing:
                 raise ValueError(f"{abi} lacks the Intercom shard's {', '.join(missing)}: the Play build carries them")
+        unused_bc = [i.filename for i in infos if i.filename.startswith(UNUSED_BC_RESOURCES)]
+        if unused_bc:
+            raise ValueError(
+                f"bundle carries unused Bouncy Castle resource(s): {', '.join(unused_bc[:5])} "
+                "(exclude in root build.gradle.kts)"
+            )
         sizes = {}
         for abi in abis:
             others = [a for a in libs if a != abi]

@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.model.ClimatePanel
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.HaStringCompare
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.HomeEntityFilters
 import dev.glassworks.engine.vitro.model.HomeOverviewStrategy
@@ -49,7 +50,7 @@ internal class GeneratedDashboards(
     /** The registry feed ([HaBootstrapMetadata.watchRegistries]): it calls back on every change. */
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
     private val core: HaCoreConfig,
-    private val currentUser: () -> JSONObject,
+    private val access: () -> HomeAccess?,
     /**
      * `hass.panels`' url paths to their `component_name`, null while HA hasn't listed them (the Home overview's summaries
      * read them; the summary panels are drawn only where they're listed).
@@ -170,6 +171,11 @@ internal class GeneratedDashboards(
     private var securitySeen: Any? = UNREAD
     private var securityValue: JSONObject? = null
 
+    /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
+    fun userChanged() = lock.locked {
+        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; homeRead = null
+    }
+
     /** The connection dropped: transport cleared its subscriptions, so followed alert states are no longer live. */
     fun connectionEnded() {
         val detach = lock.locked {
@@ -177,9 +183,9 @@ internal class GeneratedDashboards(
             alertIds = emptyList()
             alertStates.clear()
             alertsKnown = false
-            // The old Home watcher would hear the next connection's registries before its
-            // dashboard is ready. The next Home start installs its own watcher.
-            if (livePath != HomeDashboardStrategy.PANEL) return
+            // The old Home or original-states watcher would hear the next connection's registries before its
+            // dashboard and role are ready. The reconnect's refetch installs its own watcher.
+            if (livePath in StrategyPanels.ALL) return
             // A read started after the generation bump still reports an unqueued request.
             energy?.takeUnless { it.connection == transport.generation }?.cancel()
             running = false
@@ -418,6 +424,9 @@ internal class GeneratedDashboards(
     ) {
         val panel = StrategyPanels.of(raw, urlPath)
         val overview = panel == null && HomeDashboardStrategy.uses(raw)
+        // Home and original-states depend on this connection's confirmed user role.
+        val account = if (panel == null) access() else null
+        if (panel == null && !overview && account == null) return
         val read = lock.locked {
             if (epoch != mine) return
             if (running) { again = true; return }
@@ -447,7 +456,12 @@ internal class GeneratedDashboards(
                         delivered = text
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
-                    deliver(LovelaceParser.parseDashboard(config, text).let { if (panel == EnergyPanel.PANEL) it.copy(namedViewsOnly = true) else it })
+                    val parsed = LovelaceParser.parseDashboard(config, text)
+                    when {
+                        panel == null -> if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
+                        panel == EnergyPanel.PANEL -> deliver(parsed.copy(namedViewsOnly = true))
+                        else -> deliver(parsed)
+                    }
                 }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
@@ -457,8 +471,8 @@ internal class GeneratedDashboards(
                 if (lock.locked { epoch == mine }) readPanel(panel, mine, ::finish)
             }
             panel != null -> readPanel(panel, mine, ::finish)
-            read != null -> readHome(mine, raw, read) { config, error -> inHomeOrder { finish(config, error) } }
-            else -> read { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
+            read != null -> readHome(mine, raw, read, account?.admin == true) { config, error -> inHomeOrder { finish(config, error) } }
+            else -> read(account!!.admin) { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
 
@@ -468,7 +482,7 @@ internal class GeneratedDashboards(
      * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, done: (JSONObject?, String?) -> Unit) {
+    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, done: (JSONObject?, String?) -> Unit) {
         val initial = core.current
         if (HomeOverviewRead.statusOnly(initial)) {
             val now = readNow(initial, panels())
@@ -510,7 +524,7 @@ internal class GeneratedDashboards(
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
-                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), currentUser().optBoolean("is_admin", false))
+                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), admin)
                 val prefs = if (!HomeOverviewRead.statusOnly(config) && known.registries != null) read.start(transport, config) else null
                 HomeOverviewRead.expand(transport, HomeOverviewRead.dashboardFactory(raw, config, areas, results), known,
                     results.filterKeys { it in early }, prefs) { d, alerts ->
@@ -582,7 +596,7 @@ internal class GeneratedDashboards(
                         val localize = { key: String, args: Map<String, String> -> panelText(key, args) }
                         // HA's header gives an admin a pencil once the panel's config is read (`is_admin && this._config`), which
                         // opens HA's own editor: Vitro has neither, so that page is HA's to draw.
-                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && currentUser().optBoolean("is_admin", false)) {
+                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && access()?.admin == true) {
                             return@settle done(null, SecurityPanel.ADMIN_EDITS)
                         }
                         val made = when (panel) {
@@ -642,7 +656,7 @@ internal class GeneratedDashboards(
             StrategyPanels.of(raw, urlPath) != null
 
     /** Reads what the strategy needs, then [done] with it, or with the code of the first read HA refused. */
-    private fun read(done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun read(isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         val config = core.current
         val energy = config.optJSONArray("components")?.let { c -> (0 until c.length()).any { c.optString(it) == "energy" } } == true
         val commands = linkedMapOf(
@@ -658,16 +672,16 @@ internal class GeneratedDashboards(
         for ((key, msg) in commands) {
             val sent = transport.request(msg) { res ->
                 synchronized(results) { results[key] = res }
-                if (left.decrementAndGet() == 0) finish(results, done)
+                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
             }
             if (sent < 0) {
                 synchronized(results) { results[key] = JSONObject().put("success", false).put("error", JSONObject().put("code", HaDashboardClient.SEND_FAILED)) }
-                if (left.decrementAndGet() == 0) finish(results, done)
+                if (left.decrementAndGet() == 0) finish(results, isAdmin, done)
             }
         }
     }
 
-    private fun finish(results: Map<String, JSONObject>, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
+    private fun finish(results: Map<String, JSONObject>, isAdmin: Boolean, done: (OriginalStatesStrategy.Inputs?, String?) -> Unit) {
         // The energy card is left out when its preferences can't be read, as HA does; any other read must succeed.
         for (key in listOf("states", "entities", "devices", "areas")) {
             val res = results.getValue(key)
@@ -686,7 +700,7 @@ internal class GeneratedDashboards(
             titles = titles,
             running = config.optString("state", "RUNNING") != "NOT_RUNNING",
             recoveryMode = config.optBoolean("recovery_mode", false),
-            isAdmin = currentUser().optBoolean("is_admin", false),
+            isAdmin = isAdmin,
             energyPrefs = energy,
             titlesInHass = titlesLoaded,
         )
@@ -769,22 +783,6 @@ internal class GeneratedDashboards(
                 cssVar = cssVar,
                 titlesInHass = titlesInHass,
             )
-        }
-
-        /**
-         * Sends [msg], `lovelace/config` for [urlPath], with its answer to [answer]. Not for HA's Home panel or its summary
-         * panels, which have no Lovelace config: their configs are their strategies ([HomeDashboardStrategy.config],
-         * [StrategyPanels.config]), which [start] generates. Those are answered on the transport's timer, as HA's answer would
-         * come, off the caller's locks.
-         */
-        fun requestConfig(transport: HaWsTransport, urlPath: String?, msg: JSONObject, answer: (JSONObject) -> Unit) {
-            val own = when (urlPath) {
-                HomeDashboardStrategy.PANEL -> HomeDashboardStrategy.config(null, null)
-                in StrategyPanels.ALL -> StrategyPanels.config(urlPath!!)
-                else -> null
-            }
-            if (own == null) transport.request(msg, onResult = answer)
-            else transport.schedule(0) { answer(JSONObject().put("success", true).put("result", own)) }
         }
 
         /** The sensor classes the Climate panel names its areas' sensors by: their words arriving generate it again. */

@@ -35,6 +35,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupPieces
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.HeadingWidth
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
@@ -53,18 +54,19 @@ private val T = Catalog("onboarding")
  * [WelcomeLetters] over it). Then its words come. [leave] lets the light run out of the mark and takes its outlines along
  * to where the next scene has its stack.
  *
- * Without OpenGL ES 3, or on a device too slow for it, it's a plain one: a phone, a tablet and a wall panel come up, front
- * on; each turns, lies back and drops onto the one before, and they are the mark. With animations off it's the finished
- * picture at once. Either way the words and the button are ordinary views.
+ * Without OpenGL ES 3, or on a device too slow for it, it's a plain one: starting from the exact three-plate stack the boot
+ * screen left, the plates glide calmly to where the mark stands as the lamp rises underneath and fills them with glass.
+ * With animations off it's the finished picture at once. Either way the words and the button are ordinary views.
  *
- * It fills whatever it's put in and knows nothing of who shows it: a panel's setup or the phone's. Main thread. In order:
+ * It fills whatever it's put in. Pocket sets [pocketLampBelowButton] to leave room for the light as the window changes.
+ * Main thread. In order:
  *
  * 1. [warm], as early as its size is known: the glass gets ready beside the app's own start.
  * 2. [show], over the boot screen or whatever else has the stack. [onReady]: its words are there. [onStart]: "Get started".
  * 3. [leave] with the place of the next scene's stack, whose words come at `next`; [mark] is where its own stands until then.
  * 4. [gone], at any time: nothing of it is left. [onPlain]: it draws no background after all ([drawsAll]).
  */
-class WelcomeScene(context: Context) : ViewGroup(context) {
+class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false) : ViewGroup(context) {
     /** "Get started" was tapped. */
     var onStart: (() -> Unit)? = null
 
@@ -173,6 +175,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         for (v in words) v.translationY = 0f
         this.boot = boot
         this.only = only
+        from = null
         told = false
         behind = false
         lampOn = false
@@ -185,11 +188,13 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         }
         drawsAll = !still && Motion.animatorsOn(context) && WelcomeGlass.possible(context)
         if (!drawsAll) { cool(); GlassTry.forgive(context) }
+        stack.alpha = 1f
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
         if (rests && !still) finishOnWake()
         visibility = VISIBLE
-        at(if (still) IN_MS else 0f)
+        if (width > 0) { poses(); at(if (still) IN_MS else 0f) }
+        else if (!still) { for (v in words) v.alpha = 0f; shows(0f) }
         if (still) post { if (stage == Stage.THERE) readyOnce() }
         requestLayout()
     }
@@ -232,11 +237,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             cool()
             if (visibility == VISIBLE && stage != Stage.LEAVING && stage != Stage.THERE &&
                 SystemClock.uptimeMillis() - askedAt <= EARLY_SLEEP_MS) return finishOnWake()
+            if (fadeGlass != null) dropGlass()
         }
         when (stage) {
             Stage.ASLEEP -> {
                 stage = Stage.THERE
-                stack.visibility = VISIBLE
+                stack.visibility = if (markFits) VISIBLE else INVISIBLE
                 lampComes(still = true)
                 at(IN_MS)
                 readyOnce()
@@ -303,6 +309,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             if (untilGone == Float.MAX_VALUE) postDelayed(stuck, STUCK_MS)
             return
         }
+        if (glass != null) dropGlass()
         lampComes(still = false)
         target = to
         for (i in 0..2) { fromPose[i].set(stack.plates[i].pose); fromLook[i].set(stack.plates[i].look) }
@@ -425,12 +432,40 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** On a square or upright panel the lamp sits between the mark and the first line, even if the title wraps. */
     val lampLimit: Float get() = title.top - 14f * dp
 
+    private val markFits get() = box.unit * TALL >= 56f * dp
+
+    /** Pocket chooses where the lamp goes from the space inside the system bars. Panels use their own shape. */
+    internal var pocketLampBelowButton: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            // The bars can change without changing this view's size.
+            forceLayout()
+        }
+
+    /** Room for a line of light on a phone, clear of the mark, words, button and navigation bar. */
+    internal fun lampY(wanted: Float, foot: Float): Float? {
+        val belowButton = pocketLampBelowButton ?: return null
+        if (!markFits) return null
+        val first = if (belowButton) start.bottom + 8f * dp else box.top + (TOP + TALL) * box.unit + 14f * dp
+        val last = if (belowButton) foot - 8f * dp else title.top - 30f * dp
+        return if (first <= last) wanted.coerceIn(first, last) else null
+    }
+
+    /** Where the boot screen's stack stands where nobody shows one: as this shape has it. */
+    private fun ownBootPlace(): PlateStack.Place {
+        val w = width / dp; val h = height / dp
+        val shape = WelcomeShape.of(w, h)
+        val s = shape.scale(w, h)
+        val unit = shape.bootUnit * s * dp
+        return PlateStack.Place((w * dp - BOX * unit) / 2f, h * shape.boot * dp - BOX / 2f * unit, unit)
+    }
+
     /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. A phone has no wordmark. */
     private fun ownBoot(): Boot {
         val w = width / dp; val h = height / dp
         val shape = WelcomeShape.of(w, h)
         val s = shape.scale(w, h)
-        val unit = shape.bootUnit * s * dp
         val word = TextView(context).apply {
             text = NAME
             setTextColor(Glass.TX)
@@ -443,8 +478,11 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
             val x = (this@WelcomeScene.width - measuredWidth) / 2; val y = (h * shape.word * dp - measuredHeight / 2f).toInt()
             layout(x, y, x + measuredWidth, y + measuredHeight)
         }
-        return Boot(PlateStack.Place((w * dp - BOX * unit) / 2f, h * shape.boot * dp - BOX / 2f * unit, unit), word.takeIf { shape != WelcomeShape.TALL })
+        return Boot(ownBootPlace(), word.takeIf { shape != WelcomeShape.TALL })
     }
+
+    private fun bootPlace(): PlateStack.Place =
+        (if (stage == Stage.WAITING || (stage == Stage.COMING && time <= 0f)) boot?.invoke()?.also { from = it } else from)?.stack ?: ownBootPlace()
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
@@ -454,13 +492,20 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val shape = WelcomeShape.of(w / dp, h / dp)
         val sp = (shape.size * shape.scale(w / dp, h / dp)).coerceIn(30f, 64f)
         val key = Triple(said, sp, shape.lines)
-        if (title.tag != key) { title.tag = key; for (v in arrayOf(title, name)) write(v, sp, shape.lines) }
-        val wide = MeasureSpec.makeMeasureSpec((w - 2 * SIDES * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        if (title.tag != key) {
+            title.tag = key
+            for (v in arrayOf(title, name)) write(v, sp, shape.lines)
+            headingWidth = if (fitTitleWords && resources.configuration.fontScale > 1f) HeadingWidth(title, sp) else null
+        }
+        val room = (w - 2 * SIDES * dp).toInt().coerceAtLeast(0)
+        headingWidth?.fit(room, name)
+        val wide = MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
         for (v in arrayOf(title, name, start)) v.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         bar.measure(exact((BAR_W * dp).toInt()), exact((BAR_H * dp).toInt().coerceAtLeast(2)))
         setMeasuredDimension(w, h)
     }
 
+    private var headingWidth: HeadingWidth? = null
     private var said = ""
 
     /** Both have all of the title, so both break and stand alike; each shows its own part of it. */
@@ -527,19 +572,22 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         y = min(y, h - edge - tall)
         top = min(top, y - APART * dp - words)
         // The mark takes what the words leave, up to its size, and goes where that's too little to see it by.
-        val gap = if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        val gap = when (pocketLampBelowButton) {
+            true -> MARK_GAP
+            false -> 54f // 24 dp below the plates and 30 dp above the title
+            null -> if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        }
         val room = top - (EDGE + gap) * dp
         val whole = shape.unit * scale * dp
         val unit = min(whole, room / TALL)
-        val shown = unit * TALL >= 56f * dp
         val middle = min(h * shape.mark, top - gap * dp - (TOP + TALL - BOX / 2f) * unit)
         box = PlateStack.Place(w / 2f - BOX / 2f * unit, middle - BOX / 2f * unit, unit.coerceAtLeast(0.01f))
-        stack.visibility = if (shown && !drawsAll) VISIBLE else INVISIBLE
+        stack.visibility = if (markFits && !drawsAll) VISIBLE else INVISIBLE
         fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w - v.measuredWidth) / 2f).toInt() + v.measuredWidth, top.toInt() + v.measuredHeight)
         put(title, top); put(name, top)
         put(start, y + tall / 2f - start.measuredHeight / 2f)
         put(bar, y + tall / 2f - bar.measuredHeight / 2f)
-        poses(w)
+        if (w > 0f) poses()
         when (stage) {
             Stage.WAITING -> if (!rests && visibility == VISIBLE && w > 0) begin()
             Stage.COMING -> at(time)
@@ -562,6 +610,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     private var glass: WelcomeGlass? = null
     private var letters: WelcomeLetters? = null
+    private var fadeGlass: ValueAnimator? = null
 
     /** The screen as the glass has it, with the next scene's stack at [next]. */
     private fun space(next: WelcomeShow.Spot? = null): WelcomeShow.Layout {
@@ -616,30 +665,104 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
                 Log.i(WelcomeGlass.TAG, "moves ${SystemClock.uptimeMillis() - asked} ms after it was asked to, at ${SystemClock.uptimeMillis()}")
             }
             bake()
-            glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
+            wireGlass(glass)
             glass.start(space(), only) { can -> ok = can; if (can) go() else if (this.glass === glass) plain(glass.why) }
         }
     }
 
-    /** Without the glass, for [why]: the plain one from its start, or its finished picture where the scene was already on its way. */
-    private fun plain(why: String) {
+    private fun wireGlass(glass: WelcomeGlass) {
+        glass.onLost = { if (this.glass === glass) { dropGlass(); if (stage == Stage.LEAVING) finish() else plain(glass.why) } }
+        glass.onTooSlow = {
+            if (this.glass === glass) when (stage) {
+                Stage.GLASS -> plain(glass.why, fadeOutGlass = true)
+                Stage.LEAVING -> finish()
+                else -> {}
+            }
+        }
+    }
+
+    /** For tests: enters [Stage.GLASS] with [glass] wired through [wireGlass], without needing OpenGL ES 3. */
+    internal fun enterGlassForTest(glass: WelcomeGlass) {
+        stop()
+        dropGlass()
+        drawsAll = true
+        this.glass = glass
+        stage = Stage.GLASS
+        visibility = VISIBLE
+        wireGlass(glass)
+        addView(glass, 0)
+    }
+
+    /** Without the glass, for [why]: the plain one from its start, or calmly into its finished picture when already playing. */
+    private fun plain(why: String, fadeOutGlass: Boolean = false) {
         if (rests) return finishOnWake()
         plainFor = why
         val under = stage == Stage.GLASS
-        dropGlass()
         drawsAll = false
-        stack.visibility = VISIBLE
-        if (told) ran()
-        onPlain?.invoke()
-        if (under || !here) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
+        if (under) {
+            if (!behind) { behind = true; onBehind?.invoke() }
+            stack.visibility = if (markFits) VISIBLE else INVISIBLE
+            stage = Stage.THERE
+            if (width > 0) poses()
+            at(IN_MS)
+            if (told) ran()
+            readyOnce()
+            onPlain?.invoke()
+            val g = glass
+            val l = letters
+            if (fadeOutGlass && g != null && moving()) {
+                vsync.removeFrameCallback(frames)
+                g.onLost = null
+                g.onTooSlow = null
+                g.rest()
+                val gFrom = g.alpha
+                val lFrom = l?.alpha ?: 0f
+                g.bringToFront()
+                l?.bringToFront()
+                stack.alpha = 1f
+                fadeGlass?.cancel()
+                fadeGlass = ValueAnimator.ofFloat(0f, 1f).apply {
+                    duration = GIVE_UP_FADE_MS
+                    interpolator = LinearInterpolator()
+                    addUpdateListener {
+                        val k = WelcomeMotion.smooth(it.animatedFraction)
+                        g.alpha = gFrom * (1f - k)
+                        l?.alpha = lFrom * (1f - k)
+                    }
+                    addListener(object : AnimatorListenerAdapter() {
+                        override fun onAnimationEnd(animation: Animator) {
+                            if (fadeGlass === animation) fadeGlass = null
+                            dropGlass()
+                        }
+                    })
+                    start()
+                }
+            } else {
+                dropGlass()
+                stack.alpha = 1f
+            }
+        } else {
+            val savedBoot = from
+            dropGlass()
+            from = savedBoot
+            stack.alpha = 1f
+            stack.visibility = if (markFits) VISIBLE else INVISIBLE
+            if (told) ran()
+            onPlain?.invoke()
+            if (width > 0) poses()
+            if (!here || !Motion.animatorsOn(context)) { stage = Stage.THERE; at(IN_MS); readyOnce() } else { stage = Stage.COMING; run(IN_MS) }
+        }
         requestLayout()
     }
 
     private fun dropGlass() {
+        fadeGlass?.let { fadeGlass = null; it.cancel() }
+        stack.alpha = 1f
         vsync.removeFrameCallback(frames)
         val g = glass ?: return
         glass = null
         g.onLost = null
+        g.onTooSlow = null
         g.free()
         removeView(g)
         letters?.let { it.free(); removeView(it) }
@@ -723,14 +846,15 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     // ---- the move
 
-    private val low = List(3) { PlateStack.Pose() }
-    private val stands = List(3) { PlateStack.Pose() }
-    private val turns = List(3) { PlateStack.Pose() }
-    private val above = List(3) { PlateStack.Pose() }
+    private val bootPose = List(3) { PlateStack.Pose() }
     private val lies = List(3) { PlateStack.Pose() }
-    private val screen = List(3) { i -> PlateStack.Look().apply { glass = 1f; lit = SCREEN_LIT[i]; sheen = 0.5f; rim = 0.9f; standing = 1f } }
+    private val bootLook = List(3) { i ->
+        PlateStack.Look().apply {
+            if (i == 0) { glass = 1f; lit = LoadingOverlay.BOOT_GLOW; sheen = 0.85f; rim = 0.95f }
+            else line = BOOT_LINE[i]
+        }
+    }
     private val inMark = List(3) { i -> PlateStack.Look().apply { glass = 1f; lit = WelcomeMotion.SOLID[i]; sheen = WelcomeMotion.SOLID[i]; rim = 1f } }
-    private val dim = List(3) { i -> PlateStack.Look().set(screen[i]).apply { glass = 0f; rim = 0f } }
     private val nothing = PlateStack.Look()
     private val fromPose = List(3) { PlateStack.Pose() }
     private val fromLook = List(3) { PlateStack.Look() }
@@ -738,19 +862,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private val viaPose = PlateStack.Pose()
     private val wordsFrom = FloatArray(4)
 
-    /** Every pose a plate goes through, for a view [w] wide. */
-    private fun poses(w: Float) {
-        // As far apart as the screen lets them, the outer two's edges still on it.
-        val apart = min(w / box.unit * 0.5f - 52f, 112f).coerceAtLeast(34f)
+    /** Every plate starts exactly where the boot screen left it and glides calmly to its resting place in the mark. */
+    private fun poses() {
+        val bp = bootPlace()
         for (i in 0..2) {
-            val sw = SCREEN_W[i]; val sh = SCREEN_H[i]
-            val cx = BOX / 2f + SCREEN_X[i] * apart
-            val cy = BOX / 2f + SCREEN_Y[i]
-            stands[i].flat(cx - sw / 2f, cy - sh / 2f, sw, sh, SCREEN_R[i], box)
-            low[i].set(stands[i]).lift(-26f).grow(0.92f)
+            stack.stacked(i, bp, bootPose[i]).lift(LoadingOverlay.BOOT_LIFTS[i])
             stack.stacked(i, box, lies[i])
-            above[i].set(lies[i]).lift(DROP)
-            turns[i].mix(stands[i], above[i], 0.5f).grow(1.12f).lift(34f)
         }
     }
 
@@ -763,36 +880,21 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private fun come(ms: Float) {
         for (i in 0..2) {
             val p = stack.plates[i]
-            val fold = FOLD_AT[i]
-            val land = fold + FOLD_MS
-            when {
-                ms < fold -> {
-                    val k = part(ms, RISE_AT[i], RISE_MS)
-                    p.pose.mix(low[i], stands[i], PlateStack.OUT.getInterpolation(k))
-                    p.look.mix(dim[i], screen[i], min(1f, k * 1.8f))
-                }
-                ms < land -> {
-                    val k = part(ms, fold, FOLD_MS)
-                    p.pose.bend(stands[i], turns[i], above[i], PlateStack.IN_OUT.getInterpolation(k))
-                    p.look.mix(screen[i], inMark[i], if (i == 0) k else k * 0.55f)
-                }
-                else -> {
-                    val k = part(ms, land, SETTLE_MS)
-                    p.pose.mix(above[i], lies[i], PlateStack.SETTLE.getInterpolation(k))
-                    p.look.mix(screen[i], inMark[i], if (i == 0) 1f else 0.55f + 0.45f * min(1f, k * 1.4f))
-                    if (i == 0) p.look.flash = 0.42f * bump(part(ms, land + 90f, 620f))
-                }
-            }
+            val move = PlateStack.IN_OUT.getInterpolation(part(ms, MOVE_AT[i], MOVE_MS))
+            p.pose.mix(bootPose[i], lies[i], move)
+            val fill = PlateStack.OUT.getInterpolation(part(ms, FILL_AT[i], FILL_MS[i]))
+            p.look.mix(bootLook[i], inMark[i], fill)
+            if (i == 0) p.look.flash = 0.22f * bump(part(ms, SHIMMER_AT, 560f))
         }
-        // The lamp comes on as the last one lands.
-        if (ms >= FOLD_AT[0] + FOLD_MS - 120f) lampComes(still = !moving())
-        // The last one has landed: a ring goes out from under it, and the light runs up through the plates once.
-        ring = part(ms, FOLD_AT[0] + FOLD_MS + 90f, 900f)
+        // The lamp rises centered under the mark as the stack begins its glide.
+        if (!lampOn && ms >= LAMP_AT) lampComes(still = stage == Stage.THERE || !moving())
+        // Once settled, a subtle ring goes out from under the mark and light climbs through the plates once.
+        ring = part(ms, RING_AT, 900f)
         val run = part(ms, LIGHT_AT, LIGHT_MS)
         stack.climbing = if (run <= 0f || run >= 1f) 0f else sin(PI.toFloat() * run)
         stack.phase = 2f * PI.toFloat() * run
         for (i in words.indices) {
-            val k = PlateStack.OUT.getInterpolation(part(ms, WORDS_AT + ORDER[i] * 110f, 460f))
+            val k = PlateStack.OUT.getInterpolation(part(ms, WORD_AT[i], 460f))
             if (words[i] === start) shows(k) else words[i].alpha = k
             words[i].translationY = (1f - k) * 16f * dp
         }
@@ -825,9 +927,12 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** For the mock-ups: stopped [ms] in. */
     fun previewAt(ms: Float) {
         stop()
+        dropGlass()
         drawsAll = false
+        stack.visibility = if (markFits) VISIBLE else INVISIBLE
         stage = Stage.COMING
         time = ms
+        if (width > 0) poses()
         at(ms)
     }
 
@@ -850,6 +955,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     companion object {
         private const val EARLY_SLEEP_MS = 1_500L
+        private const val GIVE_UP_FADE_MS = 260L
         // The mark, in units of its box of 120, as PlateStack has it: what's drawn of it is 98 high, from 11 down.
         private const val BOX = 120f
         private const val SIDE = 60f
@@ -857,32 +963,27 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         private const val TOP = 11f
         private const val TALL = 98f
 
-        // The three screens, from the mark's top plate down: a wall panel, a tablet, a phone. In units.
-        private val SCREEN_W = floatArrayOf(124f, 88f, 40f)
-        private val SCREEN_H = floatArrayOf(66f, 64f, 82f)
-        private val SCREEN_R = floatArrayOf(7f, 7f, 8f)
-        private val SCREEN_X = floatArrayOf(0f, -1f, 1f)
-        private val SCREEN_Y = floatArrayOf(4f, -8f, -4f)
-        private val SCREEN_LIT = floatArrayOf(1f, 0.6f, 0.6f)
+        // The boot screen's lower outlines (StackView.W): middle 0.45, bottom 0.20.
+        private val BOOT_LINE = floatArrayOf(1f, 0.45f, 0.2f)
 
-        // When each comes up, and when it turns: the phone lies down first, the panel lands on top.
-        private val RISE_AT = floatArrayOf(0f, 110f, 200f)
-        private const val RISE_MS = 560f
-        private val FOLD_AT = floatArrayOf(1_000f, 850f, 700f)
-        private const val FOLD_MS = 620f
-        private const val SETTLE_MS = 420f
-        private const val DROP = 15f
-        private const val WORDS_AT = 1_480f
-        private val ORDER = intArrayOf(0, 0, 1, 1) // the title, then what's under it
-        private const val LIGHT_AT = 2_100f
-        private const val LIGHT_MS = 1_500f
+        // Calm glide from the boot stack to the mark: bottom leads gently, lamp rises below and fills the plates bottom-up.
+        private val MOVE_AT = floatArrayOf(120f, 60f, 0f)
+        private const val MOVE_MS = 980f
+        private const val LAMP_AT = 320f
+        private val FILL_AT = floatArrayOf(940f, 740f, 520f)
+        private val FILL_MS = floatArrayOf(420f, 520f, 520f)
+        private const val SHIMMER_AT = 1_120f
+        private const val RING_AT = 1_150f
+        private val WORD_AT = floatArrayOf(1_360f, 1_410f, 1_590f, 1_590f) // title, name, button/bar
+        private const val LIGHT_AT = 1_450f
+        private const val LIGHT_MS = 1_400f
 
         /** All of the way in, and the way out. */
         const val IN_MS = LIGHT_AT + LIGHT_MS
         const val OUT_MS = 760f
 
         /** The plain one's words and button are there. */
-        private const val READY_MS = WORDS_AT + 110f + 460f
+        private const val READY_MS = 1_590f + 460f
 
         // The glass's way out, seconds after the tap: the next scene's words, and its own stack.
         private const val NEXT_AT = 0.38f

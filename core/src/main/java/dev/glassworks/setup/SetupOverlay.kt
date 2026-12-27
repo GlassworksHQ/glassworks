@@ -141,6 +141,8 @@ class SetupOverlay(
         val phone: SetupSignals.PhoneSignIn? = null,
         /** What the sign-in code has at its end ([SetupSignals.code]). */
         val signinCode: String = "",
+        val adding: Boolean = false,
+        val differentEntry: String? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
@@ -177,6 +179,7 @@ class SetupOverlay(
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
+    internal var onApprovalStep: ((ApprovalStep) -> Unit)? = null
 
     /**
      * Whether the screen takes a tap ([Frame.input]). Without ([Input.NONE]) every step shows where to set the panel up
@@ -304,9 +307,13 @@ class SetupOverlay(
         onStart = { endWelcome() }
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
-        onPlain = { see(0f); fade(1f, 250) }
+        onPlain = { if (!behind) { see(0f); fade(1f, 250) } else see(seen) }
         onBehind = { behind = true; see(seen) }
-        onLamp = { still -> stage.lampComes(still) }
+        onLamp = { still ->
+            welcomeLamp = true
+            if (width > 0) stage.welcomeLimit = lampLimit
+            stage.lampComes(still)
+        }
         // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
         this@SetupOverlay.addView(this, lamp.views().size)
     } }
@@ -449,6 +456,14 @@ class SetupOverlay(
             shape = StageShape.of(w / dp, h / dp, letters)
             stage.shape = shape
             lamp.glass(w.toFloat(), h.toFloat(), shape)
+            if (welcoming) {
+                if (welcomeLamp) {
+                    if (welcomeUp && welcome.width > 0) stage.welcomeLimit = welcome.lampLimit
+                    stage.lampComes(still = true)
+                } else {
+                    aimWelcomeLamp()
+                }
+            }
             stage.namesFit = letters < StageShape.LARGE_LETTERS
             // What the stack holds up may have no room on this one ([bare]).
             model?.let(::bindStage)
@@ -529,7 +544,10 @@ class SetupOverlay(
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) {
             welcome.layout(0, 0, right - left, bottom - top)
-            if (welcoming) stage.welcomeLimit = welcome.lampLimit
+            if (welcoming) {
+                stage.welcomeLimit = welcome.lampLimit
+                if (!welcomeLamp) aimWelcomeLamp()
+            }
         }
         if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
         val edge = px(StageShape.BACK_EDGE)
@@ -625,6 +643,16 @@ class SetupOverlay(
     /** When its words were there; before that, when it was asked for. */
     private var welcomeSince = 0L
     private var welcomeReady = false
+    private var welcomeLamp = false
+
+    /** Centers the lamp under the welcome mark and keeps it dark until the welcome turns it on. */
+    private fun aimWelcomeLamp() {
+        val dp = g.dp
+        val a = shape.lampEnd
+        val y = if (shape.over && welcomeScene.isInitialized() && welcome.width > 0) minOf(a.y * dp, welcome.lampLimit) else a.y * dp
+        lamp.place(a.x * dp, y, a.width * dp, shows = 1f, flat = 1f)
+        lamp.turn(0f)
+    }
 
     /** What waits for it to end: the restart Home Assistant's address needs, or the end of setup. */
     private var afterWelcome: (() -> Unit)? = null
@@ -645,8 +673,11 @@ class SetupOverlay(
         welcome.untilGone = untilGone
         welcoming = true
         welcomeReady = false
+        welcomeLamp = false
         behind = false
         welcomeSince = SystemClock.uptimeMillis()
+        stage.reset()
+        aimWelcomeLamp()
         stage.alpha = 0f
         welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
@@ -699,7 +730,8 @@ class SetupOverlay(
             afterWelcome = null
             arriving = false
             leavingWelcome = false
-            if (along) stage.alongWelcome(null)
+            if (along) stage.alongWelcome(null) else if (!welcomeLamp || !screenOn) lamp.turn(1f)
+            welcomeLamp = false
             along = false
             stage.alpha = seen
             onWelcomed?.invoke()
@@ -720,6 +752,7 @@ class SetupOverlay(
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         removeCallbacks(welcomeEnds)
         afterWelcome = null
         // Nor does it end setup, or start the app anew, once it's gone.
@@ -729,10 +762,13 @@ class SetupOverlay(
         unfolding = false
         unfoldings++
         // Nor is it anywhere in the welcome if it's ever put on a window again.
+        val wasWelcoming = welcoming
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         if (welcomeUp) welcome.gone()
+        if (wasWelcoming) lamp.turn(1f)
         stage.alpha = seen
         wifiHere.password.forget()
         stopMoves()
@@ -751,12 +787,13 @@ class SetupOverlay(
     private fun dropWelcome() {
         val was = welcoming || arriving
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         afterWelcome = null
         removeCallbacks(welcomeEnds)
         if (welcomeScene.isInitialized()) welcome.gone()
-        if (was) onWelcomed?.invoke()
+        if (was) { lamp.turn(1f); onWelcomed?.invoke() }
     }
 
     /** "That's my home" was tapped, or needn't be. */
@@ -947,6 +984,7 @@ class SetupOverlay(
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
         val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        onApprovalStep?.invoke(ApprovalStep.END)
         cancelFinish()
         restarts = restart
         viewing = null
@@ -1120,6 +1158,7 @@ class SetupOverlay(
     }
 
     fun hide() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
         cancelFinish()
@@ -1153,6 +1192,7 @@ class SetupOverlay(
 
     /** Off the screen: the dashboard is there. */
     private fun gone() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         stopMoves()
         code = null
@@ -1165,7 +1205,7 @@ class SetupOverlay(
         viewing = null
         visibility = View.GONE
         stage.letGo()
-        stage.fold()
+        stage.reset()
         if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
         SetupLight.now = SetupLight.BRAND
         lamp.rest()
@@ -1267,6 +1307,16 @@ class SetupOverlay(
         // Never a password: a picture of it would outlive its field.
         if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
         draw(m, stepChanged)
+        // Keep the QR attempt through the greeting. The phone can offer the action once the steps are visible.
+        if (moment != Moment.HELLO || m.preview) {
+            onApprovalStep?.invoke(when {
+                m.preview || m.step == SetupFlow.DONE || SetupFlow.HA in m.done -> ApprovalStep.END
+                shown() != m.step -> ApprovalStep.AWAY
+                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> ApprovalStep.CODE
+                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> ApprovalStep.STEPS
+                else -> ApprovalStep.AWAY
+            })
+        }
         // Discovery can change the scene without changing the step or the address field.
         if (keyboardHere && (!isShowing || stepChanged || editor?.isShown == false)) hideKeyboard()
         // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
@@ -1704,13 +1754,22 @@ class SetupOverlay(
         cardTitle.put(T("onboarding.ha.steps.title"))
         cardBody.put(T("onboarding.ha.steps.body"))
         steps.rows(listOf(T("onboarding.ha.step.settings"), T("onboarding.ha.step.devices"), T("onboarding.ha.step.add", "name" to haName)))
-        waitingText.put(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        waitingText.put(when {
+            m.adding -> addText("auth.add.working")
+            m.haChecking -> HA_CHECKING
+            else -> T("onboarding.ha.waiting")
+        })
+        val different = m.differentEntry
+        if (different != null) showStatus(addText("auth.add.remove", "entry" to different), ROSE)
+        else status.visibility = View.GONE
         // Shared with the hotspot's card, so it may be there still.
         if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
         showPhone(steps)
         spare = cardBody
         return addSteps
     }
+
+    private val addText = dev.glassworks.i18n.Catalog("auth")
 
     /** Behind More: what to do when Home Assistant doesn't show the panel. */
     private fun byHand(m: Model, again: Boolean) = scenes.more(T("onboarding.ha.more.title"), listOfNotNull(

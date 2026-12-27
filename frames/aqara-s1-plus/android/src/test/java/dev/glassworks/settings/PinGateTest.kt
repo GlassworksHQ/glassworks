@@ -59,7 +59,8 @@ class PinGateTest {
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
     }
 
-    private val GeckoPinHarness.menu get() = rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+    private val GeckoPinHarness.menuOrNull get() = rootChildren().filterIsInstance<KioskSettingsOverlay>().singleOrNull()
+    private val GeckoPinHarness.menu get() = menuOrNull!!
     private val GeckoPinHarness.setup get() = rootChildren().filterIsInstance<SetupOverlay>().single()
     private fun GeckoPinHarness.words() = views(menu).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
     private fun GeckoPinHarness.setupWords() = views(setup).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
@@ -170,7 +171,7 @@ class PinGateTest {
         h.opened("the right PIN")
         h.controller.recreate()
         h.advance(500)
-        assertFalse("closed", h.menu.isShowing)
+        assertEquals("not built after recreate", null, h.menuOrNull)
         h.cornerTaps()
         h.asks("after it")
     }

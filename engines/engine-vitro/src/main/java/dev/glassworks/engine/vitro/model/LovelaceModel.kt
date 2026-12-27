@@ -76,6 +76,8 @@ data class DashboardConfig(
      */
     val asSent: String? = null,
     val namedViewsOnly: Boolean = false,
+    /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
+    val homeAccess: HomeAccess? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source

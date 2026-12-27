@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "Bekabelde I/O",
+  "dahua_io.detail": "Twee bekabelde uitgangen, acht alarmingangen en sabotageschakelaar zichtbaar in Home Assistant",
+  "dahua_io.off_note": "Bekabelde uitgangen en alarmingangen zijn verborgen in Home Assistant. Hun fysieke status blijft ongewijzigd.",
+  "dahua_io.output_n": "Uitgang {n}",
+  "dahua_io.alarm_input_n": "Alarmingang {n}",
+  "dahua_io.tamper": "Sabotage",
+  "dahua_io.triggered": "Geactiveerd",
+  "dahua_io.clear": "Normaal",
+  "dahua_io.unknown": "Onbekend"
+}
