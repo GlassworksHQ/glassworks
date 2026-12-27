@@ -26,6 +26,10 @@ internal object LocalInk {
     /** Whether two pixels are one color to this reader. */
     fun same(a: Int, c: Int) = distance(a, c) <= FLAT
 
+    /** Even one strip of a second shade can pass for the antialiased tip of a clipped letter. */
+    fun flatRow(px: IntArray, w: Int, y: Int, color: Int, bg: Int): Boolean =
+        spans(px, w, y, color).all { same(px[it.first], bg) }
+
     private fun spans(px: IntArray, w: Int, y: Int, color: Int): List<IntRange> {
         val line = mutableListOf<IntRange>()
         var i = y * w
@@ -276,7 +280,7 @@ internal object LocalInk {
      */
     fun profile(
         px: IntArray, w: Int, color: Int, excluded: BooleanArray?, withColumns: Boolean,
-        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null, originY: Int, withRows: Boolean = false,
+        silhouette: ParityGates.Profile? = null, sharedCore: Int? = null, originY: Int,
     ): ParityGates.Profile? {
         // Prefer a supported stroke to a lone antialiased pixel near the declared color.
         val strokes = px.indices.filter { i ->
@@ -364,12 +368,10 @@ internal object LocalInk {
         var mass = 0.0
         val edges = DoubleArray(w)
         val columns = if (withColumns) DoubleArray(w) else null
-        val peaks = if (withRows && (supported.isEmpty() || silhouette == null)) DoubleArray(rows.size) else null
         var top = rows.size
         var bottom = -1
         for (i in result.indices) {
             val c = result[i]
-            if (peaks != null) peaks[i / w] = maxOf(peaks[i / w], c)
             if (c < ParityGates.INK_CUT) continue
             mass += c
             top = minOf(top, i / w)
@@ -384,7 +386,6 @@ internal object LocalInk {
         // Without a flat patch the luma mask can count the ramp itself as ink.
         if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width, cores = cores)
         val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
-        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, originY + top, shares, localWeight = mass / width, cores = cores,
-            rowPeaks = peaks?.asList()?.subList(top, rows.size).orEmpty())
+        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, originY + top, shares, localWeight = mass / width, cores = cores)
     }
 }

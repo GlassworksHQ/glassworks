@@ -278,8 +278,7 @@ object ParityGates {
         val cores: Cores? = null,
         /** Its first ink column in the image, px; -1 where that isn't known (over a picture or a gradient). */
         val left: Int = -1,
-        /** Strongest coverage on each row from [top] through the crop's end, including antialiasing. */
-        val rowPeaks: List<Double> = emptyList(),
+        val plain: PlainInk? = null,
     ) {
         val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
@@ -400,7 +399,7 @@ object ParityGates {
             if (!local) return Profile(0.0, 0, 0)
             // A tight crop can have more foreground than paper. Local paper
             // then supplies the bounds as well as the weight.
-            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core, originY = y0, withRows = withRows) }
+            return color?.let { LocalInk.profile(sub, boxW, it, null, withColumns, sharedCore = core, originY = y0) }
                 ?: Profile(0.0, 0, 0, unjudged = "insufficient stroke contrast")
         }
         val bg = luma(bgColor)
@@ -434,17 +433,12 @@ object ParityGates {
             }
         }
         val columns = if (withColumns) DoubleArray(boxW) else null
-        val peaks = if (withRows) DoubleArray(boxH) else null
         var mass = 0.0
         var left = 0.0; var right = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
             val idx = k++
-            // Include faint edges, but never restore a stroke removed by the ownership filters.
-            if (peaks != null && (on[idx] || contrast[idx] < peak * INK_CUT)) {
-                peaks[y - y0] = max(peaks[y - y0], contrast[idx] / measuredPeak)
-            }
             if (!on[idx]) continue
             val c = min(1.0, contrast[idx] / measuredPeak)
             mass += c
@@ -461,11 +455,12 @@ object ParityGates {
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
         // Keep the luma silhouette when the crop has a patch of flat paper.
         // Honour neighbour ownership even when a ramp needs locally measured bounds.
-        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth, left = minX,
-            rowPeaks = peaks?.asList()?.subList(minY - y0, boxH).orEmpty())
+        val plain = if (withRows && !local && otherBoxes.isEmpty() && shared == null && color != null)
+            PlainInk(x0, y0, boxW, sub, color, bgColor, on, contrast) else null
+        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth, left = minX, plain = plain)
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
-        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0, withRows = withRows) }
+        return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0) }
             ?: profile.copy(unjudged = "insufficient paper or stroke contrast")
     }
 
@@ -619,14 +614,37 @@ object ParityGates {
         return worst * 0.5 * steps / window
     }
 
+    /** Keep the plain crop's existing mask and unscaled contrast only for the placement check. */
+    class PlainInk(
+        val x: Int, val y: Int, val width: Int, private val pixels: IntArray, private val color: Int, private val bg: Int,
+        val on: BooleanArray, private val contrast: DoubleArray,
+    ) {
+        fun flat(row: Int) = row in 0 until pixels.size / width && LocalInk.flatRow(pixels, width, row, color, bg)
+
+        // Luma has three decimal places. Compare in those units so exactly half still fails.
+        fun strength(i: Int) = (contrast[i] * 255_000).roundToInt()
+    }
+
     /** A run's ink on both sides and how far Vitro's [top] and [bottom] are from the web's, device px from each slot's top. */
     private class InkRows(val web: Profile, val vitro: Profile, val top: Int, val bottom: Int) {
-        // A faint last row can straddle INK_CUT. Compare each apparently missing row at the same
-        // offset in both slots. A cut needs a web stroke and ink no stronger than halfway from blank to it.
-        fun missingBottomInk(): Boolean = (max(0, web.height + bottom) until web.height).any { row ->
-            val expected = web.rowPeaks[row]
-            val seen = vitro.rowPeaks.getOrNull(row - top) ?: 0.0
-            expected >= INK_CUT && seen <= expected - seen
+        // Only excuse a cutoff crossing on plain paper. Every missing web stroke must still
+        // be closer to its original strength than to blank at the same place in the slot.
+        fun hasBottomInk(lefts: Pair<Int, Int>?): Boolean {
+            val w = web.plain ?: return false
+            val v = vitro.plain ?: return false
+            val dx = w.x - v.x + (lefts?.let { it.second - it.first } ?: 0)
+            for (row in max(0, web.height + bottom) until web.height) {
+                val wy = web.top - w.y + row
+                val vy = vitro.top - v.y + row - top
+                if (!w.flat(wy) || !v.flat(vy)) return false
+                for (x in 0 until w.width) {
+                    val i = wy * w.width + x
+                    if (!w.on[i]) continue
+                    val near = max(0, x + dx - 1)..min(v.width - 1, x + dx + 1)
+                    if (near.none { 2 * v.strength(vy * v.width + it) > w.strength(i) }) return false
+                }
+            }
+            return true
         }
     }
 
@@ -693,7 +711,7 @@ object ParityGates {
         val limit = MAX_TEXT_ROWS_CSS * density
         val off = (rows.top > limit && rows.bottom > limit) || (rows.top < -limit && rows.bottom < -limit)
         val cut = abs(rows.top) <= limit && rows.bottom < -limit && rows.web.height - rows.vitro.height > limit &&
-            rows.missingBottomInk()
+            !rows.hasBottomInk(lefts)
         val sideways = lefts?.takeIf { rows.web.left >= 0 && rows.vitro.left >= 0 }?.let { (webLeft, vitroLeft) ->
             val left = (rows.vitro.left - vitroLeft) - (rows.web.left - webLeft)
             (left to left + rows.vitro.width - rows.web.width).takeIf { (l, r) -> min(l, r) > MAX_TEXT_SIDEWAYS_PX || max(l, r) < -MAX_TEXT_SIDEWAYS_PX }
