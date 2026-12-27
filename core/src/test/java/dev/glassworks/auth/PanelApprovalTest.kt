@@ -127,7 +127,7 @@ class PanelApprovalTest {
                 """{"access_token":"fixture","token_type":"Bearer","refresh_token":"fixture","expires_in":1800}"""
             override fun get(url: String, maxBytes: Int) = -1 to ""
         }
-        val loopback = InetAddress.getLoopbackAddress()
+        val loopback = InetAddress.getByName("127.0.0.1")
         val server = SignInServer(0, { site.base }, HaTokenClient(poster), { auth, _ -> stored = auth }, bindAddress = loopback,
             signedIn = { stored != null }, onScreen = { "abcdef" }).also { it.approval = gate }
         private val headers = mapOf("host" to host)
@@ -295,7 +295,7 @@ class PanelApprovalTest {
         try {
             // Keep the panel's Host and Origin while sending the form only to the local test server.
             val client = HttpClient(HappyEyeballs({ listOf(loopback) }) { socket, _, timeout ->
-                socket.connect(InetSocketAddress(loopback, server.localPort), timeout)
+                socket.connect(InetSocketAddress("127.0.0.1", server.localPort), timeout)
             })
             val reply = client.request("POST", "http://$host${PanelApproval.PATH}",
                 mapOf("Origin" to "http://$host", "Cookie" to cookie, "Content-Type" to "application/x-www-form-urlencoded"),
