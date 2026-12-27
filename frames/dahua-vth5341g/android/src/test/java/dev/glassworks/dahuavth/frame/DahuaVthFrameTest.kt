@@ -43,15 +43,15 @@ class DahuaVthFrameTest {
         assertTrue(other is GenericAndroid)
     }
 
-    @Test fun frameReleaseSupportsOtaFrom010() {
+    @Test fun frameReleaseSupportsOtaFrom100() {
         val frame = DahuaVthFrame(app, prop = { k ->
             when (k) {
                 FrameRelease.ID_PROP -> DahuaVthFrame.ID
-                FrameRelease.VERSION_PROP -> "0.1.0"
+                FrameRelease.VERSION_PROP -> "1.0.0"
                 else -> ""
             }
         })
-        assertEquals("0.1.0", frame.frameRelease.stamp)
+        assertEquals("1.0.0", frame.frameRelease.stamp)
         assertNull(frame.frameRelease.install)
     }
 }

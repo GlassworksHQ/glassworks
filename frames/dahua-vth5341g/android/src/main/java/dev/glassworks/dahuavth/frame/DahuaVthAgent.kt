@@ -87,10 +87,11 @@ class DahuaVthAgent(
     override fun offers(capability: AgentCapability): Boolean = when (capability) {
         TIME_ZONE -> version() != null
         HOTSPOT_PORTAL -> props.get(Names.PORTAL_STATUS).isNotEmpty()
+        HOTSPOT_NAME -> props.get(Names.HOTSPOT_NAME_STATUS).isNotEmpty()
         APP_UPDATES -> props.get(Names.UPDATE_VERSION).trim().toIntOrNull()?.let { it >= 1 } == true
         FRAME_BUNDLE -> props.get(FrameRelease.ID_PROP).trim() == DahuaVthFrame.ID &&
             bundle.state()?.trim()?.substringBefore(' ') in BUNDLE_STATES
-        BLUETOOTH_ADDRESS, HOTSPOT_NAME, RADIO_MODE, RADIO_FIREWALL, RADIO_FIRMWARE, LOADER_INSTALL -> false
+        BLUETOOTH_ADDRESS, RADIO_MODE, RADIO_FIREWALL, RADIO_FIRMWARE, LOADER_INSTALL -> false
     }
 
     object Names {
@@ -100,6 +101,8 @@ class DahuaVthAgent(
         const val TIME_ZONE = "persist.glassworks.timezone"
         const val TIME_ZONE_STATUS = "sys.glassworks.timezone.status"
         const val PORTAL_STATUS = "sys.glassworks.portal.status"
+        const val HOTSPOT_NAME = "persist.glassworks.hotspot_name"
+        const val HOTSPOT_NAME_STATUS = "sys.glassworks.hotspot_name.status"
         const val PUB_DIR = "/data/glassworks-pub"
         const val UPDATE_SERVICE = "glassworks_update"
         const val UPDATE_STATUS = "sys.glassworks.update.status"
@@ -115,7 +118,7 @@ class DahuaVthAgent(
     companion object {
         const val TAG = "Glassworks.Agent"
 
-        val DECLARED: Set<AgentCapability> = setOf(APP_UPDATES, TIME_ZONE, HOTSPOT_PORTAL, FRAME_BUNDLE)
+        val DECLARED: Set<AgentCapability> = setOf(APP_UPDATES, TIME_ZONE, HOTSPOT_PORTAL, HOTSPOT_NAME, FRAME_BUNDLE)
 
         private val BUNDLE_STATES = setOf("ok", "bad", "none")
 

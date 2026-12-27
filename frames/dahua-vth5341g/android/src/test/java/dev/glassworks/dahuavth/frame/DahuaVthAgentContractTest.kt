@@ -8,6 +8,7 @@ import android.app.Application
 import dev.glassworks.frame.AgentCapability
 import dev.glassworks.frame.AgentCapability.APP_UPDATES
 import dev.glassworks.frame.AgentCapability.FRAME_BUNDLE
+import dev.glassworks.frame.AgentCapability.HOTSPOT_NAME
 import dev.glassworks.frame.AgentCapability.HOTSPOT_PORTAL
 import dev.glassworks.frame.AgentCapability.TIME_ZONE
 import dev.glassworks.frame.FrameAgent
@@ -32,11 +33,13 @@ class DahuaVthAgentContractTest : FrameAgentContract("dahua-vth5341g") {
             p[Names.UPDATE_VERSION] = "1"
             p[FrameRelease.ID_PROP] = DahuaVthFrame.ID
             p[Names.PORTAL_STATUS] = "off"
+            p[Names.HOTSPOT_NAME_STATUS] = "glassworks"
         }
         when (without) {
             TIME_ZONE -> p.remove(Names.SERVICE_STATE)
             APP_UPDATES -> p.remove(Names.UPDATE_VERSION)
             HOTSPOT_PORTAL -> p.remove(Names.PORTAL_STATUS)
+            HOTSPOT_NAME -> p.remove(Names.HOTSPOT_NAME_STATUS)
             FRAME_BUNDLE -> p.remove(FrameRelease.ID_PROP)
             else -> Unit
         }
@@ -45,7 +48,7 @@ class DahuaVthAgentContractTest : FrameAgentContract("dahua-vth5341g") {
             override fun set(name: String, value: String) { p[name] = value }
         }
         val pub = Files.createTempDirectory("vth-pub").toFile()
-        val state = File(pub, "frame-bundle").apply { if (!none) writeText("ok 0.1.0 1000 -\n") }
+        val state = File(pub, "frame-bundle").apply { if (!none) writeText("ok 1.0.0 1000 -\n") }
         return DahuaVthAgent(props, bundleState = state, ownerUid = { if (it.exists()) 0 else null })
     }
 

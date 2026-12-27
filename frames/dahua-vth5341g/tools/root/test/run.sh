@@ -96,10 +96,10 @@ MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
     say() { :; }
     frame_boot
     frame_boot_late
-    echo "FRAME_ID=$FRAME_ID PKG=$PKG"
+    echo "FRAME_ID=$FRAME_ID BOOT_FRAME_VERSION=$BOOT_FRAME_VERSION PKG=$PKG"
   ' _ "$ROOT/glassworks_frame.sh" > "$T/out.txt"
 
-assert_eq "$(cat "$T/out.txt")" "FRAME_ID=dahua-vth5341g PKG=dev.glassworks.dahua_vth5341g" "frame config loaded"
+assert_eq "$(cat "$T/out.txt")" "FRAME_ID=dahua-vth5341g BOOT_FRAME_VERSION=1.0.0 PKG=dev.glassworks.dahua_vth5341g" "frame config loaded"
 check "debloat module.prop written" grep -q '^id=glassworks_dahua_debloat$' "$MOD/module.prop"
 check "debloat system.prop sets heapstartsize=32m" grep -qx 'dalvik.vm.heapstartsize=32m' "$MOD/system.prop"
 check "debloat system.prop sets heapminfree=8m" grep -qx 'dalvik.vm.heapminfree=8m' "$MOD/system.prop"

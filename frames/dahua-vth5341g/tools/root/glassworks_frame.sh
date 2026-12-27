@@ -1,7 +1,7 @@
 # shellcheck shell=sh disable=SC2034
 # Frame configuration and hooks for Dahua VTH5341G-W (Rockchip PX30, Android 8.1), sourced by frame-agent scripts.
 FRAME_ID=dahua-vth5341g
-BOOT_FRAME_VERSION=0.1.0
+BOOT_FRAME_VERSION=1.0.0
 PKG=dev.glassworks.dahua_vth5341g
 ACTIVITY=$PKG/dev.glassworks.dahuavth.Launcher
 ANIM_DEFAULT=/system/media/bootanimation.zip
@@ -28,7 +28,7 @@ dahua_install_debloat_module() {
     cat <<'EOF' > "$DAHUA_DEBLOAT_MOD/module.prop"
 id=glassworks_dahua_debloat
 name=Glassworks Dahua Debloat
-version=0.1.0
+version=1.0.0
 versionCode=1
 author=Glassworks
 description=Masks persistent stock Dahua/VTH/Lamy system apps in RAM without modifying /system
