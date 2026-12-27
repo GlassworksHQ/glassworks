@@ -1,3 +1,27 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/shards/intercom">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-shard-intercom-on-dark.svg">
+      <img alt="Intercom, a Glassworks shard" src="https://www.glassworks.dev/brand/banner-shard-intercom-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/shards">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-shard-on-dark.svg">
+      <img alt="Glassworks Shard" src="https://www.glassworks.dev/brand/badge-shard-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="../../LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-license-mit-on-dark.svg">
+      <img alt="License: MIT" src="https://www.glassworks.dev/brand/badge-license-mit-on-light.svg" height="30">
+    </picture>
+  </a>
+</p>
+
 # Intercom
 
 **Beta.** The Intercom shard turns your Glassworks panel into an intercom. Panels call each other out of the box, with
