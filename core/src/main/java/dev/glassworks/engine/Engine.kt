@@ -298,6 +298,9 @@ interface PageHost {
     fun onPageStart(url: String)
     fun onPageStop(success: Boolean)
     fun onFirstPaint()
+
+    /** The compositor produced a frame after starting or restoring its surface. Main thread. */
+    fun onFirstComposite() {}
     fun onLocationChange(url: String?)
 
     /** A top-level load in the page's own window. Return a URL to load instead, or null to let it load. */

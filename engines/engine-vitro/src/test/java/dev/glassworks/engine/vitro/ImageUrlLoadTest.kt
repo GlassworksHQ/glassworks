@@ -47,10 +47,7 @@ class ImageUrlLoadTest {
     private val pendingBefore = VitroCardContext.pendingImageLoads.get()
     private val requests = CopyOnWriteArrayList<String>()
 
-    /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap with a chunk decoders skip. */
-    private val small = png(40, 20)
     private val svg = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M0 0h24v24H0z"/></svg>""".toByteArray()
-    private val oversized = padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20))
 
     /** A `stall` picture's body stops past the in-memory cap until this opens (its load holds the spool meanwhile). */
     private val stallGate = java.util.concurrent.CountDownLatch(1)
@@ -178,6 +175,7 @@ class ImageUrlLoadTest {
         awaitImageLoads(pendingBefore, timeoutMs = 30_000)
         ImageBody.resetSpoolForTests()
         server.stop(0)
+        (server.executor as? java.util.concurrent.ExecutorService)?.shutdownNow()
         cdn.stop(0)
     }
 
@@ -446,7 +444,7 @@ class ImageUrlLoadTest {
         // bitmap is delivered when it comes within the budget (#1811 review).
         val renders = java.util.concurrent.atomic.AtomicInteger()
         dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = 1_500
-        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); Thread.sleep(1_000) }
+        dev.glassworks.engine.vitro.ui.SvgPicture.beforeRenderForTests = { renders.incrementAndGet(); Thread.sleep(300) }
         try {
             val drawn = loadNow(ctx(), "/local/plan.svg")
             assertNotNull("delivered: $drawn", drawn.second)
@@ -469,6 +467,8 @@ class ImageUrlLoadTest {
             val c = ctx()
             assertEquals(true to null, loadNow(c, "/local/plan.svg"))
             assertEquals(listOf("$base/local/plan.svg" to "a draw that took more than 300 ms"), svgFallbacks.toList())
+            // The next SVG runs on the fresh thread with the normal budget, not the 300 ms watchdog trigger (#4558).
+            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
             assertNotNull("the next drawn", loadNow(c, "/local/plan2.svg").second)
             assertEquals("no second draw of the stuck one", 2, renders.get())
             assertEquals("nothing else recorded", 1, svgFallbacks.size)
@@ -528,8 +528,9 @@ class ImageUrlLoadTest {
             assertEquals(true to null, loadNow(c, "/local/plan.svg"))
             first.countDown()
             assertTrue("the first draw finished, late", firstDone.await(10, java.util.concurrent.TimeUnit.SECONDS))
-            Thread.sleep(200)
+            awaitCondition("the late draw cleared from the abandoned count") { dev.glassworks.engine.vitro.ui.SvgPicture.abandonedCountForTests() == 0 }
             assertEquals(true to null, loadNow(c, "/local/plan2.svg"))
+            dev.glassworks.engine.vitro.ui.SvgPicture.drawTimeoutMs = dev.glassworks.engine.vitro.ui.SvgPicture.DRAW_TIMEOUT_MS
             assertNotNull("one draw left running: still drawn here", loadNow(c, "/local/plan3.svg").second)
         } finally {
             first.countDown()
@@ -576,11 +577,7 @@ class ImageUrlLoadTest {
         try {
             val c = ctx()
             for (n in 0..dev.glassworks.engine.vitro.ui.SvgPicture.MAX_SVG_QUEUE + 1) c.loadImage("/local/many/$n.svg") {}
-            val until = System.nanoTime() + 3_000_000_000L
-            while (svgFallbacks.isEmpty() && System.nanoTime() < until) {
-                shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
-                Thread.sleep(5)
-            }
+            awaitCondition("one past the queue's room", tick = { shadowOf(Looper.getMainLooper()).idle() }) { svgFallbacks.isNotEmpty() }
             assertEquals("one past the queue's room: ${svgFallbacks.toList()}", 1, svgFallbacks.size)
             assertTrue(svgFallbacks[0].first.startsWith("$base/local/many/"))
             assertEquals("an SVG thread too busy to draw it", svgFallbacks[0].second)
@@ -852,8 +849,7 @@ class ImageUrlLoadTest {
         val stalled = startLoad(c, "/local/plan.stall.png")
         awaitCondition("the stalled picture spooling") { spooled().isNotEmpty() }
         val waiting = listOf(startLoad(c, "/local/a.oversized.png"), startLoad(c, "/local/b.oversized.png"))
-        awaitCondition("both asked for") { requests.containsAll(listOf("/local/a.oversized.png", "/local/b.oversized.png")) }
-        Thread.sleep(200) // their headers read: each is at the spool now
+        awaitCondition("both waiting for the spool") { ImageBody.spoolWaiterCountForTests() == 2 }
         val behind = startLoad(c, "/local/banner.png")
         awaitCondition("the small picture loaded, the spool still taken", timeoutMs = 5_000,
             tick = { shadowOf(Looper.getMainLooper()).idle() }) { behind.done }
@@ -876,8 +872,7 @@ class ImageUrlLoadTest {
         val stalled = startLoad(c, "/local/plan.stall.png")
         awaitCondition("the stalled picture spooling") { spooled().isNotEmpty() }
         val waiting = listOf(startLoad(c, "/local/c.oversized.png"), startLoad(c, "/local/d.oversized.png"))
-        awaitCondition("both asked for") { requests.containsAll(listOf("/local/c.oversized.png", "/local/d.oversized.png")) }
-        Thread.sleep(200) // their headers read: each is waiting for the spool now
+        awaitCondition("both waiting for the spool") { ImageBody.spoolWaiterCountForTests() == 2 }
         // Two on the loader's free threads, three queued behind them, until the end of the test.
         val slow = (1..5).map { startLoad(c, "/local/$it.slow.png") }
         awaitCondition("two slow pictures asked for") { requests.count { it.contains("slow") } >= 2 }
@@ -966,6 +961,10 @@ class ImageUrlLoadTest {
     }
 
     private companion object {
+        /** A real 40 x 20 PNG, and the same picture padded past the in-memory cap after its IEND (#4558). */
+        val small: ByteArray = png(40, 20)
+        val oversized: ByteArray by lazy { padded(small, ImageBody.MAX_IMAGE_BYTES + (1 shl 20)) }
+
         fun chunk(kind: String, data: ByteArray): ByteArray {
             val out = ByteArrayOutputStream()
             fun int(v: Int) = out.write(byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte()))
@@ -988,13 +987,10 @@ class ImageUrlLoadTest {
         }
 
         /**
-         * [png] at [size] bytes: a private ancillary chunk (`vtPd`, which decoders skip) of zeros before its IEND, as the
-         * parity fixtures' `*.oversized.png` (tools/vitro-parity/fakehome.py).
+         * [png] at [size] bytes: trailing zeros after IEND keep the body past [ImageBody.MAX_IMAGE_BYTES] so the loader
+         * still spools the whole response to disk, while the PNG decoder stops at IEND instead of scanning 13 MB twice
+         * on every decode (#4558).
          */
-        fun padded(png: ByteArray, size: Int): ByteArray {
-            val iend = png.size - 12
-            val pad = size - png.size - 12
-            return png.copyOfRange(0, iend) + chunk("vtPd", ByteArray(pad)) + png.copyOfRange(iend, png.size)
-        }
+        fun padded(png: ByteArray, size: Int): ByteArray = png.copyOf(size)
     }
 }

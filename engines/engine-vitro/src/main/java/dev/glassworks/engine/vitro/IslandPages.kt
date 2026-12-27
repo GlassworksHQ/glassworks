@@ -46,6 +46,9 @@ internal class IslandPages(
         override fun onFirstPaint() {
             page?.view?.let { IslandLoad.of(it)?.painted() }
         }
+        override fun onFirstComposite() {
+            page?.view?.let { IslandLoad.of(it)?.composited() }
+        }
         override fun onLocationChange(url: String?) {
             page?.view?.let { IslandLoad.of(it)?.locationChanged(url) }
         }

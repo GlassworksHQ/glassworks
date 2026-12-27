@@ -244,6 +244,11 @@ subprojects {
             // but AGP copies JAR resources into every app unless excluded here.
             packaging.resources.excludes += "/org/bouncycastle/pqc/crypto/picnic/**"
             packaging.resources.excludes += "/org/bouncycastle/x509/CertPathReviewerMessages*.properties"
+            // Kotlin compiler metadata (.kotlin_builtins) is only read by kotlin-reflect, which no app ships.
+            packaging.resources.excludes += "/kotlin/*.kotlin_builtins"
+            packaging.resources.excludes += "/kotlin/**/*.kotlin_builtins"
+            // Duplicate AndroidX Apache-2.0 text (already shipped in assets/licenses/texts/Apache-2.0.txt).
+            packaging.resources.excludes += "/META-INF/androidx/**/LICENSE.txt"
         }
     }
 }

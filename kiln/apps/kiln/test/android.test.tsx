@@ -123,7 +123,7 @@ describe('the screens', () => {
   });
 
   it('5: a tested device: its frame card, its page, and the setup page on the network', async () => {
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(screen.getByText('Glassworks is now the home screen on your Pixel Tablet.')).toBeTruthy();
     // The Pixel Tablet has a published Clarity result (frames/google-pixel-tablet/clarity, Clarity v1): no "not measured" tag.
     expect(screen.queryByText('Clarity · not measured yet')).toBeNull();
@@ -137,31 +137,31 @@ describe('the screens', () => {
 
   it('5: Done says what Kiln did with silent updates, in its own block (issue 422)', async () => {
     const block = () => document.querySelector('.su')?.textContent;
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(block()).toBe('Silent updatesOnUpdates from Home Assistant install with nobody at the tablet. Kiln allowed “Install unknown apps” for Glassworks only. Undo takes it back.');
     expect(document.querySelector('.grants')).toBeNull(); // the block replaces the grants list's row
     cleanup();
-    await show('done-old', 'You\'re all set');
+    await show('done-old', 'You’re all set');
     expect(block()).toBe('Silent updatesA tap eachAndroid 9 asks for a tap on each update. Updates still come from Home Assistant; someone taps Install on the tablet. Only a device owner skips the tap.');
     cleanup();
-    await show('done-refused', 'You\'re all set');
+    await show('done-refused', 'You’re all set');
     expect(block()).toBe('Silent updatesThis tablet said noThis tablet\'s software keeps “Install unknown apps” off. Updates still come from Home Assistant, with a tap on the tablet.');
     expect(document.querySelector('.warnbox')).toBeNull(); // said once, in the block
   });
 
   it('5: a tablet with a PIN: Done says someone has to unlock it, and how to turn the lock off (#522)', async () => {
     const lock = () => document.querySelector('[aria-label="Screen lock"]');
-    await show('done-lock', 'You\'re all set');
+    await show('done-lock', 'You’re all set');
     expect(lock()?.textContent).toBe(`Screen lockOn${SCREEN_LOCK_LINE} How to change it`);
     expect(screen.getByText('How to change it').getAttribute('href')).toBe(SCREEN_LOCK_HELP);
     expect(embers()).toEqual(['Open setup']);
     cleanup();
-    await show('done', 'You\'re all set');
+    await show('done', 'You’re all set');
     expect(lock()).toBeNull(); // none or swipe: nothing to say
   });
 
   it('5: an unknown device: "untested device" and a way to report it', async () => {
-    await show('done-untested', 'You\'re all set');
+    await show('done-untested', 'You’re all set');
     expect(screen.getByText('Glassworks is installed on your Teclast P20HD.')).toBeTruthy();
     expect(screen.getByText('Untested device')).toBeTruthy();
     // the report sheet (test/report-form.test.tsx), not a bare link to GitHub
@@ -222,7 +222,7 @@ describe('the screens', () => {
   });
 
   it('Undo from Done removes what it installed', async () => {
-    const s = await show('done', 'You\'re all set');
+    const s = await show('done', 'You’re all set');
     fireEvent.click(screen.getByText('Undo'));
     await until(() => heading() === 'Glassworks is off the tablet');
     expect(s.state.result).toMatchObject({ flow: 'undo', removed: [{ package: 'dev.glassworks.generic_android' }] });
@@ -375,7 +375,7 @@ describe('the session', () => {
     expect(document.querySelector('input[type=file]')).toBeTruthy();
     await act(() => s.pickApk('generic.apk', fakeGenericApk()));
     await act(async () => { fireEvent.click(screen.getByText('Try again')); });
-    await until(() => heading() === 'You\'re all set');
+    await until(() => heading() === 'You’re all set');
     expect(connect).toHaveBeenCalledTimes(1);
   });
 

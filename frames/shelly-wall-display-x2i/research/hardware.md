@@ -13,19 +13,20 @@ bit-for-bit stock U-Boot restore completed on a real Shelly Wall Display X2i (`S
 Key hardware findings:
 - **No external Loader button on the chassis:** pinhole `G` on the bottom edge is wired directly to hardware
   `nRESET` (dead end for RockUSB Loader), and the front glass is glued with no exterior screws.
-- **Non-invasive RockUSB Loader (`2207:330d`) entry paths (one verified, one predicted from U-Boot disassembly):**
+- **Non-invasive RockUSB Loader (`2207:330d`) entry paths (both verified on real hardware):**
   1. **USB ADB (`adb reboot loader` / `reboot:loader`, verified on shipping `2.7.4`):** works out of the box on
      shipping `2.7.4` (`ro.adb.secure=0`, `adb_enabled=1`); `2.8.4`–`2.8.5` with USB debugging enabled are
      reported/untested on X2i. Note: `adb reboot bootloader` enters **locked U-Boot Fastboot** (`18d1:d00d`,
      `unlocked:no`), *not* RockUSB Loader — Kiln's Undo uses `Panel.rebootToLoader()` (`reboot:loader`) explicitly.
-  2. **Cold hardware `DOWN` pin on the 12-pin rear connector (`J1`, `SARADC CH1`, disassembly-verified; cold boot
-     untested):** disassembling stock `uboot.img` (`rockchip_dnl_key_pressed` @ `0x20308c`) revealed a custom X2i
-     check on `saradc` channel 1 that prints `"st download key pressed\n"` when `DOWN` sits between **1420 mV and
+  2. **Cold hardware `DOWN` pin on the 12-pin rear connector (`J1`, `SARADC CH1`, verified 2026-12-27):**
+     disassembling stock `uboot.img` (`rockchip_dnl_key_pressed` @ `0x20308c`) revealed a custom X2i check on
+     `saradc` channel 1 that prints `"st download key pressed\n"` when `DOWN` sits between **1420 mV and
      1520 mV** (raw ADC `808`–`864`). With USB-C VBUS present (`rockchip_u2phy_vbus_detect > 0`), U-Boot executes
      `download` → `rockusb 0 mmc 0` (the exact same RockUSB Loader `2207:330d`, completely independent of Android,
      ADB, `Jenna-Security`, and Shelly `2.8.6+`). Two-resistor live ADC calibration measured an internal ~53 kΩ
-     pull-up on `DOWN`, predicting ~220–270 kΩ to `GND` (`240 kΩ` nominal); actual cold-boot entry with a 240 kΩ
-     resistor has not yet been tested on hardware.
+     pull-up on `DOWN`, predicting ~220–270 kΩ to `GND` (`240 kΩ` nominal). On 2026-12-27, cold-booting with a
+     standard **220 kΩ** resistor bridged between `DOWN` and `GND` (predicted ~1451 mV / ADC ~824) entered
+     RockUSB Loader (`2207:330d`) immediately and completed a full end-to-end production Kiln WebUSB install.
 - **Unsigned legacy `LOADER  ` U-Boot + 32 MiB read wall:** identical dual-copy 2 MiB format and GPT partition
   map to the Shelly Wall Display X1i (`Cally`). `@glassworks/rockusb`'s `patchLoaderReadLimit(copyA, { autoLoader: true })`
   lifted the 32 MiB `0xCC` wall on Copy A and auto-re-entered RockUSB Loader on `rkdeveloptool rd` in 1 s with
@@ -159,7 +160,7 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
     and bind-mounts hardened `/odm/bin/check_stargate_update.sh`; does **not** touch `uboot`, `boot`, `recovery`,
     `vbmeta`, `system`, or `vendor`).
 
-### 5. Cold RockUSB Loader discovery on the rear 12-pin connector (`DOWN` / `SARADC CH1`) (2026-12-25, read + live ADC verified)
+### 5. Cold RockUSB Loader discovery & 220 kΩ verification on the rear 12-pin connector (`DOWN` / `SARADC CH1`) (2026-12-25 / 2026-12-27, verified)
 
 - Teardown photographs of `X2i Power R V1.1` (by thgoebel on `shelly-forum.com`) show a 2×6 pinout on the rear
   display connector `J1`: `+5V ×2`, `GND ×2`, `NC ×4`, `ZERO`, `IO1`, `IO2`, and **`DOWN`**.
@@ -180,8 +181,21 @@ with no authorization prompt (`ro.adb.secure=0`, `settings get global adb_enable
       `run_command("download", 0)` → `do_download()` (`0x20b0c0`) → **`rockusb 0 ${devtype} ${devnum}`**
       (`rockusb 0 mmc 0`, RockUSB Loader `2207:330d`, with `rbrom` fallback on error).
     - **`vbus <= 0` (no USB host):** prints `"entering recovery mode!\n"` and sets `reboot_mode=recovery-key`.
-  - **Confidence:** Firmware path `read` (exact disassembly), `DOWN` → `SARADC CH1` mapping and 2 kΩ calibration
-    `verified` live; cold boot with a 240 kΩ resistor `untested` (predicted 1.47 V, pending resistor on bench).
+  - **Cold-boot bench verification (2026-12-27, verified):**
+    - Holding a standard E12 **220 kΩ** resistor (predicted ~1451 mV / raw ADC ~824 across the ~53 kΩ internal
+      pull-up, comfortably inside the 1420–1520 mV U-Boot window) between `DOWN` (bottom-left) and `GND`
+      (top-right) on the rear 12-pin connector while plugging in a USB-A→USB-C data cable entered RockUSB Loader
+      (`2207:330d`) directly from cold power-on with no ADB or Android involvement.
+    - Completed a full production Kiln WebUSB install from that cold-boot Loader session. Post-install read-only
+      ADB check verified: `ro.glassworks.frame.id = shelly-wall-display-x2i`, `ro.glassworks.frame.version = 0.1.0`,
+      `init.svc.glassworks_agent = running`, `ro.adb.secure = 1`, `service.adb.tcp.port = -1`,
+      `dev.glassworks.shelly_x2i` `0.1.0` (`versionCode=100`, `arm64-v8a`, prod-signed, `speed-profile`),
+      Device Owner (`AdminReceiver`), HOME (`Launcher` resumed), `cloud.shelly.stargate` and
+      `cloud.shelly.placeholder` disabled, `dev.glassworks.shelly_xl.overlay.hotspotname` enabled
+      (`sys.glassworks.hotspot_name.status = glassworks`), `/odm/media/bootanimation.zip` bind-mounted,
+      `ORIENTATION_270`, `relay1`/`relay2` readable (`0`), and idle `SARADC CH1` back at `1022`.
+  - **Confidence:** `verified` (disassembly, live 2 kΩ ADC calibration, and full cold-boot 220 kΩ → RockUSB
+    Loader → Kiln install all confirmed on real hardware).
 
 ### 6. Patched boot, 4-orientation splash, app provisioning, reboot persistence, and full end-to-end Undo verification (2026-12-25, verified)
 

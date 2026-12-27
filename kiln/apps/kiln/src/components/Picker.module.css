@@ -1,6 +1,6 @@
 /* Kiln Uplight device picker: brand rows on the left, morphing hardware on the lit line on the right. */
 .page {
-  width: min(100%, 1140px);
+  width: min(100%, 1280px);
   min-height: 100dvh;
   margin: 0 auto;
   padding: 0 clamp(20px, 3.2vw, 36px);
@@ -8,22 +8,23 @@
   flex-direction: column;
 }
 
-/* Header with quiet centered step rail on desktop */
+/* Header with quiet centered step rail on desktop (3-column grid so Ready chip never shifts the rail sideways) */
 .top {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   min-height: 68px;
   padding: 12px 0;
 }
 
 .topBrand {
-  flex: 1 0 auto;
+  justify-self: start;
   min-width: 0;
 }
 
 .topRail {
+  justify-self: center;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -35,6 +36,11 @@
 }
 
 @media (max-width: 1180px) {
+  .top {
+    display: flex;
+    justify-content: space-between;
+  }
+
   .topRail {
     display: none;
   }
@@ -60,7 +66,7 @@
 }
 
 .topEnd {
-  flex: 1;
+  justify-self: end;
   display: flex;
   align-items: center;
   justify-content: flex-end;
@@ -83,9 +89,9 @@
 .picker {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
   grid-template-rows: auto auto auto 1fr auto;
-  column-gap: clamp(32px, 4.8vw, 68px);
+  column-gap: clamp(32px, 5vw, 72px);
   align-items: start;
   padding-top: clamp(10px, 1.8vh, 22px);
 }

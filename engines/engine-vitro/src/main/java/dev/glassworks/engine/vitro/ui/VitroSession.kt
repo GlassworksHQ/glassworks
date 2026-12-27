@@ -60,6 +60,12 @@ class VitroSession(
     val fetchStateHistory: (entityId: String, hours: Int, endMs: Long?, value: (String) -> Double?, done: (List<HistoryPoint>) -> Unit) -> Unit =
         { _, _, _, _, _ -> },
     val subscribeTemplate: (template: String, onRendered: (String) -> Unit) -> () -> Unit,
+    /** [subscribeTemplate], calling `onError` once if Home Assistant refuses the template (or with null when there is no connection). */
+    val subscribeTemplateWithError: (
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ) -> () -> Unit = { template, onRendered, _ -> subscribeTemplate(template, onRendered) },
     /** Loopback micro-host server + GeckoView [Page] factory for Tier 3 Custom Card Islands (zero WebView). */
     val islandServer: VitroIslandServer? = null,
     val openIslandPage: ((url: String) -> Page?)? = null,

@@ -291,6 +291,7 @@ class FakeHaServer {
     /** `history/history_during_period` answers with an error. */
     @Volatile var failHistory: Boolean = false
     @Volatile var templateResult: Any = "21.5 °C"
+    @Volatile var failTemplate = false
 
     val todoItems = org.json.JSONArray()
 
@@ -740,7 +741,7 @@ class FakeHaServer {
             }
             "history/history_during_period" ->
                 if (failHistory) fail(sock, id, "unknown_error") else ok(sock, id, history.optJSONObject("states") ?: JSONObject())
-            "render_template" -> {
+            "render_template" -> if (failTemplate) fail(sock, id, "template_error") else {
                 ok(sock, id, JSONObject.NULL)
                 event(sock, id, JSONObject().put("result", templateResult))
             }

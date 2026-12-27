@@ -4,8 +4,12 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Canvas
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -101,7 +105,7 @@ class IframeCardView(
     private val fillViewport: Boolean = false,
     /** The page an earlier build of this very card gave up ([handOff]), taken instead of opening a new one. */
     private val adopted: WebIslandCardView.Island? = null,
-) : CardSurface(ctx), IslandCard {
+) : CardSurface(ctx), IslandCard, IslandCoverHost {
     override val islandConfig: CardConfig get() = config
     private val raw = config.raw
     /** The frame's address, resolved as HA's page resolves it: against the dashboard's own URL (else HA's origin). */
@@ -112,7 +116,12 @@ class IframeCardView(
 
     private var slotId: String? = null
     private var page: Page? = null
-    private val frame = FrameLayout(ctx.context)
+    internal val islandPageView get() = page?.view
+    private var loading: IslandLoad? = null
+    private val frame = object : FrameLayout(ctx.context) {
+        override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean =
+            if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
+    }
 
     /** True once the page left this card, for good ([release]) or for its next build ([handOff]). */
     private var pageGone = false
@@ -214,7 +223,36 @@ class IframeCardView(
         // A page handed over paused stays paused until this card is shown ([setShown] compares with it).
         if (kept != null) pageActive = kept.active
         frame.addView(p.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        loading = IslandLoad.bind(p, reload = false, cold = false)
         if (kept == null) p.load(slotUrl)
+    }
+
+    override val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    override val coverHostView get() = this
+    override fun invalidateCover() { frame.invalidate(); invalidate() }
+    override fun cancelPageGesture(cancel: MotionEvent) { super.dispatchTouchEvent(cancel) }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean =
+        if (loading?.interceptTouch(ev) == true) true
+        else super.dispatchTouchEvent(ev).also { if (it) loading?.touchConsumed(ev) }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean =
+        loading?.interceptKey(event) != true && super.dispatchKeyEvent(event)
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchHoverEvent(event)
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        loading?.visibility()
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        loading?.visibility()
     }
 
     override fun holds(pages: Set<Page>): Boolean = page?.let { it in pages } == true
@@ -225,6 +263,7 @@ class IframeCardView(
         if (shown == pageActive) return
         pageActive = shown
         ctx.main.removeCallbacks(retryShow)
+        loading?.visibility()
         page?.setActive(shown)
         if (shown) ctx.main.postDelayed(retryShow, WebIslandCardView.SHOW_RETRY_MS)
     }
@@ -237,6 +276,8 @@ class IframeCardView(
         pageGone = true
         ctx.main.removeCallbacks(retryShow)
         server.replaceSlot(id, WebIslandCardView.PARKED)
+        loading?.leave()
+        loading = null
         frame.removeView(p.view)
         page = null
         slotId = null
@@ -245,6 +286,8 @@ class IframeCardView(
 
     override fun release() {
         ctx.main.removeCallbacks(releaseIfDetached)
+        loading?.leave(release = true)
+        loading = null
         if (pageGone) return
         pageGone = true
         ctx.main.removeCallbacks(retryShow)
@@ -253,6 +296,8 @@ class IframeCardView(
         page?.close()
         page = null
     }
+
+    override fun onCardFailed() = release()
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val r = ratio
@@ -269,11 +314,13 @@ class IframeCardView(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         viewport.attach()
+        loading?.surface()
         ctx.main.removeCallbacks(releaseIfDetached)
         dev.glassworks.engine.vitro.ui.LayerPool.liftLayersAbove(this)
     }
 
     override fun onDetachedFromWindow() {
+        loading?.detach()
         viewport.detach()
         super.onDetachedFromWindow()
         // A card that left the tree is gone, unless it comes back before the next turn of the main loop (a layout that

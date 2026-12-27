@@ -10,15 +10,15 @@ import { INSTALLERS } from '@glassworks/frames/catalog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { CLARITY, FRAMES, RENDERS, VITRO_CLARITY, installsAs, kilnRoute, offered, type FrameClarity } from '../frames/catalog';
 import { useInstaller } from '../i18n/frameNames';
 import { useKilnT } from '../i18n/kiln';
 import { ReportProblem } from '../report/ProblemDialog';
 import { browserLine } from '../report/problem';
 import { useBench } from '../report/progress';
-import { registry } from '../wizard/registry';
-import { ROUTES, canonical, fromHash, status } from '../wizard/routes';
+import { ROUTES, fromHash } from '../wizard/routes';
+import { useRunning } from '../wizard/useRunning';
 import { AdbKeyControl } from './AdbKeyDialog';
 import { ApkDownload } from './ApkDownload';
 import { DeviceMorphStage } from './DeviceMorphStage';
@@ -32,7 +32,6 @@ import { useBrowserChip } from './Shell';
 const OLD_LINKS_FRAME = Object.values(INSTALLERS).find((i) => i.legacy?.hashLinks)?.route;
 const APP_INSTALLER = Object.values(INSTALLERS).find((i) => i.onDevice);
 
-const NONE: readonly never[] = [];
 /** `href` is a route of the frame at `base`, its query string included (`<base>?apk=local`). */
 const isUnder = (href: string, base: string) => href === base || href.startsWith(`${base}/`) || href.startsWith(`${base}?`);
 
@@ -169,26 +168,6 @@ function useCompact(breakpoint = 860): boolean {
     return () => { mq.removeEventListener('change', update); };
   }, [breakpoint]);
   return compact;
-}
-
-function useRunning(): { href: string; name: string } | undefined {
-  const entry = useSyncExternalStore(registry.subscribe, registry.get, () => undefined);
-  const others = useSyncExternalStore(registry.subscribe, registry.activities, () => NONE);
-  const [, tick] = useState(0);
-  useEffect(() => {
-    const offs = [
-      ...(entry ? [entry.session.store.subscribe(() => { tick((n) => n + 1); })] : []),
-      ...others.map((a) => a.subscribe(() => { tick((n) => n + 1); })),
-    ];
-    return () => { for (const off of offs) off(); };
-  }, [entry, others]);
-  const s = entry?.session.store.state;
-  if (entry && s && (status(s) === 'running' || s.screen === 'setup')) return { href: entry.base + ROUTES[canonical(s)], name: entry.name };
-  for (const a of others) {
-    const href = a.running();
-    if (href) return { href, name: a.name };
-  }
-  return undefined;
 }
 
 function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; clarity?: FrameClarity; vitro?: boolean }) {
@@ -482,8 +461,8 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
         </ol>
 
         <span className={p.topEnd}>
-          <LanguagePicker />
           {chip && <span className={`chip ${chip.kind}`}><span className="dot" />{chip.text}</span>}
+          <LanguagePicker />
         </span>
       </header>
 

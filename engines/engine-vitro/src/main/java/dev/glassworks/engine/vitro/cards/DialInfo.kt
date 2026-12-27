@@ -48,7 +48,7 @@ internal interface DialReadings {
  */
 internal class DialInfo(
     private val ctx: VitroCardContext,
-    private val unit: String,
+    unit: String,
     private val showSecondary: Boolean,
     private val dial: DialReadings,
 ) {
@@ -75,6 +75,15 @@ internal class DialInfo(
         boxTop = top
         infoCx = cx
     }
+
+    var unit = unit
+        set(value) {
+            if (field == value) return
+            field = value
+            curMemo.reset()
+            offCurMemo.reset()
+            stepChanged()
+        }
 
     /** The step changed: the numbers' decimals follow it. */
     fun stepChanged() {

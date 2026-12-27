@@ -15,6 +15,8 @@ import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalSt
 import { BuiltOn, stepCredits } from '../components/Credit';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
+import { PanelStage, StackStage } from '../components/UplightStage';
+import { choiceTruth } from '../wizard/truth';
 import { standardOfDevice } from '../standard/frame';
 import { StandardSession } from '../standard/session';
 import { StandardRoutes } from '../standard/StandardWizard';
@@ -700,8 +702,23 @@ export function ImageFlow({ image, app, toApp, base }: { image: ImageSession; ap
   const t = useKilnT();
   useEffect(() => { document.title = s.screen === 'adb' || s.screen === 'receive' ? t('wizard.title.ask', { name: f.name }) : t('wizard.title', { name: f.name }); }, [s.screen, f, t]);
   const community = image.recipes.find((x) => x.community);
+  const fromRecipe = s.from ? image.recipeOf(s.from) : undefined;
+  const cTruth = choiceTruth(image.recipe, fromRecipe);
+  const stage = s.screen === 'choose'
+    ? (chip?.kind === 'bad'
+      ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
+      : (
+        <PanelStage
+          frameId={f.id}
+          awake
+          lamp={{ height: 0.72 }}
+          aside={cTruth.stageAside}
+          asideLabel={cTruth.keepsSystem ? t('stage.yourOriginal') : t('stage.notKept')}
+        />
+      ))
+    : undefined;
   return (
-    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip}>
+    <Shell bench={{ log: s.log, phase: s.work?.step ?? s.screen, fraction: s.work?.x }} diagnostic={imageDiagnostic(s)} steps={imageNav(image, s)} lock={imageLock(image)} actions={imageActions({ f: image, s })} level={imageLevel(s, image.recipe.community)} error={s.screen === 'error' || s.undo?.at === 'error'} chip={chip} stage={stage}>
       {/* no WebUSB: stop on the first screen, before a download and a build that only fail at the first USB call */}
       {chip?.kind === 'bad' ? <Browser /> : <ImageScreens d={f} f={image} s={s} m={app} ms={ms} />}
       {toApp && community && chip?.kind !== 'bad' && s.screen === 'image' && !image.inPlace && <p className="small">{rich(t, 'image.toApp', { link: <button type="button" className="link" onClick={toApp}>{t('image.toApp.link')}</button> }, { name: community.name })}</p>}

@@ -712,7 +712,7 @@ class VitroEngine(
             networkWake.stop()
             // Dialogs and pop-up windows belong to this page/sign-in and go with it.
             closeDialogs()
-            islandSurfaces.forget()
+            islandSurfaces.forget(clearFallback = true)
             fallbackSurfaces.forget()
             signIn.cancel()
             retireClient()
@@ -786,6 +786,9 @@ class VitroEngine(
                 subscribeForecast = { id, kind, onForecast -> clientFor(sessionSignIn)?.subscribeForecast(id, kind, onForecast) ?: {} },
                 subscribeWs = reqs::subscribe, subscribeWsFresh = reqs::subscribeFresh,
                 subscribeTemplate = { tpl, onRendered -> clientFor(sessionSignIn)?.subscribeTemplate(tpl, onRendered) ?: {} },
+                subscribeTemplateWithError = { tpl, onRendered, onError ->
+                    clientFor(sessionSignIn)?.subscribeTemplate(tpl, onRendered, onError) ?: run { onError(null); {} }
+                },
                 subscribeWsStarted = reqs::subscribeStarted,
                 cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase, sessionSignIn) }, { clientFor(sessionSignIn) }, store),
                 islandServer = islandServer,
@@ -793,7 +796,7 @@ class VitroEngine(
                     val islandHost = islandPages.Host()
                     runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
                         ?.also { islandHost.page = it }
-                        ?.also { if (fallbackInFront()) islandSurfaces.hide(it.view) }
+                        ?.also { islandSurfaces.prepare(it.view, hide = fallbackInFront() || curtain.returning) }
                 },
                 touch = touchScreen,
                 needsFrontend = { view, card, tags, owners -> vitroView.cardNeedsFrontend(card, tags, owners, view.resources) },
@@ -1324,7 +1327,7 @@ class VitroEngine(
 
         private fun clearTransientState() {
             cachedToken = null; cachedSession = null
-            islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
+            islandSurfaces.forget(clearFallback = fallbackPage?.view?.visibility != View.VISIBLE) // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             frontendDashboards.clear(); overviewHome = null; edited.forget()
@@ -1421,7 +1424,7 @@ class VitroEngine(
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
-            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show(); islandSurfaces.fallbackHidden() }
             LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             trip.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
@@ -1432,6 +1435,7 @@ class VitroEngine(
                         fp.view.visibility = View.GONE
                         if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
+                        islandSurfaces.fallbackHidden()
                     }
                 }
             }
@@ -1469,6 +1473,7 @@ class VitroEngine(
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
             }
+            islandSurfaces.fallbackShowing()
             fp.view.visibility = View.VISIBLE
             fallbackSurfaces.show()
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
