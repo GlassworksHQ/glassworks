@@ -38,6 +38,8 @@ import dev.glassworks.engine.vitro.ui.PausableTimer
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.span
+import dev.glassworks.engine.vitro.ui.cssRow
 import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONArray
@@ -114,10 +116,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     internal val historyTabButton: View get() = header.historyButton
     internal val isShowingHistory: Boolean get() = showingHistory
     private val footerSlot = FrameLayout(ctx.context).apply { visibility = GONE }
-    private val body = LinearLayout(ctx.context).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
-    }
+    private val body = MoreInfoBody(ctx).apply { insets(24f, if (compact) 4f else 8f, if (compact) 12f else 24f) }
 
     /**
      * What Clarity's native harness times (VitroClarity): the open animation's start and end, the history graph's data,
@@ -193,9 +192,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.isClickable = true // swallows taps so only the scrim dismisses
         dev.glassworks.engine.vitro.ui.VitroAccess.notAControl(panel)
         panel.style(theme, wide, (if (wide) DialogCorners.dialog(theme) else DialogCorners.sheet(theme)) * ctx.dp)
-        panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(MoreInfoSheetHeader.HEIGHT_DP)))
+        panel.addView(header.bar, LinearLayout.LayoutParams(MATCH_PARENT, ctx.span(0f, MoreInfoSheetHeader.HEIGHT_DP)))
 
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = DialogBodyScroll(ctx, topThresholdDp = 24f).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = false
             addView(body, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -213,7 +212,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (fillWindow) return LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.TOP)
         val width = minOf(ctx.px(DIALOG_WIDTH), (viewportDp.first * ctx.dp * 0.95f).toInt())
         return LayoutParams(width, WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-            topMargin = ctx.px(DIALOG_MARGIN / 2f)
+            topMargin = ctx.span(0f, DIALOG_MARGIN / 2f)
         }
     }
 
@@ -239,6 +238,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             lastWidth = width
             lastHeight = height
         }
+        val top = if (!wide) SHEET_TOP else if (fillWindow) 0f else DIALOG_MARGIN / 2f
+        val end = top + MoreInfoSheetHeader.HEIGHT_DP
+        header.bar.layoutParams.height = ctx.span(top, end)
+        body.startAt(if (panel.fullscreen) 0f else end)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -569,11 +572,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun pad(padding: MoreInfoPadding) {
         controlPadding = padding == MoreInfoPadding.CONTROL
         when (padding) {
-            MoreInfoPadding.CAMERA -> body.setPadding(0, 0, 0, 0)
-            MoreInfoPadding.UPDATE -> body.setPadding(0, ctx.px(24f), 0, 0)
-            MoreInfoPadding.CONTENT -> body.setPadding(ctx.px(24f), ctx.px(24f), ctx.px(24f), ctx.px(24f))
-            MoreInfoPadding.SENSOR -> body.setPadding(0, ctx.px(24f), 0, ctx.px(24f))
-            MoreInfoPadding.CONTROL -> body.setPadding(ctx.px(24f), ctx.px(if (compact) 4f else 8f), ctx.px(24f), ctx.px(if (compact) 12f else 24f))
+            MoreInfoPadding.CAMERA -> body.insets(0f, 0f, 0f)
+            MoreInfoPadding.UPDATE -> body.insets(0f, 24f, 0f)
+            MoreInfoPadding.CONTENT -> body.insets(24f, 24f, 24f)
+            MoreInfoPadding.SENSOR -> body.insets(0f, 24f, 24f)
+            MoreInfoPadding.CONTROL -> body.insets(24f, if (compact) 4f else 8f, if (compact) 12f else 24f)
         }
     }
 
@@ -593,7 +596,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // update's sides are its own (its state row and summary), and its sticky footer takes the bottom's place; every
         // other domain keeps its control layout's.
         if (presenter.padding != MoreInfoPadding.CAMERA || showingHistory) setDialogWidth(DIALOG_WIDTH)
-        if (showingHistory) body.setPadding(0, ctx.px(8f), 0, ctx.px(24f))
+        if (showingHistory) body.insets(0f, 8f, 24f)
         else pad(presenter.padding)
         val bound: MoreInfoBinding = if (showingHistory) {
             MoreInfoBinding(buildSensor(id, stateRow = false))
@@ -738,7 +741,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         fillHeight(false)
         child = c
         releasers += c.release
-        body.setPadding(0, 0, 0, 0)
+        body.insets(0f, 0f, 0f)
         body.addView(c.content, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         footerSlot.removeAllViews()
         footerSlot.visibility = GONE
@@ -1219,7 +1222,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * ([MoreInfoHistoryView]). Without [stateRow], the History tab of a domain with controls.
      */
     private fun buildSensor(id: String, stateRow: Boolean): (EntityState?) -> Unit {
-        val side = ctx.px(24f)
+        val side = ctx.span(0f, 24f)
         var update: (EntityState?) -> Unit = {}
         // computeShowLogBookComponent: the Activity section after the history (`ha-more-info-logbook`).
         val logbook = HaLogbook.shows(id, ctx.store[id], ctx.haConfig())
@@ -1238,30 +1241,26 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val number = id.substringBefore('.') in NUMBER_DOMAINS
             var control: EntityRowControls.Control? = null
             var stateCard: MoreInfoStateCard? = null
+            val row = ctx.cssRow(MATCH_PARENT, bottom = if (historyLoaded() || logbook) 16f else 0f).apply {
+                marginStart = side
+                marginEnd = side
+            }
             if (number) {
                 // state-card-number / state-card-input_number: state-info, then the slider and its state (or the box)
                 // in the `.flex` that takes the rest of the row.
-                val labels = NumberStateLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
+                val labels = StateInfoLabels(ctx, name, time, inputNumber = id.startsWith("input_number."))
                 val card = StateCardRow(ctx.context, badge, labels, ctx.dp)
                 val c = EntityRowControls.stateCardNumber(ctx, id, { HaDisplay.nameParts(id, ctx.store[id]?.friendlyName ?: id).let { it.entity ?: it.device ?: id } },
                     rowWidthCss = { card.rowWidthPx / ctx.dp }, flexWidthCss = { card.flexWidthPx / ctx.dp })
                 control = c
                 card.setControl(c.view)
-                body.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    marginStart = side
-                    marginEnd = side
-                    if (historyLoaded() || logbook) bottomMargin = ctx.px(16f)
-                })
+                body.addView(card, row)
             } else {
                 // Every other domain's row ([MoreInfoStateCard]): the state on the right, or a select's menu, a button's
                 // Press, an alert's toggle, an event's time and type.
                 val card = MoreInfoStateCard(ctx, id)
                 stateCard = card
-                body.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-                    marginStart = side
-                    marginEnd = side
-                    if (historyLoaded() || logbook) bottomMargin = ctx.px(16f)
-                })
+                body.addView(card, row)
             }
             update = update@{ s ->
                 stateCard?.let { it.bind(s); return@update }
@@ -1289,7 +1288,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 history.stop()
                 if (historyView === history) historyView = null
             }
-            body.addView(history, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { if (stateRow) bottomMargin = ctx.px(16f) })
+            body.addView(history, ctx.cssRow(MATCH_PARENT, bottom = if (stateRow) 16f else 0f))
         }
         if (!logbook) return update
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
@@ -1308,12 +1307,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             activity.stop()
             if (logbookView === activity) logbookView = null
         }
-        body.addView(activity, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-            // `ha-more-info-history + ha-more-info-logbook` on the History tab; under the default view's history it's
-            // not the last child (more-info-content follows), so 16 px under it.
-            if (!stateRow && withHistory) topMargin = ctx.px(16f)
-            if (stateRow) bottomMargin = ctx.px(16f)
-        })
+        // The History tab separates its two sections. The default view has more-info-content below Activity.
+        body.addView(activity, ctx.cssRow(MATCH_PARENT, top = if (!stateRow && withHistory) 16f else 0f, bottom = if (stateRow) 16f else 0f))
         return { st ->
             update(st)
             activity.tick()

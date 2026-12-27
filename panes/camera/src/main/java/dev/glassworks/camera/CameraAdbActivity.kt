@@ -7,8 +7,6 @@ package dev.glassworks.camera
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
-import dev.glassworks.camera.CameraPrefs
-import dev.glassworks.camera.CameraUse
 import dev.glassworks.glassworks
 
 /**

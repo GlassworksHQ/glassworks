@@ -27,12 +27,13 @@ svg{width:100%;height:auto;display:block}
 </div>
 <p class="meta" id="meta"></p>
 <script src="player.js"></script>
+<script src="demo.js"></script>
 <script>
 // ?frame=aqara-s1-plus plays aqara-s1-plus.json from this folder. Serve the folder over http (see README.md).
 const id = new URLSearchParams(location.search).get('frame') || 'aqara-s1-plus';
 fetch(id + '.json').then((r) => r.json()).then((f) => {
   document.getElementById('scene').setAttribute('aria-label', 'How to put the ' + f.name + ' in recovery mode: ' + f.steps.join(', '));
-  const p = KilnRecovery.mount(document.getElementById('scene'), document.getElementById('beats'), f);
+  const p = mountRecovery(document.getElementById('scene'), document.getElementById('beats'), f);
   window.KILN_DRAW = p.draw;
   const still = new URLSearchParams(location.search).get('t');
   if (still != null) { p.stop(); p.draw(Number(still)); } else p.play();

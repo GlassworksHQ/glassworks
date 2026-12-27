@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.view.View
-import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
@@ -20,7 +19,7 @@ import org.json.JSONObject
  *   here. Until Home Assistant has answered for the entity there's no warning.
  * - Its state is only restored, and it's registered: its integration no longer provides it. The dialog stays under that.
  */
-internal fun withWarnings(ctx: VitroCardContext, body: LinearLayout, entityId: String, mounted: MoreInfoBinding): MoreInfoBinding {
+internal fun withWarnings(ctx: VitroCardContext, body: MoreInfoBody, entityId: String, mounted: MoreInfoBinding): MoreInfoBinding {
     val warnings = MoreInfoWarnings(ctx, body, entityId)
     return object : MoreInfoBinding {
         override fun bind(state: EntityState?) {
@@ -39,7 +38,7 @@ internal fun withWarnings(ctx: VitroCardContext, body: LinearLayout, entityId: S
     }
 }
 
-private class MoreInfoWarnings(private val ctx: VitroCardContext, private val body: LinearLayout, private val entityId: String) {
+private class MoreInfoWarnings(private val ctx: VitroCardContext, private val body: MoreInfoBody, private val entityId: String) {
     private val alert = HaAlert(ctx, "warning")
 
     /** What the missing entity's warning took the place of. */
@@ -75,10 +74,7 @@ private class MoreInfoWarnings(private val ctx: VitroCardContext, private val bo
         if (alert.parent != null) return
         clipped = body.clipToPadding
         body.clipToPadding = false
-        // `.container`'s: outside `.content` and its padding, which the dialog's body has here.
-        body.addView(alert, 0, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            setMargins(-body.paddingLeft, -body.paddingTop, -body.paddingRight, body.paddingTop)
-        })
+        body.addView(alert, 0, body.warningParams())
     }
 
     private fun remove() {

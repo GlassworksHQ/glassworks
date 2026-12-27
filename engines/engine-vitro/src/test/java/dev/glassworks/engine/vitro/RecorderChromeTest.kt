@@ -190,6 +190,27 @@ class RecorderChromeTest {
         return TargetPickerView(ctx, sheet, null, { inputs }, { _, _ -> }, {})
     }
 
+    @Test fun targetListFadesOnlyAtEdgesThatHaveMoreRows() {
+        for (sheet in listOf(true, false)) {
+            val list = picker(false, mapOf("ha-color-shadow-scrollable-fade" to "#ff0000"), sheet).rowList
+            val width = View.MeasureSpec.makeMeasureSpec(420, View.MeasureSpec.EXACTLY)
+            val height = View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY)
+            fun edge(y: Int): Int {
+                list.measure(width, height)
+                list.layout(0, 0, 420, 120)
+                val bitmap = Bitmap.createBitmap(420, 120, Bitmap.Config.ARGB_8888)
+                bitmap.eraseColor(Color.WHITE)
+                list.draw(Canvas(bitmap))
+                return Color.green(bitmap.getPixel(4, y))
+            }
+            assertTrue(edge(0) > 100)
+            assertTrue(edge(119) < 30)
+            list.setSelection(list.count - 1)
+            assertTrue(edge(0) < 30)
+            assertTrue(edge(119) > 100)
+        }
+    }
+
     @Test fun pickerPopoverUsesTheQuietBorderOnlyOnTheOuterPixel() {
         // HA 20261125.1 wa.globals.ts:62–63. At 1.5× the popover starts at x24, the fill at x25.
         fun check(dark: Boolean, expected: Int, vars: Map<String, String> = emptyMap(), sheet: Boolean = false) {

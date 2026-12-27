@@ -260,6 +260,13 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertTrue(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "color"))
         self.assertFalse(auditor.css_paint("color-mix(in srgb, var(--a) 20%, transparent)", "mix"), "a card's config has no theme behind it")
 
+    def test_shadows_are_read_dropped_or_left_to_a_browser_as_the_engine_does(self):
+        cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/box-shadow-cases.json"
+        cases = json.loads(cases_path.read_text(encoding="utf-8"))["cases"]
+        self.assertGreater(len(cases), 60)
+        for case in cases:
+            self.assertEqual(auditor.shadow_kind(case["css"]), case["kind"], case["css"])
+
     def test_media_queries_in_a_sheet_are_read_as_the_engine_does(self):
         cases_path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/css-media-cases.json"
         for case in json.loads(cases_path.read_text(encoding="utf-8"))["cases"]:
@@ -409,7 +416,10 @@ class AuditVitroDashboardTest(unittest.TestCase):
             ('ha-card { background: red, blue }', True),
             ('ha-card { background-image: url(/local/test.png) }', True),
             ('ha-card { border-left-style: dotted }', True),
-            ('ha-card { box-shadow: inset 0 0 1px red }', True),
+            ('ha-card { box-shadow: inset 0 0 1px red }', False),
+            ('ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }', False),
+            ('ha-card { box-shadow: 0 2px 4px #000, inset 0 0 1vw red }', True),
+            ('ha-card { box-shadow: 0 2 4px red }', False),
             ('ha-card { height: 10px }', True),
             ('ha-card { width: 50% }', True),
             ('ha-card { width: var(--card-width) }', True),
