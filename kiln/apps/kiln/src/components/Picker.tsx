@@ -164,10 +164,10 @@ function useCompact(breakpoint = 860): boolean {
   useEffect(() => {
     if (typeof window.matchMedia !== 'function') return;
     const mq = window.matchMedia(`(max-width: ${breakpoint}px)`);
-    const update = () => setCompact(mq.matches);
+    const update = () => { setCompact(mq.matches); };
     update();
-    mq.addEventListener?.('change', update);
-    return () => mq.removeEventListener?.('change', update);
+    mq.addEventListener('change', update);
+    return () => { mq.removeEventListener('change', update); };
   }, [breakpoint]);
   return compact;
 }
@@ -178,8 +178,8 @@ function useRunning(): { href: string; name: string } | undefined {
   const [, tick] = useState(0);
   useEffect(() => {
     const offs = [
-      ...(entry ? [entry.session.store.subscribe(() => tick((n) => n + 1))] : []),
-      ...others.map((a) => a.subscribe(() => tick((n) => n + 1))),
+      ...(entry ? [entry.session.store.subscribe(() => { tick((n) => n + 1); })] : []),
+      ...others.map((a) => a.subscribe(() => { tick((n) => n + 1); })),
     ];
     return () => { for (const off of offs) off(); };
   }, [entry, others]);
@@ -240,8 +240,8 @@ function DevicePill({
         className={p.pillBtn}
         aria-label={`${accessibleName}${stage}${installable ? '' : t('picker.notInstallable')}`}
         aria-describedby={id}
-        onPointerEnter={() => onWarm(f.id)}
-        onFocus={() => onWarm(f.id)}
+        onPointerEnter={() => { onWarm(f.id); }}
+        onFocus={() => { onWarm(f.id); }}
       >
         <span>{pillLabel}</span>
         {f.status !== 'stable' && <small className={p.stageTag} aria-hidden="true">{STAGE_TEXT[f.status]}</small>}
@@ -290,7 +290,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   };
 
   const detectApkControl = (el: EventTarget | null): 'select' | 'detect' | 'action' | null => {
-    if (!(el instanceof HTMLElement)) return null;
+    if (!(el instanceof Element)) return null;
     if (el.tagName === 'SELECT') return 'select';
     if (el.matches('a.link')) return 'detect';
     if (el.matches('.btn')) return 'action';
@@ -328,7 +328,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
         if (typeof img.decode === 'function') void img.decode().catch(() => {});
       }
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); };
   }, [compact]);
 
   const q = query.trim().toLowerCase();
@@ -454,8 +454,8 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     }
   };
 
-  const searchInput = (className: string) => (
-    <label className={`${p.find} ${className}`}>
+  const searchInput = (className?: string) => (
+    <label className={[p.find, className].filter(Boolean).join(' ')}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
         <circle cx="11" cy="11" r="7.5" />
         <path d="m20.5 20.5-4-4" />
@@ -522,10 +522,10 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
           <div className={p.head}>
             <h1 id="pick">{t('picker.choose')}</h1>
             <p className={p.lede}>{t('picker.lede')}</p>
-            {!compact && searchInput('')}
+            {!compact && searchInput()}
           </div>
 
-          {compact && searchInput(p.phoneFind ?? '')}
+          {compact && searchInput(p.phoneFind)}
 
           <div className={p.catalog} ref={catalogRef}>
             <RadioGroup.Root
@@ -567,7 +567,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                       {t('picker.anyDevice')}
                     </button>
                   )}
-                  <button type="button" className={p.emptyBtn} onClick={() => setQuery('')}>
+                  <button type="button" className={p.emptyBtn} onClick={() => { setQuery(''); }}>
                     {t('picker.clearSearch')}
                   </button>
                 </div>
@@ -636,7 +636,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                       type="button"
                       className={`${p.quietLink} ${p.needToggle}`}
                       aria-expanded={needOpen}
-                      onClick={() => setShowNeed((v) => !v)}
+                      onClick={() => { setShowNeed((v) => !v); }}
                     >
                       {needOpen ? t('picker.backToList') : t('picker.needs')}
                     </button>
@@ -707,7 +707,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                     className={p.quietLink}
                     aria-expanded={apkOpen}
                     aria-controls={apkPopId}
-                    onClick={() => setApkOpen((v) => !v)}
+                    onClick={() => { setApkOpen((v) => !v); }}
                   >
                     {t('apk.download')}
                   </button>

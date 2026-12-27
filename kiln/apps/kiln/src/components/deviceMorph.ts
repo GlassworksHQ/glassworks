@@ -253,8 +253,8 @@ function interpolateButtons(a: readonly ButtonSpec[], b: readonly ButtonSpec[], 
   const count = Math.max(a.length, b.length);
   const out: ButtonSpec[] = [];
   for (let i = 0; i < count; i++) {
-    const start = a[i];
-    const end = b[i];
+    const start: ButtonSpec | undefined = i < a.length ? a[i] : undefined;
+    const end: ButtonSpec | undefined = i < b.length ? b[i] : undefined;
     if (start && end) {
       out.push({
         right: round2(start.right + (end.right - start.right) * t),

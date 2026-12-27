@@ -19,7 +19,7 @@ function prefersReducedMotion(): boolean {
 }
 
 function supportsImageDecode(): boolean {
-  return typeof HTMLImageElement !== 'undefined' && typeof HTMLImageElement.prototype.decode === 'function';
+  return typeof Image !== 'undefined' && 'decode' in Image.prototype;
 }
 
 export interface DeviceMorphStageProps {
@@ -233,8 +233,8 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
       setRenderButtons(snapped.buttons);
       applyFrame(snapped);
     };
-    mq.addEventListener?.('change', onChange);
-    return () => mq.removeEventListener?.('change', onChange);
+    mq.addEventListener('change', onChange);
+    return () => { mq.removeEventListener('change', onChange); };
   }, []);
 
   // Decode the incoming screen render before waking it; keep dark glass calm if decoding/loading fails.
@@ -275,7 +275,7 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
     return () => { cancelled = true; };
   }, [activeScreenSrc]);
 
-  useEffect(() => () => cancelAnimationFrame(rafRef.current), []);
+  useEffect(() => () => { cancelAnimationFrame(rafRef.current); }, []);
 
   if (!shown || !targetPose) return null;
 
