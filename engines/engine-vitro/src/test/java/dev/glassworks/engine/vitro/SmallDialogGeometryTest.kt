@@ -28,6 +28,7 @@ class SmallDialogGeometryTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx by lazy { testContext(activity) }
     private fun px(css: Int) = Math.round(css * ctx.dp)
+    private fun px(css: Float) = Math.round(css * ctx.dp)
     private fun exact(size: Int) = View.MeasureSpec.makeMeasureSpec(size, View.MeasureSpec.EXACTLY)
     private fun place(view: View, w: Int = px(1080), h: Int = px(900)) {
         view.measure(exact(w), exact(h))
@@ -99,28 +100,35 @@ class SmallDialogGeometryTest {
     @Test @Config(qualifiers = "w1080dp-h420dp-213dpi")
     fun theShortSheetRoundsBothRowsFromThePanelTop() = checkKeypad(6, 420)
 
-    private fun checkKeypad(columns: Int, height: Int) {
-        val code = EnterCodeView(ctx, true, "Arm", "Arm", {}, {})
+    @Test @Config(qualifiers = "w1080dp-h900dp-213dpi")
+    fun aTallerTitleChangesWhereTheKeypadRounds() {
+        // The title now takes 24 * 2.2 = 52.8 CSS px, 4.8 more than the minimum.
+        checkKeypad(3, 900, scale = 2.2f, gridStart = 148.8f)
+    }
+
+    private fun checkKeypad(columns: Int, height: Int, scale: Float = 1f, gridStart: Float = 144f) {
+        val context = testContext(activity, theme = testTheme().copy(fontScale = scale))
+        val code = EnterCodeView(context, true, "Arm", "Arm", {}, {})
         assertEquals(columns, code.columns)
         val body = (code.panel.getChildAt(1) as ViewGroup).getChildAt(0) as ViewGroup
         val grid = body.getChildAt(1) as KeypadGrid
         assertEquals(12, grid.childCount)
-        // Header, field, hint and margin take 68 + 56 + 8 + 12 CSS px. At 213 dpi that is 191.7 device px.
+        // At normal text size the header, field, hint and margin take 68 + 56 + 8 + 12 CSS px. At 213 dpi that is 191.7 device px.
         // Rounding the grid separately adds a device pixel to the bottom of the first row.
         for (h in listOf(px(height), px(height) - 1, px(height))) {
             place(code, px(1080), h)
             val gridTop = code.headerChromeView.height + grid.top
-            assertEquals(px(144), gridTop)
+            assertEquals(px(gridStart), gridTop)
             for (i in 0 until grid.childCount) {
                 val button = grid.getChildAt(i)
                 val x = 12 + (i % columns) * 80
-                val y = 156 + (i / columns) * 80
+                val y = gridStart + 12 + (i / columns) * 80
                 assertEquals("key $i left", px(x), button.left)
                 assertEquals("key $i right", px(x + 56), button.right)
                 assertEquals("key $i top", px(y), gridTop + button.top)
                 assertEquals("key $i bottom", px(y + 56), gridTop + button.bottom)
             }
-            assertEquals(px(144 + 12 / columns * 80 + 24), code.panel.height)
+            assertEquals(px(gridStart + 12 / columns * 80 + 24), code.panel.height)
         }
     }
 }

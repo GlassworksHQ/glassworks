@@ -190,6 +190,12 @@ internal class EnterCodeView(
     /** The keypad's columns: six on a window at most 450 px tall, else three. */
     val columns = if (screen.displayHeightDp <= 450) 6 else 3
 
+    // Keep the title's extra height in CSS pixels until each edge is rounded.
+    private val headerHeight = 20f + maxOf(48f, 24f * theme.fontScale)
+    private val fieldEnd = headerHeight + FIELD
+    private val hintEnd = fieldEnd + 8f
+    private val keypadTop = hintEnd + 12f
+
     /** The masked field, as typed or keyed. */
     val codeInput: EditText = TypingField(ctx.context)
     private val codeLabel = HaText.ui("ui.dialogs.enter_code.input_label").ifEmpty { "Code" }
@@ -272,15 +278,15 @@ internal class EnterCodeView(
         val body = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            val end = if (numeric) 144f + 80f * (12 / columns) else 132f
+            val end = if (numeric) keypadTop + 80f * (12 / columns) else hintEnd
             setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(end, end + 24f))
         }
-        body.addView(codeField(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.span(68f, 124f)).apply {
-            bottomMargin = ctx.span(124f, 132f) // ha-input's bottom padding sits outside the material base.
+        body.addView(codeField(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, ctx.span(headerHeight, fieldEnd)).apply {
+            bottomMargin = ctx.span(fieldEnd, hintEnd) // ha-input's bottom padding sits outside the material base.
         })
         if (numeric) {
             body.addView(keypad(submitText), LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                topMargin = ctx.span(132f, 144f)
+                topMargin = ctx.span(hintEnd, keypadTop)
             })
         }
         val scroll = CodeScrollView(ctx).apply {
@@ -324,7 +330,7 @@ internal class EnterCodeView(
     private fun makeRoom(room: Int, keyboard: Boolean) {
         panel.capFraction = if (keyboard) 1f else keepsFree.first
         panel.capBelow = if (keyboard) 0 else keepsFree.second
-        val title = !keyboard || room >= ctx.px(HEADER + FIELD + FOOTER)
+        val title = !keyboard || room >= ctx.px(fieldEnd + FOOTER)
         if (title == (headerChromeView.visibility == VISIBLE)) return
         headerChromeView.visibility = if (title) VISIBLE else GONE
         // Under the handle, where the title was.
@@ -465,7 +471,7 @@ internal class EnterCodeView(
         label.text = codeLabel
         // wa-input-mixin sets --ha-line-height-condensed on both label states.
         lineBox(ctx, label, size, 1.2f, gecko = true)
-        (label.layoutParams as LayoutParams).topMargin = ctx.span(68f, if (raised) 80f else 88f)
+        (label.layoutParams as LayoutParams).topMargin = ctx.span(headerHeight, headerHeight + if (raised) 12f else 20f)
         label.requestLayout()
     }
 
@@ -473,8 +479,7 @@ internal class EnterCodeView(
 
     /** `.keypad`: HA's `BUTTONS` in its grid ([KeypadGrid]), each an `ha-control-button`. */
     private fun keypad(submitText: String?): View {
-        // The grid begins after the header, field, hint and margin (68 + 56 + 8 + 12).
-        val grid = KeypadGrid(ctx.context, columns, ExactOrigin.fraction(144.0 * ctx.dp))
+        val grid = KeypadGrid(ctx.context, columns, ExactOrigin.fraction(keypadTop * ctx.dp.toDouble()))
         for (value in KeypadGrid.order(columns)) {
             val key: View = when (value) {
                 "clear" -> controlButton(icon = "mdi:close", tint = red(), name = HaText.ui("ui.common.clear").ifEmpty { "Clear" })
@@ -564,7 +569,7 @@ internal class EnterCodeView(
         }
         cancelButton = cancel
         submitButton = submit
-        return DialogFooter(ctx, cancel, submit, 156f)
+        return DialogFooter(ctx, cancel, submit, hintEnd + 24f)
     }
 
     // ---- colors ----
@@ -587,8 +592,7 @@ internal class EnterCodeView(
         const val SHEET_MAX_WIDTH = 870
         const val SHEET_MAX_HEIGHT = 500
 
-        /** The title bar's, the field's and the button bar's heights, CSS px. */
-        const val HEADER = 68f
+        /** The field's and the button bar's heights, CSS px. */
         const val FIELD = 56f
         const val FOOTER = 68f
     }
