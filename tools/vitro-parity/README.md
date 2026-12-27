@@ -326,7 +326,7 @@ node tools/vitro-parity/ha-root-vars.mjs           # write the table again (afte
 node tools/vitro-parity/ha-root-vars.mjs --check   # exit 1 when the committed table differs
 ```
 
-A view or card with a selected theme inherits the parent's computed values, then applies its own declarations. Run `node tools/vitro-parity/ha-element-vars.mjs` after a frontend update to measure these declarations in the three supported builds. Add `--check` to compare the measurements with `ha-element-vars.json`. The script checks the RGB companions separately because Home Assistant generates them after applying each theme.
+A view or card with a selected theme inherits the parent's computed values, then applies its own declarations. Run `node tools/vitro-parity/ha-element-vars.mjs > engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json` after a frontend update to measure these declarations in the three supported builds. Run `node tools/vitro-parity/ha-element-vars.mjs --check` to compare the measurements with `ha-element-vars.json`. The script checks the RGB companions separately because Home Assistant generates them after applying each theme.
 
 ### Cases with their own stylesheets
 

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
+// Print the HA frontend element variable table to stdout (progress on stderr).
 // Run with --check to compare the committed declarations against all three built HA frontends.
 // An empty custom theme writes nothing in light mode. One extra property makes processTheme include
 // derivedStyles. In dark mode the same probe also gets darkSemanticVariables and darkColorVariables.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import committed from '../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json' with { type: 'json' };
 import { launch } from './lib/browser.mjs';
 import { startFake } from './lib/fake.mjs';
 
@@ -61,7 +62,7 @@ async function capture(browser, release) {
       }
       data[mode] = sorted([...probe].filter(([k]) => !derived.has(k)));
     }
-    console.log(release, frontend, Object.keys(data.light).length, Object.keys(data.dark).length);
+    console.error(release, frontend, Object.keys(data.light).length, Object.keys(data.dark).length);
     return data;
   } finally { stop(); }
 }
@@ -83,8 +84,8 @@ try {
   }
   const json = JSON.stringify(table, null, 2) + '\n';
   if (process.argv.includes('--check')) {
-    if (readFileSync(new URL('../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json', import.meta.url), 'utf8') !== json) {
-      throw new Error('Stale HA element variables. Run tools/vitro-parity/ha-element-vars.mjs');
+    if (JSON.stringify(committed, null, 2) + '\n' !== json) {
+      throw new Error('Stale HA element variables. Run: node tools/vitro-parity/ha-element-vars.mjs > engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json');
     }
-  } else writeFileSync(new URL('../../engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/theme/ha-element-vars.json', import.meta.url), json);
+  } else process.stdout.write(json);
 } finally { await browser.close(); }
