@@ -525,6 +525,7 @@ class GeckoBehaviourPinTest {
         val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
         menu.show(KioskSettingsOverlay.Model(listOf(SettingsSection("panel", "Panel", listOf(name))), "1.0.0", setOf("panel")))
         h.advance(300)
+        if (!menu.pageShown) SetupEyes.tap(menu, "Panel")
         SetupEyes.tap(menu, "Panel name")
         val field = SetupEyes.views(menu).filterIsInstance<EditText>().first { it.isShown }
         val keyboard = h.activity.getSystemService(InputMethodManager::class.java)
