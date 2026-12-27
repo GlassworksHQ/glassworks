@@ -36,7 +36,7 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | Small screens and large text | A 320 px dial and 48 px menu controls (read in the source) | The dial can shrink to the available width. Menus grow with their two lines | Both the dial and labels should fit | #1906, `MoreInfoClimateTest` |
 | Clearing a revealed code | No Android comparison | Masks the field before clearing it. Disables autofill and saved view state and asks the keyboard to skip personalized learning | Clearing a code must not expose it to accessibility services or leave it in Undo | #3886, `HaCodeDialogTest` |
 
-The humidifier follows fresh readings immediately on Home Assistant 2026.10. Starting in 2026.11 it can keep an edit while a service call is pending (read in the source). Vitro lets you undo a change with the arrow keys on either version. It discards pending changes on reconnect, even when the device reports exactly the same state. Otherwise a value from the old connection could stay on screen. See #1893 and `MoreInfoHumidifierTest`.
+The humidifier and water heater follow fresh readings immediately on Home Assistant 2026.10. Starting in 2026.11 they can keep an edit while a service call is pending (read in the source). Vitro lets you undo a change with the arrow keys on either version. It discards pending changes on reconnect, even when the device reports exactly the same state. Otherwise a value from the old connection could stay on screen. See #1893, `MoreInfoHumidifierTest` and `MoreInfoWaterHeaterTest`.
 
 ## The dashboard's size
 

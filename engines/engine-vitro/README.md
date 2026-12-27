@@ -252,7 +252,7 @@ color wheel, the thermostat dial, a chart or a row of options, or in content tha
 | Sensor, binary sensor and the like | Its icon, name, last change and state, then the last 24 hours: Home Assistant's 5-minute statistics for a sensor with a state class ("5-minute aggregated"), its state history otherwise, and "Show more", which opens the history page in Home Assistant's frontend (Back returns to the dashboard). Under it, the Activity section lists the entity's recent changes and what caused them, as Home Assistant's does |
 | Number and input number | Its slider or box, then the history and the Activity section |
 | Camera | A live stream, chosen as on the picture cards (WebRTC, then HLS and MJPEG) |
-| Water heater | Current temperature, a target dial or a read-only ring, and menus for operation and away modes when supported. |
+| Water heater | Current temperature, a target dial or a read-only ring, and menus for operation and away modes when supported. Unknown controls or invalid temperature limits open Home Assistant’s own dialog. |
 | Humidifier | Current humidity when reported, a target dial with minus and plus buttons, and menus for power and any supported modes. A dehumidifier fills the dial from the other end. Unknown controls open Home Assistant’s own dialog. |
 | Switch, input boolean and siren | A vertical switch, or separate Turn on and Turn off buttons for unknown or assumed states. A siren’s More controls button opens Home Assistant for tones, volume and duration. |
 | Alarm panel | Its modes in a vertical selector, or while it's triggered, arming or pending, its pulsing status and Disarm. A mode that needs a code opens Home Assistant's code dialog: a keypad for a number code, a field for a text one |

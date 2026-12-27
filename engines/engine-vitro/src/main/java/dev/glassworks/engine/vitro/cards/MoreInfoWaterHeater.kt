@@ -45,8 +45,6 @@ private class MoreInfoWaterHeaterView(ctx: VitroCardContext, entityId: String) :
 
     private fun limits(s: EntityState) = (s.reading("min_temp") ?: 0.0)..(s.reading("max_temp") ?: 100.0)
 
-    override fun onMissing() = target.reset()
-
     init {
         current.addView(reading.root, LayoutParams(0, WRAP_CONTENT, 1f))
         addDial(dial, steps)

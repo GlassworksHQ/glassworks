@@ -50,10 +50,12 @@ class MoreInfoWaterHeaterTest {
         else -> listOf(v)
     }
 
+    private var liveUnit: String? = null
+
     private fun open(state: String, attrs: Map<String, Any?>, version: String = "2026.12.1", unit: String = "°C") {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(store, haConfig = {
-            JSONObject().put("version", version).put("unit_system", JSONObject().put("temperature", unit))
+            JSONObject().put("version", version).put("unit_system", JSONObject().put("temperature", liveUnit ?: unit))
         },
             callService = { d, s, data, _ -> calls += "$d.$s $data" },
             callServiceThen = { d, s, data, _, done -> calls += "$d.$s $data"; answers += done })
@@ -227,5 +229,55 @@ class MoreInfoWaterHeaterTest {
         assertTrue(calls.isEmpty())
         menus.last().onPick!!("on")
         assertEquals(listOf("""water_heater.set_away_mode {"entity_id":"$id","away_mode":true}"""), calls)
+    }
+
+    @Test fun octoberCancelReturnsToTheLastKeyAndUndoSendsThePreviousTemperature() {
+        open("eco", tank, "2026.10.1")
+        fun key(code: Int) {
+            dial.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+            dial.onKeyUp(code, KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        touch(MotionEvent.ACTION_DOWN, 55.0)
+        touch(MotionEvent.ACTION_CANCEL, 55.0)
+        assertEquals(50.5f, target)
+        key(KeyEvent.KEYCODE_DPAD_LEFT)
+        assertEquals(listOf(50.5, 50.0), calls.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
+    }
+
+    @Test fun removalDropsThePendingTargetEvenWhenAReplacementArrivesBeforeTheAnswer() {
+        open("eco", tank)
+        dial.onCommit(55.0)
+        val column = visible().filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoDialColumn>().single()
+        column.bind(null)
+        assertFalse(column.isShown)
+        report(40)
+        assertEquals(40f, target)
+        answers.single()(false)
+        main.idle()
+        assertEquals(40f, target)
+    }
+
+    @Test fun aReconnectRereadsTheSameStateAndIgnoresAnOlderAnswer() {
+        open("eco", tank)
+        dial.onCommit(55.0)
+        sheet.reconnected()
+        assertEquals(50f, target)
+        dial.onCommit(57.0)
+        answers.first()(false)
+        main.idle()
+        assertEquals(57f, target)
+    }
+
+    @Test fun aNewTemperatureUnitDropsThePreviousTargetAndChangesTheStep() {
+        open("eco", tank)
+        dial.onCommit(55.0)
+        liveUnit = "°F"
+        report(49)
+        assertEquals(49f, target)
+        assertTrue("°F" in dial.contentDescription)
+        dial.nudge(1)
+        main.idleFor(Duration.ofSeconds(1))
+        assertEquals(50.0, JSONObject(calls.last().substringAfter(' ')).getDouble("temperature"), 0.0)
     }
 }
