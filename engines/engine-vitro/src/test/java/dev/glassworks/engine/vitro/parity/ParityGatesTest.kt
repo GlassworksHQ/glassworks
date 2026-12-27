@@ -582,6 +582,14 @@ class ParityGatesTest {
         assertEquals(uncoveredSide.weight, coveredSide.weight, 1e-9)
     }
 
+    @Test fun aMissingTotalOnTheLowerHalfOfATallPanelStillFails() {
+        val web = org.json.JSONObject("""{"texts":[{"slot":0,"text":"Totals","visible":"Totals","box":{"y":1717}}]}""")
+        val rows = DeviceTextRuns.read(web, 0, emptyList()) { intArrayOf(48, it.getInt("y"), 84, 28) }
+        val missing = ParityGates.matchTexts(rows, emptyList()).single()
+        assertTrue(missing.problems.single().startsWith("not in Vitro"))
+        assertTrue(ParityGates.matchTexts(rows, rows).single().problems.isEmpty())
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 

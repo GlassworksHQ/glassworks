@@ -1,7 +1,7 @@
 {
  "title": "Hidden balance and three hidden gauges leave a single full-width gauge.",
  "frames": [],
- "device_viewports": ["phone"],
+ "device_viewports": ["phone-tall"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
  "transition": {
