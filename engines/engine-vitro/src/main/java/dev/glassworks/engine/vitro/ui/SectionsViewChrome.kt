@@ -630,13 +630,17 @@ internal class SectionsViewLayout(
         // three pixels across four columns. Snap the two edges of each box on the page.
         val gap = colGap.toDouble()
         val avail = (width - 2 * gap).coerceAtLeast(0.0)
-        val span = min(avail, cols * columnMaxPx.toDouble() + (cols - 1) * gap)
-        val start = gap + (avail - span) / 2
+        val fractional = gap % 1.0 != 0.0
+        // With whole gaps the grid has always shared out a whole width. Keep its tie direction,
+        // particularly in RTL where snapping the mirrored edge would give a half pixel to the sidebar.
+        fun share(px: Double) = if (fractional) px else px.roundToInt().toDouble()
+        val span = min(avail, share(cols * columnMaxPx.toDouble() + (cols - 1) * gap))
+        val start = share(gap + (avail - span) / 2)
         innerLeft = ExactOrigin.roundHalfUp(start)
         innerWidth = ExactOrigin.roundHalfUp(start + span) - innerLeft
         contentLeft = innerLeft
         val docked = sidebarShown() && !singleColumn && !tabsUsed()
-        if (!docked && gap % 1.0 != 0.0) (content as? HaGridLayout)?.sectionBounds(start, span)
+        if (!docked && fractional) (content as? HaGridLayout)?.sectionBounds(start, span)
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
@@ -660,15 +664,16 @@ internal class SectionsViewLayout(
             // column's width split in two, as HA's grid does).
             val contentCols = (cols - 1).coerceAtLeast(1)
             val track = ((span - contentCols * gap) / (contentCols + 1)).coerceAtLeast(0.0)
+            val body = share((span - gap - track).coerceAtLeast(0.0))
+            val side = (span - body - gap).coerceAtLeast(0.0)
             val rtl = pageRtl(this)
-            val contentStart = if (rtl) start + track + gap else start
-            val contentEnd = if (rtl) start + span else start + span - track - gap
-            val sideStart = if (rtl) start else start + span - track
+            val contentStart = if (rtl) start + side + gap else start
+            val sideStart = if (rtl) start else start + body + gap
             contentLeft = ExactOrigin.roundHalfUp(contentStart)
             sideLeft = ExactOrigin.roundHalfUp(sideStart)
-            if (gap % 1.0 != 0.0) (content as? HaGridLayout)?.sectionBounds(contentStart, (contentEnd - contentStart).coerceAtLeast(0.0))
-            contentBox.measure(exactly((ExactOrigin.roundHalfUp(contentEnd) - contentLeft).coerceAtLeast(0)), unspecified)
-            sideBox!!.measure(exactly(ExactOrigin.roundHalfUp(sideStart + track) - sideLeft), unspecified)
+            if (fractional) (content as? HaGridLayout)?.sectionBounds(contentStart, body)
+            contentBox.measure(exactly(ExactOrigin.roundHalfUp(contentStart + body) - contentLeft), unspecified)
+            sideBox!!.measure(exactly(ExactOrigin.roundHalfUp(sideStart + side) - sideLeft), unspecified)
             sideTop = bodyTop
             y += max(contentBox.measuredHeight, sideBox.measuredHeight)
         } else {
