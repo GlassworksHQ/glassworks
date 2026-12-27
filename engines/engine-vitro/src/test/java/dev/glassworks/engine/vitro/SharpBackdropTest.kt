@@ -965,4 +965,148 @@ class SharpBackdropTest {
             assertEquals("$name switch-back must not reload", 1, hits.getValue(name).get())
         }
     }
+
+    @Test
+    fun pictureBoxDrawnCapsAreaStrictlyWithinMaxPixelsAndKeepsUncappedRounding() {
+        val maxPx = ViewBackdropController.MAX_BACKDROP_PIXELS
+        // 16:9 cover in 2048x2048 previously rounded to 1672x941 = 1,573,352 > 1,572,864 (over 6 MiB, so two evicted in 12 MiB).
+        val capped = dev.glassworks.engine.vitro.ui.PictureBox(2048, 2048, fills = true, most = 2048, maxPixels = maxPx)
+        val (cw, ch) = capped.drawn(16f / 9f)!!
+        assertTrue("capped SVG area must stay <= maxPixels (${cw}x$ch = ${cw.toLong() * ch})", cw.toLong() * ch <= maxPx)
+        assertEquals(1672 to 940, cw to ch)
+        // Two such ARGB_8888 backdrops fit in the 12 MiB 1 GB backdrop cache without evicting each other.
+        assertTrue("two capped ARGB_8888 backdrops fit in 12 MiB", 2L * cw * ch * 4 <= VitroImageCache.MAX_BACKDROP_BYTES)
+
+        // When maxPixels == 0, existing roundToInt() rounding is preserved.
+        val uncapped = dev.glassworks.engine.vitro.ui.PictureBox(101, 0, fills = false, most = 1000, maxPixels = 0)
+        assertEquals(101 to 57, uncapped.drawn(16f / 9f))
+    }
+
+    @Test
+    fun reducedInlineSvgFallbackIsAcceptedForSameTargetAndRetriedOnResize() = withDisplay(1280, 800) {
+        val svgData = "data:image/svg+xml;base64," + android.util.Base64.encodeToString(
+            """<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="#204060"/></svg>""".toByteArray(),
+            android.util.Base64.NO_WRAP,
+        )
+        val sizedAttempts = AtomicInteger()
+        val fallbackAttempts = AtomicInteger()
+        var failSized = true
+        val orig = DataImageLoader.rasterizer
+        DataImageLoader.rasterizer = { svg, ctx, maxDim, nat, box ->
+            if (box != null && box.width > 0) {
+                sizedAttempts.incrementAndGet()
+                if (failSized) throw OutOfMemoryError("simulated sized SVG OOM")
+            } else {
+                fallbackAttempts.incrementAndGet()
+            }
+            orig(svg, ctx, maxDim, nat, box)
+        }
+        try {
+            val vv = VitroView(activity, EntityStore(), Color.BLACK).apply { useTestSession() }
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [
+                            {"title": "Svg", "path": "svg", "background": {"image": "$svgData", "size": "cover", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "S"}]}
+                        ]
+                    }""",
+                ),
+            )
+            vv.setDashboard(dash, "svg")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            drainMain { vv.backdropController.activeImageDrawableForTests != null }
+            val reducedBmp = vv.backdropController.activeImageDrawableForTests!!.bitmap
+            assertEquals("sized attempt ran once and fell back", 1, sizedAttempts.get())
+            assertEquals("fallback ran once", 1, fallbackAttempts.get())
+            assertEquals("fallback rasterized at maxDim=1280 instead of cover=1422", 1280, reducedBmp.width)
+
+            // Re-applying for the exact same target must accept the reduced fallback without retrying.
+            vv.viewportChanged()
+            flushDebounce()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertSame("same target reuses reduced fallback", reducedBmp, vv.backdropController.activeImageDrawableForTests?.bitmap)
+            assertEquals("no repeat sized failure on same target", 1, sizedAttempts.get())
+            assertEquals("no repeat fallback on same target", 1, fallbackAttempts.get())
+
+            // Resizing to a different target must retry and succeed once memory allows.
+            failSized = false
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1400, 800)
+            vv.viewportChanged()
+            flushDebounce()
+            drainMain { vv.backdropController.activeImageDrawableForTests?.bitmap !== reducedBmp }
+            assertEquals("resize retried sized draw", 2, sizedAttempts.get())
+            assertTrue("resized SVG is sharper (${vv.backdropController.activeImageDrawableForTests!!.bitmap.width})", vv.backdropController.activeImageDrawableForTests!!.bitmap.width > reducedBmp.width)
+        } finally {
+            DataImageLoader.rasterizer = orig
+        }
+    }
+
+    @Test
+    fun glassIdentityIncludesDensityAndReusesWhenDensityUnchanged() = withDisplay(1280, 800, density = 1f) {
+        val tile = softPhotoJpeg(300, 200, 0xFF103050.toInt(), 0xFF70A0D0.toInt())
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/tile-glass.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, tile.size.toLong())
+                ex.responseBody.use { it.write(tile) }
+            }
+            start()
+        }
+        server = srv
+        val prevWorker = dev.glassworks.engine.vitro.ui.CardGlass.worker
+        dev.glassworks.engine.vitro.ui.CardGlass.worker = java.util.concurrent.Executor { it.run() }
+        try {
+            val themeJson = JSONObject(
+                mapOf(
+                    "ha-card-background" to "rgba(255, 255, 255, 0.25)",
+                    dev.glassworks.engine.vitro.ui.CardGlass.VARIABLE to "blur(8px)",
+                ),
+            )
+            val catalog = dev.glassworks.engine.vitro.theme.ThemeCatalog.parse(
+                JSONObject().put("default_theme", "Glass").put("default_dark_theme", "Glass").put("themes", JSONObject().put("Glass", themeJson)),
+            )
+            val vv = VitroView(activity, EntityStore(), Color.BLACK).apply {
+                useTestSession(haBase = "http://127.0.0.1:${srv.address.port}")
+                holdFirstBuildForStatesMs = 0
+                setThemes(catalog)
+            }
+            activity.setContentView(android.widget.FrameLayout(activity).apply { addView(vv, android.widget.FrameLayout.LayoutParams(1280, 800)) })
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [
+                            {"title": "Glass", "path": "glass", "background": {"image": "/local/tile-glass.jpg", "size": "100px auto", "repeat": "repeat", "attachment": "fixed"}, "cards": [{"type": "markdown", "content": "G"}]}
+                        ]
+                    }""",
+                ),
+            )
+            vv.setDashboard(dash, "glass")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 1280, 800)
+            drainMain { vv.backdropController.activeImageDrawableForTests != null }
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+
+            val glass = vv.backdropController.glass
+            assertEquals("glass blurred once initially", 1, glass.picturesMade)
+
+            // Same density reuses the blurred glass picture without rebuilding.
+            vv.viewportChanged()
+            flushDebounce()
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("unchanged density reuses glass picture", 1, glass.picturesMade)
+
+            // Density change (1 -> 2) with fixed surface dimensions refreshes the blurred glass picture.
+            activity.resources.displayMetrics.density = 2f
+            vv.viewportChanged()
+            vv.viewTreeObserver.dispatchOnPreDraw()
+            shadowOf(Looper.getMainLooper()).idle()
+            assertEquals("density change rebuilds glass picture for new tile period", 2, glass.picturesMade)
+        } finally {
+            dev.glassworks.engine.vitro.ui.CardGlass.worker = prevWorker
+        }
+    }
 }

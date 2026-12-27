@@ -156,13 +156,13 @@ internal class ViewBackdropController(private val host: VitroView) {
         if (style.fixed || scrollTarget == null) {
             clearScrollTarget()
             setFixedPicture(drawable)
-            glass.follow(theme, decoded.bitmap to style, style.fallbackColor, fresh = ::copy)
+            glass.follow(theme, Triple(decoded.bitmap, style, dp), style.fallbackColor, fresh = ::copy)
         } else {
             if (activeScrollTarget !== scrollTarget) {
                 clearScrollTarget()
                 activeScrollTarget = scrollTarget
             }
-            if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) {
+            if (!glass.follow(theme, Triple(decoded.bitmap, style, dp), style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) {
                 scrollTarget.groundBackground = drawable
             }
             host.backdrop.background = null
@@ -213,7 +213,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                 activeImageDrawableForTests = null
                 val css = CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null)
                 setFixedPicture(CssBackgroundDrawable(css, dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(css, dp) }
+                glass.follow(theme, bg to dp, page) { CssBackgroundDrawable(css, dp) }
             }
             is ThemeBackground.RadialGradient -> {
                 clearShown()
@@ -227,7 +227,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                 clearScrollTarget()
                 activeImageDrawableForTests = null
                 setFixedPicture(CssBackgroundDrawable(bg.css, dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(bg.css, dp) }
+                glass.follow(theme, bg to dp, page) { CssBackgroundDrawable(bg.css, dp) }
             }
             is ThemeBackground.ImageUrl -> {
                 val style = bg.style
@@ -332,6 +332,7 @@ internal class ViewBackdropController(private val host: VitroView) {
             val eid = MediaSourceResolver.imageEntityId(style.image)
             if (eid != null && MediaSourceResolver.imageEntityUrl(eid, ctx.store[eid])?.hashCode() != expectedStamp) return@loadDirect
             lastPaintedRequest = request
+            if (!alreadySharpEnough(decoded, target)) VitroImageCache.recordFallbackTarget(decoded.bitmap, target)
             val storedKey = key.copy(decodeLong = if (target.box.width > 0) max(decoded.bitmap.width, decoded.bitmap.height) else 0)
             VitroImageCache.putBackdrop(storedKey, decoded, expectedStamp, cacheGen, trimEpoch)
             shownKey = storedKey
@@ -419,6 +420,7 @@ internal class ViewBackdropController(private val host: VitroView) {
     private fun alreadySharpEnough(decoded: MediaSourceResolver.DecodedBitmap, target: BackdropTarget): Boolean {
         val bmp = decoded.bitmap
         if (bmp.isRecycled) return false
+        if (VitroImageCache.fallbackTarget(bmp) == target) return true
         return max(bmp.width, bmp.height) + ROUNDING_TOLERANCE_PX >= wantedLong(decoded, target)
     }
 

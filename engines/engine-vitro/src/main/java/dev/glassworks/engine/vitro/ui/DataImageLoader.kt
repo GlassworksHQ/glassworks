@@ -23,6 +23,9 @@ internal object DataImageLoader {
     /** The longest `data:` image read, the strict rule's `dataImage.maxChars` (DataImagesTest). */
     const val MAX_DATA_IMAGE_CHARS = 2 shl 20
 
+    /** Rasterization entrypoint, swappable in tests to simulate a sized-draw failure falling back to [maxDim]. */
+    internal var rasterizer: (MdSvg, Context, Int, IntArray?, PictureBox?) -> Bitmap? = ::rasterize
+
     /** Decodes [uri] on [pool] and delivers the bitmap on [main], or null when it doesn't decode. */
     fun load(
         uri: String,
@@ -56,8 +59,8 @@ internal object DataImageLoader {
                 }
                 SvgPicture.drawInline({
                     val fallbackBox = box?.takeIf { it.maxPixels > 0 }?.copy(width = 0, height = 0)
-                    val sized = box?.takeIf { it.width > 0 }?.let { runCatching { rasterize(decoded, context, maxDim, box = it) }.getOrNull() }
-                    sized ?: rasterize(decoded, context, maxDim, box = fallbackBox)
+                    val sized = box?.takeIf { it.width > 0 }?.let { runCatching { rasterizer(decoded, context, maxDim, null, it) }.getOrNull() }
+                    sized ?: rasterizer(decoded, context, maxDim, null, fallbackBox)
                 }, refused = { reason ->
                     main.post { needsFrontend(key, reason) }
                 }) { bitmap ->
