@@ -3852,6 +3852,7 @@ class HaDashboardClientTest {
         awaitCondition("the overview generated") {
             listener.configs.lastOrNull()?.let { (path, cfg) -> path == "home" && cfg.views.firstOrNull()?.strategy == false } == true
         }
+        assertEquals("display and Home shared the entity list", 1, server.commands(entityList).size)
         Thread.sleep(600)
         assertEquals("one generation: its home and security system data read once", 2, server.commands("frontend/get_system_data").size)
     }
@@ -4161,6 +4162,9 @@ class HaDashboardClientTest {
 
     private val entityList = "config/entity_registry/list_for_display"
 
+    private fun displayPending(c: HaDashboardClient): Int =
+        (c.javaClass.getDeclaredField("displayPending").apply { isAccessible = true }.get(c) as AtomicInteger).get()
+
     @Test
     fun overlappingEntityReadsShareTheDisplayReplyButALaterFeedReadsAgain() {
         withRegistries()
@@ -4188,6 +4192,7 @@ class HaDashboardClientTest {
         c.subscribeViewEntities(null)
         c.start(null)
         awaitCondition("refusal completed both reads") { sets.isNotEmpty() && c.pendingCount() == 0 }
+        awaitCondition("refused display read settled") { displayPending(c) == 0 }
         assertEquals(0, sets.single().getJSONObject("entities").length())
         assertEquals(1, server.commands(entityList).size)
         withRegistries()
@@ -4214,8 +4219,50 @@ class HaDashboardClientTest {
         val barrier = AtomicInteger()
         c.callWs(JSONObject().put("type", "ping")) { _, _, _ -> barrier.incrementAndGet() }
         awaitCondition("older reply processed") { barrier.get() == 1 }
+        awaitCondition("both display reads settled") { displayPending(c) == 0 }
         assertEquals("hue", HaDisplay.platform("light.lounge_lamp"))
         assertEquals(1, sets.size)
+    }
+
+    @Test
+    fun aThrowingDisplayListenerCannotSwallowTheSharedRegistryReply() {
+        withRegistries()
+        server.holdTypes += entityList
+        val c = newClient()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        c.watchRegistries { sets += it }
+        c.start(null)
+        awaitCondition("only the shared read remains") {
+            server.commands("config/floor_registry/list").isNotEmpty() && c.pendingCount() == 1 && displayPending(c) == 1
+        }
+        // EntityStore already catches ordinary exceptions. Simulate a listener overflow that reaches the socket guard.
+        val overflow = StackOverflowError()
+        val caught = CopyOnWriteArrayList<String>()
+        VitroFailures.listener = { where, _, error -> if (error === overflow) caught += where }
+        store.subscribe(EntityStore.DISPLAY_KEY) { throw overflow }
+        server.release(entityList)
+        awaitCondition("the display listener failed and the feed still completed") { caught.isNotEmpty() && sets.isNotEmpty() }
+        assertTrue(sets.single().getJSONObject("entities").has("light.lounge_lamp"))
+        assertEquals(1, server.commands(entityList).size)
+        assertEquals(0, displayPending(c))
+        assertTrue(listener.disconnected.isEmpty())
+    }
+
+    @Test
+    fun aFeedOnReconnectCannotJoinThePreviousConnectionsUnansweredDisplayRead() {
+        withRegistries()
+        server.holdTypes += entityList
+        val c = newClient()
+        val sets = CopyOnWriteArrayList<JSONObject>()
+        listener.duringConnect = { n -> if (n == 2) c.watchRegistries { sets += it } }
+        c.start(null)
+        awaitCondition("display alone on the first connection") { server.commands(entityList).size == 1 }
+        server.dropConnection()
+        awaitConnection(2, "the feed starts before display") { server.commands("config/floor_registry/list").isNotEmpty() }
+        server.release(entityList)
+        awaitCondition("the new feed got its own answer") { sets.isNotEmpty() }
+        assertTrue(sets.single().getJSONObject("entities").has("light.lounge_lamp"))
+        assertEquals(2, server.commands(entityList).size)
     }
 
     @Test

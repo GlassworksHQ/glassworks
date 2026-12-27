@@ -577,20 +577,24 @@ internal class HaBootstrapMetadata(
                     return@request
                 }
             }
-            if (read.display) {
-                if (res.optBoolean("success", false)) applyDisplay {
-                    when (kind) {
-                        HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
-                        HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
-                        HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
-                        HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
+            // The feed must still get its reply if applying display data or notifying a card throws.
+            if (read.display) HaWsTransport.contained("registry display") {
+                try {
+                    if (res.optBoolean("success", false)) applyDisplay {
+                        when (kind) {
+                            HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
+                            HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
+                            HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
+                            HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
+                        }
                     }
+                    // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
+                    if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
+                    // A new entity may be of an integration whose icons and state words aren't in yet.
+                    if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
+                } finally {
+                    settleDisplay(gen)
                 }
-                // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
-                if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
-                // A new entity may be of an integration whose icons and state words aren't in yet.
-                if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
-                settleDisplay(gen)
             }
             if (read.epoch < 0) return@request
             val (set, watchers) = registryLock.locked {
