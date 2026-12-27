@@ -480,8 +480,10 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     ) {
         // A `data:` picture with whitespace around it is one too: the browser trims `src` first (#1826).
         val trimmed = rawUrl.trim { it <= ' ' }
-        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(this, trimmed, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done)
-        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done)
+        if (MediaSourceResolver.isMediaSource(trimmed)) return MediaSourceResolver.loadCached(
+            this, trimmed, maxDim, fullColor = fullColor || box?.small == true, snapshot = snapshot, box = box, done = done,
+        )
+        if (dev.glassworks.engine.vitro.compat.DataImages.isDataUri(trimmed)) return fetchDataImage(trimmed, fullColor, maxDim, box, done = done)
         // What the browser loads no picture from (another scheme, an empty src) is none, never a path on HA.
         val fullUrl = absoluteUrl(rawUrl) ?: run { main.post { done(LoadedPicture(null, refused = true)) }; return }
         // An SVG this session found Vitro doesn't draw (#1804), by its full URL whatever spelling named it: its view is
@@ -504,6 +506,8 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         val deliver: (LoadedPicture?) -> Unit = { got ->
             main.post {
                 try {
+                    // Share even a fast 404 with other sizes until delivery. It leaves no cached bitmap.
+                    shape?.over(got ?: LoadedPicture(null))
                     if (got != null && generation == VitroImageCache.generation) done(got) else {
                         if (snapshot != null) got?.bitmap?.recycle()
                         done(LoadedPicture(null))
@@ -519,12 +523,11 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         if (cacheable) {
             val hit = synchronized(IMAGES_IN_FLIGHT) {
                 VitroImageCache.getBitmap(cacheKey) ?: run {
-                    if (!IMAGES_IN_FLIGHT.join(key) { got -> shape?.over(got ?: LoadedPicture(null)); deliver(got) }) return
+                    if (!IMAGES_IN_FLIGHT.join(key, deliver)) return
                     null
                 }
             }
             if (hit != null) {
-                shape?.over(LoadedPicture(hit))
                 deliver(LoadedPicture(hit))
                 return
             }

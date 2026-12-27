@@ -51,6 +51,9 @@ export class RockUsbError extends Error {
   override name = 'RockUsbError';
 }
 
+/** The reset reply could not be decoded. This differs from a reply reporting a failed reset. */
+export class MalformedResetStatus extends RockUsbError {}
+
 const RESET_STATUS_TIMEOUT_MS = 2_000;
 
 export class RockUsbDevice {
@@ -97,12 +100,19 @@ export class RockUsbDevice {
         if (flags === CBW_FLAG_IN) data = await this.transport.bulkIn(dataLength);
         else await this.transport.bulkOut(dataOut!);
       }
-      let csw;
+      let status;
       try {
-        csw = parseCsw(await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined));
+        status = await this.transport.bulkIn(CSW_LENGTH, tolerateNoStatus ? RESET_STATUS_TIMEOUT_MS : undefined);
       } catch (e) {
         if (tolerateNoStatus) return data;
         throw e;
+      }
+      let csw;
+      try {
+        csw = parseCsw(status);
+      } catch (e) {
+        if (cdb[0] !== Opcode.ResetDevice || !(e instanceof Error)) throw e;
+        throw new MalformedResetStatus(e.message, { cause: e });
       }
       if (csw.tag !== tag) throw new RockUsbError(`CSW tag ${csw.tag} does not match CBW tag ${tag}`);
       if (csw.status !== 0) {

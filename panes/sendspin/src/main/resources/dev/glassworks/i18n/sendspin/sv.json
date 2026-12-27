@@ -4,7 +4,7 @@
   "sendspin.codec": "{codec} · 48 kHz · stereo",
   "sendspin.connected": "Ansluten till {name}",
   "sendspin.connecting": "Ansluter till Music Assistant",
-  "sendspin.detail": "En Sendspin-högtalare",
+  "sendspin.detail": "Spelar musik här",
   "sendspin.disconnected": "Inte ansluten till Music Assistant",
   "sendspin.held": "Väntar på att {name} släpper in panelen",
   "sendspin.noSources": "Ingen källa på",

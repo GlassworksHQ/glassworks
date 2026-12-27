@@ -4,6 +4,7 @@
 
 package dev.glassworks.shards
 
+import dev.glassworks.PanelExtensions
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.settings.settingsText
 import dev.glassworks.shard.ShardStatus
@@ -11,17 +12,7 @@ import dev.glassworks.shard.ShardStatus
 /** The Shards pages' shared lines, in the panel's language: the GitHub builds' and the Google Play build's (#2483). */
 object ShardLines {
     /** What a shard says it uses ([dev.glassworks.shard.format.ShardManifest.uses]), in words. */
-    fun uses(list: List<String>): String =
-        if (list.isEmpty()) settingsText("settings.shards.usesNothing")
-        else list.joinToString(", ") { u ->
-            when (u) {
-                "network" -> settingsText("settings.shards.usesNetwork")
-                "microphone" -> settingsText("settings.shards.usesMicrophone")
-                "speaker" -> settingsText("settings.shards.usesSpeaker")
-                "camera" -> settingsText("settings.shards.usesCamera")
-                else -> u
-            }
-        }
+    fun uses(list: List<String>): String = PanelExtensions.usesInWords(list)
 
     /**
      * A running shard's status line (#2492) as its row on the Shards page, first under its name: green when it's

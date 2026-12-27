@@ -401,7 +401,10 @@ class Reader {
       return this.anchors.get(name)!;
     }
     const block = text.match(/^([|>])([+-]?)(\d?)([+-]?)$/);
-    if (block) return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent);
+    if (block) {
+      if (block[3] === "0" || (block[2] && block[4])) throw new YamlError("invalid block scalar header", no);
+      return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent, Number(block[3]));
+    }
 
     if (text[0] === "[" || text[0] === "{" || text[0] === '"' || text[0] === "'") {
       let joined = text;
@@ -432,44 +435,34 @@ class Reader {
     return scalar(value, no);
   }
 
-  private blockScalar(fold: boolean, chomp: string, parentIndent: number): string {
-    const lines: string[] = [];
-    let blockIndent = -1;
+  private blockScalar(fold: boolean, chomp: string, parentIndent: number, width: number): string {
+    let blockIndent = width ? Math.max(0, parentIndent) + width : undefined;
+    let body = "";
+    let breaks = 0;
+    let indented = false;
     while (this.p < this.raws.length) {
       const raw = this.raws[this.p];
-      if (raw.trim() === "") {
-        lines.push("");
-        this.p++;
-        continue;
-      }
       const indent = raw.match(/^ */)![0].length;
-      if (indent <= parentIndent) break;
-      if (blockIndent === -1) blockIndent = indent;
-      if (indent < blockIndent) break;
-      lines.push(raw.slice(blockIndent));
-      this.p++;
-    }
-    // trailing blank lines are chomping, not content
-    let trailing = 0;
-    while (lines.length > 0 && lines[lines.length - 1] === "") {
-      lines.pop();
-      trailing++;
-    }
-    if (lines.length === 0) return "";
-    let body: string;
-    if (fold) {
-      body = "";
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (i === 0) body = l;
-        else if (l === "") body += "\n";
-        else if (lines[i - 1] === "" || l.startsWith(" ") || lines[i - 1].startsWith(" ")) body += (lines[i - 1] === "" ? "" : "\n") + l;
-        else body += ` ${l}`;
+      if (indent < raw.length) {
+        if (indent <= parentIndent) break;
+        blockIndent ??= indent;
+        if (indent < blockIndent) break;
       }
-    } else body = lines.join("\n");
-    if (chomp === "-") return body;
-    if (chomp === "+") return `${body}\n${"\n".repeat(trailing)}`;
-    return `${body}\n`;
+      const line = blockIndent === undefined ? "" : raw.slice(blockIndent);
+      if (line) {
+        const more = /^[ \t]/.test(line);
+        if (fold && body && !indented && !more) body += breaks === 1 ? " " : "\n".repeat(breaks - 1);
+        else body += "\n".repeat(breaks);
+        body += line;
+        indented = more;
+        breaks = 0;
+      }
+      // split() leaves an empty final element after a newline. Only count actual separators.
+      this.p++;
+      if (this.p < this.raws.length) breaks++;
+    }
+    if (chomp === "+") return body + "\n".repeat(breaks);
+    return chomp !== "-" && body && breaks ? body + "\n" : body;
   }
 }
 
@@ -618,7 +611,8 @@ function producedCards(card: Obj, perEntity: boolean): [number, Obj][] {
   if (type === "entity-filter") {
     const inner: Obj = isObj(card.card) ? { ...card.card } : {};
     if (!("type" in inner)) inner.type = "entities";
-    if (Array.isArray(card.entities)) {
+    // One that never reads them is drawn without them (EntityFilterConfig.takesEntities).
+    if (Array.isArray(card.entities) && !NATIVE_OPTIONS.filterSingleCards?.includes(String(inner.type))) {
       inner.entities = card.entities.map((e) => {
         if (!isObj(e) || (!("state_filter" in e) && !("conditions" in e))) return e;
         const copy: Obj = { ...e };
@@ -1521,7 +1515,6 @@ function markdownReasons(content: string): string[] {
   return [...reasons];
 }
 
-const MD_ALERT = /\[!(?:caution|important|note|tip|warning)\]/i;
 const MD_ITEM = /^( {0,3}(?:[-*+]|[0-9]{1,9}[.)]))( +|$)/;
 const MD_FENCE = /^ {0,3}(?:(`{3,})[^`]*|(~{3,}).*)$/;
 const MD_HEADING = /^ {0,3}#{1,6}(?: |$)/;
@@ -1533,23 +1526,18 @@ const isRule = (s: string) => /^ {0,3}[-*_]/.test(s) && /^(?:-{3,}|\*{3,}|_{3,})
 const startsBlock = (rest: string) =>
   /^ {0,3}(?:>|(?:[-*+]|1[.)]) +[^ ])/.test(rest) || MD_HEADING.test(rest) || MD_FENCE.test(rest) || isRule(rest);
 
-/**
- * GitHub's alerts and task lists outside code blocks, which HA draws as an alert box and checkboxes (MarkdownForms, and
- * the audit script's markdown_form_reasons). An alert is a quote whose first line says so.
- */
+/** Task lists outside code blocks, as in MarkdownForms and the audit script's markdown_form_reasons. */
 function markdownFormReasons(content: string): string[] {
-  let alert = false;
   let task = false;
   let paragraph = false;
-  let fence: { mark: string; depth: number; first: boolean } | null = null;
-  // The quotes (width 0) and list items the line is in, and whether each still waits for its first line.
-  const boxes: { width: number; first: boolean }[] = [];
+  let fence: { mark: string; depth: number } | null = null;
+  const boxes: number[] = []; // A quote has width 0, an item its marker and spacing.
   for (const raw of content.split("\n")) {
     let rest = raw.replace(/\t/g, "    ").trimEnd();
     const spaces = () => rest.length - rest.trimStart().length;
     let inside = 0;
     for (; inside < boxes.length; inside++) {
-      const { width } = boxes[inside];
+      const width = boxes[inside];
       const quote = width === 0 ? /^ {0,3}> ?/.exec(rest) : null;
       if (width === 0 ? !quote : rest !== "" && spaces() < width) break;
       rest = rest.slice(quote ? quote[0].length : width);
@@ -1558,7 +1546,6 @@ function markdownFormReasons(content: string): string[] {
     if (fence) {
       const code = rest.trimStart();
       if (spaces() < 4 && code.length >= fence.mark.length && code === fence.mark[0].repeat(code.length)) fence = null;
-      else if (fence.first && MD_ALERT.test(rest)) alert = true;
       continue;
     }
     if (inside < boxes.length) {
@@ -1571,11 +1558,10 @@ function markdownFormReasons(content: string): string[] {
       const quote = /^ {0,3}> ?/.exec(rest);
       const item = quote || isRule(rest) || (paragraph && !startsBlock(rest)) ? null : MD_ITEM.exec(rest);
       if (!quote && !item) break;
-      for (const box of boxes) box.first = false;
       paragraph = false;
       const spacing = item?.[2].length ?? 0;
       const width = item ? item[1].length + (spacing > 4 || spacing === 0 ? 1 : spacing) : 0;
-      boxes.push({ width, first: !item });
+      boxes.push(width);
       rest = rest.slice(quote ? quote[0].length : width);
       if (item && /^ {0,3}\[[ xX]\] +[^ ]/.test(rest)) task = true;
     }
@@ -1583,21 +1569,13 @@ function markdownFormReasons(content: string): string[] {
       paragraph = false;
       continue;
     }
-    const box = boxes[boxes.length - 1];
-    const first = box?.first ?? false;
-    if (box) box.first = false;
     const open = MD_FENCE.exec(rest);
     if (open) {
-      fence = { mark: open[1] ?? open[2], depth: boxes.length, first };
-    } else if (first && MD_ALERT.test(rest)) {
-      alert = true;
+      fence = { mark: open[1] ?? open[2], depth: boxes.length };
     }
     paragraph = !open && !isRule(rest) && !MD_HEADING.test(rest) && (paragraph || spaces() < 4);
   }
-  return [
-    ...(alert ? ["Markdown alerts (`> [!NOTE]`) aren't drawn natively"] : []),
-    ...(task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : []),
-  ];
+  return task ? ["Markdown checkboxes (`- [ ]`) aren't drawn natively"] : [];
 }
 
 // ---- card_mod ----
@@ -2227,7 +2205,12 @@ function shownValue(value: string): string {
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
   if (name === "--ha-card-box-shadow") return value.includes("inset");
-  if (name !== "--ha-card-border-radius" && name !== "--ha-card-border-width") return false;
+  if (name === "--ha-card-border-radius") {
+    // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
+    return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
+      || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
+  }
+  if (name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
 
@@ -2614,7 +2597,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
   // The engine expands a button-card's templates before it looks.
   const own = type === "custom:button-card" ? expandTemplates(card, buttonCardTemplates) ?? card : card;
   if (!drawsNothing(card) && namesIcon(own)) view.warnings.push(`${loc}: ${NAMED_ICON_NOTE}`);
-  if (namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
+  if (NATIVE_OPTIONS.themedCards?.includes(type) && namesTheme(card)) view.warnings.push(`${loc}: ${THEME_CARD_MOD_NOTE}`);
   for (const note of cardGridNotes(NATIVE_OPTIONS, type, card)) view.warnings.push(`${loc}: ${note}`);
   // What a closed pop-up holds isn't part of its view.
   if (drawsNothing(card)) {
@@ -2637,12 +2620,12 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     else view.tier2++;
   }
   const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;
-  const explicit = param === "cards" ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
+  let explicit = -1;
   if (param) {
     // The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes them,
     // so one Vitro can't draw sends the view to HA's frontend or itself to an island, as listed cards do.
     // The explicit entries come first, and the inner card's walk below lists them.
-    const entries = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
+    if (param === "cards") explicit = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
     // Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
     const off: [Obj, Verdict][] = [];
     const grids = new Set<string>();
@@ -2654,7 +2637,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
       else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
-    for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);
+    for (const [, g] of producedCards(card, true).slice(children.length + Math.max(0, explicit))) scan(g);
     for (const note of grids) view.warnings.push(`${loc}.generated: ${note}`);
     const first = off.find(([, v]) => v.frontend) ?? off[0];
     if (first) {
@@ -2807,6 +2790,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     view.native = view.tier3 === 0 && !originalStates;
     views.push(view);
   });
+  if (!views.length) return fail("Expected at least one view in the dashboard's `views` list.");
 
   const totals = { tier1: 0, tier2: 0, tier3: 0 };
   for (const v of views) {

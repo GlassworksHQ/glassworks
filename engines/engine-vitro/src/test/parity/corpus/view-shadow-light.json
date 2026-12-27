@@ -1,0 +1,82 @@
+{
+ "title": "White cards with a theme's soft shadow on a light page: each card's shadow lies on the ones before it (#4386)",
+ "frames": [
+  "s1"
+ ],
+ "theme_vars": {
+  "primary-background-color": "#f2f3f5",
+  "primary-text-color": "#1c1c1e",
+  "secondary-text-color": "#5a5a60",
+  "ha-card-background": "#ffffff",
+  "ha-card-border-radius": "16px",
+  "ha-card-border-width": "0",
+  "ha-card-box-shadow": "0 8px 32px rgba(0, 0, 0, 0.25)"
+ },
+ "view_config": {
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "entities",
+    "title": "Lamps",
+    "entities": [
+     "light.desk",
+     "light.shelf"
+    ]
+   },
+   {
+    "type": "horizontal-stack",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.shelf"
+     },
+     {
+      "type": "tile",
+      "entity": "light.desk"
+     }
+    ]
+   },
+   {
+    "type": "markdown",
+    "content": "## Behind glass\nThe picture shows through, soft."
+   },
+   {
+    "type": "button",
+    "entity": "light.desk",
+    "name": "Desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.shelf"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   },
+   "light.shelf": {
+    "state": "off",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Shelf",
+     "supported_color_modes": [
+      "onoff"
+     ]
+    }
+   }
+  }
+ }
+}

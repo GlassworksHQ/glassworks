@@ -34,6 +34,8 @@ import kotlin.math.max
  */
 internal class ViewBackdropController(private val host: VitroView) {
     private var generation = 0
+    private var imageRequest = 0L
+    private var lastPaintedRequest = 0L
     private var activeScrollTarget: View? = null
     private var entityUnsub: (() -> Unit)? = null
     private var connUnsub: (() -> Unit)? = null
@@ -133,7 +135,7 @@ internal class ViewBackdropController(private val host: VitroView) {
                     clearScrollTarget()
                     activeScrollTarget = scrollTarget
                 }
-                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.background !== drawable) scrollTarget.background = drawable
+                if (!glass.follow(theme, decoded.bitmap to style, style.fallbackColor, scrollTarget, drawable, ::copy) && scrollTarget.groundBackground !== drawable) scrollTarget.groundBackground = drawable
                 host.backdrop.background = null
                 host.backdrop.visibility = GONE
                 host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
@@ -251,10 +253,15 @@ internal class ViewBackdropController(private val host: VitroView) {
         onLoaded: () -> Unit,
     ) {
         if (gen != generation) return
+        val request = ++imageRequest
         val cacheGen = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
         MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = true) { decoded ->
-            if (gen != generation || decoded == null) return@loadDirect
+            // A reconnect can retry the same image. Only a successful retry supersedes the original.
+            if (gen != generation || request < lastPaintedRequest || decoded == null) return@loadDirect
+            val eid = MediaSourceResolver.imageEntityId(style.image)
+            if (eid != null && MediaSourceResolver.imageEntityUrl(eid, ctx.store[eid])?.hashCode() != expectedStamp) return@loadDirect
+            lastPaintedRequest = request
             VitroImageCache.putBackdrop(key, decoded, expectedStamp, cacheGen, trimEpoch)
             shownKey = key
             shownDecoded = decoded
@@ -333,7 +340,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         if (scroll.isFillViewport) scroll.getChildAt(0) ?: scroll else null
 
     private fun clearScrollTarget() {
-        activeScrollTarget?.background = null
+        activeScrollTarget?.groundBackground = null
         activeScrollTarget = null
     }
 

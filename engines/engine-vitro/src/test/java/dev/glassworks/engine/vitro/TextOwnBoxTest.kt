@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Typeface
 import android.text.Layout
 import android.util.TypedValue
@@ -20,6 +22,8 @@ import dev.glassworks.engine.vitro.cards.HeadingCardView
 import dev.glassworks.engine.vitro.cards.LegendItem
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import org.json.JSONObject
@@ -94,6 +98,59 @@ class TextOwnBoxTest {
             t.measure(MeasureSpec.makeMeasureSpec(200, MeasureSpec.EXACTLY), free)
             assertEquals("another text's line is its own", 0f, t.textOriginPx, 0f)
         }
+    }
+
+    @Test fun aCenteredHebrewNameKeepsItsRightEdgeInAWiderLayout() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            fun draw(alignment: Int): Bitmap {
+                // At an odd box width Android centers the wider line one px past the right edge.
+                val width = 45
+                val t = subtitle("אורח").apply {
+                    gravity = alignment or Gravity.CENTER_VERTICAL
+                    centreExactly = true
+                    textScaleX = 45.5f / Layout.getDesiredWidth(text, paint)
+                    // TextView measures maxEms in line heights. Give the centered line a 45 px
+                    // intrinsic width so Android cuts it, then layOutWhole fits it in 46 px.
+                    setLineHeight(45)
+                    if (alignment == Gravity.CENTER_HORIZONTAL) maxEms = 1
+                }
+                t.measure(free, free)
+                t.layout(0, 0, t.measuredWidth, t.measuredHeight)
+                val box = width - t.compoundPaddingLeft - t.compoundPaddingRight
+                assertEquals(Layout.DIR_RIGHT_TO_LEFT, t.layout.getParagraphDirection(0))
+                assertEquals(box + 1, t.layout.width)
+                assertEquals("אורח", shown(t))
+                if (alignment == Gravity.CENTER_HORIZONTAL) {
+                    assertEquals(width, t.width)
+                    assertEquals(-1f, t.textOriginPx, 0.001f)
+                }
+                return Bitmap.createBitmap(width, t.height, Bitmap.Config.ARGB_8888).also {
+                    val canvas = Canvas(it)
+                    // Put the uncut reference's right edge at the same place as the centered view's.
+                    canvas.translate((width - t.width).toFloat(), 0f)
+                    t.draw(canvas)
+                }
+            }
+            assertTrue(draw(Gravity.RIGHT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    @Test fun aCenteredNameFillsItsOwnBox() {
+        fun draw(gravity: Int): Bitmap {
+            val t = subtitle("Guest room").apply {
+                this.gravity = gravity or Gravity.CENTER_VERTICAL
+                centreExactly = true
+            }
+            t.measure(free, free)
+            at(t.measuredWidth, t)
+            assertEquals("Guest room", shown(t))
+            assertEquals(t.width - t.compoundPaddingLeft - t.compoundPaddingRight + 1, t.layout.width)
+            return Bitmap.createBitmap(t.width, t.height, Bitmap.Config.ARGB_8888).also { t.draw(Canvas(it)) }
+        }
+        assertTrue("the same pixels in the same box", draw(Gravity.LEFT).sameAs(draw(Gravity.CENTER_HORIZONTAL)))
     }
 
     @Test @Config(qualifiers = "213dpi") fun aValueAndItsUnitThatJustFitStayWhole() {

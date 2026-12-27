@@ -60,6 +60,9 @@ internal class CalendarListView(
     private val narrow: Boolean,
     private val shift: (Float) -> Float,
 ) : ScrollView(ctx.context) {
+    /** `--ha-font-size-l`, the days' headers'. Before [content], which builds them. */
+    private val headerCss = ctx.pageSize(PageSize.L)
+
     private val content = Content(days)
 
     /** Where to scroll once laid out: the same days drawn again stay where they were. */
@@ -205,17 +208,17 @@ internal class CalendarListView(
     private inner class Header(day: CalendarListDay) : ViewGroup(ctx.context) {
         private val names = listOf(day.weekday, day.date).map { name ->
             CssWrapText(ctx.context).apply {
-                style(this, 16f)
+                style(this, headerCss)
                 cssWrap()
                 transformationMethod = PageParagraph
                 gravity = Gravity.TOP or if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
                 text = name
-                lineBox(ctx, this, 16f, HEADER_LINE, gecko = true)
+                lineBox(ctx, this, headerCss, HEADER_LINE, gecko = true)
             }.also { addView(it) }
         }
         private val line = CardSurface.borderPx(1f, ctx.dp)
         private val rule = Paint().apply { color = ctx.theme.dividerColor }
-        private val lineHeight = 16f * HEADER_LINE * ctx.theme.fontScale * ctx.dp
+        private val lineHeight = headerCss * HEADER_LINE * ctx.theme.fontScale * ctx.dp
 
         /** Where it starts in the content and how tall it is, device px, unrounded. */
         var top = 0f

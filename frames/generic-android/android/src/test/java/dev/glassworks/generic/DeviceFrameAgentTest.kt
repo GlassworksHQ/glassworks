@@ -126,11 +126,12 @@ class DeviceFrameAgentTest {
             override fun sleep(ms: Long) {
                 ticks++
                 if (ticks == 1) {
-                    // Simulate glassworks_agent consuming the file request and starting the new update
+                    // The bridge unlinks the request before publishing the new status.
                     assertEquals("requested\n", File(reqDir, "update").readText())
-                    File(reqDir, "update").delete()
-                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "running: installing")
+                    assertTrue(File(reqDir, "update").delete())
                 } else if (ticks == 2) {
+                    props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "running: installing")
+                } else if (ticks == 3) {
                     props.set(DeviceFrameAgent.Names.UPDATE_STATUS, "ok: installed 1.2.0")
                 }
             }
@@ -141,10 +142,50 @@ class DeviceFrameAgentTest {
         agent.bundle.restart()
         assertNull(agent.appUpdates.install("1.2.0", {}) { false })
 
-        assertEquals(2, ticks)
+        assertEquals(3, ticks)
         assertEquals("America/Los_Angeles\n", File(reqDir, "timezone").readText())
         assertEquals("requested\n", File(reqDir, "bundle").readText())
         assertEquals("glassworks-frame-update\n", File(reqDir, "reboot").readText())
         assertFalse("update request file should be consumed by agent", File(reqDir, "update").exists())
+    }
+
+    private fun bridgeResult(consumed: Boolean = true, status: (Long) -> String): Pair<String?, Long> {
+        val dir = tmp.newFolder()
+        var elapsed = 0L
+        val props = object : AgentProps {
+            override fun get(name: String) = status(elapsed)
+            override fun set(name: String, value: String) = error("unexpected direct property write")
+            override fun sleep(ms: Long) {
+                if (consumed) File(dir, "update").delete()
+                elapsed += ms
+            }
+        }
+        val agent = DeviceFrameAgent("lululemon-mirror-1.1", props, now = { elapsed }, requestDir = dir)
+        val error = agent.appUpdates.install("1.2.0", {}) { elapsed > 60_000 }
+        return error to elapsed
+    }
+
+    @Test fun consumingARequestWithoutChangingAnOldSuccessTimesOut() {
+        val (error, elapsed) = bridgeResult { "ok: previous installation" }
+        assertTrue(requireNotNull(error).contains("did not start"))
+        assertEquals(30_000L, elapsed)
+    }
+
+    @Test fun anUnclaimedRequestNeverReusesThePreviousError() {
+        val (error, elapsed) = bridgeResult(consumed = false) { "error: missing frame config" }
+        assertTrue(requireNotNull(error).contains("did not start"))
+        assertEquals(30_000L, elapsed)
+    }
+
+    @Test fun consecutiveIdenticalFailuresSurfaceTwoPollsAfterPickup() {
+        val (error, elapsed) = bridgeResult { "error: missing frame config" }
+        assertEquals("root update service: missing frame config", error)
+        assertEquals(3_000L, elapsed)
+    }
+
+    @Test fun anOldErrorCanRemainVisibleBetweenPickupAndTheNewStatus() {
+        val (error, elapsed) = bridgeResult { if (it < 3_000) "error: old failure" else "ok: installed" }
+        assertNull(error)
+        assertEquals(3_000L, elapsed)
     }
 }

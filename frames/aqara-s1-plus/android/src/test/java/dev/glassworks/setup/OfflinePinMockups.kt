@@ -19,9 +19,11 @@ import dev.glassworks.settings.CoreSettings
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.settings.MenuFixture
 import dev.glassworks.settings.WifiSettings
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -37,10 +39,11 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OfflinePinMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
         Mockup.interFromSources()
-        dev.glassworks.ui.uplightInPlace()
     }
 
     private val app = RuntimeEnvironment.getApplication()

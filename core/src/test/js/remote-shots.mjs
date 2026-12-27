@@ -177,7 +177,7 @@ try {
   await click('Take control');
   await until("document.querySelector('.rms img')?.naturalWidth", 'the picture on a phone');
   await shot('04-phone');
-  assert.ok(await js('document.documentElement.scrollWidth <= innerWidth'), 'no sideways scrolling on a phone');
+  assert.ok(await js('document.documentElement.scrollWidth <= 390'), 'no sideways scrolling on a phone');
   assert.deepEqual(refused, [], 'the CSP blocked nothing, and no script failed');
   console.log('ok');
 } finally {

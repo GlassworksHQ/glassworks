@@ -134,7 +134,7 @@ internal class MultiEntityRowView(
             } else {
                 toggle?.bind(s, shown = true, title ?: s.displayName)
                 icon?.setIcon(MdiIcons.resolveIconName(value.icon as? String, s), HaStateColor.badge(ctx, s, value.stateColor?.let { on -> if (on) RowStateColor.STATE else RowStateColor.NONE } ?: row.stateColor ?: RowStateColor.UNSET) { rowBadgeTint(ctx, s) })
-                picture?.show(EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = value.entity), s), EntityRowSupport.badgeCorners(value.entity))
+                picture?.show(EntityRowSupport.rowPictureUrl(EntityRowConfig(entity = value.entity), s), EntityRowSupport.badgeCorners(ctx, value.entity))
                 words?.let { w ->
                     val shown = MultiEntityRowModel.display(value, s, ctx.now(), ctx.haConfig())
                     TimestampText.show(w, { w.text }, { inRow { w.text = it } }, s, shown.text, ctx.now, { ctx.store[it] }, ctx.main, ticking)

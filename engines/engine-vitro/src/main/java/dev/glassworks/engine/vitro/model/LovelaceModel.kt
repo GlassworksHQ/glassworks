@@ -392,8 +392,8 @@ data class ActionConfig(
 data class CardConfig(
     val type: String,
     val raw: JSONObject,
-    /** Its `theme:`; none on a card that only holds others ([THEMELESS]). */
-    val theme: String? = if (type in THEMELESS) null else raw.text("theme"),
+    /** Its `theme:`; none on a card that takes none in HA ([NativeOptions.themedCards]). */
+    val theme: String? = if (type in NativeOptions.themedCards) raw.text("theme") else null,
     val visibility: List<VisibilityCondition> = visibilityOf(raw),
     val childCards: List<CardConfig> = emptyList(),
     val source: JSONObject = raw, // the dashboard's own map, with the keys nothing reads: what card-mod calls `config`
@@ -771,13 +771,17 @@ object CardRouter {
         view.footer.card?.let(::walkCard)
         view.cards.forEach(::walkCard)
         view.badges.forEach(::walkCard)
+        for (b in view.badges) if (b.type == "entity-filter") out += EntityFilterConfig.watchedEntities(b.raw, badge = true)
         return out
     }
 }
 
 /** Parses Home Assistant's `lovelace/config` JSON payload into [DashboardConfig]. */
 object LovelaceParser {
-    fun parseDashboard(dashboard: JSONObject): DashboardConfig {
+    fun parseDashboard(dashboard: JSONObject): DashboardConfig = parseDashboard(dashboard, null)
+
+    /** Generated panels already encoded the dashboard to compare it with the last delivery. */
+    internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
@@ -788,7 +792,8 @@ object LovelaceParser {
             views += parseView(i, v)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
-        return DashboardConfig(title, views, raw.toString(), hasStrategy(raw), asSent = if (raw === dashboard) null else dashboard.toString())
+        val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
+        return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {

@@ -131,6 +131,7 @@ class RadioSectionView(
         tiles.updateModes(modes)
         if (legendModes == modes) return
         legendModes = modes
+        drawn = null // its tiles are new
         legendRow.removeAllViews()
         val hasZigbee = RadioMode.ZIGBEE_TCP in modes || RadioMode.ZIGBEE_ROUTER in modes
         val hasThread = RadioMode.THREAD in modes || RadioMode.THREAD_ROUTER in modes
@@ -264,11 +265,11 @@ class RadioSectionView(
         setTextColor(SetupStyle.TX)
         setHintTextColor(SetupStyle.FA)
         hint = radioText("radio.pasteHint")
+        setSingleLine() // before the type: after it, it would show the dataset, its network key too, in place of the dots
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         typeface = Inter.typeface(context, SetupStyle.REGULAR, 15f) // password fields default to monospace
         imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
-        setSingleLine()
         background = s.glass(14f)
         setPadding(s.px(14f), s.px(10f), s.px(14f), s.px(10f))
         setOnFocusChangeListener { v, has -> if (has) onFieldFocus?.invoke(v) }
@@ -350,7 +351,16 @@ class RadioSectionView(
             moreOpen = false; datasetOpen = false; datasetResult = null; datasetEdit.setText("")
         }
         askBackup(f)
-        rebind()
+        if (looks() != drawn) rebind()
+    }
+
+    /** What the card was last drawn from ([looks]). Setup and the settings bind it every couple of seconds, mostly with the same radio. */
+    private var drawn: List<Any?>? = null
+
+    /** Everything [rebind] draws from. The status in the panel's language comes as a function, a new one with every reading: by its words. */
+    private fun looks(): List<Any?>? = facts?.let { f ->
+        listOf(f.copy(panelDetail = null), f.panelDetail?.invoke(), language, flow.running, flow.switching, flow.asking, flow.result,
+            selected, refused, choosing, moreOpen, datasetOpen, datasetResult, onAsk != null, context.resources.configuration.screenWidthDp)
     }
 
     /**
@@ -381,6 +391,7 @@ class RadioSectionView(
 
     private fun rebind() {
         val f = facts ?: return
+        drawn = looks()
         val health = RadioFollowUp.health(f)
         bindChips(f)
         // A switch shows as starting from its confirmation until the agent reports it running or failed (#2823).

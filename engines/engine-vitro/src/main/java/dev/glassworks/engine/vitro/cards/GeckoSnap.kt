@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.ui.primaryMetrics
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
@@ -41,9 +42,9 @@ internal object GeckoSnap {
      * and descent in whole device px ([CssLineBoxSpan.geckoAscentDescent]), the leading split evenly with integer
      * division (`nsLineLayout`).
      */
-    fun baselineInLine(paint: Paint, lineAu: Int, dp: Float): Int {
+    fun baselineInLine(paint: Paint, lineAu: Int, dp: Float, typeface: Typeface? = null): Int {
         val fm = paint.primaryMetrics()
-        val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize)
+        val (a, d) = CssLineBoxSpan.geckoAscentDescent(-fm.ascent, fm.descent, paint.textSize, typeface)
         val per = perPx(dp)
         return (lineAu - (a + d) * per) / 2 + a * per
     }

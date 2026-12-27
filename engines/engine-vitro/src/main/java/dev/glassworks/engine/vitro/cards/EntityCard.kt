@@ -45,7 +45,9 @@ import dev.glassworks.engine.vitro.ui.bindHaActions
 class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
     // hui-entity-card's `.name` and `.info > *`: `overflow: hidden; white-space: nowrap; text-overflow: ellipsis`
     // (hui-entity-card.ts:354-362, 378-382, frontend 20261125.1).
-    private val nameView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, Inter.MEDIUM, cut = true).apply {
+    /** `--ha-font-size-l`, the name's and the unit's. */
+    private val largeCss = ctx.pageSize(PageSize.L)
+    private val nameView = extLabel(ctx, largeCss, ctx.theme.secondaryTextColor, ctx.pageWeight(PageWeight.MEDIUM), cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
@@ -56,7 +58,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
-    private val unitView = extLabel(ctx, 16f, ctx.theme.secondaryTextColor, cut = true).apply {
+    private val unitView = extLabel(ctx, largeCss, ctx.theme.secondaryTextColor, cut = true).apply {
         maxLines = 1
         ellipsize = TextUtils.TruncateAt.END
     }
@@ -206,7 +208,7 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
         }
         this.info = info
         lineBox(valueView, 28f)
-        lineBox(unitView, 16f)
+        lineBox(unitView, largeCss)
         // `ha-card`: a column with `justify-content: space-between` over the header, `.info` and `.footer` (an empty
         // div without one), so a card taller than its content (a sections slot, `height: 100%`) splits the rest into
         // the two gaps: the value line sits lower than right under the header. With a pinned footer

@@ -100,8 +100,12 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     private val nameView = style.primary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
     private val secondaryView = style.secondary.let { extLabel(ctx, ctx.scaledSp(it.size), it.color, it.weight, cut = true) }
 
-    /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. */
-    private var watched: Set<String> = emptySet()
+    /** The area's entities the card reads (sensors, alerts, its camera), for the state changes it follows. Read on the store's thread. */
+    @Volatile private var watched: Set<String> = emptySet()
+
+    /** How often it worked out what it shows (tests). */
+    internal var renders = 0
+        private set
     private var pictureUrl: String? = null
 
     /**
@@ -155,10 +159,10 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
             }
         }
 
-        render()
-        // The area and its entities arrive with HA's registries: the store renotifies its listeners then.
+        // Off screen it waits, and a burst of changes renders once ([observeAny]).
+        observeAny({ it in watched }) { render() }
+        // The area and its entities arrive with HA's registries: the store renotifies its listeners then. Its first call is the first render.
         observe(EntityStore.DISPLAY_KEY) { render() }
-        renewing { ctx.store.subscribeAny { changed -> if (changed.any { it in watched }) ctx.main.post { render() } } }
     }
 
     override fun onCardFailed() {
@@ -298,6 +302,7 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
     }
 
     private fun render() {
+        renders++
         val area = HaDisplay.areas[areaId]
         // hui-area-card: hui-warning instead of the card for an area Home Assistant doesn't have, deleted while it's on
         // screen too. Until the area list is in, the card waits under the area's id.
@@ -311,6 +316,8 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         icon?.let { headerIcon.setIcon(it, tileColor) }
 
         val ids = if (area != null) HaDisplay.areaEntityIds(areaId) else emptyList()
+        // Before any of them is read: a change from here on is told.
+        watched = (ids + controls.explicit + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         val members = ids.filter { it !in excluded }
         val sensors = sensorLine(area, members)
         secondaryView.text = sensors
@@ -334,7 +341,6 @@ class AreaCardView(ctx: VitroCardContext, private val config: CardConfig) : Card
         // HA selects the camera independently of the sensor and alert exclusions.
         val camera = cameraEntity(ids)
         controls.bind(members, excluded, area != null)
-        watched = (ids + controls.explicit + listOfNotNull(area?.temperatureEntityId, area?.humidityEntityId, headerTap?.entity)).toSet()
         if (displayType != "compact") {
             showPicture(if (camera == null) area?.picture else null)
             cameraView?.bind(camera)

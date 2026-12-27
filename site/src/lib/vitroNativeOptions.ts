@@ -24,6 +24,9 @@ export interface NativeOptionsSchema {
   /** The lists a Bubble Card sub-button's menu can have, by the kind of entity (BubbleMenu.LISTS): "" for a select's own options. */
   bubbleMenus: Record<string, string[]>;
   autoGridWidthCards?: string[];
+  filterSingleCards?: string[];
+  /** The cards that take a `theme:` in HA. */
+  themedCards?: string[];
   rowConfirmation: { asks: string[]; asksTypes: string[]; customThatDont: string[]; note: string };
   [key: string]: unknown;
 }

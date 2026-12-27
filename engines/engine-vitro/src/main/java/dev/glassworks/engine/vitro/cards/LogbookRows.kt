@@ -51,6 +51,9 @@ internal class LogbookRows(
     /** HA's `EntryLayout`: `timeline` on a wide panel, `list` on a narrow one or a card, `inline` for a card's one entity. */
     enum class Layout { INLINE, LIST, TIMELINE }
 
+    /** `--ha-font-weight-medium`, the names' and dates'. Asked once: rows are made as the list scrolls. */
+    private val nameWeight = ctx.pageWeight(PageWeight.MEDIUM)
+
     private fun TextView.sizeForTheme(css: Float) {
         setTextSize(TypedValue.COMPLEX_UNIT_PX, css * ctx.dp * ctx.theme.fontScale)
     }
@@ -61,7 +64,7 @@ internal class LogbookRows(
     /** `.date`: a day's header, 14 px / 500 on 22.4 px lines, 16 px in and above. */
     fun dateView(text: String): TextView = LogbookDate(ctx.context, DATE_LINE * ctx.dp * ctx.theme.fontScale).apply {
         setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+        cssTypeface = VitroFonts.typeface(ctx.context, nameWeight, 14f)
         includeFontPadding = false
         setDate(this, text)
         setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
@@ -151,7 +154,7 @@ internal class LogbookRows(
         val subjectView = ClippedNameText(ctx.context, ctx.dp).apply {
             sizeForTheme(14f)
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)
+            cssTypeface = VitroFonts.typeface(ctx.context, nameWeight, 14f)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -286,7 +289,7 @@ internal class LogbookRows(
                 val at = length
                 append(c.name)
                 setSpan(android.text.style.ForegroundColorSpan(ctx.theme.primaryTextColor), at, length, 0)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 12f)), at, length, 0)
+                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, nameWeight, 12f)), at, length, 0)
             }
         } else {
             HaLogbook.causePhrase(c)
@@ -339,7 +342,7 @@ internal class LogbookRows(
             cssWrap()
             text = android.text.SpannableStringBuilder().apply {
                 append(subject)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.MEDIUM, 14f)), 0, length, 0)
+                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, nameWeight, 14f)), 0, length, 0)
                 if (value.isNotEmpty()) {
                     if (said?.isState == true) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.

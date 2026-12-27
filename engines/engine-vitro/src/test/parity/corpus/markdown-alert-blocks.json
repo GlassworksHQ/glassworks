@@ -1,0 +1,14 @@
+{
+ "title": "An alert with a list and a GitHub alert with a table (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "<ha-alert>\n<ul><li>Hot</li><li>Cold</li></ul>\n</ha-alert>\n\n> [!NOTE]\n>\n> | A | B |\n> | - | - |\n> | 1 | 2 |"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

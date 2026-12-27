@@ -96,6 +96,42 @@ class AreaCardTest {
         v.layout(0, 0, w, h)
     }
 
+    /** #4654: like every other card, it waits off screen, and a burst of changes renders once. */
+    @Test
+    fun itRendersOnceForABurstAndWaitsOffScreen() {
+        kitchen()
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray()
+            .put(JSONObject().put("ei", "sensor.power").put("ai", "kitchen")).put(JSONObject().put("ei", "binary_sensor.leak").put("ai", "kitchen"))))
+        fun power(w: Int) = store.putLocal(EntityState("sensor.power", "$w", mapOf("device_class" to "power", "unit_of_measurement" to "W")))
+        fun shown(card: AreaCardView) = shownTexts(card).last().replace('\u00A0', ' ')
+        fun idle() = shadowOf(Looper.getMainLooper()).idle()
+        power(1)
+        val card = card("""{"type": "area", "area": "kitchen", "sensor_classes": ["power"], "alert_classes": ["moisture"]}""")
+        assertEquals("built", 1, card.renders)
+        activity.setContentView(card)
+        idle()
+        val built = card.renders
+        for (w in 2..9) power(w)
+        store.putLocal(EntityState("binary_sensor.leak", "on", mapOf("device_class" to "moisture")))
+        idle()
+        assertEquals("a burst", 1, card.renders - built)
+        assertEquals("9 W", shown(card))
+        store.putLocal(EntityState("sensor.elsewhere", "1", emptyMap()))
+        idle()
+        assertEquals("not of this area", 1, card.renders - built)
+        for ((what, hide) in listOf<Pair<String, (Boolean) -> Unit>>("another view shows" to card::setViewHidden, "scrolled away" to card::setCulled)) {
+            val before = card.renders
+            hide(true)
+            for (w in 10..19) { power(w); idle() }
+            assertEquals(what, before, card.renders)
+            power(before + 100)
+            hide(false)
+            idle()
+            assertEquals("$what: once as it's back", before + 1, card.renders)
+            assertEquals("${before + 100} W", shown(card))
+        }
+    }
+
     private fun pictureGrid(width: Int, track: Float): AreaCardView {
         kitchen()
         return card("""{"type":"area","area":"kitchen","color":"red"}""", cardLayout = "grid").apply {

@@ -11,6 +11,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.ViewBlock
+import dev.glassworks.engine.vitro.cards.ButtonCardView
 import dev.glassworks.engine.vitro.cards.CalendarEvent
 import dev.glassworks.engine.vitro.cards.CalendarEventDialog
 import dev.glassworks.engine.vitro.cards.CameraStatus
@@ -21,7 +22,6 @@ import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.LogbookDetailDialog
 import dev.glassworks.engine.vitro.cards.LogbookEntry
-import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TodoItem
 import dev.glassworks.engine.vitro.cards.TodoItemEditDialog
 import dev.glassworks.engine.vitro.cards.dialogSurface
@@ -89,19 +89,19 @@ class DialogThemeTest {
         HaConfirmDialog.forget()
     }
 
-    /** A page in [theme] with a view in [view], whose tile asks first ([tile]: more of its config). */
-    private fun open(theme: String?, dark: Boolean? = true, view: String? = "View", tile: String = "") {
+    /** A page in [theme] with a view in [view], whose card asks first ([card]: more of its config). A button, as a tile takes no theme. */
+    private fun open(theme: String?, dark: Boolean? = true, view: String? = "View", card: String = "") {
         vv = VitroView(activity, store, 0xFF000000.toInt()).apply { holdFirstBuildForStatesMs = 0; useTestSession(callService = { _, _, _, _ -> toggled++ }) }
         vv.setThemes(catalog)
         vv.setUserTheme(theme, dark)
         val viewTheme = view?.let { """"theme": "$it",""" }.orEmpty()
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", $viewTheme "cards": [
-            {"type": "tile", "entity": "light.lamp", $tile "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}}]}]}""")), null)
+            {"type": "button", "entity": "light.lamp", $card "tap_action": {"action": "toggle", "confirmation": {"text": "Sure?"}}}]}]}""")), null)
         activity.setContentView(vv)
         idle()
     }
 
-    private fun tap() { all(vv).filterIsInstance<TileCardView>().single().performClick(); idle() }
+    private fun tap() { all(vv).filterIsInstance<ButtonCardView>().single().performClick(); idle() }
 
     /** [root]'s dialog is drawn in [theme]: its surface, its corners and its title. */
     private fun assertDrawn(what: String, theme: ResolvedTheme, root: View, corners: Float) {
@@ -145,7 +145,7 @@ class DialogThemeTest {
     }
 
     @Test fun aCardsThemeAndItsCardModStayOut() {
-        open("Page", tile = """"theme": "Card", "card_mod": {"style": "ha-card { --card-background-color: #ff0000; --primary-text-color: #00ff00; --ha-dialog-border-radius: 40px; }"},""")
+        open("Page", card = """"theme": "Card", "card_mod": {"style": "ha-card { --card-background-color: #ff0000; --primary-text-color: #00ff00; --ha-dialog-border-radius: 40px; }"},""")
         tap()
         assertDrawn("a question", resolved("Page"), HaConfirmDialog.lastView!!, corners = 6f)
     }
@@ -162,7 +162,7 @@ class DialogThemeTest {
         assertDrawn("light", resolved("Both", dark = false), HaConfirmDialog.lastView!!, corners = 24f)
         assertEquals(0xFFFAFBFC.toInt(), dialogSurface(resolved("Both", dark = false)))
         HaConfirmDialog.lastShown!!.dismiss(); HaConfirmDialog.forget()
-        open("Both", dark = true, view = null, tile = """"theme": "Page",""")
+        open("Both", dark = true, view = null, card = """"theme": "Page",""")
         tap()
         assertDrawn("dark", resolved("Both", dark = true), HaConfirmDialog.lastView!!, corners = 24f)
     }

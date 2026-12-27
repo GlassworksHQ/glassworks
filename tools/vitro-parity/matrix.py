@@ -24,7 +24,6 @@ Names, rooms and states are made up. A case's refs come from the fake HA like an
 `tools/vitro-parity/run.sh --refresh --cases <ids>`.
 """
 import argparse
-import copy
 import json
 import os
 import sys

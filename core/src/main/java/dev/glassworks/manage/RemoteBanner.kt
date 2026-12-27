@@ -37,21 +37,21 @@ class RemoteBanner(
     private val main = Handler(Looper.getMainLooper())
     private var view: View? = null
 
-    /** [who]'s banner, or none for null; null, or why it can't show. */
-    fun show(who: String?, stop: () -> Unit): String? {
+    /** [who]'s banner, or none for null; null, or why it can't show. [watches]: they only look, so the screen stays as it is, dark or on. */
+    fun show(who: String?, watches: Boolean, stop: () -> Unit): String? {
         if (who != null && !Settings.canDrawOverlays(context)) return manageText("manage.remote.noBanner")
-        main.post { put(who, stop) }
+        main.post { put(who, watches, stop) }
         return null
     }
 
-    private fun put(who: String?, stop: () -> Unit) {
+    private fun put(who: String?, watches: Boolean, stop: () -> Unit) {
         view?.let { runCatching { wm.removeView(it) } }
         view = null
-        screen.stayOn(REASON, who != null)
+        screen.stayOn(REASON, who != null && !watches)
         if (who == null) return
         before()
-        screen.wake(REASON)
-        val v = build(context, who, if (touch) stop else null)
+        if (!watches) screen.wake(REASON)
+        val v = build(context, who, if (touch) stop else null, watches)
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, OverlayWindow.type(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
@@ -68,7 +68,7 @@ class RemoteBanner(
         private const val REASON = "remote_control"
 
         /** The banner, also for the mock-ups; [stop] null: the screen takes no tap, so there's no button. */
-        fun build(context: Context, who: String, stop: (() -> Unit)?): View {
+        fun build(context: Context, who: String, stop: (() -> Unit)?, watches: Boolean = false): View {
             val dp = context.resources.displayMetrics.density
             fun px(v: Int) = (v * dp).toInt()
             fun text(s: String, weight: Int) = TextView(context).apply {
@@ -85,7 +85,7 @@ class RemoteBanner(
                 setPadding(px(16), px(6), px(if (stop == null) 16 else 6), px(6))
                 addView(View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(LIVE) } },
                     LinearLayout.LayoutParams(px(9), px(9)).apply { rightMargin = px(10) })
-                addView(text(manageText("manage.remote.banner", "name" to who), Inter.REGULAR).apply { setPadding(0, px(8), 0, px(8)); maxWidth = context.resources.displayMetrics.widthPixels - px(if (stop == null) 90 else 200) }, LinearLayout.LayoutParams(-2, -2))
+                addView(text(if (watches) manageText("manage.remote.watching", "name" to who) else manageText("manage.remote.banner", "name" to who), Inter.REGULAR).apply { setPadding(0, px(8), 0, px(8)); maxWidth = context.resources.displayMetrics.widthPixels - px(if (stop == null) 90 else 200) }, LinearLayout.LayoutParams(-2, -2))
                 if (stop != null) addView(text(manageText("manage.remote.stop"), Inter.MEDIUM).apply {
                     background = GradientDrawable().apply { cornerRadius = 999 * dp; setColor(BUTTON) }
                     gravity = Gravity.CENTER

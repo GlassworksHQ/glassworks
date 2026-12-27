@@ -1,9 +1,9 @@
 // The RockUSB loader and installer link (src/rockusb.ts) on rockusb's simulated Loader, with a made-up layout and a
 // made-up temporary loader: what is read before the first write, that Copy B is never written, that every write is read
 // back, and what each refuses. Names no frame: a frame brings its layout and its loader patch.
-import { RockUsbDevice, SECTOR_SIZE, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
+import { Opcode, RockUsbDevice, SECTOR_SIZE, patchUbootReadLimit, type RockUsbTransport } from '@glassworks/rockusb';
 import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/fakes';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
 import type { Recipe } from '../src/recipe';
 import { RockUsbInstaller, RockUsbLoader, copyAState, type RockUsbLayout } from '../src/rockusb';
@@ -63,8 +63,54 @@ describe('the loader and the link', () => {
     expect(d.fake.unlocked).toBe(true);
   });
 
-  it('through InstallFlow: backs up, writes boot whole, puts Copy A back, and undo restores it all', async () => {
+  it('still reports an explicit reset failure after verifying the loader', async () => {
     const d = await device();
+    const loader = new RockUsbLoader(d.t);
+    await loader.read(LAYOUT, make);
+    d.fake.faults = { failOpcode: Opcode.ResetDevice, cswStatus: 1 };
+    await expect(loader.unlock(LAYOUT, () => {})).rejects.toThrow(/CSW status 1/);
+  });
+
+  async function installer() {
+    const d = await device();
+    const loader = new RockUsbLoader(d.t);
+    await loader.read(LAYOUT, make);
+    await loader.unlock(LAYOUT, () => {});
+    const link = await RockUsbInstaller.open(d.t, LAYOUT, make);
+    return { d, link };
+  }
+
+  it.each([false, true])('closes the installer after reset (malformed reply: %s)', async (malformed) => {
+    const { d, link } = await installer();
+    d.t.close = vi.fn(async () => {});
+    d.fake.faults = { failOpcode: Opcode.ResetDevice, badCswSignature: malformed };
+    if (malformed) await expect(link.reboot()).rejects.toThrow(/bad signature/);
+    else await link.reboot();
+    expect(d.t.close).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['read', 'restart'])('keeps the right failure if loader recovery gets a malformed %s reply', async (stage) => {
+    const { d, link } = await installer();
+    const plan = { parts: ['boot'], restore: ['boot'], idPrefix: 'b', db: 'b', isPatched: async () => false };
+    const logs: string[] = [];
+    d.fake.faults = { failOpcode: stage === 'read' ? Opcode.ReadLba : Opcode.ResetDevice, badCswSignature: true };
+    const undo = restoreFromBackup(plan, link, new Map(), (s) => logs.push(s), undefined, async (fb) => {
+      await fb.flashVerified('uboot_a', d.stock);
+      await fb.reboot();
+    });
+    if (stage === 'read') {
+      await expect(undo).rejects.toThrow(/couldn't automatically restore.*bad signature/);
+      expect(d.fake.resetLog).toEqual([0]);
+    } else {
+      await expect(undo).rejects.toThrow(/^this backup is missing boot$/);
+      expect(logs.some((s) => s.includes('bad signature'))).toBe(true);
+      expect(equal(d.copyA(), d.stock)).toBe(true);
+    }
+  });
+
+  it.each([false, true])('backs up, installs and restores through InstallFlow (malformed restart replies: %s)', async (malformed) => {
+    const d = await device();
+    d.fake.faults = { failOpcode: Opcode.ResetDevice, badCswSignature: malformed };
     const bootSize = LAYOUT.parts.boot!.sectors * SECTOR_SIZE;
     await new RockUsbDevice(d.fake).writeLba(0xc800, new Uint8Array(bootSize).fill(7));
     const recipe: Recipe<'x', unknown, object, RockUsbLoader> = {
@@ -79,7 +125,8 @@ describe('the loader and the link', () => {
     };
     const saved: Map<string, Uint8Array>[] = [];
     const progress: string[] = [];
-    const ui: FlowUi = { log: () => {}, progress: (p) => progress.push(p.phase), partition: () => {}, ask: (_k, a) => a() };
+    const logs: string[] = [];
+    const ui: FlowUi = { log: (s) => logs.push(s), progress: (p) => progress.push(p.phase), partition: () => {}, ask: (_k, a) => a() };
     const link = () => RockUsbInstaller.open(d.t, LAYOUT, make);
     const deps = {
       asset: async () => new Uint8Array(), hasAsset: async () => false, key: { publicKey: 'QAAAA' } as never, sleep: async () => {},
@@ -99,7 +146,9 @@ describe('the loader and the link', () => {
     // undo
     const again = new InstallFlow(recipe, deps, ui);
     await again.bootFromFel(new RockUsbLoader(d.t));
-    await restoreFromBackup(recipe.backup, await again.connectFastboot(), saved[0]!, () => {});
+    await restoreFromBackup(recipe.backup, await again.connectFastboot(), saved[0]!, ui.log);
+    expect(d.fake.resetLog).toEqual([0, 0, 0, 0]);
+    expect(logs.filter((s) => /verified.*restart.*bad signature.*turn the power off and on/i.test(s))).toHaveLength(malformed ? 4 : 0);
     expect(d.fake.rawSectors(0xc800, LAYOUT.parts.boot!.sectors).every((b) => b === 7)).toBe(true);
     expect(equal(d.copyA(), d.stock)).toBe(true);
     expect(d.writes.some((lba) => lba >= 0x4000 + COPY / SECTOR_SIZE && lba < 0x4000 + 2 * COPY / SECTOR_SIZE)).toBe(false);

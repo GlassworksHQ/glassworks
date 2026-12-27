@@ -33,6 +33,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.testing.PasswordDots
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -197,6 +198,22 @@ class HaCodeDialogTest {
         toggle.performClick()
         assertEquals(InputType.TYPE_CLASS_NUMBER, view.codeInput.inputType)
         assertEquals("Hide password", toggle.contentDescription)
+    }
+
+    @Test fun aCodeStandsAsDotsUntilItIsShown() {
+        ask("text")
+        PasswordDots.check("a text code", HaCodeDialog.lastView!!.codeInput)
+        HaCodeDialog.lastView!!.cancelButton!!.performClick()
+        idle()
+        ask("number")
+        val view = HaCodeDialog.lastView!!
+        PasswordDots.check("a number code", view.codeInput)
+        val toggle = all(view).single { it.contentDescription == "Show password" }
+        toggle.performClick()
+        view.codeInput.setText("1234")
+        assertEquals("shown when asked", "1234", PasswordDots.drawn(view.codeInput))
+        toggle.performClick()
+        PasswordDots.check("hidden again", view.codeInput)
     }
 
     @Test fun closingItCancelsOnceAndSendsNothing() {

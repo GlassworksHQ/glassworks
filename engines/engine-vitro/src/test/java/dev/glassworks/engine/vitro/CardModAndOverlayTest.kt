@@ -385,10 +385,10 @@ class CardModAndOverlayTest {
         val css = ":host(.hero) ha-card { position: fixed; top: 0; left: 0; width: 132px }"
         vv.setThemes(ThemeCatalog(themes = mapOf("pinned" to ThemeCatalog.ThemeDefinition(mapOf("card-mod-theme" to "pinned", "card-mod-card" to css)))))
         val dashboard = """{"views":[{"type":"sections","sections":[{"type":"grid","cards":[
-            {"type":"tile","theme":"pinned","entity":"light.room","card_mod":{"class":"hero"}}
+            {"type":"button","theme":"pinned","entity":"light.room","card_mod":{"class":"hero"}}
         ]}]}]}"""
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject(dashboard)), null)
-        assertEquals(1, vv.overlayLayer.all().filterIsInstance<TileCardView>().size)
+        assertEquals(1, vv.overlayLayer.all().filterIsInstance<dev.glassworks.engine.vitro.cards.ButtonCardView>().size)
     }
 
     @Test

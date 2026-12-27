@@ -21,9 +21,12 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
+import dev.glassworks.engine.vitro.theme.CssLength
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.SmallPicture
@@ -556,14 +559,16 @@ internal object EntityRowSupport {
     /** HA's `darkBrandUrl`: a brand's image (an `update`'s picture) in the variant for a dark theme; any other URL as it is. */
     fun darkBrandUrl(url: String): String = if (BRAND_URL.matches(url)) BRAND_IMAGE.replaceFirst(url, "/dark_") else url
 
-    /**
-     * A `state-badge` picture's corners, CSS px (`getClass`): none for an `update`, 8% of its 40 px for a `media_player`
-     * (`has-media-image`), `--ha-picture-border-radius`'s 12 for the rest (`has-image`).
-     */
-    fun badgeCorners(entityId: String): Float = when (entityId.substringBefore('.')) {
-        "update" -> 0f
-        "media_player" -> 3.2f
-        else -> 12f
+    /** state-badge.ts getClass: cameras moved from media to ordinary pictures when those stopped being circles. */
+    fun badgeCorners(ctx: VitroCardContext, entityId: String): Float {
+        fun radius(name: String) = CssLength.parse(ctx.cssVar(name))?.toDp(40f)?.coerceIn(0f, 20f)
+        val domain = entityId.substringBefore('.')
+        val modern = HaRelease.has(HaChange.STATE_BADGE_PICTURE_CORNERS, ctx.haConfig())
+        return when {
+            domain == "update" -> radius("ha-border-radius-square") ?: 0f
+            domain == "media_player" || domain == "camera" && !modern -> radius("state-badge-with-media-image-border-radius") ?: 3.2f
+            else -> radius("state-badge-with-image-border-radius") ?: if (modern) radius("ha-picture-border-radius") ?: 12f else 20f
+        }
     }
 
     /** Draws a 40×40 cover-scaled `state-badge` image, its corners rounded ([badgeCorners]), on its owner's Canvas. */
@@ -680,7 +685,7 @@ internal object EntityRowSupport {
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
-            textView(ctx, 14f, labelColor, Inter.MEDIUM).apply {
+            textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
                 // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
                 val linePx = 22.4f * ctx.dp * ctx.theme.fontScale

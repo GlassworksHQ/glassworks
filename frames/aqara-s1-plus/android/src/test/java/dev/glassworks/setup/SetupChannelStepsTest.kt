@@ -27,6 +27,7 @@ import dev.glassworks.radio.RadioController
 import dev.glassworks.radio.TestInit
 import java.io.File
 import dev.glassworks.radio.runningRadio
+import dev.glassworks.ui.LightInPlace
 
 /**
  * Setup without the screen: every pane step the S1 has (its real definitions, with a radio controller
@@ -38,6 +39,8 @@ import dev.glassworks.radio.runningRadio
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class SetupChannelStepsTest {
+    @get:Rule val lightInPlace = LightInPlace()
+
 
     @get:Rule val tmp = TemporaryFolder()
 

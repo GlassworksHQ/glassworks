@@ -13,7 +13,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.CardStates
@@ -304,7 +303,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
     }
     // isFillViewport makes the row at least as wide as the screen, so the gravity places the pills while they fit;
     // once they don't, the row grows and scrolls.
-    val row = LinearLayout(context).apply {
+    val row = MirrorLinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         this.gravity = gravity
         gapBetweenShown(px(8f), vertical = false)
@@ -314,10 +313,7 @@ internal fun VitroView.buildBadgeBar(badges: List<CardConfig>, ctx: VitroCardCon
         val pill = buildBadge(badge, ctx) ?: continue
         row.addView(wrapVisibility(badge, pill, ctx), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
-    val scroll = HorizontalScrollView(context).apply {
-        isHorizontalScrollBarEnabled = false
-        isFillViewport = true
-    }
+    val scroll = BadgeScroll(context)
     scroll.addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     return scroll
 }

@@ -578,4 +578,146 @@ class PictureElementsPart2Test {
         assertEquals("bordered ElementBox: background: transparent after color ends up transparent", Color.TRANSPARENT, bgColorOf(7))
         assertEquals("bordered ElementBox: invalid background does not wipe earlier color", Color.parseColor("#2e7d32"), bgColorOf(8))
     }
+
+    @Test
+    fun builtInFacesRequireMatching1900By500MetricsElseFallBack() {
+        val size = 18.9f
+        // Android 10's DroidSansMono (1900/500) -> 23 px normal line (typoLine 2191/2048 * 18.9 = 20.22 < 18+5 = 23).
+        val monoFit = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(
+            size * 1900f / 2048f, size * 500f / 2048f, size, Typeface.MONOSPACE,
+        )
+        assertEquals("DroidSansMono 1900/500 uses built-in entry (23 px)", 23f, monoFit[0], 0.01f)
+        // Android 10's NotoSerif (1900/500) -> 26 px normal line (typoLine 2789/2048 * 18.9 = 25.74 -> 26).
+        val serifFit = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(
+            size * 1900f / 2048f, size * 500f / 2048f, size, Typeface.SERIF,
+        )
+        assertEquals("NotoSerif 1900/500 uses built-in entry (26 px)", 26f, serifFit[0], 0.01f)
+
+        // Another panel's monospace font (e.g. CutiveMono 1697/558) under Typeface.MONOSPACE must NOT use DroidSansMono's
+        // OS/2 typo line: it falls back to its own hhea ceil(a) + ceil(d) (16 + 6 = 22 px).
+        val otherMono = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(
+            size * 1697f / 2048f, size * 558f / 2048f, size, Typeface.MONOSPACE,
+        )
+        assertEquals("non-1900/500 monospace falls back to own hhea (22 px)", 22f, otherMono[0], 0.01f)
+
+        // Even a font whose ascent matches 1900/2048 (e.g. 1901/483) with a different descent must not borrow
+        // DroidSansMono OR fall through to Roboto's 1.31885 em typo line (25 px): it falls back to ceil(17.54)+ceil(4.46)=23 px.
+        val sameAscentDiffDescent = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(
+            size * 1901f / 2048f, size * 483f / 2048f, size, Typeface.MONOSPACE,
+        )
+        assertEquals("mismatched descent under Typeface.MONOSPACE falls back to own hhea (23 px), not Roboto (25 px)", 23f, sameAscentDiffDescent[0], 0.01f)
+        val serifDiffDescent = dev.glassworks.engine.vitro.cards.CssLineBoxSpan.normalLine(
+            size * 1900f / 2048f, size * 400f / 2048f, size, Typeface.SERIF,
+        )
+        assertEquals("mismatched descent under Typeface.SERIF falls back to own hhea (22 px), not NotoSerif (26 px)", 22f, serifDiffDescent[0], 0.01f)
+    }
+
+    @Test
+    fun stateBadgeValueAndLabelUseWebFontPrimaryMetricsNotElegantFallback() {
+        // Grok on #4543: valuePaint and labelPaint use cssTypeface (isElegantTextHeight = true), so paint.fontMetrics
+        // returns Android's fixed 1900/500 elegant metrics instead of a web font's own primaryMetrics.
+        served["$base/local/badge.css"] = """@font-face { font-family: "PacificoBadge"; src: url("/local/pacifico.ttf") format("truetype"); font-weight: 400; font-style: normal; }""".toByteArray()
+        served["$base/local/pacifico.ttf"] = pacificoFile.readBytes()
+
+        store.putLocal(EntityState("sensor.p1", "74", mapOf("unit_of_measurement" to "%", "friendly_name" to "Normal")))
+        store.putLocal(EntityState("sensor.p2", "unavailable", mapOf("friendly_name" to "BigLabel")))
+
+        val view = VitroView(activity, store, 0).apply {
+            useTestSession(haBase = base)
+            resourcesList = listOf(LovelaceResource("/local/badge.css", "css"))
+            hideHeader = true
+        }
+        activity.setContentView(view)
+        view.setDashboard(
+            LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{
+                        "views": [{
+                            "cards": [{
+                                "type": "picture-elements",
+                                "image": "/x.png",
+                                "elements": [
+                                    {"type": "state-badge", "entity": "sensor.p1", "style": {"left": "30%", "top": "50%", "font-family": "PacificoBadge, sans-serif"}},
+                                    {"type": "state-badge", "entity": "sensor.p2", "style": {"left": "70%", "top": "50%", "font-family": "PacificoBadge, sans-serif"}}
+                                ]
+                            }]
+                        }]
+                    }""",
+                ),
+            ),
+            null,
+        )
+        drainFonts()
+        view.measure(MeasureSpec.makeMeasureSpec(600, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(600, MeasureSpec.AT_MOST))
+        view.layout(0, 0, view.measuredWidth, view.measuredHeight)
+
+        val badges = all(view).filterIsInstance<PictureStateBadge>()
+        assertEquals(2, badges.size)
+        val pacifico = VitroFonts.typeface(activity, 400, 18.9f, fontFamily = "PacificoBadge, sans-serif")
+        assertNotEquals("PacificoBadge loaded", VitroFonts.system(400), pacifico)
+
+        // Probe Pacifico's primary metrics vs Android's fixed elegant metrics at value (18.9 px), label (10.5 px), and big label (9.45 px).
+        fun probe(sizeCss: Float): Pair<android.graphics.Paint.FontMetrics, android.graphics.Paint.FontMetrics> {
+            val p = android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                textSize = sizeCss * dp
+                typeface = pacifico
+                isElegantTextHeight = false
+            }
+            val primary = p.fontMetrics
+            p.isElegantTextHeight = true
+            val elegant = p.fontMetrics
+            return primary to elegant
+        }
+
+        val (valPrimary, valElegant) = probe(18.9f)
+        val (lblPrimary, lblElegant) = probe(10.5f)
+        val (bigPrimary, bigElegant) = probe(10.5f * 0.9f)
+        val inner = 52.5f * dp
+        val ring = 2.1f * dp
+        val expectedValY = ring + (inner - (-valPrimary.ascent + valPrimary.descent)) / 2f + -valPrimary.ascent
+        val elegantValY = ring + (inner - (-valElegant.ascent + valElegant.descent)) / 2f + -valElegant.ascent
+        assertTrue(
+            "Pacifico primary value baseline ($expectedValY) differs from Android elegant ($elegantValY)",
+            kotlin.math.abs(expectedValY - elegantValY) > 1f,
+        )
+
+        fun drawAndCaptureBaselines(badge: PictureStateBadge): Map<String, Float> {
+            val out = LinkedHashMap<String, Float>()
+            val bmp = Bitmap.createBitmap(badge.measuredWidth.coerceAtLeast(1), badge.measuredHeight.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+            val canvas = object : android.graphics.Canvas(bmp) {
+                override fun drawText(text: String, x: Float, y: Float, paint: android.graphics.Paint) {
+                    out[text.trimStart('\u200E', '\u200F')] = y
+                    super.drawText(text, x, y, paint)
+                }
+            }
+            badge.draw(canvas)
+            return out
+        }
+
+        val normalDrawn = drawAndCaptureBaselines(badges[0])
+        assertEquals("badge value baseline uses Pacifico primaryMetrics", expectedValY, requireNotNull(normalDrawn["74"]), 0.05f)
+
+        val line = 10.5f * dp
+        val lblBottom = (ring + inner) + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-lblPrimary.ascent, lblPrimary.descent, line, line, pacifico)
+        val lblH = (10.5f + 56.7f * 0.09f + 56.7f * 0.08f) * dp
+        val expectedLblY = (lblBottom - lblH) + 56.7f * 0.09f * dp + (line - (-lblPrimary.ascent + lblPrimary.descent)) / 2f + -lblPrimary.ascent
+        val elegantLblBottom = (ring + inner) + dev.glassworks.engine.vitro.cards.CssLineBoxSpan.geckoAbove(-lblElegant.ascent, lblElegant.descent, line, line, pacifico)
+        val elegantLblY = (elegantLblBottom - lblH) + 56.7f * 0.09f * dp + (line - (-lblElegant.ascent + lblElegant.descent)) / 2f + -lblElegant.ascent
+        assertTrue(
+            "Pacifico primary label baseline ($expectedLblY) differs from Android elegant ($elegantLblY)",
+            kotlin.math.abs(expectedLblY - elegantLblY) > 1f,
+        )
+        assertEquals("badge label baseline uses Pacifico primaryMetrics", expectedLblY, requireNotNull(normalDrawn["%"]), 0.05f)
+
+        val bigDrawn = drawAndCaptureBaselines(badges[1])
+        val bigH = (10.5f + 56.7f * 0.10f + 56.7f * 0.07f) * dp
+        val expectedBigY = (lblBottom - bigH) + 56.7f * 0.10f * dp + (line - (-bigPrimary.ascent + bigPrimary.descent)) / 2f + -bigPrimary.ascent
+        val elegantBigY = (elegantLblBottom - bigH) + 56.7f * 0.10f * dp + (line - (-bigElegant.ascent + bigElegant.descent)) / 2f + -bigElegant.ascent
+        assertTrue(
+            "Pacifico primary .big label baseline ($expectedBigY) differs from Android elegant ($elegantBigY)",
+            kotlin.math.abs(expectedBigY - elegantBigY) > 1f,
+        )
+        val bigText = bigDrawn.keys.first { it != "—" }
+        assertEquals("badge .big label baseline uses Pacifico primaryMetrics", expectedBigY, requireNotNull(bigDrawn[bigText]), 0.05f)
+    }
 }

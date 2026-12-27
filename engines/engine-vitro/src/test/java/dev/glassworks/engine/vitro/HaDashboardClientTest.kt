@@ -3633,6 +3633,190 @@ class HaDashboardClientTest {
         awaitCondition("generated for the new config") { server.commands("frontend/get_system_data").size > asked }
     }
 
+    private fun homeWithEnergy() {
+        server.haConfig.put("state", "RUNNING").put("components", JSONArray().put("energy").put("usage_prediction"))
+        server.otherPanels = mapOf("home" to "home", "energy" to "energy")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"}]}""")
+    }
+
+    @Test fun aLateEnergyAnswerCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = false)
+
+    @Test fun aNewGenerationCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = true)
+
+    private fun homeDeliveryOrder(regenerate: Boolean) {
+        homeWithEnergy()
+        server.holdTypes += "energy/get_prefs"
+        server.holdTypes += "usage_prediction/common_control"
+        val clock = ManualClock()
+        val c = newClient(clock = clock)
+        val gen = generatedOf(c)
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val resume = java.util.concurrent.CountDownLatch(1)
+        var timerThread: Thread? = null
+        fun readerPastReply(): Thread {
+            val seen = java.util.concurrent.CompletableFuture<Thread>()
+            transportOf(c).request(JSONObject().put("type", "get_config")) { seen.complete(Thread.currentThread()) }
+            return seen.get(10, TimeUnit.SECONDS)
+        }
+        gen.beforeHomeDelivery = {
+            gen.beforeHomeDelivery = null
+            timerThread = Thread.currentThread()
+            entered.countDown()
+            resume.await(15, TimeUnit.SECONDS)
+        }
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("overview waiting for predictions", tick = { clock.advance(0) }) {
+            server.commands("usage_prediction/common_control").isNotEmpty()
+        }
+        server.release("usage_prediction/common_control")
+        readerPastReply()
+        val timer = Thread { clock.advance(200) }
+        timer.start()
+        try {
+            assertTrue("timer reached delivery", entered.await(10, TimeUnit.SECONDS))
+            server.release("energy/get_prefs")
+            if (regenerate) {
+                server.holdTypes += "usage_prediction/common_control"
+                val security = JSONObject().put("alert_entities", JSONArray())
+                server.systemData["security"] = security
+                server.pushEvent(server.lastId("frontend/subscribe_system_data")!!, JSONObject().put("value", security))
+                awaitCondition("second generation") { server.commands("usage_prediction/common_control").size == 2 }
+                server.release("usage_prediction/common_control")
+            }
+            // A reply on the socket after the energy or prediction reply proves that the reader got past it.
+            assertTrue(timerThread !== readerPastReply())
+            assertTrue("nothing overtook the timer", listener.configs.isEmpty())
+        } finally {
+            resume.countDown()
+            timer.join(10_000)
+        }
+        awaitCondition("Home including energy") { listener.configs.size == 2 }
+        assertFalse(listener.configs.first().second.source!!.contains("/energy?"))
+        assertTrue(listener.configs.last().second.source!!.contains("/energy?"))
+    }
+
+    @Test fun anAreaAddedAfterTheEarlyReadsIsInTheNextHome() {
+        homeWithEnergy()
+        server.holdTypes += "frontend/get_system_data"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("early reads answered") {
+            "get_states" in server.answered && server.answered.count { it == "config/floor_registry/list" } >= 2
+        }
+        val before = server.commands("config/area_registry/list").size
+        server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Lounge"},{"area_id":"studio","name":"Studio"}]""")
+        server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated").put("data", JSONObject()))
+        awaitCondition("registry refreshed while Home options are held") { server.commands("config/area_registry/list").size > before }
+        server.release("frontend/get_system_data")
+        awaitCondition("Home regenerated with Studio") {
+            server.commands("get_states").size >= 2 && listener.configs.lastOrNull()?.second?.views?.any { it.path == "areas-studio" } == true
+        }
+    }
+
+    @Test fun homeStartsIndependentReadsBeforeItsOptionsArrive() {
+        homeWithEnergy()
+        server.holdTypes += "frontend/get_system_data"
+        val c = newClient()
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("both system data requests and all independent overview reads") {
+            server.commands("frontend/get_system_data").size >= 2 && server.commands("get_states").isNotEmpty() &&
+                server.commands("config/floor_registry/list").size >= 2 && server.commands("energy/get_prefs").isNotEmpty()
+        }
+        assertTrue(listener.configs.isEmpty())
+        assertTrue(server.commands("usage_prediction/common_control").isEmpty())
+        server.release("frontend/get_system_data")
+        awaitCondition("overview including the grid") { listener.configs.firstOrNull()?.second?.source?.contains("/energy?") == true }
+        assertEquals("registry feed plus one ordered overview list", 2, server.commands("config/floor_registry/list").size)
+        for (cmd in listOf("get_states", "energy/get_prefs", "usage_prediction/common_control")) {
+            assertEquals(cmd, 1, server.commands(cmd).size)
+        }
+        assertEquals(1, listener.configs.size)
+    }
+
+    @Test fun slowEnergyCannotBlockHomeAndItsLateAnswerAddsTheSummaryWithoutAnotherRead() {
+        homeWithEnergy()
+        server.systemData["home"] = JSONObject().put("hide_suggested_entities", true)
+        server.holdTypes += "energy/get_prefs"
+        connected(dashboardPath = "home")
+        val first = listener.configs.single().second
+        assertFalse(first.source!!.contains("/energy?"))
+        assertTrue(server.commands("usage_prediction/common_control").isEmpty())
+        server.release("energy/get_prefs")
+        awaitCondition("grid summary on the later config") { listener.configs.last().second.source!!.contains("/energy?") }
+        assertEquals(2, listener.configs.size)
+        assertFalse(first.views.first().raw.toString().contains("/energy?"))
+        assertEquals(1, server.commands("get_states").size)
+        assertEquals(1, server.commands("energy/get_prefs").size)
+    }
+
+    @Test fun homeGivesEnergyOneRegenerationWindowAndIgnoresALateAnswerAfterLeaving() {
+        homeWithEnergy()
+        val clock = ManualClock()
+        server.holdTypes += "energy/get_prefs"
+        val c = newClient(clock = clock)
+        c.subscribeViewEntities(null)
+        c.start("home")
+        awaitCondition("Home strategy ready to run", tick = { clock.advance(0) }) {
+            "usage_prediction/common_control" in server.answered && clock.hasTaskDueIn(200L)
+        }
+        clock.advance(199L)
+        assertTrue(listener.configs.isEmpty())
+        clock.advance(1L)
+        awaitCondition("Home without the slow answer") { listener.configs.size == 1 }
+        c.fetchDashboard("wall-test")
+        awaitCondition("other dashboard") { listener.configs.last().first == "wall-test" }
+        server.release("energy/get_prefs")
+        server.energyPrefs = JSONObject().put("energy_sources", JSONArray())
+        c.fetchDashboard("home")
+        awaitCondition("Home with fresh preferences", tick = { clock.advance(0) }) {
+            listener.configs.last().first == "home"
+        }
+        assertFalse(listener.configs.last().second.source!!.contains("/energy?"))
+        assertEquals(listOf("home", "wall-test", "home"), listener.configs.map { it.first })
+        assertEquals(2, server.commands("energy/get_prefs").size)
+    }
+
+    @Test fun eachHomeGenerationConsumesItsOwnPreload() {
+        homeWithEnergy()
+        connected(dashboardPath = "home")
+        assertTrue(listener.configs.single().second.source!!.contains("/energy?"))
+        server.energyPrefs = JSONObject().put("energy_sources", JSONArray())
+        server.haConfig = JSONObject(server.haConfig.toString()).put("location_name", "Elsewhere")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("regenerated without the grid") { !listener.configs.last().second.source!!.contains("/energy?") }
+        assertEquals(2, server.commands("energy/get_prefs").size)
+        assertEquals(2, listener.configs.size)
+    }
+
+    @Test fun refusedEnergyIsOptionalAndTheNextConnectionReadsItAgain() {
+        homeWithEnergy()
+        val prefs = server.energyPrefs
+        server.energyPrefs = null
+        connected(dashboardPath = "home")
+        assertFalse(listener.configs.single().second.source!!.contains("/energy?"))
+        server.energyPrefs = prefs
+        server.dropConnection()
+        awaitConnection(2, "grid summary from the new connection") { listener.configs.last().second.source!!.contains("/energy?") }
+        assertEquals(2, server.commands("energy/get_prefs").size)
+        assertEquals(2, server.commands("get_states").size)
+    }
+
+    @Test fun startingAndRecoveryHomeAskForNoOverviewInputs() {
+        homeWithEnergy()
+        server.haConfig.put("state", "NOT_RUNNING")
+        connected(dashboardPath = "home")
+        server.haConfig.put("state", "RUNNING").put("recovery_mode", true)
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("recovery") { listener.configs.last().second.source!!.contains("recovery-mode") }
+        assertEquals("only the registry feed", 1, server.commands("config/floor_registry/list").size)
+        for (cmd in listOf("get_states", "energy/get_prefs", "usage_prediction/common_control")) {
+            assertTrue(cmd, server.commands(cmd).isEmpty())
+        }
+    }
+
     /**
      * The Home panel opening on a connection is generated once, as HA's `ha-panel-home` generates once from `_setup`
      * (after `_loadConfig`): the connection's first config and panels, the registry feed's first answer and the

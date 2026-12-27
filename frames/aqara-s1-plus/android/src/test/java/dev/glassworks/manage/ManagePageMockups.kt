@@ -103,6 +103,10 @@ class ManagePageMockups {
         val remote = b.get(ManageRemote.PATH)
         save("14-remote", remote)
         File(System.getProperty("s1.mockupDir")!!, "manage/14-remote.csp").writeText(remote.headers.getValue("Content-Security-Policy"))
+        // The Overview for someone who may watch; overview-shots.mjs runs its script against a fake panel.
+        val live = b.get("/")
+        save("17-overview-live", live)
+        File(System.getProperty("s1.mockupDir")!!, "manage/17-overview-live.csp").writeText(live.headers.getValue("Content-Security-Policy"))
         // The QR flow and back: the done page offers Manage; signed in, every QR page's header leads back.
         save("10-qr-done", anon.get("/callback"))
         save("10b-qr-done-signed-in", b.get("/callback"))

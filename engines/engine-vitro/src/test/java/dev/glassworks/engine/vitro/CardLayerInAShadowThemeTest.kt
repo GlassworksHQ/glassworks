@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Path
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -119,15 +120,26 @@ class CardLayerInAShadowThemeTest {
         assertEquals("and again once it has none", 1, layers())
     }
 
-    /** From Android 9 the shadow shows: a layer or the outline would cut it, so the card has neither, and only the content that reaches the corners is clipped. */
+    /**
+     * From Android 9 the shadow shows. What the cards stand on draws it, so they keep their layers. One that lies on another draws its
+     * own: a layer or the outline would cut it, so it has neither, and only the content that reaches the corners is clipped.
+     */
     @Config(sdk = [28])
     @Test fun whereTheShadowShowsItStaysWhole() {
         val cards = cards("transparent")
-        assertTrue("each draws its own", cards.all { it.drawsShadow })
-        assertEquals("no layer", List(3) { View.LAYER_TYPE_NONE }, cards.map { it.layerType })
+        assertTrue("none draws its own", cards.none { it.drawsShadow || it.elevation > 0f })
+        assertEquals("each card's layer", List(3) { View.LAYER_TYPE_HARDWARE }, cards.map { it.layerType })
+        val (first, _, picture) = cards
+        fun at(c: View) = Rect(0, 0, c.width, c.height).also { view.offsetDescendantRectToMyCoords(c, it) }
+        picture.translationX = (at(first).left - at(picture).left).toFloat()
+        picture.translationY = (at(first).top - at(picture).top).toFloat()
+        settle()
+        assertTrue("on another, it draws its own", picture.drawsShadow)
+        assertEquals("no layer", View.LAYER_TYPE_NONE, picture.layerType)
         // A card settles it as it's drawn.
         view.draw(Clips())
-        assertTrue("nor an outline to cut it", cards.none { it.clipToOutline })
+        assertTrue("nor an outline to cut it", !picture.clipToOutline)
+        assertEquals("the others as before", List(2) { View.LAYER_TYPE_HARDWARE }, cards.take(2).map { it.layerType })
     }
 
     /** An elevation is drawn past the card's edges: a layer would cut it. */

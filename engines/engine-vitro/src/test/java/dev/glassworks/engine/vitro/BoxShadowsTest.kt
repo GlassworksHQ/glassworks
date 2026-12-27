@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -19,14 +20,18 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -142,6 +147,117 @@ class BoxShadowsTest {
         for ((x, y) in listOf(62 to 62, 257 to 62, 62 to 170, 257 to 170)) assertTrue("not past its corner at $x, $y", bmp.getPixel(x, y).let { abs(Color.green(it) - Color.red(it)) < 8 })
     }
 
+    private fun paintedRadius(declaration: String): Bitmap {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { background: red; border: none; box-shadow: none; $declaration }")
+        return drawn(card)
+    }
+
+    @Test fun aCardRadiusVariableKeepsItsPhysicalCornersOnARightToLeftPage() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val b = paintedRadius("--ha-card-border-radius: 25% 0 / 40% 0")
+            assertEquals(listOf(Color.WHITE, Color.RED, Color.RED, Color.WHITE),
+                listOf(63 to 63, 256 to 63, 63 to 156, 256 to 156).map { (x, y) -> b.getPixel(x, y) })
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    @Test fun aCalculatedRadiusUsesTheResultOnEveryCorner() {
+        val ten = paintedRadius("border-radius: 10px")
+        for (value in listOf("calc(20px / 2)", "calc(6px + 4px)")) {
+            assertTrue(value, ten.sameAs(paintedRadius("border-radius: $value")))
+        }
+    }
+
+    @Test fun anInvalidSlashLeavesThePreviousRadiusOrTheTheme() {
+        val theme = paintedRadius("")
+        val large = paintedRadius("border-radius: 28px")
+        for (value in listOf("4px /", "4px / / 4px", "4px / 5px / 6px")) {
+            assertTrue(value, large.sameAs(paintedRadius("border-radius: 28px; border-radius: $value !important")))
+            assertTrue(value, theme.sameAs(paintedRadius("border-radius: $value")))
+        }
+    }
+
+    @Test fun aCardModClipsTheGradientAndItsChildAgainWhenTheCornersChange() {
+        val card = CardSurface(ctx)
+        fun style(radius: String) = card.applyStyleCss("ha-card { background: linear-gradient(red, red); border: none; border-radius: $radius; }")
+        style("25% 0 / 40% 0")
+        lay(card, 200, 100)
+        fun corners(): List<Int> {
+            val bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bmp))
+            return listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96).map { (x, y) -> bmp.getPixel(x, y) }
+        }
+        assertEquals(listOf(0, Color.RED, Color.RED, 0), corners())
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        lay(card, 200, 100)
+        assertEquals(listOf(0, Color.GREEN, Color.GREEN, 0), corners())
+        style("0 40px")
+        assertEquals(listOf(Color.GREEN, 0, 0, Color.GREEN), corners())
+        card.makeSeamless(keepBackground = true, keepRadius = false)
+        assertEquals(List(4) { Color.GREEN }, corners())
+    }
+
+    /** The path clips paid for by one recording, including any the card applies to its children. */
+    private fun clips(card: CardSurface): Int {
+        val canvas = object : Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)) {
+            var paths = 0
+            override fun clipPath(path: Path): Boolean { paths++; return super.clipPath(path) }
+        }
+        card.draw(canvas)
+        return canvas.paths
+    }
+
+    @Test fun unevenCornersOnlyClipContentThatReachesTheirArcs() {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { border: none; border-radius: 20px 4px; box-shadow: none; }")
+        applyHaRipple(card, 12f, true)
+        val child = View(activity).apply { setBackgroundColor(Color.GREEN) }
+        val params = FrameLayout.LayoutParams(12, 12)
+        card.addView(child, params)
+        fun at(x: Int, y: Int): Int {
+            params.leftMargin = x
+            params.topMargin = y
+            child.layoutParams = params
+            lay(card, 200, 100)
+            return clips(card)
+        }
+        assertEquals("inset content and the card's own ripple", 0, at(16, 16))
+        assertEquals("clear of the small corner", 0, at(185, 3))
+        assertEquals("inside the large corner", 1, at(3, 3))
+        assertEquals("inset again", 0, at(16, 16))
+        card.applyStyleCss("ha-card { border: none; border-radius: 90% 0 / 80% 0; box-shadow: none; }")
+        assertEquals("an arc past the middle of the card", 1, at(55, 3))
+    }
+
+    @Test fun aPercentageThatMakesACircleUsesTheRoundOutlineUntilTheCardResizes() {
+        val card = CardSurface(ctx)
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        fun check(radius: String, width: Int, paths: Int, outline: Float) {
+            card.applyStyleCss("ha-card { border: none; border-radius: $radius; box-shadow: none; }")
+            lay(card, width, 100)
+            assertEquals("$radius at $width", paths, clips(card))
+            assertEquals("$radius at $width", paths == 0, card.clipToOutline)
+            if (paths == 0) assertEquals(outline, OutlineClip.clipRadius(card), 0f)
+        }
+        check("10px 10px / 10px", 200, 0, 10f)
+        check("50%", 100, 0, 50f)
+        check("50%", 200, 1, 0f)
+        check("50%", 100, 0, 50f)
+    }
+
+    @Test @Config(sdk = [27]) fun onAnOlderPanelAWideBlurOnUnevenCornersKeepsElevation() {
+        fun shadow(fill: String, radius: String) = tile("ha-card { background: $fill; border-radius: $radius; box-shadow: 0 0 60px #03a9f4; }")
+        val ordinary = shadow("#202020", "20px")
+        val uneven = shadow("#202020", "20px 4px")
+        assertTrue(ordinary.elevation > 0f)
+        assertTrue(!uneven.drawsShadow)
+        assertEquals(ordinary.elevation, uneven.elevation, 0f)
+        assertEquals(0f, shadow("transparent", "20px 4px").elevation, 0f)
+    }
+
     @Test fun aShadowIsReadAsCssWritesIt() {
         val text = 0xFF102030.toInt()
         val half = 0x80000000.toInt()
@@ -156,6 +272,34 @@ class BoxShadowsTest {
             "0 0.1em 5px red" to null, "0 0 -5px red" to null, "0 0 5px nocolor" to null, "red" to null,
         )
         for ((css, want) in cases) assertEquals(css, want, BoxShadows.parse(css, text))
+    }
+
+    /** Lengths no screen has room for are held to what one can show: nothing overflows, and a page-wide ring still covers the page. */
+    @Test fun hugeLengthsAreHeld() {
+        val huge = "100000000000000000000px"
+        for (css in listOf("0 0 $huge black", "0 0 0 $huge black", "$huge -$huge 4px black", "0 0 10px -$huge black")) {
+            val layers = BoxShadows.parse(css, Color.BLACK)!!
+            val held = BoxShadows(layers, 2f, 12f)
+            assertTrue("$css: ${held.reach}", held.reach in 0..100_000)
+            held.draw(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 12f })
+        }
+        page.eraseColor(Color.WHITE)
+        BoxShadows(BoxShadows.parse("0 0 0 9999px red", Color.BLACK)!!, 1f, 12f).draw(Canvas(page), RectF(150f, 150f, 650f, 450f), FloatArray(8) { 12f })
+        assertEquals("the page's corner", Color.RED, page.getPixel(799, 699))
+    }
+
+    /** A copy cut at any fraction of a px takes nothing from past its picture. */
+    @Test fun aCutCopyStaysInsideItsPicture() {
+        val canvas = object : Canvas(page) {
+            override fun drawBitmap(bitmap: Bitmap, src: Rect?, dst: RectF, paint: Paint?) {
+                assertTrue("$src in ${bitmap.width} x ${bitmap.height}", src!!.left >= 0 && src.top >= 0 && src.right <= bitmap.width && src.bottom <= bitmap.height && !src.isEmpty)
+                super.drawBitmap(bitmap, src, dst, paint)
+            }
+        }
+        for (css in listOf("0 14px 38px rgba(0,0,0,0.34)", "0 2px 6px rgba(0,0,0,0.45)")) for (f in 0..9) {
+            val cut = RectF(100f + f / 10f, 90f - f / 7f, 700f + f / 3f, 500f + f / 9f)
+            BoxShadows(BoxShadows.parse(css, Color.BLACK)!!, 1f, 18f).draw(canvas, RectF(150f, 150f, 650f, 450f), FloatArray(8) { 18f }, only = cut)
+        }
     }
 
     /** An elevation has no ring and no color, so a filled card draws such a shadow itself (#4293). */
@@ -340,6 +484,7 @@ class BoxShadowsTest {
             held.at(60)
             val bitmap = BoxShadows.tiles.values.single().get()!!.bitmap!!
             assertEquals(css, bytes, bitmap.byteCount / (bitmap.width * bitmap.height))
+            assertTrue("$css: nothing changes it any more", !bitmap.isMutable)
         }
     }
 
@@ -418,5 +563,37 @@ class BoxShadowsTest {
     @Test @Config(sdk = [26]) fun onAnOlderPanelAWideBlurStaysAnElevation() {
         assertTrue(tile("ha-card { background: #202020; box-shadow: 0 0 60px #03a9f4; }").elevation > 0f)
         assertEquals(0f, tile("ha-card { background: #202020; box-shadow: 0 0 12px #03a9f4; }").elevation, 0f)
+    }
+
+    /** Below Android 10 a kept shadow is drawn in one step: to the px as in its copies, for cards of any size, cut by others, and pale. */
+    @Test @Config(sdk = [27, 34]) fun onePatchLooksLikeItsCopies() {
+        val patches = BoxShadows.patches
+        try {
+            for (css in listOf("0 2px 6px rgba(0,0,0,0.45)", "0 0 8px 1px red, 1px 2px 4px blue", "-3px 4px 5px #0f0")) for (dp in listOf(1f, 1.33f, 1.5f)) {
+                val layers = BoxShadows.parse(css, Color.BLACK)!!
+                for (box in listOf(RectF(40f, 40f, 440f, 160f), RectF(40f, 40f, 71f, 63f), RectF(40f, 40f, 300f, 58f))) {
+                    val cuts = listOf(emptyList(), listOf(RectF(30f, 20f, 90f, 37f)), listOf(RectF(10f, 50f, 38f, 90f), RectF(200f, 100f, 500f, 300f)))
+                    for (except in cuts) for (only in listOf(null, RectF(20f, 20f, 120f, 45f))) for (alpha in listOf(1f, 0.4f)) {
+                        val (patch, copies) = listOf(true, false).map { one ->
+                            BoxShadows.patches = one
+                            Bitmap.createBitmap(500, 220, Bitmap.Config.ARGB_8888).also { bmp ->
+                                bmp.eraseColor(Color.WHITE)
+                                BoxShadows(layers, dp, 12f * dp).draw(Canvas(bmp), box, FloatArray(8) { 12f * dp }, only, except, alpha)
+                            }
+                        }
+                        var most = 0
+                        for (y in 0 until 220) for (x in 0 until 500) {
+                            val (p, q) = patch.getPixel(x, y) to copies.getPixel(x, y)
+                            if (p != q) most = maxOf(most, abs(Color.red(p) - Color.red(q)), abs(Color.green(p) - Color.green(q)), abs(Color.blue(p) - Color.blue(q)))
+                        }
+                        // Pale ones are rounded another way.
+                        assertTrue("$css at $dp round $box, but $except, in $only, $alpha: off by $most of 255", most <= if (alpha < 1f) 1 else 0)
+                        if (only == null) assertTrue("$css: there's something", (0 until 220).any { y -> patch.getPixel(box.centerX().toInt(), y) != Color.WHITE })
+                    }
+                }
+            }
+        } finally {
+            BoxShadows.patches = patches
+        }
     }
 }

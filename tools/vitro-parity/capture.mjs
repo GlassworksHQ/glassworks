@@ -334,7 +334,8 @@ const slotsInPage = (topLevelViewCards) => {
   const walk = (r) => r.querySelectorAll('*').forEach((e) => { all.push(e); if (e.shadowRoot) walk(e.shadowRoot); });
   walk(document);
   const row = all.find((e) => e.localName === 'hui-view-badges' && !e.hidden);
-  const badges = row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')] : [];
+  // An entity-filter badge draws nothing itself: the badges in it are the slots (#4438).
+  const badges = row && row.shadowRoot ? [...row.shadowRoot.querySelectorAll('.badges hui-badge')].filter((b) => ![...b.children].some((c) => c.localName === 'hui-entity-filter-badge')) : [];
   const pillOf = (root) => {
     for (const e of root.querySelectorAll('*')) {
       const own = e.localName === 'ha-badge' && e.shadowRoot ? e.shadowRoot.querySelector('.badge') : e.shadowRoot && pillOf(e.shadowRoot);

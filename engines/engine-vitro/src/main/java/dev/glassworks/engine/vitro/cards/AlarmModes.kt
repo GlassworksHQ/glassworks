@@ -17,7 +17,6 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.ui.Inter
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import org.json.JSONObject
 import dev.glassworks.engine.vitro.ui.cssTypeface
@@ -206,7 +205,7 @@ private class AlarmModeLabel(private val ctx: VitroCardContext, private val valu
     private fun line() = TextView(context).apply {
         textLocale = locale
         textSize = ctx.scaledSp(14f)
-        cssTypeface = VitroFonts.typeface(context, Inter.MEDIUM, ctx.scaledSp(14f))
+        cssTypeface = VitroFonts.typeface(context, ctx.pageWeight(PageWeight.MEDIUM), ctx.scaledSp(14f))
         includeFontPadding = false
         gravity = Gravity.CENTER
         setTextColor(color)

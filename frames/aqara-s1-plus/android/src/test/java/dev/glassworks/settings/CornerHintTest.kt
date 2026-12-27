@@ -69,6 +69,7 @@ class CornerHintTest {
         assertTrue(texts.toString(), CornerHint.TITLE in texts && CornerHint.DETAIL in texts)
 
         val gotIt = views(hint).filterIsInstance<TextView>().single { it.text == "Got it" }
+        assertTrue("room for a finger: ${gotIt.height}", gotIt.height >= 48 * gotIt.resources.displayMetrics.density - 1)
         gotIt.performClick()
         h.advance(2_500)
         assertFalse("Got it hides it", hint.isShowing)
@@ -80,6 +81,9 @@ class CornerHintTest {
         h.dashboardDrawn()
         assertTrue("shown (${h.state()})", h.hint()?.isShowing == true)
         val d = h.activity.resources.displayMetrics.density
+        repeat(SettingsMenu.CORNER_TAPS - 1) { tap(h.activity.window.decorView, 20 * d, 20 * d); assertEquals("a dot for each", it + 1, h.hint()!!.filled) }
+        h.advance(SettingsMenu.CORNER_WINDOW_MS + 100)
+        assertEquals("too slow: from the start again", 0, h.hint()!!.filled)
         repeat(SettingsMenu.CORNER_TAPS) { tap(h.activity.window.decorView, 20 * d, 20 * d) }
         h.idle()
         assertTrue("five taps in the corner open the menu", h.menu().isShowing)
