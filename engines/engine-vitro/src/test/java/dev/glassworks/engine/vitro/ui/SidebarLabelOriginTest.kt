@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro.ui
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
@@ -21,6 +23,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The expanded dock's labels start where GeckoView starts them (#2198): ha-sidebar's title at 55 CSS px and each row's
@@ -59,6 +62,36 @@ class SidebarLabelOriginTest {
                 views[t.text.toString()] = left(t)
             }
             check(d, out, views)
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theDockCentersItsLabelsAndInitialsBeforeRoundingAtThreeQuarterZoom() {
+        RuntimeEnvironment.setQualifiers("w2160dp-h1440dp-ldpi")
+        Robolectric.buildActivity(Activity::class.java).setup().use { activity ->
+            val owner = VitroView(activity.get(), EntityStore(), 0)
+            val dock = SidebarRows(owner, owner.headerTheme(), false, true, "lovelace")
+                .build(panels, JSONObject().put("name", "Sam"), 0, 0)
+            dock.measure(MeasureSpec.makeMeasureSpec(192, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY))
+            dock.layout(0, 0, 192, 1080)
+            val labels = all(dock).filterIsInstance<TextView>().associateBy { it.text.toString() }
+            // Record the translation from the label and TextView to its one-line Layout, including any
+            // shift applied at draw time. Neither this nor the avatar's background moves the view.
+            class Recording(t: TextView) : Canvas(Bitmap.createBitmap(t.width, t.height, Bitmap.Config.ARGB_8888)) {
+                var y = 0f
+                override fun translate(dx: Float, dy: Float) { y += dy; super.translate(dx, dy) }
+            }
+            // 14 CSS px Roboto at 0.75 has a 10 px ascent and 3 px descent. The baseline in a 30 px
+            // row is 18.5, snapped to 19. The avatar's 24 px circle puts it at 15.5, snapped to 16.
+            val baselines = mapOf("Overview" to 19, "Settings" to 19, "Notifications" to 19, "Sam" to 19, "S" to 16, "Home Assistant" to 26)
+            assertEquals(baselines, baselines.mapValues { (name, _) ->
+                val t = labels.getValue(name)
+                val canvas = Recording(t)
+                t.draw(canvas)
+                assertEquals("$name text bounds", canvas.y.toInt(), t.totalPaddingTop)
+                assertEquals("$name baseline", t.layout.getLineBaseline(0) + canvas.y.toInt(), t.baseline)
+                t.baseline
+            })
         }
     }
 
