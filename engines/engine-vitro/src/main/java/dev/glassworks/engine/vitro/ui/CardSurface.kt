@@ -866,7 +866,6 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (live == null && untouched && css == activeCardCss) return
         val mod = ThemeResolver.parseCardMod(css, if (live == null) ctx.styleVars() else ctx.theme.vars + live, ctx.theme)
         val previous = activeCardMod
-        val same = untouched && !borderless && mod.sameAs(previous)
         activeCardMod = mod
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
@@ -874,7 +873,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val vars = if (live == null) mod.customProperties else live + mod.customProperties
         val shape = if (vars.isEmpty()) emptyMap() else vars.filterKeys { it in CardShape.NAMES }
         val theme = ctx.theme.withCardShape(shape)
-        if (same && theme === cardTheme) return onCardModApplied(mod)
+        if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
