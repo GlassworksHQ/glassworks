@@ -21,6 +21,11 @@ OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.overlay.dahua_vth5341g.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
 HN_LIVE_LIST=${GWA_HN_LIVE_LIST:-/data/resource-cache/overlays.list}
+# Android 8.1 ADB framework: UsbDebuggingManager log tag, IUsbManager.allowUsbDebugging (tx 17), no 7-day timeout.
+ADB_LOG_TAG=UsbDebuggingManager
+ADB_SVC=usb
+ADB_ALLOW_TX=17
+ADB_HAS_TIMEOUT=0
 
 _src_lib() {
   _env=$1; _bundle=$2; _name=$3
@@ -54,13 +59,28 @@ gw_announce_agent
 dahua_export_gpios
 # Stock Dahua ships auto_time=0 (its own stopped daemon synced NTP); turn on Android's native NTP so clock stays synced.
 [ "$(settings get global auto_time 2>/dev/null)" = 1 ] || settings put global auto_time 1 2>/dev/null || true
+
+# Tests: one pass of each check, then exit (no background loops, no iptables).
+if [ -n "${GWA_ONCE:-}" ]; then
+  dahua_chown_outputs
+  ov_apply
+  adb_harden
+  adb_restore
+  adb_request
+  adb_dialog_close
+  adb_list
+  loops_stop
+  exit 0
+fi
+
+trap 'loops_stop; exit 0' TERM INT
 tz_start
 portal_start
 ov_apply
 adb_harden
 adb_restore
 adb_start
-[ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE
+LOOPS=${GWA_LOOPS:-}
 while true; do
   dahua_chown_outputs
   adb_harden

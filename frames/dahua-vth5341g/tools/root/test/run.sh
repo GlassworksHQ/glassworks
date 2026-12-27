@@ -140,5 +140,131 @@ check "shutdown unmounted vendor overlay" grep -qx 'umount -l /vendor/overlay/Gl
 check "shutdown unmounted system app mask" grep -qx 'umount -l /system/app/DHPalBridge' "$T/umount.log"
 check "shutdown did not unmount /data directly" sh -c '! grep -q " /data$" "$1"' _ "$T/umount.log"
 
+# 5. Verify Android 8.1 ADB (UsbDebuggingManager, IUsbManager tx 17, no 7-day timeout) & Network ADB (port 5556)
+REPO_ROOT="$(cd "$HERE/../../../../.." && pwd)"
+AGENT_LIB="$REPO_ROOT/frame-agent/glassworks_agent_lib.sh"
+check "shared glassworks_agent_lib.sh found" test -f "$AGENT_LIB"
+if [ -f "$AGENT_LIB" ]; then
+  ADB_T="$T/adb_test"
+  mkdir -p "$ADB_T/bin" "$ADB_T/state" "$ADB_T/boot" "$ADB_T/dir" "$ADB_T/pub" "$ADB_T/misc" "$ADB_T/appdata/files/adb"
+  # 524-byte valid ADB public keys (700 base64 chars)
+  K0="$(python3 -c 'import base64; print(base64.b64encode(b"A"*524).decode() + " installer@host")')"
+  K1="$(python3 -c 'import base64; print(base64.b64encode(b"B"*524).decode() + " dev@host")')"
+  F0="$(python3 -c 'import hashlib; h=hashlib.md5(b"A"*524).hexdigest().upper(); print(":".join(h[i:i+2] for i in range(0,32,2)))')"
+  F1="$(python3 -c 'import hashlib; h=hashlib.md5(b"B"*524).hexdigest().upper(); print(":".join(h[i:i+2] for i in range(0,32,2)))')"
+  printf '%s\n' "$K0" > "$ADB_T/boot/glassworks_adb_keys"
+  printf '%s\n' "$K0" > "$ADB_T/misc/adb_keys"
+
+  cat > "$ADB_T/bin/getprop" <<'EOF'
+#!/bin/sh
+f="$ADB_STATE/prop.$1"
+[ -f "$f" ] && cat "$f"
+EOF
+  cat > "$ADB_T/bin/setprop" <<'EOF'
+#!/bin/sh
+printf '%s' "$2" > "$ADB_STATE/prop.$1"
+EOF
+  cat > "$ADB_T/bin/resetprop" <<'EOF'
+#!/bin/sh
+printf '%s' "$2" > "$ADB_STATE/prop.$1"
+EOF
+  cat > "$ADB_T/bin/log" <<'EOF'
+#!/bin/sh
+exit 0
+EOF
+  cat > "$ADB_T/bin/settings" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$ADB_STATE/settings.log"
+[ "$1" = get ] && [ "$3" = auto_time ] && echo 1
+exit 0
+EOF
+  cat > "$ADB_T/bin/logcat" <<'EOF'
+#!/bin/sh
+echo "$*" >> "$ADB_STATE/logcat.args"
+[ -f "$ADB_STATE/logcat" ] && cat "$ADB_STATE/logcat"
+sleep 1
+EOF
+  cat > "$ADB_T/bin/pidof" <<'EOF'
+#!/bin/sh
+[ "$1" = system_server ] && echo 100
+EOF
+  cat > "$ADB_T/bin/service" <<'EOF'
+#!/bin/sh
+[ "$1" = call ] && [ "$2" = usb ] && echo "$3 $5 $7" >> "$ADB_STATE/usb-calls"
+exit 0
+EOF
+  cat > "$ADB_T/bin/timeout" <<'EOF'
+#!/bin/sh
+shift
+exec "$@"
+EOF
+  cat > "$ADB_T/bin/stat" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-c" ]; then
+  fmt="$2"; shift 2
+  case "$fmt" in
+    %u) echo 10042 ;;
+    %u:%g) echo "1000:2000" ;;
+    %a) echo 640 ;;
+    %h) echo 1 ;;
+    %s) wc -c < "$1" | tr -d ' ' ;;
+    %Y) date +%s ;;
+    %Y:%s:%i) echo "$(date +%s):$(wc -c < "$1" | tr -d ' '):1" ;;
+    *) /usr/bin/stat "$@" ;;
+  esac
+else
+  exec /usr/bin/stat "$@"
+fi
+EOF
+  for cmd in chown chmod restorecon chcon dumpsys input iptables ip6tables iptables-save ip6tables-save; do
+    printf '#!/bin/sh\nexit 0\n' > "$ADB_T/bin/$cmd"
+  done
+  chmod +x "$ADB_T/bin/"*
+
+  printf '1' > "$ADB_T/state/prop.ro.adb.secure"
+  NOW=$(date +%s)
+  printf '%s.123   100   101 D UsbDebuggingManager: Received public key: %s\n' "$NOW" "$K1" > "$ADB_T/state/logcat"
+
+  run_vth_agent() {
+    PATH="$ADB_T/bin:$PATH" ADB_STATE="$ADB_T/state" \
+      GW_AGENT_LIB="$AGENT_LIB" GW_FRAME_SH="$ROOT/glassworks_frame.sh" GW_BOOT="$ADB_T/boot" \
+      GWA_DIR="$ADB_T/dir" GWA_PUB="$ADB_T/pub" GWA_APP_DATA="$ADB_T/appdata" \
+      GWA_ADB_KEYS="$ADB_T/misc/adb_keys" GWA_RESETPROP="$ADB_T/bin/resetprop" \
+      GWA_ADB_SETTLE=0 GWA_ADB_RETRY=1 GWA_TZ_SLEEP=60 GWA_PORTAL_SLEEP=60 \
+      GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" \
+      "$@" "$SH" "$ROOT/glassworks_agent.sh"
+  }
+
+  run_vth_agent env GWA_LOOPS=2 GWA_SLEEP=1 GWA_UPTIME=100 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800000000
+  check "agent watches UsbDebuggingManager:D" grep -q -- '-s UsbDebuggingManager:D' "$ADB_T/state/logcat.args"
+  # shellcheck disable=SC2016
+  check "agent skips Android 10+ adb_allowed_connection_time" sh -c '! grep -q adb_allowed_connection_time "$1" 2>/dev/null' _ "$ADB_T/state/settings.log"
+  check "agent publishes installer key in adb-keys" grep -qF "installer $F0 $K0" "$ADB_T/pub/adb-keys"
+  check "agent publishes asking key from UsbDebuggingManager" grep -q "$F1 $K1" "$ADB_T/pub/adb-asking"
+
+  # Allow asking key -> calls IUsbManager tx 17 (always=1) and writes adb_keys
+  printf 'v1 allow %s\n' "$F1" > "$ADB_T/appdata/files/adb/request"
+  run_vth_agent env GWA_ONCE=1 GWA_UPTIME=100 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800000000
+  assert_eq "$(cat "$ADB_T/pub/adb-result")" "v1 ok allowed" "allow asking key succeeded"
+  check "allow called service call usb 17" grep -qxF "17 1 $K1" "$ADB_T/state/usb-calls"
+  check "allowed key written to adb_keys" grep -qxF "$K1" "$ADB_T/misc/adb_keys"
+
+  # Network ADB enable (30m) -> port 5556 -> expiry -> forever -> disable
+  printf 'v2 net-on 1800\n' > "$ADB_T/appdata/files/adb/request"
+  run_vth_agent env GWA_ONCE=1 GWA_UPTIME=100 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800000000
+  assert_eq "$(cat "$ADB_T/pub/adb-result")" "v2 ok enabled 5556 1800" "net-on 1800 succeeded"
+  assert_eq "$(cat "$ADB_T/state/prop.service.adb.tcp.port")" "5556" "service.adb.tcp.port opened on 5556"
+  run_vth_agent env GWA_ONCE=1 GWA_UPTIME=1900 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800001800
+  assert_eq "$(cat "$ADB_T/state/prop.service.adb.tcp.port")" "-1" "timed network ADB expired to -1"
+  printf 'v3 net-on 0\n' > "$ADB_T/appdata/files/adb/request"
+  run_vth_agent env GWA_ONCE=1 GWA_UPTIME=1950 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800001850
+  assert_eq "$(cat "$ADB_T/pub/adb-result")" "v3 ok enabled 5556 0" "net-on 0 (forever) succeeded"
+  assert_eq "$(cat "$ADB_T/state/prop.service.adb.tcp.port")" "5556" "forever network ADB opened on 5556"
+  printf 'v4 net-off\n' > "$ADB_T/appdata/files/adb/request"
+  run_vth_agent env GWA_ONCE=1 GWA_UPTIME=1960 GWA_BOOT_ID_VAL=vth-1 GWA_NET_NOW=1800001860
+  assert_eq "$(cat "$ADB_T/pub/adb-result")" "v4 ok disabled" "net-off succeeded"
+  assert_eq "$(cat "$ADB_T/state/prop.service.adb.tcp.port")" "-1" "net-off closed port to -1"
+fi
+
 echo "Dahua VTH5341G-W root tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
