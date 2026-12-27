@@ -41,9 +41,9 @@
       "**Scollega il pannello** per spegnerlo.",
       "**Rimuovi le 9 viti** del coperchio posteriore.",
       "**Solleva e rimuovi il coperchio posteriore.**",
-      "**Trova il pulsante di ripristino** sulla scheda, a destra della tacca sulla schermatura metallica, sotto la finestrella rotonda del sensore. Non confonderlo con il pulsante di reset sulla scocca.",
+      "**Trova il pulsante di ripristino** a destra della tacca dello schermo metallico, appena sotto la finestrella rotonda del sensore. Non il pulsante di reset sulla scocca.",
       "**Tieni premuto il pulsante e collega il cavo USB-C** di questo computer.",
-      "**Rilascia il pulsante dopo circa 2 secondi.** È normale che lo schermo resti nero."
+      "**Rilascia dopo 2 secondi.** Uno schermo scuro è normale."
     ],
     "drivers": {
       "win": "Prima prova a trovare il pannello. Fai clic su Connetti e cerca USB Device (1f3a:efe8). Se non compare o non si apre, usa Zadig per assegnargli il driver WinUSB (basta una volta), poi scollega e ricollega il pannello.",

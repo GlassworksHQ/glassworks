@@ -65,11 +65,18 @@ data class PictureBox(
             else -> height * ratio to height.toFloat()
         }
         var fit = min(1f, most / max(w, h))
+        var capped = false
         if (maxPixels > 0) {
             val area = (w * fit).toDouble() * (h * fit)
-            if (area > maxPixels) fit *= sqrt(maxPixels / area).toFloat()
+            if (area > maxPixels) {
+                fit *= sqrt(maxPixels / area).toFloat()
+                capped = true
+            }
         }
-        return max(1, (w * fit).roundToInt()) to max(1, (h * fit).roundToInt())
+        if (!capped) return max(1, (w * fit).roundToInt()) to max(1, (h * fit).roundToInt())
+        val cw = max(1, floor((w * fit).toDouble()).toInt())
+        val ch = max(1, floor((h * fit).toDouble()).toInt())
+        return if (cw.toLong() * ch <= maxPixels) cw to ch else cw to max(1, (maxPixels / cw).coerceAtMost(ch))
     }
 
     companion object {

@@ -4,7 +4,7 @@
   "shards.add.cantRun": "Ne peut pas fonctionner sur ce panneau",
   "shards.add.configure": "Configurer {name}",
   "shards.add.description.gestures": "Des gestes tactiles qui préviennent Home Assistant, changent de vue ou démarrent Assist.",
-  "shards.add.description.intercom": "Transforme le panneau en interphone : les panneaux s’appellent entre eux sans serveur à configurer, et un portier SIP peut aussi le faire sonner.",
+  "shards.add.description.intercom": "Appels audio et vidéo entre panneaux, avec un bouton Home Assistant en option pour les appels du portier SIP.",
   "shards.add.description.nowplaying": "Affiche en plein écran ce que joue un lecteur multimédia, avec pochette, commandes et paroles.",
   "shards.add.description.photos": "Tes photos et tes vidéos Immich comme écran de veille du panneau, avec une horloge et un mode nuit, ou juste une grande horloge.",
   "shards.add.failed": "Impossible de l’installer. Réessaie.",

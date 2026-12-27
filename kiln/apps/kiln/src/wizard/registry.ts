@@ -2,6 +2,8 @@
 // a running install. Type-only imports: the picker reads this without loading the engine.
 import type { StandardSession } from '../standard/session';
 import type { Changed, Failure, SavedBackup, WizardState } from './state';
+import { kilnText } from '../i18n/kiln';
+import { detectClientOs, englishKilnT, failureAdvice, isLoaderCopyRefused, type TruthFrame } from './truth';
 
 export interface Entry {
   /** the frame's route base, its installer.json `route` */
@@ -9,6 +11,8 @@ export interface Entry {
   name: string;
   /** The frame's session: the wizard's install session (a Session), or a standard flow's after a frame's own install. */
   session: StandardSession;
+  /** Optional frame metadata for truthful failure log summaries without loading the engine. */
+  frame?: Partial<TruthFrame>;
   /** ?demo=… states; never in a production build */
   demo?: string;
   demoEntered?: boolean;
@@ -23,7 +27,7 @@ export interface Entry {
  * again, another route, a new session), so its details and log can still be read. Cleared when a new
  * run starts.
  */
-export interface LastFailure { name: string; when: Date; failure: Failure; log: string[] }
+export interface LastFailure { name: string; when: Date; failure: Failure; log: string[]; summary?: string }
 
 /**
  * The panel's history (WizardState.changed) for this browser tab, per frame base. A new session (Back
@@ -113,7 +117,9 @@ const notify = () => { for (const l of listeners) l(); };
 
 function keep(e: Entry, s: WizardState) {
   if (s.screen !== 'error' || !s.failure) return;
-  lastFailure = { name: e.name, when: new Date(), failure: s.failure, log: s.log };
+  const advice = failureAdvice(s, detectClientOs(), e.frame, englishKilnT, (x) => x, e.session.canUndo);
+  const failure = isLoaderCopyRefused(s.failure) ? { ...s.failure, title: kilnText('failure.loaderCopy.title') } : s.failure;
+  lastFailure = { name: e.name, when: new Date(), failure, log: s.log, summary: advice.announceBody };
 }
 
 function watch(e: Entry) {
@@ -178,12 +184,13 @@ export const registry = {
   },
 };
 
-/** The stopped run as a text file: what happened, then the technical log. */
+/** The stopped run as a text file: what happened plus the advice the screen gave, then the technical log. */
 export function failureLog(f: LastFailure): string {
+  const detail = f.summary ?? (f.failure.happened || f.failure.body);
   return [
     `Kiln, ${f.name}`,
     `Stopped ${f.when.toISOString()}: ${f.failure.title}.`,
-    f.failure.body,
+    detail,
     ...(f.failure.raw ? [`Error: ${f.failure.raw}`] : []),
     '',
     'Technical log:',

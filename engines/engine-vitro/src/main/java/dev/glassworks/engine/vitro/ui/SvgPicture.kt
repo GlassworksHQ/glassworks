@@ -90,6 +90,9 @@ internal object SvgPicture {
         queueRetries = QUEUE_RETRIES
     }
 
+    /** Tests: draws the watchdog left running that haven't finished yet. */
+    internal fun abandonedCountForTests(): Int = abandoned.get()
+
     /** Whether [bytes] (its first [length]) starts as an SVG document, after an XML prolog, comments or a doctype. */
     fun looksLikeSvg(bytes: ByteArray, length: Int = bytes.size): Boolean =
         SvgScan.rootTag(String(bytes, 0, minOf(length, 4096), Charsets.ISO_8859_1)) != null

@@ -46,7 +46,7 @@ internal open class HaDialogView(
     protected val ctx: VitroCardContext, title: String, private val widest: Float, private val onClose: () -> Unit, action: HaButton? = null,
 ) : FrameLayout(ctx.context) {
     protected val theme = ctx.theme
-    private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
+    protected val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
     private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
     private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme, wide = true))
@@ -64,6 +64,9 @@ internal open class HaDialogView(
     /** The dialog, without the scrim. */
     val panel: LinearLayout = object : LinearLayout(ctx.context) {
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) {
+                return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
             val offered = MeasureSpec.getSize(heightMeasureSpec)
             super.onMeasure(widthMeasureSpec, if (whole) MeasureSpec.makeMeasureSpec(offered, MeasureSpec.EXACTLY) else MeasureSpec.makeMeasureSpec((offered - ctx.px(80f)).coerceAtLeast(0), MeasureSpec.AT_MOST))
         }
@@ -156,12 +159,18 @@ internal open class HaDialogView(
         words(s)
     }
 
-    /** What a [line] says, from now on. */
-    protected fun TextView.words(s: String) {
-        if (text.toString() == s && s.isNotEmpty()) return
+    /** What a [line] says, from now on. Returns its per-line height (px) including any taller fallback font. */
+    protected fun TextView.words(s: String): Float {
+        if (text.toString() == s && s.isNotEmpty()) return normalLineBoxMetrics(this, exact = true, keepInk = true).first
         text = s
-        val fm = paint.fontMetrics
-        lineBox(ctx, this, 14f, CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0] / textSize, gecko = true)
+        val (total, above) = normalLineBoxMetrics(this, exact = true, keepInk = true)
+        val none = s.isNotEmpty() && hasNoLine
+        val span = android.text.SpannableString(if (none) " " else s)
+        val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))
+            else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative = true, baselineAbove = above)
+        span.setSpan(box, 0, span.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+        text = span
+        return total
     }
 
     /**

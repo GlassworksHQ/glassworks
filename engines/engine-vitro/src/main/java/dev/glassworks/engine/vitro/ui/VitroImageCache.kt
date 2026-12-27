@@ -76,6 +76,11 @@ internal object VitroImageCache {
     /** [recordDrawn]'s ratio; null for a photo. */
     fun drawnRatio(bitmap: Bitmap): Float? = synchronized(drawn) { drawn[bitmap] }
 
+    /** Backdrop target accepted for a reduced fallback bitmap (e.g. inline SVG sized-draw failure, #4153). */
+    private val fallbackTargets = java.util.WeakHashMap<Bitmap, Any>()
+    fun recordFallbackTarget(bitmap: Bitmap, target: Any) = synchronized(fallbackTargets) { fallbackTargets[bitmap] = target }
+    fun fallbackTarget(bitmap: Bitmap): Any? = synchronized(fallbackTargets) { fallbackTargets[bitmap] }
+
     /** How many times as wide as high the picture in [bitmap] is, by its own size where that's known, and not the px it was read at. */
     fun ratioOf(bitmap: Bitmap): Float = drawnRatio(bitmap) ?: (naturalSize(bitmap) ?: (bitmap.width to bitmap.height)).let { (w, h) -> w.toFloat() / h }
 

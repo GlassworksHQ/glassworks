@@ -26,6 +26,16 @@ What Vitro doesn't draw yet isn't listed here: the [compatibility checker](https
 | "Done" after "Open door", without a connection to Home Assistant | It says "Done" at once (read in the source, not tried) | It doesn't say "Done" | Nothing was sent, so the door stays shut | #3641, `TilePressTest` |
 | "Really open?" on a tile that goes off screen | It stays until its five seconds are over (read in the source, not tried) | The tile asks again | Whoever comes back to it hasn't been asked | #3641, `TileMachineFeaturesTest` |
 
+## More Info dials and codes
+
+| What | Home Assistant | Vitro | Why | Issue and test |
+|---|---|---|---|---|
+| Undoing a menu choice before the device replies | Compares with the reported mode (read in the source) | Compares with the choice on screen and checks the latest list of modes | You can change your mind immediately. A removed mode cannot be sent from an old menu | #1906, `MoreInfoClimateTest` |
+| Closing a dialog after pressing + or − | The timer can run after the dialog closes (read in the source) | Sends a valid press when closing starts. Drops edits when the entity disappears, the unit changes or the new limits exclude the chosen value | An old dialog must never overwrite a newer command or send a value you didn’t choose | #1906, `DialStepsTest`, `MoreInfoClimateTest` |
+| Touching the dial while holding an arrow key | No Android D-pad comparison | Touch takes over and the dial ignores keys until the finger lifts | One gesture sends one command | #1906, `DialStepsTest` |
+| Small screens and large text | A 320 px dial and 48 px menu controls (read in the source) | The dial can shrink to the available width. Menus grow with their two lines | Both the dial and labels should fit | #1906, `MoreInfoClimateTest` |
+| Clearing a revealed code | No Android comparison | Masks the field before clearing it. Disables autofill and saved view state and asks the keyboard to skip personalized learning | Clearing a code must not expose it to accessibility services or leave it in Undo | #3886, `HaCodeDialogTest` |
+
 ## The dashboard's size
 
 | What | Home Assistant | Vitro | Why | Issue and test |
