@@ -6,17 +6,24 @@ package dev.glassworks.ui
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ComposeShader
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.RadialGradient
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import dev.glassworks.theme.Themes
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,6 +42,8 @@ import java.time.Duration
 import java.util.Collections
 import java.util.IdentityHashMap
 import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** How Uplight's color spread draws without offscreen layers or per-frame shaders (#4726). */
 @RunWith(RobolectricTestRunner::class)
@@ -128,24 +137,40 @@ class UplightSpreadTest {
             view.lamp(home, 118f, 280f, 120f, revealMs = 1700, line = lineY)
             advance(5)
 
-            var baseline: Set<Shader>? = null
+            var fadeBaseline: Set<Shader>? = null
+            var steadyBaseline: Set<Shader>? = null
             var last = 0
-            for (percent in listOf(10, 20, 50, 75, 90)) {
+            for (percent in listOf(10, 20, 35, 50, 75, 90)) {
                 advance((percent - last) * 17)
                 last = percent
                 val probe = DrawProbe(Bitmap.createBitmap(480, 280, Bitmap.Config.ARGB_8888))
                 view.draw(probe)
                 assertEquals("no saveLayer (withLamp=$withLamp level=$level at $percent%)", 0, probe.saveLayers)
                 assertTrue("draws with shaders (withLamp=$withLamp level=$level at $percent%)", probe.shaders.isNotEmpty())
-                val first = baseline
-                if (first == null) {
-                    baseline = probe.shaders
+                if (percent < 32) {
+                    val first = fadeBaseline
+                    if (first == null) {
+                        fadeBaseline = probe.shaders
+                    } else {
+                        // During fade-in (first ~31%), only goes's faded mask may change (at most 1 shader with a lamp, 0 without).
+                        val created = probe.shaders.filter { s -> first.none { it === s } }
+                        val maxNew = if (withLamp) 1 else 0
+                        assertTrue(
+                            "too many new shaders during fade at $percent% (withLamp=$withLamp level=$level): ${created.map { it.javaClass.simpleName }}",
+                            created.size <= maxNew,
+                        )
+                    }
                 } else {
-                    val created = probe.shaders.filter { s -> first.none { it === s } }
-                    assertTrue(
-                        "new shaders created at $percent% (withLamp=$withLamp level=$level): ${created.map { it.javaClass.simpleName }}",
-                        created.isEmpty(),
-                    )
+                    val first = steadyBaseline
+                    if (first == null) {
+                        steadyBaseline = probe.shaders
+                    } else {
+                        val created = probe.shaders.filter { s -> first.none { it === s } }
+                        assertTrue(
+                            "new shaders created at $percent% (withLamp=$withLamp level=$level): ${created.map { it.javaClass.simpleName }}",
+                            created.isEmpty(),
+                        )
+                    }
                 }
             }
         }
@@ -230,7 +255,7 @@ class UplightSpreadTest {
             advance(5)
             var last = 0
             // At scale != 1 (level < 1), ComposeShader on API 34 drops paint filtering against dithered texels (~3 steps);
-            // mean difference stays well under 1 step, proving the overlap never raises or shifts the room level.
+            // mean difference stays well under 2.5 steps, proving the overlap never raises or shifts the room level.
             val peakLimit = if (level == 1f) 3 else 5
             for (percent in listOf(10, 25, 50, 75, 90)) {
                 advance((percent - last) * 17)
@@ -239,6 +264,41 @@ class UplightSpreadTest {
                 val diff = maxChannelDiff(rest, frame)
                 val mean = meanChannelDiff(rest, frame)
                 assertTrue("room level shifted (${maxChannelDiffInfo(rest, frame)}, mean=$mean) at $percent% (level=$level withLamp=$withLamp)", diff <= peakLimit && mean < 2.5)
+            }
+        }
+        // With room + lamp together (Draws.BOTH), outside the mask stays constant during fade-in AND once the front
+        // passes (50..90%, where mask = 1 around the lamp), the full room + lamp + bar matches rest.
+        val w = 320; val h = 188
+        val lx = w * 0.25f; val ly = h.toFloat(); val lineY = h - 8f
+        val view = attached(w, h)
+        val ours = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = null, withLamp = true)
+        val samePixels = ours.copy(color = LampLight(ours.color.a, ours.color.b xor 1))
+        view.draws = Uplight.Draws.BOTH
+        view.lamp(ours, lx, ly, 80f, line = lineY)
+        view.level(1f)
+        val restBoth = render(view)
+        view.prepare(samePixels)
+        view.lamp(samePixels, lx, ly, 80f, revealMs = 1700, line = lineY)
+        advance(5)
+        var last = 0
+        for (percent in listOf(10, 15, 25)) {
+            advance((percent - last) * 17)
+            last = percent
+            val t = percent / 100f
+            val p = Soft.smoothstep(t)
+            val p2 = p * p
+            val outer = (.34f + (1.80f - .34f) * p + .42f * p2 * p2) / ((.48f + 1f) / 2f)
+            val frame = render(view)
+            for (py in 0 until h step 2) for (px in 0 until w step 2) {
+                val dx = (px - lx) / (.80f * w)
+                val dy = (py - (ly + .04f * h)) / (1.15f * h)
+                if (hypot(dx.toDouble(), dy.toDouble()) > outer + 0.03) {
+                    val c1 = restBoth.getPixel(px, py); val c2 = frame.getPixel(px, py)
+                    for (sh in listOf(16, 8, 0)) {
+                        val d = abs(((c1 ushr sh) and 255) - ((c2 ushr sh) and 255))
+                        assertTrue("BOTH outside mask shifted by $d at ($px,$py) $percent%", d <= 1)
+                    }
+                }
             }
         }
     }
@@ -346,6 +406,306 @@ class UplightSpreadTest {
         val cornerAfter = done.getPixel(w - 10, 10)
         for (shift in listOf(16, 8, 0)) {
             assertTrue("far corner jumped at shift $shift", abs(((cornerBefore ushr shift) and 255) - ((cornerAfter ushr shift) and 255)) <= 2)
+        }
+        // Large-letter wall layout (lamp at x = 128/960 of width) must also clear its far top-right corner before t = 1.
+        val xlView = attached(w, h)
+        val xlX = w * (128f / 960f)
+        xlView.lamp(ours, xlX, h.toFloat(), 60f, line = lineY)
+        render(xlView)
+        xlView.prepare(home)
+        xlView.lamp(home, xlX, h.toFloat(), 60f, revealMs = 1700, line = lineY)
+        advance(5)
+        advance(1_665) // 98%
+        val xlAlmost = render(xlView)
+        advance(200)
+        val xlDone = render(xlView)
+        val xlCornerBefore = xlAlmost.getPixel(w - 1, 0)
+        val xlCornerAfter = xlDone.getPixel(w - 1, 0)
+        for (shift in listOf(16, 8, 0)) {
+            assertTrue(
+                "WALL_XL far corner jumped (${Integer.toHexString(xlCornerBefore)} -> ${Integer.toHexString(xlCornerAfter)})",
+                abs(((xlCornerBefore ushr shift) and 255) - ((xlCornerAfter ushr shift) and 255)) <= 2,
+            )
+        }
+    }
+
+    private fun renderView(v: View): Bitmap =
+        Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
+
+    private fun overlayPair(w: Int, h: Int): Triple<FrameLayout, View, Uplight> {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(5))
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val root = FrameLayout(activity).apply { setBackgroundColor(Color.WHITE) }
+        val night = View(activity).apply { background = ColorDrawable(Themes.GLASSWORKS.dark.ground) }
+        val light = Uplight(activity)
+        root.addView(night, FrameLayout.LayoutParams(w, h))
+        root.addView(light, FrameLayout.LayoutParams(w, h))
+        activity.setContentView(root, ViewGroup.LayoutParams(w, h))
+        advance(50)
+        root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, w, h)
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        return Triple(root, night, light)
+    }
+
+    private fun mainRoomReference(w: Int, h: Int, ours: UplightMath.Wash, home: UplightMath.Wash, x: Float, y: Float, level: Float, seen: Float, t: Float): Bitmap {
+        val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(out)
+        c.drawColor(Color.WHITE)
+        val nightPaint = Paint().apply { color = Themes.GLASSWORKS.dark.ground; alpha = (seen * 255).roundToInt() }
+        c.drawRect(0f, 0f, w.toFloat(), h.toFloat(), nightPaint)
+
+        val viewLayer = c.saveLayerAlpha(0f, 0f, w.toFloat(), h.toFloat(), (seen * 255).roundToInt())
+        val scale = ours.level.scale(level)
+        val half = ours.width * scale / 2f
+        val box = RectF(x - half, y - ours.above * scale, x + half, y + ours.below * scale)
+        val roomAlpha = (ours.level.opacity(level) * 0.70f * 255).roundToInt()
+        val bw = ours.width.toInt()
+        val bh = ours.height.toInt()
+        val oldBmp = Uplight.picture(bw, bh, ours.bake(bw, bh, false))
+        val newBmp = Uplight.picture(bw, bh, home.bake(bw, bh, false))
+
+        val roomLayer = c.saveLayerAlpha(0f, 0f, w.toFloat(), h.toFloat(), roomAlpha)
+        c.drawBitmap(oldBmp, null, box, Paint(Paint.FILTER_BITMAP_FLAG))
+        val p = Soft.smoothstep(t)
+        val p2 = p * p
+        val maskScale = (.34f + (1.80f - .34f) * p + .42f * p2 * p2) / ((.48f + 1f) / 2f)
+        val maskColors = IntArray(9) { i -> if (i == 0) 0xff000000.toInt() else ((1f - Soft.smoothstep((i - 1) / 7f)) * 255).roundToInt() shl 24 }
+        val maskStops = FloatArray(9) { i -> if (i == 0) 0f else .48f + (1f - .48f) * ((i - 1) / 7f) }
+        val mask = RadialGradient(0f, 0f, 1f, maskColors, maskStops, Shader.TileMode.CLAMP)
+        val mMask = Matrix().apply { setScale(.80f * w * maskScale, 1.15f * h * maskScale); postTranslate(0f, .04f * h) }
+        mask.setLocalMatrix(mMask)
+        val img = BitmapShader(newBmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+        c.save()
+        c.translate(x, y)
+        box.offset(-x, -y)
+        img.setLocalMatrix(Matrix().apply { setScale(box.width() / bw, box.height() / bh); postTranslate(box.left, box.top) })
+        val brush = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+            shader = ComposeShader(img, mask, PorterDuff.Mode.DST_IN)
+            alpha = (255 * Soft.smoothstep(t * 3.2f)).roundToInt()
+        }
+        c.drawRect(box, brush)
+        c.restore()
+        c.restoreToCount(roomLayer)
+        c.restoreToCount(viewLayer)
+        return out
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun translucentOverlayFadeMatchesMainCompositingMidSpread() {
+        val w = 240; val h = 140
+        val x = w * 0.25f; val y = h.toFloat(); val lineY = h - 6f
+        val ours = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = null, withLamp = true)
+        val home = setupWash(w.toFloat(), h.toFloat(), underStack = false, home = homeLight, withLamp = true)
+        val samePixels = ours.copy(color = LampLight(ours.color.a, ours.color.b xor 1))
+
+        for (level in listOf(0.2f, 1f)) {
+            // Different colors against main's saveLayerAlpha reference at seen = 0.5 over white.
+            val (root, night, light) = overlayPair(w, h)
+            light.draws = Uplight.Draws.ROOM
+            light.lamp(ours, x, y, 60f, line = lineY)
+            light.level(level)
+            renderView(root)
+            night.alpha = 0.5f
+            light.alpha = 0.5f
+            light.prepare(home)
+            light.lamp(home, x, y, 60f, revealMs = 1700, line = lineY)
+            advance(5 + 850) // 50%
+            val actual = renderView(root)
+            val ref = mainRoomReference(w, h, ours, home, x, y, level, 0.5f, 0.5f)
+            val diff = maxChannelDiff(ref, actual)
+            assertTrue("overlay fade differed from main (${maxChannelDiffInfo(ref, actual)}) at level=$level", diff <= 2)
+
+            // Same colors at seen = 0.5 over white: no visible front anywhere in the covered room.
+            val (root2, night2, light2) = overlayPair(w, h)
+            light2.draws = Uplight.Draws.ROOM
+            light2.lamp(ours, x, y, 60f, line = lineY)
+            light2.level(level)
+            night2.alpha = 0.5f
+            light2.alpha = 0.5f
+            val restFaded = renderView(root2)
+            light2.prepare(samePixels)
+            light2.lamp(samePixels, x, y, 60f, revealMs = 1700, line = lineY)
+            advance(5 + 850)
+            val midFaded = renderView(root2)
+            val sameDiff = maxChannelDiff(restFaded, midFaded)
+            assertTrue("front visible during overlay fade (${maxChannelDiffInfo(restFaded, midFaded)}) at level=$level", sameDiff <= 2)
+        }
+
+        // Fade starting and ending mid-spread, plus an ancestor container fading mid-spread.
+        val (root, night, light) = overlayPair(w, h)
+        light.draws = Uplight.Draws.ROOM
+        light.lamp(ours, x, y, 60f, line = lineY)
+        light.level(0.2f)
+        renderView(root)
+        light.prepare(home)
+        light.lamp(home, x, y, 60f, revealMs = 1700, line = lineY)
+        advance(5 + 425) // 25%: opaque fast path
+        val probeOpaque = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        light.draw(probeOpaque)
+        assertEquals("opaque mid-spread uses fast path", 0, probeOpaque.saveLayers)
+
+        // Start overlay fade mid-spread (50%): switches to saveLayerAlpha matching main.
+        night.alpha = 0.5f
+        light.alpha = 0.5f
+        advance(425) // 50%
+        val fadedMid = renderView(root)
+        val refMid = mainRoomReference(w, h, ours, home, x, y, 0.2f, 0.5f, 0.5f)
+        assertTrue("mid-spread fade start (${maxChannelDiffInfo(refMid, fadedMid)})", maxChannelDiff(refMid, fadedMid) <= 2)
+
+        // End fade mid-spread (75%): returns to opaque fast path (zero saveLayer).
+        night.alpha = 1f
+        light.alpha = 1f
+        advance(425) // 75%
+        val probeBack = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        light.draw(probeBack)
+        assertEquals("returning to alpha 1 restores fast path", 0, probeBack.saveLayers)
+
+        // Ancestor fade: parent container at alpha = 0.5 also triggers slow path (saveLayer).
+        root.alpha = 0.5f
+        val probeAncestor = DrawProbe(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+        light.draw(probeAncestor)
+        assertTrue("ancestor alpha < 1 falls back to saveLayer", probeAncestor.saveLayers > 0)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lampTipsAndSlitEdgesCrossfadeSmoothlyWithoutMidpointJump() {
+        val red = SetupLight(0xffff0000.toInt(), 0xffff0000.toInt(), 0xffff0000.toInt())
+        val blue = SetupLight(0xff0000ff.toInt(), 0xff0000ff.toInt(), 0xff0000ff.toInt())
+        val w = 240; val h = 140
+        val x = w / 2f; val y = h - 20f
+
+        for (withLamp in listOf(true, false)) {
+            // 1. Saturated red -> blue across p = 0.5: no jump at the bar's translucent tips or slit's AA edges.
+            val view = attached(w, h)
+            val fromWash = setupWash(w.toFloat(), h.toFloat(), underStack = !withLamp, home = red, withLamp = withLamp)
+            val toWash = setupWash(w.toFloat(), h.toFloat(), underStack = !withLamp, home = blue, withLamp = withLamp)
+            view.draws = Uplight.Draws.LAMP
+            val slitW = 120f
+            view.lamp(fromWash, x, y, slitW, line = y)
+            render(view)
+            view.prepare(toWash)
+            view.lamp(toWash, x, y, slitW, revealMs = 1700, line = y)
+            advance(5)
+            val frames = mutableListOf<Bitmap>()
+            var last = 0
+            for (percent in listOf(48, 49, 50, 51, 52)) {
+                advance((percent - last) * 17)
+                last = percent
+                frames += render(view)
+            }
+            val roi = Rect((x - slitW / 2f - 4f).toInt(), (y - 10f).toInt(), (x + slitW / 2f + 4f).toInt(), (y + 10f).toInt())
+            fun roiMaxDiff(a: Bitmap, b: Bitmap): Int {
+                var worst = 0
+                for (py in roi.top until roi.bottom) for (px in roi.left until roi.right) {
+                    val c1 = a.getPixel(px, py); val c2 = b.getPixel(px, py)
+                    for (sh in listOf(16, 8, 0)) worst = maxOf(worst, abs(((c1 ushr sh) and 255) - ((c2 ushr sh) and 255)))
+                }
+                return worst
+            }
+            val steps = (0 until frames.lastIndex).map { roiMaxDiff(frames[it], frames[it + 1]) }
+            val ordinary = maxOf(steps.first(), steps.last())
+            assertTrue(
+                "midpoint jump in line (withLamp=$withLamp, steps=$steps, ordinary=$ordinary)",
+                steps[1] <= ordinary + 2 && steps[2] <= ordinary + 2,
+            )
+
+            // 2. Same colors on both sides: bar tips and slit edges keep constant brightness all move.
+            // Keep the bar's cast clear of the bar ROI (above/below minimal) so this isolates the bar's own haze + line tips.
+            val sameView = attached(w, h)
+            val lineWash = if (withLamp) {
+                val base = checkNotNull(fromWash.lamp)
+                fromWash.copy(lamp = base.copy(width = 4f, above = 2f, below = 2f))
+            } else {
+                fromWash
+            }
+            val sameWash = lineWash.copy(color = LampLight(lineWash.color.a, lineWash.color.b xor 1))
+            sameView.draws = Uplight.Draws.LAMP
+            sameView.lamp(lineWash, x, y, slitW, line = y)
+            val rest = render(sameView)
+            sameView.prepare(sameWash)
+            sameView.lamp(sameWash, x, y, slitW, revealMs = 1700, line = y)
+            advance(5)
+            var lastSame = 0
+            for (percent in listOf(10, 25, 50, 75, 90)) {
+                advance((percent - lastSame) * 17)
+                lastSame = percent
+                val frame = render(sameView)
+                val diff = roiMaxDiff(rest, frame)
+                // Three stacked u8 SRC_ATOP+ADD draws (hazeA, hazeB, line) can round by up to 1 step each (<= 3 vs ~32 when tips double up).
+                assertTrue("line brightness shifted by $diff at $percent% (withLamp=$withLamp)", diff <= 3)
+            }
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun oldPictureStaysStillOutsideTheMaskDuringFade() {
+        val w = 390; val h = 760
+        val lx = 195f; val ly = 316f
+        val view = attached(w, h)
+        // Use SetupLamp's PHONE geometry (l.width = 170, throw width = 170 * 5.2 = 884) so the cast reaches past the mask.
+        fun phoneWash(home: SetupLight?): UplightMath.Wash {
+            val room = if (home == null) UplightMath.setup(w.toFloat(), h.toFloat(), underStack = true)
+            else UplightMath.setup(w.toFloat(), h.toFloat(), home = LampLight(home.a, home.b), middle = home.middle, underStack = true)
+            val light = if (home == null) LampLight.GLASSWORKS else UplightThrow.colors(home.a, home.middle, home.b)
+            return room.copy(lamp = UplightThrow(width = 170f * 5.2f, above = ly * 1.25f, below = 92f, under = true, thick = 3.5f, light = light))
+        }
+        val ours = phoneWash(null)
+        val home = phoneWash(homeLight)
+        view.draws = Uplight.Draws.BOTH
+        view.lamp(ours, lx, ly, 170f, line = ly)
+        val start = render(view)
+
+        view.prepare(home)
+        view.lamp(home, lx, ly, 170f, revealMs = 1700, line = ly)
+        advance(5)
+        var elapsed = 0
+        var firstFade: Bitmap? = null
+        // Check across the entire fade (t < 31.25%), including 12.5% (210 ms) where a 2-draw split dips most.
+        // Compare against both the first fade frame (identical ComposeShader sampling -> <= 1) and rest at (25, 316).
+        for (ms in listOf(85, 170, 210, 255, 340, 425, 510)) {
+            advance(ms - elapsed)
+            elapsed = ms
+            val t = ms / 1700f
+            val p = Soft.smoothstep(t)
+            val p2 = p * p
+            val outer = (.34f + (1.80f - .34f) * p + .42f * p2 * p2) / ((.48f + 1f) / 2f)
+            val frame = render(view)
+            val baseline = firstFade ?: frame.also { firstFade = it }
+            var worst = 0
+            var worstAt = ""
+            for (py in 0 until h step 4) for (px in 0 until w step 4) {
+                val dx = (px - lx) / (.80f * w)
+                val dy = (py - (ly + .04f * h)) / (1.15f * h)
+                // Outside the mask's outer edge (and clear of the lamp bar/haze itself).
+                if (hypot(dx.toDouble(), dy.toDouble()) > outer + 0.03 && (abs(py - ly) > 30f || abs(px - lx) > 130f)) {
+                    val c1 = baseline.getPixel(px, py); val c2 = frame.getPixel(px, py)
+                    for (sh in listOf(16, 8, 0)) {
+                        val d = abs(((c1 ushr sh) and 255) - ((c2 ushr sh) and 255))
+                        if (d > worst) { worst = d; worstAt = "($px,$py) ${Integer.toHexString(c1)}->${Integer.toHexString(c2)}" }
+                    }
+                }
+            }
+            assertTrue("old picture shifted outside mask at ${ms}ms: diff=$worst at $worstAt", worst <= 1)
+            // Explicitly check (25, 316) at 12.5% (210 ms) against both start and firstFade: no dip during fade.
+            if (ms == 210) {
+                val cStart = start.getPixel(25, 316)
+                val cBase = baseline.getPixel(25, 316)
+                val cNow = frame.getPixel(25, 316)
+                for (sh in listOf(16, 8, 0)) {
+                    assertTrue(
+                        "(25,316) shifted vs fade start: ${Integer.toHexString(cBase)}->${Integer.toHexString(cNow)}",
+                        abs(((cBase ushr sh) and 255) - ((cNow ushr sh) and 255)) <= 1,
+                    )
+                    // No darkening dip relative to rest (allowing up to 2 steps of API 34 nearest-vs-bilinear grain).
+                    assertTrue(
+                        "(25,316) dipped vs rest: ${Integer.toHexString(cStart)}->${Integer.toHexString(cNow)}",
+                        ((cStart ushr sh) and 255) - ((cNow ushr sh) and 255) <= 2,
+                    )
+                }
+            }
         }
     }
 }
