@@ -289,7 +289,7 @@ class VitroAutofillTest {
         configureAutofill(activity, supported = false, featureDeclared = true, nullService = true)
         val throwingContext = object : ContextWrapper(activity) {
             override fun getSystemService(name: String): Any? {
-                if (name == "autofill") throw RuntimeException("simulated timeout")
+                if (name == "autofill") throw IllegalStateException("autofill binder timed out")
                 return super.getSystemService(name)
             }
         }
