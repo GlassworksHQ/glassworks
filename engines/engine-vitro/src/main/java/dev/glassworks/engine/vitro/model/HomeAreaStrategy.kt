@@ -115,14 +115,15 @@ internal class HomeAreaStrategy(
 
     // October's computeAreaTileCardConfig calls stripPrefixFromEntityName, including its separator order.
     private fun shortName(id: String, prefix: String): String? {
+        if (prefix.isBlank()) return null
         val attrs = attributes(id)
-        val name = if (attrs?.has("friendly_name") == true) attrs.optString("friendly_name", "")
+        val name = if (attrs?.has("friendly_name") == true) attrs.text("friendly_name") ?: return null
             else id.substringAfter('.').replace('_', ' ')
         for (separator in listOf(" ", ": ", " - ")) {
             val start = prefix + separator
             if (!name.startsWith(start, ignoreCase = true) || name.length == start.length) continue
             val rest = name.substring(start.length)
-            val word = rest.substringBefore(' ', "")
+            val word = rest.substringBefore(' ')
             return if (word.lowercase() != word) rest else rest.replaceFirstChar { it.uppercase() }
         }
         return null

@@ -690,7 +690,10 @@ class VitroView(
         }
     }
 
+    internal val roomGate = HomeRoomGate(this)
+
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
+        roomGate.clear()
         moreInfoRequest++
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()

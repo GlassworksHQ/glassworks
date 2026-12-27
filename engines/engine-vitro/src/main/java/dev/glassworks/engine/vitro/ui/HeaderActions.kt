@@ -46,7 +46,8 @@ internal data class HeaderActions(
         fun forView(owner: VitroView, narrow: Boolean): HeaderActions {
             if (owner.hideHeader) return HeaderActions()
             val config = owner.session?.haConfig?.invoke()
-            val admin = owner.session?.haUser?.invoke()?.optBoolean("is_admin") == true
+            val admin = owner.session?.let { it.homeAccess()?.admin ?: it.haUser().optBoolean("is_admin") } == true &&
+                owner.roomGate.headerAllowed()
             val components = config?.optJSONArray("components")
             val home = owner.drawnDashboard() == HomeDashboardStrategy.PANEL
             val buttons = mutableListOf<HeaderAction>()

@@ -229,6 +229,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     refreshHeader()
     onThemeResolved?.invoke(theme)
     onViewSelected?.invoke(viewCfg)
+    if (dashboard !== cfg) return // Selection can retire a room while its role is being checked.
 
     // A pending subview's temporary toolbar is the only toolbar directly in the host. Once
     // built, its own frame contains the Back row. A navigation away drops the temporary one too.

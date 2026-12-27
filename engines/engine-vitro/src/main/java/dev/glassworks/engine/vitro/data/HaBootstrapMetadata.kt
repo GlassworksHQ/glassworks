@@ -335,9 +335,9 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { currentUser }, { panels?.components }, { panelsAnswered })
+    private val generated: GeneratedDashboards = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { users.access }, { panels?.components }, { panelsAnswered })
 
-    private val users = HaUserAccess(transport, listener, pathLock, closed, ::refreshForUser).also {
+    private val users = HaUserAccess(transport, listener, pathLock, closed, { generated.layoutAccess }, ::refreshForUser).also {
         if (listener is HomeAreaAccess.Host) listener.homeAreas = it
     }
 
@@ -445,7 +445,7 @@ internal class HaBootstrapMetadata(
                 }
             }
         }
-        GeneratedDashboards.requestConfig(transport, urlPath, msg, answer)
+        DashboardConfigRead.requestConfig(transport, urlPath, msg, answer)
     }
 
     // ---- Registries for native cards and web islands ----

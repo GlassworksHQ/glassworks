@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -47,6 +48,7 @@ internal class WarmStart(
     private val post: (() -> Unit) -> Unit,
     /** The view path the page opens (its cards are routed first, [CompatWarmup]). */
     private val viewPath: () -> String?,
+    private val access: () -> HomeAccess,
     /** Follows the kept config's first view's entities, as a live config's are. Cache thread. */
     private val follow: (String?, DashboardConfig) -> Unit,
     /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
@@ -95,11 +97,12 @@ internal class WarmStart(
         if (path == HomeDashboardStrategy.PANEL) homeRequested() else take()
     }
 
-    private fun homeKey(): WarmDashboardCache.Key? {
+    private fun homeKey(account: HomeAccess = access()): WarmDashboardCache.Key? {
         val signIn = key ?: return null
         val c = client() ?: return null
         if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
-        return signIn.home(c)
+        if (access() != account) return null
+        return signIn.home(c, account)
     }
 
     private fun readableHome(): WarmDashboardCache.Key? {
@@ -112,11 +115,12 @@ internal class WarmStart(
     fun homeRequested() {
         val cache = cache ?: return
         if (liveHome || askedHome.get()) return
+        val account = access()
         val scope = readableHome() ?: return
         if (!askedHome.compareAndSet(false, true)) return
         fun stillAllowed(): Boolean {
             if (liveHome) return false
-            if (readableHome() == scope) return true
+            if (account == access() && readableHome() == scope) return true
             // A new access answer may already have arrived while this read held the slot.
             askedHome.set(false)
             homeRequested()
@@ -126,7 +130,7 @@ internal class WarmStart(
             if (!stillAllowed() || kept == null) return@loadHome
             CompatWarmup.start(kept, viewPath())
             follow(HomeDashboardStrategy.PANEL, kept)
-            post { if (stillAllowed()) show(HomeDashboardStrategy.PANEL, kept) }
+            post { if (stillAllowed()) show(HomeDashboardStrategy.PANEL, kept.copy(homeAccess = account)) }
         }
     }
 
@@ -148,17 +152,17 @@ internal class WarmStart(
     }
 
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
-    fun liveConfig(urlPath: String?): WarmDashboardCache.Key? {
+    fun liveConfig(urlPath: String?, account: HomeAccess? = null): WarmDashboardCache.Key? {
         if (urlPath == firstPath) liveConfigIn = true
         if (urlPath != HomeDashboardStrategy.PANEL) return null
         liveHome = true
-        return homeKey()
+        return homeKey(account ?: access())
     }
 
     /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
     fun keepDashboard(urlPath: String?, config: DashboardConfig, home: WarmDashboardCache.Key?) {
         if (urlPath == HomeDashboardStrategy.PANEL) {
-            if (home != null && home == homeKey()) {
+            if (home != null && home == homeKey(config.homeAccess ?: return)) {
                 if (home == readableHome()) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
             }
         } else {
