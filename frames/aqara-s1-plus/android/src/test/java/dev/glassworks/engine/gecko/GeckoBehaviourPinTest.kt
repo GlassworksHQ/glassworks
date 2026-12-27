@@ -99,7 +99,7 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "KioskSettingsOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "MusicOverlay", "VideoOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "EdgeGlowOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
@@ -521,7 +521,12 @@ class GeckoBehaviourPinTest {
     @Test
     fun `Settings keeps its keyboard when setup leaves behind it`() = harness(prefs = {}).use { h ->
         val setup = h.rootChildren().filterIsInstance<SetupOverlay>().single()
+        h.newIntent(Intent().putExtra(dev.glassworks.settings.SettingsMenu.EXTRA, true))
+        h.idle()
         val menu = h.rootChildren().filterIsInstance<KioskSettingsOverlay>().single()
+        menu.overview = null
+        menu.hide()
+        h.advance(300)
         val name = SettingsItem.Text("Panel name", "", SettingsItem.TextKind.PLAIN, { "" }) { _, done -> done(null) }
         menu.show(KioskSettingsOverlay.Model(listOf(SettingsSection("panel", "Panel", listOf(name))), "1.0.0", setOf("panel")))
         h.advance(300)
