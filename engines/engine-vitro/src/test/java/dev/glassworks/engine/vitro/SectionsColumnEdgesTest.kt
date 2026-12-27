@@ -13,6 +13,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.FrontendLocale
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SidebarColumn
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
@@ -217,23 +218,40 @@ class SectionsColumnEdgesTest {
         }
     }
 
-    @Test fun wideSectionsKeepHalfPixelTiesInBothDirections() {
+    @Test fun roundedTracksKeepTheirWidthAtTheLastEdge() {
         val saved = HaLocale.current
         try {
-            RuntimeEnvironment.setQualifiers("+420dpi")
-            val context = RuntimeEnvironment.getApplication()
             for (rtl in listOf(false, true)) {
                 HaLocale.set(FrontendLocale(language = if (rtl) "he" else "en"), notify = false)
-                val grid = HaGridLayout(context, 4, 84, 8, stretch = false)
-                val section = HaGridLayout(context, 36, 21, 8, stretch = true)
-                val card = View(context)
-                section.addView(card, HaGridLayout.LayoutParams(36, fixedHeight = 40))
-                grid.addView(section, HaGridLayout.LayoutParams(3))
-                val page = SectionsViewLayout(context, 84f, 8, 1312.5f, grid, null, null)
-                page.columnCount = 4
-                page.drawAt(if (rtl) 4258 else 4250)
-                assertEquals(0, card.left)
-                assertEquals(if (rtl) 3046 else 3041, card.right)
+                fun check(dpi: Int, width: Int, cols: Int, span: Int, expectedWidth: Int) {
+                    RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+                    val context = RuntimeEnvironment.getApplication()
+                    val dp = dpi / 160f
+                    val grid = HaGridLayout(context, cols, 32 * dp, 8, stretch = false)
+                    val tracks = span * 12
+                    val section = HaGridLayout(context, tracks, 8 * dp, 8, stretch = true)
+                    for (n in listOf(tracks, tracks / 2, tracks / 2, 1, tracks - 2, 1)) {
+                        section.addView(View(context), HaGridLayout.LayoutParams(n, fixedHeight = 40))
+                    }
+                    grid.addView(section, HaGridLayout.LayoutParams(span))
+                    val page = SectionsViewLayout(context, 32 * dp, 8, 500 * dp, grid, null, null)
+                    page.columnCount = cols
+                    page.drawAt(width)
+                    val card = section.getChildAt(0)
+                    val id = "$dpi dpi width=$width rtl=$rtl"
+                    assertEquals(id, expectedWidth, card.width)
+                    assertEquals(id, if (rtl) section.width - expectedWidth else 0, card.left)
+                    val exact = (card.layoutParams as HaGridLayout.LayoutParams).exactWidthCss * dp
+                    assertEquals(id, exact, requireNotNull(ExactOrigin.exactWidthOf(card, card.measuredWidth)), .001f)
+                    if (dpi == 420 && width == 4258) {
+                        for (i in 1..2) assertEquals(id, 1513, section.getChildAt(i).width)
+                        for (i in listOf(3, 5)) assertEquals(id, 64, section.getChildAt(i).width)
+                    }
+                }
+                check(213, 1044, 2, 2, 959)
+                check(420, 4250, 4, 3, 3041)
+                check(420, 4258, 4, 3, 3047)
+                check(560, 4263, 4, 4, 4040)
             }
         } finally {
             HaLocale.set(saved, notify = false)

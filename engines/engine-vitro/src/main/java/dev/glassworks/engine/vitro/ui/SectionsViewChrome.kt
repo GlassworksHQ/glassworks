@@ -622,12 +622,9 @@ internal class SectionsViewLayout(
     private var sideTop = 0
     private var sideLeft = 0
 
-    // The tab frame can have exactly the same integer measure specs while the grid
-    // inside it needs different tracks (a centered 639 px tab at 700 and 701 px).
+    // The tab frame can keep the same whole-px spec while the grid's fraction changes (639 px at 700/701 px).
     private fun contentBounds(start: Double, span: Double) {
-        if ((content as? HaGridLayout)?.sectionBounds(start, span) == true && contentBox !== content) {
-            contentBox.forceLayout()
-        }
+        if ((content as? HaGridLayout)?.sectionBounds(start, span) == true && contentBox !== content) contentBox.forceLayout()
     }
 
     private fun sidebarBounds(start: Double, span: Double) {
@@ -635,13 +632,9 @@ internal class SectionsViewLayout(
         var changed = false
         for (i in 0 until column.childCount) {
             val grid = column.getChildAt(i) as? HaGridLayout ?: continue
-            if (grid.visibility == View.GONE) continue
-            if (grid.sectionBounds(start, span)) changed = true
+            if (grid.visibility != View.GONE && grid.sectionBounds(start, span)) changed = true
         }
-        if (changed) {
-            column.forceLayout()
-            if (sideBox !== column) sideBox?.forceLayout()
-        }
+        if (changed) { column.forceLayout(); if (sideBox !== column) sideBox?.forceLayout() }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -658,10 +651,7 @@ internal class SectionsViewLayout(
         innerWidth = ExactOrigin.roundHalfUp(start + span) - innerLeft
         contentLeft = innerLeft
         val docked = sidebarShown() && !singleColumn && !tabsUsed()
-        if (!docked) {
-            contentBounds(start, span)
-            if (sidebarShown()) sidebarBounds(start, span)
-        }
+        if (!docked) { contentBounds(start, span); if (sidebarShown()) sidebarBounds(start, span) }
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
