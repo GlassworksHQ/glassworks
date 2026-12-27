@@ -23,6 +23,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaLocale
@@ -129,8 +130,7 @@ internal class TodoItemEditDialog(
         d.setCancelable(false)
         d.setCanceledOnTouchOutside(false)
         d.window?.let { w ->
-            val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
-            if (drawsBehindKeyboard) v.avoidKeyboard()
+            if (w.drawsBehindKeyboard(ctx.context)) v.avoidKeyboard()
             w.setLayout(MATCH_PARENT, MATCH_PARENT)
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -139,7 +139,7 @@ internal class TodoItemEditDialog(
                     WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
             )
         }
-        d.show()
+        d.showPanelDialog(ctx.context)
         dialog = d
         view = v
         v.playEnter()

@@ -18,6 +18,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
 import dev.glassworks.engine.vitro.cards.CameraStatus
+import dev.glassworks.engine.hideBars
 import dev.glassworks.engine.vitro.cards.CameraStreamInfo
 import dev.glassworks.engine.vitro.cards.DialogSurface
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -228,7 +229,9 @@ class CameraStreamInfoTest {
     }
 
     @Test fun detailsHideNavigationAndStatusBarsWithTransientSwipeOnModernAndroid() {
-        activity.hostBarVisibility(status = false, navigation = false)
+        activity.window.hideBars()
+        // Even if a transient nav bar is visible on the host right now, a panel dialog still hides both bars (#4800).
+        activity.hostBarVisibility(status = false, navigation = true)
         val dialog = open()
         val bars = dialog.window!!.insetsController!!
         // API 34's controller tracks the requested types even without a system bar process in Robolectric.

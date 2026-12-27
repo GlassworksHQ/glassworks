@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.model.ViewFooter
 import dev.glassworks.engine.vitro.model.ViewHeader
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONObject
 import java.lang.ref.WeakReference
 
@@ -256,7 +255,7 @@ internal class IdleBlock(
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
-        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.ink.dark))
+        h.setUserTheme((page.themeCatalog.profile ?: ProfileTheme()).copy(name = page.userThemeName, dark = block.ink.dark))
         val made = ArrayList<View>()
         val now = Shown(view.raw.toString(), h, made)
         h.scheduler.made = made
@@ -264,7 +263,7 @@ internal class IdleBlock(
         h.scheduler.pendingPinned = pinned // card-mod's `position: fixed` cards go here, not into the layout
         // A card that throws is HA's error card in its place ([buildCard]): this guards the layout round them.
         val built = h.runGuarded("build") {
-            val resolved = ThemeResolver.resolve(h.themeCatalog, h.darkMode, view.theme ?: h.userThemeName)
+            val resolved = h.viewTheme(view)
             val theme = if (block.clearCards) resolved.withoutCardSurface(block.ink) else resolved
             val ctx = h.cardContext(theme, viewIndex = -1, viewType = view.type)!!
                 .let { VitroCardContext(it.session, it.scope.copy(beside = CardScope.Beside(block.ink.takeIf { block.clearCards }, opens?.let { o -> o::opens }, taps))) }.withFontFamily(VitroFonts.familyFor(theme))
