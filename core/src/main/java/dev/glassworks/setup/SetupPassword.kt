@@ -96,7 +96,10 @@ internal class SetupPassword(context: Context, private val onGo: () -> Unit) : L
     fun ask() {
         letters.post {
             if (!letters.isAttachedToWindow || !letters.isShown) return@post
-            letters.requestFocus()
+            // A failed join may bring this field back behind an editor in Settings.
+            val focused = rootView.findFocus()
+            if (focused !== letters && focused?.onCheckIsTextEditor() == true) return@post
+            if (!letters.requestFocus()) return@post
             (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)?.showSoftInput(letters, 0)
         }
     }

@@ -1,11 +1,14 @@
 package dev.glassworks.setup
 
 import android.app.Application
+import android.view.View
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import dev.glassworks.improv.WifiProvisioner
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsSection
+import dev.glassworks.provisioning.ImprovDone.Via
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.settings.KioskSettingsOverlay
 import dev.glassworks.ui.LightInPlace
@@ -34,9 +37,16 @@ class SetupKeyboardTest {
         haUrl = null, haSource = "", panelIp = null, signedIn = false,
         networks = Networks(listOf(WifiNetwork("Harbour", -40, true, "WPA2"))),
     )
+    private val online = offline.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI),
+        wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"))
 
     init {
-        a.setContentView(FrameLayout(a).apply { addView(setup); addView(settings) })
+        a.setContentView(FrameLayout(a).apply {
+            // The dashboard can take focus as soon as setup removes the active field.
+            addView(View(a).apply { isFocusableInTouchMode = true })
+            addView(setup)
+            addView(settings)
+        })
     }
 
     private fun typeHere(field: EditText) {
@@ -51,6 +61,12 @@ class SetupKeyboardTest {
         Mockup.idle()
         SetupEyes.tap(settings, "Panel name")
         return SetupEyes.views(settings).filterIsInstance<EditText>().first { it.isShown }.also(::typeHere)
+    }
+
+    private fun inSetup(button: String): EditText {
+        Mockup.idle()
+        SetupEyes.tap(setup, button)
+        return SetupEyes.views(setup).filterIsInstance<EditText>().first { it.isShown }.also(::typeHere)
     }
 
     @Test fun settingsKeepsTheKeyboardThroughSetupRefreshes() {
@@ -79,10 +95,7 @@ class SetupKeyboardTest {
 
     @Test fun thePasswordKeepsTheKeyboardUntilSetupChangesSteps() {
         setup.render(offline)
-        Mockup.idle()
-        SetupEyes.tap(setup, "Harbour")
-        val field = SetupEyes.views(setup).filterIsInstance<EditText>().first { it.isShown }
-        typeHere(field)
+        val field = inSetup("Harbour")
         repeat(3) {
             field.append("x")
             setup.render(offline)
@@ -90,22 +103,92 @@ class SetupKeyboardTest {
             assertTrue(field.isFocused)
             assertTrue(shadowOf(keyboard).isSoftInputVisible)
         }
-        setup.render(offline.copy(step = SetupFlow.SIGNIN, wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour")))
+        setup.render(online)
         assertFalse(shadowOf(keyboard).isSoftInputVisible)
     }
 
     @Test fun changingStepsDismissesTheKeyboardEvenWhenBothAskForTheHomeAddress() {
-        val online = offline.copy(step = SetupFlow.SIGNIN, done = setOf(SetupFlow.WIFI),
-            wifi = WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"))
         setup.render(online)
-        Mockup.idle()
-        SetupEyes.tap(setup, "Type the address instead")
-        val field = SetupEyes.views(setup).filterIsInstance<EditText>().first { it.isShown }
-        typeHere(field)
+        val field = inSetup("Type the address instead")
         field.append("homeassistant.local")
         setup.render(online)
         assertTrue(shadowOf(keyboard).isSoftInputVisible)
         setup.render(online.copy(step = SetupFlow.HA))
         assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun backFromThePasswordClosesTheKeyboardEvenAfterMovingFocusToTheEye() {
+        setup.render(offline)
+        val field = inSetup("Harbour")
+        assertTrue(SetupEyes.button(setup, "Show password").requestFocusFromTouch())
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        assertTrue(setup.back())
+        assertFalse(field.isShown)
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun backFromTheAddressClosesTheKeyboardWhenTheDashboardCanTakeFocus() {
+        setup.render(online)
+        val field = inSetup("Type the address instead")
+        assertTrue(setup.back())
+        assertFalse(field.isShown)
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun connectClosesTheKeyboardWhenTheAddressLeavesTheSameStep() {
+        setup.render(online)
+        val field = inSetup("Type the address instead")
+        field.append("homeassistant.local")
+        assertTrue(SetupEyes.button(setup, "Connect").requestFocusFromTouch())
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+        SetupEyes.tap(setup, "Connect")
+        assertFalse(field.isShown)
+        assertFalse(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun aHomeDisappearingWhileTypingKeepsTheSameAddressFieldAndKeyboard() {
+        setup.render(online.copy(haUrl = "http://homeassistant.local:8123"))
+        val field = inSetup("Use a different one")
+        field.append("homeassistant.local")
+        setup.render(online)
+        assertTrue(field.isShown && field.isFocused)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun closingMoreBehindSettingsLeavesTheKeyboardAndFocusWithSettings() {
+        setup.render(offline)
+        Mockup.idle()
+        assertTrue(SetupEyes.button(setup, "More").requestFocusFromTouch())
+        SetupEyes.tap(setup, "More")
+        val name = inSettings()
+        setup.hideNow()
+        Mockup.idle()
+        assertTrue(name.isFocused)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
+    }
+
+    @Test fun closingMoreReturnsFocusToItsButtonWhileSetupHasTheKeys() {
+        setup.render(offline)
+        Mockup.idle()
+        val more = SetupEyes.button(setup, "More")
+        assertTrue(more.requestFocusFromTouch())
+        SetupEyes.tap(setup, "More")
+        assertTrue(setup.back())
+        Mockup.idle()
+        assertTrue(more.isFocused)
+    }
+
+    @Test fun aFailedJoinDoesNotMoveTypingFromSettingsIntoThePassword() {
+        setup.render(offline)
+        val password = inSetup("Harbour")
+        setup.render(offline.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.CONNECTING, via = Via.PANEL)))
+        assertFalse(password.isShown)
+        val name = inSettings()
+        setup.render(offline.copy(installer = InstallerWifi("Harbour", InstallerWifi.Phase.FAILED,
+            WifiProvisioner.WRONG_PASSWORD, via = Via.PANEL)))
+        Mockup.idle()
+        assertTrue(password.isShown)
+        assertTrue(name.isFocused)
+        assertTrue(shadowOf(keyboard).isSoftInputVisible)
     }
 }

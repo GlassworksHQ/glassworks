@@ -22,7 +22,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,6 +40,7 @@ import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
@@ -1071,6 +1071,7 @@ class SetupOverlay(
     }
 
     fun hide() {
+        if (isShowing && ownsKeyboard) hideKeyboard()
         stopMoves()
         cancelFinish()
         panes.forgetPreview()
@@ -1090,7 +1091,6 @@ class SetupOverlay(
         removeCallbacks(helloEnds)
         if (!isShowing) return
         isShowing = false
-        hideKeyboard()
         fade(0f, 300) { if (!isShowing) gone() }
     }
 
@@ -1200,7 +1200,18 @@ class SetupOverlay(
     private var scene: String? = null
     private var sceneTitle: String? = null
 
+    /** Settings may be taking input over setup. Check before removing a field can hand focus to the dashboard. */
+    private val ownsKeyboard get() = hasFocus() || rootView.findFocus() == null
+
     private fun bind(m: Model, stepChanged: Boolean) {
+        val focused = findFocus()
+        val keyboardHere = ownsKeyboard
+        // Tab may already have moved focus to the eye or Connect while the keyboard is still up.
+        val editor = when {
+            wifiHere.password.isShown -> wifiHere.password
+            urlField.isShown -> urlField
+            else -> focused?.takeIf { it.onCheckIsTextEditor() }
+        }
         moment = moment(m)
         val covered = moment == Moment.WELCOME
         if ((words.visibility == View.INVISIBLE) != covered) words.visibility = if (covered) View.INVISIBLE else View.VISIBLE
@@ -1209,11 +1220,10 @@ class SetupOverlay(
         val now = moment?.name ?: shown()
         // Never a password: a picture of it would outlive its field.
         if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
-        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
-        val focused = findFocus()
         draw(m, stepChanged)
-        // A refresh isn't a new step. Back can also remove the password or address within the same step.
-        if (!isShowing || scene != now || (focused?.onCheckIsTextEditor() == true && !focused.isShown)) hideKeyboard()
+        // Discovery can change the scene without changing the step or the address field.
+        if (keyboardHere && (!isShowing || stepChanged || editor?.isShown == false)) hideKeyboard()
+        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
         if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
         // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
@@ -1785,13 +1795,6 @@ class SetupOverlay(
         if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp, hangs = true) else text
         status.setTextColor(if (dot) SetupPieces.SOFT else color)
         status.visibility = View.VISIBLE
-    }
-
-    private fun hideKeyboard() {
-        // The keyboard belongs to the whole window. Settings can be open on top of setup.
-        if (!hasFocus() && rootView.findFocus() != null) return
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(windowToken, 0)
     }
 
     /**
