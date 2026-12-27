@@ -324,11 +324,16 @@ private const val NAME_LINE = 28f
  */
 internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, dp: Float): Float {
     val gauge = minOf((widthPx - borderPx) / dp - 2 * GAUGE_PADDING, GAUGE_MAX_WIDTH).coerceAtLeast(0f)
+    return gaugeLineHeightPx(gauge, dp) + (2 * GAUGE_PADDING + nameCss) * dp + borderPx
+}
+
+internal fun gaugeLineHeightPx(availableCss: Float, dp: Float): Float {
+    val gauge = minOf(availableCss, GAUGE_MAX_WIDTH)
     val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
     val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
     val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
     val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
-    return ((svg + 2 * GAUGE_PADDING + nameCss) * dp).toFloat() + underSvg + borderPx
+    return (svg * dp).toFloat() + underSvg
 }
 
 /** Roboto's `hhea` ascender and descender, em. */
@@ -363,6 +368,12 @@ internal class GaugeCanvasView(
         color = textColor
         cssTypeface = VitroFonts.typeface(context, Inter.REGULAR, 16f)
         textAlign = Paint.Align.CENTER
+    }
+    // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
+    // out to device pixels before fitting the box to the dial.
+    private val valueBox = textPaint.run {
+        textSize = 16f * dp
+        CssLineBoxSpan.normalLine(-ascent(), descent(), textSize)
     }
     private val oval = RectF()
 
@@ -497,10 +508,10 @@ internal class GaugeCanvasView(
         }
         val w16 = measured16
         if (w16 <= 0f) return
-        val h16 = BOX_EM * 16f * dp
+        val h16 = valueBox[0]
         val k = minOf(0.5f * gw / w16, 0.4f * h / h16)
         textPaint.textSize = 16f * dp * k
-        canvas.drawText(text, width / 2f, 0.9f * h - DESCENT_EM * textPaint.textSize, textPaint)
+        canvas.drawText(text, width / 2f, 0.9f * h - (h16 - valueBox[1]) * k, textPaint)
     }
 
     private companion object {
@@ -508,9 +519,6 @@ internal class GaugeCanvasView(
         const val MAX_WIDTH = 250f
         /** The inline SVG's line box: ha-gauge is 143.9 px tall for a 137.5 px SVG. */
         const val LINE_GAP = 6.4f
-        /** The value text's box (SVG getBBox) at 16 px: 19.02 px tall, its baseline 4.02 px above the bottom. */
-        const val BOX_EM = 19.02f / 16f
-        const val DESCENT_EM = 4.02f / 16f
     }
 }
 

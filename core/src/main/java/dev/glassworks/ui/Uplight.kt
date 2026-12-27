@@ -20,6 +20,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.animation.DecelerateInterpolator
@@ -66,7 +67,8 @@ data class LampLight(val a: Int, val b: Int) {
 /**
  * Lamps behind the glass: one per cell, side by side or [stacked], each a slit of light at its cell's foot. One that's on
  * throws its light up the glass ([UplightMath]), a little past its cell's edges. The picture of the light is baked once per
- * size, off the main thread, and drawn faded and stretched; a lamp's slit shows without waiting for it. Main thread.
+ * size, off the main thread, and drawn faded and stretched; a lamp's slit shows without waiting for it, and a [sketch] of the
+ * light comes ahead of it. Main thread.
  */
 class Uplight(context: Context) : View(context) {
     private inner class Lamp(var on: Boolean) {
@@ -157,13 +159,21 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    private data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
+    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
 
     /** The room, and what the lamp throws on it: baked together, so they change together. */
-    private class Baked(val room: Bitmap, val cast: Bitmap?)
+    internal class Baked(val key: Key, val room: Bitmap, val cast: Bitmap?) {
+        val bytes: Int get() = room.allocationByteCount + (cast?.allocationByteCount ?: 0)
+        fun fits(other: Key) = key.w == other.w && key.h == other.h
+        fun recycle() { room.recycle(); cast?.recycle() }
+    }
+
+    /** Where the lights this one bakes are kept, for when it's back. Null: nowhere. */
+    var store: UplightStore? = null
 
     private var light: Baked? = null
-    private var lightIs: Key? = null
+    /** The light being baked in very few pixels, which takes a slow panel no time: shown until the whole one is there. */
+    private var sketch: Baked? = null
     private var baking: Key? = null
     /** There was no memory for the light being baked: the slits alone, until [retry]. */
     private var failed = false
@@ -245,6 +255,7 @@ class Uplight(context: Context) : View(context) {
             finishReveal()
             if (wash.lamp != null && prepared?.wash != wash) {
                 prepared = null
+                preparedSketch = null
                 ready = null
                 prepareFailed = false
             }
@@ -393,7 +404,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** How many bytes of pictures it keeps now (tests): the room's and the lamp's, twice as many while one color becomes another, and what's [prepare]d. */
-    internal val keeps: Int get() = listOfNotNull(light, ready, front?.baked).distinct().sumOf { it.room.allocationByteCount + (it.cast?.allocationByteCount ?: 0) }
+    internal val keeps: Int get() = listOfNotNull(light, sketch, preparedSketch, ready, front?.baked).distinct().sumOf { it.bytes }
 
     /** How much of the lamp's line and its own light there is: it goes out where it would pass the words. The room stays. */
     var lampShows = 1f
@@ -421,12 +432,13 @@ class Uplight(context: Context) : View(context) {
         front = null
     }
 
-    private fun install(key: Key, bmp: Baked) {
+    private fun install(bmp: Baked) {
+        val key = bmp.key
         if (key.wash?.lamp != null) dev.glassworks.OpeningTime.mark("lampReady")
         val old = light
-        val before = lightIs?.wash
+        val before = old?.key?.wash
         light = bmp
-        lightIs = key
+        sketch = null
         baking = null
         if (key.wash != null) {
             color = key.color
@@ -443,7 +455,7 @@ class Uplight(context: Context) : View(context) {
     private fun drawWash(c: Canvas, wash: UplightMath.Wash) {
         val lamp = lamps.single()
         val level = washLevel.level
-        val bmp = if (lamp.on) light() else light?.takeIf { lamp.level > 0f && lightIs?.wash == wash }
+        val bmp = if (lamp.on) light() else (light?.takeIf { it.key.wash == wash } ?: sketch?.takeIf { it.key.wash == wash })?.takeIf { lamp.level > 0f }
         if (bmp != null) {
             val scale = wash.level.scale(level * lamp.level) * min(1f, heightLimit / wash.above)
             val half = wash.width * scale / 2
@@ -480,9 +492,10 @@ class Uplight(context: Context) : View(context) {
         washLevel.stop()
         tinted = null
         light = null
-        lightIs = null
+        sketch = null
         baking = null
         prepared = null
+        preparedSketch = null
         ready = null
         prepareFailed = false
         failed = false
@@ -496,17 +509,22 @@ class Uplight(context: Context) : View(context) {
     private fun lightHeight() = if (stacked) cellHeight() * STACKED_HEIGHT else min(height * HEIGHT, lightWidth() * TALLEST)
 
     private var prepared: Key? = null
+    // A home can start baking before the brand's first light is finished. Its sketch must not replace the one on screen.
+    private var preparedSketch: Baked? = null
     private var ready: Baked? = null
     private var prepareFailed = false
 
-    // Placing the lamp can move the same unfinished job from prepared to baking before its first draw.
-    internal val preparing: Boolean get() = light == null &&
-        ((prepared != null && ready == null && !prepareFailed) || (baking != null && !failed))
+    /** Hold the restart picture only until the next draw has light. Another color may be preparing off screen. */
+    internal val preparing: Boolean get() = when {
+        light != null -> false
+        baking != null -> !failed && sketch?.key != baking
+        else -> prepared != null && preparedSketch == null && ready == null && !prepareFailed
+    }
 
     /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
     fun prepare(wash: UplightMath.Wash) {
         val key = key(wash) ?: return
-        if (key == prepared || key == lightIs) return
+        if (key == prepared || key == light?.key) return
         // Another home before the last one has finished spreading. Make room before baking a third pair.
         if (wash.lamp != null && front != null) { finishReveal(); invalidate() }
         if (key == baking) {
@@ -516,6 +534,7 @@ class Uplight(context: Context) : View(context) {
             baking = key
         } else {
             prepared = key
+            preparedSketch = null
             prepareFailed = false
             ready = null
         }
@@ -532,61 +551,92 @@ class Uplight(context: Context) : View(context) {
         return Key(w, h, wash?.color ?: color, wash)
     }
 
-    /** While a new picture is baking, keep the old one if it fits. */
+    /** While a new picture is baking, keep the old one if it fits. Otherwise there's a [sketch] of the new one first. */
     private fun light(): Baked? {
         val key = key(wash) ?: return null
-        if (lightIs == key) return light
-        val w = key.w
-        val h = key.h
-        val before = light?.takeIf { it.room.width == w && it.room.height == h }
-        if (baking == key) return before
+        if (light?.key == key) return light
+        val before = light?.takeIf { it.fits(key) }
+        if (baking == key) return before ?: sketch?.takeIf { it.key == key }
         failed = false
-        if (prepared == key) {
+        val kept = store?.get(key)
+        if (kept != null) {
+            install(kept)
+        } else if (prepared == key) {
             failed = prepareFailed
             prepareFailed = false
             baking = prepared
             prepared = null
-            ready?.let { install(key, it) }
+            sketch = preparedSketch
+            preparedSketch = null
+            ready?.let(::install)
             ready = null
         } else {
             baking = key
             bake(key)
         }
-        return if (lightIs == key) light else before
+        return light?.takeIf { it.key == key } ?: before ?: sketch?.takeIf { it.key == key }
     }
 
     private fun bake(key: Key) {
-        val (w, h, _, wash) = key
-        if (wash?.lamp != null) dev.glassworks.OpeningTime.mark("lamp")
+        if (key.wash?.lamp != null) dev.glassworks.OpeningTime.mark("lamp")
+        val first = light?.fits(key) != true && sketch?.key != key && preparedSketch?.key != key
+        val keep = store?.writer()
         bakeOn(Runnable {
-            val bmp = try {
-                Baked(picture(w, h, wash?.bake(w, h) ?: UplightMath(key.color).bake(w, h)), wash?.lamp?.let(::cast))
-            } catch (e: OutOfMemoryError) {
-                Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then
-                null
-            }
-            val done = Runnable {
-                if (prepared === key) {
-                    ready = bmp
-                    prepareFailed = bmp == null
-                } else if (baking === key) {
-                    if (bmp == null) failed = true else install(key, bmp)
-                } else {
-                    // Neither layer of this late light was handed to a frame or kept for the next wash.
-                    bmp?.room?.recycle()
-                    bmp?.cast?.recycle()
-                }
-            }
-            if (Looper.myLooper() == main.looper) done.run() else main.post(done)
+            val began = SystemClock.elapsedRealtime()
+            val rough = if (first) paint(key, SKETCH) else null
+            if (rough != null) onMain { sketched(rough) }
+            val sketched = SystemClock.elapsedRealtime()
+            // No memory for a sketch: none for the light either.
+            val bmp = if (first && rough == null) null else paint(key, 1)
+            if (bmp != null) Log.i("Glassworks", "baked a light of ${key.w}x${key.h} in ${SystemClock.elapsedRealtime() - sketched} ms, its sketch in ${if (first) sketched - began else 0} ms")
+            onMain { baked(key, bmp, bmp != null && keep?.invoke(bmp) == true) }
         })
     }
 
-    private fun cast(t: UplightThrow): Bitmap {
+    private fun onMain(done: Runnable) { if (Looper.myLooper() == main.looper) done.run() else main.post(done) }
+
+    private fun sketched(rough: Baked) {
+        val key = rough.key
+        when {
+            light?.fits(key) == true -> rough.recycle()
+            baking === key -> { sketch = rough; invalidate() }
+            prepared === key -> preparedSketch = rough
+            else -> rough.recycle()
+        }
+    }
+
+    private fun baked(key: Key, bmp: Baked?, kept: Boolean) {
+        if (prepared === key) {
+            if (bmp != null) preparedSketch = null
+            ready = bmp
+            prepareFailed = bmp == null
+        } else if (baking === key || kept && baking == key) {
+            if (bmp == null) failed = true else install(bmp)
+        } else if (!kept) {
+            // Neither layer of this late light was handed to a frame or kept for the next wash.
+            bmp?.recycle()
+        }
+    }
+
+    /** The light at one [part]th of its width and height. Stretched that far noise would show as spots, so a sketch has none. */
+    private fun paint(key: Key, part: Int): Baked? {
+        val w = (key.w / part).coerceAtLeast(2)
+        val h = (key.h / part).coerceAtLeast(2)
+        val even = part > 1
+        return try {
+            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
+        } catch (e: OutOfMemoryError) {
+            Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then, or the sketch
+            null
+        }
+    }
+
+    private fun cast(t: UplightThrow, part: Int, even: Boolean): Bitmap {
         val high = t.above + t.below
-        val k = min(1f, sqrt(MOST_CAST / (t.width * high)))
+        val k = min(1f, sqrt(MOST_CAST / (t.width * high))) / part
         val w = (t.width * k).toInt().coerceAtLeast(2)
         val h = (high * k).toInt().coerceAtLeast(2)
-        return picture(w, h, t.bake(w, h))
+        return picture(w, h, t.bake(w, h, even))
     }
 
     // ------------------------------------------------------------------ drawing
@@ -594,7 +644,7 @@ class Uplight(context: Context) : View(context) {
     override fun onDraw(c: Canvas) {
         if (lamps.isEmpty() || width == 0 || height == 0) return
         wash?.let { drawWash(c, it); return }
-        val bmp = (if (lamps.any { it.level > 0f }) light() else light)?.room
+        val bmp = if (lamps.any { it.level > 0f }) light() else light
         val swing = swing
         if (bmp != null) lamps.forEachIndexed { i, l -> if (l.level > 0f) light(c, i, l.level, bmp, swing) }
         if (!stacked) lines(c)
@@ -604,13 +654,13 @@ class Uplight(context: Context) : View(context) {
     private fun centre(i: Int) = if (stacked) width / 2f else cellWidth() * (i + 0.5f)
     private fun foot(i: Int) = if (stacked) cellsTop + cellHeight() * (i + 1) else height.toFloat()
 
-    private fun light(c: Canvas, i: Int, level: Float, bmp: Bitmap, swing: Float) {
+    private fun light(c: Canvas, i: Int, level: Float, bmp: Baked, swing: Float) {
         val w = lightWidth()
-        val h = lightHeight() * reach(lightIs?.color ?: color) * (0.5f + 0.5f * level) * (1f - 0.02f * abs(swing)) // never taller than in the middle: text lies over it
+        val h = lightHeight() * reach(bmp.key.color) * (0.5f + 0.5f * level) * (1f - 0.02f * abs(swing)) // never taller than in the middle: text lies over it
         val x = centre(i) + w * DRIFT * swing
         box.set(x - w / 2, foot(i) - h, x + w / 2, foot(i))
         smooth.alpha = (min(1f, level * 1.2f) * 255).toInt()
-        c.drawBitmap(bmp, null, box, smooth)
+        c.drawBitmap(bmp.room, null, box, smooth)
     }
 
     private var hairline: LinearGradient? = null
@@ -750,8 +800,10 @@ class Uplight(context: Context) : View(context) {
         /** A light never gets lower than this share of its height. */
         private const val LEAST_REACH = 0.3f
         /** A larger light is baked at this size and stretched: it has no detail to lose. */
-        private const val MOST_PIXELS = 420_000f
+        internal const val MOST_PIXELS = 420_000f
         private const val MOST_CAST = 300_000f
+        /** A [sketch] has one pixel for this many of the light's each way. */
+        private const val SKETCH = 6
 
         /** So much of the room's light there is beside a lamp that one can see. */
         private const val ROOM = .70f

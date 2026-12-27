@@ -8,14 +8,13 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
-import android.graphics.RadialGradient
 import android.graphics.Shader
+import android.util.Log
 import dev.glassworks.ui.Dither
 import dev.glassworks.ui.LineIcon
 import dev.glassworks.ui.SetupLight
@@ -31,7 +30,9 @@ import kotlin.math.max
  * How setup's stage draws glass: a clear plate, a lit one, a ring of light, the lamp's light on its way up (#1878). It all takes its light from
  * below, in one [SetupLight]. What a frame needs is made once for a light and only moved after that; there's no blur.
  */
-internal class StagePaint {
+internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
+    private var started = if (ramps.pictures) System.nanoTime() else 0L
+
     /**
      * Where a plate is: its top edge, its left edge, the corner they start from, and its corners as parts of the edges. All
      * numbers, so any place blends into any other. Pixels.
@@ -94,7 +95,7 @@ internal class StagePaint {
     }
 
     /** What's made for one light. A turn from one light to another makes a few of these on the way. */
-    class Tones(val light: SetupLight) {
+    inner class Tones(val light: SetupLight) {
         /** The light's first color, half white: the rims and the rings. */
         val pale = SetupLight.mix(light.a, Color.WHITE, .55f)
         private val air = SetupLight.mix(light.a, Color.WHITE, .45f)
@@ -106,8 +107,8 @@ internal class StagePaint {
         val lands = SetupLight.mix(lamp, Color.WHITE, .30f).let { round(intArrayOf(fade(SetupLight.mix(lamp, Color.WHITE, .75f), .62f), fade(it, .22f), fade(it, 0f)), floatArrayOf(0f, .5f, 1f)) }
 
         private val three = intArrayOf(light.a, light.middle, light.b)
-        val lying = LinearGradient(-.18f, .68f, 1.18f, .32f, three, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
-        val standing = LinearGradient(0f, 0f, 1f, 1f, three, floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)
+        val lying = ramps.line(-.18f, .68f, 1.18f, .32f, three, floatArrayOf(0f, .55f, 1f))
+        val standing = ramps.line(0f, 0f, 1f, 1f, three, floatArrayOf(0f, .55f, 1f))
 
         /** Light inside the glass, from the lamp at its near corner. */
         val inside = round(intArrayOf(fade(SetupLight.mix(air, Color.WHITE, .4f), .85f), fade(air, .26f), fade(air, 0f)), floatArrayOf(0f, .42f, 1f))
@@ -122,13 +123,21 @@ internal class StagePaint {
         val glow = round(intArrayOf(fade(light.middle, .75f), fade(light.middle, .36f), fade(light.middle, .09f), fade(light.middle, 0f)), floatArrayOf(0f, .35f, .7f, 1f))
         val sideDark = SetupLight.mix(light.middle, 0xFF12131A.toInt(), .30f)
 
-        private fun round(c: IntArray, at: FloatArray) = RadialGradient(0f, 0f, 1f, c, at, Shader.TileMode.CLAMP)
-        private fun down(c: IntArray) = LinearGradient(0f, 0f, 0f, 1f, c, null, Shader.TileMode.CLAMP)
+        init {
+            if (started != 0L) {
+                Log.i("Glassworks", "first plate pictures: ${ramps.bytes} bytes in ${(System.nanoTime() - started) / 1000} us")
+                started = 0L
+            }
+        }
+
+        private fun round(c: IntArray, at: FloatArray) = ramps.round(c, at)
+        private fun down(c: IntArray) = ramps.line(0f, 0f, 0f, 1f, c)
     }
 
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true; xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
+    private val flags = if (ramps.pictures) Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG else Paint.ANTI_ALIAS_FLAG
+    private val fill = Paint(flags).apply { isDither = true }
+    private val light = Paint(flags).apply { isDither = true; xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val line = Paint(flags).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND; strokeCap = Paint.Cap.ROUND }
     private val path = Path()
     private val m = Matrix()
     private val scratch = FloatArray(9)
@@ -136,11 +145,11 @@ internal class StagePaint {
     // The room's light on glass, which has no color.
     private val sheen = whites(floatArrayOf(.50f, .14f, 0f), floatArrayOf(0f, .5f, 1f))
     private val faint = whites(floatArrayOf(.10f, 0f), floatArrayOf(0f, 1f))
-    private val glint = LinearGradient(.46f, 0f, .74f, -.075f, IntArray(8) { fade(Color.WHITE, GLINT[it]) }, GLINT_AT, Shader.TileMode.CLAMP)
-    private val edgeClear = LinearGradient(0f, 0f, 0f, 1f, intArrayOf(fade(0xFFECF2FF.toInt(), .44f), fade(0xFFD6E0F4.toInt(), .20f), fade(0xFFD6E0F4.toInt(), .20f)), null, Shader.TileMode.CLAMP)
-    private val band = LinearGradient(-.34f, 0f, 0f, -.09f, IntArray(8) { fade(Color.WHITE, BAND[it]) }, BAND_AT, Shader.TileMode.CLAMP)
+    private val glint = ramps.line(.46f, 0f, .74f, -.075f, IntArray(8) { fade(Color.WHITE, GLINT[it]) }, GLINT_AT)
+    private val edgeClear = ramps.line(0f, 0f, 0f, 1f, intArrayOf(fade(0xFFECF2FF.toInt(), .44f), fade(0xFFD6E0F4.toInt(), .20f), fade(0xFFD6E0F4.toInt(), .20f)))
+    private val band = ramps.line(-.34f, 0f, 0f, -.09f, IntArray(8) { fade(Color.WHITE, BAND[it]) }, BAND_AT)
 
-    private fun whites(a: FloatArray, at: FloatArray) = RadialGradient(0f, 0f, 1f, IntArray(a.size) { fade(Color.WHITE, a[it]) }, at, Shader.TileMode.CLAMP)
+    private fun whites(a: FloatArray, at: FloatArray) = ramps.round(IntArray(a.size) { fade(Color.WHITE, a[it]) }, at)
 
     private fun part(a: Float) = (a * 255f + .5f).toInt().coerceIn(0, 255)
 
@@ -161,19 +170,17 @@ internal class StagePaint {
         path.close()
     }
 
-    /** [shader], made for a plate of 1 by 1, on the plate [p]; [cx] to [r]: moved and sized there first. */
-    private fun on(p: Pose, shader: Shader, cx: Float = 0f, cy: Float = 0f, r: Float = 1f): Shader {
+    /** [ramp], made for a plate of 1 by 1, on the plate [p]; [cx] to [r]: moved and sized there first. */
+    private fun on(p: Pose, ramp: Ramp, cx: Float = 0f, cy: Float = 0f, r: Float = 1f): Shader {
         p.into(m, scratch)
         if (r != 1f || cx != 0f || cy != 0f) { m.preTranslate(cx, cy); m.preScale(r, r) }
-        shader.setLocalMatrix(m)
-        return shader
+        return ramp.at(m)
     }
 
-    /** [shader], made from 0 down to 1, from [top] to [bottom]. */
-    private fun down(shader: Shader, top: Float, bottom: Float): Shader {
+    /** [ramp], made from 0 down to 1, from [top] to [bottom]. */
+    private fun down(ramp: Ramp, top: Float, bottom: Float): Shader {
         m.setScale(1f, (bottom - top).coerceAtLeast(1f)); m.postTranslate(0f, top)
-        shader.setLocalMatrix(m)
-        return shader
+        return ramp.at(m)
     }
 
     private fun Canvas.fill(shader: Shader?, a: Float, color: Int = Color.BLACK) {
@@ -258,7 +265,7 @@ internal class StagePaint {
         c.fill(null, flash, Color.WHITE)
     }
 
-    private val passing = LinearGradient(-.3f, 0f, 0f, .12f, intArrayOf(0x00FFFFFF, fade(Color.WHITE, .34f), 0x00FFFFFF), floatArrayOf(0f, .7f, 1f), Shader.TileMode.CLAMP)
+    private val passing = ramps.line(-.3f, 0f, 0f, .12f, intArrayOf(0x00FFFFFF, fade(Color.WHITE, .34f), 0x00FFFFFF), floatArrayOf(0f, .7f, 1f))
 
     /** A small piece of glass in the air. */
     fun bit(c: Canvas, p: Pose, a: Float, color: Int, dp: Float) {
@@ -280,8 +287,7 @@ internal class StagePaint {
     fun glow(c: Canvas, x: Float, y: Float, rx: Float, ry: Float, a: Float, t: Tones) {
         if (a <= .003f) return
         m.setScale(rx, ry); m.postTranslate(x, y)
-        t.glow.setLocalMatrix(m)
-        light.shader = t.glow
+        light.shader = t.glow.at(m)
         light.alpha = part(a)
         c.drawOval(x - rx, y - ry, x + rx, y + ry, light)
     }
@@ -350,8 +356,7 @@ internal class StagePaint {
         if (y - bottom < 20 * dp) return
         val half = s.halfAt(long, wide)
         m.setScale(1f, s.picture.height.toFloat())
-        t.shaft.setLocalMatrix(m)
-        shaftInk.shader = t.shaft
+        shaftInk.shader = t.shaft.at(m)
         shaftInk.alpha = part(a)
         c.save()
         c.translate(x - half, bottom)
@@ -361,8 +366,7 @@ internal class StagePaint {
         // It lands on the underside.
         m.setScale(wide * .52f, 11 * dp)
         m.postTranslate(x, bottom + dp)
-        t.lands.setLocalMatrix(m)
-        fill.shader = t.lands
+        fill.shader = t.lands.at(m)
         fill.alpha = part(a)
         c.drawRect(x - wide * .52f, bottom - 10 * dp, x + wide * .52f, bottom + 12 * dp, fill)
         fill.shader = null

@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.cards.AreaCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.EntityRowLayout
 import dev.glassworks.engine.vitro.cards.EntityRowSupport
+import dev.glassworks.engine.vitro.cards.RowBadgePicture
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.PictureFallback
 import dev.glassworks.engine.vitro.cards.TileCardView
@@ -147,10 +148,10 @@ class PictureFallbackTest {
 
     private val canvas = Canvas(Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888))
 
-    private fun badge(): EntityRowSupport.RowBadgePicture {
+    private fun badge(): RowBadgePicture {
         val owner = View(activity)
         activity.setContentView(owner)
-        return EntityRowSupport.RowBadgePicture(owner)
+        return RowBadgePicture(owner)
     }
 
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -178,7 +179,7 @@ class PictureFallbackTest {
     private fun rejectedRows(together: Boolean) {
         val ctx = ctx()
         val rows = android.widget.LinearLayout(activity)
-        fun row() = EntityRowSupport.RowBadgePicture(View(activity).also { rows.addView(it) })
+        fun row() = RowBadgePicture(View(activity).also { rows.addView(it) })
         val first = row()
         val second = row()
         activity.setContentView(rows)

@@ -80,21 +80,20 @@ internal fun VitroView.bindFrontend(
     open: (FrontendVisit) -> Unit,
 ) {
     popUps.onAddress = moveTo
+    fun linkTo(view: ViewConfig) = pageUrl()?.takeIf {
+        '#' in it && FrontendLinks.targetsView(it, view, dashboard, currentUserId(), displayedDash())
+    }
     onWebView = { view, decision ->
-        val url = pageUrl()
-        val link = url?.takeIf {
-            FrontendLinks.opensPopUpForView(it, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
-        }
+        val link = linkTo(view)?.takeIf { FrontendLinks.opensPopUp(it, view) }
         open(FrontendVisit(view, decision, linkUrl = link))
     }
     onViewLink = { view ->
-        val url = pageUrl()
-        // Vitro's own pop-up needs no script. One it can't draw is only on a view it draws when the script is known to load.
-        val match = FrontendLinks.opensPopUpForView(url, view, dashboard, currentUserId(), displayedDash(), IslandScripts.of(resourcesList), requireScript = false)
-        popUps.ask(view, url.takeIf { match })
-        (match && !popUps.draws(view, url)).also { inFrontend ->
-            if (inFrontend && url != null) open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
-        }
+        val url = linkTo(view)
+        val native = popUps.ask(view, url)
+        if (!native && url != null && FrontendLinks.opensPopUp(url, view, IslandScripts.of(resourcesList))) {
+            open(FrontendVisit(view, WebFallback.Decision(FrontendLinks.popUpReason()), linkUrl = url, popUpOnly = true))
+            true
+        } else false
     }
     onMoreInfoInFrontend = { view, entityId, reason, moreInfoView ->
         val query = "more-info-entity-id=${java.net.URLEncoder.encode(entityId, "UTF-8")}" +

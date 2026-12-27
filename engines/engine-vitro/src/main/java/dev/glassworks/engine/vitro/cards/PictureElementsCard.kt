@@ -475,7 +475,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         // hui-state-icon-element: a bare 40 px state-badge, its icon (24 px, or `--mdc-icon-size`) in the middle, nothing
         // behind it — or the entity's picture covering the 40 px box when no `icon` override is set (state-badge.ts, #4517).
         val side = iconPx(el, 24f)
-        var picture: EntityRowSupport.RowBadgePicture? = null
+        var picture: RowBadgePicture? = null
         val badgePx = ctx.px(40f)
         val halo = object : FrameLayout(ctx.context) {
             override fun onDraw(canvas: Canvas) {
@@ -507,7 +507,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
                 val picUrl = if (missing) null else EntityRowSupport.rowPictureUrl(picCfg, s)
                 if (picUrl != null || picture != null) {
                     halo.setWillNotDraw(false)
-                    (picture ?: EntityRowSupport.RowBadgePicture(halo) {
+                    (picture ?: RowBadgePicture(halo) {
                         val hides = picture?.hidesIcon == true
                         icon.visibility = if (hides) INVISIBLE else VISIBLE
                         // When state-badge hides its icon (`icon = false`), it is an empty `inline-flex` box whose

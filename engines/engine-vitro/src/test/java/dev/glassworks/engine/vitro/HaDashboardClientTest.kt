@@ -5094,15 +5094,14 @@ class HaDashboardClientTest {
         val asked = server.commands("lovelace/config").size
         c.fetchDashboard("wall-test")
         awaitCondition("other dashboard asked") { server.commands("lovelace/config").size > asked }
-        // Transition to NOT_RUNNING while away so the generated starting dashboard has no home-overview strategy and
-        // settles synchronously when transport.request returns -1.
+        // The starting dashboard settles synchronously without reading Home options, even on reclaim.
         server.haConfig = JSONObject(server.haConfig.toString()).put("state", "NOT_RUNNING")
         val genCalls = server.commands("frontend/get_system_data").size
         server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
-        awaitCondition("generated while away (dropped = true)") { server.commands("frontend/get_system_data").size > genCalls }
         val gen = generatedOf(c)
         val droppedField = gen.javaClass.getDeclaredField("dropped").apply { isAccessible = true }
         awaitCondition("dropped set") { droppedField.getBoolean(gen) }
+        assertEquals("starting Home needs no options", genCalls, server.commands("frontend/get_system_data").size)
 
         // Disconnect and attempt claimDashboard("home") while listener takes entitySubLock on delivery.
         server.refuseConnections = true

@@ -385,7 +385,7 @@ class IslandPopUpLinksTest {
             island.config,
             slotId = slotId ?: "s0",
         )
-        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)\);""").find(html)) {
+        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)""").find(html)) {
             "island HTML must bake view pop-up hashes via JSON.parse"
         }
         val innerJson = org.json.JSONTokener(match.groupValues[1]).nextValue() as String
@@ -425,7 +425,7 @@ class IslandPopUpLinksTest {
         val moduleStart = html.indexOf("<script type=\"module\">")
         val moduleEnd = html.indexOf("</script>", moduleStart)
         val moduleBody = html.substring(moduleStart + "<script type=\"module\">".length, moduleEnd)
-        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)\);""").find(moduleBody)) {
+        val match = requireNotNull(Regex("""const VITRO_POPUP_HASHES = new Set\(JSON\.parse\((".*")\)""").find(moduleBody)) {
             "VITRO_POPUP_HASHES must stay inside the module script element"
         }
         assertFalse("raw </script> must never break out of the script element", "</script" in match.groupValues[1].lowercase())
