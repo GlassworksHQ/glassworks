@@ -91,13 +91,16 @@ class ShardIndex(
         ): ShardIndex {
             val root = try {
                 JSONObject(text)
-            } catch (e: JSONException) {
-                throw Refused("not a JSON object (${e.message})")
+            } catch (_: JSONException) {
+                throw Refused("not a JSON object")
             } catch (_: StackOverflowError) {
                 throw Refused("JSON is too deeply nested")
             }
             val format = root.opt("format")
-            if (format != FORMAT) throw Refused("format $format, but this panel reads format $FORMAT")
+            if (format != FORMAT) {
+                val label = if (format is Number) format.toString() else "unknown"
+                throw Refused("format $label, but this panel reads format $FORMAT")
+            }
             val list = root.opt("shards") as? JSONArray ?: throw Refused("shards must be a list")
 
             val official = ArrayList<Official>()
