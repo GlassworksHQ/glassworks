@@ -25,6 +25,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.SidebarRow
+import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.HaLogbook
 import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.HaText
@@ -276,7 +277,7 @@ internal class SidebarRows(
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            theme.color("text-light-primary-color")).apply { gravity = Gravity.CENTER; background = shape }
+            theme.color("text-light-primary-color"), SidebarLabel(context)).apply { gravity = Gravity.CENTER; background = shape }
     }
 }
 
@@ -285,21 +286,28 @@ internal class SidebarRows(
  * its text is drawn [shiftX] device px over, where GeckoView starts it: the dock's 55 CSS px title is 82.5 px at 1.5×,
  * which a margin can only make 82 or 83. The shift is worked out from the laid-out position ([onLayout]: [exactStart]
  * less [containerStart] and the view's left), so drawing measures and allocates nothing, and the text keeps its own
- * glyph positions and paint ([CSS_TEXT_FLAGS]). Left to right only: a right-to-left sidebar draws as it did.
+ * glyph positions and paint ([CSS_TEXT_FLAGS]). Only left-to-right labels need the horizontal shift.
+ *
+ * Center text inside the row or avatar before rounding the baseline, in either direction (#4339). At 0.75x
+ * Android puts a 13 px line 8 px into the 30 px row. GeckoView puts it at 8.5 and snaps its baseline down.
+ * Shift just the text, leaving the avatar background and the row's bounds in place.
  */
-internal class SidebarLabel(context: Context, private val exactStart: Float, private val containerStart: Int) : TextView(context) {
+internal class SidebarLabel(context: Context, private val exactStart: Float? = null, private val containerStart: Int = 0) : TextView(context) {
     var shiftX = 0f
         private set
+    private var shiftY = 0
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
-        shiftX = if (layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
+        shiftX = if (exactStart == null || layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
+        val dp = resources.displayMetrics.density
+        shiftY = GeckoSnap.centeredBaseline(0, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp) - baseline
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (shiftX == 0f) return super.onDraw(canvas)
+        if (shiftX == 0f && shiftY == 0) return super.onDraw(canvas)
         val save = canvas.save()
-        canvas.translate(shiftX, 0f)
+        canvas.translate(shiftX, shiftY.toFloat())
         super.onDraw(canvas)
         canvas.restoreToCount(save)
     }
