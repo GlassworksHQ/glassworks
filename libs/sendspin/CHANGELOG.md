@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 - **`SendspinPlayer.track`: what plays, in full.** The title, artist and album, the cover's link and the position
   (`Progress.positionAt`), from the server's metadata. A scheduled update, as Music Assistant sends ahead of a gapless

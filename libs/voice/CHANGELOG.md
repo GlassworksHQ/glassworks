@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 - **A custom microWakeWord word from a manifest URL.** `CustomWords.add(url)` reads an ESPHome `micro_wake_word` manifest
   (`version: 2`), downloads the model it names in the background, checks it loads, and only then replaces the word it had;

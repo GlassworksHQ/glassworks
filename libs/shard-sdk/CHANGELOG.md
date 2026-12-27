@@ -7,11 +7,13 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-27
+
 ### Added
 - **`apiVersion` 2.** Glassworks 1.2 has 1. A shard that uses nothing new sets `apiVersion = 1` in `shard { }` to keep running there.
 - **The whole screen.** `ShardContext.fullScreen`, a `FullScreenHost`: `show` a `FullScreen` above the dashboard and the screensaver, and `close` it. Everything of the panel's stays above it, Back closes it, and one shard's shows at a time (`apiVersion` 2).
 - **Home Assistant's media players.** `ShardContext.mediaPlayers`: `follow` one for its `MediaPlayerState`, `send` it a `MediaCommand`, `seek`, and `copyArtwork`. Over the panel's ESPHome connection; the owner allows actions in Home Assistant (`apiVersion` 2).
-- **The shard SDK, `apiVersion` 1 (developer preview).** `Shard`, `ShardContext`, `ShardEvent`, `Claim`, `OverlayHost`, `ScreensaverHost`, `Screensaver`, `HomeAssistantMedia`, `SettingsHost` and `Words`: what a shard implements and what a panel gives it (#940). Not published yet.
+- **The shard SDK, `apiVersion` 1 (developer preview).** `Shard`, `ShardContext`, `ShardEvent`, `Claim`, `OverlayHost`, `ScreensaverHost`, `Screensaver`, `HomeAssistantMedia`, `SettingsHost` and `Words`: what a shard implements and what a panel gives it (#940).
 - **Secrets and sign-ins.** `ShardContext.secrets`, a `SecretStore` the panel seals with its Keystore key, and `Setting.SignIn`, a user name and a write-only password the panel and Manage never show again (#940).
 - **The panel's volume.** `ShardContext.volume`, a `PanelVolume` to read and set the panel's master volume and step it up and down, and `ShardEvent.VolumeGain.level`, the master level for audio on a stream the panel's volume doesn't reach, such as a call's (#940).
 - **A status line on the Shards page.** `ShardContext.status`, a `ShardStatus`: `show(text, state)` with `OK`, `WORKING` or `PROBLEM`, and `clear()`. One line, at most 80 characters, under the shard's name on the panel's and Manage's Shards pages; the panel shows at most one change a second and clears it when the shard stops (#2492).

@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
 ### Added
 - **The project name and version in the mDNS record.** `EspHomeMdns` publishes `project_name` and `project_version` when the `DeviceIdentity` has a project (`hasProject`).
 

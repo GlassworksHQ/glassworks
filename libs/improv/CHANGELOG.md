@@ -7,6 +7,8 @@ publish the matching section below as the release notes.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 - **A way back after a join.** `WifiProvisioner.goBack(to, before, cb)` takes the device from a network a `connect`
   joined back to the saved network it was on, switching the new one off, and reports once it is back. `before(name)`
