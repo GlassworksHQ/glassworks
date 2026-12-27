@@ -66,29 +66,29 @@ class LockOrderTest {
 
     @Test
     fun readingSignInGenerationIsLockFreeAndWorksUnderClientLocks() {
-        val homeLock = dev.glassworks.auth.HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }.get(dev.glassworks.auth.HaAuth)!!
+        val cache = dev.glassworks.auth.AccessTokenCache()
         val holding = java.util.concurrent.CountDownLatch(1)
         val release = java.util.concurrent.CountDownLatch(1)
         val holder = Thread {
-            synchronized(homeLock) {
+            synchronized(cache) {
                 holding.countDown()
                 release.await(5, java.util.concurrent.TimeUnit.SECONDS)
             }
         }.apply { start() }
         try {
             assertTrue(holding.await(5, java.util.concurrent.TimeUnit.SECONDS))
-            // Bridge, island server and warm start read signInGeneration without acquiring homeLock or violating OrderedLock ranks.
+            // Bridge, island server and warm start read cache.generation() (HaAuth.signInGeneration) without taking any lock.
             val readDone = java.util.concurrent.CountDownLatch(1)
             val reader = Thread {
                 path.locked {
                     queue.locked {
-                        dev.glassworks.auth.HaAuth.signInGeneration
+                        cache.generation()
                     }
                 }
-                send.locked { dev.glassworks.auth.HaAuth.signInGeneration }
+                send.locked { cache.generation() }
                 readDone.countDown()
             }.apply { start() }
-            assertTrue("reading signInGeneration must not block on homeLock", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue("reading sign-in generation must not block on cache monitor", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
             reader.join(2_000)
             assertEquals(emptyList<String>(), LockOrder.violations.toList())
         } finally {

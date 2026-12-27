@@ -68,10 +68,12 @@ object HaAuth {
             val base: String = "") : Access() {
             override fun toString() = "Ok(expiresIn=$expiresIn, signIn=$signIn)"
         }
-        class Failed(val reason: String, val signedOut: Boolean, val signIn: Long = 0L) : Access() {
-            override fun equals(other: Any?) = other is Failed && reason == other.reason && signedOut == other.signedOut
-            override fun hashCode() = 31 * reason.hashCode() + signedOut.hashCode()
-            override fun toString() = "Failed(reason=$reason, signedOut=$signedOut, signIn=$signIn)"
+        data class Failed(val reason: String, val signedOut: Boolean) : Access() {
+            var signIn: Long = 0L
+                private set
+            constructor(reason: String, signedOut: Boolean, signIn: Long) : this(reason, signedOut) {
+                this.signIn = signIn
+            }
         }
     }
 

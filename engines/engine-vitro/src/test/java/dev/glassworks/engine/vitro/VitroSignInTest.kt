@@ -529,7 +529,7 @@ class VitroSignInTest {
         val releaseA = java.util.concurrent.CountDownLatch(1)
         val seenAuths = java.util.concurrent.CopyOnWriteArrayList<String?>()
         val backend = dev.glassworks.web.HttpServer(0, { req ->
-            seenAuths += req.headers["authorization"]
+            if (req.path.startsWith("/api/services/")) seenAuths += req.headers["authorization"]
             if (req.headers["authorization"] == "Bearer token-A") {
                 inFlight.countDown()
                 releaseA.await(5, java.util.concurrent.TimeUnit.SECONDS)
@@ -689,6 +689,31 @@ class VitroSignInTest {
         p.onSignedOut()
         idle()
         assertTrue("open toasts must be dismissed on sign-out: ${vv.toastMessages}", vv.toastMessages.isEmpty())
+    }
+
+    @Test fun readingHaAuthSignInGenerationDoesNotBlockOnHomeLock() {
+        val homeLock = dev.glassworks.auth.HaAuth::class.java.getDeclaredField("homeLock").apply { isAccessible = true }.get(dev.glassworks.auth.HaAuth)!!
+        val holding = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            synchronized(homeLock) {
+                holding.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }.apply { start() }
+        try {
+            assertTrue(holding.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            val readDone = java.util.concurrent.CountDownLatch(1)
+            val reader = Thread {
+                dev.glassworks.auth.HaAuth.signInGeneration
+                readDone.countDown()
+            }.apply { start() }
+            assertTrue("HaAuth.signInGeneration must be readable while homeLock is held", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            reader.join(2_000)
+        } finally {
+            release.countDown()
+            holder.join(2_000)
+        }
     }
 
     /**
