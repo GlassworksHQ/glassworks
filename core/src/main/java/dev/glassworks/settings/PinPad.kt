@@ -7,6 +7,7 @@ package dev.glassworks.settings
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.GradientDrawable
@@ -15,44 +16,55 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlayerGlyphs
+import dev.glassworks.ui.Uplight
 
 /**
  * The settings PIN's keypad ([PinLock]), over the whole settings menu: [ask] before the menu opens, [choose] to set,
  * change or turn it off. A digit shows only as a dot, and what a screen reader hears is how many there are. The words
- * sit beside the keys on a wide or square screen and above them on a tall one; the keys take the room that's left.
- * Main thread only.
+ * sit beside the keys on a wide screen and above them on any other; the keys take the room that's left. A square one has little of
+ * it: there only the name and the dots stand with the keys, one short line after a wrong PIN, and the way back is an arrow.
+ *
+ * Behind it all is the settings' lamp (Uplight, #4449): out while nothing is typed, and a step higher with each digit. A
+ * step is as high for the fourth digit as for the eighth and the last one leaves it short of the top, so the light says
+ * no more about how long the PIN is than the dots do. A wrong PIN puts it out. Main thread only.
  */
 internal class PinPad(context: Context) : ViewGroup(context) {
-    private val g = Glass(context)
+    private val g = Glass(context, SETTINGS_COLORS)
     private fun px(v: Float) = g.px(v)
+    private val dp = resources.displayMetrics.density
 
-    private val heading = g.heading(28f).apply { setLineSpacing(0f, 1.05f) }
-    private val line = g.text(15.5f, Glass.MU).apply { setLineSpacing(0f, 1.2f); minLines = 2 }
+    internal val light = Uplight(context)
+    /** The lamp's two colors: the picked theme's. */
+    var colors = LampLight.GLASSWORKS
+        set(v) { if (field != v) { field = v; requestLayout() } }
+
+    /** Back to where the pad came from, at the top left. */
+    private val out = g.ghost("").apply {
+        minimumHeight = px(TARGET_DP)
+        minHeight = px(TARGET_DP)
+        setPadding(px(18f), 0, px(20f), 0)
+        g.quiet(this, true, BAR_INSET_DP)
+        setOnClickListener { canceled() }
+    }
+    /** The same on a square screen: round, with only its arrow. */
+    private val back = Key(BACK).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QUIET) }.let(::ringed); setOnClickListener { canceled() } }
+    private val off = g.ghost("").apply {
+        minHeight = px(TARGET_DP)
+        setPadding(px(20f), 0, px(20f), 0)
+        g.quiet(this, true, BAR_INSET_DP)
+        setOnClickListener { turnOff() }
+    }
+    private val heading = g.heading(BIG).apply { setLineSpacing(0f, 1.05f) }
+    private val features = heading.fontFeatureSettings
+    private val line = g.text(16f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
     private val dots = Dots()
-    private val head = column().apply {
-        addView(heading)
-        addView(line, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8f) })
-        addView(dots, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(14f) })
-    }
-
-    private val help = g.text(14f, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
-    private val cancel = g.plain("").apply { setOnClickListener { canceled() } }
-    private val off = g.plain("").apply { setOnClickListener { turnOff() } }
-    private val buttons = LinearLayout(context).apply {
-        addView(cancel)
-        addView(off)
-    }
-    private val foot = column().apply {
-        addView(help)
-        addView(buttons, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(4f) })
-    }
 
     private val delete = Key(DELETE).apply {
         setOnClickListener { if (typed.isNotEmpty()) { typed.setLength(typed.length - 1); bind() } }
@@ -64,9 +76,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     private val typed = StringBuilder()
     private var length = PinLock.LENGTH
-    /** What's wrong with the last try, over the usual [hint] until the next digit. */
+    /** What's wrong with the last try, in place of the usual [hint] until the next digit. */
     private var problem: String? = null
     private var hint = ""
+    /** What the pad asks for: its name. */
+    private var name = ""
+    /** What a square screen says in place of [hint] while there's nothing else to say, and all it can say there in a line. */
+    private var brief = ""
+    private var briefs: List<String> = emptyList()
+    /** The longest of the hints while the pad is open: the room the line keeps. */
+    private var longest = ""
     /** Checking or saving a PIN: a new one can't be canceled any more. */
     var busy = false
         private set
@@ -81,22 +100,26 @@ internal class PinPad(context: Context) : ViewGroup(context) {
     val isOpen: Boolean get() = visibility == VISIBLE
 
     init {
-        addView(head)
-        addView(foot)
+        addView(light)
+        // Heard in this order.
+        listOf(out, back, heading, line, dots, off).forEach(::addView)
         keys.forEach(::addView)
         visibility = GONE
     }
 
     /** Asks for the PIN of [lock]. [address]: the Manage page's, for whoever forgot it; [home]: a Home Assistant administrator can still change it there. */
     fun ask(lock: PinLock, address: String?, home: Boolean, opened: () -> Unit, canceled: () -> Unit) {
-        open(settingsText("settings.pin.enter"), settingsText("settings.pin.enterHint"), canceled)
-        this.lock = lock
-        length = PinLock.LENGTH
-        help.text = when {
+        val forgot = when {
             !home -> settingsText("settings.pin.forgotMoved")
             address == null -> settingsText("settings.pin.forgot")
             else -> settingsText("settings.pin.forgotAt", "address" to address)
         }
+        open(settingsText("settings.pin.enter"), forgot, "", listOf(settingsText("settings.pin.wrong", "count" to PinLock.FREE_TRIES)), canceled)
+        out.text = settingsText("settings.nav.dashboard")
+        out.contentDescription = settingsText("settings.nav.dashboardLabel")
+        back.contentDescription = out.contentDescription
+        this.lock = lock
+        length = PinLock.LENGTH
         onEnter = { pin ->
             work { answer ->
                 Thread({
@@ -121,9 +144,12 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         fun start(why: String?) {
             first = null
             // While it saves, Cancel would close the pad as if nothing changed.
-            open(if (set) settingsText("settings.pin.change") else settingsText("settings.pin.choose"), settingsText("settings.pin.chooseHint")) { if (!busy) closed() }
+            open(if (set) settingsText("settings.pin.change") else settingsText("settings.pin.choose"),
+                "${settingsText("settings.pin.chooseHint")} ${settingsText("settings.pin.keep")}", settingsText("settings.pin.chooseHint"), listOf(settingsText("settings.pin.mismatch"))) { if (!busy) closed() }
+            out.text = settingsText("settings.edit.cancel")
+            out.contentDescription = null
+            back.contentDescription = out.text
             length = item.digits ?: PinLock.LENGTH
-            help.text = settingsText("settings.pin.keep")
             off.visibility = if (set) VISIBLE else GONE
             why?.let(::wrong)
             bind()
@@ -134,8 +160,9 @@ internal class PinPad(context: Context) : ViewGroup(context) {
                 null -> {
                     first = pin
                     typed.setLength(0)
-                    heading.text = settingsText("settings.pin.again")
+                    name = settingsText("settings.pin.again")
                     hint = ""
+                    brief = ""
                     bind()
                 }
                 pin -> save("" to pin)
@@ -146,16 +173,18 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         start(null)
     }
 
-    private fun open(title: String, hint: String, canceled: () -> Unit) {
+    private fun open(title: String, hint: String, brief: String, others: List<String>, canceled: () -> Unit) {
         turn++
         busy = false
         lock = null
         typed.setLength(0)
         problem = null
-        heading.text = title
+        name = title
         this.hint = hint
+        this.brief = brief
+        briefs = others + brief + settingsText("settings.pin.checking")
+        longest = hint
         this.canceled = canceled
-        cancel.text = settingsText("settings.edit.cancel")
         off.text = settingsText("settings.pin.off")
         off.visibility = GONE
         delete.contentDescription = settingsText("settings.pin.delete")
@@ -170,6 +199,8 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         onEnter = {}
         removeCallbacks(tick)
         visibility = GONE
+        light.turn(0, on = false, animate = false)
+        light.release() // its picture isn't kept
     }
 
     /** A key of a keyboard; true when the pad took it. */
@@ -205,23 +236,40 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     private fun wrong(why: String?) {
         problem = why
-        if (Motion.animatorsOn(context)) ObjectAnimator.ofFloat(dots, TRANSLATION_X, 0f, px(9f).toFloat(), -px(7f).toFloat(), px(4f).toFloat(), 0f).setDuration(320).start()
+        if (Motion.animatorsOn(context)) ObjectAnimator.ofFloat(dots, TRANSLATION_X, 0f, -px(6f).toFloat(), px(4f).toFloat(), 0f).setDuration(280).start()
     }
 
     private fun waiting() = (lock?.waitMs() ?: 0) > 0
 
     private val tick = Runnable { bind() }
 
+    /** A line said once: the time left to wait counts down on screen only, and the usual hint coming back isn't news. */
+    private fun say(words: String, news: Boolean, on: TextView = line) {
+        if (on.text.toString() == words) return
+        on.accessibilityLiveRegion = if (news) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
+        on.text = words
+    }
+    private var waited = false
+
+    /** The name and the line under it. On a square screen the time to wait is the name, and how to get back in is said only then. */
+    private fun words(wait: Long) {
+        val time = ((wait + 999) / 1000).let { s -> "${s / 60}:${(s % 60).toString().padStart(2, '0')}" }
+        say(if (square && wait > 0) settingsText("settings.pin.waitTitle", "time" to time) else name, news = square && wait > 0 && !waited, on = heading)
+        when {
+            busy -> say(settingsText("settings.pin.checking"), news = true)
+            wait > 0 -> if (square) say(if (small) hint.replace(IN_ADDRESS, "\u200B") else hint, news = false) else say(settingsText("settings.pin.wait", "time" to time), news = !waited)
+            else -> problem.let { say(it ?: if (square) brief else hint, news = it != null) }
+        }
+        line.setTextColor(if (!busy && (wait > 0 && !square || wait == 0L && problem != null)) Glass.TX else Glass.MU)
+    }
+
     private fun bind() {
         val wait = if (busy) 0 else lock?.waitMs() ?: 0
         val on = !busy && wait == 0L
-        line.text = when {
-            busy -> settingsText("settings.pin.checking")
-            wait > 0 -> ((wait + 999) / 1000).let { s -> settingsText("settings.pin.wait", "time" to "${s / 60}:${(s % 60).toString().padStart(2, '0')}") }
-            else -> problem ?: hint
-        }
-        line.setTextColor(if (!busy && (wait > 0 || problem != null)) Glass.ROSE else Glass.MU)
+        words(wait)
+        waited = wait > 0
         dots.count = typed.length
+        lamp()
         keys.forEach { k ->
             k.isEnabled = on && when (k) {
                 delete -> typed.isNotEmpty()
@@ -234,6 +282,16 @@ internal class PinPad(context: Context) : ViewGroup(context) {
         if (wait > 0) postDelayed(tick, 1000)
     }
 
+    /** Once the lamp has its place: from then on it climbs and goes out by itself. */
+    private var laid = false
+
+    /** The lamp for what's typed: out with nothing. */
+    private fun lamp() {
+        if (!laid) return
+        if (typed.isNotEmpty()) light.level(pinLevel(typed.length), CLIMB_MS)
+        light.turn(0, typed.isNotEmpty())
+    }
+
     override fun onDetachedFromWindow() {
         super.onDetachedFromWindow()
         removeCallbacks(tick)
@@ -241,81 +299,257 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
     // ------------------------------------------------------------------ layout
 
+    /** The words beside the keys, not above them. */
     private var wide = false
+    private var small = false
     private var keySize = 0
-    private var gap = 0
+    private var gapX = 0
+    private var gapY = 0
     private var margin = 0
+    /** Where the button at the top stands, above what shows of it by [BAR_INSET_DP]. */
+    private var outTop = 0
+    /** The dots stand under the longest line there can be, so nothing moves when another takes its place. */
+    private var lineHeight = 0
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val small = minOf(w, h) < px(400f)
-        margin = px(if (small) 14f else 24f)
-        gap = px(if (small) 8f else 12f)
-        wide = w >= h * 0.9f
-        heading.textSize = if (small) 21f else 28f
-        line.textSize = if (small) 14f else 15.5f
-        line.minLines = if (small) 1 else 2
-        help.textSize = if (small) 13f else 14f
-        // Beside the keys of a small screen the two buttons don't fit in one row.
-        buttons.orientation = if (small && wide) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
-        val gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
-        for (c in listOf(head, foot)) c.gravity = gravity
-        for (t in listOf(heading, line, help)) t.gravity = gravity
-        // A plain button's words line up with the text over them.
-        val side = if (wide) 0 else px(12f)
-        val v = px(if (small && wide) 9f else 14f)
-        cancel.setPadding(side, v, px(16f), v)
-        off.setPadding(if (small && wide) 0 else px(12f), v, px(12f), v)
-        val most = px(KEY_DP)
+        val least = minOf(w, h)
+        small = least < px(400f)
+        val even = least < px(600f) && maxOf(w, h) < least * 1.2f
+        if (square != even) {
+            square = even
+            out.visibility = if (even) GONE else VISIBLE
+            back.visibility = if (even) VISIBLE else GONE
+            // Digits of one width: the time left counts down in the name there.
+            heading.fontFeatureSettings = if (even) "tnum" else features
+            // Two lines in the middle are about as long as each other.
+            line.breakStrategy = if (even && !small) android.text.Layout.BREAK_STRATEGY_BALANCED else android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY
+            words(if (busy) 0 else lock?.waitMs() ?: 0)
+        }
+        if (even) return measureSquare(w, h)
+        dots.visibility = VISIBLE
+        // On a small square there's no room for the words above the keys.
+        wide = w >= h * 1.2f || small && w >= h * 0.9f
+        val tight = small || least < px(600f)
+        margin = if (wide) maxOf(px(if (small) 14f else 48f), (w - px(SPAN_DP)) / 2) else px(if (small) 14f else 20f)
+        gapX = px(if (small) 8f else if (wide || !tight) 14f else 22f)
+        gapY = px(if (small) 8f else if (wide || !tight) 14f else 10f)
+        outTop = px((if (tight) (if (wide && !small) 26f else 12f) else 26f) - BAR_INSET_DP).coerceAtLeast(0)
+        size(heading, when { small -> 21f; tight && !wide -> 25f; else -> BIG })
+        size(line, if (tight) 14f else 16f)
+        for (t in listOf(heading, line)) t.gravity = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        for (b in listOf(out, off)) b.measure(free, free)
+        val foot = px(FOOT_DP + 14f)
         val textWidth: Int
         if (wide) {
-            keySize = minOf(most, (h - 2 * margin - 3 * gap) / 4, (((w - 3 * margin) * 0.55f).toInt() - 2 * gap) / 3)
+            keySize = minOf(px(KEY_DP), (h - px(if (small) 14f else 20f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
             textWidth = minOf(px(TEXT_DP), w - 3 * margin - grid())
-        } else textWidth = minOf(px(TEXT_DP), w - 2 * margin)
-        for (c in listOf(head, foot)) c.measure(MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-        if (!wide) keySize = minOf(most, (h - 2 * margin - head.measuredHeight - foot.measuredHeight - 2 * between() - 3 * gap) / 4, (w - 2 * margin - 2 * gap) / 3)
+        } else textWidth = minOf(px(420f), w - 2 * margin)
+        val width = MeasureSpec.makeMeasureSpec(textWidth, MeasureSpec.EXACTLY)
+        heading.measure(width, free)
+        if (!wide) {
+            // The name between the buttons when it fits there, else under them.
+            val beside = w - 2 * (margin + maxOf(out.measuredWidth, if (off.visibility == VISIBLE) off.measuredWidth else 0) + px(10f))
+            between = heading.paint.measureText(heading.text.toString()) <= beside
+            if (between) heading.measure(MeasureSpec.makeMeasureSpec(beside, MeasureSpec.EXACTLY), free)
+        }
+        dots.measure(width, free)
+        measureLine(width, textWidth)
+        // Beside the keys of a small screen a long line gets smaller rather than push what's under it off the glass or over the lamp.
+        var sp = if (tight) 14f else 16f
+        while (wide && sp > LEAST && wordsTop(h) + dotsTop(0) + dots.measuredHeight + under() > h - px(FOOT_DP + 5f)) {
+            sp -= 1f
+            size(line, sp)
+            measureLine(width, textWidth)
+        }
+        if (!wide) keySize = minOf(px(if (tight) 70f else KEY_DP), (h - headTop() - headHeight() - px(10f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
         val k = MeasureSpec.makeMeasureSpec(keySize, MeasureSpec.EXACTLY)
         keys.forEach { it.measure(k, k) }
+        light.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
         setMeasuredDimension(w, h)
     }
 
-    private fun grid() = 3 * keySize + 2 * gap
+    /** A square or nearly square glass with little room. */
+    private var square = false
+    /** On one: where each thing stands. */
+    private var nameLeft = 0
+    private var nameTop = 0
+    private var lineAt = 0
+    private var dotsAt = 0
+    private var keysAt = 0
 
-    /** Between the words and the keys on a tall screen, and between the two blocks of words on a wide one. */
-    private fun between() = margin
+    /**
+     * The name and the dots, with even air between them, and the room of one short line there: nothing moves when it comes or goes. What
+     * needs more than that (how to get back in, during the wait) takes the dots' room too. The words stand above the keys, or beside
+     * them on the smallest, where they have more lines.
+     */
+    private fun measureSquare(w: Int, h: Int) {
+        val free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        fun exactly(v: Int) = MeasureSpec.makeMeasureSpec(v, MeasureSpec.EXACTLY)
+        wide = small
+        margin = px(if (small) 14f else 20f)
+        gapX = px(if (small) 8f else 22f)
+        gapY = px(if (small) 8f else 10f)
+        outTop = px(if (small) 10f else 14f)
+        val foot = px(FOOT_DP + 14f)
+        back.measure(exactly(px(BACK_DP)), exactly(px(BACK_DP)))
+        off.measure(free, free)
+        for (t in listOf(heading, line)) t.gravity = if (small) Gravity.START else Gravity.CENTER_HORIZONTAL
+        val room: Int
+        if (small) {
+            keySize = minOf((h - px(14f) - foot - 3 * gapY) / 4, ((((w - 3 * margin) * 0.55f).toInt() - 2 * gapX) / 3).coerceAtLeast(px(LEAST_KEY_DP)))
+            room = w - 3 * margin - grid()
+            nameLeft = margin
+            nameTop = outTop + back.measuredHeight + px(AIR_DP)
+            fit(heading, 21f) { t -> t.text.split(' ').all { t.paint.measureText(it) <= room } }
+            heading.measure(exactly(room), free)
+        } else {
+            room = minOf(px(440f), w - 2 * margin)
+            // In the middle of the glass, or of what the two buttons leave.
+            val left = margin + back.measuredWidth + px(BESIDE_DP)
+            val right = if (off.visibility == VISIBLE) margin + off.measuredWidth + px(BESIDE_DP) else left
+            fun name() = heading.paint.measureText(heading.text.toString())
+            // Rather a little smaller than beside the middle the dots stand in.
+            fit(heading, 27f) { it.textSize < 23.5f * resources.displayMetrics.scaledDensity || name() <= w - 2 * maxOf(left, right) }
+            val middle = name() <= w - 2 * maxOf(left, right)
+            if (!middle) fit(heading, 27f) { name() <= w - left - right }
+            nameLeft = if (middle) maxOf(left, right) else left
+            heading.measure(exactly(w - nameLeft - if (middle) nameLeft else right), free)
+            nameTop = outTop + (back.measuredHeight - heading.measuredHeight) / 2
+        }
+        // Above the keys it's at the same height whatever the name's size, clear of the buttons beside that.
+        lineAt = if (small) nameTop + heading.measuredHeight + px(AIR_DP)
+            else maxOf(nameTop + heading.measuredHeight + px(AIR_DP), outTop + px(LINE_DP), outTop + (back.measuredHeight + off.measuredHeight) / 2)
+        size(line, WORDS)
+        val slot = briefs.maxOfOrNull { high(it, room) } ?: 0
+        dotsAt = lineAt + slot + px(AIR_DP)
+        dots.measure(exactly(room), free)
+        val dotsFoot = dotsAt + dots.measuredHeight
+        if (!small) {
+            keySize = minOf(px(70f), (h - dotsFoot - px(20f) - foot - 3 * gapY) / 4, (w - 2 * margin - 2 * gapX) / 3)
+            keysAt = dotsFoot + px(20f) + (h - dotsFoot - px(20f) - foot - 4 * keySize - 3 * gapY).coerceAtLeast(0) / 2
+        } else keysAt = ((h - px(FOOT_DP) - 4 * keySize - 3 * gapY) / 2).coerceAtLeast(px(10f))
+        // More than the line's room: the dots make way, and the words get as small as they must.
+        val long = high(line.text, room) > slot
+        dots.visibility = if (long || lock != null && waiting() && !busy) INVISIBLE else VISIBLE
+        val floor = when {
+            !small -> keysAt - px(AIR_DP)
+            off.visibility == VISIBLE -> h - foot - off.measuredHeight
+            else -> h - foot
+        }
+        fit(line, WORDS) { high(it.text, room) <= if (long) floor - lineAt else slot }
+        line.measure(exactly(room), free)
+        exactly(keySize).let { k -> keys.forEach { it.measure(k, k) } }
+        light.measure(exactly(w), exactly(h))
+        setMeasuredDimension(w, h)
+    }
+
+    /** [t] as large as [fits] allows, from [from] sp down to [LEAST] dp: with larger text in Android's settings there's more to give. */
+    private fun fit(t: TextView, from: Float, fits: (TextView) -> Boolean) {
+        val least = LEAST / resources.configuration.fontScale.coerceAtLeast(1f)
+        var sp = from
+        size(t, sp)
+        while (sp > least && !fits(t)) { sp = maxOf(sp - 1f, least); size(t, sp) }
+    }
+
+    /** How high [text] is as the line under the name, [width] px wide. */
+    private fun high(text: CharSequence, width: Int) = android.text.StaticLayout.Builder.obtain(text, 0, text.length, line.paint, width)
+        .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).setBreakStrategy(line.breakStrategy).build().height
+
+    private fun measureLine(width: Int, px: Int) {
+        line.measure(width, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        lineHeight = maxOf(line.measuredHeight, android.text.StaticLayout.Builder.obtain(longest, 0, longest.length, line.paint, px)
+            .setLineSpacing(0f, line.lineSpacingMultiplier).setIncludePad(false).build().height)
+    }
+
+    /** What stands under the dots beside the keys: the button that turns the PIN off. */
+    private fun under() = if (off.visibility == VISIBLE) px(if (small) 0f else 12f) + off.measuredHeight - px(BAR_INSET_DP) else 0
+    /** The top of the words beside the keys. */
+    private fun wordsTop(h: Int) = maxOf((h * 0.44f).toInt() - (dotsTop(0) + dots.measuredHeight + under()) / 2, outBottom + px(8f))
+
+    private fun size(t: TextView, sp: Float) {
+        if (t.textSize == android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)) return
+        t.textSize = sp
+        t.typeface = Inter.typeface(context, if (t === heading) Inter.LIGHT else Inter.REGULAR, sp)
+    }
+
+    private fun grid() = 3 * keySize + 2 * gapX
+
+    /** Above the keys: the name stands between the two buttons. */
+    private var between = false
+    private val outBottom: Int get() = outTop + out.measuredHeight - px(BAR_INSET_DP)
+    /** The highest the words can start, above the keys. */
+    private fun headTop() = if (between) outTop + (out.measuredHeight - heading.measuredHeight) / 2 else outBottom + px(6f)
+    private fun lineTop(top: Int) = maxOf(top + heading.measuredHeight + px(if (small || !wide) 7f else 10f), if (wide) 0 else outBottom + px(2f))
+    private fun dotsTop(top: Int) = lineTop(top) + lineHeight + px(if (small) 10f else if (wide || heading.textSize >= BIG * dp) 22f else 10f)
+    private fun headHeight() = dotsTop(headTop()) + dots.measuredHeight - headTop()
 
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         val w = r - l
         val h = b - t
-        val tall = 4 * keySize + 3 * gap
+        val tall = 4 * keySize + 3 * gapY
         fun put(v: View, x: Int, y: Int) = v.layout(x, y, x + v.measuredWidth, y + v.measuredHeight)
+        if (square) {
+            put(back, margin, outTop)
+            put(heading, nameLeft, nameTop)
+            put(line, if (small) margin else (w - line.measuredWidth) / 2, lineAt)
+            put(dots, if (small) margin else (w - dots.measuredWidth) / 2, dotsAt)
+            if (small) put(off, margin, dotsAt + dots.measuredHeight + px(4f)) else put(off, w - margin - off.measuredWidth, outTop + (back.measuredHeight - off.measuredHeight) / 2)
+            val left = if (small) w - margin - grid() else (w - grid()) / 2
+            keys.forEachIndexed { i, v -> put(v, left + (i % 3) * (keySize + gapX), keysAt + (i / 3) * (keySize + gapY)) }
+            return stand(w, h)
+        }
         val x: Int
         val y: Int
+        val top: Int
+        put(out, margin, outTop)
         if (wide) {
-            // The words and the keys as one block in the middle, with more room between them where there is some.
-            val space = maxOf(margin, minOf(px(88f), w - 2 * margin - head.measuredWidth - grid()))
-            val left = (w - head.measuredWidth - space - grid()) / 2
-            val top = (h - head.measuredHeight - between() - foot.measuredHeight) / 2
-            put(head, left, top)
-            put(foot, left, top + head.measuredHeight + between())
-            x = left + head.measuredWidth + space
-            y = (h - tall) / 2
+            top = wordsTop(h)
+            x = w - margin - grid()
+            val middle = ((h - px(FOOT_DP) - tall) / 2).coerceAtLeast(px(if (small) 10f else 14f))
+            // On a small square the button at the top reaches as far as the keys: they start under it.
+            y = if (margin + out.measuredWidth > x) maxOf(middle, minOf(outTop + out.measuredHeight, h - px(FOOT_DP + 4f) - tall)) else middle
+            put(off, margin, dotsTop(top) + dots.measuredHeight + under() - off.measuredHeight + px(BAR_INSET_DP))
         } else {
-            val top = (h - head.measuredHeight - tall - foot.measuredHeight - 2 * between()) / 2
-            put(head, (w - head.measuredWidth) / 2, top)
+            // What room is left goes over the words, under them and under the keys alike.
+            val spare = (h - headTop() - headHeight() - px(10f) - tall - px(FOOT_DP + 14f)).coerceAtLeast(0) / 3
+            top = headTop() + spare
             x = (w - grid()) / 2
-            y = top + head.measuredHeight + between()
-            put(foot, (w - foot.measuredWidth) / 2, y + tall + between())
+            y = dotsTop(top) + dots.measuredHeight + px(10f) + spare
+            put(off, w - margin - off.measuredWidth, outTop)
         }
-        keys.forEachIndexed { i, v -> put(v, x + (i % 3) * (keySize + gap), y + (i / 3) * (keySize + gap)) }
+        put(heading, if (wide) margin else (w - heading.measuredWidth) / 2, top)
+        put(line, if (wide) margin else (w - line.measuredWidth) / 2, lineTop(top))
+        put(dots, if (wide) margin else (w - dots.measuredWidth) / 2, dotsTop(top))
+        keys.forEachIndexed { i, v -> put(v, x + (i % 3) * (keySize + gapX), y + (i / 3) * (keySize + gapY)) }
+        stand(w, h)
+    }
+
+    /** The lamp at the foot of the glass, its light as wide as that: the mock-up's three shapes, and those between them. */
+    private fun stand(w: Int, h: Int) {
+        light.layout(0, 0, w, h)
+        val wide = w >= h * 1.2f
+        val high = if (wide) h * 0.94f else minOf(h * 0.83f, w * 0.95f)
+        val size = LitPage.Light(width = minOf(w / dp * if (wide) 0.26f else 0.32f, 280f), wide = w / dp * if (wide) 1.42f else 1.6f, high = high / dp, under = UNDER_DP)
+        light.lamp(LitPage.wash(size, colors, dp), w / 2f, h - FOOT_DP * dp, size.width * dp)
+        if (laid) return
+        laid = true
+        light.level(pinLevel(typed.length))
+        light.turn(0, typed.isNotEmpty(), animate = false)
     }
 
     override fun shouldDelayChildPressedState() = false
 
     // ------------------------------------------------------------------ pieces
 
-    private fun column() = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+    /** [plain] as a button: lighter under a finger, and with a ring for a keyboard or a remote. */
+    private fun ringed(plain: GradientDrawable) = StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(PRESSED) })
+        addState(intArrayOf(android.R.attr.state_focused), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(QUIET); setStroke(px(2f), Glass.TX) })
+        addState(intArrayOf(), plain)
+    }
 
     private fun digit(d: Int) = Key().apply { text = d.toString(); setOnClickListener { press(d) } }
 
@@ -332,16 +566,18 @@ internal class PinPad(context: Context) : ViewGroup(context) {
             setTextColor(Glass.TX)
             isClickable = true
             isFocusable = true
-            fun oval(color: Int, edge: Boolean = !primary) = GradientDrawable().apply {
+            fun oval(color: Int, edge: Int = if (primary) Color.TRANSPARENT else EDGE, wide: Float = 1f) = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(color)
-                if (edge) setStroke(px(1f).coerceAtLeast(1), Glass.BD)
+                if (edge != Color.TRANSPARENT) setStroke(px(wide).coerceAtLeast(1), edge)
             }
             background = StateListDrawable().apply {
-                // Off, the white one is a key like the others.
-                addState(intArrayOf(-android.R.attr.state_enabled), oval(Glass.S1, edge = true))
-                for (state in listOf(android.R.attr.state_pressed, android.R.attr.state_focused)) addState(intArrayOf(state), oval(if (primary) Glass.MU else Glass.BD))
-                addState(intArrayOf(), oval(if (primary) Glass.PRIMARY else Glass.S1))
+                // Off, the white one is a key like the others. Each darkens the light behind it, so its digit stands out.
+                addState(intArrayOf(-android.R.attr.state_enabled), oval(SHADE, EDGE))
+                addState(intArrayOf(android.R.attr.state_pressed), oval(if (primary) Glass.MU else PRESSED))
+                // Reached with a keyboard or a remote.
+                addState(intArrayOf(android.R.attr.state_focused), if (primary) oval(Glass.PRIMARY, Glass.SKY, 3f) else oval(SHADE, Glass.TX, 2f))
+                addState(intArrayOf(), oval(if (primary) Glass.PRIMARY else SHADE))
             }
         }
 
@@ -368,34 +604,70 @@ internal class PinPad(context: Context) : ViewGroup(context) {
 
         init { accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE }
 
-        // Room for the longest PIN and for the shake, so nothing around it moves.
-        override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(px(PinLock.LENGTH.last * STEP - STEP + SIZE), px(SIZE))
+        /** From one dot to the next: closer where the longest PIN wouldn't fit. */
+        private var step = 0f
+
+        // Room for the longest PIN, so nothing around it moves.
+        override fun onMeasure(w: Int, h: Int) {
+            val most = PinLock.LENGTH.last - 1
+            step = minOf(px(STEP).toFloat(), (MeasureSpec.getSize(w) - px(SIZE)) / most.toFloat())
+            setMeasuredDimension((step * most).toInt() + px(SIZE), px(SIZE))
+        }
 
         override fun onDraw(c: Canvas) {
             val shown = maxOf(count, length.first)
-            val step = px(STEP).toFloat()
             val r = px(SIZE) / 2f
             val left = if (wide) r else (width - (shown - 1) * step) / 2
             repeat(shown) { i ->
                 val on = i < count
-                paint.style = if (on) Paint.Style.FILL else Paint.Style.STROKE
-                paint.strokeWidth = px(1.5f).toFloat()
-                paint.color = if (on) Glass.TX else Glass.FA
-                c.drawCircle(left + i * step, r, if (on) r else r - paint.strokeWidth, paint)
+                paint.color = if (on) Glass.TX else TRACK
+                c.drawCircle(left + i * step, r, r, paint)
             }
         }
     }
 
     private companion object {
         const val KEY_DP = 76f
-        const val TEXT_DP = 320f
-        const val STEP = 23f
-        const val SIZE = 13f
+        /** A finger needs this much, also on the smallest square. */
+        const val LEAST_KEY_DP = 48f
+        /** The words and the keys of a wide screen together, and the words alone. */
+        const val SPAN_DP = 820f
+        const val TEXT_DP = 370f
+        const val BIG = 42f
+        const val TARGET_DP = 64f
+        /** The lamp above the foot of the glass. */
+        const val FOOT_DP = 16f
+        /** Its light goes on under it, past the glass's own edge. */
+        const val UNDER_DP = 56f
+        const val LEAST = 11f
+        /** Where an address goes on in the next line, if it's wider than the words are: after a dot or a colon. */
+        val IN_ADDRESS = Regex("(?<=\\S[.:])(?=\\S)")
+        /** On a square screen: the round way back, the least air between two things, and the line's size. */
+        const val BACK_DP = 48f
+        const val AIR_DP = 12f
+        /** Between the name and a button beside it. */
+        const val BESIDE_DP = 20f
+        /** From the top of the way back down to the line under the name. */
+        const val LINE_DP = 57f
+        const val WORDS = 14.5f
+        val QUIET = Color.rgb(29, 30, 35)
+        const val CLIMB_MS = 350L
+        const val STEP = 24f
+        const val SIZE = 12f
+        /** Over the light: a key's own dark, its edge, and what a finger lights up. */
+        val SHADE = Color.argb(128, 10, 11, 15)
+        val EDGE = Color.argb(36, 255, 255, 255)
+        val PRESSED = Color.argb(51, 255, 255, 255)
+        val TRACK = Color.argb(43, 255, 255, 255)
 
         val DELETE = Path().apply {
             moveTo(9f, 5.5f); lineTo(20.5f, 5.5f); lineTo(20.5f, 18.5f); lineTo(9f, 18.5f); lineTo(3.5f, 12f); close()
             moveTo(12f, 9.5f); lineTo(17f, 14.5f); moveTo(17f, 9.5f); lineTo(12f, 14.5f)
         }
+        val BACK = Path().apply { moveTo(14.5f, 6f); lineTo(8.5f, 12f); lineTo(14.5f, 18f) }
         val CHECK = Path().apply { moveTo(5f, 12.5f); lineTo(10f, 17.5f); lineTo(19.5f, 7f) }
     }
 }
+
+/** How high the PIN's lamp stands with [digits] typed: the same step for each, and never at the top. */
+internal fun pinLevel(digits: Int) = 0.12f + digits * 0.065f

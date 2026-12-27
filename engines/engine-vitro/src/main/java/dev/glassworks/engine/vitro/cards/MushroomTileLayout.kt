@@ -65,15 +65,13 @@ internal fun VitroCardContext.mushroomWeatherIcon(icon: String) =
     else null
 
 /**
- * Mushroom 5's `.content`: [line] px tall (`min-height: 56px`), its icon and text centered in it, or as tall as a card with more
- * room (`.row { flex: 1 }`: in a panel view, or beside a taller card). Never less: it runs past a card its padding makes smaller.
- * With [line] 0 it's as tall as its content.
+ * Mushroom 5's `.content` grows with its lines or fills a fixed slot. Even when card padding leaves
+ * less than [line] px in that slot, the horizontal row keeps its CSS minimum and runs past the padding.
  */
 private class ContentRow(context: android.content.Context, private val line: Int) : MirrorLinearLayout(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (line == 0) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-        val given = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
-        super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxOf(given, line), MeasureSpec.EXACTLY))
+        val tooShort = MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.UNSPECIFIED && MeasureSpec.getSize(heightMeasureSpec) < line
+        super.onMeasure(widthMeasureSpec, if (tooShort) MeasureSpec.makeMeasureSpec(line, MeasureSpec.EXACTLY) else heightMeasureSpec)
     }
 }
 
@@ -101,7 +99,6 @@ internal fun TileCardView.buildMushroomTemplate() {
         raw.optJSONObject("grid_options")?.opt("rows") != "auto"
     val shapeBox = ctx.px(48f)
     val shapeSize = ctx.px(36f)
-    val primaryText = ctx.theme.primaryTextColor
     // Mushroom 5's default icon action: toggle for an entity of a toggling domain, else none.
     val iconAction = ActionConfig.parse(raw.optJSONObject("icon_tap_action"), mushroomIconDefault(config.entity))
     // `icon_hold_action` (no default): the icon is interactive with either (`_hasIconAction`).
@@ -164,19 +161,26 @@ internal fun TileCardView.buildMushroomTemplate() {
         })
     }
     val dp = ctx.dp
-    fun infoStyle(size: Float, weight: Int, lh: Float, ls: Float) = MdStyle().apply {
-        fontSize = size; fontWeight = weight; lineHeight = lh; letterSpacing = ls; color = primaryText
+    fun style(line: TileInfoStyle.Line, height: Float) = MdStyle().apply {
+        fontSize = ctx.scaledSp(line.size)
+        fontWeight = line.weight
+        lineHeight = height
+        letterSpacing = line.spacingEm * fontSize
+        color = line.color
     }
     // `fixed-info-height`: the primary sits on a 16 px line, centered in a 32 px box.
-    val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(14f, 500, if (fixedInfo) 16f else 22.4f, 0.1f)).apply {
+    val primaryHeight = if (fixedInfo) 16f else ctx.scaledSp(infoStyle.primary.line)
+    val secondaryHeight = ctx.scaledSp(infoStyle.secondary.line)
+    val primary = MarkdownRenderer.cssLine(ctx.context, dp, "", style(infoStyle.primary, primaryHeight)).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    val secondary: TextView = if (multiline) manyLines(ctx, primaryText, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", infoStyle(12f, 400, 14.4f, 0.4f)).apply {
+    val secondaryStyle = style(infoStyle.secondary, secondaryHeight)
+    val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
     // Lines under each other stack at their fractional heights, each baseline on the px nearest its place.
-    val primaryLine = if (multiline) geckoLines(primary, (if (fixedInfo) 16f else 22.4f) * dp) else null
-    val secondaryLine = if (multiline) geckoLines(secondary, 14.4f * dp) else null
+    val primaryLine = if (multiline) geckoLines(primary, primaryHeight * dp) else null
+    val secondaryLine = if (multiline) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
         primary.gravity = Gravity.CENTER_HORIZONTAL
         secondary.gravity = Gravity.CENTER_HORIZONTAL
@@ -185,13 +189,13 @@ internal fun TileCardView.buildMushroomTemplate() {
         (primary as? GeckoCutText)?.centreExactly = true
         (secondary as? GeckoCutText)?.centreExactly = true
     }
-    // A vertical card's height is its content's, and so is a card's of many lines: GeckoView stacks the 22.4 and 14.4 px lines at their fractional
-    // tops (55.2 device px at 1.5x), where each TextView's own box rounds up (56) ([CssLinesColumn]).
-    val labels = (if ((vertical || multiline) && !fixedInfo) CssLinesColumn(ctx.context).apply {
+    // Where lines set the card's height, add their fractional heights before rounding, even in a
+    // horizontal row whose theme makes the lines taller than its 56 px minimum.
+    val labels = (if ((vertical || multiline || primaryHeight + secondaryHeight > 56f) && !fixedInfo) CssLinesColumn(ctx.context).apply {
         // The content starts over the card's border, which the browser draws a whole px wide.
         if (multiline) originPx = { containerMarginPx }
-        line(primary, 22.4f * dp)
-        line(secondary, 14.4f * dp)
+        line(primary, primaryHeight * dp)
+        line(secondary, secondaryHeight * dp)
     } else LinearLayout(ctx.context)).apply {
         orientation = LinearLayout.VERTICAL
         gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
@@ -244,15 +248,15 @@ internal fun TileCardView.buildMushroomTemplate() {
     }
     // Mushroom 5's horizontal content (`.content`, min-height 56 px) starts at the card's padding: card-mod padding
     // moves it, it doesn't shrink it (HA's DOM: `padding: 8px` puts it 8 px lower and lets it run 8 px past the
-    // bottom). A 56 px card with that padding has 40 px inside, so the height is set, not left to the content.
-    val fixedHeight = !vertical && !multiline && features == null
+    // bottom). A 56 px card with that padding has 40 px inside.
+    val fillRow = !vertical && !multiline && features == null
     // The container runs into the card's bottom padding: drawn there, as HA's overflow shows it.
-    if (fixedHeight) clipToPadding = false
+    if (fillRow) clipToPadding = false
     if (features != null) {
         // `.row { flex: 1 }` over the features: the content takes the height they leave, centered in it.
         addView(features.rootCol, LayoutParams(MATCH_PARENT, MATCH_PARENT))
     } else {
-        addView(row, LayoutParams(MATCH_PARENT, if (fixedHeight) MATCH_PARENT else WRAP_CONTENT, if (fixedHeight) Gravity.TOP else Gravity.CENTER_VERTICAL))
+        addView(row, LayoutParams(MATCH_PARENT, if (fillRow) MATCH_PARENT else WRAP_CONTENT, if (fillRow) Gravity.TOP else Gravity.CENTER_VERTICAL))
     }
     mushroom = MushroomTemplateViews(row, avatar, icon, picture, badge, badgeIcon, primary, secondary)
     if (interactiveIcon) {
@@ -452,17 +456,17 @@ private fun cssOneLine(text: String): String = text.replace(CSS_SPACES, " ")
  * `multiline_secondary`: `white-space: pre-wrap` in ha-tile-info's `overflow: hidden; text-overflow: ellipsis`. A line
  * breaks between words only, and a word wider than the text is cut there.
  */
-private fun manyLines(ctx: VitroCardContext, color: Int, centered: Boolean) = GeckoWrapText(ctx.context).apply {
+private fun manyLines(ctx: VitroCardContext, style: MdStyle, centered: Boolean) = GeckoWrapText(ctx.context).apply {
     preLine = true
     breakHyphens = true
     pageParagraph = true
     centerLines = centered
     gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
-    setTextSize(TypedValue.COMPLEX_UNIT_PX, 12f * ctx.dp)
-    cssTypeface = MdFonts.typeface(ctx.context, 400, false, null, 12f)
-    setTextColor(color)
+    setTextSize(TypedValue.COMPLEX_UNIT_PX, style.fontSize * ctx.dp)
+    cssTypeface = MdFonts.typeface(ctx.context, style.fontWeight, false, null, style.fontSize)
+    setTextColor(style.color)
     includeFontPadding = false
-    setCssLetterSpacing(0.4f / 12f)
+    if (style.fontSize > 0f) setCssLetterSpacing(style.letterSpacing / style.fontSize)
 }
 
 /** The line boxes of [tv], each [linePx] tall, stacked and placed as GeckoView does. */

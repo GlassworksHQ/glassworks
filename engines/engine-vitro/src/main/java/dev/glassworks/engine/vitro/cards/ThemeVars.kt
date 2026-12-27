@@ -11,6 +11,7 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssRadiusReader
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -54,9 +55,8 @@ internal fun VitroCardContext.cssVarFontSize(name: String, parent: Float = 14f, 
 /**
  * `ha-tile-info`'s two lines as `--ha-tile-info-primary-*` and `--ha-tile-info-secondary-*` set them, else as HA does:
  * 14 px / 500 on 1.6 over 12 px / 400 on 1.2, in the primary text color. Sizes and lines are CSS px before the
- * dashboard's font scale. [own] is false for a Mushroom card drawn as a tile, whose lines are 20 and 16 px
- * (`--card-primary-line-height`, `--card-secondary-line-height`: Mushroom 5.3.0 src/utils/theme.ts) and which reads none
- * of the variables.
+ * dashboard's font scale. Mushroom templates use ha-tile-info too. Other Mushroom cards use mushroom-state-info
+ * with its own sizes and weights.
  */
 internal class TileInfoStyle(
     private val ctx: VitroCardContext,
@@ -70,21 +70,28 @@ internal class TileInfoStyle(
             GeckoSnap.au((if (ha || size == 0f) ratio else line / size) * text.textSize, dp)
     }
 
-    val primary = mushroom?.primary ?: line("ha-tile-info-primary", 14f, if (own) ctx.pageWeight(PageWeight.MEDIUM) else Inter.MEDIUM, if (own) 22.4f else 20f, 0.1f)
-    val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", 12f, Inter.REGULAR, if (own) 14.4f else 16f, 0.4f)
+    val primary = mushroom?.primary ?: line("ha-tile-info-primary", PageSize.M, PageWeight.MEDIUM, "ha-line-height-normal", if (own) 22.4f else 20f, 0.1f)
+    val secondary = mushroom?.secondary ?: line("ha-tile-info-secondary", PageSize.S, PageWeight.NORMAL, "ha-line-height-condensed", if (own) 14.4f else 16f, 0.4f)
 
-    private fun line(name: String, size: Float, weight: Int, height: Float, spacing: Float): Line {
-        val color = ctx.theme.primaryTextColor
-        if (!own) return Line(size, weight, height, spacing / size, color)
-        val px = ctx.cssVarFontSize("$name-font-size") ?: size
-        val own = ctx.cssVarLine("$name-line-height", px)
+    fun follow(first: TextView, second: TextView) {
+        if (!own) return
+        ctx.onColors(first) { first.setTextColor(color("ha-tile-info-primary-color")) }
+        ctx.onColors(second) { second.setTextColor(color("ha-tile-info-secondary-color")) }
+    }
+
+    private fun color(name: String) = ctx.componentInk(name) ?: ctx.primaryInk
+
+    private fun line(name: String, size: PageSize, weight: PageWeight, pageHeight: String, height: Float, spacing: Float): Line {
+        if (!own) return Line(size.css, weight.css, height, spacing / size.css, ctx.theme.primaryTextColor)
+        val px = ctx.cssVarFontSize("$name-font-size") ?: ctx.pageSize(size)
+        val line = ctx.cssVarLine("$name-line-height", px) ?: ctx.cssVarLine(pageHeight, px)
         return Line(
             px,
-            ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: weight,
-            own ?: if (px == size) height else px * (height / size),
+            ctx.cssVar("$name-font-weight")?.let(ThemeResolver::parseFontWeight) ?: ctx.pageWeight(weight),
+            line ?: if (px == size.css) height else px * (height / size.css),
             ctx.spacingEm(ctx.cssVarLength("$name-letter-spacing", px) ?: spacing, px),
-            ctx.cssVarColor("$name-color") ?: color,
-            ha = own == null,
+            color("$name-color"),
+            ha = line == null,
         )
     }
 }
@@ -93,8 +100,12 @@ internal class TileInfoStyle(
  * Home Assistant's own text sizes and weights (`resources/theme/typography.globals.ts`), which a theme can set for the whole page. A card
  * asks as it's built, not as it lays out.
  */
-internal enum class PageSize(val variable: String, val css: Float) { L("ha-font-size-l", 16f) }
-internal enum class PageWeight(val variable: String, val css: Int) { MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD) }
+internal enum class PageSize(val variable: String, val css: Float) {
+    S("ha-font-size-s", 12f), M("ha-font-size-m", 14f), L("ha-font-size-l", 16f),
+}
+internal enum class PageWeight(val variable: String, val css: Int) {
+    NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
+}
 
 /** [size] in CSS px before the dashboard's font scale, as the card or the theme sets it, else Home Assistant's. No larger than [LARGEST]. */
 internal fun VitroCardContext.pageSize(size: PageSize): Float {
@@ -164,7 +175,8 @@ internal fun VitroCardContext.titleSize(): Float {
 }
 
 /** A card's title's color, `--ha-card-header-color`, or [own]. */
-internal fun VitroCardContext.titleColor(own: Int = theme.primaryTextColor): Int = cssVarColor(HEADER_COLOR, scope.title.vars[HEADER_COLOR]) ?: own
+internal fun VitroCardContext.titleColor(own: Int = primaryInk): Int =
+    scope.title.vars[HEADER_COLOR]?.let { cssVarColor(HEADER_COLOR, it) } ?: componentInk(HEADER_COLOR) ?: own
 
 private const val TITLE_SIZE = 24f
 private const val HEADER_FONT = "ha-card-header-font-family"

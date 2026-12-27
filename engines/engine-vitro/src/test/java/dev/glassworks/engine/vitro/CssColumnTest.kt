@@ -69,6 +69,24 @@ class CssColumnTest {
         layout(0, 0, width, measuredHeight)
     }
 
+    @Test fun oppositeRoundingErrorsCancelInTheHeightButStillShiftTheRows() {
+        val ctx = at(200)
+        val column = CssColumn(activity)
+        val controls = View(activity)
+        column.addView(View(activity), ctx.cssRow(MATCH_PARENT, 50f))
+        column.addView(controls, ctx.cssRow(MATCH_PARENT, 42f))
+        column.lay(405)
+        assertEquals(63, controls.top)
+        // The 1 CSS px border loses a quarter pixel on both sides. Only the bottom padding gives it back.
+        column.around(-0.25f, 0, 0, lostBottom = 0.5f)
+        column.lay(405)
+        assertEquals(115, column.height)
+        assertEquals(62, controls.top)
+        column.around(-0.25f, 0, 0, lostTop = 0.5f)
+        column.lay(405)
+        assertEquals(63, controls.top)
+    }
+
     /** A table's rows, as long as the energy sources': 14 of 52 px under one of 56. */
     @Test fun rowsAddUpUncutAndTouchEachOther() {
         for (dpi in listOf(160, 213, 240, 320, 420, 480)) {

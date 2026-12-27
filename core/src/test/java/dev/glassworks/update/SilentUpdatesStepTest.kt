@@ -30,7 +30,8 @@ class SilentUpdatesStepTest {
     private class Card : SetupCard {
         var title = ""; var body: String? = null; var qr: String? = null
         var status: Pair<String?, SetupCard.Tone>? = null
-        var primaryText = ""; var primary: (() -> Unit)? = null
+        var primaryText = ""; var primary: (() -> Unit)? = null; var more: String? = null
+        override fun more(title: String, items: List<Pair<String, String>>) { more = items.single().second }
         var secondaryText: String? = null; var secondary: (() -> Unit)? = null
         override fun title(text: String) { title = text }
         override fun body(text: String?) { body = text }
@@ -111,7 +112,8 @@ class SilentUpdatesStepTest {
     @Test fun anOldBootImagePointsAtKiln() {
         val (_, card) = bound(Rig(SilentUpdates.NoRootService))
         assertEquals(SilentUpdatesStep.OWNER_TITLE, card.title)
-        assertEquals(SilentUpdatesStep.BOOT_IMAGE_BODY, card.body)
+        assertTrue(card.body, card.body!!.startsWith("When there's a new version"))
+        assertEquals("why is under More", SilentUpdatesStep.BOOT_IMAGE_BODY, card.more)
         assertEquals(SilentUpdatesStep.KILN, card.qr)
         assertEquals("boot_image", SilentUpdatesStep.offer(SilentUpdates.NoRootService)?.wire)
         assertEquals("device_owner", SilentUpdatesStep.offer(SilentUpdates.TargetTooLow("17", 35, 34))?.wire)
@@ -176,7 +178,7 @@ class SilentUpdatesStepTest {
         val r = Rig(SilentUpdates.OldAndroid("9"))
         val (_, card) = bound(r)
         assertEquals(SilentUpdatesStep.OWNER_TITLE, card.title)
-        assertEquals(SilentUpdatesStep.ownerBody("9"), card.body)
+        assertEquals(SilentUpdatesStep.ownerBody("9"), card.more)
         assertEquals(SilentUpdatesStep.KILN, card.qr)
         assertEquals("Continue", card.primaryText)
         card.primary!!()

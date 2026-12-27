@@ -11,6 +11,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.view.View
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
@@ -63,8 +64,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
             if (border == null && shadow == null) return NONE
             val ink = theme.primaryTextColor
             val line = border?.let { border(it, ink) ?: return BubbleFrame(null, emptyList(), true) }?.takeIf { it.width > 0f }
-            val cast = BoxShadows.parse(shadow, ink)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
-            return BubbleFrame(line, cast ?: emptyList(), cast == null)
+            val cast = BoxShadows.parse(shadow, ink, em = Float.NaN)?.takeIf { shadow?.contains("inset", ignoreCase = true) != true }
+            // One no browser takes is none.
+            val invalid = shadow != null && CssShadow.kind(shadow) == CssShadow.Kind.INVALID
+            return BubbleFrame(line, cast ?: emptyList(), cast == null && !invalid)
         }
 
         /** A solid border, or one 0 px wide for none; its parts stand in any order. Null for any other. */

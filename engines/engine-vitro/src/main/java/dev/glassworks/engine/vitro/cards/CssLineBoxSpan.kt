@@ -153,7 +153,7 @@ class CssLineBoxSpan(
          * Returns the line's height and how far it reaches above the baseline, in device px.
          */
         fun normalLine(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): FloatArray {
-            val face = typeface?.let { byTypeface[it] ?: builtInFaces[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = resolveFace(ascent, descent, sizePx, typeface)
             // FreeType's size metrics: the ascender rounded up, the descender down (26.6 fixed point, so a value a
             // 64th of a pixel over a whole one is that whole one).
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
@@ -190,7 +190,7 @@ class CssLineBoxSpan(
          */
         fun geckoAscentDescent(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface? = null): IntArray {
             // The face's own metrics when it's a registered one ([registerWebFace]), not a face that shares its ascent.
-            val face = typeface?.let { byTypeface[it] ?: builtInFaces[it] } ?: geckoFace(ascent, descent, sizePx)
+            val face = resolveFace(ascent, descent, sizePx, typeface)
             fun out(v: Float) = kotlin.math.ceil(v - 1f / 64f).toInt()
             val a = if (face?.useTypo == true) (face.typoAscent * sizePx).roundToInt() else out(ascent)
             val d = if (face?.useTypo == true) (face.typoDescent * sizePx).roundToInt() else out(descent)
@@ -226,11 +226,30 @@ class CssLineBoxSpan(
         /** The web fonts' faces, as [registerWebFace] got them; a face is listed once. */
         private val webFaces = java.util.concurrent.CopyOnWriteArrayList<GeckoFace>()
 
+        /**
+         * Resolves the face for [typeface] at [ascent]/[descent]/[sizePx]: web fonts by exact typeface, built-in
+         * generic faces ([DROID_SANS_MONO], [NOTO_SERIF]) only when the paint's hhea ascent and descent still fit their
+         * Android 10 `1900/500` metrics (another system monospace/serif font falls back to its own hhea rather than
+         * borrowing Droid Sans Mono's or Roboto's OS/2 typo line), else [geckoFace].
+         */
+        private fun resolveFace(ascent: Float, descent: Float, sizePx: Float, typeface: Typeface?): GeckoFace? {
+            if (typeface != null) {
+                byTypeface[typeface]?.let { return it }
+                builtInFaces[typeface]?.let { face ->
+                    if (sizePx <= 0f) return null
+                    val up = ascent / sizePx
+                    val down = descent / sizePx
+                    return if (kotlin.math.abs(up - face.hheaAscent) < 0.003f && kotlin.math.abs(down - face.hheaDescent) < 0.003f) face else null
+                }
+            }
+            return geckoFace(ascent, descent, sizePx)
+        }
+
         // Android 10's DroidSansMono.ttf (Typeface.MONOSPACE) and NotoSerif-Regular.ttf (Typeface.SERIF) share
         // Roboto's hhea (1900/-500/0) but have different OS/2 typo lines: without per-typeface registration, geckoFace
         // mistakes them for Roboto (1.31885 em) and makes monospace normal-line boxes 2 px too tall (#3994).
-        private val DROID_SANS_MONO = GeckoFace(1900f / 2048f, 1567f / 2048f, 492f / 2048f, 2191f / 2048f, useTypo = false)
-        private val NOTO_SERIF = GeckoFace(1900f / 2048f, 2189f / 2048f, 600f / 2048f, 2789f / 2048f, useTypo = false)
+        private val DROID_SANS_MONO = GeckoFace(1900f / 2048f, 1567f / 2048f, 492f / 2048f, 2191f / 2048f, useTypo = false, hheaDescent = 500f / 2048f)
+        private val NOTO_SERIF = GeckoFace(1900f / 2048f, 2189f / 2048f, 600f / 2048f, 2789f / 2048f, useTypo = false, hheaDescent = 500f / 2048f)
 
         private val builtInFaces = java.util.Collections.synchronizedMap(java.util.WeakHashMap<Typeface, GeckoFace>()).apply {
             put(Typeface.MONOSPACE, DROID_SANS_MONO)

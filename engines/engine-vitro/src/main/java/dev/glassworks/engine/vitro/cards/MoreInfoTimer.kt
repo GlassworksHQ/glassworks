@@ -616,10 +616,12 @@ internal class TimerDurationField(private val ctx: VitroCardContext) : ViewGroup
             val ly = ctx.px(12f)
             label.layout(lx, ly, lx + label.measuredWidth, ly + label.measuredHeight)
         }
+        // ha-base-time-input centers each colon in the content of its 56 px border box.
+        val content = 56f * ctx.dp - CardSurface.borderPx(1f, ctx.dp)
         for ((i, s) in separators.withIndex()) {
-            val cx = ctx.px(62f + 64f * i)
-            val cy = (b - t) / 2
-            s.layout(cx - s.measuredWidth / 2, cy - s.measuredHeight / 2, cx - s.measuredWidth / 2 + s.measuredWidth, cy - s.measuredHeight / 2 + s.measuredHeight)
+            val left = ctx.px(62f + 64f * i) - s.measuredWidth / 2
+            val top = ((content - s.measuredHeight) / 2f).roundToInt()
+            s.layout(left, top, left + s.measuredWidth, top + s.measuredHeight)
         }
     }
 

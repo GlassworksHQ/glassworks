@@ -52,6 +52,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Config options HA's cards honor that Vitro misread (the branch sweep's `s-*` cases): an empty `name`, the shortcut's
@@ -390,6 +391,22 @@ class ConfigOptionParityTest {
         a.draw(android.graphics.Canvas(android.graphics.Bitmap.createBitmap(a.measuredWidth, a.measuredHeight, android.graphics.Bitmap.Config.ARGB_8888)))
         // Its surface, border and shadow are the card's, not the host's.
         assertEquals(a.cardBoxHeight, a.background.bounds.height())
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun anAlertsUnevenClipEndsAtTheCardEvenInATallerCell() {
+        val a = AlertCardView(ctx(), card("""{"type":"alert","entity":"binary_sensor.back_door","vertical":true}"""))
+        a.applyStyleCss("ha-card { border-radius: 0 0 0 25% / 0 0 0 50%; }")
+        a.measureAt(px(a, 246f), px(a, 170f))
+        a.layout(0, 0, a.measuredWidth, a.measuredHeight)
+        val pixels = android.graphics.Bitmap.createBitmap(a.width, a.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        a.surfaceCorners!!.clip(canvas, a)
+        canvas.drawColor(android.graphics.Color.RED)
+        assertTrue(a.cardBoxHeight < a.height)
+        assertEquals(0, pixels.getPixel(2, a.cardBoxHeight - 2))
+        assertEquals(android.graphics.Color.RED, pixels.getPixel(a.width - 2, a.cardBoxHeight - 2))
+        assertEquals(0, pixels.getPixel(a.width / 2, a.cardBoxHeight + 1))
     }
 
     @Test @Config(qualifiers = "hdpi")

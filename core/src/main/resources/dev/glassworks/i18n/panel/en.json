@@ -24,8 +24,7 @@
   "panel.wifi_settings_forget": "This device's own Wi-Fi settings would make the panel forget its saved networks. To use another network, send it over Bluetooth or with Kiln.",
   "panel.find.preview": "Preview: nothing was saved.",
   "panel.find.starting": "Glassworks is still starting up. Try again in a moment.",
-  "panel.find.found": "Found Home Assistant at {url}",
-  "panel.find.none": "No Home Assistant answered at {url}.",
+  "panel.find.none": "Home Assistant didn't answer there. Check the address and try again.",
   "panel.dock.docked": "Docked",
   "panel.dock.on_its_dock": "On its dock",
   "panel.dock.not_docked": "Not docked",
@@ -42,5 +41,8 @@
   "panel.http.too_many": "Too many open connections. Try again in a moment.",
   "panel.http.busy": "The panel is busy. Try again in a moment.",
   "panel.screensaver.name": "Screensaver",
-  "panel.screensaver.close": "close"
+  "panel.screensaver.close": "close",
+  "panel.find.not_saved": "The panel couldn't save that. Try again.",
+  "panel.find.not_one": "That doesn't look like an address. Try something like 192.168.1.20.",
+  "panel.find.no_local_names": "This Android can't look up names that end in .local. Type the numbers instead, something like 192.168.1.20."
 }
