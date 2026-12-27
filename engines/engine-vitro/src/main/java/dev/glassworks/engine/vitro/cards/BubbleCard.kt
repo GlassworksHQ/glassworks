@@ -28,6 +28,7 @@ import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.styleVars
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
@@ -633,7 +634,7 @@ internal fun bubbleIsLarge(ctx: VitroCardContext, raw: JSONObject, pinned: Boole
 }
 
 private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: Float): Float =
-    ThemeResolver.parseDimensionDp(ctx.cardVars[name] ?: ctx.theme.vars[grid], default)
+    ThemeResolver.parseDimensionDp(ctx.styleVars()[name] ?: ctx.theme.vars[grid], default)
 
 /** `--row-height`, which only a sections view sets. */
 internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null

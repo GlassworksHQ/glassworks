@@ -58,7 +58,8 @@ open class StackInCardView(
         val outerPadding = if (keep.has("outer_padding")) keep.optBoolean("outer_padding") else keep.optBoolean("margin", false)
         // The inner stack's gap: `--vertical-stack-card-gap` (or the horizontal one), then `--stack-card-gap`, 8 px.
         // Each name from the stack's own card_mod first, then the enclosing cards' (inherited), then the theme's.
-        val vars = ctx.styleVars()
+        val own = dev.glassworks.engine.vitro.theme.ThemeResolver.cardStyleForLayout(config.raw, ctx.styleVars(), ctx.theme).declarations
+        val vars = ctx.styleVars(own)
         val gapVar = listOf(if (horizontal) "horizontal-stack-card-gap" else "vertical-stack-card-gap", "stack-card-gap")
             .firstNotNullOfOrNull { vars[it] }
         val gapCss = dev.glassworks.engine.vitro.theme.ThemeResolver.parseDimensionDp(gapVar, 8f)

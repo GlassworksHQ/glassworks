@@ -1118,7 +1118,6 @@ object ThemeResolver {
 
     /** A length: a zero may drop its unit (`0`, `0.0`, `.0`), any other needs one. */
     private val BORDER_LENGTH = Regex("""0*\.?0+|\d*\.?\d+(?:px|r?em|pt|pc|cm|mm|in|q|vh|vw|vmin|vmax|ch|ex)""")
-    private val IMAGE_FUNCTION = Regex("""^(?:url|image|image-set|-webkit-image-set|cross-fade|element|paint|(?:repeating-)?(?:linear|radial|conic)-gradient)\(""", RegexOption.IGNORE_CASE)
     private val COLOR_FUNCTION = Regex("""^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(""")
     private val IDENT = Regex("""-?[a-z_][a-z0-9_-]*""")
 
@@ -1202,11 +1201,9 @@ object ThemeResolver {
             // A border's sides see to a missing variable themselves ([parseBorderSides]).
             if (name.startsWith("border")) return name to resolveValue(value, scope, 0)
             val result = computed(name, value) ?: return null
-            // An invalid color after substitution clears the fill. Leave unsupported colors and images to the usual parser.
+            // An invalid value after substitution clears the fill. Leave valid shorthands and unsupported functions as before.
             if ((name == "background" || name == "background-color") && "var(" in value && !JINJA_PATTERN.containsMatchIn(css) &&
-                !result.equals("currentcolor", true) && CssColors.parse(result) == null && !needsMissing(value) { it in scope } &&
-                !COLOR_FUNCTION.containsMatchIn(result.lowercase(Locale.ROOT)) &&
-                (name == "background-color" || !IMAGE_FUNCTION.containsMatchIn(result) && CssBackground.parse(result) == null)
+                !needsMissing(value) { it in scope } && CardModUnset.certainlyInvalidBackground(name, result)
             ) return name to "none"
             return name to result
         }

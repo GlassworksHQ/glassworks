@@ -296,7 +296,10 @@ internal fun VitroView.makeCard(
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
     // Unlike a plain stack, these wrappers put an ha-card between the view and the child.
     val insideCard = if (wrapper) {
-        ctx.scope.surfaceColor = stackMod.textColor
+        ctx.scope.surfaceColor = if (template == null) stackMod.textColor else {
+            ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), null)
+                ?.let { ThemeResolver.parseCardMod(it, themedCtx.styleVars(), themedCtx.theme).textColor }
+        }
         val child = ctx.scope.withTheme(ctx.theme)
         child.hostInk = { ctx.scope.surfaceColor ?: ctx.primaryInk }
         VitroCardContext(ctx.session, child)

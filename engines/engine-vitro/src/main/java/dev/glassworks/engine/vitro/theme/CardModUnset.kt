@@ -69,4 +69,39 @@ internal object CardModUnset {
             else space + name + colon + unset + if ("!important" in value) " !important" else ""
         }
     }
+
+    private val BG_KEYWORDS = setOf(
+        "none", "transparent", "inherit", "initial", "unset", "revert", "revert-layer", "currentcolor",
+        "left", "right", "top", "bottom", "center", "cover", "contain", "auto",
+        "repeat", "repeat-x", "repeat-y", "space", "round", "no-repeat",
+        "scroll", "fixed", "local", "border-box", "padding-box", "content-box", "text",
+    )
+    private val BG_LENGTH = Regex("""[+-]?(?:0*\.?0+|\d*\.?\d+(?:%|px|r?em|pt|pc|cm|mm|in|q|[sld]?v[wh]|vmin|vmax|ch|ex|cap|ic|r?lh|cq[whib]|cqmin|cqmax))""")
+
+    /**
+     * True only when [result] after `var()` substitution on `background` or `background-color` is certainly
+     * invalid CSS (or a single non-color, non-function `background` token whose shorthand resets the fill to
+     * transparent). Multi-part shorthands with functions or valid keywords stay with the usual parser.
+     */
+    fun certainlyInvalidBackground(name: String, result: String): Boolean {
+        val lower = result.trim().lowercase(Locale.ROOT)
+        if (lower.isEmpty()) return true
+        if ("var(" in lower || lower in RESET || lower == "inherit" || lower == "revert-layer" || lower == "currentcolor") return false
+        val tokens = ThemeResolver.splitTopLevelSpaces(lower)
+        if (name == "background-color") return tokens.size != 1 || ('(' !in tokens[0] && CssColors.parse(tokens[0]) == null)
+        if (tokens.size == 1) return tokens[0] != "none" && '(' !in tokens[0] && CssColors.parse(tokens[0]) == null
+        for (layer in CssBackground.splitTopLevel(lower, ',')) {
+            val parts = ThemeResolver.splitTopLevelSpaces(layer.trim())
+            if (parts.isEmpty()) return true
+            for (raw in parts) {
+                if (raw == "/") { if (parts.size == 1) return true; continue }
+                for (part in CssBackground.splitTopLevel(raw, '/')) {
+                    if (part.isEmpty() || '(' in part) continue
+                    if (part in BG_KEYWORDS || CssColors.parse(part) != null || BG_LENGTH.matches(part)) continue
+                    return true
+                }
+            }
+        }
+        return false
+    }
 }

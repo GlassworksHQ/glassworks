@@ -251,6 +251,19 @@ class DashboardThemesTest {
         assertNull(image.backgroundColor)
     }
 
+    @Test fun prefixedBackgroundShorthandsWithVariablesKeepTheCardsFill() {
+        for (decl in listOf(
+            "#112233 var(--photo)",
+            "no-repeat center/cover var(--photo)",
+            "center / 50% 50% fixed var(--photo)",
+        )) {
+            val mod = ThemeResolver.parseCardMod("ha-card { --photo: url('/local/a.png'); background: $decl; }")
+            assertNull(decl, mod.backgroundColor)
+        }
+        val invalid = ThemeResolver.parseCardMod("ha-card { --bad: banana; background: #112233 var(--bad); }")
+        assertEquals(0, invalid.backgroundColor)
+    }
+
     @Test fun themeSheetsKeepTheSameParserWhenTheyUseVariables() {
         fun sheet(css: String): ResolvedTheme {
             val vars = mapOf("card-mod-theme" to "Page", "card-mod-card" to css, "brand" to "#ff0000",

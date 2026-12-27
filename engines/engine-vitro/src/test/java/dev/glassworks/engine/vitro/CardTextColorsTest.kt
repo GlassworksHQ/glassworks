@@ -14,15 +14,24 @@ import android.view.View
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.BarCardView
 import dev.glassworks.engine.vitro.cards.BubbleColors
+import dev.glassworks.engine.vitro.cards.BubbleFrame
+import dev.glassworks.engine.vitro.cards.BubbleLook
+import dev.glassworks.engine.vitro.cards.BubbleStyles
 import dev.glassworks.engine.vitro.cards.ChipStyle
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.HeadingCardView
+import dev.glassworks.engine.vitro.cards.MarkdownRenderer
+import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
 import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.StateLabelView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.bubbleRowHeight
+import dev.glassworks.engine.vitro.cards.mushroomDisabledColor
+import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -30,12 +39,14 @@ import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.ThemedBubbles
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.cardGap
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -535,5 +546,65 @@ class CardTextColorsTest {
         ctx.cardVars = mapOf("tall" to "initial")
         val root = card("""{"type":"heading","heading":"Desk","card_mod":{"style":"ha-card { height: var(--tall, 48px); }"}}""")
         assertEquals(48, root.all<HeadingCardView>().single().minimumHeight)
+    }
+
+    @Test fun aTemplatedModCardDoesNotPaintItsUnansweredColorAndFollowsEmptyAnswers() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{
+            "Page":{"primary-text-color":"#ffdd99","modes":{"light":{},"dark":{}}},
+            "Bad":{"primary-text-color":"banana"}}}""")))
+        view.setUserTheme("Page", true)
+        val themed = ctx.withTheme(view.themes().profile)
+        val root = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"custom:mod-card",
+            "card_mod":{"style":"ha-card { {% if is_state('sensor.x','on') %}color: #123456;{% endif %} }"},
+            "card":{"type":"entities","title":"Inside","theme":"Bad","entities":[]}}""")), themed, false)
+        assertEquals(0xffffdd99.toInt(), root.text("Inside"))
+        answer("sensor.x", "")
+        assertEquals(0xffffdd99.toInt(), root.text("Inside"))
+        answer("sensor.x", "ha-card { color: #123456; }")
+        assertEquals(0xff123456.toInt(), root.text("Inside"))
+        answer("sensor.x", "")
+        assertEquals(0xffffdd99.toInt(), root.text("Inside"))
+    }
+
+    @Test fun maskedOuterVariablesKeepBubbleNativeAndUseTheirFallbacks() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{"brand":"#226633","bubble-button-border":"1px dashed red","modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Page", true)
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[{
+            "type":"vertical-stack",
+            "card_mod":{"style":":host { --bubble-button-border: var(--missing); --bubble-box-shadow: var(--missing); --brand: var(--missing); }"},
+            "cards":[{"type":"custom:bubble-card","card_type":"button","entity":"light.desk",
+                "styles":".bubble-button-card-container { background: var(--brand, #112233); }"}]}]}]}"""))
+        val v = dash.views.single()
+        assertEquals(emptyList<ThemedBubbles.Web>(), ThemedBubbles.of(v, IslandScripts.of(emptyList())).web(view.themes(), v))
+        val theme = view.themes().profile
+        assertFalse(BubbleFrame.of("button", theme, mapOf("bubble-button-border" to "initial")).unreadable)
+        val bubble = v.cards.single().childCards.single()
+        val look = BubbleLook.of(bubble, theme, mapOf("brand" to "initial"))
+        assertFalse(look.unreadable)
+        assertEquals(0xff112233.toInt(), look.background(BubbleStyles.CONTAINER))
+    }
+
+    @Test fun maskedCardVarsDoNotLeakToButtonMarkdownMushroomOrBubbleRows() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{
+            "brand":"#226633","markdown-link-color":"#226633","primary-color":"#112233",
+            "mush-rgb-disabled":"10, 20, 30","ha-section-grid-row-height":"70px",
+            "modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Page", true)
+        val themed = ctx.withTheme(view.themes().profile)
+        themed.viewType = "sections"
+        themed.cardVars = mapOf(
+            "brand" to "initial",
+            "markdown-link-color" to "initial",
+            "mush-rgb-disabled" to "initial",
+            "row-height" to "initial",
+        )
+        val button = CustomButtonCardView(themed, LovelaceParser.parseCard(JSONObject(
+            """{"type":"custom:button-card","entity":"light.desk","styles":{"card":[{"background":"var(--brand, #445566)"}]}}""")))
+        assertEquals(0xff445566.toInt(), button.all<CardSurface>().single().activeCardMod.backgroundColor)
+        assertFalse(BubbleFrame.ofCloseButton(themed.theme, mapOf("bubble-pop-up-close-button-border" to "initial")).unreadable)
+        val mdCustom = MarkdownRenderer(themed).defaultRootStyle().custom
+        assertEquals("#112233", MdCascade.resolveVars("var(--markdown-link-color, var(--primary-color))", mdCustom, themed.theme.vars))
+        assertEquals(Color.rgb(111, 111, 111), mushroomDisabledColor(themed))
+        assertEquals(70f, bubbleRowHeight(themed))
     }
 }

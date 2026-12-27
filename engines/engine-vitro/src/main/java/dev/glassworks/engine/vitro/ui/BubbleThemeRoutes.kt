@@ -59,7 +59,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
                 if (next !== theme) outer = outer - next.localRules.keys
                 theme = next
             }
-            val mod = cardModAround(card, theme, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
+            val mod = cardModAround(card, theme, theme.styleVars(outer), inModCard = parent?.type == "custom:mod-card")
             if (mod.declarations.isNotEmpty()) outer = outer + mod.declarations
             parent = card
         }

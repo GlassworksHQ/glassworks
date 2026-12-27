@@ -212,8 +212,11 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "border-color", "border-radius", "box-shadow", "opacity")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
-        val page = if ("var(" !in asWritten) cardVars
-            else CssVariables.page(cardVars, ctx.theme)
+        val page = if ("var(" !in asWritten) cardVars else {
+            val masked = ctx.cardVars.filter { (k, v) -> v.equals("initial", true) && k !in cardVars }
+            val base = CssVariables.page(cardVars, ctx.theme)
+            if (masked.isEmpty()) base else CssVariables(base, masked)
+        }
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
@@ -597,7 +600,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun vars(s: EntityState?): Map<String, String> {
         val out = LinkedHashMap<String, String>(ButtonCardColors.HA_GLOBALS)
         out.putAll(ctx.theme.vars)
-        out.putAll(ctx.cardVars)
+        for ((k, v) in ctx.cardVars) if (v.equals("initial", true)) out.remove(k) else out[k] = v
         // button-card's `:host { --state-inactive-color: var(--state-icon-color) }`.
         out["state-inactive-color"] = out["state-icon-color"] ?: "#44739e"
         if (s != null && s.domain == "light") {
