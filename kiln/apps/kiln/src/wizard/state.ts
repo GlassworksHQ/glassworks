@@ -396,7 +396,7 @@ export interface Milestone { text: string; done: boolean }
 const ORDER: Phase[] = ['boot', 'backup', 'patch', 'flash', 'verify'];
 
 /** The plain log: what is done and what is happening, in words, not partition names. */
-export function milestones(s: WizardState, panelName: string, writesLoader = false): Milestone[] {
+export function milestones(s: WizardState, panelName: string, writesLoader = false, proveOriginal = true): Milestone[] {
   const { overall, phase } = s.progress;
   // A writing connect step (e.g. RockUSB temporary loader) reports phase 'flash' while overall <= 0.05 so a failure
   // knows flash was touched, but visually it is still the loader step, not the final write step.
@@ -407,7 +407,7 @@ export function milestones(s: WizardState, panelName: string, writesLoader = fal
     ? [
         [t('wizard.log.found', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.log.undo.started'), overall >= 0.01, at >= 3],
-        [t('wizard.log.undo.restoring'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.log.undo.restoring') : t('wizard.log.undo.restoringNeutral'), at >= 3, restarting],
         [t('wizard.log.restarting'), restarting, false],
       ]
     : [
@@ -446,7 +446,7 @@ export function firingSteps(s: WizardState, panelName: string, writesLoader = fa
     ? [
         [t('wizard.firing.find', { short: panelName }), overall > 0, overall >= 0.01],
         [t('wizard.firing.undo.start'), overall >= 0.01, at >= 3],
-        [t('wizard.firing.undo.restore'), at >= 3, restarting],
+        [proveOriginal ? t('wizard.firing.undo.restore') : t('wizard.firing.undo.restoreNeutral'), at >= 3, restarting],
         [t('wizard.firing.restart'), restarting, false],
       ]
     : [

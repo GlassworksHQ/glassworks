@@ -36,6 +36,7 @@ import dev.glassworks.engine.vitro.ui.ViewBackdropController
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.resolveViewTheme
 import java.io.ByteArrayOutputStream
 import java.net.InetSocketAddress
 import java.util.concurrent.CountDownLatch
@@ -887,6 +888,69 @@ class PageBackgroundLayersTest {
             val d2 = (vv.viewCache[0] as ScrollView).getChildAt(0).background as CssBackgroundDrawable
             assertEquals("all-scroll layered gradient omits duplicate fallback fill", 0, d2.fallbackColorForTests)
             assertEquals("root paints base background color for layers", 0xFF0000FF.toInt(), (vv.background as? ColorDrawable)?.color)
+        }
+    }
+
+    @Test
+    fun viewThemeInheritingProfileFixedBackgroundLocksAllLayersWhileOwnBgStaysPerLayer() {
+        val fixedTwo = "linear-gradient(180deg, rgba(255,0,0,0.5), transparent), linear-gradient(180deg, #0000ff, #000000) fixed"
+        val themesJson = """{
+            "default_theme":"ProfileFixed",
+            "default_dark_theme":"ProfileFixed",
+            "themes":{
+                "ProfileFixed":{"lovelace-background":"$fixedTwo"},
+                "BorderOnly":{"ha-card-border-width":"4px"},
+                "OwnBg":{"ha-card-border-width":"4px","lovelace-background":"$fixedTwo"}
+            }
+        }"""
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val vv = VitroView(controller.get(), EntityStore(), Color.BLACK).apply {
+                useTestSession(haBase = "http://192.0.2.1:8123")
+                holdFirstBuildForStatesMs = 0
+                darkMode = true
+            }
+            vv.setThemes(ThemeCatalog.parse(JSONObject(themesJson)))
+            val dash = LovelaceParser.parseDashboard(
+                JSONObject(
+                    """{"views":[
+                        {"title":"Inherit","path":"inherit","theme":"BorderOnly","cards":[{"type":"markdown","content":"A"}]},
+                        {"title":"Own","path":"own","theme":"OwnBg","cards":[{"type":"markdown","content":"B"}]},
+                        {"title":"ViewBg","path":"viewbg","theme":"OwnBg","background":"$fixedTwo","cards":[{"type":"markdown","content":"C"}]},
+                        {"title":"ViewBgNoTheme","path":"viewbgonly","background":"$fixedTwo","cards":[{"type":"markdown","content":"D"}]}
+                    ]}""",
+                ),
+            )
+            vv.setDashboard(dash, "inherit")
+            vv.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY))
+            vv.layout(0, 0, 400, 300)
+            shadowOf(Looper.getMainLooper()).idle()
+
+            // 1. View theme sets only border width: inherits profile's fixed two-layer background and locks all layers.
+            val inheritTheme = vv.resolveViewTheme(dash.views[0])
+            assertEquals("view theme applies its own border width", 4f, inheritTheme.cardBorderWidthDp, 0.01f)
+            assertTrue("inherited profile background locks all layers", (inheritTheme.background as ThemeBackground.Layers).css.allFixed)
+            assertNull("inherited locked background leaves scroll content clear", (vv.viewCache[0] as ScrollView).getChildAt(0).background)
+            assertEquals(View.VISIBLE, vv.backdrop.visibility)
+
+            // 2. View theme declares lovelace-background itself: stays per-layer (scroll top + fixed bottom).
+            vv.navigateToView("own")
+            shadowOf(Looper.getMainLooper()).idle()
+            val ownTheme = vv.resolveViewTheme(dash.views[1])
+            val ownCss = (ownTheme.background as ThemeBackground.Layers).css
+            assertTrue("view-declared bg keeps layer 1 scrolling", !ownCss.layers[0].fixed)
+            assertTrue("view-declared bg keeps layer 2 fixed", ownCss.layers[1].fixed)
+            assertTrue("scrolling top layer paints on scroll content", (vv.viewCache[1] as ScrollView).getChildAt(0).background is CssBackgroundDrawable)
+            assertTrue("fixed bottom layer paints on backdrop", vv.backdrop.background is CssBackgroundDrawable)
+
+            // 3. view.background set (with or without a view theme): always locks all layers.
+            for ((idx, path) in listOf(2 to "viewbg", 3 to "viewbgonly")) {
+                vv.navigateToView(path)
+                shadowOf(Looper.getMainLooper()).idle()
+                val t = vv.resolveViewTheme(dash.views[idx])
+                assertTrue("view.background locks all layers (view $idx)", (t.background as ThemeBackground.Layers).css.allFixed)
+                assertNull("view.background leaves scroll content clear (view $idx)", (vv.viewCache[idx] as ScrollView).getChildAt(0).background)
+                assertEquals(View.VISIBLE, vv.backdrop.visibility)
+            }
         }
     }
 }

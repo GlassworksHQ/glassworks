@@ -177,10 +177,7 @@ internal class BuiltView(
 )
 
 /** Resolves [viewCfg]'s effective theme against the dashboard's theme catalog, mode and user theme. */
-internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme {
-    val hasViewTheme = viewCfg.theme?.takeIf { it.isNotBlank() && it != "Backend-selected" } != null
-    return ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject, viewTheme = hasViewTheme)
-}
+internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme = viewTheme(viewCfg)
 
 /**
  * Builds view [index]'s tree and attaches it to [contentHost] (and any pinned cards to [overlayLayer]) under [theme],

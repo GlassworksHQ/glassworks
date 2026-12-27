@@ -188,8 +188,50 @@ data class CssBackground(val layers: List<Layer>, val color: Int?) {
         private val WHITESPACE = Regex("""\s+""")
         private val SQRT2 = sqrt(2f)
         private val FN = Regex("""^(repeating-)?(linear|radial)-gradient\((.*)\)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        private val LINEAR_FALLBACK = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
+        private val RADIAL_FALLBACK = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
+        private val STOP_PERCENT = Regex("""\s+[\d.]+%$""")
+        private val STOP_POSITION = Regex("""\s+[\d.]+(?:%|px)$""")
         private val WS = Regex("""\s+""")
         private val LEN = Regex("""^(-?[\d.]+)(px|%)?$""")
+
+        /** HA 20261125.5 `hui-view-background._isFixedBackground`: standalone `"fixed"` token in a background string. */
+        internal fun hasStandaloneFixed(spec: String): Boolean =
+            spec.trim().split(' ').any { it.equals("fixed", ignoreCase = true) }
+
+        /** Parses a view or theme background string into the tightest [ThemeBackground] variant. */
+        internal fun parseThemeBackground(spec: String?, fallbackColor: Int, forceAllFixed: Boolean = false): ThemeBackground {
+            if (spec.isNullOrBlank()) return ThemeBackground.Solid(fallbackColor)
+            ViewImageBackground.parseCss(spec, fallbackColor)?.let { parsed ->
+                val style = if (forceAllFixed && !parsed.fixed) parsed.copy(fixed = true) else parsed
+                return ThemeBackground.ImageUrl(style.image, fallbackColor, style)
+            }
+            parse(spec, allowImages = true)
+                ?.let { if (forceAllFixed) it.withAllFixed() else it }
+                ?.let { return it.toThemeBackground(fallbackColor) }
+            ViewImageBackground.parseCssOrUrl(spec, fallbackColor)?.let { parsed ->
+                val style = if (forceAllFixed && !parsed.fixed) parsed.copy(fixed = true) else parsed
+                return ThemeBackground.ImageUrl(style.image, fallbackColor, style)
+            }
+            val fixedFallback = forceAllFixed || hasStandaloneFixed(spec)
+            LINEAR_FALLBACK.find(spec)?.let { m ->
+                val parts = splitTopLevel(m.groupValues[2], ',')
+                val side = parts.firstOrNull()?.trim()?.lowercase(Locale.ROOT)
+                    ?.takeIf { it.startsWith("to ") }?.let { sideAngle(it.removePrefix("to ").trim()) }
+                val angle = m.groupValues[1].toFloatOrNull() ?: side ?: 180f
+                val stopParts = if (side != null) parts.drop(1) else parts
+                val stops = stopParts.mapNotNull { ThemeResolver.parseColor(it.trim().replace(STOP_PERCENT, "")) }
+                if (stops.size >= 2) return ThemeBackground.LinearGradient(angle, stops.toIntArray(), null, fixedFallback)
+            }
+            RADIAL_FALLBACK.find(spec)?.let { m ->
+                val stops = splitTopLevel(m.groupValues[1], ',').mapNotNull {
+                    ThemeResolver.parseColor(it.trim().replace(STOP_POSITION, ""))
+                }
+                if (stops.size >= 2) return ThemeBackground.RadialGradient(stops.toIntArray(), fixedFallback)
+            }
+            (ThemeResolver.parseColor(spec) ?: lastColor(spec))?.let { return ThemeBackground.Solid(it) }
+            return ThemeBackground.Solid(fallbackColor)
+        }
 
         /**
          * Parses a `background` value; null when it holds no drawable layer.

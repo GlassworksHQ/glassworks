@@ -21,7 +21,7 @@ import { Shards } from './Shards';
 import { HomeAssistant, Panes, Radio, RadioNext, Wifi } from '../setup/steps';
 import { eta, firingSteps, shownUpdates, undoCanFactoryReset, undoCanSkipRemove, undoDepth, undoDepths, undoGivenBack, type Setup, type WizardState, type DoneState } from './state';
 import x from './screens.module.css';
-import { Foot, TroubleReport } from '../components/Nav';
+import { BackButton, Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
@@ -33,12 +33,14 @@ import {
   backupHint,
   canProveOriginal,
   detectClientOs,
+  doneTitle,
   failureAdvice,
   firingSafetyNote,
   hasUniqueLoaderPick,
   isConnectNotFound,
   isIdentifying,
   notFoundStepTexts,
+  undoTruth,
   type ClientOs,
   type TruthFrame,
 } from './truth';
@@ -490,6 +492,7 @@ export function Firing({ s, session, frame }: P) {
   const steps = firingSteps(s, frame.short, writesLoader, canProveOriginal(frame));
   const at = steps.findIndex((m) => !m.done);
   const undo = s.flow === 'undo';
+  const proveOrig = canProveOriginal(frame);
   const pct = Math.floor(s.progress.overall * 100);
   const end = s.progress.overall >= 0.996;
   const elapsedSec = s.progress.started ? Math.max(0, Math.floor((now - s.progress.started) / 1000)) : 0;
@@ -500,10 +503,13 @@ export function Firing({ s, session, frame }: P) {
   const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
   const showUndoChecking = safety.truth.undoVerifying;
   const waitingForUartPower = Boolean(uartPowerStep && identifying);
+  const undoHeading = end
+    ? (proveOrig ? t('undo.restoring.done') : t('undo.restoring.done.neutral'))
+    : (proveOrig ? t('undo.restoring.title') : t('undo.restoring.title.neutral'));
 
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{undo ? (end ? t('undo.restoring.done') : t('undo.restoring.title')) : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
+      <h2 id="h">{undo ? undoHeading : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
       <p className="lede">
         {end
           ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp'))
@@ -774,13 +780,15 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
   const t = useKilnT();
   const tx = useText();
   const d = s.done!;
+  const isUndo = s.flow === 'undo';
+  const heading = doneTitle(d, proveOriginal, t, tx);
   return (
     <section className="card" aria-labelledby="h">
       <p className={x.eyebrow}>
         <i className={x.dot} aria-hidden="true" />
-        {s.flow === 'undo' ? t('undo.done.eyebrow') : t('shell.complete')}
+        {isUndo ? t('undo.done.eyebrow') : t('shell.complete')}
       </p>
-      <h2 id="h">{tx(d.title)}</h2>
+      <h2 id="h">{heading}</h2>
       {/* with a backup, two steps in order (issue 672): keep the backup first, then Home Assistant */}
       {d.backup ? <>
         <div className={x.step} role="group" aria-labelledby="backup-h">
@@ -792,6 +800,14 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
           <p className="lede">{tx(d.body)}</p>
         </div>
       </> : <p className="lede">{tx(d.body)}</p>}
+      {isUndo && (
+        <div className={x.uCard}>
+          <div className={x.uCardBody}>
+            <b>{t('undo.done.verifiedTitle')}</b>
+            <p className="small">{t('undo.done.verifiedBody')}</p>
+          </div>
+        </div>
+      )}
       {d.updates && <SilentUpdates words={shownUpdates(d, frame.silent) ?? null} />}
       {!!d.otherLaunchers?.length && (
         <Note tone="turn" title={t('done.launchers.title', { app: frame.app })}>
@@ -802,10 +818,19 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
       {d.managePage && <ManagePageRow href={d.managePage} the={`the ${frame.short}`} />}
       {s.flow === 'install' && <BuiltOn credits={stepCredits(frame.id, frame.credits)} />}
       {s.flow === 'install' && <StarOnGitHub />}
-      <Foot back={null}>
-        {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => void session.undo()}>{t('done.undo')}</button> : <span />}
-        <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
-      </Foot>
+      {isUndo ? (
+        <div className={x.undoActs}>
+          <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
+          <button type="button" className={x.quietLink} onClick={() => { void session.route('install'); }}>
+            {t('undo.done.installAgain')}
+          </button>
+        </div>
+      ) : (
+        <Foot back={null}>
+          {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button> : <span />}
+          <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
+        </Foot>
+      )}
     </section>
   );
 }
@@ -819,57 +844,182 @@ export function Undo({ s, session, frame }: P) {
   const tx = useText();
   const u = s.undo;
   const file = useRef<HTMLInputElement>(null);
+  const [cliOpen, setCliOpen] = useState(false);
   const depths = undoDepths(frame);
   const depth = undoDepth(u, frame);
   const the = frame.the ?? `the ${frame.short}`;
-  const refused = u.note?.kind === 'err' && !u.note.usable;
+  const uTruth = undoTruth(s, frame);
+  const busy = !!s.busy;
+  const fileDisabled = u.checking || busy;
+  const fileBtnLabel = u.source === 'file'
+    ? t('undo.backup.another')
+    : u.source === 'browser' && uTruth.usable
+      ? t('undo.backup.useFile')
+      : t('undo.backup.choose');
+  const chooseFileBtn = !u.locked ? (
+    <button
+      type="button"
+      className={uTruth.primaryAction === 'choose-file' ? 'btn ember' : 'btn ghost'}
+      disabled={fileDisabled}
+      onClick={() => { file.current?.click(); }}
+    >
+      {fileBtnLabel}
+    </button>
+  ) : null;
+  const eyebrowText = uTruth.eyebrow === 'apps-done'
+    ? t('undo.eyebrow.locked')
+    : uTruth.eyebrow === 'changed'
+      ? t('undo.eyebrow.changed')
+      : t('undo.eyebrow.clean');
+  const ledeText = uTruth.locked
+    ? t('undo.lede.locked', { the })
+    : depths.length > 1
+      ? (uTruth.usable ? t('undo.lede', { the }) : t('undo.lede.noBackup', { the }))
+      : t('undo.ledeOne', { detail: frame.undo[depth].detail, the });
+
   return (
     <section className="card" aria-labelledby="h">
-      <h2 id="h">{t('undo.title')}</h2>
-      <p className="lede">{depths.length > 1
-        ? t('undo.lede', { the })
-        : t('undo.ledeOne', { detail: frame.undo[depth].detail, the })}</p>
+      <p className={x.eyebrow}>{eyebrowText}</p>
+      <h2 id="h">{uTruth.canProveOriginal ? t('undo.title') : t('undo.title.neutral')}</h2>
+      <p className="lede">{ledeText}</p>
+      {s.changed && !uTruth.locked && (
+        <Note tone="info">{s.changed === 'unknown' ? t('connect.changed.unknown') : t('connect.changed.earlier')}</Note>
+      )}
       {depths.length > 1 && (
-        <RadioGroup.Root className="list" value={depth} onValueChange={(v) => session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } })} aria-label={t('undo.option')}>
+        <RadioGroup.Root className="list" value={depth} onValueChange={(v) => { session.store.dispatch({ type: 'undo', patch: { depth: v as UndoDepth } }); }} aria-label={t('undo.option')}>
           {depths.map((d) => (
-            <RadioGroup.Item key={d} value={d} className="opt"><span className="rd" /><span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span></RadioGroup.Item>
+            <RadioGroup.Item key={d} value={d} className="opt">
+              <span className="rd" />
+              <span className="t"><span>{frame.undo[d].title}</span><small>{frame.undo[d].detail}</small></span>
+            </RadioGroup.Item>
           ))}
         </RadioGroup.Root>
       )}
+
       {u.source === 'browser' && u.inBrowser ? (
-        <div className="well">
-          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</span><span className="small">{tx(u.inBrowser)}</span></span>
-          <button type="button" className="btn ghost" onClick={() => session.downloadUndoBackup()}>{t('undo.backup.download')}</button>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
+              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.browser')}</b>
+            </span>
+            <span className="small">{tx(u.inBrowser)}</span>
+          </div>
+          {chooseFileBtn}
         </div>
       ) : u.source === 'file' && u.ready && u.file ? (
-        <div className="well">
-          <span className="grow"><span>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</span><span className="small">{tx(u.file)}</span></span>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${uTruth.refused ? x.dotBad : ''}`} aria-hidden="true" />
+              <b>{u.locked ? t('undo.backup.locked') : t('undo.backup.file')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
         </div>
       ) : u.checking ? (
-        <Note tone="info" title={t('undo.backup.checking')}>{tx(u.file)}</Note>
-      ) : u.source === 'file' && u.file ? (
-        <Note tone="bad" title={t('undo.backup.badFile')}>{tx(u.file)}</Note>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+              <b>{t('undo.backup.checking')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
+        </div>
+      ) : uTruth.badFile ? (
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
+              <b>{t('undo.backup.badFile')}</b>
+            </span>
+            <span className="small">{tx(u.file)}</span>
+          </div>
+          <span className={x.undoBackupBtns}>
+            {!u.locked && u.inBrowser && (
+              <button type="button" className="btn ghost" disabled={fileDisabled} onClick={() => { void session.undoFromBrowser(); }}>
+                {t('undo.backup.useBrowser')}
+              </button>
+            )}
+            {chooseFileBtn}
+          </span>
+        </div>
       ) : !u.note ? (
-        <Note tone="info" title={t('undo.backup.none.title')}>{t('undo.backup.none.body')}</Note>
+        <div className={x.undoBackupCard}>
+          <div className={x.undoBackupInfo}>
+            <span className={x.undoBackupHead}>
+              <i className={`${x.dot} ${x.dotWarn}`} aria-hidden="true" />
+              <b>{t('undo.backup.none.title')}</b>
+            </span>
+            <span className="small">{t('undo.backup.none.body')}</span>
+          </div>
+          {chooseFileBtn}
+        </div>
       ) : null}
+
       {u.note && (
-        <Note tone={refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
+        <Note tone={uTruth.refused ? 'bad' : u.note.kind === 'ok' ? 'ok' : 'info'} title={tx(u.note.title)}>
           {tx(u.note.sub)}
           {u.note.link && <>{' '}<a className="link" href={u.note.link.href} target="_blank" rel="noopener">{tx(u.note.link.text)}</a></>}
+          {uTruth.fileButtonInNote && chooseFileBtn && <div className={x.undoNoteAct}>{chooseFileBtn}</div>}
         </Note>
       )}
+
       <input ref={file} type="file" accept=".zip" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.undoFromFile(f); }} />
-      <Foot back={{ href: '/' }} busy={!!s.busy}>
-        {/* the panel was changed against this backup: no other may be picked now */}
-        {u.locked ? <span /> : <span className="links">
-          {u.source === 'file' && u.inBrowser && <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => void session.undoFromBrowser()}>{t('undo.backup.useBrowser')}</button>}
-          <button type="button" className="btn ghost" disabled={u.checking || !!s.busy} onClick={() => file.current?.click()}>{u.source === 'file' ? t('undo.backup.another') : t('undo.backup.choose')}</button>
-        </span>}
-        <button type="button" className="btn ember" disabled={!u.ready || u.checking || !!s.busy || refused} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>
-          {t('common.continue')}
-        </button>
-      </Foot>
-      <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
+
+      <div className={x.undoActs}>
+        {uTruth.primaryAction === 'by-hand' ? (
+          <button type="button" className="btn ember" onClick={() => { setCliOpen(true); }}>
+            {t('failure.byHand')}
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={uTruth.primaryAction === 'continue' ? 'btn ember' : 'btn ghost'}
+            disabled={!uTruth.usable || busy}
+            aria-describedby={!uTruth.usable ? 'undo-continue-hint' : undefined}
+            onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}
+          >
+            {t('common.continue')}
+          </button>
+        )}
+        {u.source === 'browser' && uTruth.usable && (
+          <button type="button" className={x.quietLink} onClick={() => { session.downloadUndoBackup(); }}>
+            {t('undo.backup.download')}
+          </button>
+        )}
+        {!uTruth.usable && uTruth.primaryAction !== 'by-hand' && (
+          <span id="undo-continue-hint" className={x.undoContinueHint}>{t('undo.continueHint')}</span>
+        )}
+      </div>
+
+      <Collapsible.Root open={cliOpen} onOpenChange={setCliOpen}>
+        <div className={`${x.footRow} ${x.undoFootRow}`}>
+          <BackButton go={{ href: '/' }} />
+          <span className={x.footSpacer} />
+          <Collapsible.Trigger className={x.quietLink}>{t('undo.cli.toggle')}</Collapsible.Trigger>
+        </div>
+        <Collapsible.Content className={x.undoCliBox}>
+          <p className="small">{rich(t, 'undo.cli', { cli: <code>{frame.help.undoCli}</code> })}</p>
+        </Collapsible.Content>
+      </Collapsible.Root>
     </section>
   );
 }
@@ -894,13 +1044,24 @@ export function UndoRemove({ s, session, frame }: P) {
   if (giving) {
     return (
       <section className="card" aria-labelledby="h">
+        <p className={x.eyebrow}>
+          <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
+          {t('undo.remove.eyebrow')}
+        </p>
         <h2 id="h">{words.giving}</h2>
         <Wait what={tx(u.note?.sub || words.giving)} note={t('undo.remove.keep', { the })} />
       </section>
     );
   }
+  const skipLabel = wipes
+    ? t('undo.remove.skipButton')
+    : stopped && u.tried
+      ? t('undo.remove.bootOnly')
+      : t('undo.remove.bootOnlyStart');
+
   return (
     <section className="card" aria-labelledby="h">
+      <p className={x.eyebrow}>{t('undo.remove.eyebrow')}</p>
       <h2 id="h">{t('undo.remove.title', { app: frame.app })}</h2>
       <p className="lede">{canGoOn ? t('undo.remove.canGoOn') : words.lede}</p>
       {u.note && (
@@ -910,35 +1071,50 @@ export function UndoRemove({ s, session, frame }: P) {
         </Note>
       )}
       {!canGoOn && !(stopped && u.tried) && (
-        <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
-          {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
-        </BrowserAsk>
+        <div className={x.waitingAsk}>
+          <BrowserAsk listed={frame.asks.connect.pick} short={frame.short} the={the}>
+            {rich(t, 'undo.remove.ask', { pick: <code>{frame.asks.connect.pick}</code> }, { the })}
+          </BrowserAsk>
+        </div>
       )}
       {!canGoOn && canSkip && (
         <p className="small">{wipes ? t('undo.remove.skipWipes', { the, app: frame.app }) : t('undo.remove.skip', { the, app: frame.app })}</p>
       )}
-      <Foot busy={!!s.busy}>
+      <div className={x.undoActs}>
         {canGoOn ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-continue', () => session.undoContinue())}>{t('undo.remove.toRecovery')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-continue', () => session.undoContinue()); }}>
+              {t('undo.remove.toRecovery')}
+            </button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+              {t('common.tryAgain')}
+            </button>
           </>
         ) : stopped && u.tried && canFactory ? (
           <>
-            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-factory', () => session.undoSwitchToFactory())}>{t('undo.remove.toFactory')}</button>
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>{t('common.tryAgain')}</button>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
+              {t('common.tryAgain')}
+            </button>
+            <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => { void session.click('undo-factory', () => session.undoSwitchToFactory()); }}>
+              {t('undo.remove.toFactory')}
+            </button>
           </>
         ) : (
           <>
-            {canSkip
-              ? <button type="button" className="btn ghost" disabled={!!s.busy} onClick={() => void session.click('undo-skip', () => session.undoSkipRemove())}>{wipes ? t('undo.remove.skipButton') : stopped && u.tried ? t('undo.remove.bootOnly') : t('undo.remove.bootOnlyStart')}</button>
-              : <span />}
-            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => void session.click('undo-remove', () => session.undoRemove())}>
+            <button type="button" className="btn ember" disabled={!!s.busy} onClick={() => { void session.click('undo-remove', () => session.undoRemove()); }}>
               {stopped ? t('common.tryAgain') : t('undo.remove.title', { app: frame.app })}
             </button>
+            {canSkip && (
+              <button type="button" className={x.quietLink} disabled={!!s.busy} onClick={() => { void session.click('undo-skip', () => session.undoSkipRemove()); }}>
+                {skipLabel}
+              </button>
+            )}
           </>
         )}
-      </Foot>
+      </div>
+      <div className={x.undoFootWrap}>
+        <Foot busy={!!s.busy} />
+      </div>
     </section>
   );
 }

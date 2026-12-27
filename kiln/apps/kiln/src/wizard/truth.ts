@@ -2,7 +2,7 @@
 // shared by the wizard screens, stage illustrations, failure log exports, and live announcements so they never disagree.
 import { INSTALLERS } from '@glassworks/frames/catalog';
 import { translator } from '@glassworks/i18n';
-import type { KilnFrame } from '@glassworks/kiln-core';
+import type { ImageRecipe, KilnFrame } from '@glassworks/kiln-core';
 import en from '../i18n/catalogs/kiln/en.json';
 import { madeFrom } from '../i18n/made';
 import type { useKilnT } from '../i18n/kiln';
@@ -12,6 +12,7 @@ import type { DoneState, WizardState } from './state';
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
 export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
+export type UndoPrimaryAction = 'continue' | 'choose-file' | 'by-hand';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
@@ -174,6 +175,126 @@ export function backupHint(
     }
   }
   return tx(backup.hint);
+}
+
+/**
+ * Done screen heading, shared by Done and announce().
+ * Never claims "Original software is restored." on frames that cannot prove factory-original status.
+ */
+export function doneTitle(
+  d: Pick<DoneState, 'title'>,
+  proveOriginal: boolean,
+  t: KilnT,
+  tx: TextFn,
+): string {
+  if (!proveOriginal && madeKey(d.title) === 'undo.restored.title') {
+    return t('undo.restored.title.neutral');
+  }
+  return tx(d.title);
+}
+
+export interface UndoTruth {
+  canProveOriginal: boolean;
+  refused: boolean;
+  usable: boolean;
+  unreadable: boolean;
+  badFile: boolean;
+  locked: boolean;
+  appsBack: boolean;
+  /** Eyebrow state: "App step done" only when appsBack is true; locked without appsBack stays "Restore from backup". */
+  eyebrow: 'clean' | 'changed' | 'apps-done';
+  /** True when an earlier attempt or Remove Glassworks already changed the panel (never say "Nothing written yet"). */
+  panelAlreadyChanged: boolean;
+  /** True only when the backup note itself should render the file picker button (never alongside a card that already shows it). */
+  fileButtonInNote: boolean;
+  /** Stage aside indicator on Undo / UndoRemove: never 'missing' ("No copy yet") beside a refused backup. */
+  stageAside: 'kept' | 'missing' | 'none';
+  /** True only when a restorable backup passed verification AND the frame restores `boot`. */
+  labelAsOriginal: boolean;
+  /** Single ember action on Undo step 1 (Backup). */
+  primaryAction: UndoPrimaryAction;
+}
+
+/**
+ * Single source of truth for Undo & Remove screens, stage plates, and headings across every wizard frame.
+ */
+export function undoTruth(
+  s: Pick<WizardState, 'screen' | 'changed' | 'wrote' | 'touched' | 'undo'>,
+  frame?: Pick<KilnFrame, 'recipe'>,
+): UndoTruth {
+  const proveOrig = canProveOriginal(frame);
+  const u = s.undo;
+  const refused = Boolean(u.note?.kind === 'err' && !u.note.usable);
+  const usable = Boolean(u.ready && !refused && !u.checking);
+  const unreadable = Boolean(!u.ready && !u.checking && u.note?.kind === 'err' && madeKey(u.note.title) === 'undo.browserBackup.title');
+  const badFile = Boolean(u.source === 'file' && !u.ready && !u.checking && u.file);
+  const locked = Boolean(u.locked);
+  const appsBack = Boolean(u.appsBack);
+  const panelAlreadyChanged = Boolean(s.changed || s.wrote || s.touched || locked || appsBack);
+  const eyebrow: 'clean' | 'changed' | 'apps-done' = appsBack ? 'apps-done' : panelAlreadyChanged ? 'changed' : 'clean';
+  const hasBackupCard = Boolean(
+    (u.source === 'browser' && u.inBrowser)
+    || (u.source === 'file' && u.ready && u.file)
+    || u.checking
+    || badFile
+    || !u.note,
+  );
+  const fileButtonInNote = Boolean(!locked && !hasBackupCard && (unreadable || (!u.source && refused)));
+  const passedCheck = Boolean(
+    usable && (
+      s.screen === 'undo-remove'
+      || s.screen === 'connect'
+      || s.screen === 'firing'
+      || s.screen === 'done'
+      || appsBack
+      || locked
+      || u.note?.kind === 'ok'
+    ),
+  );
+  const stageAside: 'kept' | 'missing' | 'none' = refused ? 'none' : u.ready ? 'kept' : 'missing';
+  const labelAsOriginal = Boolean(proveOrig && (s.screen === 'firing' || s.screen === 'done' || passedCheck));
+  const primaryAction: UndoPrimaryAction = usable ? 'continue' : locked ? 'by-hand' : 'choose-file';
+
+  return {
+    canProveOriginal: proveOrig,
+    refused,
+    usable,
+    unreadable,
+    badFile,
+    locked,
+    appsBack,
+    eyebrow,
+    panelAlreadyChanged,
+    fileButtonInNote,
+    stageAside,
+    labelAsOriginal,
+    primaryAction,
+  };
+}
+
+export interface ChoiceTruth {
+  /** True when the recipe keeps the maker's system and saves a restore point before changing it. */
+  keepsSystem: boolean;
+  /** True when this is a community image maintained outside Glassworks. */
+  community: boolean;
+  /** Stage aside indicator: silver plate when a restore point keeps the original system, dashed outline when not kept, or none when `from` already replaced the maker's system. */
+  stageAside: 'kept' | 'missing' | 'none';
+}
+
+/**
+ * Single source of truth for the image choice screen and stage from the recipe's own flags (`choices.ts`).
+ */
+export function choiceTruth(
+  recipe: Pick<ImageRecipe, 'mode' | 'community'>,
+  from?: Pick<ImageRecipe, 'mode' | 'community'>,
+): ChoiceTruth {
+  const keepsSystem = recipe.mode === 'in-place';
+  const fromReplaced = Boolean(from && from.mode !== 'in-place');
+  return {
+    keepsSystem,
+    community: Boolean(recipe.community),
+    stageAside: fromReplaced ? 'none' : keepsSystem ? 'kept' : 'missing',
+  };
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by Failure and announce(). */
