@@ -255,7 +255,7 @@ internal class IdleBlock(
         h.currentUserId = page.currentUserId
         if (page.resourcesKnown) h.resourcesList = page.resourcesList
         h.setThemes(page.themeCatalog)
-        h.setUserTheme(ProfileTheme(page.userThemeName, dark = block.ink.dark))
+        h.setUserTheme((page.themeCatalog.profile ?: ProfileTheme()).copy(name = page.userThemeName, dark = block.ink.dark))
         val made = ArrayList<View>()
         val now = Shown(view.raw.toString(), h, made)
         h.scheduler.made = made

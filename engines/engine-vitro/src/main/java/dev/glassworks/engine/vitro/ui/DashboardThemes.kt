@@ -10,8 +10,8 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
-import java.lang.ref.WeakReference
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import java.lang.ref.WeakReference
 import org.json.JSONObject
 
 /** Main-thread cache owned by one dashboard. A new profile, mode or catalog replaces the whole cache. */

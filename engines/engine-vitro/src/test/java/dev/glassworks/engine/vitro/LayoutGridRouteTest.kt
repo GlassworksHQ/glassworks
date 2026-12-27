@@ -59,7 +59,9 @@ class LayoutGridRouteTest {
         vv.onWebView = { _, decision -> web += decision.reason }
         vv.useTestSession(haBase = "http://192.0.2.1:8123", accessToken = { "" })
         val gaps = listOfNotNull(gap?.let { "mine" to it }, "wide" to "2vw", "narrow" to "6px")
-        vv.setThemes(ThemeCatalog("mine", themes = gaps.associate { (name, value) -> name to ThemeCatalog.ThemeDefinition(mapOf("my-gap" to value)) }))
+        val themes = gaps.associate { (name, value) -> name to ThemeCatalog.ThemeDefinition(mapOf("my-gap" to value)) }
+        val edge = ThemeCatalog.ThemeDefinition(mapOf("ha-card-border-width" to "3px"))
+        vv.setThemes(ThemeCatalog("mine", themes = themes + ("edge" to edge)))
         size(vv, 1280)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [$view]}""")), null)
         shadowOf(Looper.getMainLooper()).idle()
@@ -98,6 +100,15 @@ class LayoutGridRouteTest {
         assertEquals("it closed", emptyList<String>(), web)
         size(vv, 1280, 400)
         assertEquals("the window itself is lower", 1, web.size)
+    }
+
+    @Test fun anUnrelatedViewThemeKeepsTheProfilesGapForRoutingAndDrawing() {
+        val view = """{"theme":"edge","cards":[${grid()}]}"""
+        assertEquals(listOf(12f), drawnGaps(show(view, "12px")))
+        assertTrue(web.isEmpty())
+        show(view, "2vw")
+        assertEquals(1, web.size)
+        assertTrue(web.single(), "grid-gap" in web.single())
     }
 
     @Test fun aThemesGapVitroCantReadSendsTheViewAway() {

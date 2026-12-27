@@ -109,6 +109,23 @@ class ViewThemeInheritanceTest {
     }
 
     @Test
+    fun theMountedViewFollowsChangesToTheProfileAndItsDefinition() {
+        val page = paper(dark = false)
+        var current = page.show("Thick edge")
+        page.onThemeResolved = { current = it }
+        val changed = ThemeCatalog.ThemeDefinition(mapOf("amber-color" to "#31724e"))
+        page.setThemes(page.themeCatalog.copy(themes = page.themeCatalog.themes + ("Paper" to changed)))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("#31724e", current.vars["state-light-active-color"])
+        page.setUserTheme("Switch check", false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("#bc6504", current.vars["state-light-active-color"])
+        assertEquals("#113355", page.headerTheme().vars["primary-text-color"])
+        assertEquals("#141414", current.vars["primary-text-color"])
+        assertEquals("3px", current.vars["ha-card-border-width"])
+    }
+
+    @Test
     fun switchingTheViewThemeKeepsTheAliasComputedAtTheProfile() {
         val page = paper(dark = false)
         val profile = page.show(null)

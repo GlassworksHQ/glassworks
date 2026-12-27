@@ -207,17 +207,6 @@ class ParityHarnessSelfTest {
 
     private val frame = ParityFrame("s1", "S1", 960, 480, 1.5f, "w960dp-h480dp-land-hdpi")
 
-    @Test fun aProfilesThemeAndTheViewsOwnThemeAreSeparate() {
-        val profile = JSONObject().put("amber-color", "#7c3aed")
-        val edge = JSONObject().put("ha-card-border-width", "3px")
-        val input = JSONObject()
-        val c = case().copy(profileVars = profile, themeVars = edge)
-        val names = c.themesFor(input).getJSONObject("themes")
-        assertEquals(0, input.length())
-        assertEquals(profile, names.getJSONObject("Parity profile c"))
-        assertEquals("3px", names.getJSONObject(c.viewTheme!!).getString("ha-card-border-width"))
-    }
-
     private fun case(id: String = "c") = ParityCase(id, id, JSONObject().put("type", "tile"), null, null, null, true, null, 1, Threshold(), emptyList())
 
     private val slot = CssRect(0.0, 0.0, 100.0, 50.0)

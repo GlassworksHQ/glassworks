@@ -260,20 +260,8 @@ export const viewThemeOf = (c) => caseTheme(c)?.name ?? c.theme ?? null;
 
 /** [themes] (`frontend/get_themes`' `themes`) with each of [cases]' own themes ([caseTheme]) added. */
 export function withCaseThemes(cases, themes = {}) {
-  return { ...themes, ...caseDeclarations(cases, themes) };
-}
-
-/** Only what the fake adds to the catalog for these cases. */
-export function caseDeclarations(cases, themes) {
-  const out = {};
+  const out = { ...themes };
   for (const c of cases) {
-    if (c.profile_vars != null) {
-      const name = 'Parity profile ' + c.id;
-      if (c.fixture?.user_data?.theme?.theme !== name || Object.hasOwn(themes, name)) {
-        throw new Error(`${c.id}: profile_vars needs its own profile named ${name}`);
-      }
-      out[name] = c.profile_vars;
-    }
     const own = caseTheme(c, themes);
     if (own) {
       if (Object.hasOwn(themes, own.name)) {

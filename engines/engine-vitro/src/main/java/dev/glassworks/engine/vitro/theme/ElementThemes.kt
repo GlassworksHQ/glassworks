@@ -20,7 +20,6 @@ internal object ElementThemes {
     private val modes by lazy {
         val json = ElementThemes::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/theme/ha-element-vars.json")!!
             .use { JSONObject(it.readBytes().toString(Charsets.UTF_8)) }
-        check(json.getString("frontend") == HaRootVars.frontend)
         val light = emptyMap<String, String>().patch(json.getJSONObject("light"))
         val dark = light.patch(json.getJSONObject("dark"))
         fun earlier(version: String) = json.getJSONObject(version).let {
@@ -71,11 +70,14 @@ internal object ElementThemes {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = parent.elementInputs + around
         val own = local.filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
-        val invalid = ThemeResolver.invalidNames(own, inherited.keys)
+        // A CSS-wide initial masks the inherited value and makes var(--name, fallback) take its fallback.
+        val initial = own.filterValues { it.equals("initial", true) }.keys
+        val invalid = if (initial.isEmpty()) ThemeResolver.invalidNames(own, inherited.keys)
+            else initial + ThemeResolver.invalidNames(own - initial, inherited.keys - initial)
         val scope = (inherited + own) - invalid
         val resolved = inherited.toMutableMap()
         for ((key, value) in own) {
-            if (key in invalid || value.equals("initial", true)) resolved.remove(key)
+            if (key in invalid) resolved.remove(key)
             else resolved[key] = CssColorFrom.fillIn(ThemeResolver.resolveValue(value, scope, 0))
         }
         val declared = parent.themeDeclared.mapValues { parent.vars[it.key] ?: "initial" } + own

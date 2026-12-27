@@ -45,7 +45,7 @@ import { connect, loadCredentials, redact } from './lib/ha.mjs';
 import { referencedEntities, scrubStates, scrubText, scrubTextAt, checkDenylist, findPrivate, hasMacFragment, pickerDeviceKeys, scrubGraphCalls } from './lib/scrub.mjs';
 import { buildCaseRef, buildSharedRef, captureEnvNote, captureGroups, checkCorpusTree, checkCorpusWrite, frameMixRefusal, isCommittedCorpus, parseArgs, pick, refCaptureEnv, sharedInputsDiffer, writeCorpusFile, writeCorpusFiles, writesShared } from './lib/args.mjs';
 import { aliasPaths, assetDestination, canonicalPath, capturableImage, staleAssets } from './lib/assets.mjs';
-import { buttonCardTemplates, caseDeclarations, caseTheme, viewThemeOf, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
+import { buttonCardTemplates, caseTheme, viewThemeOf, withMjpegToken, withoutMjpegToken } from './lib/batches.mjs';
 import { cameraCodecGaps, camerasConnecting, holdCameraControls, releaseCameraControls, streamWaitDone } from './lib/camerahold.mjs';
 import { STRATEGY_DEVICE_KEYS, applyEntityEvent, followsAllEntities, pickKeys, snapshotStates, unmetExpectations, usesOriginalStates } from './lib/states.mjs';
 import { haMissing, imageOutcomes, imageResponse, noteSaved } from './lib/images.mjs';
@@ -1227,9 +1227,9 @@ function profileLocale(c) {
  */
 async function fakeCase(c, themes) {
   if (!c.fixture || typeof c.fixture !== 'object') throw new Error('no `fixture` in the case: the fake HA has nothing to serve it (see the README, "Fixtures")');
-  const own = caseDeclarations([c], themes);
+  const own = caseTheme(c, themes);
   // More Info's camera with the access token its MJPEG stream needs, as the device batches give it (#2938).
-  return fakePost('/vitro-parity/case', { id: c.id, fixture: withMjpegToken(c.more_info, c.fixture), themes: own });
+  return fakePost('/vitro-parity/case', { id: c.id, fixture: withMjpegToken(c.more_info, c.fixture), ...(own ? { themes: { [own.name]: own.vars } } : {}) });
 }
 
 const round = (v) => Math.round(v * 100) / 100;
@@ -1288,7 +1288,7 @@ async function capture() {
   if (!cardModUrl) log('card-mod is not a Lovelace resource: card_mod styles will not apply in HA');
   const cases = loadCases();
   // A case's own theme is served by the fake HA (#3438): a real HA has only the themes its owner made.
-  for (const c of cases) if ((caseTheme(c) || c.profile_vars) && !fakeMode) fail(`${c.id}: \`theme_vars\` needs the fake HA (capture.mjs capture), which serves the case's own theme`);
+  for (const c of cases) if (caseTheme(c) && !fakeMode) fail(`${c.id}: \`theme_vars\` needs the fake HA (capture.mjs capture), which serves the case's own theme`);
   const wantedFile = args.templates || join(ROOT, 'engines', 'engine-vitro', 'build', 'vitro-parity', committed ? 'templates-wanted.json' : 'templates-wanted-local.json');
   const wanted = existsSync(wantedFile) ? JSON.parse(readFileSync(wantedFile, 'utf8')) : {};
   const uncollected = notCollected(cases, wanted);

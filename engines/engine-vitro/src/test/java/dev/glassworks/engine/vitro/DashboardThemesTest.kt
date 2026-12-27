@@ -69,6 +69,22 @@ class DashboardThemesTest {
         assertNotSame(card, cache.card(child, "Child", emptyMap()))
     }
 
+    @Test fun localInitialMasksAnInheritedValueEvenInsideAFallback() {
+        val page = DashboardThemes(catalog, false, "Page").profile
+        val local = mapOf("brand" to "initial", "fallback" to "var(--brand, red)", "bad" to "var(--brand)", "alias" to "inherit")
+        val theme = ElementThemes.resolve(page, "Local", local, emptyMap())
+        assertNull(theme.vars["brand"])
+        assertEquals("red", theme.vars["fallback"])
+        assertNull(theme.vars["bad"])
+        assertEquals("#112233", theme.vars["alias"])
+    }
+
+    @Test fun elementDeclarationsAndTheDocumentUseTheSameFrontend() {
+        val file = ElementThemes::class.java.getResourceAsStream("/dev/glassworks/engine/vitro/theme/ha-element-vars.json")!!
+        val table = file.bufferedReader().use { JSONObject(it.readText()) }
+        assertEquals("run node tools/vitro-parity/ha-element-vars.mjs after moving the pin", HaRootVars.frontend, table.getString("frontend"))
+    }
+
     @Test fun declarationsFollowTheReleaseAndRgbIsDerivedOnlyWhenMissing() {
         for (version in listOf("2026.10.4", "2026.11.3", "2026.12.2")) {
             val cat = catalog.copy(haVersion = version)
@@ -80,7 +96,6 @@ class DashboardThemesTest {
                 assertEquals(version.startsWith("2026.12"), "ha-color-primary-40" in local)
                 assertEquals(if (dark) "225,225,225" else null, local["rgb-primary-text-color"])
                 assertTrue("ha-color-text-disabled" in local)
-                assertEquals("20261125.5", HaRootVars.frontend)
             }
         }
     }
