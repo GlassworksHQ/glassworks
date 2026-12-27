@@ -167,7 +167,12 @@ class OpeningActivity : RestartActivity() {
         if (!(getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive) return
         val bytes = intent.getByteArrayExtra(PLATE) ?: return
         intent.removeExtra(PLATE)
-        plate.setImageBitmap(android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size))
+        val picture = try {
+            android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: OutOfMemoryError) {
+            null // Leave the night background in place and finish the restart.
+        }
+        plate.setImageBitmap(picture)
     }
 
     companion object {

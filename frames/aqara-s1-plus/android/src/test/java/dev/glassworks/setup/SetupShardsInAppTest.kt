@@ -2,6 +2,7 @@ package dev.glassworks.setup
 
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import dev.glassworks.PanelExtensions
 import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
@@ -90,7 +91,32 @@ class SetupShardsInAppTest {
         h.advance(2_000)
         assertFalse(h.overlay().isShowing)
         assertTrue(h.loading.isShowing)
+        assertTrue((h.loading.state as LoadingOverlay.State.Connecting).host)
         h.dashboard()
+        assertFalse(h.loading.isShowing)
+    }
+
+    @Test fun wifiComingBackReplacesThePageStartBehindThePlate() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        shadowOf(app.getSystemService(ConnectivityManager::class.java)).apply {
+            clearAllNetworks()
+            setActiveNetworkInfo(null)
+        }
+        shadowOf(app.getSystemService(WifiManager::class.java)).setWifiState(WifiManager.WIFI_STATE_ENABLED)
+        h.progress.onPageStop(h.session, false)
+        assertFalse(h.loading.isShowing)
+        h.overlay().hide()
+        assertTrue(h.loading.isShowing)
+        assertEquals(LoadingOverlay.State.Connecting(OfflineText.CONNECTING_TITLE, OfflineText.CONNECTING_DETAIL, host = false),
+            h.loading.state)
+    }
+
+    @Test fun theNormalFallbackAlsoClearsCoverAfterThePlateLeaves() = setUpPanel(true).use { h ->
+        h.progress.onPageStart(h.session, "$base/lovelace/0")
+        h.overlay().hideNow()
+        assertTrue(h.loading.isShowing)
+        h.progress.onPageStop(h.session, true)
+        h.advance(15_100)
         assertFalse(h.loading.isShowing)
     }
 
