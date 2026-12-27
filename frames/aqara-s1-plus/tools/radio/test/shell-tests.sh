@@ -1777,7 +1777,10 @@ def load(t):
     return chains, rules
 def store(t, chains, rules):
     builtin = ['PREROUTING', 'INPUT', 'OUTPUT']
-    open(path(t), 'w').write(''.join(':%s\n' % c for c in chains if c not in builtin) + ''.join(r + '\n' for r in rules))
+    tmp = '%s.%d' % (path(t), os.getpid())
+    with open(tmp, 'w') as f:
+        f.write(''.join(':%s\n' % c for c in chains if c not in builtin) + ''.join(r + '\n' for r in rules))
+    os.replace(tmp, path(t))
 def spec(r): return r.split(' ', 2)  # ['-A', chain, rest]
 if name.endswith('-save'):
     # /t/ipt-save-fail: how many reads of the nat table fail next (a table that can't be read for a moment)
