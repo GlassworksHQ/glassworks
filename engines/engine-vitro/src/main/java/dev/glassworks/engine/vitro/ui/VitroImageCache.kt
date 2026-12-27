@@ -26,15 +26,15 @@ internal object VitroImageCache {
     /** Like [BOX], but a thumbnail lives in the bounded cache with the other small pictures. */
     private const val PNG = "\u0000png"
     /**
-     * Bounded LRU for decoded view backgrounds (#3360): Aqara S1 Plus is 1440x720 (~4.0 MiB per ARGB_8888 wallpaper),
-     * so 12 MiB / 3 entries retains up to three recent views across tab switches without exceeding the panel's budget,
-     * and scales down automatically to 1-2 entries on larger displays.
+     * Bounded LRU for decoded view backgrounds (#3360, #4153): opaque photo wallpapers decode to dithered 16-bit
+     * RGB_565 (~2.0-2.4 MiB on 1280x800 and 1440x720 panels), so 12 MiB / 3 entries retains up to three views across
+     * tab switches without exceeding the panel's budget, while alpha/flat ARGB_8888 wallpapers scale down to 1-2 entries.
      */
     internal const val MAX_BACKDROPS = 3
     internal const val MAX_BACKDROP_BYTES = 12 * 1024 * 1024
 
     /** Cache key for decoded view backgrounds: always raw config/media-source id, never a signed URL. */
-    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int)
+    internal data class BackdropKey(val haBase: String, val rawImage: String, val maxDim: Int, val box: PictureBox? = null)
 
     private class CachedBackdrop(
         val decoded: MediaSourceResolver.DecodedBitmap,

@@ -19,6 +19,8 @@ import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Owns the active view's backdrop for [VitroView] (#3360):
@@ -184,7 +186,8 @@ internal class ViewBackdropController(private val host: VitroView) {
                     setFlatColor(bg.fallbackColor)
                     return
                 }
-                val key = VitroImageCache.BackdropKey(ctx.haBase, style.image, targetDecodeDim())
+                val target = backdropTarget(style)
+                val key = VitroImageCache.BackdropKey(ctx.haBase, style.image, target.maxDim, target.box)
                 val eid = MediaSourceResolver.imageEntityId(style.image)
                 val entityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
                 val entityStamp = entityUrl?.hashCode()
@@ -256,7 +259,7 @@ internal class ViewBackdropController(private val host: VitroView) {
         val request = ++imageRequest
         val cacheGen = VitroImageCache.generation
         val trimEpoch = VitroImageCache.trimEpoch
-        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = true) { decoded ->
+        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = false, box = key.box) { decoded ->
             // A reconnect can retry the same image. Only a successful retry supersedes the original.
             if (gen != generation || request < lastPaintedRequest || decoded == null) return@loadDirect
             val eid = MediaSourceResolver.imageEntityId(style.image)
@@ -323,6 +326,12 @@ internal class ViewBackdropController(private val host: VitroView) {
         return max(display.displayWidthPx, display.displayHeightPx).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
     }
 
+    /** The decode target for one background image layer on this host's display (#4153). */
+    internal fun backdropTarget(style: ViewImageBackground): BackdropTarget {
+        val display = host.resources
+        return backdropTarget(style.size, display.displayWidthPx, display.displayHeightPx, host.dp, targetDecodeDim())
+    }
+
     private fun scrollTargetOf(viewRoot: View?): View? = when (viewRoot) {
         null -> null
         is SubviewFrame -> scrollChild(viewRoot.scroll)
@@ -354,6 +363,53 @@ internal class ViewBackdropController(private val host: VitroView) {
     companion object {
         private const val MIN_DECODE_DIM = VitroCardContext.MAX_IMAGE_DIM
         private const val MAX_DECODE_DIM = 2048
+
+        /** Decode cap and [PictureBox] for one background image layer (#4153). */
+        internal data class BackdropTarget(val maxDim: Int, val box: PictureBox)
+
+        /**
+         * Sizes one background image layer of [size] for a [viewportW] x [viewportH] px display at density [dp],
+         * capped by [maxDim] (and [MAX_DECODE_DIM] when `cover` scales past the screen's long side) (#4153).
+         * Shared so multi-layer backgrounds (#4424) size each image layer the same way.
+         */
+        internal fun backdropTarget(
+            size: ViewImageBackground.Size,
+            viewportW: Int,
+            viewportH: Int,
+            dp: Float,
+            maxDim: Int,
+        ): BackdropTarget {
+            val vw = viewportW.coerceAtLeast(1)
+            val vh = viewportH.coerceAtLeast(1)
+            val cap = maxDim.coerceAtLeast(1)
+            val coverCap = (max(vw, vh) * 2).coerceIn(MIN_DECODE_DIM, MAX_DECODE_DIM)
+            fun lenPx(len: ViewImageBackground.Length?, total: Int): Int = when (len) {
+                is ViewImageBackground.Length.Px -> (len.cssPx * dp).roundToInt().coerceAtLeast(1)
+                is ViewImageBackground.Length.Percent -> (total * len.fraction).roundToInt().coerceAtLeast(1)
+                null -> 0
+            }
+            return when (size) {
+                ViewImageBackground.Size.Cover -> BackdropTarget(cap, PictureBox(vw, vh, fills = true, most = coverCap))
+                ViewImageBackground.Size.Contain -> BackdropTarget(cap, PictureBox(vw, vh, fills = false, most = cap))
+                ViewImageBackground.Size.Auto -> BackdropTarget(cap, PictureBox(cap, cap, fills = true, most = cap))
+                is ViewImageBackground.Size.Explicit -> {
+                    val ew = lenPx(size.width, vw)
+                    val eh = lenPx(size.height, vh)
+                    when {
+                        ew > 0 && eh > 0 -> {
+                            val bw = ew.coerceAtMost(cap)
+                            val bh = eh.coerceAtMost(cap)
+                            val side = max(bw, bh)
+                            val most = min(coverCap, side * 2).coerceAtLeast(PictureBox.STEP)
+                            BackdropTarget(side, PictureBox(bw, bh, fills = true, most = most))
+                        }
+                        ew > 0 -> BackdropTarget(ew.coerceIn(1, cap), PictureBox(ew.coerceAtMost(cap), 0, fills = false, most = cap))
+                        eh > 0 -> BackdropTarget(eh.coerceIn(1, cap), PictureBox(cap, eh.coerceAtMost(cap), fills = false, most = cap))
+                        else -> BackdropTarget(cap, PictureBox(cap, cap, fills = true, most = cap))
+                    }
+                }
+            }
+        }
     }
 }
 
