@@ -55,13 +55,12 @@ let artworkCache: Map<string, Uint8Array> | null = null;
 
 function loadArtwork(): Map<string, Uint8Array> {
   if (artworkCache) return artworkCache;
-  // nosemgrep: fixed repository directory containing bundled official shard WebP artwork
-  const files = fs.readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR).filter((f) => f.endsWith(".webp"));
+  // Fixed repository directory containing bundled official shard WebP artwork; filenames come only from readdirSync.
+  const files = fs.readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR).filter((f) => f.endsWith(".webp")); // nosemgrep
   artworkCache = new Map(
     files.map((f) => [
       f.slice(0, -5),
-      // nosemgrep: filename comes directly from readdirSync of fixed ARTWORK_DIR above
-      new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f))),
+      new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f))), // nosemgrep
     ]),
   );
   return artworkCache;

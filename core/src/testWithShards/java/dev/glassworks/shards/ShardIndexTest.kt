@@ -76,8 +76,10 @@ class ShardIndexTest {
         )
         .apply { if (link != null) put("link", link) }
 
-    private fun indexJson(vararg entries: JSONObject): String =
-        JSONObject().put("format", 1).put("shards", JSONArray(entries.toList())).toString()
+    private fun indexJson(entries: List<JSONObject>): String =
+        JSONObject().put("format", 1).put("shards", JSONArray(entries)).toString()
+
+    private fun indexJson(vararg entries: JSONObject): String = indexJson(entries.toList())
 
     private fun refused(text: String, why: String) {
         try {
@@ -167,11 +169,11 @@ class ShardIndexTest {
 
     @Test fun `truncates past MAX_ENTRIES and MAX_OFFICIAL instead of failing`() {
         val entries = (1..210).map { i -> communityEntry(id = "c$i") }
-        val idx = ShardIndex.parse(indexJson(*entries.toTypedArray()))
+        val idx = ShardIndex.parse(indexJson(entries))
         assertEquals(ShardIndex.MAX_ENTRIES, idx.community.size)
 
         val officialEntries = (1..40).map { i -> officialEntry(id = "o$i") }
-        val oIdx = ShardIndex.parse(indexJson(*officialEntries.toTypedArray()))
+        val oIdx = ShardIndex.parse(indexJson(officialEntries))
         assertEquals(ShardIndex.MAX_OFFICIAL, oIdx.official.size)
     }
 
