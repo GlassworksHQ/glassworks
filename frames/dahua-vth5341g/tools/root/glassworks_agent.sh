@@ -9,6 +9,19 @@ PUB_DIR=${GWA_PUB:-/data/glassworks-pub}
 PKG=dev.glassworks.dahua_vth5341g
 APP_DATA=${GWA_APP_DATA:-/data/data/$PKG}
 
+# Static Android 8.1 framework-res RROs (tools/root/overlays): "Glassworks is starting…" / "Glassworks is updating…"
+# boot strings and "Glassworks_NNNN" setup hotspot name. Android 8.1 scans /vendor/overlay top-level only (OV_FLAT=1).
+OV_MOD_ID=glassworks_dahua_overlays
+OV_MOD_NAME="Glassworks overlays"
+OV_MOD_DESC="Boot screen strings and setup hotspot name on the Dahua VTH5341G-W (installed by the frame agent)"
+OV_PART_DIR=system/vendor/overlay
+OV_FLAT=1
+OV_ENTRIES="hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings"
+OV_ALLOW_BOOT=1
+HN_PKG=dev.glassworks.overlay.dahua_vth5341g.hotspotname
+HN_OVERLAY_NAME=GlassworksHotspotName
+HN_LIVE_LIST=${GWA_HN_LIVE_LIST:-/data/resource-cache/overlays.list}
+
 _src_lib() {
   _env=$1; _bundle=$2; _name=$3
   if [ -n "$_env" ] && [ -f "$_env" ]; then
@@ -43,6 +56,7 @@ dahua_export_gpios
 [ "$(settings get global auto_time 2>/dev/null)" = 1 ] || settings put global auto_time 1 2>/dev/null || true
 tz_start
 portal_start
+ov_apply
 adb_harden
 adb_restore
 adb_start

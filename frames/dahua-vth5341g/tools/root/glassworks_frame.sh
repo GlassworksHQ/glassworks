@@ -22,9 +22,9 @@ DAHUA_OUTPUT_GPIOS="13 17"
 DAHUA_INPUT_GPIOS="99 101 103 104 105 108 110 111"
 
 dahua_install_debloat_module() {
-  [ -f "$DAHUA_DEBLOAT_MOD/module.prop" ] && return 0
-  mkdir -p "$DAHUA_DEBLOAT_MOD" 2>/dev/null || return 0
-  cat <<'EOF' > "$DAHUA_DEBLOAT_MOD/module.prop"
+  if [ ! -f "$DAHUA_DEBLOAT_MOD/module.prop" ]; then
+    mkdir -p "$DAHUA_DEBLOAT_MOD" 2>/dev/null || return 0
+    cat <<'EOF' > "$DAHUA_DEBLOAT_MOD/module.prop"
 id=glassworks_dahua_debloat
 name=Glassworks Dahua Debloat
 version=0.1.0
@@ -32,13 +32,35 @@ versionCode=1
 author=Glassworks
 description=Masks persistent stock Dahua/VTH/Lamy system apps in RAM without modifying /system
 EOF
-  for d in $DAHUA_APP_DIRS; do
-    mkdir -p "$DAHUA_DEBLOAT_MOD/system/app/$d" 2>/dev/null || true
-    : > "$DAHUA_DEBLOAT_MOD/system/app/$d/.replace" 2>/dev/null || true
-  done
-  for d in $DAHUA_PRIV_APP_DIRS; do
-    mkdir -p "$DAHUA_DEBLOAT_MOD/system/priv-app/$d" 2>/dev/null || true
-    : > "$DAHUA_DEBLOAT_MOD/system/priv-app/$d/.replace" 2>/dev/null || true
+    for d in $DAHUA_APP_DIRS; do
+      mkdir -p "$DAHUA_DEBLOAT_MOD/system/app/$d" 2>/dev/null || true
+      : > "$DAHUA_DEBLOAT_MOD/system/app/$d/.replace" 2>/dev/null || true
+    done
+    for d in $DAHUA_PRIV_APP_DIRS; do
+      mkdir -p "$DAHUA_DEBLOAT_MOD/system/priv-app/$d" 2>/dev/null || true
+      : > "$DAHUA_DEBLOAT_MOD/system/priv-app/$d/.replace" 2>/dev/null || true
+    done
+  fi
+}
+
+dahua_clean_shutdown() {
+  # Stop magiskd and lazy-unmount userdata-backed Magisk bind-mounts under /system, /vendor, /oem so /data and
+  # /cache unmount cleanly on reboot without hanging or triggering next-boot fsck.
+  killall magiskd 2>/dev/null || pkill -x magiskd 2>/dev/null || true
+  _mounts=${GW_MOUNTS:-/proc/mounts}
+  [ -r "$_mounts" ] || return 0
+  _dev=$(while read -r d_ m_ _rest; do [ "$m_" = "/data" ] && { echo "$d_"; break; }; done < "$_mounts")
+  [ -n "$_dev" ] || return 0
+  _targets=""
+  while read -r d_ m_ _rest; do
+    [ "$d_" = "$_dev" ] || continue
+    case "$m_" in
+      /system/*|/vendor/*|/oem/*|/product/*|/odm/*) _targets="$m_
+$_targets" ;;
+    esac
+  done < "$_mounts"
+  printf '%s' "$_targets" | while IFS= read -r t_; do
+    [ -n "$t_" ] && umount -l "$t_" 2>/dev/null || true
   done
 }
 
@@ -96,4 +118,6 @@ frame_boot_late() {
 if [ "${1:-}" = "boot-late" ]; then
   say() { echo "glassworks_frame: $*" >> "${GW_KMSG:-/dev/kmsg}" 2>/dev/null; }
   frame_boot_late
+elif [ "${1:-}" = "shutdown" ]; then
+  dahua_clean_shutdown
 fi

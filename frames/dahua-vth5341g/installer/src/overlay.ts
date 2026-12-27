@@ -14,6 +14,8 @@ export const VTH_OVERLAY = {
   bundleKeys: FRAME_AGENT_OVERLAY.bundleKeys,
   adbKeys: FRAME_AGENT_OVERLAY.adbKeys,
   bootAnimation: FRAME_AGENT_OVERLAY.bootAnimation,
+  hotspotName: `${FRAME_AGENT_OVERLAY.sbin}/hotspot-name.apk`,
+  bootStrings: `${FRAME_AGENT_OVERLAY.sbin}/boot-strings.apk`,
 } as const;
 
 export interface VthOverlayInputs {
@@ -29,6 +31,8 @@ export interface VthOverlayInputs {
   bundleKeys: Uint8Array;
   adbKeys?: Uint8Array;
   bootAnimation?: Uint8Array;
+  hotspotName?: Uint8Array;
+  bootStrings?: Uint8Array;
 }
 
 const EM_AARCH64 = 0xb7;
@@ -56,7 +60,7 @@ export function vthOverlay(i: VthOverlayInputs): OverlayFile[] {
   if (!isArm64Elf(i.verify)) {
     throw new Error('glassworks_verify is not an arm64 ELF (build with frame-agent/verify/build.sh --pq --arch aarch64)');
   }
-  return frameAgentOverlay({
+  const files = frameAgentOverlay({
     rc: i.rc,
     frameSh: i.frameSh,
     loaderSh: i.loaderSh,
@@ -71,4 +75,7 @@ export function vthOverlay(i: VthOverlayInputs): OverlayFile[] {
     bootAnimation: i.bootAnimation,
     execMode: 0o755,
   });
+  if (i.hotspotName?.length) files.push({ path: VTH_OVERLAY.hotspotName, data: i.hotspotName, mode: 0o644 });
+  if (i.bootStrings?.length) files.push({ path: VTH_OVERLAY.bootStrings, data: i.bootStrings, mode: 0o644 });
+  return files;
 }

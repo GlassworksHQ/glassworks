@@ -18,6 +18,7 @@ export type AssetName =
   | 'loader-sh' | 'agent-lib-sh' | 'vth-agent-sh' | 'update-sh' | 'firstboot-sh'
   | 'xl-verify' | 'bundle-keys'
   | 'vth-bootanimation' | 'vth-splash'
+  | 'vth-rro-hotspot-name' | 'vth-rro-boot-strings'
   | 'vth-apk';
 
 export type SetUpOptions = Omit<ProvisionOptions, 'apk'>;
@@ -60,7 +61,7 @@ export function vthRecipe(o: VthRecipeOptions = {}): Recipe<AssetName, SetUpOpti
       checkChip: (dev) => dev.check(layout),
       loader: ['px30-ddr', 'px30-usbplug'],
       installAssets: ['magisk', 'vth-rc', 'vth-frame-sh', 'loader-sh', 'agent-lib-sh', 'vth-agent-sh', 'update-sh', 'firstboot-sh', 'xl-verify', 'bundle-keys'],
-      brandingAssets: ['vth-bootanimation', 'vth-splash'],
+      brandingAssets: ['vth-bootanimation', 'vth-splash', 'vth-rro-hotspot-name', 'vth-rro-boot-strings'],
       boot: (dev, [ddr, usbplug], onProgress) => {
         if (!ddr || !usbplug) throw new Error('Missing PX30 MaskROM RAM loader assets.');
         return dev.handoff(ddr, usbplug, onProgress);
@@ -99,6 +100,8 @@ export function vthRecipe(o: VthRecipeOptions = {}): Recipe<AssetName, SetUpOpti
         magiskBusybox: await (o.busybox ?? ((apk) => magiskBusybox(apk, 'arm64-v8a')))(magiskApk),
         adbKeys: ctx.adbPublicKey ? new TextEncoder().encode(`${ctx.adbPublicKey}\n`) : undefined,
         bootAnimation: branding && (await has('vth-bootanimation')) ? await asset('vth-bootanimation') : undefined,
+        hotspotName: branding && (await has('vth-rro-hotspot-name')) ? await asset('vth-rro-hotspot-name') : undefined,
+        bootStrings: branding && (await has('vth-rro-boot-strings')) ? await asset('vth-rro-boot-strings') : undefined,
       });
       let boot = backup.get('boot');
       if (!boot || boot.length === 0) throw new Error('The boot backup is missing or empty; refusing to patch.');

@@ -2,7 +2,7 @@
 import type { PanelShell } from '@glassworks/adb';
 import { Steps, applySettings, compileInBackground, dropAdmin, grantPermissions, type StepFn } from '@glassworks/app-adb';
 import type { AppPhase, AppResult } from '@glassworks/kiln-core';
-import { DEBLOAT_MODULE_DIR, HOME, VENDOR_APPS, VTH_APP } from './app';
+import { DEBLOAT_MODULE_DIR, HOME, OVERLAYS_MODULE_DIR, VENDOR_APPS, VTH_APP } from './app';
 
 export interface ProvisionOptions {
   apk: Uint8Array;
@@ -103,7 +103,7 @@ export async function unprovision(
     }
   }
   r.step('Dahua apps');
-  await r.try(`su -c "rm -rf ${DEBLOAT_MODULE_DIR}"`);
+  await r.try(`su -c "rm -rf ${DEBLOAT_MODULE_DIR} ${OVERLAYS_MODULE_DIR}"`);
   for (const pkg of [...VENDOR_APPS].reverse()) {
     const res = await p.run(`pm enable ${pkg}`);
     r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);

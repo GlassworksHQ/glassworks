@@ -15,6 +15,16 @@ ANIM="$REPO/branding/dahua-vth5341g/bootanimation.zip"
 [ -f "$ANIM" ] && [ ! -L "$ANIM" ] && [ -s "$ANIM" ] || { echo "frame-bundle: $ANIM is missing" >&2; exit 1; }
 mkdir -p "$OUT"
 W=$(mktemp -d "$OUT/.frame-bundle.XXXXXX"); trap 'rm -rf "$W"' EXIT
+if [ -n "${OVERLAYS_DIR:-}" ]; then
+  OV="$OVERLAYS_DIR"
+else
+  OV="$W/overlays"
+  "$HERE/overlays/build.sh" "$OV"
+fi
+for f in hotspot-name.apk boot-strings.apk; do
+  { [ -f "$OV/$f" ] && [ ! -L "$OV/$f" ] && [ -s "$OV/$f" ]; } ||
+    { echo "frame-bundle: $OV/$f is missing (or not a regular file)" >&2; exit 1; }
+done
 CREATED=$(python3 -c 'import datetime, os; e = os.environ.get("SOURCE_DATE_EPOCH"); print(datetime.datetime.fromtimestamp(int(e), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if e else "unknown")')
 python3 "$FRAME_AGENT/make-bundle.py" --frame dahua-vth5341g --frame-version "$V" \
   --key "$KEY" --pq-key "$PQ_KEY" --keyring "$KEYRING" --out "$W" --created "$CREATED" \
@@ -23,6 +33,8 @@ python3 "$FRAME_AGENT/make-bundle.py" --frame dahua-vth5341g --frame-version "$V
   --file "services/agent.sh=$HERE/glassworks_agent.sh:0700" \
   --file "services/firstboot.sh=$FRAME_AGENT/glassworks_firstboot.sh:0700" \
   --file "services/update.sh=$FRAME_AGENT/glassworks_update.sh:0700" \
+  --file "hotspot-name.apk=$OV/hotspot-name.apk:0644" \
+  --file "boot-strings.apk=$OV/boot-strings.apk:0644" \
   --file "bootanimation.zip=$ANIM"
 ZIP=frame-bundle-dahua-vth5341g-$V.zip
 python3 - "$W/frame-bundle" "$W/$ZIP" <<'PY2'

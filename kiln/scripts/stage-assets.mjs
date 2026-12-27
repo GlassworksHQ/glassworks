@@ -146,6 +146,8 @@ const assets = [
   { name: 'vth-agent-sh', file: repo('frames/dahua-vth5341g/tools/root/glassworks_agent.sh'), license: 'MIT', source: SRC },
   { name: 'vth-bootanimation', file: repo('branding/dahua-vth5341g/bootanimation.zip'), license: 'MIT', source: `${SRC}/tree/main/branding/dahua-vth5341g` },
   { name: 'vth-splash', file: repo('branding/dahua-vth5341g/bootlogo.bmp'), license: 'MIT', source: `${SRC}/tree/main/branding/dahua-vth5341g` },
+  { name: 'vth-rro-hotspot-name', file: repo('frames/dahua-vth5341g/tools/root/overlays/prebuilt/hotspot-name.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/dahua-vth5341g/tools/root/overlays/hotspot-name` },
+  { name: 'vth-rro-boot-strings', file: repo('frames/dahua-vth5341g/tools/root/overlays/prebuilt/boot-strings.apk'), license: 'MIT', source: `${SRC}/tree/main/frames/dahua-vth5341g/tools/root/overlays/boot-strings` },
   { name: 'kiosk-apk', file: KIOSK, license: 'MIT', source: `${SRC}/tree/main/app` },
   ...(process.env.XL_APK || existsSync(XL_APK) ? [{ name: 'xl-apk', file: XL_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-xl/android` }] : []),
   ...(process.env.X1I_APK || existsSync(X1I_APK) ? [{ name: 'x1i-apk', file: X1I_APK, license: 'MIT', source: `${SRC}/tree/main/frames/shelly-wall-display-x1i/android` }] : []),

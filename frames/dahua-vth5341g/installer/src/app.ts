@@ -9,6 +9,7 @@ export const VTH_APP: AppId = { package: PKG, activity: ACT, admin: ADMIN };
 
 /** Reversible Magisk module directory that masks persistent stock Dahua apps in RAM without editing /system. */
 export const DEBLOAT_MODULE_DIR = '/data/adb/modules/glassworks_dahua_debloat';
+export const OVERLAYS_MODULE_DIR = '/data/adb/modules/glassworks_dahua_overlays';
 
 /** Stock Dahua/VTH/Lamy packages disabled during install and re-enabled during Undo (keeps com.android.settings). */
 export const VENDOR_APPS = [

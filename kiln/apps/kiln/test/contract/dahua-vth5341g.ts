@@ -32,6 +32,8 @@ const BLOBS: Record<string, Uint8Array> = {
   'vth-agent-sh': enc.encode('#!/system/bin/sh\n'),
   'update-sh': enc.encode('#!/system/bin/sh\n'),
   'firstboot-sh': enc.encode('#!/system/bin/sh\n'),
+  'vth-rro-hotspot-name': enc.encode('rro-hotspot'),
+  'vth-rro-boot-strings': enc.encode('rro-boot-strings'),
   'xl-verify': enc.encode('verify --hybrid'),
   'bundle-keys': enc.encode(`${'ab'.repeat(32)} ${'cd'.repeat(32)}\n`),
 };

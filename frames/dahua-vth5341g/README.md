@@ -1,12 +1,3 @@
-<p align="center">
-  <a href="https://www.glassworks.dev/frames/dahua-vth5341g">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-frame-dahua-vth5341g-on-dark.svg">
-      <img alt="Dahua VTH5341G-W, a Glassworks frame" src="https://www.glassworks.dev/brand/banner-frame-dahua-vth5341g-on-light.svg" width="640">
-    </picture>
-  </a>
-</p>
-
 <h1 align="center">Dahua VTH5341G-W</h1>
 
 <p align="center">

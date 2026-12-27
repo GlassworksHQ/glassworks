@@ -97,6 +97,7 @@ gw_prepare_dir() { echo "prepare" >> "$AGENT_LOG"; }
 gw_announce_agent() { echo "announce" >> "$AGENT_LOG"; }
 tz_start() { :; }
 portal_start() { :; }
+ov_apply() { echo "ov_apply" >> "$AGENT_LOG"; }
 adb_harden() { :; }
 adb_restore() { :; }
 adb_start() { :; }
@@ -111,7 +112,33 @@ AGENT_LOG="$T/agent.log" MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
   GW_DAHUA_DEBLOAT_MOD="$MOD" GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" GWA_ONCE=1 \
   "$SH" "$ROOT/glassworks_agent.sh"
 check "agent announced itself" grep -q "announce" "$T/agent.log"
+check "agent applied overlays" grep -q "ov_apply" "$T/agent.log"
 check "agent exited cleanly after GWA_ONCE=1" grep -q "stopped" "$T/agent.log"
+
+# 4. Verify clean shutdown unmounts userdata-backed Magisk mounts deepest-first without touching /data
+cat > "$T/mounts" <<'EOF'
+/dev/block/mmcblk0p13 /data ext4 rw 0 0
+/dev/block/mmcblk0p13 /system/app/DHPalBridge ext4 rw 0 0
+/dev/block/mmcblk0p13 /vendor/overlay/GlassworksBootStrings.apk ext4 rw 0 0
+/dev/block/mmcblk0p10 /system ext4 ro 0 0
+EOF
+cat > "$BIN/umount" <<'EOF'
+#!/bin/sh
+echo "umount $*" >> "$UMOUNT_LOG"
+exit 0
+EOF
+cat > "$BIN/killall" <<'EOF'
+#!/bin/sh
+echo "killall $*" >> "$UMOUNT_LOG"
+exit 0
+EOF
+chmod +x "$BIN/umount" "$BIN/killall"
+UMOUNT_LOG="$T/umount.log" PATH="$BIN:$PATH" GW_MOUNTS="$T/mounts" \
+  "$SH" "$ROOT/glassworks_frame.sh" shutdown
+check "shutdown stopped magiskd" grep -qx 'killall magiskd' "$T/umount.log"
+check "shutdown unmounted vendor overlay" grep -qx 'umount -l /vendor/overlay/GlassworksBootStrings.apk' "$T/umount.log"
+check "shutdown unmounted system app mask" grep -qx 'umount -l /system/app/DHPalBridge' "$T/umount.log"
+check "shutdown did not unmount /data directly" sh -c '! grep -q " /data$" "$1"' _ "$T/umount.log"
 
 echo "Dahua VTH5341G-W root tests: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
