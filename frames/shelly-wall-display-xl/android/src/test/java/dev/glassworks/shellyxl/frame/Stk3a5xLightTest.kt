@@ -13,13 +13,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
@@ -41,13 +44,20 @@ class Stk3a5xLightTest {
     }
     private val workers = LinkedBlockingQueue<Thread>()
     private fun sample(raw: Int) = FakeProcess(status = 0, output =
-        "name: \"lightsensor-level\"\nABS (0003): 0028 : value $raw, min 0")
+        """
+        add device 1: /dev/input/event8
+          name:     "lightsensor-level"
+          events:
+            ABS (0003): 001c  : value 0, min 10, max 255, fuzz 0, flat 0, resolution 0
+                        0028  : value $raw, min 100, max 65535, fuzz 0, flat 0, resolution 0
+        """.trimIndent())
     private var getEvent: () -> Process = { sample(0) }
     // A made-up conversion makes it visible if a raw value leaks through as lux.
-    private var convert: (Int) -> Float? = { it * 2f }
+    private var convert: (Int) -> Float? = Stk3a5xLight.linear(2f)
     private val source = Stk3a5xLight(
         ambient,
         toLux = { convert(it) },
+        logTag = "Glassworks.Screen",
         findDevice = { if (it == "lightsensor-level") "/dev/input/event8" else null },
         getEvent = { node ->
             check(node == "/dev/input/event8")
@@ -55,6 +65,8 @@ class Stk3a5xLightTest {
             getEvent()
         },
     )
+
+    @Before fun clearLogs() = ShadowLog.clear()
 
     private fun start() = source.start(app) {
         assertSame(Looper.getMainLooper(), Looper.myLooper())
@@ -207,6 +219,107 @@ class Stk3a5xLightTest {
         val process = FakeProcess()
         assertNull(Stk3a5xLight.readAxis(process))
         assertTrue(process.killed)
+    }
+
+    @Test fun eventBeforeMainDrainsQueuedReadStillWins() {
+        getEvent = { sample(25) }
+        start()
+        finish(beginRead())
+        // Worker has posted its result to main, but a live Android event arrives before main runs it.
+        ambient.listener!!(9f)
+        main.idle()
+        assertEquals(listOf(9f), values)
+        assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").none { it.msg.contains("initial read") })
+    }
+
+    @Test fun linearConversionCoversDirectAndScaledDriverValues() {
+        val direct = Stk3a5xLight.linear(1f)
+        for (raw in listOf(0, 1, 2, 10, 47, 180, 620, 65535)) {
+            assertEquals(raw.toFloat(), direct(raw)!!, 0f)
+        }
+        assertNull(direct(-1))
+        assertNull(direct(Int.MIN_VALUE))
+
+        val half = Stk3a5xLight.linear(0.5f)
+        assertEquals(0f, half(0)!!, 0f)
+        assertEquals(12.5f, half(25)!!, 0f)
+        assertEquals(32767.5f, half(65535)!!, 0f)
+        assertNull(Stk3a5xLight.linear(Float.MAX_VALUE)(2))
+
+        for (bad in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.linear(bad) }
+        }
+
+        // End-to-end with a fixed factor through getevent -p output and log tagging.
+        convert = Stk3a5xLight.linear(0.5f)
+        getEvent = { sample(120) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertEquals(listOf(60f), values)
+        assertTrue(ShadowLog.getLogsForTag("Glassworks.Screen").any { it.msg == "light: initial read 60.0 lx (raw=120)" })
+    }
+
+    @Test fun discreteLevelsConversionMapsKnownIndicesAndRejectsOutOfRange() {
+        val rockchip = Stk3a5xLight.levels(10f, 160f, 225f, 320f, 640f, 1280f, 2600f, 10240f)
+        val expected = listOf(10f, 160f, 225f, 320f, 640f, 1280f, 2600f, 10240f)
+        for ((index, lux) in expected.withIndex()) {
+            assertEquals(lux, rockchip(index)!!, 0f)
+        }
+        for (outOfRange in listOf(-1, 8, 9, 100, 65535)) {
+            assertNull("level $outOfRange must fail closed", rockchip(outOfRange))
+        }
+
+        // A table can intentionally leave a level unknown (for example level 0 covering a range).
+        val partial = Stk3a5xLight.levels(null, 160f, 225f)
+        assertNull(partial(0))
+        assertEquals(160f, partial(1)!!, 0f)
+        assertEquals(225f, partial(2)!!, 0f)
+        assertNull(partial(3))
+
+        assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.levels() }
+        for (bad in listOf(-1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertThrows(IllegalArgumentException::class.java) { Stk3a5xLight.levels(0f, bad) }
+        }
+
+        // End-to-end: valid level delivers mapped lux; out-of-range level delivers nothing.
+        convert = rockchip
+        getEvent = { sample(3) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertEquals(listOf(320f), values)
+        stop()
+
+        values.clear()
+        getEvent = { sample(8) }
+        start()
+        finish(beginRead())
+        main.idle()
+        assertTrue(values.isEmpty())
+        ambient.listener!!(500f)
+        assertEquals(listOf(500f), values)
+    }
+
+    @Test fun multiDeviceGeteventOutputUsesOnlyLightsensorLevel() {
+        val multi = """
+            add device 1: /dev/input/event1
+              name:     "goodix-ts"
+              events:
+                ABS (0003): 0028  : value 999, min 0, max 4095
+            add device 2: /dev/input/event2
+              name:     "lightsensor-level"
+              events:
+                ABS (0003): 001c  : value 92, min 10, max 255, fuzz 0, flat 0, resolution 0
+                            0028  : value 47, min 100, max 65535, fuzz 0, flat 0, resolution 0
+              input props:
+                <none>
+            add device 3: /dev/input/event4
+              name:     "gpio-keys"
+              events:
+                ABS (0003): 0028  : value 777, min 0, max 65535
+        """.trimIndent()
+        assertEquals(47, Stk3a5xLight.parseAbsMisc(multi))
     }
 
     @Test fun failedCommandCannotSupplyAReadingEvenWithValidOutput() {
