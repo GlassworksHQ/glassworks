@@ -22,6 +22,14 @@ object Dashboards {
 
     fun report(list: List<Dashboard>) {
         latest = list
+        notify(list)
+    }
+
+    internal fun setLatest(list: List<Dashboard>) {
+        latest = list
+    }
+
+    internal fun notify(list: List<Dashboard>) {
         listeners.forEach { runCatching { it(list) } }
     }
 
