@@ -284,6 +284,10 @@ internal class LogbookDetailView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        if (content.childCount > 0 && content.exactWidth != panel.measuredWidth) {
+            FractionalColumn.forceMeasure(panel)
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
         val (start, exact) = uncappedPanel(measuredHeight) ?: return
         val snappedHeight = Math.round(start + exact) - Math.round(start)
         if (panel.measuredHeight != snappedHeight) {

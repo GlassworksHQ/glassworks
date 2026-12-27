@@ -97,14 +97,45 @@ internal object GroupSpeakersDialog {
         private val gap = ctx.span(0f, 8f)
         private val list = DialogColumn(ctx.context)
 
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
+        private fun uncappedPanel(containerHeight: Int): Pair<Float, Float>? {
+            if (whole) return null
             // The header and footer are 68 px each. The row owns 8 of the 24 px inside either end.
             val inset = 84f * ctx.dp
             val divider = CardSurface.borderPx(1f, ctx.dp)
+            val warning = if (error.visibility == VISIBLE) error.measuredHeight else 0
+            val exact = 2 * inset + divider + warning + list.exactHeight
+            val free = containerHeight - exact
+            return if (free >= 80f * ctx.dp) free / 2 to exact else null
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            val expectedListWidth = (panel.measuredWidth - 2 * ctx.span(0f, 24f)).coerceAtLeast(0)
+            if (list.childCount > 0 && list.exactWidth != expectedListWidth) {
+                FractionalColumn.forceMeasure(panel)
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            }
+            val (start, exact) = uncappedPanel(measuredHeight) ?: return
+            val snappedHeight = Math.round(start + exact) - Math.round(start)
+            if (panel.measuredHeight != snappedHeight) {
+                panel.measure(
+                    MeasureSpec.makeMeasureSpec(panel.measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(snappedHeight, MeasureSpec.EXACTLY),
+                )
+            }
+        }
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            val inset = 84f * ctx.dp
+            val divider = CardSurface.borderPx(1f, ctx.dp)
             val warning = if (error.visibility == VISIBLE) error.height else 0
-            val free = height - 2 * inset - divider - warning - list.exactHeight
-            val start = if (panel.height == height || free <= 80f * ctx.dp) panel.top.toFloat() else free / 2
+            val uncapped = uncappedPanel(height)
+            val start = uncapped?.first ?: panel.top.toFloat()
+            if (uncapped != null) {
+                val snappedTop = Math.round(start)
+                if (panel.top != snappedTop) panel.offsetTopAndBottom(snappedTop - panel.top)
+            }
             list.placeFrom(start - panel.top + inset + divider + warning - GeckoSnap.topIn(list, panel))
         }
 
@@ -222,6 +253,7 @@ internal object GroupSpeakersDialog {
 
         /** `ha-media-player-toggle`: its icon, its name over where it is, and the switch, 16 px apart. Empty while it has no state. */
         inner class SpeakerRow(private val id: String) : Row(), FractionalHeight {
+            private var nameLineHeight = 0f
             private var placeHeight = 0f
             val icon = MdiIconView(ctx.context)
             val name = line("")
@@ -259,7 +291,8 @@ internal object GroupSpeakersDialog {
 
             // A fallback glyph such as ▸ can raise the ascent while the primary font retains
             // its half-pixel leading below the baseline. Keep that fraction for the next row.
-            private fun labelHeight() = name.measuredHeight + if (place.visibility == VISIBLE) placeHeight else 0f
+            private fun labelHeight() = (if (name.lineCount > 0) nameLineHeight * name.lineCount else name.measuredHeight.toFloat()) +
+                if (place.visibility == VISIBLE) placeHeight else 0f
 
             override fun fractionalHeight(): Float {
                 val content = if (switch.visibility == GONE) 0f else maxOf(labelHeight(), 24f * ctx.dp)
@@ -288,7 +321,7 @@ internal object GroupSpeakersDialog {
                 val own = names.entity?.ifEmpty { null }
                 val primary = own ?: names.device?.ifEmpty { null } ?: id
                 val secondary = listOfNotNull(names.area, names.parentDevice, names.device.takeIf { own != null }).filter { it.isNotEmpty() }.joinToString(HaDisplay.contextSeparator)
-                name.words(primary)
+                nameLineHeight = name.words(primary)
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
                     place.text = secondary

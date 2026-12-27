@@ -63,9 +63,22 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
 
     /**
      * The exact height the last measure stacked, px: the children's exact heights (or their own, for the rest), margins
-     * and padding, unrounded. The column's own height is that, rounded from [originOffset].
+     * and padding, unrounded. Re-measures if Android's measure cache answered for another width than the children hold.
      */
-    var exactHeight = 0f
+    val exactHeight: Float
+        get() {
+            if (exactWidth >= 0 && measuredWidth != exactWidth) {
+                forceMeasure(this)
+                measure(
+                    MeasureSpec.makeMeasureSpec(measuredWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+                )
+            }
+            return measuredExactHeight
+        }
+
+    private var measuredExactHeight = 0f
+    internal var exactWidth = -1
         private set
 
     /** What the paddings and a child's margin above it lost to whole px ([cssPadding], [cssMarginAbove]). */
@@ -175,7 +188,8 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
                 changed = true
             }
         }
-        exactHeight = total - offset + paddingBottom + lostBottom
+        measuredExactHeight = total - offset + paddingBottom + lostBottom
+        exactWidth = measuredWidth
         if (changed) {
             lastPasses = 2
             super.onMeasure(widthMeasureSpec, heightMeasureSpec)
@@ -259,7 +273,7 @@ internal open class FractionalColumn(context: Context) : LinearLayout(context) {
     /** How many children the column keeps something for (tests): never more than it holds. */
     internal val tracked: Int get() = (given.keys + natural.keys + assigned.keys + lostAbove.keys).size
 
-    private companion object {
+    internal companion object {
         /** [v] and everything in it measure again, whatever their measure caches hold. */
         fun forceMeasure(v: View) {
             v.forceLayout()

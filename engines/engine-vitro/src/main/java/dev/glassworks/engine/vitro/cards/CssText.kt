@@ -90,11 +90,7 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
  * baseline and 7 under it, not 22 and 6.
  */
 internal fun normalLineBox(tv: TextView, exact: Boolean = false, keepInk: Boolean = false): Float {
-    val (normal, ascent) = normalLineMetrics(tv, exact)
-    // A fallback's combining marks can extend beyond the ascent reported for its base glyphs.
-    val ink = if (keepInk) android.graphics.Rect().also { tv.paint.getTextBounds(tv.text.toString(), 0, tv.text.length, it) } else null
-    val above = maxOf(ascent, -(ink?.top ?: 0).toFloat())
-    val height = above + maxOf(normal - ascent, (ink?.bottom ?: 0).toFloat())
+    val (height, above) = normalLineBoxMetrics(tv, exact, keepInk)
     val line = height.roundToInt()
     if (tv.minHeight != line) tv.minHeight = line
     // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
@@ -104,6 +100,16 @@ internal fun normalLineBox(tv: TextView, exact: Boolean = false, keepInk: Boolea
         tv.setNormalLineBox(line, above.roundToInt())
     }
     return height
+}
+
+/** Per-line normal height and ascent above baseline (px), counting fallback fonts and optionally ink bounds. */
+internal fun normalLineBoxMetrics(tv: TextView, exact: Boolean = false, keepInk: Boolean = false): Pair<Float, Float> {
+    val (normal, ascent) = normalLineMetrics(tv, exact)
+    // A fallback's combining marks can extend beyond the ascent reported for its base glyphs.
+    val ink = if (keepInk) android.graphics.Rect().also { tv.paint.getTextBounds(tv.text.toString(), 0, tv.text.length, it) } else null
+    val above = maxOf(ascent, -(ink?.top ?: 0).toFloat())
+    val height = above + maxOf(normal - ascent, (ink?.bottom ?: 0).toFloat())
+    return height to above
 }
 
 /**
