@@ -102,6 +102,35 @@ class EnergyGaugeDensityTest {
         }
     }
 
+    // GeckoView API 29, HA 20261125.5, energy-panel-battery at six zooms. The SVG starts with 16 CSS px
+    // Roboto. Read its viewBox, getScreenCTM and the difference between middle and alphabetic getBBox tops.
+    // The two runs fit by height (60%) and width (0.75 kWh). All lengths below are device pixels.
+    private class Reading(val width: Int, val height: Int, val percent: Pair<Float, Float>, val amount: Pair<Float, Float>)
+
+    @Test fun valueSizeAndBaselineFollowGeckoAtEveryZoom() {
+        val readings = listOf(
+            Reading(145, 86, 29.02f to 70.31f, 17.43f to 72.56f),
+            Reading(192, 114, 37.34f to 91.94f, 23.12f to 96.46f),
+            Reading(313, 182, 60.22f to 148.72f, 37.78f to 153.78f),
+            Reading(281, 167, 56.39f to 136.63f, 33.90f to 141.74f),
+            // 2.625x gives Gecko 23 app units per device pixel, an effective 60/23 CSS scale.
+            Reading(629, 362, 121.00f to 294.37f, 75.89f to 307.30f),
+            Reading(672, 389, 131.05f to 317.52f, 81.10f to 330.29f),
+        )
+        for ((dp, reading) in densities.zip(readings)) {
+            val dial = GaugeCanvasView(at(dp), 0, 0, 0)
+            dial.layout(0, 0, reading.width, reading.height)
+            for ((text, expected) in listOf("60%" to reading.percent, "0.75 kWh" to reading.amount)) {
+                dial.update(60.0, text, 0, null)
+                val (size, baseline) = dial.readValue()
+                // The Android view has whole edges. A half pixel changes the size by up to 0.17 px and the
+                // baseline by 0.45 px, plus Gecko's rounding of the SVG and the font to app units.
+                assertEquals("$dp $text size", expected.first, size, 0.25f)
+                assertEquals("$dp $text baseline", expected.second, baseline, 0.55f)
+            }
+        }
+    }
+
     private fun GaugeCanvasView.readValue(): Pair<Float, Float> {
         var value: Pair<Float, Float>? = null
         draw(object : Canvas(Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)) {
