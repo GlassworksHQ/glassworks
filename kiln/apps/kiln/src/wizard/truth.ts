@@ -76,7 +76,7 @@ export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['
  */
 const LOADER_COPY_REFUSED = /^(Cannot verify browser storage|Empty loader backup|The saved loader does not match the panel|Incomplete loader read)\. Nothing was written\.$/;
 export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
-  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw ?? ''));
+  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && LOADER_COPY_REFUSED.test(f.raw));
 }
 
 export interface BackupTruth {

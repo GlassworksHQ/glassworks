@@ -120,7 +120,7 @@ export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalI
         <div className={s.towerWrap}>
           <svg className={s.towerSvg} viewBox="4 -4 112 126" aria-hidden="true">
             {plates.map((d, i) => {
-              const o = coolTop && !originalInStack ? 0 : ember[i]!;
+              const o = coolTop && !originalInStack ? 0 : (ember[i] ?? 0);
               return (
                 <path
                   key={i}

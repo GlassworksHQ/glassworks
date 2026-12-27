@@ -317,8 +317,9 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
     case 'wrong-device': {
       const other = FRAMES.find((f) => f.id !== frame.id && f.kind === 'full' && kilnRoute(f))
         ?? FRAMES.find((f) => f.id !== frame.id && kilnRoute(f));
-      if (other) {
-        dispatch({ type: 'wrong-frame', detected: { id: other.id, name: other.name, route: kilnRoute(other)!, hasGlassworks: false } });
+      const route = other && kilnRoute(other);
+      if (other && route) {
+        dispatch({ type: 'wrong-frame', detected: { id: other.id, name: other.name, route, hasGlassworks: false } });
       }
       return;
     }

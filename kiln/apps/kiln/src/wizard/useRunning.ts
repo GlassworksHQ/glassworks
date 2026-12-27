@@ -6,10 +6,13 @@ import { registry } from './registry';
 import { ROUTES, canonical, status } from './routes';
 
 const NONE: readonly never[] = [];
+const subscribe = (l: () => void) => registry.subscribe(l);
+const currentEntry = () => registry.get();
+const otherActivities = () => registry.activities();
 
 export function useRunning(): { href: string; name: string } | undefined {
-  const entry = useSyncExternalStore(registry.subscribe, registry.get, () => undefined);
-  const others = useSyncExternalStore(registry.subscribe, registry.activities, () => NONE);
+  const entry = useSyncExternalStore(subscribe, currentEntry, () => undefined);
+  const others = useSyncExternalStore(subscribe, otherActivities, () => NONE);
   const [, tick] = useState(0);
   useEffect(() => {
     const offs = [

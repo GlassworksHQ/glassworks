@@ -25,8 +25,9 @@ const APP_ID = APP_ENTRY?.[0];
 const APP_INSTALLER = APP_ENTRY?.[1];
 
 async function loadIdentifier(): Promise<((f: BrowserFacts) => OnDevice) | undefined> {
-  if (!APP_ID || !KILN[APP_ID]) return undefined;
-  const entry = await KILN[APP_ID]!();
+  const loadEntry = APP_ID ? KILN[APP_ID] : undefined;
+  if (!loadEntry) return undefined;
+  const entry = await loadEntry();
   return entry.kind === 'usb' ? entry.frame.onDevice?.identify : undefined;
 }
 
@@ -80,10 +81,11 @@ export function AndroidLanding({
 
   useEffect(() => {
     let active = true;
+    const live = () => active;
     void (async () => {
       try {
         const [facts, idFn] = await Promise.all([read(), identify ? Promise.resolve(identify) : loadIdentifier()]);
-        if (!active) return;
+        if (!live()) return;
         if (idFn) {
           const on = idFn(facts);
           const detected = buildIndexFromOnDevice(on, facts);
@@ -100,7 +102,7 @@ export function AndroidLanding({
       } catch {
         // Fall back to default selection with manual picker enabled.
       } finally {
-        if (active) setDetecting(false);
+        if (live()) setDetecting(false);
       }
     })();
     return () => { active = false; };

@@ -330,7 +330,6 @@
 }
 
 .page .col :global(.wait:not(.bar)),
-.page .col :global(.wait:not(.long):not(.bar)),
 .page .col :global(.hands) {
   background: var(--glass);
   border-color: var(--edge);
