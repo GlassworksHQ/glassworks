@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.ui.Inter
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /** One paragraph, heading, list item ([bulleted], [checkboxed]), or GitHub alert ([alertType]) of a description's Markdown, [gapCss] under the one before it. */
@@ -150,8 +149,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
     private fun gitHubAlert(quote: MdNode): Pair<String, CharSequence>? {
         val firstElem = quote.elementChildren().firstOrNull() ?: return null
         val firstNode = firstElem.children.firstOrNull()?.takeIf { it.isText } ?: return null
-        val m = GITHUB_ALERT.find(firstNode.text) ?: return null
-        val alertType = ALERT_TYPES[m.groupValues[2].lowercase(Locale.ROOT)] ?: return null
+        val (alertType, marker) = MarkdownAlerts.marker(firstNode.text) ?: return null
         val saved = sb
         val savedHasCheckbox = hasCheckbox
         sb = SpannableStringBuilder()
@@ -198,7 +196,7 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
                     for (n in nodes) {
                         if (firstChild && n === firstNode) {
                             firstChild = false
-                            val rest = if (n.text.contains('\n')) n.text.substringAfter('\n') else n.text.removeRange(m.range)
+                            val rest = if (n.text.contains('\n')) n.text.substringAfter('\n') else n.text.removeRange(marker)
                             if (rest.isNotBlank()) inlineNode(MdNode(MdNode.TEXT, text = rest), bold = false, italic = false)
                             continue
                         }
@@ -221,15 +219,6 @@ internal class TodoMarkdown(private val ctx: VitroCardContext) {
 
     companion object {
         private const val SIZE_CSS = 12f
-        private val GITHUB_ALERT = Regex("""(\[!(caution|important|note|tip|warning)])(?:\s|\\n)?""", RegexOption.IGNORE_CASE)
-        private val ALERT_TYPES = mapOf(
-            "caution" to "error",
-            "important" to "info",
-            "note" to "info",
-            "tip" to "success",
-            "warning" to "warning",
-        )
-
         /** The most of a description that's read, far past what three lines hold. */
         const val MAX_CHARS = 4_000
 

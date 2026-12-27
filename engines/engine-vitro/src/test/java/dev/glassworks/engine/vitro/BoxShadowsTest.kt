@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
@@ -19,14 +20,18 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.TileCardView
+import dev.glassworks.engine.vitro.cards.applyHaRipple
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.FrontendLocale
+import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HorizontalStackRow
 import dev.glassworks.engine.vitro.ui.LayerPool
+import dev.glassworks.engine.vitro.ui.OutlineClip
 import dev.glassworks.engine.vitro.ui.drawsShadow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -140,6 +145,117 @@ class BoxShadowsTest {
         assertTrue("the shadow shows", dark(bmp, 160, 175) > 0.2)
         assertEquals("the picture is there", Color.GREEN, bmp.getPixel(160, 110))
         for ((x, y) in listOf(62 to 62, 257 to 62, 62 to 170, 257 to 170)) assertTrue("not past its corner at $x, $y", bmp.getPixel(x, y).let { abs(Color.green(it) - Color.red(it)) < 8 })
+    }
+
+    private fun paintedRadius(declaration: String): Bitmap {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { background: red; border: none; box-shadow: none; $declaration }")
+        return drawn(card)
+    }
+
+    @Test fun aCardRadiusVariableKeepsItsPhysicalCornersOnARightToLeftPage() {
+        HaLocale.set(FrontendLocale(language = "he"), notify = false)
+        try {
+            val b = paintedRadius("--ha-card-border-radius: 25% 0 / 40% 0")
+            assertEquals(listOf(Color.WHITE, Color.RED, Color.RED, Color.WHITE),
+                listOf(63 to 63, 256 to 63, 63 to 156, 256 to 156).map { (x, y) -> b.getPixel(x, y) })
+        } finally {
+            HaLocale.set(FrontendLocale(), notify = false)
+        }
+    }
+
+    @Test fun aCalculatedRadiusUsesTheResultOnEveryCorner() {
+        val ten = paintedRadius("border-radius: 10px")
+        for (value in listOf("calc(20px / 2)", "calc(6px + 4px)")) {
+            assertTrue(value, ten.sameAs(paintedRadius("border-radius: $value")))
+        }
+    }
+
+    @Test fun anInvalidSlashLeavesThePreviousRadiusOrTheTheme() {
+        val theme = paintedRadius("")
+        val large = paintedRadius("border-radius: 28px")
+        for (value in listOf("4px /", "4px / / 4px", "4px / 5px / 6px")) {
+            assertTrue(value, large.sameAs(paintedRadius("border-radius: 28px; border-radius: $value !important")))
+            assertTrue(value, theme.sameAs(paintedRadius("border-radius: $value")))
+        }
+    }
+
+    @Test fun aCardModClipsTheGradientAndItsChildAgainWhenTheCornersChange() {
+        val card = CardSurface(ctx)
+        fun style(radius: String) = card.applyStyleCss("ha-card { background: linear-gradient(red, red); border: none; border-radius: $radius; }")
+        style("25% 0 / 40% 0")
+        lay(card, 200, 100)
+        fun corners(): List<Int> {
+            val bmp = Bitmap.createBitmap(200, 100, Bitmap.Config.ARGB_8888)
+            card.draw(Canvas(bmp))
+            return listOf(3 to 3, 196 to 3, 3 to 96, 196 to 96).map { (x, y) -> bmp.getPixel(x, y) }
+        }
+        assertEquals(listOf(0, Color.RED, Color.RED, 0), corners())
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        lay(card, 200, 100)
+        assertEquals(listOf(0, Color.GREEN, Color.GREEN, 0), corners())
+        style("0 40px")
+        assertEquals(listOf(Color.GREEN, 0, 0, Color.GREEN), corners())
+        card.makeSeamless(keepBackground = true, keepRadius = false)
+        assertEquals(List(4) { Color.GREEN }, corners())
+    }
+
+    /** The path clips paid for by one recording, including any the card applies to its children. */
+    private fun clips(card: CardSurface): Int {
+        val canvas = object : Canvas(Bitmap.createBitmap(card.width, card.height, Bitmap.Config.ARGB_8888)) {
+            var paths = 0
+            override fun clipPath(path: Path): Boolean { paths++; return super.clipPath(path) }
+        }
+        card.draw(canvas)
+        return canvas.paths
+    }
+
+    @Test fun unevenCornersOnlyClipContentThatReachesTheirArcs() {
+        val card = CardSurface(ctx)
+        card.applyStyleCss("ha-card { border: none; border-radius: 20px 4px; box-shadow: none; }")
+        applyHaRipple(card, 12f, true)
+        val child = View(activity).apply { setBackgroundColor(Color.GREEN) }
+        val params = FrameLayout.LayoutParams(12, 12)
+        card.addView(child, params)
+        fun at(x: Int, y: Int): Int {
+            params.leftMargin = x
+            params.topMargin = y
+            child.layoutParams = params
+            lay(card, 200, 100)
+            return clips(card)
+        }
+        assertEquals("inset content and the card's own ripple", 0, at(16, 16))
+        assertEquals("clear of the small corner", 0, at(185, 3))
+        assertEquals("inside the large corner", 1, at(3, 3))
+        assertEquals("inset again", 0, at(16, 16))
+        card.applyStyleCss("ha-card { border: none; border-radius: 90% 0 / 80% 0; box-shadow: none; }")
+        assertEquals("an arc past the middle of the card", 1, at(55, 3))
+    }
+
+    @Test fun aPercentageThatMakesACircleUsesTheRoundOutlineUntilTheCardResizes() {
+        val card = CardSurface(ctx)
+        card.addView(View(activity).apply { setBackgroundColor(Color.GREEN) }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        fun check(radius: String, width: Int, paths: Int, outline: Float) {
+            card.applyStyleCss("ha-card { border: none; border-radius: $radius; box-shadow: none; }")
+            lay(card, width, 100)
+            assertEquals("$radius at $width", paths, clips(card))
+            assertEquals("$radius at $width", paths == 0, card.clipToOutline)
+            if (paths == 0) assertEquals(outline, OutlineClip.clipRadius(card), 0f)
+        }
+        check("10px 10px / 10px", 200, 0, 10f)
+        check("50%", 100, 0, 50f)
+        check("50%", 200, 1, 0f)
+        check("50%", 100, 0, 50f)
+    }
+
+    @Test @Config(sdk = [27]) fun onAnOlderPanelAWideBlurOnUnevenCornersKeepsElevation() {
+        fun shadow(fill: String, radius: String) = tile("ha-card { background: $fill; border-radius: $radius; box-shadow: 0 0 60px #03a9f4; }")
+        val ordinary = shadow("#202020", "20px")
+        val uneven = shadow("#202020", "20px 4px")
+        assertTrue(ordinary.elevation > 0f)
+        assertTrue(!uneven.drawsShadow)
+        assertEquals(ordinary.elevation, uneven.elevation, 0f)
+        assertEquals(0f, shadow("transparent", "20px 4px").elevation, 0f)
     }
 
     @Test fun aShadowIsReadAsCssWritesIt() {

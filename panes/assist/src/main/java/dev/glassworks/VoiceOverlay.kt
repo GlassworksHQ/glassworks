@@ -38,10 +38,13 @@ import dev.glassworks.assist.Fader
 import dev.glassworks.assist.LevelSmoother
 import dev.glassworks.assist.MainTextFit
 import dev.glassworks.assist.OrbArt
+import dev.glassworks.assist.Prebake
 import dev.glassworks.assist.ThemedBackdrop
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.theme.Themes
 import dev.glassworks.assist.TextFade
 import dev.glassworks.assist.VoiceLevels
+import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.assist.VoiceTexts
 import dev.glassworks.assist.VoiceUi
 import java.nio.ByteBuffer
@@ -194,8 +197,18 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         applyTheme()
         // A theme picked while the overlay is hidden bakes then, so the next run shows it at once.
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
-        // Let the backdrop bake first (it is on screen at start-up); the orb isn't needed yet.
-        postDelayed({ bake() }, 1_500)
+        prebake.attach()
+    }
+
+    /** Lets the backdrop bake first (it is on screen at start-up); the orb isn't needed yet. */
+    private val prebake = Prebake(afterMs = 1_500) { bake() }
+
+    /** Only if Assist can run, is on and would show this orb. */
+    fun prepareWith(assist: PaneSwitch?) {
+        val prefs = assist?.let { VoicePrefs(it.file) }
+        prebake.onlyWhile(assist?.file) {
+            assist?.on == true && prefs?.overlay == true && (kiosk ?: KioskPrefs(context)).assistLook == KioskPrefs.ASSIST_ORB
+        }
     }
 
     /**
@@ -206,11 +219,12 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private val themeChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
         if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
+        if (key == KioskPrefs.KEY_ASSIST_LOOK) post { prebake.check() }
     }
 
     /**
      * Takes the theme's colours (#691): listening in light a, speaking in light b, thinking in both, the ground as the
-     * scrim, the texts in the ground's ink. Done stays green and errors rose (status). A new theme bakes the orb again.
+     * scrim, the texts in the ground's ink. Done stays green and errors rose (status). A new theme replaces the orb only while needed.
      */
     private fun applyTheme() {
         val p = theme()
@@ -231,11 +245,16 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         check.tint(tx)
         styleLabel(hint, fa)
         label.restyle(); main.restyle()
-        if (baked) { baked = false; if (isAttachedToWindow) bake() }
+        if (baked) {
+            baked = false
+            if (active) bake() else prebake.check()
+            if (!baked) orbLayers().forEach { it.setImageDrawable(null) }
+        }
     }
 
     override fun onDetachedFromWindow() {
         Language.removeListener(languageChanged)
+        prebake.detach()
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
@@ -448,6 +467,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     // ---------------------------------------------------------------- baking
 
+    private fun orbLayers() = listOf(glowAmber, glowThink, glowSky, glowGreen, glowRose, sphere, coreAmber, swirl, coreSky, coreGreen, coreRose, shine)
+
     private fun bake() {
         if (baked) return
         baked = true
@@ -463,8 +484,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                 art.core(OrbArt.Tint.GREEN).bmp(), art.core(OrbArt.Tint.ROSE).bmp(), art.shine().bmp(),
             )
         }) { bitmaps ->
-            listOf(glowAmber, glowThink, glowSky, glowGreen, glowRose, sphere, coreAmber, swirl, coreSky, coreGreen, coreRose, shine)
-                .zip(bitmaps).forEach { (view, bmp) -> view.setImageBitmap(bmp) }
+            if (art === this.art) orbLayers().zip(bitmaps).forEach { (view, bmp) -> view.setImageBitmap(bmp) }
         }
     }
 

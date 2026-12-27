@@ -23,11 +23,11 @@ if [ ! -x "$wrangler" ]; then
   echo "No wrangler here. Run: npm ci --prefix $(pwd)" >&2
   exit 1
 fi
-have=$("$wrangler" --version | tail -n 1)
-case "$have" in
-  *"$want"*) ;;
-  *) echo "wrangler $want expected (package.json), found: $have. Run: npm ci --prefix $(pwd)" >&2; exit 1 ;;
-esac
+have=$("$wrangler" --version)
+if [ "$have" != "$want" ]; then
+  echo "wrangler $want expected (package.json), found: $have. Run: npm ci --prefix $(pwd)" >&2
+  exit 1
+fi
 
 node_modules/.bin/tsc --noEmit
 node_modules/.bin/vitest run

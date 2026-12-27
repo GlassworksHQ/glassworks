@@ -50,7 +50,7 @@ class CatalogPage(
         return catalog.entries.filter { it.gwp != null && it.id !in taken && cantRun(it, panel, has) == null }
     }
 
-    fun offers() = available().map { Offer(it.id, it.name, description(it), it.uses) }
+    fun offers() = available().map { Offer(it.id, it.name, description(it), it.uses, it.publisher) }
 
     /** Validate the whole selection before downloading anything. Setup restarts after closing its channel. */
     fun installAndEnable(ids: List<String>, done: (String?) -> Unit) {

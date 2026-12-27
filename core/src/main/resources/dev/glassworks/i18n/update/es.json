@@ -2,13 +2,13 @@
   "update.silent.step": "Actualizaciones silenciosas",
   "update.silent.continue": "Continuar",
   "update.silent.not_now": "Ahora no",
-  "update.silent.allow.title": "¿Permitir actualizaciones automáticas?",
-  "update.silent.allow.body": "Concede a Glassworks el permiso «Instalar aplicaciones desconocidas» para que las actualizaciones que lleguen desde Home Assistant se instalen automáticamente. Glassworks solo instala sus propias actualizaciones firmadas.",
-  "update.silent.off": "Desactivado · tendrás que confirmar cada actualización en esta pantalla.",
-  "update.silent.on": "Activado · las actualizaciones que lleguen desde Home Assistant se instalarán automáticamente.",
-  "update.silent.no_settings": "No se pudo abrir esa página automáticamente. Actívalo en Ajustes de Android → Aplicaciones → Glassworks → Instalar aplicaciones desconocidas.",
+  "update.silent.allow.title": "¿Siempre al día?",
+  "update.silent.allow.body": "Deja que el panel instale solo las versiones nuevas. Android lo llama «Instalar aplicaciones desconocidas». Glassworks solo instala sus propias actualizaciones firmadas.",
+  "update.silent.off": "Ahora desactivado: cada actualización te pregunta antes.",
+  "update.silent.on": "Activado: las versiones nuevas se instalan solas.",
+  "update.silent.no_settings": "Android no abrió esa página. Está en los ajustes de Android, en Aplicaciones, Glassworks, «Instalar aplicaciones desconocidas».",
   "update.silent.open_settings": "Abrir los ajustes de Android",
-  "update.silent.owner.title": "Las actualizaciones requieren confirmación",
+  "update.silent.owner.title": "Las actualizaciones te preguntarán antes",
   "update.silent.optional": "Opcional",
   "update.silent.checking.title": "Comprobando actualizaciones",
   "update.silent.checking.body": "Comprobando si las actualizaciones pueden instalarse automáticamente en este dispositivo…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "El marco está actualizado.",
   "update.frame.app_busy": "se está instalando una actualización de la aplicación. Inténtalo de nuevo cuando termine.",
   "update.frame.service_busy": "el servicio de paquetes del panel está ocupado. Inténtalo de nuevo en un minuto.",
-  "update.frame.no_loader": "el cargador del panel aún no ha escrito su registro. Inténtalo de nuevo después de reiniciar."
+  "update.frame.no_loader": "el cargador del panel aún no ha escrito su registro. Inténtalo de nuevo después de reiniciar.",
+  "update.silent.owner.short": "Cuando haya una versión nueva, el panel te avisa y tocas para instalarla. Para que sea automático, conéctalo a un ordenador y abre Kiln una vez.",
+  "update.silent.more": "Por qué pregunta"
 }

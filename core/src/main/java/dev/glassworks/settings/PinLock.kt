@@ -146,7 +146,7 @@ class PinLock(
         val LENGTH = 4..8
 
         /** Wrong tries before the first wait. */
-        private const val FREE_TRIES = 5
+        const val FREE_TRIES = 5
         private val WAITS_S = longArrayOf(30, 60, 300, 900)
 
         /** The wait after [tries] wrong ones in a row: from the fifth on, each makes the next wait longer, up to 15 min. */

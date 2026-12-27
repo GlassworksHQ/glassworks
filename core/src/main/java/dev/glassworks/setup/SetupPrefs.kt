@@ -5,10 +5,12 @@
 package dev.glassworks.setup
 
 import android.content.Context
+import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeSeen
 
 /** Setup's answers to the device's own steps from #403 on, in a file of their own (`setup`). Nothing secret. */
 class SetupPrefs(context: Context) {
-    private val sp = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    private val sp = file(context)
 
     /** This device was answered: Continue or Not now, or the device was set up before the step (ThisDeviceStep). */
     var thisDeviceAnswered: Boolean
@@ -24,6 +26,18 @@ class SetupPrefs(context: Context) {
         get() = sp.getBoolean("dashboard_answered", false)
         set(v) { sp.edit().putBoolean("dashboard_answered", v).commit() }
 
+    /** The official shards were offered: Continue, or Kiln's own shards screen, or the panel was set up before the step. */
+    var extrasAnswered: Boolean
+        get() = sp.getBoolean("extras_answered", false)
+        set(v) { sp.edit().putBoolean("extras_answered", v).commit() }
+
+    /** What became of the shards picked in setup, until it was told ([ShardsInSetup]). */
+    var extrasOutcome: String?
+        get() = sp.getString("extras_outcome", null)
+        set(v) { sp.edit().putString("extras_outcome", v).commit() }
+
+    val extrasMigrated: Boolean get() = sp.contains("extras_answered")
+
     val dashboardMigrated: Boolean get() = sp.contains("dashboard_answered")
 
     /** Where a fresh install stands between Glassworks Pocket and a wall panel (dev.glassworks.pocket.FirstRun); null: nobody has looked yet. */
@@ -31,10 +45,32 @@ class SetupPrefs(context: Context) {
         get() = sp.getString("first_run", null)
         set(v) { sp.edit().putString("first_run", v).commit() }
 
+    /**
+     * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
+     * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.
+     */
+    fun markOpening(light: SetupLight, shards: Int) { sp.edit().putString("opening", "${light.a} ${light.middle} ${light.b} $shards").commit() }
+
+    class Opening(val light: SetupLight, val shards: Int)
+
+    fun takeOpening(): Opening? {
+        val v = sp.getString("opening", null) ?: return null
+        sp.edit().remove("opening").commit()
+        val c = v.split(' ').mapNotNull { it.toIntOrNull() }
+        return if (c.size == 4) Opening(SetupLight(c[0], c[1], c[2]), c[3]) else Opening(SetupLight.BRAND, 0)
+    }
+
     /** A factory reset (#33): forgets every answer, and keeps only what was settled once per install. False when not written. */
     fun reset(): Boolean = sp.edit().clear()
         .putBoolean("this_device_migrated", thisDeviceMigrated)
         .putBoolean("dashboard_answered", false)
+        .putBoolean("extras_answered", false)
+        .putBoolean(WelcomeSeen.KEY, false)
         .putString("first_run", firstRun) // a panel that starts over is still a panel
         .commit()
+
+    companion object {
+        /** The file, for the welcome's own two answers ([WelcomeSeen], [dev.glassworks.welcome.GlassTry]). */
+        internal fun file(context: Context) = context.getSharedPreferences("setup", Context.MODE_PRIVATE)
+    }
 }

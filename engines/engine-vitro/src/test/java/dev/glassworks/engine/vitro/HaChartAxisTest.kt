@@ -217,6 +217,7 @@ class HaChartAxisTest {
             }
             val bitmap = Bitmap.createBitmap(width, view.height, Bitmap.Config.ARGB_8888)
             try {
+                settleChartLabels()
                 view.draw(Canvas(bitmap))
                 val scene = requireNotNull(view.builtScene)
                 val left = scene.strokes.first().path.approximate(0.1f)[1]

@@ -30,7 +30,6 @@ class ManageCssTest {
             "settings row" to listOf(El("section", "card", "list"), El("a", "row"), chip),
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act"), chip),
             "nav item" to listOf(El("nav"), El("a", "ni"), chip),
-            "pane heading" to listOf(El("div", "phr"), El("span", "pchip"), chip),
             "Overview legacy chip" to listOf(El("div", "hdr"), El("div"), El("div", "say"), El("p", "meta", "lgm"), El("span", "lg"), El("button", "chip")),
         )
         val all = rules(PAGE)
@@ -49,7 +48,6 @@ class ManageCssTest {
         val places = mapOf(
             "settings row" to listOf(El("section", "card", "list"), El("a", "row")) + dot,
             "blueprint row" to listOf(El("div", "row", "bp"), El("div", "act")) + dot,
-            "pane heading" to listOf(El("div", "phr"), El("span", "pchip")) + dot,
         )
         val all = rules(PAGE)
         for (phone in listOf(false, true)) {
@@ -123,6 +121,18 @@ class ManageCssTest {
         // Daylight has no glow: the slit is a line, longer the higher the lamp.
         val day = rules.filter { it.media?.contains("light") == true }
         assertEquals("none", computed(day, listOf(El("div", "lamp"), El("after")), "box-shadow", pseudoElement = ".lamp::after"))
+    }
+
+    /** With the system's own colors, a picked tab and a switch that's on are the system's, whatever style comes later. */
+    @Test
+    fun whatIsOnShowsInTheSystemsColors() {
+        val rules = rules(PAGE + ManagePages.PANELS_CSS).filter { it.media == null || "forced-colors" in it.media }
+        val html = El("html")
+        for (on in listOf(listOf(html, El("button", "pc", "on")), listOf(html, El("button", "tg", "on")), listOf(html, El("nav"), El("a", "ni", "on")))) {
+            assertEquals(on.last().classes.toString(), "Highlight", computed(rules, on, "background"))
+        }
+        assertEquals("HighlightText", computed(rules, listOf(html, El("button", "tg", "on"), El("i")), "background"))
+        assertEquals("ButtonText", computed(rules, listOf(html, El("button", "tg", "mix"), El("i")), "background"))
     }
 
     /** The cascade keeps up with the stylesheet: a row's text still gets its own look. */

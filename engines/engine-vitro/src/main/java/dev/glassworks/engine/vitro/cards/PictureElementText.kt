@@ -12,9 +12,11 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
+import dev.glassworks.engine.vitro.ui.primaryMetrics
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import java.util.Locale
@@ -137,6 +139,8 @@ internal interface ShadowedText { val shadow: TextShadow? }
 @SuppressLint("ViewConstructor")
 internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : TextView(ctx.context), ShadowedText {
     private val dp = ctx.dp
+    private val lineHeightPx = style.size * LINE * dp
+    val naturalHeightPx = lineHeightPx + 16f * dp
     override val shadow = style.shadow
 
     init {
@@ -147,8 +151,16 @@ internal class ElementLabel(ctx: VitroCardContext, style: ElementTextStyle) : Te
         maxLines = 1
         gravity = Gravity.CENTER_VERTICAL
         setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f))
-        minHeight = ((style.size * LINE + 16f) * dp).roundToInt()
+        minHeight = naturalHeightPx.roundToInt()
         shadow?.on(this, dp)
+    }
+
+    /** Snap the baseline from the same origin as the box. The label starts at zero within its state-label host. */
+    fun alignLine(fraction: Float) {
+        val metrics = paint.primaryMetrics()
+        val above = CssLineBoxSpan.geckoAbove(-metrics.ascent, metrics.descent, textSize, lineHeightPx, typeface) + 8f * dp
+        val shift = ExactOrigin.snap(fraction, above.toDouble()) - above.roundToInt()
+        offsetTopAndBottom(shift - top)
     }
 
     override fun onDraw(canvas: Canvas) {

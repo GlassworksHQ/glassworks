@@ -1,5 +1,6 @@
 package dev.glassworks.voice
 
+import org.tensorflow.lite.DataType
 import org.tensorflow.lite.Interpreter
 import java.io.Closeable
 import java.io.File
@@ -138,6 +139,8 @@ internal class MicroWakeWord private constructor(
     )
 
     init {
+        require(inTensor.dataType() == DataType.INT8) { "expected int8 input, got ${inTensor.dataType()}" }
+        require(outTensor.dataType() == DataType.UINT8) { "expected uint8 output, got ${outTensor.dataType()}" }
         require(inTensor.numElements() == tensors.stride * MicroFrontend.CHANNELS) { "input ${inTensor.shape().contentToString()}" }
         require(outTensor.numElements() == 1) { "output ${outTensor.shape().contentToString()}" }
     }

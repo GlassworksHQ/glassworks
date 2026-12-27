@@ -106,7 +106,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     /** Mushroom 5.3.0 `--mush-*` theme sizes for non-template Mushroom cards drawn here (#3802). */
     internal val mushroomSizes: MushroomSizes? =
         if (config.type.startsWith("custom:mushroom-") && config.type != MUSHROOM_TEMPLATE) MushroomSizes(ctx) else null
-    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile", mushroom = mushroomSizes)
+    internal val infoStyle = TileInfoStyle(ctx, own = config.type == "tile" || config.type == MUSHROOM_TEMPLATE, mushroom = mushroomSizes)
     // Each line box is `line-height`, whatever font draws it: a Hebrew name stands on a Latin one's baseline (#4232).
     internal val titleView = infoStyle.primary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
     internal val stateView = infoStyle.secondary.let { cutTextView(ctx, it.size, it.color, it.weight) }.also { it.ownFontLineHeight() }
@@ -277,10 +277,10 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         if (want != row.top) row.offsetTopAndBottom(want - row.top)
     }
 
-    // ha-tile-info centers both lines together. The container's negative border margins
-    // cancel around the center, but rounding its edges first can move the state down a pixel.
+    // Outside fixed grid rows, center both lines together before rounding the negative border margins.
     private fun snapTileState(container: View) {
         if (verticalInfo || titleView.visibility != VISIBLE || stateView.visibility != VISIBLE || missingWarning != null) return
+        if (!exactFeatureSlot(this).isNaN()) return
         // GeckoCutText already centers tall web fonts inside the line box at draw time.
         if (stateView is GeckoCutText && stateView.lineBoxShiftPx != 0) return
         val labels = stateView.parent as View

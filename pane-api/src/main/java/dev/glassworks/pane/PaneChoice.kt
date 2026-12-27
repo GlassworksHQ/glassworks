@@ -21,10 +21,22 @@ class PaneChoice(
      * else why not, in words for the person at the panel.
      */
     val apply: (on: Boolean) -> String?,
+    /** Its icon on the card, as Home Assistant names it (`mdi:microphone`). Empty: a plain one. */
+    val icon: String = "",
+    /**
+     * Its first [SetupStep] asks whether to use it at all (the radio's "Leave it off"), so the Panes step on the panel
+     * shows no card for it and its step always follows. Everywhere else (the setup channel, Kiln) it has its card.
+     */
+    val asksItself: Boolean = false,
+    /** A shorter name for the panel's own setup, where Settings has the exact one ("Bluetooth" for the Bluetooth proxy). Read when shown. */
+    private val setupTitleProvider: (() -> String)? = null,
 ) {
-    constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?) :
-        this({ title }, detail, on, apply)
+    constructor(title: String, detail: String, on: () -> Boolean, apply: (Boolean) -> String?, icon: String = "", asksItself: Boolean = false) :
+        this({ title }, detail, on, apply, icon, asksItself)
 
     /** Read on each panel bind and setup channel poll, even when the card is cached. */
     val title: String get() = titleProvider()
+
+    /** What the panel's own setup calls it. */
+    val setupTitle: String get() = setupTitleProvider?.invoke() ?: title
 }
