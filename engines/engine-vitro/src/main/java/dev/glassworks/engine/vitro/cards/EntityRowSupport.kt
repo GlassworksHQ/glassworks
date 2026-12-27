@@ -390,9 +390,9 @@ internal object EntityRowSupport {
 
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, 14f, ctx.primaryInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR)
+            textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -405,7 +405,7 @@ internal object EntityRowSupport {
             }.apply {
                 val scaled = ctx.scaledSp(14f)
                 textSize = scaled
-                setTextColor(ctx.theme.primaryTextColor)
+                setTextColor(ctx.primaryInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
             }
@@ -513,7 +513,8 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1 }
+        val valView = textView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1 }
+        ctx.onColors(valView) { valView.setTextColor(ctx.primaryInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
         val ticker: (EntityState, Long) -> String? = { st, nowMs ->
@@ -580,9 +581,7 @@ internal object EntityRowSupport {
         val dividerColor = ThemeResolver.parseColor(
             ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
         ) ?: ctx.theme.dividerColor
-        val labelColor = ThemeResolver.parseColor(
-            ctx.theme.vars["section-header-text-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.primaryTextColor
+        val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
         return SectionRowView(ctx, label, isFirstWithoutHeader, dividerColor, labelColor)
     }
@@ -601,6 +600,7 @@ internal object EntityRowSupport {
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->
             textView(ctx, 14f, labelColor, ctx.pageWeight(PageWeight.MEDIUM)).apply {
                 this.text = text
+                ctx.onColors(this) { setTextColor(ctx.componentInk("section-header-text-color") ?: ctx.primaryInk) }
                 // HA's .label inherits ha-card's 1.6 line-height (22.4 px) and does NOT nowrap/ellipsize.
                 val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
                 val natural = paint.getFontMetricsInt(null)
@@ -675,8 +675,10 @@ internal object EntityRowSupport {
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whenView = eventText(ctx.theme.primaryTextColor)
-        val whatView = eventText(ctx.theme.secondaryTextColor)
+        val whenView = eventText(ctx.primaryInk)
+        val whatView = eventText(ctx.secondaryInk)
+        ctx.onColors(whenView) { whenView.setTextColor(ctx.primaryInk) }
+        ctx.onColors(whatView) { whatView.setTextColor(ctx.secondaryInk) }
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->
             if (st.isUnavailable) null

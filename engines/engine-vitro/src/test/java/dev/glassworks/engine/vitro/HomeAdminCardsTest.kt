@@ -523,6 +523,18 @@ class HomeAdminCardsTest {
         assertEquals(listOf("/config/areas/dashboard"), navigated)
     }
 
+    @Test fun centeredEmptyStateButtonsLeaveAnOddSparePixelAtTheEnd() {
+        val buttons = JSONArray().put(JSONObject().put("text", "Add device")).put(JSONObject().put("text", "Edit areas"))
+        val card = EmptyStateCardView(ctx(), LovelaceParser.parseCard(raw("empty-state").put("buttons", buttons)))
+        lay(card, 600)
+        val items = all(card).filterIsInstance<dev.glassworks.engine.vitro.cards.HaButton>()
+        assertEquals(2, items.size)
+        val row = items.first().parent as View
+        val used = items.last().right - items.first().left
+        if ((row.width - used) % 2 == 0) lay(card, 601)
+        assertEquals(items.first().left + 1, row.width - items.last().right)
+    }
+
     @Test fun theEmptyStateCardsTitleAndContentSitOnThePagesLines() {
         // No line-height of their own: HA's page's `--ha-line-height-normal`, 1.6 (20 px × 1.6 = 32, 14 px × 1.6 = 22.4).
         val raw = raw("empty-state").put("title", "Welcome home").put("content", "Add your devices")

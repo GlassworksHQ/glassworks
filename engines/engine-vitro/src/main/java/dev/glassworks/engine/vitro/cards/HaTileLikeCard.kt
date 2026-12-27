@@ -47,6 +47,7 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
     private var fixedInfoApplied = false
 
     init {
+        style.follow(primary, secondary)
         val pad = ctx.px(10f)
         row.apply {
             orientation = if (vertical) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL

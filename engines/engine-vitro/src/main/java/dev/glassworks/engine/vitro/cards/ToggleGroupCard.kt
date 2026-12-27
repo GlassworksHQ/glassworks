@@ -50,6 +50,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         applyHaRipple(iconFrame, 999f, ctx.theme.dark) { ctx.tileIconCorners() }
         VitroAccess.role(iconFrame, A11yRole.BUTTON)
         iconFrame.setGuardedClickListener { toggle() }
+        ctx.onColors(iconView) { render() }
         entities.distinct().forEach { id -> observe(id) { render() } }
         render()
     }
@@ -68,7 +69,7 @@ class ToggleGroupCardView(ctx: VitroCardContext, private val config: CardConfig)
         setLines(title ?: label, if (title != null) label else null)
         val color = if (on.isEmpty()) null else HaStateColor.cssColor(ctx, config.raw.truthyText("color"))
             ?: HaStateColor.of(ctx, on.first())
-        paintIcon("mdi:power", color ?: ctx.theme.stateInactiveColor, withDisc = true)
+        paintIcon("mdi:power", color ?: ctx.colorOverride("state-inactive-color") ?: ctx.theme.stateInactiveColor, withDisc = true)
         val turnOn = on.isEmpty()
         iconFrame.contentDescription = when {
             title != null -> EntityRowSupport.turnLabel(title, turnOn)
