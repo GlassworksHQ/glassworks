@@ -647,7 +647,15 @@ class HaDashboardClient(
     fun watchRegistries(onChange: (JSONObject) -> Unit): () -> Unit = metadata.watchRegistries(onChange)
 
     /** Subscribes to HA's server-side Jinja2 `render_template` (for markdown & mushroom-template-card). */
-    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit {
+    fun subscribeTemplate(template: String, onRendered: (String) -> Unit): () -> Unit =
+        subscribeTemplate(template, onRendered) {}
+
+    /** Like [subscribeTemplate], calling [onError] once if Home Assistant refuses the template. */
+    internal fun subscribeTemplate(
+        template: String,
+        onRendered: (String) -> Unit,
+        onError: (JSONObject?) -> Unit,
+    ): () -> Unit {
         val msg = JSONObject()
             .put("type", "render_template")
             .put("template", template)
@@ -655,7 +663,7 @@ class HaDashboardClient(
         return hold({ JSONObject(msg.toString()) }, { ev, _ ->
             val rendered = ev.opt("result")?.takeIf { it != JSONObject.NULL }?.toString().orEmpty()
             onRendered(rendered)
-        }, {})
+        }, onError)
     }
 
     /**

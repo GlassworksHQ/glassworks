@@ -72,8 +72,10 @@ describe('wizard state', () => {
     expect(milestones(s, 'S1 Plus')).toEqual([{ text: 'Found your S1 Plus', done: false }]);
     s = reduce(s, progress(0.3, 'backup'));
     expect(milestones(s, 'S1 Plus').map((m) => `${m.done ? '✓' : '→'} ${m.text}`)).toEqual([
-      '✓ Found your S1 Plus', '✓ Started the installer in memory', '→ Backed up and verified the copy',
+      '✓ Found your S1 Plus', '✓ Started the installer in memory', '→ Backing up and verifying the copy',
     ]);
+    const saved = reduce(s, { type: 'backup', backup: { id: 'b-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1, sha256: 'a' }] } });
+    expect(milestones(saved, 'S1 Plus').at(-1)).toEqual({ text: 'Backed up and verified the copy', done: true });
     s = reduce(s, progress(0.7, 'flash'));
     expect(milestones(s, 'S1 Plus').at(-1)).toEqual({ text: 'Writing and verifying the new software', done: false });
     s = reduce(s, progress(0.98, 'verify'));

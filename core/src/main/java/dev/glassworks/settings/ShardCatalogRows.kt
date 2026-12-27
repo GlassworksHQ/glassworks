@@ -34,7 +34,7 @@ internal class ShardCatalogRows(
         }
 
         fun artwork() = when (id) {
-            "photos", "intercom" -> javaClass.getResourceAsStream("/dev/glassworks/shards/$id.png")
+            "photos", "intercom" -> javaClass.getResourceAsStream("/dev/glassworks/shards/$id.webp")
             else -> null
         }
     }

@@ -99,6 +99,7 @@ android {
             // keep what's reached by name. The bundle carries R8's mapping, which Play reads to deobfuscate crash
             // reports; tools/release/check-play-bundle.sh checks the result. The GitHub and legacy builds stay unshrunk.
             isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
