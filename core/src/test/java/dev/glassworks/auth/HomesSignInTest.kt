@@ -488,7 +488,7 @@ class HomesSignInTest {
             val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
             onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 1800, authB.refreshToken))
 
-            // Release A's revoke: A's late signOut must NOT delete B's credentials.
+            // Release A's late signOut: A's late signOut must NOT delete B's credentials.
             releaseRevoke.countDown()
             assertTrue(signOutDone.await(5, TimeUnit.SECONDS))
             assertEquals("stale sign-out does not clear B", false, signOutResult.get())
@@ -496,6 +496,111 @@ class HomesSignInTest {
             assertTrue("panel remains signed in as B", HaAuth.signedIn)
         } finally {
             HaAuth.http = realHttp
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun aQueuedSignOutWithBlockedAuthThreadNeverRevokesOrDeletesReplacementAndDoubleSignOutSucceeds() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val realHttp = HaAuth.http
+        val revokes = java.util.concurrent.CopyOnWriteArrayList<String>()
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            val authB = x.signIn("two")
+            HaAuth.storeSignIn(authA, "initial-A", notify = false)
+
+            // Block HaAuth's auth thread on an in-flight refresh for A first.
+            x.slow = "x-one"
+            val blocker = ask(force = true)
+            assertTrue("auth thread blocked on A's refresh", x.waiting.await(5, TimeUnit.SECONDS))
+
+            HaAuth.http = object : HttpPoster {
+                override fun postForm(url: String, body: String): Pair<Int, String> {
+                    if (url.endsWith("/auth/revoke")) {
+                        revokes += body
+                        return 200 to ""
+                    }
+                    return realHttp.postForm(url, body)
+                }
+                override fun get(url: String, maxBytes: Int) = realHttp.get(url, maxBytes)
+            }
+
+            // Queue A's signOut while the auth thread is blocked, then replace A with B before the queued job runs.
+            val queuedResult = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+            val queuedDone = CountDownLatch(1)
+            HaAuth.signOut("queued-A") { ok -> queuedResult.set(ok); queuedDone.countDown() }
+
+            val onSignedIn = HaAuth::class.java.getDeclaredMethod("onSignedIn", StoredAuth::class.java, TokenResult.Ok::class.java).apply { isAccessible = true }
+            onSignedIn.invoke(HaAuth, authB, TokenResult.Ok("tok-B", 1800, authB.refreshToken))
+
+            // Unblock the auth thread: the queued signOut must skip BOTH revoke and deletion for B.
+            x.go.countDown()
+            blocker.get()
+            assertTrue(queuedDone.await(5, TimeUnit.SECONDS))
+            assertEquals("queued signOut reports false while B is signed in", false, queuedResult.get())
+            assertEquals("B's credentials must stay intact", authB, prefs.auth)
+            assertTrue("queued signOut must not revoke B's token: $revokes", revokes.none { "x-two" in it })
+
+            // Two queued signOuts on B with auth thread blocked: both report true (second sees !prefs.hasAuth).
+            val bWait = CountDownLatch(1)
+            val bGo = CountDownLatch(1)
+            HaAuth.http = object : HttpPoster {
+                override fun postForm(url: String, body: String): Pair<Int, String> {
+                    if (url.endsWith("/auth/token") && body.contains("refresh_token=x-two")) {
+                        bWait.countDown()
+                        bGo.await(10, TimeUnit.SECONDS)
+                        return 200 to """{"access_token":"tok-B2","expires_in":1800}"""
+                    }
+                    if (url.endsWith("/auth/revoke")) return 200 to ""
+                    return realHttp.postForm(url, body)
+                }
+                override fun get(url: String, maxBytes: Int) = realHttp.get(url, maxBytes)
+            }
+            val blockerB = ask(force = true)
+            assertTrue(bWait.await(5, TimeUnit.SECONDS))
+            val r1 = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+            val r2 = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+            val d1 = CountDownLatch(1)
+            val d2 = CountDownLatch(1)
+            HaAuth.signOut("first-B") { r1.set(it); d1.countDown() }
+            HaAuth.signOut("second-B") { r2.set(it); d2.countDown() }
+            bGo.countDown()
+            blockerB.get()
+            assertTrue(d1.await(5, TimeUnit.SECONDS))
+            assertTrue(d2.await(5, TimeUnit.SECONDS))
+            assertEquals("first signOut succeeds", true, r1.get())
+            assertEquals("second queued signOut also succeeds when already signed out", true, r2.get())
+            assertNull(prefs.auth)
+        } finally {
+            x.go.countDown()
+            HaAuth.http = realHttp
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+        }
+    }
+
+    @Test fun staleFrontendDashboardListIsIgnoredAfterSignInChange() {
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        try {
+            prefs.setHaUrl(x.base, "mdns")
+            val authA = x.signIn("one")
+            val authB = x.signIn("two")
+            HaAuth.storeSignIn(authA, "initial-A", notify = false)
+            val pageAuth = PageAuth(prefs, Around()).apply { pageOpened() }
+            val messages = PageMessages(app, prefs, pageAuth, Around())
+            val port = Port("${x.base}/lovelace/0")
+
+            // Replace A with B while A's page still has a dashboard list message queued.
+            HaAuth.storeSignIn(authB, "replace-B", notify = false)
+            assertNull(Dashboards.latest)
+            messages.onMessage(JSONObject().put("type", "dashboards").put("json", """[{"url_path":"a-old","title":"A Old"}]"""), port)
+            assertNull("old page's dashboard list must be ignored after sign-in change", Dashboards.latest)
+
+            // Once the new page loads under B, its dashboard list is accepted.
+            pageAuth.pageLoaded()
+            messages.onMessage(JSONObject().put("type", "dashboards").put("json", """[{"url_path":"b-new","title":"B New"}]"""), port)
+            assertEquals("b-new", Dashboards.latest?.singleOrNull()?.urlPath)
+        } finally {
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
         }
     }
@@ -595,6 +700,9 @@ class HomesSignInTest {
     @Test fun replacementClearsInMemoryDashboardsAndDropsLateFetch() {
         app.getSharedPreferences("kiosk", 0).edit().clear().commit()
         val realDash = HaAuth.dashboardClient
+        val realClock = HaAuth.clock
+        var nowMs = 1_000L
+        HaAuth.clock = { nowMs }
         val aFetchEntered = CountDownLatch(1)
         val releaseAFetch = CountDownLatch(1)
         try {
@@ -632,14 +740,20 @@ class HomesSignInTest {
             assertNull("A's late fetch must not repopulate Dashboards.latest", Dashboards.latest)
             assertEquals("A's late fetch must not write dashboardsJson", "", prefs.dashboardsJson)
 
-            // Subsequent ensureDashboards retries for B now that B's lookup works.
-            HaAuth.dashboardClient = { _, _ -> listOf(Dashboard("b-only", "B Only")) }
+            // After a failed lookup, ensureDashboards waits DASHBOARDS_RETRY_MS (30 s) before trying again.
+            val bCalls = java.util.concurrent.atomic.AtomicInteger(0)
+            HaAuth.dashboardClient = { _, _ -> bCalls.incrementAndGet(); listOf(Dashboard("b-only", "B Only")) }
             HaAuth.ensureDashboards()
-            until("B's dashboards fetched") { Dashboards.latest?.singleOrNull()?.urlPath == "b-only" }
+            assertEquals("within 30 s cooldown ensureDashboards does not retry", 0, bCalls.get())
+
+            nowMs += HaAuth.DASHBOARDS_RETRY_MS
+            HaAuth.ensureDashboards()
+            until("B's dashboards fetched after cooldown") { Dashboards.latest?.singleOrNull()?.urlPath == "b-only" }
             assertEquals("b-only", Dashboards.latest!!.single().urlPath)
         } finally {
             releaseAFetch.countDown()
             HaAuth.dashboardClient = realDash
+            HaAuth.clock = realClock
             app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
         }
     }

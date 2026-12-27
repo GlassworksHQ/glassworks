@@ -1072,7 +1072,7 @@ class VitroEngine(
             pageSignIn = nextSignIn
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
-            val signInWatch = VitroSignIn.Watch()
+            val signInWatch = if (signInNumber == null) VitroSignIn.Watch() else null
             if (!signInRetry) refused.forget()
             val refusals = refused.Client()
             val listener = WsListener(generation, origin, dashPath, refusals)
@@ -1082,7 +1082,7 @@ class VitroEngine(
                     origin = origin, provider = refusals.wrap(tokenProvider), tokenAllowed = { tokenAllowed(origin) },
                     onWithheld = { if (withheldLogged.compareAndSet(false, true)) Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's") },
                     onMovedAway = { Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant") },
-                    isCurrent = { generation == clientGeneration }, signInNumber = signInNumber, watch = signInWatch, warm = listener.warm,
+                    isCurrent = { generation == clientGeneration }, signInNumber = signInNumber, watch = signInWatch, clientSignIn = nextSignIn, warm = listener.warm,
                     onValid = { tok, sn ->
                         VitroCardContext.noteToken(tok)
                         val changed = cachedSession?.first != origin || cachedSession?.second != tok || cachedSession?.third != sn
@@ -1362,13 +1362,12 @@ class VitroEngine(
             forgetServer(); displayedDashboard = null; currentOrigin = null
         }
 
-        /** The panel signed in again ([VitroSignIn.Watch]): drop the old user's states, views and history, then reconnect. */
+        /** The panel signed in again: tear down through the single [clearForSignOut] path, then reconnect. */
         private fun signInChanged() {
             Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
             val historyPanel = NativePanels.isOpen(vitroView); val reloadUrl = currentUrl
-            pageSignIn = null
-            handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null; assist.close()
-            dropClient(currentOrigin ?: return); forgetServer(); displayedDashboard = null
+            if (currentOrigin == null) return
+            clearForSignOut(currentOrigin)
             if (nativeActive || historyPanel) reloadUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
         }
 

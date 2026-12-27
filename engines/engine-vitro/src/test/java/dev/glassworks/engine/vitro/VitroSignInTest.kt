@@ -728,4 +728,49 @@ class VitroSignInTest {
         repeat(500) { tokens(false) {} }
         assertTrue("${client.handedCount} tokens held", client.handedCount in 1..8)
     }
+
+    @Test fun signInChangedClosesCodeDialogViaSingleTeardownPath() {
+        val p = readyPage(keepAliveMs = 100)
+        val vv = vitroView(p)
+        val ctx = dev.glassworks.engine.vitro.ui.VitroCardContext(
+            vv.session!!,
+            dev.glassworks.engine.vitro.ui.CardScope(activity, dev.glassworks.engine.vitro.theme.ThemeResolver.resolve(dev.glassworks.engine.vitro.theme.ThemeCatalog(), true), dev.glassworks.engine.vitro.ui.ViewBuildTag(emptyList())),
+        )
+        dev.glassworks.engine.vitro.cards.HaCodeDialog.ask(ctx, codeFormat = "number", title = "Unlock") {}
+        idle()
+        assertTrue("code dialog is open", dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.isShowing == true)
+
+        server.acceptedTokens = setOf(FakeHaServer.TOKEN, "other-token")
+        cached = HaToken.Ok("other-token", signIn = 7)
+        awaitMain("reconnected as new sign-in") { auths().lastOrNull() == "other-token" }
+        assertFalse("code dialog must be closed by signInChanged teardown", dev.glassworks.engine.vitro.cards.HaCodeDialog.lastShown?.isShowing == true)
+    }
+
+    @Test fun clientTokensRejectsWrongClientSignInBeforeIsCurrent() {
+        val p = readyPage()
+        val vv = vitroView(p)
+        val warm = WarmStart(
+            cache = null, origin = base, firstPath = "wall-test", view = vv,
+            current = { false }, client = { null }, post = { it() }, viewPath = { null },
+            follow = { _, _ -> }, show = { _, _ -> }, currentSignIn = { 2L },
+        )
+        var delivered: HaToken? = null
+        val wrapped = VitroSignIn.clientTokens(
+            origin = base,
+            provider = { _, done -> done(HaToken.Ok("tok-B", signIn = 2L)) },
+            tokenAllowed = { true },
+            onWithheld = {},
+            onMovedAway = {},
+            isCurrent = { false },
+            signInNumber = { 2L },
+            clientSignIn = 1L,
+            warm = warm,
+            onValid = { _, _ -> },
+            onClearSession = {},
+            onSignInChanged = {},
+            onSignedOut = {},
+        )
+        wrapped(false) { delivered = it }
+        assertTrue("wrong clientSignIn must be rejected even when !isCurrent(): $delivered", delivered is HaToken.Transient)
+    }
 }

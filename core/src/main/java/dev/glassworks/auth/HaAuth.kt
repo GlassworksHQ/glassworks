@@ -89,13 +89,16 @@ object HaAuth {
     /** And for one of the addresses to say that it's a Home Assistant: the next one may be the right one. */
     private const val EACH_MS = 6_000
     private const val ASKED_MOST = 16
-    private val clock: () -> Long = android.os.SystemClock::elapsedRealtime
+    /** Test-replaceable monotonic clock (ms). */
+    @Volatile internal var clock: () -> Long = android.os.SystemClock::elapsedRealtime
 
     /** The Manage log reads it as "Setup" (S1Manage.logSource). */
     private const val LAN_TAG = "Glassworks.SetupChannel"
     /** Tight timeout for the sign-in dashboard lookup so it finishes fast on the LAN and never stalls sign-in. */
     private const val DASHBOARDS_TIMEOUT_MS = 2_000
     private const val SIGNIN_DASHBOARDS_WAIT_MS = 2_000L
+    /** Minimum wait before [ensureDashboards] retries after a failed lookup (setup polls every 2 s). */
+    internal const val DASHBOARDS_RETRY_MS = 30_000L
 
     private lateinit var prefs: KioskPrefs
     private val main = Handler(Looper.getMainLooper())
@@ -130,6 +133,7 @@ object HaAuth {
     private val cache = AccessTokenCache()
     private val listeners = CopyOnWriteArrayList<(Boolean) -> Unit>()
     private val dashboardsFetchedFor = AtomicReference<StoredAuth?>(null)
+    @Volatile private var dashboardsRetryAfter = 0L
     private val dashboardGateway = HaGatewayClient(tokens) { url ->
         WsHaSocket.connect(url, connectTimeoutMs = DASHBOARDS_TIMEOUT_MS, readTimeoutMs = DASHBOARDS_TIMEOUT_MS)
     }
@@ -211,6 +215,7 @@ object HaAuth {
                 target.dashboardsJson = ""
                 Dashboards.clear()
                 dashboardsFetchedFor.set(null)
+                dashboardsRetryAfter = 0L
             }
             val wasRefused = clearRefusedLocked()
             when {
@@ -235,6 +240,7 @@ object HaAuth {
         if (cleared) target.dashboardsJson = ""
         cache.clear()
         dashboardsFetchedFor.set(null)
+        dashboardsRetryAfter = 0L
         Dashboards.clear()
         knownRefreshToken = null
         return AuthChange(prev, null, cache.generation(), beforeToken, had, wasRefused, changed = true, cleared = cleared, forgetWarm = true)
@@ -352,8 +358,10 @@ object HaAuth {
     @Volatile internal var postMain: (() -> Unit) -> Unit = { main.post(it) }
 
     private fun notifyChanged() {
-        val v = signedIn
-        postMain { listeners.forEach { runCatching { it(v) } } }
+        postMain {
+            val v = signedIn
+            listeners.forEach { runCatching { it(v) } }
+        }
     }
 
     /**
@@ -582,11 +590,16 @@ object HaAuth {
     fun ensureDashboards() {
         val home = home() // before its sign-in: a home that opens in between gets no other's token
         val auth = stored ?: return
-        if (Dashboards.latest != null) return
+        if (Dashboards.latest != null || clock() < dashboardsRetryAfter) return
         val prev = dashboardsFetchedFor.get()
         if (prev == auth || !dashboardsFetchedFor.compareAndSet(prev, auth)) return
         accessToken(force = false, home) { a ->
-            fetchDashboards(auth, a as? Access.Ok ?: return@accessToken, waitMs = 0L, home)
+            val ok = a as? Access.Ok ?: run {
+                dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
+                dashboardsFetchedFor.compareAndSet(auth, null)
+                return@accessToken
+            }
+            fetchDashboards(auth, ok, waitMs = 0L, home)
         }
     }
 
@@ -906,6 +919,7 @@ object HaAuth {
         HaPageData.space = prefs.homes?.current?.space.orEmpty()
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
+        dashboardsRetryAfter = 0L
         Dashboards.clear()
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
         exec.shutdown()
@@ -987,6 +1001,7 @@ object HaAuth {
                 AuthLog.w("fetching Lovelace dashboards failed: ${e.message?.takeIf { !inPocket } ?: e.javaClass.simpleName}") // its words may name the host
                 null
             } ?: run {
+                dashboardsRetryAfter = clock() + DASHBOARDS_RETRY_MS
                 dashboardsFetchedFor.compareAndSet(auth, null)
                 return@Thread
             }
@@ -994,6 +1009,7 @@ object HaAuth {
                 if (!::prefs.isInitialized || cache.generation() != a.signIn || prefs.auth != auth || !stillHome(home)) return@synchronized false
                 prefs.dashboardsJson = DashboardOptions.toJson(list)
                 Dashboards.setLatest(list)
+                dashboardsRetryAfter = 0L
                 true
             }
             if (!kept) return@Thread
@@ -1197,8 +1213,16 @@ object HaAuth {
     fun signOut(reason: String, done: (signedOut: Boolean) -> Unit = {}) {
         val home = home()
         if (home != null) return signOutOf(home, reason, done)
+        val requestedEpoch = cache.generation()
         onAuthThread {
-            val (auth, epoch) = synchronized(homeLock) { runCatching { prefs.auth }.getOrNull() to cache.generation() }
+            val (auth, stale, stillHasAuthBefore) = synchronized(homeLock) {
+                if (cache.generation() != requestedEpoch) Triple(null, true, prefs.hasAuth)
+                else Triple(runCatching { prefs.auth }.getOrNull(), false, false)
+            }
+            if (stale) {
+                done(!stillHasAuthBefore)
+                return@onAuthThread
+            }
             when {
                 auth == null -> Unit
                 // Revoking sends the token: never to an address that isn't the sign-in's own.
@@ -1207,16 +1231,17 @@ object HaAuth {
             }
             // Pocket gave the panel this sign-in: someone who signs out here is signed out there too. That one goes first:
             // if the app ends in between, or it can't be deleted, the panel's is still there to sign out of again.
-            // Checked against [epoch] under [homeLock] so a late revoke never deletes a replacement sign-in (#4789).
-            val change = synchronized(homeLock) {
-                changeAuthLocked(
+            // Checked against [requestedEpoch] under [homeLock] so a queued or late sign-out never deletes a replacement (#4789).
+            val (change, stillHasAuth) = synchronized(homeLock) {
+                val c = changeAuthLocked(
                     next = null,
-                    expectedEpoch = epoch,
+                    expectedEpoch = requestedEpoch,
                     beforeRemove = { old -> HomesMove.signedOutAsPanel(prefs, old) },
                 )
+                c to prefs.hasAuth
             }
             afterAuthChange(change)
-            done(change.cleared)
+            done(change.cleared || !stillHasAuth)
         }
     }
 
@@ -1224,13 +1249,30 @@ object HaAuth {
      * Pocket: signs out of the home [home], whichever is open by then. The app lets go of the sign-in first and revokes it
      * after: that home may be out of reach, and nobody waits for it to answer.
      */
-    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) = apart {
-        val homes = prefs.homes
-        val was = homes?.get(home)
-        val (auth, base) = was?.let { toRevoke(homes, it) } ?: (null to null)
-        val cleared = if (auth == null) homes?.signInsReadable != false else clearHome(home, auth, asked = true)
-        done(cleared)
-        if (cleared && auth != null && was != null) revokeApart(auth, base, was, reason)
+    private fun signOutOf(home: String, reason: String, done: (signedOut: Boolean) -> Unit) {
+        val (requestedEpoch, requestedToken) = synchronized(homeLock) {
+            cache.generation() to prefs.homes?.signIn(home)?.refreshToken
+        }
+        apart {
+            val homes = prefs.homes
+            val was = homes?.get(home)
+            val (auth, base) = synchronized(homeLock) {
+                if (homes == null || was == null) return@synchronized null to null
+                val open = homes.current?.id == home
+                if (open && cache.generation() != requestedEpoch) return@synchronized null to null
+                val now = homes.signIn(home)
+                if (now?.refreshToken != requestedToken) return@synchronized null to null
+                toRevoke(homes, was)
+            }
+            val cleared = when {
+                auth != null -> clearHome(home, auth, asked = true, expectedEpoch = requestedEpoch)
+                requestedToken != null -> false // replaced or already cleared before this worker ran
+                else -> homes?.signInsReadable != false
+            }
+            val noSignInLeft = synchronized(homeLock) { homes?.let { it.signIn(home) == null && it.signInsReadable } == true }
+            done(cleared || noSignInLeft)
+            if (cleared && auth != null && was != null) revokeApart(auth, base, was, reason)
+        }
     }
 
     /**
@@ -1273,14 +1315,15 @@ object HaAuth {
      * Deletes [ended], the sign-in of the home [home], unless it has another one by now. The open home's goes through
      * [changeAuthLocked]; another home's alone, and no screen hears of it.
      */
-    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false): Boolean {
+    private fun clearHome(home: String, ended: StoredAuth, asked: Boolean = false, expectedEpoch: Long? = null): Boolean {
         var openChange: AuthChange? = null
         val cleared = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             if (homes.signIn(home)?.refreshToken != ended.refreshToken) return homes.signInsReadable // at whichever of its addresses
             if (homes.current?.id == home) {
+                if (expectedEpoch != null && cache.generation() != expectedEpoch) return false
                 if (asked) leftHome = home
-                val change = changeAuthLocked(next = null)
+                val change = changeAuthLocked(next = null, expectedEpoch = expectedEpoch)
                 openChange = change
                 return@synchronized change.cleared
             }

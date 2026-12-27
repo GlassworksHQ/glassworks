@@ -87,7 +87,8 @@ internal class VitroSignIn(private val main: Handler) {
             onMovedAway: () -> Unit,
             isCurrent: () -> Boolean,
             signInNumber: (() -> Long)?,
-            watch: Watch,
+            watch: Watch? = null,
+            clientSignIn: Long? = null,
             warm: WarmStart,
             onValid: (token: String, signIn: Long) -> Unit,
             onClearSession: () -> Unit,
@@ -104,16 +105,21 @@ internal class VitroSignIn(private val main: Handler) {
                         done(HaToken.SignedOut("the panel moved to another Home Assistant"))
                         return@given
                     }
-                    if (result is HaToken.Ok && isCurrent()) {
-                        if (watch.changed(result) || (signInNumber != null && result.signIn != signInNumber.invoke())) {
-                            onClearSession()
-                            warm.token(null, null)
-                            onSignInChanged()
+                    if (result is HaToken.Ok) {
+                        val wrong = if (clientSignIn != null) {
+                            result.signIn != clientSignIn || (signInNumber != null && result.signIn != signInNumber.invoke())
+                        } else {
+                            watch?.changed(result) == true || (signInNumber != null && result.signIn != signInNumber.invoke())
+                        }
+                        if (wrong) {
+                            if (isCurrent()) { onClearSession(); warm.token(null, null); onSignInChanged() }
                             done(HaToken.Transient("sign_in_changed", result.signIn))
                             return@given
                         }
-                        onValid(result.token, result.signIn)
-                        warm.token(result.token, result.signIn)
+                        if (isCurrent()) {
+                            onValid(result.token, result.signIn)
+                            warm.token(result.token, result.signIn)
+                        }
                     } else if (result is HaToken.SignedOut && isCurrent()) {
                         warm.token(null, null)
                         val stale = signInNumber != null && result.signIn != null && result.signIn != signInNumber.invoke()

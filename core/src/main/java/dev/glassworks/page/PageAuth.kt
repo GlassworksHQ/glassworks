@@ -53,8 +53,15 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     @Volatile var home: String? = null
         private set
 
+    /** The sign-in number when the current page opened or loaded; stale messages from an earlier sign-in are ignored. */
+    @Volatile var signInNumber: Long = HaAuth.signInGeneration
+        private set
+
     /** A new page, for the home that's open now. */
-    fun pageOpened() { home = prefs.homeId; movedTo = null }
+    fun pageOpened() { home = prefs.homeId; signInNumber = HaAuth.signInGeneration; movedTo = null }
+
+    /** The page started loading under the current sign-in (panel reload or navigation after sign-in). */
+    fun pageLoaded() { signInNumber = HaAuth.signInGeneration }
 
     /** The page's home is still the open one: what it says may be kept. */
     val current: Boolean get() = home == null || home == prefs.homeId

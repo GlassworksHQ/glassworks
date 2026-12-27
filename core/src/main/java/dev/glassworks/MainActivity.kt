@@ -172,6 +172,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     /** When the unlocked Wi-Fi setup screen was last touched, on the clock that runs while asleep too. */
     private var wifiSetupTouchedAt = 0L
     private var offlineSince = 0L
+    private var authUnavailableSince = 0L
     private var lastSetupReasons: List<String> = emptyList()
     private var lastSetupStep: String? = null
     /**
@@ -617,6 +618,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun loadDashboard(home: Boolean = false) {
         OpeningTime.mark("load")
         if (addressing) return
+        pageAuth.pageLoaded()
         if (!home) firstDashboardView = null
         awaitingDashboardView = false
         fun go(url: String) = if (home) page?.loadHome(url) else page?.load(url)
@@ -772,6 +774,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val w = wifiStatus.snapshot()
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
+        val authUnavail = prefs.authUnavailable
+        if (!authUnavail) authUnavailableSince = 0L else if (authUnavailableSince == 0L) authUnavailableSince = now
         if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
         val steps = paneSteps.map(setupOverlay::paneFacts)
         val moved = HaAuth.movedAway
@@ -791,6 +795,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
             signedIn = HaAuth.signedIn,
             signinMoved = moved,
+            authUnavailableForMs = if (!authUnavail) 0L else now - authUnavailableSince,
             onAuthPage = FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase),
             signedOut = signedOutHere,
             usePanelLogin = usePanelLogin,
