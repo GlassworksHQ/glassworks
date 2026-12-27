@@ -93,6 +93,7 @@ class SetupOverlay(
     private val panesStep: PanesStep = PanesStep(setupPanes),
     /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
     private val shards: ShardsInSetup? = null,
+    warmLamp: SetupLamp? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -247,7 +248,7 @@ class SetupOverlay(
 
     // ---- the pieces
 
-    private val lamp = SetupLamp(context)
+    private val lamp = warmLamp ?: SetupLamp(context)
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
@@ -966,11 +967,6 @@ class SetupOverlay(
         finish(m, holdMs = 0) {}
         fading?.cancel()
         see(1f)
-    }
-
-    /** Give the lamp the time the engine takes to open, before the first layout. */
-    internal fun warmPlate(width: Int, height: Int) {
-        lamp.glass(width.toFloat(), height.toFloat(), StageShape.of(width / g.dp, height / g.dp, resources.configuration.fontScale))
     }
 
     /** Only this overlay's settled Done scene, never the window or the page under it. Kept in memory

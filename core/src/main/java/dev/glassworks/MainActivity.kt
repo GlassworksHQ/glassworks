@@ -79,6 +79,7 @@ import dev.glassworks.setup.PaneStepFacts
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
+import dev.glassworks.setup.SetupLamp
 import dev.glassworks.setup.SetupOverlay
 import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.setup.SetupSignals
@@ -411,6 +412,8 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }
         }
         val opening = lastNonConfigurationInstance as? SetupPrefs.Opening ?: SetupPrefs(this).takeOpening()
+        // Bake in parallel with the font read and view construction, in the lamp the plate will use.
+        val warmLamp = if (opening != null && screenLit()) SetupLamp(this).apply { warm(opening.light, wide, high) } else null
         if (opening == null) Backdrop.prewarm(wide, high)
         else window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt()))
         // The baked frame only lines up in the screen's original orientation (skip landscape bootRest when an ANY-orientation panel starts in portrait).
@@ -426,7 +429,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         loadingBar = LoadingBar(this)
         pageHold = PageHold(this)
         overlays = runtime.app.overlays(runtime, overlayHost)
-        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this)).apply {
+        setupOverlay = SetupOverlay(this, glassworks.frame, setupPanes, deviceSteps, glassworks.panesStep(this), glassworks.setupShards(this), warmLamp).apply {
             onUsePanel = ::onUsePanelLogin
             onManualUrl = ::onManualHaUrl
             onLookForHome = { if (!setupPreview) glassworks.discovery?.lookAgain() }
@@ -509,7 +512,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             openingAfterRestart = opening
             val model = setupModel(SetupState.decide(setupInputs()), SetupFlow.DONE, emptySet(), preview = false)
             setupOverlay.resume(model, opening.light, opening.shards, opening.name)
-            if (screenLit()) setupOverlay.warmPlate(wide, high)
         }
         (lastNonConfigurationInstance as? SetupOverlay.Typed)?.takeIf { !wifiSetupLocked() }?.let(setupOverlay::again)
         HaAuth.addListener(authListener)

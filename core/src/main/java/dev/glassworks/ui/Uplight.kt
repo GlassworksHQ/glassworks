@@ -499,7 +499,9 @@ class Uplight(context: Context) : View(context) {
     private var ready: Baked? = null
     private var prepareFailed = false
 
-    internal val preparing: Boolean get() = prepared != null && ready == null && !prepareFailed
+    // Placing the lamp can move the same unfinished job from prepared to baking before its first draw.
+    internal val preparing: Boolean get() = light == null &&
+        ((prepared != null && ready == null && !prepareFailed) || (baking != null && !failed))
 
     /** Keep one next picture off screen. If asked for while still baking, that same job finishes the change. */
     fun prepare(wash: UplightMath.Wash) {
