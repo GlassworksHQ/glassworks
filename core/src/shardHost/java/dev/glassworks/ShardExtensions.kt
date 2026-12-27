@@ -147,7 +147,7 @@ internal abstract class ShardExtensions(protected val runtime: Glassworks) : Pan
             version = version,
             installed = true,
             enabled = enabled,
-            running = pane != null,
+            running = pane?.isRunning == true,
             uses = uses,
             statusState = line?.let { stateWord(it.state) },
             statusText = line?.text,

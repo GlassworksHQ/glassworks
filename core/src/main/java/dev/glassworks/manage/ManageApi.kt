@@ -168,7 +168,7 @@ class ManageApi(
         if (more != null) {
             val required = more.requiredScope(req, params.strings)
             requireScope(req, caller, required)?.let { return it }
-            return answer(req, more.handle(req, by, params.strings))
+            return answer(req, more.handle(req, by, params.strings, redactForClient = caller is Caller.Client))
         }
 
         return when (req.path) {
@@ -195,11 +195,11 @@ class ManageApi(
             SETTINGS -> when (req.method) {
                 "GET" -> {
                     requireScope(req, caller, ManageScope.DIAGNOSTICS)?.let { return it }
-                    json(req, 200, settings(host.status(), req.query["section"], req.query["key"]))
+                    json(req, 200, settings(host.status(), req.query["section"], req.query["key"], redactValues = caller is Caller.Client))
                 }
                 "POST" -> {
                     requireScope(req, caller, ManageScope.SETTINGS)?.let { return it }
-                    change(req, params, by, caller.owner)
+                    change(req, params, by, caller)
                 }
                 else -> methodNotAllowed(req)
             }
@@ -225,9 +225,12 @@ class ManageApi(
                 ClientStore.Lookup.Revoked -> AuthResult.Denied(
                     error(req, 401, "token_revoked", manageText("manage.api.tokenRevoked"), BEARER_HEADER),
                 )
-                ClientStore.Lookup.AddressChanged -> AuthResult.Denied(
-                    error(req, 401, "ha_address_changed", ADDRESS_CHANGED, BEARER_HEADER),
-                )
+                ClientStore.Lookup.AddressChanged -> {
+                    enrollments.clear()
+                    AuthResult.Denied(
+                        error(req, 401, "ha_address_changed", ADDRESS_CHANGED, BEARER_HEADER),
+                    )
+                }
                 is ClientStore.Lookup.ServiceMismatch -> AuthResult.Denied(
                     error(req, 403, "service_mismatch", manageText("manage.api.serviceMismatch")),
                 )
@@ -324,7 +327,8 @@ class ManageApi(
             ?: return error(req, 422, "invalid_service", manageText("manage.api.invalidRequest"))
         val ttlMs = parseTtlMs(params["expires_in"])
             ?: return error(req, 422, "invalid_ttl", manageText("manage.api.invalidRequest"))
-        val (rawToken, client) = clients.create(name, scopes, admin.user.name, admin.haBase, ttlMs, service)
+        val (rawToken, client) = clients.createOrNull(name, scopes, admin.user.name, admin.haBase, ttlMs, service)
+            ?: return error(req, 500, "persistence_failed", manageText("manage.auth.temporary"))
         logApi("$by enrolled API client ${client.name} (${client.id}, scopes: ${scopes.map { it.wire }.sorted().joinToString(", ")})")
         return json(
             req, 201,
@@ -354,7 +358,12 @@ class ManageApi(
             ?: return error(req, 422, "invalid_service", manageText("manage.api.invalidRequest"))
         val ttlMs = parseTtlMs(params["expires_in"])
             ?: return error(req, 422, "invalid_ttl", manageText("manage.api.invalidRequest"))
-        val (pub, pollToken) = enrollments.start(name, scopes, ttlMs, service, req.remote ?: "unknown")
+        val started = enrollments.start(name, scopes, ttlMs, service, req.remote ?: "unknown")
+            ?: return error(
+                req, 429, "rate_limited", manageText("manage.api.enrollmentRateLimit"),
+                extra = mapOf("Retry-After" to (ENROLL_WINDOW_MS / 1000).toString()),
+            )
+        val (pub, pollToken) = started
         logApi("API client ${pub.name} requested enrollment (${pub.verificationCode}, scopes: ${scopes.map { it.wire }.sorted().joinToString(", ")})")
         return json(
             req, 202,
@@ -419,7 +428,7 @@ class ManageApi(
         if (raw.isNullOrBlank()) return ClientStore.DEFAULT_TTL_MS
         val seconds = raw.trim().toLongOrNull() ?: return null
         if (seconds <= 0) return null
-        return seconds * 1000L
+        return seconds.coerceAtMost(ClientStore.MAX_TTL_MS / 1000L) * 1000L
     }
 
     // ------------------------------------------------------------------ capabilities & diagnostics
@@ -605,10 +614,14 @@ class ManageApi(
     private fun readRawLogs(level: LogEntry.Level, source: String, query: String, limit: Int, sinceMs: Long?): List<LogEntry> {
         val store = log ?: return emptyList()
         val src = source.lowercase()
-        val raw = store.read(level = level, search = query, limit = maxOf(limit * 2, MAX_LOG_LIMIT + 1))
+        val q = query.trim().lowercase()
+        // Never pass user query into unredacted ManageLog.read (keepAdbKeys=true on disk): redact first, then filter.
+        val raw = store.read(level = level, search = "", limit = maxOf(limit * 4, 2_000))
         return raw.asSequence()
             .filter { sinceMs == null || it.timeMs >= sinceMs }
             .filter { src.isEmpty() || it.source.equals(src, ignoreCase = true) }
+            .map { it.copy(text = Redact.text(it.text, keepAdbKeys = false)) }
+            .filter { q.isEmpty() || it.text.lowercase().contains(q) || it.source.lowercase().contains(q) }
             .take(limit)
             .toList()
     }
@@ -667,7 +680,9 @@ class ManageApi(
     private fun shardDiagnosticFull(sd: ShardDiagnostic): JSONObject = shardDiagnosticSummary(sd).also { o ->
         sd.snapshot?.let { snap ->
             val fields = JSONObject()
-            for ((k, v) in snap.fields) fields.put(k, Redact.text(v, keepAdbKeys = false))
+            for ((k, v) in snap.fields) {
+                fields.put(k, if (Redact.isSensitiveKey(k)) "<removed>" else Redact.text(v, keepAdbKeys = false))
+            }
             o.put(
                 "diagnostics",
                 JSONObject()
@@ -700,12 +715,14 @@ class ManageApi(
         val item = found.item
         val resolvedKey = found.key
         val raw = f["value"].orEmpty().trim()
-        val currentMeta = item(resolvedKey, item)
+        val currentMeta = item(resolvedKey, item, redactValues = caller is Caller.Client)
         val currentJson = JSONObject()
             .also { o ->
-                if (currentMeta != null && currentMeta.has("value")) o.put("value", currentMeta.getString("value"))
-                if (currentMeta != null && currentMeta.has("shown")) o.put("shown", currentMeta.getString("shown"))
-                if (item is SettingsItem.SignIn) o.put("set", runCatching { item.isSet() }.getOrDefault(false))
+                if (currentMeta != null) {
+                    if (currentMeta.has("value")) o.put("value", currentMeta.getString("value"))
+                    if (currentMeta.has("shown")) o.put("shown", currentMeta.getString("shown"))
+                    if (currentMeta.has("set")) o.put("set", currentMeta.getBoolean("set"))
+                }
             }
         val canWrite = ManageScope.SETTINGS in caller.scopes
 
@@ -719,7 +736,7 @@ class ManageApi(
             .put("caller_permitted", canWrite)
             .put("current", currentJson)
 
-        val blocked = blockReason(section.id, item)
+        val blocked = blockReason(section.id, item, isClient = caller is Caller.Client)
         if (blocked != null) {
             return json(
                 req, 200,
@@ -787,29 +804,44 @@ class ManageApi(
         return json(req, 200, body)
     }
 
-    private fun change(req: HttpRequest, f: Params, by: String, owner: String): HttpResponse {
+    private fun change(req: HttpRequest, f: Params, by: String, caller: Caller): HttpResponse {
+        val owner = caller.owner
         if (f["section"] == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE")) return shardsUnavailable(req)
         val status = host.status()
-        val section = copySections(status).firstOrNull { it.id == f["section"] }
+        val sectionId = f["section"].orEmpty()
+        val section = copySections(status).firstOrNull { it.id == sectionId }
         // By its copy key, the same on every panel (`key`); or, asked for by its titles in this panel's language, by its
         // path (`path`). Each is looked for in its own space: a title path never stands for another item's key.
         val key = f["key"].orEmpty()
         val path = f["path"]
+        val raw = f["value"].orEmpty().trim()
+        val requestId = ApiIdempotency.validId(req.headers["idempotency-key"] ?: f["request_id"])
         val found = section?.let { s -> copyItems(s).firstOrNull { if (path != null) it.path == path else it.key == key } }
-            ?: return json(
+        if (found == null) {
+            // Replay an already-completed write even if the setting later disappeared or was disabled.
+            if (requestId != null) {
+                val fallbackFp = ApiIdempotency.fingerprint("POST", SETTINGS, sectionId, path ?: key, raw)
+                when (val seen = idempotency.lookup(owner, requestId, fallbackFp)) {
+                    is ApiIdempotency.Result.Hit -> return json(req, seen.status, JSONObject(seen.body.toString()).put("replayed", true))
+                    ApiIdempotency.Result.Conflict -> return error(req, 409, "idempotency_conflict", manageText("manage.api.idempotencyConflict"))
+                    ApiIdempotency.Result.Miss -> Unit
+                }
+            }
+            return json(
                 req, 404,
                 JSONObject()
                     .put("code", "setting_missing")
                     .put("problem", manageText("manage.api.missing"))
                     .put("missing", true),
             )
+        }
         val item = found.item
         val resolvedKey = found.key
         val askKey = if (path != null && key.isEmpty()) resolvedKey else key
-        val blocked = blockReason(section.id, item)
+        val blocked = blockReason(section.id, item, isClient = caller is Caller.Client)
         if (blocked != null) {
             return json(
-                req, 422,
+                req, if (blocked.code == "ha_admin_required") 403 else 422,
                 JSONObject()
                     .put("code", blocked.code)
                     .put("panel_step_required", blocked.panelStepRequired)
@@ -817,24 +849,6 @@ class ManageApi(
             )
         }
 
-        val raw = f["value"].orEmpty().trim()
-        val requestId = ApiIdempotency.validId(req.headers["idempotency-key"] ?: f["request_id"])
-        val fingerprint = requestId?.let { ApiIdempotency.fingerprint("POST", SETTINGS, section.id, resolvedKey, raw) }
-        if (requestId != null && fingerprint != null) {
-            when (val seen = idempotency.lookup(owner, requestId, fingerprint)) {
-                is ApiIdempotency.Result.Hit -> {
-                    val replay = JSONObject(seen.body.toString()).put("replayed", true)
-                    return json(req, seen.status, replay)
-                }
-                ApiIdempotency.Result.Conflict -> {
-                    return error(req, 409, "idempotency_conflict", manageText("manage.api.idempotencyConflict"))
-                }
-                ApiIdempotency.Result.Miss -> Unit
-            }
-        }
-
-        val beforeItem = item(resolvedKey, item)
-        val beforeValue = beforeItem?.optString("value")
         val validated = SettingsChange.validate(item, raw)
         if (validated is SettingsChange.Validation.Invalid) {
             logApi("$by couldn't change ${what(section, resolvedKey)}: ${validated.problem}")
@@ -845,81 +859,98 @@ class ManageApi(
                     .put("problem", validated.problem),
             )
         }
-        val normalized = (validated as SettingsChange.Validation.Ok).normalized
+        val ok = validated as SettingsChange.Validation.Ok
+        val normalized = ok.normalized
 
-        val what = what(section, askKey)
-        val q = question(item, normalized)
-        if (q != null) {
-            val answerToken = f["answer"]
-            val state = verifyAnswer(answerToken, owner, section.id, askKey, raw)
-                .let { if (it != AnswerState.OK && normalized != raw) verifyAnswer(answerToken, owner, section.id, askKey, normalized) else it }
-            if (state != AnswerState.OK) {
-                val (freshId, expiresAt) = issueAsk(owner, section.id, askKey, normalized)
-                val askObj = JSONObject()
-                    .put("title", q.title)
-                    .put("detail", q.detail)
-                    .put("action", q.action)
-                    .put("id", freshId)
-                    .also { if (expiresAt != null) it.put("expires_at", isoUtc(expiresAt)) }
-                val body = JSONObject().put("ask", askObj)
-                when (state) {
-                    AnswerState.MISSING -> body.put("code", "confirmation_required").put("status", "approval_required")
-                    AnswerState.EXPIRED -> body.put("code", "approval_expired").put("status", "approval_expired")
-                        .put("problem", manageText("manage.api.approvalExpired"))
-                    AnswerState.MISMATCH -> body.put("code", "approval_mismatch").put("status", "approval_mismatch")
-                        .put("problem", manageText("manage.api.approvalMismatch"))
-                    AnswerState.OK -> Unit
-                }
-                return json(req, 409, body)
-            }
-        }
-
-        if (beforeValue == normalized) {
-            val body = JSONObject()
-                .put("ok", true)
-                .put("status", "unchanged")
-                .put("changed", false)
-                .put("restart", false)
-                .put("section", section.id)
-                .put("key", resolvedKey)
-                .put("value", normalized)
-                .put("shown", beforeItem.optString("shown"))
-            if (requestId != null && fingerprint != null) idempotency.record(owner, requestId, fingerprint, 200, body)
-            return json(req, 200, body)
-        }
-
-        val problem = apply(item, raw)
-        return when (problem) {
-            pending -> {
-                logApi("$by changed $what (still applying)")
-                val body = JSONObject()
-                    .put("pending", true)
-                    .put("status", "pending")
-                    .put("section", section.id)
-                    .put("key", resolvedKey)
-                if (requestId != null && fingerprint != null) idempotency.record(owner, requestId, fingerprint, 202, body)
-                json(req, 202, body)
-            }
-            null -> {
-                logApi("$by changed $what")
-                val afterItem = item(resolvedKey, item)
+        fun runChange(): Triple<Int, JSONObject, Boolean> {
+            val beforeItem = item(resolvedKey, item)
+            val beforeValue = beforeItem?.optString("value")
+            // Do not skip Text setters on value equality: a failed sound URL can still be displayed as current value.
+            if (item !is SettingsItem.Text && beforeValue == normalized) {
                 val body = JSONObject()
                     .put("ok", true)
-                    .put("status", "applied")
-                    .put("changed", true)
-                    .put("restart", SettingsChange.restarts(item))
+                    .put("status", "unchanged")
+                    .put("changed", false)
+                    .put("restart", false)
                     .put("section", section.id)
                     .put("key", resolvedKey)
-                    .put("value", afterItem?.optString("value") ?: normalized)
-                    .put("shown", afterItem?.optString("shown") ?: validated.shown)
-                if (requestId != null && fingerprint != null) idempotency.record(owner, requestId, fingerprint, 200, body)
-                json(req, 200, body)
+                    .put("value", normalized)
+                    .put("shown", beforeItem.optString("shown"))
+                return Triple(200, body, true)
             }
-            else -> {
-                logApi("$by couldn't change $what: $problem")
-                json(req, 422, JSONObject().put("code", "apply_failed").put("problem", problem))
+
+            val what = what(section, askKey)
+            val q = question(item, normalized)
+            if (q != null) {
+                val state = verifyAnswer(f["answer"], owner, section.id, askKey, normalized)
+                if (state != AnswerState.OK) {
+                    val (freshId, expiresAt) = issueAsk(owner, section.id, askKey, normalized)
+                    val askObj = JSONObject()
+                        .put("title", q.title)
+                        .put("detail", q.detail)
+                        .put("action", q.action)
+                        .put("id", freshId)
+                        .also { if (expiresAt != null) it.put("expires_at", isoUtc(expiresAt)) }
+                    val body = JSONObject().put("ask", askObj)
+                    when (state) {
+                        AnswerState.MISSING -> body.put("code", "confirmation_required").put("status", "approval_required")
+                        AnswerState.EXPIRED -> body.put("code", "approval_expired").put("status", "approval_expired")
+                            .put("problem", manageText("manage.api.approvalExpired"))
+                        AnswerState.MISMATCH -> body.put("code", "approval_mismatch").put("status", "approval_mismatch")
+                            .put("problem", manageText("manage.api.approvalMismatch"))
+                        AnswerState.OK -> Unit
+                    }
+                    return Triple(409, body, false)
+                }
+            }
+
+            val problem = apply(item, normalized)
+            return when (problem) {
+                pending -> {
+                    logApi("$by changed $what (still applying)")
+                    val body = JSONObject()
+                        .put("pending", true)
+                        .put("status", "pending")
+                        .put("section", section.id)
+                        .put("key", resolvedKey)
+                    Triple(202, body, false)
+                }
+                null -> {
+                    logApi("$by changed $what")
+                    val afterItem = item(resolvedKey, item, redactValues = caller is Caller.Client)
+                    val body = JSONObject()
+                        .put("ok", true)
+                        .put("status", "applied")
+                        .put("changed", true)
+                        .put("restart", SettingsChange.restarts(item))
+                        .put("section", section.id)
+                        .put("key", resolvedKey)
+                        .put("value", afterItem?.optString("value") ?: normalized)
+                        .put("shown", afterItem?.optString("shown") ?: ok.shown)
+                    Triple(200, body, true)
+                }
+                else -> {
+                    logApi("$by couldn't change $what: $problem")
+                    Triple(422, JSONObject().put("code", "apply_failed").put("problem", problem), false)
+                }
             }
         }
+
+        if (requestId == null) {
+            val (code, body, _) = runChange()
+            return json(req, code, body)
+        }
+        val fingerprint = ApiIdempotency.fingerprint("POST", SETTINGS, section.id, resolvedKey, normalized)
+        return idempotency.execute(
+            owner = owner,
+            requestId = requestId,
+            fingerprint = fingerprint,
+            onHit = { statusCode, body -> json(req, statusCode, JSONObject(body.toString()).put("replayed", true)) },
+            onConflict = { error(req, 409, "idempotency_conflict", manageText("manage.api.idempotencyConflict")) },
+            onPersistenceFailed = { error(req, 500, "persistence_failed", manageText("manage.auth.temporary")) },
+            action = ::runChange,
+            onResult = { statusCode, body -> json(req, statusCode, body) },
+        )
     }
 
     private fun issueAsk(owner: String, section: String, key: String, value: String): Pair<String, Long?> =
@@ -933,7 +964,7 @@ class ManageApi(
 
     private data class BlockReason(val code: String, val problem: String, val panelStepRequired: Boolean)
 
-    private fun blockReason(sectionId: String, item: SettingsItem): BlockReason? = when {
+    private fun blockReason(sectionId: String, item: SettingsItem, isClient: Boolean = false): BlockReason? = when {
         sectionId == SHARDS_PAGE && refusesShardPost("/$SHARDS_PAGE") ->
             BlockReason("shards_unavailable", manageText("manage.shards.unavailable"), panelStepRequired = false)
         item is SettingsItem.SignIn ->
@@ -945,6 +976,8 @@ class ManageApi(
             manageText("manage.api.local"),
             panelStepRequired = true,
         )
+        isClient && item is SettingsItem.Text && item.copyKey == trustedHttpHostsKey() ->
+            BlockReason("ha_admin_required", manageText("manage.api.clientsAdminOnly"), panelStepRequired = false)
         isPerPanel(item) ->
             BlockReason("per_panel_protected", PER_PANEL, panelStepRequired = true)
         else -> null
@@ -1035,6 +1068,8 @@ class ManageApi(
         private val BEARER_HEADER = mapOf("WWW-Authenticate" to "Bearer")
         private const val HA_TILE_LABEL = "Home Assistant"
 
+        private fun trustedHttpHostsKey(): String = dev.glassworks.settings.settingsText("settings.dashboard.hosts")
+
         val REFUSED: String get() = manageText("manage.api.refused")
         val NO_HA: String get() = manageText("manage.api.address")
         val PER_PANEL: String get() = manageText("manage.api.perPanel")
@@ -1103,21 +1138,21 @@ class ManageApi(
         }
 
         /** Every section with something to change, and its items, as [item] lists them. Optional [sectionFilter] and [keyFilter]. */
-        fun settings(status: PanelStatus, sectionFilter: String? = null, keyFilter: String? = null): JSONObject = JSONObject()
+        fun settings(status: PanelStatus, sectionFilter: String? = null, keyFilter: String? = null, redactValues: Boolean = false): JSONObject = JSONObject()
             .put("api", VERSION).put("name", status.name).put("frame", status.frame).put("version", status.version)
             .put("sections", JSONArray().also { out ->
                 for (s in copySections(status)) {
                     if (!sectionFilter.isNullOrEmpty() && s.id != sectionFilter) continue
                     val items = copyItems(s).mapNotNull { row ->
                         if (!keyFilter.isNullOrEmpty() && row.key != keyFilter && row.path != keyFilter) return@mapNotNull null
-                        item(row.key, row.item)?.also { if (row.path != row.key) it.put("path", row.path) }
+                        item(row.key, row.item, redactValues)?.also { if (row.path != row.key) it.put("path", row.path) }
                     }
                     if (items.isNotEmpty()) out.put(JSONObject().put("id", s.id).put("title", s.title).put("items", JSONArray(items)))
                 }
             })
 
         /** One changeable item, or null for an action or one whose value can't be read now. */
-        fun item(key: String, i: SettingsItem): JSONObject? = runCatching {
+        fun item(key: String, i: SettingsItem, redactValues: Boolean = false): JSONObject? = runCatching {
             val o = JSONObject().put("key", key).put("title", SettingsChange.titleOf(i))
             when (i) {
                 is SettingsItem.Switch -> i.value().let { on ->
@@ -1146,10 +1181,16 @@ class ManageApi(
                     .put("options", JSONArray(i.options().map { (id, name) -> JSONArray(listOf(id, name)) }))
                     .put("writable", !i.perPanel)
                     .also { if (i.perPanel) it.put("copy", false).put("local_only", true).put("reason_code", "per_panel_protected") }
-                is SettingsItem.Text -> o.put("kind", "text").put("value", i.value()).put("shown", SettingsChange.shown(i))
-                    .put("restarts", i.restartsApp)
-                    .put("writable", !i.perPanel)
-                    .also { if (i.perPanel) it.put("copy", false).put("local_only", true).put("reason_code", "per_panel_protected") }
+                is SettingsItem.Text -> {
+                    val v = i.value().let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
+                    val sh = SettingsChange.shown(i).let { if (redactValues) Redact.text(it, keepAdbKeys = false) else it }
+                    val adminOnly = redactValues && i.copyKey == trustedHttpHostsKey()
+                    o.put("kind", "text").put("value", v).put("shown", sh)
+                        .put("restarts", i.restartsApp)
+                        .put("writable", !i.perPanel && !adminOnly)
+                        .also { if (i.perPanel) it.put("copy", false).put("local_only", true).put("reason_code", "per_panel_protected") }
+                        .also { if (adminOnly) it.put("reason_code", "ha_admin_required") }
+                }
                 // The panel's PIN is only its own: not in the API, so not in Copy settings or a backup either.
                 is SettingsItem.SignIn -> if (i.digits != null) return@runCatching null else o.put("kind", "sign-in")
                     .put("set", i.isSet())

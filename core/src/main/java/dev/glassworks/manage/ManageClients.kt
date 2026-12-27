@@ -107,31 +107,35 @@ class ClientStore(
     }
 
     private val clients = LinkedHashMap<String, ManageClient>()
-    /** Bounded set of recently revoked token hashes so immediate retries get a distinct `token_revoked` code. */
+    /** Bounded sets of recently invalidated token hashes so retries keep returning distinct error codes. */
     private val recentlyRevoked = LinkedHashSet<String>()
+    private val recentlyExpired = LinkedHashSet<String>()
+    private val recentlyAddressChanged = LinkedHashSet<String>()
+    private var lastObservedHa: String? = null
+    private var hasObservedHa = false
 
     init { load() }
 
     /**
-     * Enrolls a new client for [haBase] and returns `(rawToken, client)`. The raw token is returned once and never
-     * stored; only its SHA-256 hash is kept.
+     * Enrolls a new client for [haBase] and returns `(rawToken, client)`, or `null` if persisting to disk failed.
+     * The raw token is returned once and never stored; only its SHA-256 hash is kept.
      */
     @Synchronized
-    fun create(
+    fun createOrNull(
         name: String,
         scopes: Set<ManageScope>,
         approvedBy: String,
         haBase: String?,
         ttlMs: Long = DEFAULT_TTL_MS,
         service: String = DEFAULT_SERVICE,
-    ): Pair<String, ManageClient> {
+    ): Pair<String, ManageClient>? {
         val cleanName = sanitizeName(name)
         require(cleanName != null)
         require(scopes.isNotEmpty())
         val cleanService = sanitizeService(service)
         require(cleanService != null)
         val normalizedHa = normalizeHa(haBase)
-        endOthers(normalizedHa)
+        syncHaBase(normalizedHa)
         val now = clock()
         val boundedTtl = ttlMs.coerceIn(MIN_TTL_MS, MAX_TTL_MS)
         val raw = TOKEN_PREFIX + randomToken(32)
@@ -147,12 +151,42 @@ class ClientStore(
             expiresMs = now + boundedTtl,
             haBase = normalizedHa,
         )
+        val evicted = ArrayList<ManageClient>()
         clients[client.key] = client
         while (clients.size > maxClients) {
-            clients.remove(clients.values.minByOrNull { it.lastUsedMs }!!.key)
+            val victim = clients.values.minByOrNull { it.lastUsedMs }!!
+            clients.remove(victim.key)
+            evicted += victim
         }
-        save()
+        if (!save()) {
+            clients.remove(client.key)
+            for (v in evicted) clients[v.key] = v
+            return null
+        }
         return raw to client
+    }
+
+    /** Enrolls a new client for [haBase] (throws if persistence fails; API callers use [createOrNull]). */
+    @Synchronized
+    fun create(
+        name: String,
+        scopes: Set<ManageScope>,
+        approvedBy: String,
+        haBase: String?,
+        ttlMs: Long = DEFAULT_TTL_MS,
+        service: String = DEFAULT_SERVICE,
+    ): Pair<String, ManageClient> =
+        createOrNull(name, scopes, approvedBy, haBase, ttlMs, service) ?: error("Could not persist client")
+
+    /** Observes [haBase] and invalidates any clients bound to a previous address. Returns true if the address changed. */
+    @Synchronized
+    fun syncHaBase(haBase: String?): Boolean {
+        val normalized = normalizeHa(haBase)
+        val changed = hasObservedHa && lastObservedHa != normalized
+        hasObservedHa = true
+        lastObservedHa = normalized
+        val removed = endOthers(normalized)
+        return changed || removed
     }
 
     /** Verifies a bearer [token] locally for [haBase] and optional [requiredService]. */
@@ -163,15 +197,18 @@ class ClientStore(
         val normalizedHa = normalizeHa(haBase)
         val existing = clients[hash]
         if (existing != null && existing.haBase != normalizedHa) {
-            endOthers(normalizedHa)
+            syncHaBase(normalizedHa)
             return Lookup.AddressChanged
         }
-        endOthers(normalizedHa)
+        syncHaBase(normalizedHa)
         if (hash in recentlyRevoked) return Lookup.Revoked
+        if (hash in recentlyAddressChanged) return Lookup.AddressChanged
+        if (hash in recentlyExpired) return Lookup.Expired
         val client = clients[hash] ?: return Lookup.Unknown
         val now = clock()
         if (now >= client.expiresMs) {
             clients.remove(hash)
+            remember(recentlyExpired, hash)
             save()
             return Lookup.Expired
         }
@@ -188,9 +225,16 @@ class ClientStore(
     @Synchronized
     fun list(haBase: String?): List<ManageClient> {
         val normalizedHa = normalizeHa(haBase)
-        endOthers(normalizedHa)
+        syncHaBase(normalizedHa)
         val now = clock()
-        if (clients.values.removeAll { now >= it.expiresMs }) save()
+        val expired = clients.values.filter { now >= it.expiresMs }
+        if (expired.isNotEmpty()) {
+            for (c in expired) {
+                clients.remove(c.key)
+                remember(recentlyExpired, c.key)
+            }
+            save()
+        }
         return clients.values.sortedByDescending { it.lastUsedMs }
     }
 
@@ -199,7 +243,7 @@ class ClientStore(
     fun revoke(id: String): SessionStore.Revoked {
         val target = clients.values.firstOrNull { it.id == id } ?: return SessionStore.Revoked.NONE
         clients.remove(target.key)
-        rememberRevoked(target.key)
+        remember(recentlyRevoked, target.key)
         return if (saveOrDelete()) SessionStore.Revoked.DONE else SessionStore.Revoked.NOT_SAVED
     }
 
@@ -207,21 +251,25 @@ class ClientStore(
     @Synchronized
     fun revokeAll(): Pair<Set<String>, SessionStore.Revoked> {
         val ids = clients.values.mapTo(HashSet()) { it.id }
-        for (k in clients.keys) rememberRevoked(k)
+        for (k in clients.keys) remember(recentlyRevoked, k)
         clients.clear()
         return ids to if (saveOrDelete()) SessionStore.Revoked.DONE else SessionStore.Revoked.NOT_SAVED
     }
 
-    private fun rememberRevoked(hash: String) {
-        recentlyRevoked += hash
-        while (recentlyRevoked.size > MAX_REVOKED_MEMORY) recentlyRevoked.remove(recentlyRevoked.first())
+    private fun remember(set: LinkedHashSet<String>, hash: String) {
+        set += hash
+        while (set.size > MAX_REVOKED_MEMORY) set.remove(set.first())
     }
 
-    private fun endOthers(normalizedHa: String?) {
+    private fun endOthers(normalizedHa: String?): Boolean {
         val removed = clients.values.filter { it.haBase != normalizedHa }
-        if (removed.isEmpty()) return
-        for (c in removed) clients.remove(c.key)
+        if (removed.isEmpty()) return false
+        for (c in removed) {
+            clients.remove(c.key)
+            remember(recentlyAddressChanged, c.key)
+        }
         saveOrDelete()
+        return true
     }
 
     private fun saveOrDelete(): Boolean {
@@ -365,6 +413,7 @@ class PendingEnrollments(
         var state: State = State.PENDING,
         var issuedClient: ManageClient? = null,
         var issuedToken: String? = null,
+        var revokeOrphan: (() -> Unit)? = null,
     )
 
     sealed class PollResult {
@@ -377,7 +426,7 @@ class PendingEnrollments(
 
     private val entries = LinkedHashMap<String, Entry>()
 
-    /** Starts a new pending enrollment request. Returns `(publicRequest, pollToken)`. */
+    /** Starts a new pending enrollment request. Returns `(publicRequest, pollToken)`, or `null` if full of approved entries awaiting pickup. */
     @Synchronized
     fun start(
         name: String,
@@ -385,10 +434,14 @@ class PendingEnrollments(
         ttlMs: Long,
         service: String,
         remote: String,
-    ): Pair<PublicRequest, String> {
+    ): Pair<PublicRequest, String>? {
         prune()
         while (entries.size >= maxPending) {
-            entries.remove(entries.values.minByOrNull { it.createdMs }!!.id)
+            // Never evict APPROVED entries awaiting one-shot token pickup: drop DENIED first, then oldest PENDING.
+            val victim = entries.values.filter { it.state == State.DENIED }.minByOrNull { it.createdMs }
+                ?: entries.values.filter { it.state == State.PENDING }.minByOrNull { it.createdMs }
+                ?: return null
+            entries.remove(victim.id)
         }
         val now = clock()
         val id = randomToken(12)
@@ -429,10 +482,11 @@ class PendingEnrollments(
         prune()
         val entry = entries[requestId]?.takeIf { it.state == State.PENDING } ?: return null
         val granted = scopesOverride?.takeIf { it.isNotEmpty() } ?: entry.scopes
-        val (raw, client) = store.create(entry.name, granted, approvedBy, haBase, entry.ttlMs, entry.service)
+        val (raw, client) = store.createOrNull(entry.name, granted, approvedBy, haBase, entry.ttlMs, entry.service) ?: return null
         entry.state = State.APPROVED
         entry.issuedClient = client
         entry.issuedToken = raw
+        entry.revokeOrphan = { store.revoke(client.id) }
         entry.expiresMs = clock() + pickupMs
         return client
     }
@@ -457,6 +511,7 @@ class PendingEnrollments(
         }
         if (now >= entry.expiresMs) {
             entries.remove(requestId)
+            if (entry.state == State.APPROVED) entry.revokeOrphan?.invoke()
             return PollResult.Expired
         }
         return when (entry.state) {
@@ -474,15 +529,21 @@ class PendingEnrollments(
         }
     }
 
-    /** Clears all pending requests (on factory reset or HA address change). */
+    /** Clears all pending requests (on factory reset or HA address change), revoking any uncollected approved clients. */
     @Synchronized
     fun clear() {
+        val orphans = entries.values.filter { it.state == State.APPROVED }.mapNotNull { it.revokeOrphan }
         entries.clear()
+        orphans.forEach { it() }
     }
 
     private fun prune() {
         val now = clock()
-        entries.values.removeAll { now >= it.expiresMs }
+        val expired = entries.values.filter { now >= it.expiresMs }
+        for (e in expired) {
+            entries.remove(e.id)
+            if (e.state == State.APPROVED) e.revokeOrphan?.invoke()
+        }
     }
 
     private fun Entry.toPublic() = PublicRequest(id, name, scopes, service, ttlMs, verificationCode, remote, createdMs, expiresMs)

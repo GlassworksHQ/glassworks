@@ -26,7 +26,8 @@ class ShardDiagnosticsStoreTest {
         many["leaked_client"] = "gwc_0123456789abcdef0123456789abcdef"
         many["BAD KEY!"] = "dropped"
         many["a_long_value"] = "x".repeat(300)
-        for (i in 1..40) many["z_%02d".format(i)] = "v$i"
+        many["password"] = "fictional-short-password"
+        for (i in 1..40) many["z_%02d".format(java.util.Locale.ROOT, i)] = "v$i"
 
         store.publish(
             ShardDiagnostics.Snapshot(
@@ -50,7 +51,19 @@ class ShardDiagnosticsStoreTest {
         assertTrue(snap.fields.values.none { "super-secret-value" in it })
         assertTrue(snap.fields.values.none { "eyJhbGciOiJIUzI1NiJ9" in it })
         assertTrue(snap.fields.values.none { "gwc_0123456789abcdef" in it })
+        assertEquals("<removed>", snap.fields["password"])
         assertTrue(snap.fields["a_long_value"]!!.length <= ShardDiagnostics.MAX_VALUE_LENGTH)
+
+        // Summary-only truncation sets truncated=true even with zero fields.
+        store.publish(
+            ShardDiagnostics.Snapshot(
+                schemaVersion = 1,
+                state = ShardStatus.State.OK,
+                summary = "s".repeat(ShardDiagnostics.MAX_SUMMARY_LENGTH + 5),
+                fields = emptyMap(),
+            ),
+        )
+        assertTrue(store.current!!.truncated)
     }
 
     @Test fun `stop clears diagnostics and ignores later publishes`() {

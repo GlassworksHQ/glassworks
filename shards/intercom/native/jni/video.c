@@ -16,6 +16,7 @@ _Static_assert(_Generic(&stream_rtp_sock, struct rtp_sock *(*)(const struct stre
 	"Check baresip's stream_rtp_sock API before upgrading (mode 0 receive size)");
 
 struct viddec_state {
+	struct le le;
 	const struct video *video;
 	struct sdp_format *format;
 	struct avc_rx *rx;
@@ -25,6 +26,8 @@ struct viddec_state {
 	uint64_t last_stats_ms;
 	bool drop_reported;
 };
+
+static struct list decoders = LIST_INIT;
 
 static const char *call_id_for_video(const struct video *video)
 {
@@ -64,10 +67,20 @@ void intercom_display(const struct video *video, struct renderer *renderer)
 	++generation;
 }
 
+void intercom_video_flush(const struct video *video)
+{
+	if (!video) return;
+	for (struct le *le = list_head(&decoders); le; le = le->next) {
+		struct viddec_state *dec = le->data;
+		if (dec->video == video) report_stats(dec, true);
+	}
+}
+
 static void decoder_close(void *arg)
 {
 	struct viddec_state *dec = arg;
 	report_stats(dec, true);
+	list_unlink(&dec->le);
 	mem_deref(dec->format);
 	mem_deref(dec->rx);
 }
@@ -87,6 +100,7 @@ static int decoder_open(struct viddec_state **out, const struct vidcodec *vc,
 	struct viddec_state *dec = mem_zalloc(sizeof(*dec), decoder_close);
 	if (!dec) return ENOMEM;
 	dec->video = video;
+	list_append(&decoders, &dec->le, dec);
 	*out = dec;
 	return 0;
 }

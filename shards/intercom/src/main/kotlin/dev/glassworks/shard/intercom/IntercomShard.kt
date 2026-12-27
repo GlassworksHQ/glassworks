@@ -521,7 +521,7 @@ class IntercomShard(
         }
         val callState = calls?.state?.word ?: Calls.State.Idle.word
         val diagState = when {
-            regStatus is Status.Failed || regStatus is Status.Unavailable || video.isProblem -> ShardStatus.State.PROBLEM
+            regStatus is Status.Failed || regStatus is Status.Unavailable || (regStatus is Status.NotSetUp && panels == null) || video.isProblem -> ShardStatus.State.PROBLEM
             regStatus is Status.Registering || callState == "ringing" || callState == "calling" -> ShardStatus.State.WORKING
             else -> ShardStatus.State.OK
         }
@@ -549,9 +549,14 @@ class IntercomShard(
             "video_diagnosis" to video.diagnosis,
         )
         if (regStatus is Status.Failed && regStatus.why.isNotBlank()) {
-            fields["sip_registration_detail"] = regStatus.why.take(60)
+            val cleaned = regStatus.why.replace(SIP_URI, "<sip-uri>").take(60)
+            fields["sip_registration_detail"] = cleaned
         }
-        shard.diagnostics.publish(ShardDiagnostics.Snapshot(DIAGNOSTICS_SCHEMA, diagState, summary, fields))
+        try {
+            shard.diagnostics.publish(ShardDiagnostics.Snapshot(DIAGNOSTICS_SCHEMA, diagState, summary, fields))
+        } catch (_: LinkageError) {
+            // Earlier apiVersion=2 dev host without ShardContext.diagnostics: keep Intercom running without failing start.
+        }
     }
 
     /**
@@ -587,5 +592,6 @@ class IntercomShard(
         const val EXPIRE_EVERY_S = 5L
         const val BIND_MAX_S = 60L
         const val DIAGNOSTICS_SCHEMA = 1
+        val SIP_URI = Regex("(?i)\\bsips?:[^\\s;>]+")
     }
 }

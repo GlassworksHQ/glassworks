@@ -726,6 +726,20 @@ class CallsTest {
         assertFalse(calls.diagnostics.isProblem)
         assertEquals(640, calls.diagnostics.width)
         assertEquals(480, calls.diagnostics.height)
+
+        // Decoder reconfiguration resets firstFrameDisplayed; surface detach clears surfaceAttached.
+        sip.send(SipEvent.VideoSize("c-vid", 1280, 720))
+        assertFalse(calls.diagnostics.firstFrameDisplayed)
+        screenVideo!!.detach(display)
+        settle()
+        assertFalse(calls.diagnostics.surfaceAttached)
+        assertEquals("surface_not_attached", calls.diagnostics.diagnosis)
+
+        // Trailing decoder_close video stats after Closed still update the retained last-call snapshot.
+        sip.send(SipEvent.Closed("c-vid", ""))
+        assertEquals("last", calls.diagnostics.scope)
+        sip.send(SipEvent.VideoStats("c-vid", packetsReceived = 50, packetsDropped = 25))
+        assertEquals(50L, calls.diagnostics.packetsReceived)
         display.release()
     }
 

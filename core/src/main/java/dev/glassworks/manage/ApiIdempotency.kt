@@ -41,8 +41,66 @@ class ApiIdempotency(
     )
 
     private val entries = LinkedHashMap<String, Entry>()
+    private val keyLocks = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     init { load() }
+
+    /**
+     * Runs [action] serialized per `(owner, requestId)` so concurrent retries with the same key cannot double-apply.
+     * Writes a durable in-flight reservation before mutating so unwritable storage fails cleanly before any change.
+     * Stored response bodies are redacted via [Redact.text] before writing to disk.
+     */
+    fun <T> execute(
+        owner: String,
+        requestId: String,
+        fingerprint: String,
+        onHit: (Int, JSONObject) -> T,
+        onConflict: () -> T,
+        onPersistenceFailed: () -> T,
+        action: () -> Triple<Int, JSONObject, Boolean>,
+        onResult: (Int, JSONObject) -> T,
+    ): T {
+        val k = compositeKey(owner, requestId)
+        val lock = keyLocks.computeIfAbsent(k) { Any() }
+        return synchronized(lock) {
+            when (val seen = lookup(owner, requestId, fingerprint)) {
+                is Result.Hit -> onHit(seen.status, seen.body)
+                Result.Conflict -> onConflict()
+                Result.Miss -> {
+                    if (!reserve(owner, requestId, fingerprint)) return@synchronized onPersistenceFailed()
+                    val (status, body, persist) = action()
+                    if (persist) {
+                        val safe = redactJson(body)
+                        if (!record(owner, requestId, fingerprint, status, safe)) return@synchronized onPersistenceFailed()
+                        onResult(status, safe)
+                    } else {
+                        unreserve(owner, requestId)
+                        onResult(status, body)
+                    }
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun reserve(owner: String, requestId: String, fingerprint: String): Boolean {
+        prune()
+        val k = compositeKey(owner, requestId)
+        val snapshot = LinkedHashMap(entries)
+        entries[k] = Entry(k, fingerprint, 202, JSONObject().put("pending", true).put("status", "pending").toString(), clock())
+        while (entries.size > maxEntries) entries.remove(entries.keys.first())
+        if (!save()) {
+            entries.clear()
+            entries.putAll(snapshot)
+            return false
+        }
+        return true
+    }
+
+    @Synchronized
+    private fun unreserve(owner: String, requestId: String) {
+        if (entries.remove(compositeKey(owner, requestId)) != null) save()
+    }
 
     @Synchronized
     fun lookup(owner: String, requestId: String, fingerprint: String): Result {
@@ -55,18 +113,35 @@ class ApiIdempotency(
     }
 
     @Synchronized
-    fun record(owner: String, requestId: String, fingerprint: String, status: Int, body: JSONObject) {
+    fun record(owner: String, requestId: String, fingerprint: String, status: Int, body: JSONObject): Boolean {
         prune()
         val k = compositeKey(owner, requestId)
+        val snapshot = LinkedHashMap(entries)
         entries.remove(k)
-        entries[k] = Entry(k, fingerprint, status, body.toString(), clock())
+        entries[k] = Entry(k, fingerprint, status, redactJson(body).toString(), clock())
         while (entries.size > maxEntries) entries.remove(entries.keys.first())
-        save()
+        if (!save()) {
+            entries.clear()
+            entries.putAll(snapshot)
+            return false
+        }
+        return true
+    }
+
+    private fun redactJson(body: JSONObject): JSONObject {
+        val copy = JSONObject(body.toString())
+        for (key in listOf("value", "shown", "problem")) {
+            if (copy.has(key) && copy.opt(key) is String) {
+                copy.put(key, Redact.text(copy.getString(key), keepAdbKeys = false))
+            }
+        }
+        return copy
     }
 
     @Synchronized
     fun clear() {
         entries.clear()
+        keyLocks.clear()
         val f = file ?: return
         runCatching { if (f.exists()) f.delete() }
     }
@@ -98,21 +173,23 @@ class ApiIdempotency(
         }
     }
 
-    private fun save() {
-        val f = file ?: return
+    private fun save(): Boolean {
+        val f = file ?: return true
         val arr = JSONArray()
         for (e in entries.values) {
             arr.put(JSONObject().put("k", e.key).put("fp", e.fingerprint).put("st", e.status).put("b", e.body).put("at", e.atMs))
         }
-        runCatching {
+        return runCatching {
             f.parentFile?.mkdirs()
             val tmp = File(f.parentFile, f.name + ".tmp")
             tmp.writeText(arr.toString())
             if (!tmp.renameTo(f)) {
                 f.delete()
                 tmp.renameTo(f)
+            } else {
+                true
             }
-        }
+        }.getOrDefault(false)
     }
 
     companion object {

@@ -155,6 +155,9 @@ class Calls(
     @Volatile var diagnostics: VideoDiagnostics = VideoDiagnostics()
         private set
 
+    /** Call-ID of the active or most recently established call (for trailing `decoder_close` video stats). */
+    private var lastCallId: String? = null
+
     /** The call being placed, or answered, offered this panel's camera. */
     private var offered = false
     /** The camera is open and its pictures go out. */
@@ -182,10 +185,16 @@ class Calls(
             is SipEvent.Video -> if (s is State.InCall && e.id == s.id) videoChanged(s, e.media)
             is SipEvent.CameraRefused -> cameraLost(e.id)
             is SipEvent.VideoSize -> if (s is State.InCall && e.id == s.id && s.video != null) {
-                updateDiagnostics(diagnostics.copy(decoderConfigured = true, width = e.width, height = e.height))
+                val reconfigured = diagnostics.firstFrameDisplayed && (diagnostics.width != e.width || diagnostics.height != e.height)
+                updateDiagnostics(diagnostics.copy(
+                    decoderConfigured = true,
+                    width = e.width,
+                    height = e.height,
+                    firstFrameDisplayed = if (reconfigured) false else diagnostics.firstFrameDisplayed,
+                ))
                 screen.videoSize(s.video, e.width, e.height)
             }
-            is SipEvent.VideoStats -> if (s is State.InCall && e.id == s.id) {
+            is SipEvent.VideoStats -> if ((s is State.InCall && e.id == s.id) || (s is State.Idle && diagnostics.scope == "last" && e.id == lastCallId)) {
                 updateDiagnostics(diagnostics.copy(
                     packetsReceived = maxOf(diagnostics.packetsReceived, e.packetsReceived),
                     packetsDropped = maxOf(diagnostics.packetsDropped, e.packetsDropped),
@@ -288,7 +297,11 @@ class Calls(
     private fun established(id: String, peer: String, media: Media, direction: String = "incoming") {
         ringer.stop()
         audio(true)
+        lastCallId = id
         val since = clock()
+        val s = State.InCall(id, peer, since, muted = false, video = if (media.receiving) videoFor(id) else null,
+            camera = if (media.canSend && camera.ready) CameraButton(on = offered && media.sending) else null)
+        show(s)
         updateDiagnostics(VideoDiagnostics(
             scope = "active",
             direction = direction,
@@ -296,9 +309,6 @@ class Calls(
             videoOffered = media.receiving,
             videoDirection = videoDirection(media),
         ))
-        val s = State.InCall(id, peer, since, muted = false, video = if (media.receiving) videoFor(id) else null,
-            camera = if (media.canSend && camera.ready) CameraButton(on = offered && media.sending) else null)
-        show(s)
         film(s, media)
         // The camera went away while it rang (the privacy switch), or they didn't take it: nobody waits for a picture.
         if (offered && media.canSend && s.camera?.on != true) sip.camera(id, false)
@@ -365,8 +375,9 @@ class Calls(
     private fun videoFor(id: String) = CallVideo { surface ->
         post {
             if ((state as? State.InCall)?.video === this) {
-                if (surface != null && !diagnostics.surfaceAttached) {
-                    updateDiagnostics(diagnostics.copy(surfaceAttached = true))
+                val attached = surface != null
+                if (diagnostics.surfaceAttached != attached) {
+                    updateDiagnostics(diagnostics.copy(surfaceAttached = attached))
                 }
                 sip.display(id, surface)
             }

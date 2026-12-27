@@ -38,6 +38,7 @@ struct renderer *renderer_open(struct ANativeWindow *window, const char *call_id
 void intercom_video_size(const char *id, unsigned width, unsigned height);
 void intercom_video_stats(const char *id, uint64_t packets_rx, uint64_t packets_dropped);
 void intercom_video_frame(const char *id);
+void intercom_video_flush(const struct video *video);
 void intercom_display(const struct video *video, struct renderer *renderer);
 void renderer_close(struct renderer *renderer);
 int renderer_submit(const struct avc_sets *config, const uint8_t *data,

@@ -69,8 +69,8 @@ class ManageFleet(
         else -> ManageScope.DIAGNOSTICS
     }
 
-    fun handle(req: HttpRequest, who: String, fields: Map<String, String> = req.form): Answer = when {
-        req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status()))
+    fun handle(req: HttpRequest, who: String, fields: Map<String, String> = req.form, redactForClient: Boolean = false): Answer = when {
+        req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status(), redactForClient))
         req.path == BACKUP && req.method == "GET" -> backup(who)
         req.path == SCREEN && req.method == "POST" -> picture(if (fields["size"] == "full") PanelScreen.FULL else PanelScreen.SMALL, who)
         req.path == IDENTIFY && req.method == "POST" -> identify(fields["name"].orEmpty(), who)
@@ -81,17 +81,27 @@ class ManageFleet(
 
     // ------------------------------------------------------------------ how it's doing
 
-    private fun health(s: PanelStatus): JSONObject {
+    private fun health(s: PanelStatus, redactForClient: Boolean): JSONObject {
         fun tone(t: Tile.Tone?) = when (t) {
             Tile.Tone.OK -> "ok"
             Tile.Tone.WORKING -> "work"
             Tile.Tone.PROBLEM -> "bad"
             Tile.Tone.OFF, null -> "off"
         }
+        fun safe(text: String) = if (redactForClient) Redact.text(text, keepAdbKeys = false) else text
         val o = JSONObject().put("api", ManageApi.VERSION).put("frame", s.frame).put("version", s.version).put("up", ManagePages.duration(s.uptimeMs))
             .put("aspect", (s.aspect * 1000).roundToInt() / 1000.0)
-        o.put("tiles", JSONArray(s.tiles.map { JSONObject().put("label", it.label).put("value", it.value).put("detail", it.note ?: it.detail).put("tone", tone(it.tone)) }))
-        o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
+        o.put(
+            "tiles",
+            JSONArray(
+                s.tiles.map {
+                    val value = if (redactForClient) safe(it.inFile ?: it.value) else it.value
+                    val detail = safe(it.note ?: it.detail)
+                    JSONObject().put("label", it.label).put("value", value).put("detail", detail).put("tone", tone(it.tone))
+                },
+            ),
+        )
+        o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", safe(it.state.detail)) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
         host.frameUpdate()?.let { u -> o.put("frameUpdate", JSONObject().put("version", u.version ?: "").put("installing", u.installing)) }
@@ -174,8 +184,6 @@ class ManageFleet(
 
     /** What [card]'s button does now: install it, or update it; null when there's nothing to do, or it can't run here. */
     internal fun offer(card: ShardCatalogRows.Card) = (card.state as? SettingsItem.Action)?.takeIf { it.copyKey in OFFERS }
-
-    internal fun shardJson(card: ShardCatalogRows.Card): JSONObject = shard(card)
 
     private fun shard(card: ShardCatalogRows.Card): JSONObject {
         val offer = offer(card)

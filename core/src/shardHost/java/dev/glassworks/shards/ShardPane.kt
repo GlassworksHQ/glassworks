@@ -145,6 +145,8 @@ class ShardPane(
     /** Structured, redacted diagnostics contributed by the shard (#4812); none while it isn't running. */
     private val diagnosticsStore = ShardDiagnosticsStore()
     val diagnosticsSnapshot: ShardDiagnosticsStore.Stored? get() = if (running) diagnosticsStore.current else null
+    /** Whether [start] has completed and [stop] has not yet run. */
+    internal val isRunning: Boolean get() = running
     private var starting = false
 
     override fun start() {

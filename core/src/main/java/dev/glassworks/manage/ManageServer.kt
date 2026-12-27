@@ -393,12 +393,18 @@ class ManageServer(
 
     private fun checkAnswer(token: String?, session: String, section: String, key: String, value: String): ManageApi.AnswerState {
         if (token.isNullOrEmpty()) return ManageApi.AnswerState.MISSING
-        val a = asked.remove(token) ?: return if (synchronized(expiredAsked) { expiredAsked.remove(token) }) {
+        val a = asked.remove(token) ?: return if (synchronized(expiredAsked) { token in expiredAsked }) {
             ManageApi.AnswerState.EXPIRED
         } else {
             ManageApi.AnswerState.MISMATCH
         }
-        if (a.untilMs < monoMs()) return ManageApi.AnswerState.EXPIRED
+        if (a.untilMs < monoMs()) {
+            synchronized(expiredAsked) {
+                expiredAsked += token
+                while (expiredAsked.size > MAX_ASKED) expiredAsked.remove(expiredAsked.first())
+            }
+            return ManageApi.AnswerState.EXPIRED
+        }
         return if (a == a.copy(session = session, section = section, key = key, value = value)) {
             ManageApi.AnswerState.OK
         } else {
@@ -671,10 +677,10 @@ class ManageServer(
      * [check]: only [CheckFor.REMOTE_CONTROL] bridges an outage ([unsure]); [CheckFor.REMOTE_WATCH] and [CheckFor.ACTION]
      * require a fresh yes within [CONFIRM_MS].
      */
-    private fun stillAdministrator(s: Session, check: CheckFor): String? {
+    private fun stillAdministrator(s: Session, check: CheckFor, fresh: Boolean = false): String? {
         val now = monoMs()
         val strict = check != CheckFor.REMOTE_CONTROL
-        if (confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
+        if (!fresh && confirmed[s.id]?.let { now < it.againAt && (!strict || now - it.atMs < CONFIRM_MS) } == true) return null
         val again = if (check == CheckFor.ACTION) manageText("manage.auth.reverify") else manageText("manage.remote.again")
         val k = kept[s.id]?.takeIf { !moved(it) && now < it.untilMs } ?: return noLonger(s, again)
         if (!haCalls.tryAcquire()) return unsure(s, now, check)
@@ -1262,13 +1268,19 @@ class ManageServer(
                     logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
                     securityResponse(403, host.status(), viewer, s.id, null, problem = manageText("manage.security.clientAdminApprove"))
                 } else {
-                    val id = req.form["id"].orEmpty()
-                    val approved = pendingEnrollments.approve(id, clients, who(s), haBase())
-                    if (approved != null) {
-                        logClients("${who(s)} approved API client ${approved.name} (${approved.id}, scopes: ${approved.scopes.map { it.wire }.sorted().joinToString(", ")})")
-                        HttpResponse.seeOther("/security?done=clientapproved")
+                    val denied = stillAdministrator(s, CheckFor.ACTION, fresh = true)
+                    if (denied != null) {
+                        logClients(ManageUsbDebugging.refusedWithoutHa(who(s), "approve an API client"))
+                        securityResponse(403, host.status(), viewer, s.id, null, problem = denied)
                     } else {
-                        securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.enrollmentExpired"))
+                        val id = req.form["id"].orEmpty()
+                        val approved = pendingEnrollments.approve(id, clients, who(s), haBase())
+                        if (approved != null) {
+                            logClients("${who(s)} approved API client ${approved.name} (${approved.id}, scopes: ${approved.scopes.map { it.wire }.sorted().joinToString(", ")})")
+                            HttpResponse.seeOther("/security?done=clientapproved")
+                        } else {
+                            securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.enrollmentExpired"))
+                        }
                     }
                 }
             }
@@ -1281,10 +1293,13 @@ class ManageServer(
             "/security/clients/revoke" -> {
                 val id = req.form["id"].orEmpty()
                 val target = clients.list(haBase()).firstOrNull { it.id == id }
-                if (clients.revoke(id) == SessionStore.Revoked.NOT_SAVED) notSaved()
-                else {
-                    target?.let { logClients("${who(s)} revoked API client ${it.name} (${it.id})") }
-                    HttpResponse.seeOther("/security?done=clientrevoked")
+                when (clients.revoke(id)) {
+                    SessionStore.Revoked.NOT_SAVED -> notSaved()
+                    SessionStore.Revoked.NONE -> securityResponse(404, host.status(), viewer, s.id, null, problem = manageText("manage.api.clientNotFound"))
+                    SessionStore.Revoked.DONE -> {
+                        target?.let { logClients("${who(s)} revoked API client ${it.name} (${it.id})") }
+                        HttpResponse.seeOther("/security?done=clientrevoked")
+                    }
                 }
             }
             else -> HttpResponse.text(404, manageText("manage.error.notFound"))

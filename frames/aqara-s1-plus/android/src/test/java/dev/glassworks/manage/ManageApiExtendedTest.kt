@@ -546,5 +546,74 @@ class ManageApiExtendedTest {
         assertFalse(relayOn)
         val settings = ro.get(ManageApi.SETTINGS).text()
         assertFalse("Sign-in username never leaked", settings.contains("door-admin"))
+
+        // Legacy /health also redacts Wi-Fi SSID for diagnostics-scoped clients.
+        val healthText = ro.get(ManageFleet.HEALTH).text()
+        assertFalse("Wi-Fi SSID never exposed on /health to scoped client", healthText.contains("MySecretHomeWifi"))
+
+        // Log search oracle regression: searching by ADB fingerprint prefix must return 0 matches.
+        val oracle = json(ro.get("${ManageApi.LOGS}?q=AA:BB"))
+        assertEquals(0, oracle.getJSONArray("entries").length())
+    }
+
+    @Test fun previewNeverLeaksPinStateAndSettingsRedactUrlSecretsAndNoOpSkipsConfirmation() {
+        var pinSet = true
+        var radioMode = "off"
+        val security = SettingsSection(
+            "security", "Security",
+            listOf(
+                SettingsItem.SignIn("PIN", { pinSet }, { "" }, digits = 4..8) { _, d -> d(null) },
+            ),
+        )
+        val dashboard = SettingsSection(
+            "dashboard", "Dashboard",
+            listOf(
+                SettingsItem.Text(
+                    "Dashboard address", "", SettingsItem.TextKind.ADDRESS,
+                    value = { "http://192.0.2.10:8123/lovelace?auth=super-secret-query" },
+                    perPanel = true,
+                ) { _, d -> d(null) },
+            ),
+        )
+        val radio = SettingsSection(
+            "radio", "Radio",
+            listOf(
+                SettingsItem.Choice(
+                    "Radio mode",
+                    { radioMode },
+                    { listOf("off" to "Off", "zigbee" to "Zigbee") },
+                    confirm = { SettingsItem.Confirm("Change radio", "Are you sure?", "Apply") },
+                ) { v, d -> radioMode = v; d(null) },
+            ),
+        )
+        f.statusFn = { f.status.copy(sections = listOf(security, dashboard, radio)) }
+        val (tok, _) = enrollDirect("Diag+Settings", "diagnostics", "settings")
+        val c = client(tok)
+
+        // PIN preview must never leak current.set.
+        val pinPreview = json(c.postJson(ManageApi.SETTINGS_PREVIEW, JSONObject().put("section", "security").put("key", "PIN").put("value", "1234")))
+        assertEquals("blocked", pinPreview.getString("status"))
+        assertFalse("PIN configured state must not leak", pinPreview.getJSONObject("current").has("set"))
+
+        // URL query secrets in Text settings are redacted for scoped clients.
+        val settingsText = c.get("${ManageApi.SETTINGS}?section=dashboard").text()
+        assertFalse("URL query secret scrubbed", settingsText.contains("super-secret-query"))
+
+        // No-op change on a confirmation-bearing setting returns 200 unchanged without demanding confirmation.
+        val noop = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "off"))
+        assertEquals(200, noop.status)
+        assertEquals("unchanged", json(noop).getString("status"))
+
+        // Retrying an expired confirmation token keeps returning approval_expired.
+        val firstAsk = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "zigbee"))
+        assertEquals(409, firstAsk.status)
+        val ticket = json(firstAsk).getJSONObject("ask").getString("id")
+        f.monoMs += 10 * 60_000L
+        val retry1 = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "zigbee").put("answer", ticket))
+        assertEquals(409, retry1.status)
+        assertEquals("approval_expired", json(retry1).getString("code"))
+        val retry2 = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "zigbee").put("answer", ticket))
+        assertEquals(409, retry2.status)
+        assertEquals("approval_expired", json(retry2).getString("code"))
     }
 }

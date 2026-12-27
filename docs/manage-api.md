@@ -35,7 +35,7 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
 | Scope | Grants | Explicitly excluded |
 |---|---|---|
 | `diagnostics` | `GET /manage/api/capabilities`, `/health`, `/settings`, `/diagnostics`, `/logs`, `/backup`, `POST /manage/api/settings/preview` (read-only) | Any write, action, shard install, screenshot, or credential read |
-| `settings` | `POST /manage/api/settings` for allowed panel settings | `perPanel` settings (HA URL, dashboard, relays), Wi-Fi, PIN, write-only `SignIn` credentials, physically-gated actions |
+| `settings` | `POST /manage/api/settings` for allowed panel settings | `perPanel` settings (HA URL, dashboard, relays), `Trusted HTTP addresses` (HA admin only), Wi-Fi, PIN, write-only `SignIn` credentials, physically-gated actions |
 | `actions` | `POST /manage/api/action` (`reload`, `restart`), `POST /manage/api/identify` | `reboot`, factory reset, setup over the network |
 | `software` | `POST /manage/api/action` (`update`, `install`), `POST /manage/api/shards` (official catalog only) | Third-party `.gwp` uploads/links, shard removal |
 | `screen` | `POST /manage/api/screen` (JPEG snapshot) | Remote touch control |
@@ -52,15 +52,15 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
    }
    ```
    Returns `201 Created` with `{ "token": "gwc_...", "client": { ... } }`. The raw token is returned once and never stored or retrievable again.
-2. **Owner-approved enrollment (no HA token on client):**
-   - Client calls `POST /manage/api/clients/enroll` with `{ "name", "scopes", "expires_in", "service" }`. Returns `202 Accepted` with `request_id`, `poll_token`, `verification_code`, `approval_url: "/security"`, and `expires_at`.
-   - Owner signs into Manage → **Security** as a Home Assistant administrator, verifies `verification_code` and requested scopes, and clicks **Approve** or **Deny**.
-   - Client polls `POST /manage/api/clients/enroll/poll` with `{ "request_id", "poll_token" }` (`202` pending, `200` approved with one-shot token, `403` `enrollment_denied`, `410` `enrollment_expired`).
+   - **Owner-approved enrollment (no HA token on client):**
+     - Client calls `POST /manage/api/clients/enroll` with `{ "name", "scopes", "expires_in", "service" }`. Returns `202 Accepted` with `request_id`, `poll_token`, `verification_code`, `approval_url: "/security"`, and `expires_at`.
+     - Owner signs into Manage → **Security** as a Home Assistant administrator, verifies `verification_code`, requested scopes, expiry duration, and service, and clicks **Approve** or **Deny**.
+     - Client polls `POST /manage/api/clients/enroll/poll` with `{ "request_id", "poll_token" }` (`202` pending, `200` approved with one-shot token, `403` `enrollment_denied`, `410` `enrollment_expired`).
 3. **Inspection and revocation:**
    - **Manage → Security** lists every enrolled client (name, scopes, approver, expiry) with one-click **Revoke**.
    - **API:** `GET /manage/api/clients` (HA admin), `GET /manage/api/clients/self`, `DELETE /manage/api/clients/<id>` (HA admin, or `self` for the caller), `POST /manage/api/clients/revoke`.
-   - **Automatic invalidation:** Enrolled clients are immediately invalidated on token expiry, revocation, Home Assistant address change, or factory reset.
-   - **No self-escalation:** An enrolled `gwc_...` client cannot enroll other clients, list other clients, approve pending requests, or modify its own scopes.
+   - **Automatic invalidation:** Enrolled clients are invalidated on token expiry, revocation, Home Assistant address change (observed by Manage), or factory reset.
+   - **No self-escalation:** An enrolled `gwc_...` client cannot directly enroll other clients (`POST /manage/api/clients`), list other clients, approve pending requests, or modify its own scopes.
 
 ### Transport, physical approvals, and HA outage recovery
 
@@ -116,7 +116,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
    - `409` `{ "code": "confirmation_required" | "approval_expired" | "approval_mismatch", "status": ..., "ask": { "title", "detail", "action", "id", "expires_at" } }`
    - `409` `{ "code": "idempotency_conflict", "problem": ... }` when an `Idempotency-Key` is reused for a different change.
    - `422` `{ "code": "invalid_option" | "out_of_range" | "per_panel_protected" | "write_only_credential" | "physical_approval_required" | "apply_failed", "panel_step_required": ..., "problem": ... }`
-3. **Safe retries across disconnects and restarts:** Completed writes keyed by `Idempotency-Key` (or `request_id`) are recorded in a bounded persistent journal (`manage/api-idempotency.json`, storing only SHA-256 request fingerprints and redacted responses for 1 hour). Retrying the same request after a disconnect or restart returns the recorded response with `"replayed": true` without re-applying.
+3. **Safe retries across disconnects and restarts:** Completed writes keyed by `Idempotency-Key` (or `request_id`) are recorded in a bounded persistent journal (`manage/api-idempotency.json`, storing only SHA-256 request fingerprints and redacted responses—up to **64 entries shared across all callers** and at most **1 hour** TTL). Newer writes across callers can evict older entries before 1 hour, so 1 hour is a maximum TTL rather than guaranteed retention once the 64-entry ring fills. Retrying an unexpired, un-evicted request after a disconnect or restart returns the recorded redacted response with `"replayed": true` without re-applying.
 4. **Verify:** Reconnect and call `GET /manage/api/settings?section=screen&key=Turn+off+when+idle` to confirm the live value.
 
 ## Machine-readable error codes
@@ -124,13 +124,14 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 Every JSON error includes a stable `code` alongside the localized `problem` string so clients never parse translated UI copy:
 
 - **Auth:** `unauthorized`, `token_refused`, `token_expired`, `token_revoked`, `not_admin`, `ha_admin_required`, `ha_not_configured`, `ha_address_changed`, `ha_busy`, `insufficient_scope`, `service_mismatch`, `rate_limited`
+- **Routing & storage:** `not_found`, `method_not_allowed`, `persistence_failed`
 - **Validation & policy:** `invalid_json`, `invalid_request`, `setting_missing`, `too_long`, `invalid_characters`, `not_available`, `invalid_number`, `invalid_color`, `invalid_decimal`, `invalid_boolean`, `out_of_range`, `invalid_option`, `invalid_time_range`, `unsupported_item`, `per_panel_protected`, `write_only_credential`, `physical_approval_required`, `local_only`, `confirmation_required`, `approval_expired`, `approval_mismatch`, `idempotency_conflict`, `apply_failed`
 - **Enrollment:** `enrollment_pending`, `enrollment_denied`, `enrollment_expired`, `client_not_found`, `invalid_client_name`, `invalid_scope`, `invalid_service`, `invalid_ttl`
 - **Fleet & screen:** `action_not_found`, `action_unavailable`, `shard_not_offered`, `shard_offer_changed`, `shards_unavailable`, `screen_unavailable`, `screen_busy`, `screen_dark`, `screen_private`, `screen_empty`, `screen_timeout`
 
 ## Shard diagnostics contract & Intercom example
 
-Running shards can publish structured, redacted diagnostics through `ShardContext.diagnostics` (`ShardDiagnostics.Snapshot`, SDK `apiVersion` 2). Core (`ShardDiagnosticsStore`) enforces strict bounds (80-char summary, max 32 flat fields, 64-char keys, 160-char values), runs every value through `Redact.text`, namespacing under the shard's own id, and clears snapshots automatically when the shard stops.
+Running shards can publish structured, redacted diagnostics through `ShardContext.diagnostics` (`ShardDiagnostics.Snapshot`, SDK `apiVersion` 2). Core (`ShardDiagnosticsStore`) enforces strict bounds (80-char summary, max 32 flat fields, 64-char keys, 160-char values), runs every value through `Redact.text`, attaches each snapshot under the shard's own entry (`shards[].diagnostics`), and clears snapshots automatically when the shard stops.
 
 ### Diagnosing a SIP door call with audio and no video
 
@@ -156,8 +157,10 @@ Intercom reports redacted registration and current/last call pipeline fields (no
         "summary": "video_packets_dropped",
         "fields": {
           "sip_registration": "registered",
+          "panels_ready": "false",
           "call_state": "idle",
           "call_scope": "last",
+          "call_direction": "incoming",
           "audio_established": "true",
           "video_offered": "true",
           "video_direction": "recvonly",
@@ -166,6 +169,8 @@ Intercom reports redacted registration and current/last call pipeline fields (no
           "video_surface_attached": "true",
           "video_decoder_configured": "false",
           "video_first_frame_displayed": "false",
+          "video_width": "0",
+          "video_height": "0",
           "video_diagnosis": "packets_dropped"
         }
       }
@@ -191,7 +196,7 @@ Intercom reports redacted registration and current/last call pipeline fields (no
 
 - **Discovery stays Home Assistant only:** Clients discover panels through Home Assistant's device/config registry and verify identity with `GET /manage/api/hello`. No separate mDNS/DNS-SD discovery layer is added.
 - **Direct enrollment with Home Assistant OAuth (no extra confirmation):** Clients signed in with a Home Assistant administrator OAuth token can call the API directly or mint a scoped per-panel `gwc_...` token via `POST /manage/api/clients` with no on-panel tap confirmation. The `/manage/api/clients/enroll` + `/security` flow remains available only as an optional path for clients without a Home Assistant OAuth login.
-- **Bounded snapshot polling over streaming:** Diagnostics and logs use stateless HTTP polling (`GET /manage/api/diagnostics` with `updated_at_ms`, `GET /manage/api/logs` with `since_ms`) rather than SSE or WebSocket streams. This avoids long-lived sockets on embedded panels and matches request/response tool calls used by CLI and agent clients.
+- **Bounded snapshot polling over streaming:** Diagnostics and logs use stateless HTTP polling (`GET /manage/api/diagnostics` with top-level `generated_at` and per-shard `updated_at`, and `GET /manage/api/logs` with `since_ms`) rather than SSE or WebSocket streams. This avoids long-lived sockets on embedded panels and matches request/response tool calls used by CLI and agent clients.
 
 ### Deferred to follow-up
 

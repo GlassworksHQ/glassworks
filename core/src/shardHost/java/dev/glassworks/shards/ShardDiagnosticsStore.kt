@@ -31,11 +31,14 @@ class ShardDiagnosticsStore(
     @Volatile var current: Stored? = null
         private set
 
+    @Synchronized
     override fun publish(snapshot: ShardDiagnostics.Snapshot) {
         if (stopped) return
-        val summary = clean(Redact.text(snapshot.summary, keepAdbKeys = false), ShardDiagnostics.MAX_SUMMARY_LENGTH)
+        val redactedSummary = Redact.text(snapshot.summary, keepAdbKeys = false)
+        val normalizedSummary = redactedSummary.replace(WHITESPACE, " ").trim()
+        val summary = clean(redactedSummary, ShardDiagnostics.MAX_SUMMARY_LENGTH)
         val out = LinkedHashMap<String, String>()
-        var truncated = false
+        var truncated = summary.length < normalizedSummary.length
         for ((rawKey, rawVal) in snapshot.fields.entries.sortedBy { it.key }) {
             val key = rawKey.trim()
             if (!KEY.matches(key) || key.length > ShardDiagnostics.MAX_KEY_LENGTH) {
@@ -46,12 +49,11 @@ class ShardDiagnosticsStore(
                 truncated = true
                 break
             }
-            val redacted = Redact.text(rawVal, keepAdbKeys = false)
+            val redacted = if (Redact.isSensitiveKey(key)) "<removed>" else Redact.text(rawVal, keepAdbKeys = false)
             val cleaned = clean(redacted, ShardDiagnostics.MAX_VALUE_LENGTH)
             if (cleaned.length < redacted.replace(WHITESPACE, " ").trim().length) truncated = true
             out[key] = cleaned
         }
-        if (stopped) return
         current = Stored(
             schemaVersion = snapshot.schemaVersion.coerceAtLeast(1),
             state = snapshot.state,
@@ -62,11 +64,13 @@ class ShardDiagnosticsStore(
         )
     }
 
+    @Synchronized
     override fun clear() {
         current = null
     }
 
     /** The shard stopped: drop its diagnostics and refuse later publishes. */
+    @Synchronized
     fun stop() {
         stopped = true
         current = null

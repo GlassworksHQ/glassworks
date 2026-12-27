@@ -17,7 +17,7 @@ package dev.glassworks.manage
 object Redact {
     private val rules: List<Pair<Regex, (MatchResult) -> String>> = listOf(
         Regex("eyJ[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]{4,}\\.[A-Za-z0-9_-]+") to { _ -> "<token>" },
-        Regex("\\bgwc_[A-Za-z0-9_-]{16,}\\b") to { _ -> "<token>" },
+        Regex("(?<![A-Za-z0-9_-])gwc_[A-Za-z0-9_-]{16,}(?![A-Za-z0-9_-])") to { _ -> "<token>" },
         Regex("(?i)\\bBearer\\s+[A-Za-z0-9._~+/=-]+") to { _ -> "Bearer <token>" },
         Regex("(?i)\\bBasic\\s+[A-Za-z0-9+/=._~-]+") to { _ -> "Basic <removed>" },
         // http://user:pass@host: the whole user part goes, up to the last @ before the path, so a raw @ in
@@ -38,6 +38,12 @@ object Redact {
     )
 
     private val adbKey = Regex("\\badb key (?:[0-9A-F]{2}:){15}[0-9A-F]{2}\\b")
+    private val sensitiveKey = Regex(
+        "(?i)(?:^|[._-])(?:token|password|passwd|passphrase|psk|secret|api_?key|network_?key|noise_?key|private_?key|key|dataset|tlv|auth|credential|bearer)(?:$|[._-])",
+    )
+
+    /** True when a structured diagnostic field name itself implies a secret or credential. */
+    fun isSensitiveKey(key: String): Boolean = sensitiveKey.containsMatchIn(key)
 
     /**
      * [s] with the above removed. [keepAdbKeys]: an adb key's fingerprint after "adb key" stays whole, for the

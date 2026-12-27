@@ -264,6 +264,7 @@ static void event_handler(enum bevent_ev ev, struct bevent *event, void *arg)
 		if (text && text[0] == '0' && text[1] == ',' && strstr(text, "audio")) emit(EV_SECURE, call, text);
 		break;
 	case BEVENT_CALL_CLOSED:
+		if (call) intercom_video_flush(call_video(call));
 		emit(EV_CLOSED, call, text);
 		break;
 	case BEVENT_AUDIO_ERROR:       emit(EV_AUDIO_ERROR, call, text); break;

@@ -626,8 +626,13 @@ ${foot(viewer)}"""
         val pendingCard = if (pendingClients.isEmpty()) "" else {
             val items = pendingClients.joinToString("") { req ->
                 val scopes = req.scopes.map { it.wire }.sorted().joinToString(", ")
-                val detail = manageText("manage.security.clientCode", "code" to req.verificationCode) + " · " +
-                    manageText("manage.security.clientScopes", "scopes" to scopes)
+                val extras = buildList {
+                    add(manageText("manage.security.clientCode", "code" to req.verificationCode))
+                    add(manageText("manage.security.clientScopes", "scopes" to scopes))
+                    add(manageText("manage.security.clientExpires", "date" to duration(req.ttlMs)))
+                    if (req.service != ClientStore.DEFAULT_SERVICE) add(req.service)
+                }
+                val detail = extras.joinToString(" · ")
                 val approve = if (v.homeAssistant) {
                     CLIENTS.fill("approve", "csrf" to v.csrf, "id" to req.id, "label" to manageText("manage.security.clientApprove"))
                 } else {
