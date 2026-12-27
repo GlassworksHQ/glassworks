@@ -89,7 +89,8 @@ internal class IslandLoad private constructor(private val page: Page, private va
     /** A second load of a parked slot can race the first document's paint. Give the replacement
      * a distinct location and wait for Gecko to commit it before accepting its paint. */
     fun load(url: String) {
-        val target = if (attempt == 1) url else "$url?vitro_load=$attempt"
+        val target = if (attempt == 1) url else android.net.Uri.parse(url).buildUpon()
+            .appendQueryParameter("vitro_load", attempt.toString()).build().toString()
         if (attempt > 1) awaitingLocation = target
         page.load(target)
     }
