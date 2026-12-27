@@ -19,6 +19,8 @@
 
     <style name="Theme.Pocket" parent="Base.Theme.Pocket" />
 
-    <!-- Its setup: no icon on Android 12's splash, since the panel's entry, which leads here, has shown one just before. -->
-    <style name="Theme.PocketSetup" parent="Base.Theme.Pocket" />
+    <!-- Its setup: no launch picture of its own. The one of the panel's entry, which leads here, stays until this has drawn its first. -->
+    <style name="Theme.PocketSetup" parent="Base.Theme.Pocket">
+        <item name="android:windowDisablePreview">true</item>
+    </style>
 </resources>

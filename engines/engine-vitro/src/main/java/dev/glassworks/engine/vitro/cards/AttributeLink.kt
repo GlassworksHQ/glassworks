@@ -70,12 +70,12 @@ internal object AttributeLink {
     }
 
     /** [view], a [LinkCutText] or [GeckoUnderlineText], drawn as a link while [value] is an address, else in the primary text color. */
-    fun style(view: TextView, value: Any?, theme: ResolvedTheme) {
+    fun style(view: TextView, value: Any?, theme: ResolvedTheme, plain: Int = theme.primaryTextColor) {
         val link = AttributeValues.isLink(value)
         (view as? LinkCutText)?.underlineAll = link
         (view as? GeckoUnderlineText)?.underlineAll = link
-        (view as? LinkCutText)?.plainColor = theme.primaryTextColor
-        val color = if (link) color(theme.dark) else theme.primaryTextColor
+        (view as? LinkCutText)?.plainColor = plain
+        val color = if (link) color(theme.dark) else plain
         if (view.currentTextColor != color) view.setTextColor(color)
     }
 }

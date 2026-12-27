@@ -833,13 +833,14 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** Applies `card_mod.style` (string or `"."` entry) natively; Jinja templates subscribe via HA `render_template`. */
     fun applyCardMod(config: CardConfig, surfaceOnly: Boolean = false) {
         cardModSurfaceOnly = surfaceOnly
-        fun apply(css: String?) {
+        fun apply(css: String?, answered: Boolean = false) {
             withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let(::applyStyleCss)
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
             apply(null)
-            renewing { ctx.subscribeCardModTemplate(rawStyle, config.source, ::apply) }
+            renewing { ctx.subscribeCardModTemplate(rawStyle, config.source) { apply(it, answered = true) } }
         } else apply(rawStyle)
     }
 

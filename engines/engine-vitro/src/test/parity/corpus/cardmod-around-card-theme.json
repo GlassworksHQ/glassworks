@@ -1,0 +1,44 @@
+{
+ "title": "A stack's card_mod sets the text color; cards in it without a theme, with the view's by name and with another (#4535 review)",
+ "theme": "Vitro Glass",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "vertical-stack",
+  "card_mod": {
+   "style": ":host { --primary-text-color: #ff5252; }"
+  },
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.desk"
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "theme": "Vitro Glass"
+   },
+   {
+    "type": "tile",
+    "entity": "light.desk",
+    "theme": "Vitro Mirror"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.desk": {
+    "state": "on",
+    "last_changed": "-20m",
+    "attributes": {
+     "friendly_name": "Desk lamp",
+     "supported_color_modes": [
+      "onoff"
+     ],
+     "color_mode": "onoff"
+    }
+   }
+  }
+ }
+}
