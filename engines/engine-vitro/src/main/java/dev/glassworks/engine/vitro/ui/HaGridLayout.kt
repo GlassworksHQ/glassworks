@@ -34,10 +34,26 @@ import kotlin.math.floor
 internal class HaGridLayout(
     context: Context,
     columns: Int,
-    private val colGap: Int,
+    private val colGap: Float,
     private val rowGap: Int,
     private val stretch: Boolean,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
+    constructor(context: Context, columns: Int, colGap: Int, rowGap: Int, stretch: Boolean) :
+        this(context, columns, colGap.toFloat(), rowGap, stretch)
+
+    // A sections view can give this grid the same whole-pixel bounds with different fractional
+    // edges, e.g. when the sidebar is toggled. Its tracks and the cells' fractions then change too.
+    private var sectionStart = 0.0
+    private var sectionWidth = Float.NaN
+
+    fun sectionBounds(start: Double, width: Double) {
+        val fraction = start - ExactOrigin.roundHalfUp(start)
+        if (sectionStart == fraction && sectionWidth == width.toFloat()) return
+        sectionStart = fraction
+        sectionWidth = width.toFloat()
+        forceLayout()
+    }
+
     /**
      * The grid's exact height, device px, when a card in it is a fraction of a px tall ([ExactHeight]). Its rows' edges
      * are then each its exact position rounded, as GeckoView draws them (#3005). When every card in it is a known whole
@@ -255,7 +271,7 @@ internal class HaGridLayout(
     }
 
     /** The content box's width, px, as the grid last measured it. */
-    private var contentPx = 0
+    private var contentPx = 0f
 
     /** Whether the columns run from the right, as CSS grid lays them out under `direction: rtl` ([pageRtl]). */
     private var rtl = false
@@ -266,7 +282,7 @@ internal class HaGridLayout(
      * cells run leftwards (CSS grid's inline axis under `direction: rtl`, which HA sets in a right-to-left language).
      */
     private fun cellStart(col: Int, span: Int): Double =
-        if (rtl) contentPx - (col + span) * (trackPx + gap) + gap else col * (trackPx + gap)
+        sectionStart + if (rtl) contentPx - (col + span) * (trackPx + gap) + gap else col * (trackPx + gap)
 
     /** A cell's width: its left and right edges, each rounded where it falls on the page ([origin], the grid's fraction). */
     private fun cellWidth(col: Int, span: Int, origin: Double): Int {
@@ -344,10 +360,10 @@ internal class HaGridLayout(
         val avail = (width - paddingLeft - paddingRight).coerceAtLeast(0)
         val content = min(avail, maxContentWidth)
         contentLeft = paddingLeft + (avail - content) / 2
-        contentPx = content
+        contentPx = if (sectionWidth.isNaN()) content.toFloat() else sectionWidth
         rtl = pageRtl(this)
-        gap = if (columns > 1 && (columns - 1) * colGap > content) content.toFloat() / (columns - 1) else colGap.toFloat()
-        colWidth = (content - (columns - 1) * gap).coerceAtLeast(0f) / columns
+        gap = if (columns > 1) minOf(colGap, contentPx / (columns - 1)) else colGap
+        colWidth = (contentPx - (columns - 1) * gap).coerceAtLeast(0f) / columns
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
         // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density

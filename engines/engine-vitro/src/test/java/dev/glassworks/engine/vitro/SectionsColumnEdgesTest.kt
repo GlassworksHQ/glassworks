@@ -47,9 +47,9 @@ class SectionsColumnEdgesTest {
         val max = 150 * dp
         val count = cols + if (sidebar) 1 else 0
         val width = ((if (capped) 1080 else count * 146 + 24) * dp).roundToInt()
-        val grid = HaGridLayout(context, cols, gap.toInt(), 8, stretch = false)
+        val grid = HaGridLayout(context, cols, gap.toFloat(), 8, stretch = false)
         val side = if (sidebar) View(context) else null
-        val page = SectionsViewLayout(context, gap.toInt(), 8, max.toFloat(), grid, null, side)
+        val page = SectionsViewLayout(context, gap.toFloat(), 8, max.toFloat(), grid, null, side)
         page.columnCount = count
         val cases = mutableListOf<Pair<Int, Int>>()
         for (span in 1..cols) for (col in 0..cols - span) {

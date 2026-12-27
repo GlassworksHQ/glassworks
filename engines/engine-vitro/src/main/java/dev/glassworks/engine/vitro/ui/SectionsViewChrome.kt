@@ -100,7 +100,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val footer = buildViewFooter(view, ctx)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
+    val built = SectionsViewLayout(context, colGap * dp, px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -454,7 +454,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
  */
 internal class SectionsViewLayout(
     context: Context,
-    private val colGap: Int,
+    private val colGap: Float,
     private val rowGap: Int,
     private val columnMaxPx: Float,
     val content: View,
@@ -626,11 +626,17 @@ internal class SectionsViewLayout(
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val cols = columnCount.coerceAtLeast(1)
-        val avail = (width - 2 * colGap).coerceAtLeast(0)
-        innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
-        // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
-        innerLeft = colGap + (avail - innerWidth + 1) / 2
+        // A 24 CSS px gap at 213 dpi is 31.95 px. Cutting every gap to 31 loses nearly
+        // three pixels across four columns. Snap the two edges of each box on the page.
+        val gap = colGap.toDouble()
+        val avail = (width - 2 * gap).coerceAtLeast(0.0)
+        val span = min(avail, cols * columnMaxPx.toDouble() + (cols - 1) * gap)
+        val start = gap + (avail - span) / 2
+        innerLeft = ExactOrigin.roundHalfUp(start)
+        innerWidth = ExactOrigin.roundHalfUp(start + span) - innerLeft
         contentLeft = innerLeft
+        val docked = sidebarShown() && !singleColumn && !tabsUsed()
+        if (!docked && gap % 1.0 != 0.0) (content as? HaGridLayout)?.sectionBounds(start, span)
         var y = 0
         if (headerShown()) {
             header!!.measure(exactly(innerWidth), unspecified)
@@ -653,14 +659,17 @@ internal class SectionsViewLayout(
             // content's columns and one more, whatever `--column-count` (a sidebar beside sections all hidden: one
             // column's width split in two, as HA's grid does).
             val contentCols = (cols - 1).coerceAtLeast(1)
-            val colW = (innerWidth - contentCols * colGap).toFloat() / (contentCols + 1)
-            val contentW = (contentCols * colW + (contentCols - 1) * colGap).roundToInt()
-            contentBox.measure(exactly(contentW), unspecified)
-            sideBox!!.measure(exactly(innerWidth - contentW - colGap), unspecified)
+            val track = ((span - contentCols * gap) / (contentCols + 1)).coerceAtLeast(0.0)
+            val rtl = pageRtl(this)
+            val contentStart = if (rtl) start + track + gap else start
+            val contentEnd = if (rtl) start + span else start + span - track - gap
+            val sideStart = if (rtl) start else start + span - track
+            contentLeft = ExactOrigin.roundHalfUp(contentStart)
+            sideLeft = ExactOrigin.roundHalfUp(sideStart)
+            if (gap % 1.0 != 0.0) (content as? HaGridLayout)?.sectionBounds(contentStart, (contentEnd - contentStart).coerceAtLeast(0.0))
+            contentBox.measure(exactly((ExactOrigin.roundHalfUp(contentEnd) - contentLeft).coerceAtLeast(0)), unspecified)
+            sideBox!!.measure(exactly(ExactOrigin.roundHalfUp(sideStart + track) - sideLeft), unspecified)
             sideTop = bodyTop
-            // The sidebar's track is the grid's last: on the left in a right-to-left page, the content's on the right.
-            sideLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, contentW + colGap, sideBox.measuredWidth)
-            contentLeft = innerLeft + inlineLeft(pageRtl(this), innerWidth, 0, contentW)
             y += max(contentBox.measuredHeight, sideBox.measuredHeight)
         } else {
             contentBox.measure(exactly(innerWidth), unspecified)
