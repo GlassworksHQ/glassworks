@@ -72,7 +72,7 @@ internal object ElementThemes {
     /** Inherit computed values. In particular a new --primary-text-color cannot recolor an inherited alias. */
     fun resolve(
         parent: ResolvedTheme, name: String, local: Map<String, String>, around: Map<String, String>,
-        background: String? = null, image: JSONObject? = null,
+        background: String? = null, image: JSONObject? = null, hostText: Int = parent.primaryTextColor,
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
         val inherited = parent.elementInputs + around
@@ -97,6 +97,6 @@ internal object ElementThemes {
             resolved["card-mod-card"] = CssColorFrom.fillIn(ThemeResolver.resolveValue(sheet, scope, 0))
         }
         return ThemeResolver.finish(name, parent.dark, resolved, declared, parent.themeVarNames.orEmpty() + own.keys,
-            own, scope, background, image, parent.primaryTextColor)
+            own, scope, background, image, hostText)
     }
 }
