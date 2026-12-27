@@ -221,7 +221,7 @@ internal class ThermostatDialView(
     private var boundHigh: Double? = null
 
     /** What − and + set and HA wasn't told yet. */
-    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS), ::sendSteps)
+    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS)) { sendSteps(detaching = false) }
 
     /** The target as drawn on the ring; eases towards [target] when it changes from a nudge or from HA. */
     private var shownTarget: Double? = null
@@ -479,9 +479,9 @@ internal class ThermostatDialView(
     }
 
     /** The second after the last press is up, or the dial goes away: one call for all of them. */
-    private fun sendSteps() {
+    private fun sendSteps(detaching: Boolean) {
         if (steps.waiting) refresh()
-        val single = steps.target?.coerceIn(min, max)
+        val single = steps.valueToSend(detaching)?.coerceIn(min, max)
         val lo = steps.low
         val hi = steps.high
         steps.clear()
@@ -567,7 +567,7 @@ internal class ThermostatDialView(
         finger.stop()
         if (keyPending) dropEdit()
         // HA's timer outlives its card and dialog, so what was pressed is still sent.
-        sendSteps()
+        sendSteps(detaching = true)
     }
 
     override fun onDetachedFromWindow() {

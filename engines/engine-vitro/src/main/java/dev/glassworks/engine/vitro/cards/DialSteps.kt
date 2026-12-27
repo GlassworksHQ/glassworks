@@ -32,6 +32,7 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
 
     /** A press moved [end] of the range (null: the single target) to [value]. */
     fun press(end: ClimateHandle?, value: Double) {
+        pressedTarget = value.takeIf { end == null }
         when (end) {
             null -> target = value
             ClimateHandle.LOW -> low = value
@@ -39,6 +40,11 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
         }
         restart()
     }
+
+    // October's timer follows a newer reading. Detaching may only flush an actual press.
+    private var pressedTarget: Double? = null
+
+    fun valueToSend(detaching: Boolean) = target?.takeIf { !detaching || it == pressedTarget }
 
     fun followReport(value: Double?) {
         if (target != null) target = value
@@ -54,6 +60,7 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
     fun clear() {
         hold()
         target = null
+        pressedTarget = null
         low = null
         high = null
     }
