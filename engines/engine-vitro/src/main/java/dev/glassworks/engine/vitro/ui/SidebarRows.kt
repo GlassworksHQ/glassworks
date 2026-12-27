@@ -234,7 +234,7 @@ internal class SidebarRows(
         text = value
         isSingleLine = true
         ellipsize = TextUtils.TruncateAt.END
-        gravity = Gravity.START or Gravity.CENTER_VERTICAL
+        gravity = Gravity.START or Gravity.TOP
         includeFontPadding = false
         setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
         cssTypeface = VitroFonts.typeface(context, weight, size, fontFamily = VitroFonts.familyFor(theme))
@@ -277,7 +277,7 @@ internal class SidebarRows(
         }
         val letters = HaLogbook.initials((user.opt("name") as? String).orEmpty())
         return label(letters, if (letters.length > 2) 12f else 14f, 400,
-            theme.color("text-light-primary-color"), SidebarLabel(context)).apply { gravity = Gravity.CENTER; background = shape }
+            theme.color("text-light-primary-color"), SidebarLabel(context)).apply { gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP; background = shape }
     }
 }
 
@@ -290,24 +290,32 @@ internal class SidebarRows(
  *
  * Center text inside the row or avatar before rounding the baseline, in either direction (#4339). At 0.75x
  * Android puts a 13 px line 8 px into the 30 px row. GeckoView puts it at 8.5 and snaps its baseline down.
- * Shift just the text, leaving the avatar background and the row's bounds in place.
+ * Place the line with TextView's own top inset so its bounds and baseline follow the text,
+ * leaving the avatar background and the row's bounds in place.
  */
 internal class SidebarLabel(context: Context, private val exactStart: Float? = null, private val containerStart: Int = 0) : TextView(context) {
     var shiftX = 0f
         private set
-    private var shiftY = 0
+    private var lineTop = 0
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        val dp = resources.displayMetrics.density
+        val target = GeckoSnap.centeredBaseline(0, GeckoSnap.au(measuredHeight.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp)
+        lineTop = (target - layout.getLineBaseline(0)).coerceAtLeast(0)
+    }
+
+    override fun getExtendedPaddingTop(): Int = lineTop
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         super.onLayout(changed, left, top, right, bottom)
         shiftX = if (exactStart == null || layoutDirection == View.LAYOUT_DIRECTION_RTL) 0f else exactStart - (containerStart + left)
-        val dp = resources.displayMetrics.density
-        shiftY = GeckoSnap.centeredBaseline(0, GeckoSnap.au(height.toFloat(), dp), GeckoSnap.lineAu(paint, dp), paint, dp) - baseline
     }
 
     override fun onDraw(canvas: Canvas) {
-        if (shiftX == 0f && shiftY == 0) return super.onDraw(canvas)
+        if (shiftX == 0f) return super.onDraw(canvas)
         val save = canvas.save()
-        canvas.translate(shiftX, shiftY.toFloat())
+        canvas.translate(shiftX, 0f)
         super.onDraw(canvas)
         canvas.restoreToCount(save)
     }

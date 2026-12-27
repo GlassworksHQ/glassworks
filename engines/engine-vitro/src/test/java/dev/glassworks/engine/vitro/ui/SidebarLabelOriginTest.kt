@@ -88,7 +88,9 @@ class SidebarLabelOriginTest {
                 val t = labels.getValue(name)
                 val canvas = Recording(t)
                 t.draw(canvas)
-                t.layout.getLineBaseline(0) + canvas.y.toInt()
+                assertEquals("$name text bounds", canvas.y.toInt(), t.totalPaddingTop)
+                assertEquals("$name baseline", t.layout.getLineBaseline(0) + canvas.y.toInt(), t.baseline)
+                t.baseline
             })
         }
     }
