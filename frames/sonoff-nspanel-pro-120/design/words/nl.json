@@ -41,7 +41,7 @@
     },
     "recoveryHelp": {
       "title": "Zag je het SONOFF-logo of een Android-robot (“No command”)?",
-      "body": "Het paneel miste de UBOOT–GND-brug of zag geen USB-gegevensverbinding met deze computer. Houd netstroom en de voedingsbox aan de achterkant losgekoppeld, koppel USB los, probeer een andere micro-USB-datakabel of computerpoort en overbrug UBOOT en GND terwijl je hem weer aansluit."
+      "body": "Het paneel miste de UBOOT–GND-brug of zag geen USB-gegevensverbinding met deze computer. Koppel met de achterste voedingsbox losgekoppeld USB los, probeer een andere micro-USB-datakabel of computerpoort en overbrug UBOOT en GND terwijl je hem weer aansluit."
     },
     "recoverySteps": [
       "**Koppel alle stroom los**, ook USB.",
@@ -53,9 +53,9 @@
       "**Haal de brug na 3–5 seconden weg.** In RockUSB Loader blijft het scherm zwart."
     ],
     "drivers": {
-      "win": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), geef het dan eenmalig met Zadig het WinUSB-stuurprogramma, koppel (met netstroom en de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
-      "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel daarna (met netstroom en de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
-      "linux": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), voeg dan eenmalig een udev-regel toe voor 2207:330d, koppel (met netstroom en de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit."
+      "win": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), geef het dan eenmalig met Zadig het WinUSB-stuurprogramma, koppel (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
+      "winHelp": "Zodra het scherm in herstelmodus zwart blijft, open je Zadig (zadig.akeo.ie), zet je Options → List All Devices aan, kies je USB ID 2207 330D, kies je WinUSB en klik je op Install Driver (of Replace Driver). Koppel daarna (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit. Dat vervangt het stuurprogramma van Rockchip, dus RKDevTool ziet het paneel niet meer tot je dat terugdraait.",
+      "linux": "Zoek eerst het paneel: klik op Verbinden en zoek naar Rockchip Loader (2207:330d). Verschijnt het niet (of opent het niet), voeg dan eenmalig een udev-regel toe voor 2207:330d, koppel (met de achterste voedingsbox losgekoppeld) micro-USB los en overbrug UBOOT en GND terwijl je hem weer aansluit."
     },
     "undo": {
       "factory": {

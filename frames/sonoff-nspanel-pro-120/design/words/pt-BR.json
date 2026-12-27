@@ -47,7 +47,7 @@
     },
     "recoveryHelp": {
       "title": "A tela mostrou o logotipo da SONOFF ou um robô do Android (\"No command\")?",
-      "body": "O painel não detectou a ponte entre UBOOT e GND ou não recebeu uma conexão de dados USB deste computador. Mantenha a energia da tomada e a caixa de alimentação traseira desconectadas, desconecte o USB, tente outro cabo de dados micro-USB ou outra porta do computador e faça a ponte entre UBOOT e GND ao conectar novamente."
+      "body": "O painel não detectou a ponte entre UBOOT e GND ou não recebeu uma conexão de dados USB deste computador. Com a caixa de alimentação traseira desconectada, desconecte o USB, tente outro cabo de dados micro-USB ou outra porta do computador e faça a ponte entre UBOOT e GND ao conectar novamente."
     },
     "recoverySteps": [
       "**Desconecte toda a energia**, inclusive o USB.",
@@ -59,9 +59,9 @@
       "**Tire a ponte depois de 3–5 segundos.** A tela fica preta no RockUSB Loader."
     ],
     "drivers": {
-      "win": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), use o Zadig uma vez para dar a ele o driver WinUSB; depois (com a energia da tomada e a caixa de alimentação traseira desconectadas), desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
-      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 330D, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, com a energia da tomada e a caixa de alimentação traseira desconectadas, desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
-      "linux": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), adicione uma vez uma regra udev para 2207:330d; depois (com a energia da tomada e a caixa de alimentação traseira desconectadas), desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo."
+      "win": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), use o Zadig uma vez para dar a ele o driver WinUSB; depois (com a caixa de alimentação traseira desconectada), desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
+      "winHelp": "Quando a tela ficar apagada no modo de recuperação, abra o Zadig (zadig.akeo.ie), marque Options → List All Devices, selecione o dispositivo com USB ID 2207 330D, escolha WinUSB e clique em Install Driver (ou Replace Driver). Depois, com a caixa de alimentação traseira desconectada, desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo. Isso substitui o driver da Rockchip, então o RKDevTool deixa de ver o painel até você reverter.",
+      "linux": "Primeiro tente encontrar o painel: clique em Conectar e procure Rockchip Loader (2207:330d). Se ele não aparecer (ou não abrir), adicione uma vez uma regra udev para 2207:330d; depois (com a caixa de alimentação traseira desconectada), desconecte o micro-USB e faça a ponte entre UBOOT e GND ao conectar de novo."
     },
     "undo": {
       "factory": {

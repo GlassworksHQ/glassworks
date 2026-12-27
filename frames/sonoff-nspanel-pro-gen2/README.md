@@ -78,7 +78,7 @@ them on the relay page, or from Home Assistant with *Relay N name* (off until yo
 
 Open **[kiln.glassworks.dev/sonoff-nspanel-pro-gen2](https://kiln.glassworks.dev/sonoff-nspanel-pro-gen2)** in Google
 Chrome or Microsoft Edge (Firefox and Safari do not support WebUSB) with a **USB-C data cable**.
-Keep mains disconnected and leave the rear relay base detached whenever the cover is open—power the board over USB only.
+Leave the rear relay base detached while the cover is open so the board is powered over USB only.
 
 ### One-time setup for your computer
 
@@ -123,7 +123,7 @@ seeing the panel until you roll the driver back in Device Manager.
 
 | Symptom | What to try |
 |---|---|
-| **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT` button press or did not detect a USB **data** connection from your computer (a charge-only cable or charging-only port). Keep mains and the rear relay base detached, unplug USB-C, switch to a USB-C **data** cable plugged directly into your computer, hold the internal `UBOOT` button (below `RST`, next to the Zigbee chip) while plugging the cable in, and let go after about 2 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
+| **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT` button press or did not detect a USB **data** connection from your computer (a charge-only cable or charging-only port). With the rear relay base detached, unplug USB-C, switch to a USB-C **data** cable plugged directly into your computer, hold the internal `UBOOT` button (below `RST`, next to the Zigbee chip) while plugging the cable in, and let go after about 2 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
 | **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark. On Windows, complete all six [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D` (including re-entering Loader in step 6). On Linux, add the [udev rules](#one-time-setup-for-your-computer) and re-enter Loader by holding `UBOOT` while plugging USB-C back in (rear relay base detached). Close any other Kiln tab or `adb` (`adb kill-server`). |
 
 ## Hardware

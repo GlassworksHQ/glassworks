@@ -47,7 +47,7 @@ with test keys. Its boot chain is unsigned, which is what makes a reversible Gla
 
 Open **[kiln.glassworks.dev/sonoff-nspanel-pro-120](https://kiln.glassworks.dev/sonoff-nspanel-pro-120)** in Google
 Chrome or Microsoft Edge (Firefox and Safari do not support WebUSB) with a **micro-USB to USB-A data cable**.
-Keep mains disconnected and leave the rear power box detached whenever the case is open—power the board over USB only.
+Leave the rear power box detached while the case is open so the board is powered over USB only.
 
 ### One-time setup for your computer
 
@@ -92,7 +92,7 @@ Device Manager.
 
 | Symptom | What to try |
 |---|---|
-| **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT`–`GND` bridge at power-on or did not detect a USB **data** connection from your computer (a charge-only micro-USB cable or charging-only port). Keep mains and the rear power box disconnected, unplug USB, switch to a micro-USB **data** cable plugged directly into your computer, bridge `UBOOT` and `GND` (leaving `RST` untouched) before plugging in, and remove the bridge after 3–5 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
+| **The screen shows the SONOFF logo or an Android robot ("No command") instead of staying dark** | The panel either missed the `UBOOT`–`GND` bridge at power-on or did not detect a USB **data** connection from your computer (a charge-only micro-USB cable or charging-only port). With the rear power box detached, unplug USB, switch to a micro-USB **data** cable plugged directly into your computer, bridge `UBOOT` and `GND` (leaving `RST` untouched) before plugging in, and remove the bridge after 3–5 seconds. While Android or "No command" is showing, Kiln and Zadig will not list `2207:330d`. |
 | **`Rockchip Loader (2207:330d)` does not appear in Chrome/Edge, or won't open** | Confirm the panel's screen stayed dark. On Windows, complete all six [Zadig WinUSB steps](#windows-winusb-driver-with-zadig) for USB ID `2207` `330D` (including re-entering Loader in step 6). On Linux, add the [udev rules](#one-time-setup-for-your-computer) and re-enter Loader with the `UBOOT`–`GND` bridge (rear power box disconnected). Close any other Kiln tab or `adb` (`adb kill-server`). |
 
 ## Hardware

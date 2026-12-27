@@ -157,7 +157,7 @@
     },
     "recoveryHelp": {
       "title": "Screen showed the SONOFF logo or an Android robot (\"No command\")?",
-      "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. Keep mains and the rear power box disconnected, unplug USB, try another micro-USB data cable or computer port, and bridge UBOOT and GND while plugging back in."
+      "body": "The panel either missed the UBOOT–GND bridge or didn't see a USB data connection from this computer. With the rear power box detached, unplug USB, try another micro-USB data cable or computer port, and bridge UBOOT and GND while plugging back in."
     },
     "recoverySteps": [
       "**Disconnect all power**, including USB.",
@@ -170,9 +170,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then (with mains and the rear power box disconnected) unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
-      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then, with mains and the rear power box disconnected, unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then (with mains and the rear power box disconnected) unplug micro-USB and bridge UBOOT and GND while plugging it back in."
+      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
+      "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then, with the rear power box detached, unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
+      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#troubleshooting",
