@@ -163,27 +163,26 @@ class ShardPackageTest {
     @Test fun `a panel without one of the shard's ABIs can't install it, and a shard without native code installs anywhere`() {
         val so = mapOf("lib/arm64-v8a/libhello.so" to byteArrayOf(1, 2, 3))
         val native = ShardPackage.open(Packages.write(File(dir, "n").apply { mkdirs() }, Packages.manifest(abis = listOf("arm64-v8a")), so))
-        val s1 = ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")
+        val s1 = ShardPanel(apiVersion = 1, sdkInt = 27, abi = "armeabi-v7a")
         val refusal = native.installableOn(s1)
         assertEquals(Kind.ABI, refusal?.kind)
         assertTrue(refusal!!.message!!.contains("not for this panel's armeabi-v7a"))
-        assertNull(native.installableOn(ShardPanel(1, "1.2.0", 30, "arm64-v8a")))
+        assertNull(native.installableOn(ShardPanel(1, 30, "arm64-v8a")))
         assertNull(ShardPackage.open(valid).installableOn(s1))
     }
 
-    @Test fun `a panel with an older SDK, Glassworks or Android can't install it`() {
-        val p = ShardPackage.open(valid) // apiVersion 1, minApp 1.2.0, minSdk 26
-        assertEquals(Kind.API_VERSION, p.installableOn(ShardPanel(0, "1.2.0", 30, "arm64-v8a"))?.kind)
-        assertEquals(Kind.APP_VERSION, p.installableOn(ShardPanel(1, "1.1.4", 30, "arm64-v8a"))?.kind)
-        assertNull(p.installableOn(ShardPanel(1, "1.2.0-beta.3", 30, "arm64-v8a")))
-        assertEquals(Kind.ANDROID_VERSION, p.installableOn(ShardPanel(1, "1.2.0", 25, "arm64-v8a"))?.kind)
+    @Test fun `a panel with an older SDK or Android can't install it`() {
+        val p = ShardPackage.open(valid) // apiVersion 1, minSdk 26
+        assertEquals(Kind.API_VERSION, p.installableOn(ShardPanel(0, 30, "arm64-v8a"))?.kind)
+        assertEquals(Kind.ANDROID_VERSION, p.installableOn(ShardPanel(1, 25, "arm64-v8a"))?.kind)
+        assertNull(p.installableOn(ShardPanel(1, 26, "arm64-v8a")))
     }
 
     @Test fun `a shard for a newer SDK than this module knows opens, and today's panel says it needs a newer one`() {
         val m = Packages.manifest()
-        val future = ShardManifest(m.id, m.name, m.version, m.publisher, m.main, ShardManifest.API_VERSION + 1, m.minApp, m.minSdk, m.abis, m.uses)
+        val future = ShardManifest(m.id, m.name, m.version, m.publisher, m.main, ShardManifest.API_VERSION + 1, m.minSdk, m.abis, m.uses)
         val p = ShardPackage.open(Packages.write(File(dir, "future").apply { mkdirs() }, future))
-        val refusal = p.installableOn(ShardPanel(ShardManifest.API_VERSION, "1.2.0", 30, "arm64-v8a"))
+        val refusal = p.installableOn(ShardPanel(ShardManifest.API_VERSION, 30, "arm64-v8a"))
         assertEquals(Kind.API_VERSION, refusal?.kind)
     }
 

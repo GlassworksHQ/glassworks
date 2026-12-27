@@ -130,7 +130,7 @@ class BubbleCardView internal constructor(
      * (#3325).
      */
     private val rowHeightVar: Float? = bubbleRowHeight(ctx)
-    private val rowGap: Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
+    private val rowGap: Float = bubbleRowGap(ctx)
 
     /**
      * `applyRowSize`: `grid_options.rows`, which takes the place of the card's own `rows` (`setConfig`), as `--row-size` (a number; `auto` leaves it). The compat
@@ -637,6 +637,9 @@ private fun rowVar(ctx: VitroCardContext, name: String, grid: String, default: F
 
 /** `--row-height`, which only a sections view sets. */
 internal fun bubbleRowHeight(ctx: VitroCardContext): Float? = if (ctx.viewType == "sections") rowVar(ctx, "row-height", "ha-section-grid-row-height", 56f) else null
+
+/** `--row-gap`, which only a sections view sets. */
+internal fun bubbleRowGap(ctx: VitroCardContext): Float = if (ctx.viewType == "sections") rowVar(ctx, "row-gap", "ha-section-grid-row-gap", 8f) else 8f
 
 /** The smallest `rows` a large Bubble card keeps its content in: 43 px of a button, for its 42 px icon and its two lines. */
 internal const val BUBBLE_MIN_ROWS = 0.8f

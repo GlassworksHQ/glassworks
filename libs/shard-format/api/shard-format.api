@@ -33,14 +33,13 @@ public final class dev/glassworks/shard/format/ShardManifest {
 	public static final field Companion Ldev/glassworks/shard/format/ShardManifest$Companion;
 	public static final field FORMAT I
 	public static final field MIN_SDK I
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/String;ILjava/util/List;Ljava/util/List;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IILjava/util/List;Ljava/util/List;)V
 	public fun equals (Ljava/lang/Object;)Z
 	public final fun getAbis ()Ljava/util/List;
 	public final fun getApiVersion ()I
 	public final fun getEntityPrefix ()Ljava/lang/String;
 	public final fun getId ()Ljava/lang/String;
 	public final fun getMain ()Ljava/lang/String;
-	public final fun getMinApp ()Ljava/lang/String;
 	public final fun getMinSdk ()I
 	public final fun getName ()Ljava/lang/String;
 	public final fun getPublisher ()Ljava/lang/String;
@@ -101,10 +100,9 @@ public final class dev/glassworks/shard/format/ShardPackageWriter {
 }
 
 public final class dev/glassworks/shard/format/ShardPanel {
-	public fun <init> (ILjava/lang/String;ILjava/lang/String;)V
+	public fun <init> (IILjava/lang/String;)V
 	public final fun getAbi ()Ljava/lang/String;
 	public final fun getApiVersion ()I
-	public final fun getAppVersion ()Ljava/lang/String;
 	public final fun getSdkInt ()I
 }
 
@@ -117,7 +115,6 @@ public final class dev/glassworks/shard/format/ShardRefusal$Kind : java/lang/Enu
 	public static final field ABI Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field ANDROID_VERSION Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field API_VERSION Ldev/glassworks/shard/format/ShardRefusal$Kind;
-	public static final field APP_VERSION Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field ICON Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field LAYOUT Ldev/glassworks/shard/format/ShardRefusal$Kind;
 	public static final field MANIFEST Ldev/glassworks/shard/format/ShardRefusal$Kind;

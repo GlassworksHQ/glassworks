@@ -48,7 +48,7 @@ Shards still follow the principles that keep a panel a panel. **Nothing gets ins
 A shard is one `.gwp` file: a zip with a fixed layout, signed.
 
 ```
-manifest.json          format, id, name, version, publisher, main, apiVersion, minApp, minSdk, abis, uses (network, microphone, speaker, camera)
+manifest.json          format, id, name, version, publisher, main, apiVersion, minSdk, abis, uses (network, microphone, speaker, camera)
 classes.dex            the shard's code (d8 output)
 lib/<abi>/*.so         native libraries, one folder per ABI it supports
 words/<lang>.json      its words, in the catalog format panes use (docs/i18n.md)
@@ -56,7 +56,7 @@ icon.svg               the icon on the Shards list
 SIGNATURE              Ed25519 + SLH-DSA over the other files' hashes, the scheme frame bundles use (#1430)
 ```
 
-- **The manifest** also names `main`, the class that implements `Shard`, and `format`, the layout's version (1), which a panel that doesn't know it refuses. Its `id` is 2 to 32 lowercase letters and digits, starting with a letter, with no underscores, so two shards' `shard_<id>_` entity namespaces can never overlap.
+- **The manifest** also names `main`, the class that implements `Shard`, and `format`, the layout's version (2; format 1 packages still read, ignoring their retired `minApp`), which a panel that doesn't know it refuses. Its `id` is 2 to 32 lowercase letters and digits, starting with a letter, with no underscores, so two shards' `shard_<id>_` entity namespaces can never overlap.
 - **Authors don't build zips by hand.** A Gradle plugin, `dev.glassworks.shard`, turns an Android library module into a `.gwp`: it runs d8, copies the `.so` files and signs.
 - **One ABI or many.** The S1 Plus is `armeabi-v7a`; most other frames are `arm64-v8a`. A shard with no native libraries installs on every ABI. A shard that ships native libraries must include the panel's ABI, or install refuses it and the Shards list says why.
 - **No Android resources.** Shards build their UI in code or from Core's components, and their words come from `words/`. That avoids loading a second APK's resources, which Android only allows for installed apps.

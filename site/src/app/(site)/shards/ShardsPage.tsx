@@ -16,15 +16,35 @@ export function shardsMetadata(lang: string) {
   return pageMetadata({ title: t("shards.seo.title"), description: t("shards.seo.description"), path: "/shards", lang });
 }
 
-/** The two official shards at work: the Photos screensaver, and an Intercom call coming in over it. */
+/** The official shards at work: Photos, Gestures, Now Playing, and an Intercom call. */
 function Scene({ lang }: { lang: string }) {
   const t = textFor(lang);
   return (
     <div className={s.scene}>
       <div className={s.photos} role="img" aria-label={t("shards.scene.photos")}>
-        <span aria-hidden="true">
+        <span className={s.clock} aria-hidden="true">
           <b>19:30</b>
           {t("shards.scene.date")}
+        </span>
+        <span className={s.gesture} role="img" aria-label={t("shards.scene.gesture")}>
+          <span className={s.dots} aria-hidden="true">
+            <span />
+            <span />
+          </span>
+          <span aria-hidden="true">{t("shards.scene.gestureHint")}</span>
+        </span>
+      </div>
+      <div className={s.playing} role="img" aria-label={t("shards.scene.nowPlaying")}>
+        <div className={s.playingRow} aria-hidden="true">
+          <span className={s.art} />
+          <div className={s.track}>
+            <small>{t("shards.scene.playing")}</small>
+            <b>Afterglow</b>
+            <span>{t("shards.scene.player")}</span>
+          </div>
+        </div>
+        <span className={s.bar} aria-hidden="true">
+          <span />
         </span>
       </div>
       <div className={s.call} role="img" aria-label={t("shards.scene.call")}>

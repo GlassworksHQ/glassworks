@@ -20,7 +20,7 @@ internal object Packages {
 
     fun manifest(abis: List<String> = emptyList(), id: String = "hello", version: String = "1.0.0") = ShardManifest(
         id = id, name = "Hello", version = version, publisher = "Example", main = "com.example.hello.HelloShard",
-        apiVersion = 1, minApp = "1.2.0", minSdk = 26, abis = abis, uses = listOf("speaker"),
+        apiVersion = 1, minSdk = 26, abis = abis, uses = listOf("speaker"),
     )
 
     const val ICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/></svg>"""

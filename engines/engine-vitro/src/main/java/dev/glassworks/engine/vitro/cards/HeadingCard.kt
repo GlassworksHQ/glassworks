@@ -59,6 +59,7 @@ import kotlin.math.roundToInt
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.FollowsViewport
+import dev.glassworks.engine.vitro.ui.styleVars
 
 /**
  * hui-heading-card's `.container` (frontend 20261125.1): a flex row, `justify-content: space-between`, 8 px gaps,
@@ -362,7 +363,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // badges it still takes its row; a literal card_mod `height:` on `ha-card` grows the card and keeps the row
         // at the bottom (inheriting any custom properties set on an enclosing mod-card). Non-literal expressions like
         // `calc(...)` or `%` are rejected rather than taking the first numeric substring.
-        val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else ctx.theme.vars + ctx.cardVars
+        val vars = ctx.styleVars()
         val modHeight = ThemeResolver.cardStyleForLayout(config.raw, vars, ctx.theme)
             .fixedHeight?.let(::parseLiteralHeightDp)
         val cardMinHeight = maxOf(24f, modHeight ?: 0f)
@@ -382,7 +383,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
-        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
+        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: vars[name])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: ctx.cssVarColor(name)
         val textColor = ctx.componentInk("$own-color") ?: colorVar(textVar)

@@ -28,11 +28,11 @@ class NowPlayingPackageTest {
         assertEquals(listOf("de", "en", "es", "fr", "it", "nl", "pl", "pt-BR", "sv"), shard.languages.sorted())
         // No native code, so every panel can install it.
         assertEquals(emptyList<String>(), shard.manifest.abis)
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, appVersion = "1.2.0", sdkInt = 27, abi = "armeabi-v7a")))
-        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, appVersion = "1.2.0", sdkInt = 35, abi = "arm64-v8a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 27, abi = "armeabi-v7a")))
+        assertNull(shard.installableOn(ShardPanel(apiVersion = 2, sdkInt = 35, abi = "arm64-v8a")))
         // A panel whose SDK lacks the full screen and the media players says so when installing, and doesn't crash.
         assertEquals(dev.glassworks.shard.format.ShardRefusal.Kind.API_VERSION,
-            shard.installableOn(ShardPanel(apiVersion = 1, appVersion = "1.2.0", sdkInt = 35, abi = "arm64-v8a"))?.kind)
+            shard.installableOn(ShardPanel(apiVersion = 1, sdkInt = 35, abi = "arm64-v8a"))?.kind)
         // It opens again pinned to the key that signed it.
         assertEquals(shard.publisher, ShardPackage.open(file, expectedKey = shard.publisher).publisher)
     }

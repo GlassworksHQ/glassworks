@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -49,6 +50,7 @@ internal class BubblePopUpSheet(
     private val aside: () -> Int = { 0 },
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
+    private val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
     internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card) else null
@@ -116,7 +118,7 @@ internal class BubblePopUpSheet(
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
-    private fun value(name: String): String? = (ctx.cardVars[name] ?: ctx.theme.vars[name])?.trim()?.takeIf { it.isNotEmpty() }
+    private fun value(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(value(name))
 
     /** A `background-color` of [name]: none where the theme has something there that's no color (#3676). */

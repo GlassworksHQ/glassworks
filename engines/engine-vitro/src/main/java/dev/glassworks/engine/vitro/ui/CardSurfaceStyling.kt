@@ -53,6 +53,9 @@ internal fun sideBorders(mod: CardModStyle, theme: ResolvedTheme, dp: Float): Pa
  */
 internal val ResolvedTheme.plainCardColor: Int get() = solidCardColor ?: color("card-background-color")
 
+internal fun CardModStyle.stylesSurface() = backgroundGradient != null || backgroundLayers != null || backgroundColor != null ||
+    borderColor != null || borderWidthDp != null || borderRadiusDp != null || borderRadiusCss != null || borderSides != null
+
 /** Whether two card_mod styles come to the same: a gradient is compared as the layers it was read as. */
 internal fun CardModStyle.sameAs(other: CardModStyle): Boolean =
     (backgroundGradient == null || backgroundLayers != null) && (backgroundGradient == null) == (other.backgroundGradient == null) &&
