@@ -580,7 +580,11 @@ internal class HaGridLayout(
                 }
             }
         } else {
-            for (i in shown) setCellExactHeight(getChildAt(i), getChildAt(i).layoutParams as? LayoutParams, Float.NaN)
+            for (i in shown) {
+                val child = getChildAt(i)
+                val lp = child.layoutParams as? LayoutParams
+                setCellExactHeight(child, lp, if (lp?.fixedHeight != null) lp.fixedExact else Float.NaN)
+            }
         }
         // The parent's height constraint holds (EXACTLY, AT_MOST); UNSPECIFIED (a scroller) gets the whole content.
         setMeasuredDimension(width, resolveSize(y + paddingBottom, heightMeasureSpec))

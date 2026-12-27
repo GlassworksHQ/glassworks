@@ -269,27 +269,8 @@ private fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, 
 }
 
 /**
- * A tile's lines under its icon's shape, exact device px, for where the shape sits ([ExactOrigin.alignTileY]):
- * 0 for a horizontal tile, whose row holds the shape alone; a vertical tile's primary and secondary lines ([tileLinePx]:
- * 22.4 and 14.4 CSS px at the default font, more with a theme's; card-mod's `font-size` doesn't reach them). With a fixed info height ([fixedInfo],
- * HA 2026.8's `.vertical.fixed-info-height`: a sections grid's vertical tile whose rows aren't "auto"), ha-tile-info's
- * `.info` column: the primary at least 32 px (`--_tile-info-fixed-primary-min-height`, 32 while empty), 2 px
- * (`--_tile-info-fixed-gap`) over the secondary (0 px with hide_state's empty span), the block at least 48 px
- * (`--_tile-info-fixed-min-height`). So 48.4 px at the default font, and in two 56 px rows the shape sits at
- * 10 + (100 - 36 - 2 - 48.4) / 2 = 16.8 CSS px.
- */
-internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
-    if (!vertical) return 0f
-    if (!fixedInfo) return visibleTileLinesPx(ctx, title, state)
-    val (primary, secondary) = tileLinePx(ctx, infoStyle)
-    val dp = ctx.dp
-    val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp
-    return maxOf(48f * dp, box + 2f * dp + if (state.visibility == View.VISIBLE) secondary else 0f)
-}
-
-/**
- * Snaps a tile's icon glyph and name/state baselines from the card's exact-top fraction ([ExactOrigin.alignTileY],
- * #3277, #3298, #3439), for both horizontal and vertical layouts.
+ * Snaps a tile's icon glyph, name/state baselines, and `.info` vertical clip from the card's exact-top fraction
+ * ([ExactOrigin.alignTileY], #3277, #3298, #3439), for both horizontal and vertical layouts.
  */
 internal fun TileCardView.alignTileOriginY(
     ctx: VitroCardContext,
@@ -303,8 +284,7 @@ internal fun TileCardView.alignTileOriginY(
     val shift = containerMarginPx - kotlin.math.floor(containerMarginPx + 0.5f)
     ExactOrigin.alignTileY(
         this, iconFrame, iconBadge, title, state, ctx, shift,
-        vertical = vertical, fixedInfo = fixedInfo,
-        lines = tileLinePx(ctx, infoStyle), linesExactPx = tileLinesExactPx(ctx, vertical, fixedInfo, title, state),
+        vertical = vertical, fixedInfo = fixedInfo, lines = tileLinePx(ctx, infoStyle),
     )
 }
 
