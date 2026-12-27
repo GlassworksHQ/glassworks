@@ -44,6 +44,7 @@ internal abstract class MoreInfoTargetPresenter(
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = column(host.ctx, entityId)
+        view.unclipBody(host.body)
         MoreInfoFlex.mount(host, view)
         return view
     }

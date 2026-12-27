@@ -35,6 +35,7 @@ internal object MoreInfoClimatePresenter : MoreInfoPresenter {
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoClimateView(host.ctx, entityId)
+        view.unclipBody(host.body)
         MoreInfoFlex.mount(host, view)
         return view
     }

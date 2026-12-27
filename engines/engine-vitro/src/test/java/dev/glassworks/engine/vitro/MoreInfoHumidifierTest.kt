@@ -417,6 +417,10 @@ class MoreInfoHumidifierTest {
             up.recycle()
         }
         assertTrue("tapping in the glow outside the dial box must not commit", calls.isEmpty())
+        val body = visible().filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoBody>().single()
+        sheet.dismiss()
+        assertTrue(body.clipChildren)
+        assertTrue(body.clipToPadding)
     }
 
     @Test fun closingFlushesThePressedValueInOctoberEvenAfterAReport() {

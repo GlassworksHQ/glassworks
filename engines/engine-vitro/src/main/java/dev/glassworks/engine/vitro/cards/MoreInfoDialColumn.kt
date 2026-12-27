@@ -50,6 +50,14 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     private var released = false
     private var pickedVersion = -1L
     private var unsubEqual: (() -> Unit)? = null
+    private var clipBody: Triple<android.view.ViewGroup, Boolean, Boolean>? = null
+
+    /** Lets the dial's radial glow extend across the sheet body's 24 dp inset, restoring clipping on [release]. */
+    internal fun unclipBody(body: android.view.ViewGroup) {
+        clipBody = Triple(body, body.clipChildren, body.clipToPadding)
+        body.clipChildren = false
+        body.clipToPadding = false
+    }
 
     init {
         orientation = VERTICAL
@@ -173,6 +181,11 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         if (released) return
         frames.forEach { (_, dial) -> dial.finishEdits() }
         released = true
+        clipBody?.let { (body, children, padding) ->
+            body.clipChildren = children
+            body.clipToPadding = padding
+            clipBody = null
+        }
         pendingTarget?.reset()
         clearPicks()
     }

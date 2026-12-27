@@ -30,12 +30,7 @@ internal class MoreInfoBody(private val ctx: VitroCardContext) : LinearLayout(ct
     private var flexible = false
     private var share = 0.0
 
-    init {
-        orientation = VERTICAL
-        // Let a dial's radial glow extend across the body's 24 dp inset; the enclosing ScrollView clips at the viewport.
-        clipChildren = false
-        clipToPadding = false
-    }
+    init { orientation = VERTICAL }
 
     fun insets(side: Float, top: Float, bottom: Float) {
         topCss = top
