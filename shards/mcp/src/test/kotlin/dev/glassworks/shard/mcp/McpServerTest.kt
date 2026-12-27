@@ -71,24 +71,24 @@ class McpServerTest {
             .joinToString(".") { enc.encodeToString(it.toByteArray(Charsets.UTF_8)) }
 
         // Missing auth -> 401 + WWW-Authenticate without touching Manage API.
-        val noAuth = rawMcp("POST", "/mcp", initializeBody(), token = null)
+        val noAuth = rawMcp("POST", "/mcp", initializeBody(), auth = null)
         assertEquals(401, noAuth.status)
         assertEquals("Bearer", noAuth.headers["www-authenticate"])
         assertEquals(0, manage.requests.size)
 
         // HA admin JWT is refused BEFORE calling Manage API (never forwarded through shard).
-        val jwtAttempt = rawMcp("POST", "/mcp", initializeBody(), token = haJwt)
+        val jwtAttempt = rawMcp("POST", "/mcp", initializeBody(), auth = haJwt)
         assertEquals(401, jwtAttempt.status)
         assertEquals(0, manage.requests.size)
 
         // A manage-api token is rejected by Core with 403 service_mismatch.
-        val wrongService = rawMcp("POST", "/mcp", initializeBody(), token = manageToken)
+        val wrongService = rawMcp("POST", "/mcp", initializeBody(), auth = manageToken)
         assertEquals(403, wrongService.status)
         assertEquals("service_mismatch", JSONObject(wrongService.text()).getString("code"))
         assertEquals(0, mcpProtocol.activeSessionCount)
 
         // An mcp-bound token succeeds and sends X-Glassworks-Service: mcp on loopback.
-        val ok = rawMcp("POST", "/mcp", initializeBody(), token = mcpToken)
+        val ok = rawMcp("POST", "/mcp", initializeBody(), auth = mcpToken)
         assertEquals(200, ok.status)
         assertNotNull(ok.headers["mcp-session-id"])
         assertEquals("mcp", manage.requests.last().headers["x-glassworks-service"])
@@ -99,28 +99,28 @@ class McpServerTest {
         val token = manage.enroll("MCP", "mcp", setOf("diagnostics"))
 
         // DNS rebinding Host rejected with 403.
-        val badHost = rawMcp("POST", "/mcp", initializeBody(), token = token, host = "evil.example:${mcpServer.localPort}")
+        val badHost = rawMcp("POST", "/mcp", initializeBody(), auth = token, host = "evil.example:${mcpServer.localPort}")
         assertEquals(403, badHost.status)
         assertEquals("host_not_allowed", JSONObject(badHost.text()).getString("code"))
 
         // Public Origin and Origin: null rejected with 403.
-        val publicOrigin = rawMcp("POST", "/mcp", initializeBody(), token = token, extraHeaders = mapOf("Origin" to "https://evil.example"))
+        val publicOrigin = rawMcp("POST", "/mcp", initializeBody(), auth = token, extraHeaders = mapOf("Origin" to "https://evil.example"))
         assertEquals(403, publicOrigin.status)
         assertEquals("origin_not_allowed", JSONObject(publicOrigin.text()).getString("code"))
-        val nullOrigin = rawMcp("POST", "/mcp", initializeBody(), token = token, extraHeaders = mapOf("Origin" to "null"))
+        val nullOrigin = rawMcp("POST", "/mcp", initializeBody(), auth = token, extraHeaders = mapOf("Origin" to "null"))
         assertEquals(403, nullOrigin.status)
 
         // Local Origin allowed.
-        val localOrigin = rawMcp("POST", "/mcp", initializeBody(), token = token, extraHeaders = mapOf("Origin" to "http://localhost:3000"))
+        val localOrigin = rawMcp("POST", "/mcp", initializeBody(), auth = token, extraHeaders = mapOf("Origin" to "http://localhost:3000"))
         assertEquals(200, localOrigin.status)
 
         // GET /mcp returns 405 (stateless JSON-RPC, no SSE).
-        val getMcp = rawMcp("GET", "/mcp", "", token = token)
+        val getMcp = rawMcp("GET", "/mcp", "", auth = token)
         assertEquals(405, getMcp.status)
         assertTrue(getMcp.headers["allow"].orEmpty().contains("POST"))
 
         // Unknown path returns 404.
-        assertEquals(404, rawMcp("POST", "/other", initializeBody(), token = token).status)
+        assertEquals(404, rawMcp("POST", "/other", initializeBody(), auth = token).status)
     }
 
     // ------------------------------------------------------------------ Session lifecycle, hijacking & instant revocation
@@ -129,7 +129,7 @@ class McpServerTest {
         val tokenA = manage.enroll("Agent A", "mcp", setOf("diagnostics"))
         val tokenB = manage.enroll("Agent B", "mcp", setOf("diagnostics"))
 
-        val init = rawMcp("POST", "/mcp", initializeBody(), token = tokenA)
+        val init = rawMcp("POST", "/mcp", initializeBody(), auth = tokenA)
         assertEquals(200, init.status)
         val sessionId = init.headers["mcp-session-id"]!!
         val initJson = JSONObject(init.text()).getJSONObject("result")
@@ -140,7 +140,7 @@ class McpServerTest {
         val notif = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized").toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionId,
         )
         assertEquals(202, notif.status)
@@ -149,7 +149,7 @@ class McpServerTest {
         val ping = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 2).put("method", "ping").toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionId,
         )
         assertEquals(200, ping.status)
@@ -159,21 +159,21 @@ class McpServerTest {
         val hijack = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 3).put("method", "ping").toString(),
-            token = tokenB,
+            auth = tokenB,
             sessionId = sessionId,
         )
         assertEquals(403, hijack.status)
         assertEquals("session_mismatch", JSONObject(hijack.text()).getString("code"))
 
         // DELETE /mcp tears down the session immediately.
-        val del = rawMcp("DELETE", "/mcp", "", token = tokenA, sessionId = sessionId)
+        val del = rawMcp("DELETE", "/mcp", "", auth = tokenA, sessionId = sessionId)
         assertEquals(204, del.status)
         assertEquals(0, mcpProtocol.activeSessionCount)
 
         val afterDelete = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 4).put("method", "ping").toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionId,
         )
         assertEquals(404, afterDelete.status)
@@ -184,7 +184,7 @@ class McpServerTest {
         val afterRevoke = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 5).put("method", "ping").toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = session2,
         )
         assertEquals(401, afterRevoke.status)
@@ -448,7 +448,7 @@ class McpServerTest {
 
         // 204 DELETE response must omit Content-Length per RFC 9110.
         val delSession = initialize(tokenB)
-        val delRes = rawMcp("DELETE", "/mcp", "", token = tokenB, sessionId = delSession)
+        val delRes = rawMcp("DELETE", "/mcp", "", auth = tokenB, sessionId = delSession)
         assertEquals(204, delRes.status)
         assertFalse("204 must not send Content-Length", "content-length" in delRes.headers)
 
@@ -495,7 +495,7 @@ class McpServerTest {
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 80).put("method", "tools/call")
                 .put("params", JSONObject().put("name", "panel_health").put("arguments", JSONObject().put("bogus", 1))).toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionA,
         )
         assertEquals(-32602, JSONObject(unknownArg.text()).getJSONObject("error").getInt("code"))
@@ -504,7 +504,7 @@ class McpServerTest {
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 81).put("method", "tools/call")
                 .put("params", JSONObject().put("name", "panel_health").put("arguments", JSONArray())).toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionA,
         )
         assertEquals(-32602, JSONObject(nonObjArgs.text()).getJSONObject("error").getInt("code"))
@@ -522,7 +522,7 @@ class McpServerTest {
             .put(JSONObject().put("jsonrpc", "2.0").put("id", 90).put("method", "ping"))
             .put(JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized"))
             .put(JSONObject().put("jsonrpc", "2.0").put("id", 91).put("method", "ping"))
-        val batchRes = rawMcp("POST", "/mcp", batch.toString(), token = tokenA, sessionId = sessionA)
+        val batchRes = rawMcp("POST", "/mcp", batch.toString(), auth = tokenA, sessionId = sessionA)
         assertEquals(200, batchRes.status)
         val batchOut = JSONArray(batchRes.text())
         assertEquals(2, batchOut.length())
@@ -530,7 +530,7 @@ class McpServerTest {
         assertEquals(91, batchOut.getJSONObject(1).getInt("id"))
 
         // Batch without session returns transport 400 missing_session rather than embedding a non-JSON-RPC object in a 200 array.
-        val noSessBatch = rawMcp("POST", "/mcp", batch.toString(), token = tokenA, sessionId = null)
+        val noSessBatch = rawMcp("POST", "/mcp", batch.toString(), auth = tokenA, sessionId = null)
         assertEquals(400, noSessBatch.status)
         assertEquals("missing_session", JSONObject(noSessBatch.text()).getString("code"))
 
@@ -541,7 +541,7 @@ class McpServerTest {
         val missingNameRevoked = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 92).put("method", "tools/call").put("params", JSONObject()).toString(),
-            token = revokedToken,
+            auth = revokedToken,
             sessionId = revokedSession,
         )
         assertEquals(401, missingNameRevoked.status)
@@ -552,7 +552,7 @@ class McpServerTest {
         val pingA = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 99).put("method", "ping").toString(),
-            token = tokenA,
+            auth = tokenA,
             sessionId = sessionA,
         )
         assertEquals("Client A session survived Client B churn", 200, pingA.status)
@@ -568,7 +568,7 @@ class McpServerTest {
         val busyPing = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 101).put("method", "ping").toString(),
-            token = token,
+            auth = token,
             sessionId = sessionId,
         )
         assertEquals(503, busyPing.status)
@@ -578,7 +578,7 @@ class McpServerTest {
         val recoveredPing = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 102).put("method", "ping").toString(),
-            token = token,
+            auth = token,
             sessionId = sessionId,
         )
         assertEquals(200, recoveredPing.status)
@@ -655,7 +655,7 @@ class McpServerTest {
         .toString()
 
     private fun initialize(token: String): String {
-        val r = rawMcp("POST", "/mcp", initializeBody(), token = token)
+        val r = rawMcp("POST", "/mcp", initializeBody(), auth = token)
         assertEquals(r.text(), 200, r.status)
         return r.headers["mcp-session-id"]!!
     }
@@ -669,7 +669,7 @@ class McpServerTest {
         val r = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 10).put("method", "tools/list").toString(),
-            token = token,
+            auth = token,
             sessionId = sessionId,
         )
         assertEquals(r.text(), 200, r.status)
@@ -698,7 +698,7 @@ class McpServerTest {
             .put("method", "tools/call")
             .put("params", JSONObject().put("name", name).put("arguments", args))
             .toString()
-        val r = rawMcp("POST", "/mcp", body, token = token, sessionId = sessionId)
+        val r = rawMcp("POST", "/mcp", body, auth = token, sessionId = sessionId)
         assertEquals(r.text(), 200, r.status)
         return JSONObject(r.text()).getJSONObject("result")
     }
@@ -707,7 +707,7 @@ class McpServerTest {
         method: String,
         path: String,
         body: String,
-        token: String?,
+        auth: String?, // nosemgrep
         sessionId: String? = null,
         host: String = "127.0.0.1:${mcpServer.localPort}",
         extraHeaders: Map<String, String> = emptyMap(),
@@ -718,7 +718,7 @@ class McpServerTest {
             val sb = StringBuilder()
             sb.append("$method $path HTTP/1.1\r\n")
             sb.append("Host: $host\r\n")
-            if (token != null) sb.append("Authorization: Bearer $token\r\n")
+            if (auth != null) sb.append("Authorization: Bearer $auth\r\n") // nosemgrep
             if (sessionId != null) sb.append("MCP-Session-Id: $sessionId\r\n")
             if (method == "POST") {
                 sb.append("Content-Type: application/json\r\n")

@@ -1,4 +1,25 @@
-# MCP Server shard
+<h1 align="center">MCP Server</h1>
+
+<p align="center">
+  <b>Local MCP server for scoped panel diagnostics and management</b>
+</p>
+
+<p align="center">
+  <a href="https://www.glassworks.dev/shards">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-shard-on-dark.svg">
+      <img alt="Glassworks Shard" src="https://www.glassworks.dev/brand/badge-shard-on-light.svg" height="30">
+    </picture>
+  </a>
+  <a href="../../LICENSE">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-license-mit-on-dark.svg">
+      <img alt="License: MIT" src="https://www.glassworks.dev/brand/badge-license-mit-on-light.svg" height="30">
+    </picture>
+  </a>
+</p>
+
+---
 
 An optional official Glassworks shard that runs a local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) Streamable HTTP server on the panel (port `8100` by default) for local diagnostics and panel administration.
 
