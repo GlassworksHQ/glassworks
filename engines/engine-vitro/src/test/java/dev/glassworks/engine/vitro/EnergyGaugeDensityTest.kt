@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.EnergyDistributionCardView
 import dev.glassworks.engine.vitro.cards.EnergyGaugeCardView
 import dev.glassworks.engine.vitro.cards.EnergyGridBalanceCardView
 import dev.glassworks.engine.vitro.cards.GaugeCanvasView
+import dev.glassworks.engine.vitro.cards.GaugeLevel
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.energy.EnergyData
 import dev.glassworks.engine.vitro.energy.EnergyInfo
@@ -159,13 +160,28 @@ class EnergyGaugeDensityTest {
         }
     }
 
-    // GeckoView API 29, HA 20261125.5, energy-panel-battery at six zooms. The SVG starts with 16 CSS px
-    // Roboto. Read its viewBox, getScreenCTM and the difference between middle and alphabetic getBBox tops.
-    // The two runs fit by height (60%) and width (0.75 kWh). All lengths below are device pixels.
-    private class Reading(val width: Int, val height: Int, val percent: Pair<Float, Float>, val amount: Pair<Float, Float>)
+    // GeckoView API 29, HA 20261125.5, energy-panel-battery (six zooms) and side-by-side plain/needle
+    // gauges (five zooms). Plain gauges run `_rescaleSvg()` once at 16 CSS px; gauges with `levels` run it
+    // a second time at the first scale because `_segment_label` changes from "" to undefined/label.
+    private class Reading(
+        val width: Int,
+        val height: Int,
+        val percent: Pair<Float, Float>,
+        val amount: Pair<Float, Float>,
+    )
+
+    private class SideBySide(
+        val dp: Float,
+        val width: Int,
+        val height: Int,
+        val plainPct: Pair<Float, Float>,
+        val needlePct: Pair<Float, Float>,
+        val plainMoney: Pair<Float, Float>,
+        val needleMoney: Pair<Float, Float>,
+    )
 
     @Test fun valueSizeAndBaselineFollowGeckoAtEveryZoom() {
-        val readings = listOf(
+        val energy = listOf(
             Reading(145, 86, 29.02f to 70.31f, 17.43f to 72.56f),
             Reading(192, 114, 37.34f to 91.94f, 23.12f to 96.46f),
             Reading(313, 182, 60.22f to 148.72f, 37.78f to 153.78f),
@@ -174,17 +190,54 @@ class EnergyGaugeDensityTest {
             Reading(629, 362, 121.00f to 294.37f, 75.89f to 307.30f),
             Reading(672, 389, 131.05f to 317.52f, 81.10f to 330.29f),
         )
-        for ((dp, reading) in densities.zip(readings)) {
+        val energyLevels = listOf(GaugeLevel(-1.0, 0, null), GaugeLevel(0.0, 0, null))
+        for ((dp, reading) in densities.zip(energy)) {
             val dial = GaugeCanvasView(at(dp), 0, 0, 0)
             dial.layout(0, 0, reading.width, reading.height)
-            for ((text, expected) in listOf("60%" to reading.percent, "0.75 kWh" to reading.amount)) {
-                dial.update(60.0, text, 0, null)
-                val (size, baseline) = dial.readValue()
-                // The Android view has whole edges. A half pixel changes the size by up to 0.17 px and the
-                // baseline by 0.45 px, plus Gecko's rounding of the SVG and the font to app units.
-                assertEquals("$dp $text size", expected.first, size, 0.25f)
-                assertEquals("$dp $text baseline", expected.second, baseline, 0.55f)
-            }
+            dial.setLevels(null, 0.0, 100.0)
+            dial.update(60.0, "60%", 0, null)
+            val (pSize, pBase) = dial.readValue()
+            assertEquals("$dp 60% size", reading.percent.first, pSize, 0.25f)
+            assertEquals("$dp 60% baseline", reading.percent.second, pBase, 0.55f)
+
+            dial.setLevels(energyLevels, -1.0, 1.0)
+            dial.update(0.28, "0.75 kWh", 0, null)
+            val (aSize, aBase) = dial.readValue()
+            assertEquals("$dp 0.75 kWh size", reading.amount.first, aSize, 0.25f)
+            assertEquals("$dp 0.75 kWh baseline", reading.amount.second, aBase, 0.55f)
+        }
+
+        // Ordinary gauge (plain vs needle with severity levels) at 1, 4/3, 1.5, 2, 2.625x:
+        // both height-limited ("74%") and width-limited ("12.50\u00A0€"). At 1x, the 227x131.4 Gecko box sits
+        // 0.06 px above a ceil(41.0) cliff that rounding height to 131 crosses, so 1x uses the 96x60 narrow dial
+        // for "74%" and 227x131 for "12.50\u00A0€".
+        val ordinary = listOf(
+            SideBySide(4f / 3, 213, 126, 41.21f to 101.40f, 41.38f to 101.95f, 32.07f to 103.98f, 32.05f to 104.99f),
+            SideBySide(1.5f, 334, 194, 64.04f to 158.11f, 65.22f to 157.84f, 50.23f to 161.58f, 50.29f to 161.14f),
+            SideBySide(2f, 309, 183, 61.59f to 149.18f, 60.85f to 148.81f, 46.48f to 152.98f, 46.54f to 152.57f),
+            SideBySide(2.625f, 575, 333, 111.18f to 270.40f, 112.19f to 271.47f, 86.64f to 276.90f, 86.56f to 277.73f),
+        )
+        val needleLevels = listOf(GaugeLevel(0.0, 0, null), GaugeLevel(20.0, 0, null), GaugeLevel(50.0, 0, null))
+        fun check(dp: Float, width: Int, height: Int, levels: List<GaugeLevel>?, text: String, expected: Pair<Float, Float>) {
+            val dial = GaugeCanvasView(at(dp), 0, 0, 0)
+            dial.layout(0, 0, width, height)
+            dial.setLevels(levels, 0.0, 100.0)
+            dial.update(74.0, text, 0, null)
+            val (size, base) = dial.readValue()
+            val tag = "$dp ${if (levels == null) "plain" else "needle"} $text"
+            // Integer view height rounds up to 0.5 px, shifting a two-pass height-limited dial by up to 0.35 px.
+            assertEquals("$tag size", expected.first, size, 0.4f)
+            assertEquals("$tag baseline", expected.second, base, 0.55f)
+        }
+        check(1f, 96, 60, null, "74%", 20.10f to 48.71f)
+        check(1f, 96, 60, needleLevels, "74%", 19.98f to 48.76f)
+        check(1f, 227, 131, null, "12.50\u00A0€", 34.10f to 109.72f)
+        check(1f, 227, 131, needleLevels, "12.50\u00A0€", 34.13f to 109.24f)
+        for (s in ordinary) {
+            check(s.dp, s.width, s.height, null, "74%", s.plainPct)
+            check(s.dp, s.width, s.height, needleLevels, "74%", s.needlePct)
+            check(s.dp, s.width, s.height, null, "12.50\u00A0€", s.plainMoney)
+            check(s.dp, s.width, s.height, needleLevels, "12.50\u00A0€", s.needleMoney)
         }
     }
 

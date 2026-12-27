@@ -509,11 +509,25 @@ internal class GaugeCanvasView(
         val w16 = measured16
         if (w16 <= 0f) return
         val byWidth = 0.5f * gw / w16
-        val byHeight = 0.4f * h / valueHeight
-        textPaint.textSize = valueSize * minOf(byWidth, byHeight)
-        // A width-limited SVG takes its height from the fitted text. A height-limited one scales
-        // the original box, including its descent (GeckoView measurements in EnergyGaugeDensityTest).
-        val descent = if (byWidth < byHeight) kotlin.math.ceil(ROBOTO_DESCENT * textPaint.textSize) else valueDescent * byHeight
+        val k1 = minOf(byWidth, 0.4f * h / valueHeight)
+        // ha-gauge starts with `_segment_label = ""` (ha-gauge.ts:47). With `levels` set, `_getSegmentLabel()`
+        // returns `undefined` (or a segment label) when a level matches, so `updated()` runs `_rescaleSvg()` a
+        // second time while the first `viewBox` (scale k1) is already applied.
+        val rescaledTwice = levels?.lastOrNull { value >= it.level }?.let { it.label != "" } == true
+        val scale: Float
+        val descent: Float
+        if (rescaledTwice && k1 > 0f) {
+            val s1 = valueSize * k1
+            val d1 = kotlin.math.ceil(ROBOTO_DESCENT * s1)
+            val h1 = kotlin.math.ceil(ROBOTO_ASCENT * s1) + d1
+            val k2 = minOf(byWidth, k1 * (0.4f * h / h1))
+            scale = k2
+            descent = d1 * (k2 / k1)
+        } else {
+            scale = k1
+            descent = valueDescent * k1
+        }
+        textPaint.textSize = valueSize * scale
         canvas.drawText(text, width / 2f, 0.9f * h - descent, textPaint)
     }
 
