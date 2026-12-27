@@ -7,6 +7,7 @@ package dev.glassworks
 import android.content.Context
 import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.manage.ManageShards
+import dev.glassworks.pane.SettingsSection
 import dev.glassworks.shards.CatalogInstaller
 import dev.glassworks.shards.CatalogPage
 import dev.glassworks.shards.HostedCatalog
@@ -48,19 +49,29 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         ).also { hosted = it }
     }
 
+    private fun liveOfficialCatalog(context: Context): OfficialCatalog {
+        val app = context.applicationContext ?: context
+        val host = host(app)
+        val has = CatalogPage.hardware(app)
+        return hostedCatalog(app).official(OfficialCatalog.shipped) { e -> CatalogPage.cantRun(e, host.panel, has) == null }
+    }
+
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
-    override fun page(context: Context, restart: () -> Unit): dev.glassworks.pane.SettingsSection {
+    override fun page(context: Context, restart: () -> Unit): SettingsSection {
         hostedCatalog(context).refresh()
         return ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: officialUpdates(context).merged(), restart),
             status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
     }
-    override fun clear(context: Context) = host(context).removeAll()
+    override fun clear(context: Context): Boolean {
+        val catalogCleared = synchronized(this) { hosted?.clear() ?: true }
+        return host(context).removeAll() && catalogCleared
+    }
 
-    override fun offers(context: Context) = catalogPage(context, hostedCatalog(context).official(OfficialCatalog.shipped)).offers()
+    override fun offers(context: Context) = catalogPage(context, liveOfficialCatalog(context)).offers()
 
     override fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) =
-        catalogPage(context, hostedCatalog(context).official(OfficialCatalog.shipped)).installAndEnable(ids, done)
+        catalogPage(context, liveOfficialCatalog(context)).installAndEnable(ids, done)
 
     private fun catalogPage(context: Context, catalog: OfficialCatalog, restart: () -> Unit = {}): CatalogPage {
         val host = host(context)
@@ -84,9 +95,9 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         val host = host(app)
         val hc = hostedCatalog(app)
         updates ?: OfficialUpdates(
-            { hc.official(OfficialCatalog.shipped) }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
+            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
             openPrefs = { ShardFiles.open(app, OfficialUpdates.PREFS) }, background = ::inBackground, freeSpace = { app.filesDir.usableSpace },
-            onListed = { hc.refresh() },
+            onListed = { hc.refresh() }, liveCatalog = { liveOfficialCatalog(app) },
         ).also { updates = it }
     }
 

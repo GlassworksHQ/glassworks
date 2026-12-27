@@ -16,8 +16,9 @@ import org.json.JSONObject
  * `{format, shards}`, carrying official shards (`official: true`) and community shards (`official: false`).
  *
  * Official entries are held to the same key and GitHub release URL checks as [OfficialCatalog]; a community entry can
- * never enter [official] even if tampered with, and an official key never enters [community]. Unknown extra fields on
- * individual entries are ignored so newer hosted indexes still work on older panels.
+ * never enter [official] even if tampered with, and an official key or reserved official ID never enters [community].
+ * Individual unrecognized or malformed entries are skipped and logged so a future shard declaring a new `uses` value,
+ * ABI, or rotated key never freezes the rest of the catalog on older panels.
  */
 class ShardIndex(
     val official: List<Official>,
@@ -58,6 +59,7 @@ class ShardIndex(
     companion object {
         const val FORMAT = OfficialCatalog.FORMAT
         const val MAX_ENTRIES = 200
+        const val MAX_OFFICIAL = 32
 
         val CATEGORIES: Set<String> = setOf(
             "screensaver", "doorbell", "notifications", "audio", "camera", "controls", "information", "other",
@@ -66,20 +68,23 @@ class ShardIndex(
         private val ID = Regex("^[a-z][a-z0-9]{1,31}$")
         private val SEMVER = Regex("^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$")
         private val SHA256 = Regex("^[0-9a-f]{64}$")
+        private val FINGERPRINT = Regex("^([0-9a-f]{4} ){7}[0-9a-f]{4}$")
         private val GWP_FIELDS = setOf("url", "sha256", "size")
 
         /**
          * Parses [text] as a hosted shard index.
          *
-         * - Official entries fail closed: any malformed official entry refuses the document so a corrupted response
-         *   never replaces a previously cached official catalog.
-         * - Individual malformed community entries are skipped and logged so one broken community listing never hides
-         *   the rest of the catalog.
+         * - Top-level structure (`format == 1`, `shards` list) fails closed with [Refused], including deeply nested
+         *   JSON ([StackOverflowError]).
+         * - Individual malformed or future-schema entries (official or community) are skipped and logged so one
+         *   unfamiliar shard never freezes the rest of the catalog on released panels.
+         * - Entries beyond [MAX_ENTRIES] (or [MAX_OFFICIAL] official entries) are truncated instead of failing.
          */
         fun parse(
             text: String,
             allowOfficial: Boolean = true,
             allowCommunity: Boolean = true,
+            reservedOfficialIds: Set<String> = emptySet(),
             officialKey: (String) -> Boolean = { fp -> OfficialShards.keys.any { it.fingerprint == fp } },
             packageUrl: (id: String, version: String, url: String) -> Boolean = { id, version, url -> url == OfficialCatalog.url(id, version) },
             artworkUrl: (id: String, url: String) -> Boolean = { id, url -> url == HostedCatalog.artworkUrl(id) },
@@ -88,30 +93,43 @@ class ShardIndex(
                 JSONObject(text)
             } catch (e: JSONException) {
                 throw Refused("not a JSON object (${e.message})")
+            } catch (_: StackOverflowError) {
+                throw Refused("JSON is too deeply nested")
             }
             val format = root.opt("format")
             if (format != FORMAT) throw Refused("format $format, but this panel reads format $FORMAT")
             val list = root.opt("shards") as? JSONArray ?: throw Refused("shards must be a list")
-            if (list.length() > MAX_ENTRIES) throw Refused("too many entries (${list.length()})")
 
             val official = ArrayList<Official>()
             val officialIds = HashSet<String>()
             val community = ArrayList<Community>()
             val communityIds = HashSet<String>()
 
-            for (i in 0 until list.length()) {
-                val o = list.opt(i) as? JSONObject ?: throw Refused("entry $i isn't an object")
-                val flag = o.opt("official")
+            val limit = minOf(list.length(), MAX_ENTRIES)
+            if (list.length() > MAX_ENTRIES) {
+                EspHomeLog.w("Shard catalog has ${list.length()} entries; keeping first $MAX_ENTRIES")
+            }
+
+            for (i in 0 until limit) {
+                val o = list.opt(i) as? JSONObject ?: continue
+                val flag: Any? = o.opt("official")
                 val isOfficial = when (flag) {
                     is Boolean -> flag
                     null, JSONObject.NULL -> allowOfficial && !allowCommunity
-                    else -> throw Refused("entry $i: official must be true or false")
+                    else -> {
+                        EspHomeLog.w("Shard catalog entry $i skipped: official must be true or false")
+                        continue
+                    }
                 }
                 if (isOfficial) {
-                    if (!allowOfficial) continue
-                    val parsed = parseOfficial(o, officialKey, packageUrl, artworkUrl)
-                    if (!officialIds.add(parsed.entry.id)) throw Refused("official id ${parsed.entry.id} is listed twice")
-                    official += parsed
+                    if (!allowOfficial || official.size >= MAX_OFFICIAL) continue
+                    val parsed = try {
+                        parseOfficial(o, officialKey, packageUrl, artworkUrl)
+                    } catch (e: Refused) {
+                        EspHomeLog.w("Official shard entry skipped: ${e.message}")
+                        continue
+                    }
+                    if (officialIds.add(parsed.entry.id)) official += parsed
                 } else {
                     if (!allowCommunity) continue
                     val parsed = try {
@@ -123,7 +141,7 @@ class ShardIndex(
                     if (communityIds.add(parsed.id)) community += parsed
                 }
             }
-            val cleanCommunity = community.filter { it.id !in officialIds }
+            val cleanCommunity = community.filter { it.id !in officialIds && it.id !in reservedOfficialIds }
             return ShardIndex(official, cleanCommunity)
         }
 
@@ -142,7 +160,8 @@ class ShardIndex(
             if (!uses.containsAll(requires)) formatError("requires names hardware it doesn't use")
             val key = reqStr(o, "key", 128, ::formatError)
             if (!officialKey(key)) formatError("key $key isn't one of Glassworks' own")
-            val gwp = when (val g = o.opt("gwp")) {
+            val g: Any? = o.opt("gwp")
+            val gwp = when (g) {
                 null, JSONObject.NULL -> null
                 is JSONObject -> parseGwp(g, { u -> packageUrl(id, version, u) }, ::formatError)
                 else -> formatError("gwp must be null or {url, sha256, size}")
@@ -175,7 +194,7 @@ class ShardIndex(
             val uses = reqList(o, "uses", ShardManifest.USES, ::formatError)
             val requires = reqList(o, "requires", OfficialCatalog.REQUIRES, ::formatError)
             if (!uses.containsAll(requires)) formatError("requires names hardware it doesn't use")
-            val key = reqStr(o, "key", 128, ::formatError)
+            val key = reqStr(o, "key", 128, ::formatError).takeIf(FINGERPRINT::matches) ?: formatError("key must be a fingerprint")
             if (officialKey(key)) formatError("community entry uses Glassworks' key")
             val source = ShardLinks.checked(reqStr(o, "source", ShardLinks.MAX_LINK, ::formatError)) ?: formatError("source must be an https:// link")
             val homepage = (o.opt("homepage") as? String)?.takeIf { it.isNotBlank() }?.let { ShardLinks.checked(it) }

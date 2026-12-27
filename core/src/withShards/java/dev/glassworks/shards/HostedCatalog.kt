@@ -14,17 +14,20 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Fetches and caches the hosted shard catalog (`https://www.glassworks.dev/shards/index.json`, #941) so panels can
  * discover new official shards, newer official releases, and their card artwork without waiting for an app update,
  * while staying local-first and offline-safe.
  *
- * - **Local-first & zero boot cost:** never touches prefs or the network at boot. Refreshes lazily on [refresh],
- *   at most once per [INTERVAL_MS] unless forced, using `ETag` / `If-Modified-Since` conditional GETs.
+ * - **Local-first & lazy:** never touches prefs or the network at boot. Refreshes lazily on [refresh], at most once
+ *   per [INTERVAL_MS] on success (or [RETRY_MS] after a failure) unless forced, using `ETag` / `If-Modified-Since`
+ *   conditional GETs.
  * - **Fail-closed:** a response is parsed and verified with [ShardIndex.parse] before replacing the cached JSON.
  *   Offline or invalid responses leave the last good cache intact, and [official] always falls back to
- *   [OfficialCatalog.shipped] and never downgrades below it.
+ *   [OfficialCatalog.shipped], never downgrading below it or hiding a runnable shipped release behind an unreleased or
+ *   incompatible hosted entry.
  * - **Trust stays in the signature:** [CatalogInstaller] still verifies every official `.gwp` against the hardcoded
  *   [OfficialShards.keys] hybrid Ed25519 + SLH-DSA signature, SHA-256, size, id, version, and uses.
  */
@@ -35,6 +38,7 @@ class HostedCatalog(
     private val background: (() -> Unit) -> Unit,
     private val url: String = DEFAULT_URL,
     private val now: () -> Long = System::currentTimeMillis,
+    private val reservedOfficialIds: () -> Set<String> = { OfficialCatalog.shipped.entries.mapTo(HashSet()) { it.id } },
     private val officialKey: (String) -> Boolean = { fp -> OfficialShards.keys.any { it.fingerprint == fp } },
     private val packageUrl: (String, String, String) -> Boolean = { id, version, u -> u == OfficialCatalog.url(id, version) },
     private val artworkUrl: (String, String) -> Boolean = { id, u -> u == artworkUrl(id) },
@@ -42,58 +46,91 @@ class HostedCatalog(
 ) {
     private val prefs by lazy(openPrefs)
     private val running = AtomicBoolean(false)
+    private val pendingForce = AtomicBoolean(false)
+    private val generation = AtomicLong(0L)
+    private val memoLock = Any()
     @Volatile private var memo: ShardIndex? = null
 
-    /** Triggers a background refresh if [INTERVAL_MS] has elapsed since the last attempt (or always when [force]). */
+    /** Triggers a background refresh if due (or always when [force]). Queues one rerun if forced while busy. */
     @Suppress("TooGenericExceptionCaught")
     fun refresh(force: Boolean = false) {
-        if (!force && now() - prefs.getLong(KEY_CHECKED, 0L) < INTERVAL_MS) return
-        if (!running.compareAndSet(false, true)) return
+        if (!force) {
+            val last = prefs.getLong(KEY_CHECKED, 0L)
+            val failed = prefs.getBoolean(KEY_FAILED, false)
+            val wait = if (failed) RETRY_MS else INTERVAL_MS
+            val elapsed = now() - last
+            if (last > 0L && elapsed in 0 until wait) return
+        }
+        if (!running.compareAndSet(false, true)) {
+            if (force) pendingForce.set(true)
+            return
+        }
         try {
             background {
                 try {
-                    fetchNow()
+                    do {
+                        pendingForce.set(false)
+                        fetchNow()
+                    } while (pendingForce.compareAndSet(true, false))
                 } finally {
                     running.set(false)
+                    // If a forced refresh arrived right between the loop check and clearing running, run it.
+                    if (pendingForce.compareAndSet(true, false)) refresh(force = true)
                 }
             }
-        } catch (e: RuntimeException) {
+        } catch (t: Throwable) {
             running.set(false)
-            EspHomeLog.w("The hosted shard catalog refresh didn't start: $e")
+            pendingForce.set(false)
+            EspHomeLog.w("The hosted shard catalog refresh didn't start: $t")
         }
     }
 
     /** The last validated hosted index, or an empty index when none is cached yet. */
     fun cached(): ShardIndex {
         memo?.let { return it }
+        val gen = generation.get()
         val text = prefs.getString(KEY_JSON, null) ?: return EMPTY
         val parsed = try {
-            ShardIndex.parse(text, officialKey = officialKey, packageUrl = packageUrl, artworkUrl = artworkUrl)
+            ShardIndex.parse(
+                text,
+                reservedOfficialIds = reservedOfficialIds(),
+                officialKey = officialKey,
+                packageUrl = packageUrl,
+                artworkUrl = artworkUrl,
+            )
         } catch (e: ShardIndex.Refused) {
             EspHomeLog.w("Cached hosted shard catalog left out: ${e.message}")
             EMPTY
         }
-        memo = parsed
-        return parsed
+        synchronized(memoLock) {
+            if (generation.get() == gen && memo == null) memo = parsed
+            return memo ?: parsed
+        }
     }
 
     /**
      * [shipped] merged with the cached hosted official shards:
      * - keeps every shipped shard (never loses entries offline and never downgrades below [shipped]);
-     * - upgrades a shipped entry when the hosted index has a newer version or a released `.gwp` for a preview entry;
+     * - upgrades a shipped entry only when the hosted entry is newer (with a `.gwp` unless shipped was also a preview)
+     *   or releases a shipped preview, AND does not replace a runnable shipped release with one this panel can't run;
      * - appends newly published official shards that arrived after this app build.
      */
-    fun official(shipped: OfficialCatalog): OfficialCatalog {
-        val hosted = cached().official.associateBy { it.entry.id }
-        if (hosted.isEmpty()) return shipped
+    fun official(
+        shipped: OfficialCatalog,
+        canRun: (OfficialCatalog.Entry) -> Boolean = { true },
+    ): OfficialCatalog {
+        val current = cached()
+        if (current.official.isEmpty()) return shipped
+        val hosted = current.official.associateBy { it.entry.id }
         val merged = ArrayList<OfficialCatalog.Entry>(shipped.entries.size + hosted.size)
         val seen = HashSet<String>()
         for (s in shipped.entries) {
             seen += s.id
             val h = hosted[s.id]?.entry
-            merged += if (h != null && isBetter(h, s)) h else s
+            val takeHosted = h != null && isBetter(h, s) && (canRun(h) || !canRun(s))
+            merged += if (takeHosted) h else s
         }
-        for (o in cached().official) {
+        for (o in current.official) {
             if (seen.add(o.entry.id)) merged += o.entry
         }
         return OfficialCatalog(merged)
@@ -110,45 +147,78 @@ class HostedCatalog(
         return if (file.isFile) runCatching { FileInputStream(file) }.getOrNull() else null
     }
 
-    /** When the catalog was last successfully updated (ms since epoch), or 0 if never fetched. */
-    fun updatedAt(): Long = prefs.getLong(KEY_UPDATED, 0L)
+    /** Clears in-memory cache, persisted index, and cached artwork (for factory reset). */
+    fun clear(): Boolean {
+        synchronized(memoLock) {
+            generation.incrementAndGet()
+            memo = null
+        }
+        val cleared = prefs.edit().clear().commit()
+        val artGone = !artDir.exists() || artDir.deleteRecursively()
+        return cleared && artGone
+    }
 
     @Suppress("TooGenericExceptionCaught")
     private fun fetchNow() {
-        prefs.edit().putLong(KEY_CHECKED, now()).apply()
+        val gen = generation.get()
         val etag = prefs.getString(KEY_ETAG, null)
         val modified = prefs.getString(KEY_MODIFIED, null)
+        var succeeded = false
         try {
             val index = links.fetch(url, etag, modified).use { f ->
                 val body = f.body
                 if (body == null) {
+                    succeeded = true
                     cached()
                 } else {
                     val bytes = readBounded(body, MAX_INDEX_BYTES)
                         ?: throw IOException("hosted shard catalog exceeds $MAX_INDEX_BYTES bytes")
                     val text = bytes.toString(Charsets.UTF_8)
-                    val parsed = ShardIndex.parse(text, officialKey = officialKey, packageUrl = packageUrl, artworkUrl = artworkUrl)
-                    val e = prefs.edit().putString(KEY_JSON, text).putLong(KEY_UPDATED, now())
-                    f.etag?.let { e.putString(KEY_ETAG, it) } ?: e.remove(KEY_ETAG)
-                    f.lastModified?.let { e.putString(KEY_MODIFIED, it) } ?: e.remove(KEY_MODIFIED)
-                    e.apply()
-                    memo = parsed
+                    val parsed = ShardIndex.parse(
+                        text,
+                        reservedOfficialIds = reservedOfficialIds(),
+                        officialKey = officialKey,
+                        packageUrl = packageUrl,
+                        artworkUrl = artworkUrl,
+                    )
+                    succeeded = true
+                    synchronized(memoLock) {
+                        if (generation.get() != gen) return
+                        val e = prefs.edit()
+                            .putString(KEY_JSON, text)
+                            .putLong(KEY_CHECKED, now())
+                            .putBoolean(KEY_FAILED, false)
+                        f.etag?.let { e.putString(KEY_ETAG, it) } ?: e.remove(KEY_ETAG)
+                        f.lastModified?.let { e.putString(KEY_MODIFIED, it) } ?: e.remove(KEY_MODIFIED)
+                        e.apply()
+                        memo = parsed
+                    }
                     parsed
                 }
             }
-            for (o in index.official) fetchArtwork(o)
+            if (succeeded && generation.get() == gen) {
+                prefs.edit().putLong(KEY_CHECKED, now()).putBoolean(KEY_FAILED, false).apply()
+                for (o in index.official) {
+                    if (generation.get() != gen) return
+                    fetchArtwork(o, gen)
+                }
+            }
         } catch (e: ShardIndex.Refused) {
             EspHomeLog.w("Hosted shard catalog refused: ${e.message}")
         } catch (e: IOException) {
             EspHomeLog.w("Hosted shard catalog fetch failed: ${e.message}")
         } catch (e: RuntimeException) {
             EspHomeLog.w("Hosted shard catalog fetch failed: $e")
+        } finally {
+            if (!succeeded && generation.get() == gen) {
+                prefs.edit().putLong(KEY_CHECKED, now()).putBoolean(KEY_FAILED, true).apply()
+            }
         }
     }
 
-    /** Downloads and caches a non-bundled official shard's WebP card artwork, validating its size and header. */
+    /** Downloads and caches a non-bundled official shard's WebP card artwork, validating size, header, and dimensions. */
     @Suppress("TooGenericExceptionCaught")
-    private fun fetchArtwork(o: ShardIndex.Official) {
+    private fun fetchArtwork(o: ShardIndex.Official, gen: Long) {
         val art = o.artworkUrl ?: return
         val id = o.entry.id
         if (bundledArtwork(id)?.use { true } == true) return
@@ -163,13 +233,18 @@ class HostedCatalog(
                 EspHomeLog.w("Shard $id artwork exceeds $MAX_ARTWORK_BYTES bytes")
                 return
             }
-            if (!isWebp(bytes)) {
-                EspHomeLog.w("Shard $id artwork isn't a valid WebP")
+            if (!isValidWebp(bytes)) {
+                EspHomeLog.w("Shard $id artwork isn't a valid bounded WebP")
                 return
             }
+            if (generation.get() != gen) return
             if (!artDir.isDirectory && !artDir.mkdirs()) return
             val part = File(artDir, "$id.webp.part")
             part.writeBytes(bytes)
+            if (generation.get() != gen) {
+                part.delete()
+                return
+            }
             if (target.exists()) target.delete()
             if (part.renameTo(target)) {
                 prefs.edit().putString("$ART_PREFIX$id", marker).apply()
@@ -188,14 +263,17 @@ class HostedCatalog(
         const val PREFS = "glassworks_shard_catalog"
         const val ART_DIR = "shard-catalog-art"
         const val INTERVAL_MS = 60 * 60 * 1000L
+        const val RETRY_MS = 5 * 60 * 1000L
         const val MAX_INDEX_BYTES = 512 * 1024
         const val MAX_ARTWORK_BYTES = 256 * 1024
+        const val MAX_ARTWORK_WIDTH = 960
+        const val MAX_ARTWORK_HEIGHT = 512
 
         private const val KEY_JSON = "json"
         private const val KEY_ETAG = "etag"
         private const val KEY_MODIFIED = "modified"
         private const val KEY_CHECKED = "checked"
-        private const val KEY_UPDATED = "updated"
+        private const val KEY_FAILED = "failed"
         private const val ART_PREFIX = "art."
 
         private val EMPTY = ShardIndex(emptyList(), emptyList())
@@ -205,7 +283,7 @@ class HostedCatalog(
 
         internal fun isBetter(hosted: OfficialCatalog.Entry, shipped: OfficialCatalog.Entry): Boolean {
             val cmp = ShardManifest.compareVersions(hosted.version, shipped.version)
-            if (cmp > 0) return true
+            if (cmp > 0) return hosted.gwp != null || shipped.gwp == null
             if (cmp == 0 && shipped.gwp == null && hosted.gwp != null) return true
             return false
         }
@@ -224,11 +302,40 @@ class HostedCatalog(
             return out.toByteArray()
         }
 
-        internal fun isWebp(bytes: ByteArray): Boolean =
-            bytes.size >= 12 &&
-                bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() &&
-                bytes[2] == 'F'.code.toByte() && bytes[3] == 'F'.code.toByte() &&
-                bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte() &&
-                bytes[10] == 'B'.code.toByte() && bytes[11] == 'P'.code.toByte()
+        /** Verifies RIFF/WEBP framing AND that encoded image dimensions fit within [MAX_ARTWORK_WIDTH]×[MAX_ARTWORK_HEIGHT]. */
+        internal fun isValidWebp(bytes: ByteArray): Boolean {
+            val dims = webpDimensions(bytes) ?: return false
+            return dims.first in 1..MAX_ARTWORK_WIDTH && dims.second in 1..MAX_ARTWORK_HEIGHT
+        }
+
+        /** Parses (width, height) from VP8 (lossy), VP8L (lossless), or VP8X (extended) WebP chunk headers. */
+        internal fun webpDimensions(bytes: ByteArray): Pair<Int, Int>? {
+            if (bytes.size < 30) return null
+            fun eq(off: Int, tag: String) =
+                bytes[off] == tag[0].code.toByte() && bytes[off + 1] == tag[1].code.toByte() &&
+                    bytes[off + 2] == tag[2].code.toByte() && bytes[off + 3] == tag[3].code.toByte()
+            if (!eq(0, "RIFF") || !eq(8, "WEBP")) return null
+            fun u8(i: Int) = bytes[i].toInt() and 0xFF
+            fun u16le(i: Int) = u8(i) or (u8(i + 1) shl 8)
+            fun u24le(i: Int) = u8(i) or (u8(i + 1) shl 8) or (u8(i + 2) shl 16)
+            return when {
+                // VP8 lossy: 3-byte frame tag, 3-byte start code 0x9D 0x01 0x2A at offset 23..25, then 16-bit w/h
+                eq(12, "VP8 ") -> {
+                    if (u8(23) != 0x9D || u8(24) != 0x01 || u8(25) != 0x2A) return null
+                    (u16le(26) and 0x3FFF) to (u16le(28) and 0x3FFF)
+                }
+                // VP8L lossless: signature byte 0x2F at offset 20, then 14-bit (w-1) and 14-bit (h-1)
+                eq(12, "VP8L") -> {
+                    if (u8(20) != 0x2F) return null
+                    val b0 = u8(21); val b1 = u8(22); val b2 = u8(23); val b3 = u8(24)
+                    val w = (b0 or ((b1 and 0x3F) shl 8)) + 1
+                    val h = ((b1 shr 6) or (b2 shl 2) or ((b3 and 0x0F) shl 10)) + 1
+                    w to h
+                }
+                // VP8X extended: 4-byte flags at 20..23, 24-bit (w-1) at 24..26, 24-bit (h-1) at 27..29
+                eq(12, "VP8X") -> (u24le(24) + 1) to (u24le(27) + 1)
+                else -> null
+            }
+        }
     }
 }

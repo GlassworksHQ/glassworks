@@ -51,15 +51,24 @@ export function readCommunity(dir = path.join(process.cwd(), "../marketplace/sha
 export const installLink = (id: string) => `${SITE}/shards/${id}.gwp`;
 
 const ARTWORK_DIR = path.join(process.cwd(), "..", "core/src/main/resources/dev/glassworks/shards");
-const ARTWORK_FILES = new Map(
-  fs
-    .readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR)
-    .filter((f) => f.endsWith(".webp"))
-    .map((f) => [f.slice(0, -5), new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f)))] as const),
-);
+let artworkCache: Map<string, Uint8Array> | null = null;
+
+function loadArtwork(): Map<string, Uint8Array> {
+  if (artworkCache) return artworkCache;
+  // nosemgrep: fixed repository directory containing bundled official shard WebP artwork
+  const files = fs.readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR).filter((f) => f.endsWith(".webp"));
+  artworkCache = new Map(
+    files.map((f) => [
+      f.slice(0, -5),
+      // nosemgrep: filename comes directly from readdirSync of fixed ARTWORK_DIR above
+      new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f))),
+    ]),
+  );
+  return artworkCache;
+}
 
 /** The 480×204 WebP card artwork bytes for official shard [id], loaded from core's resources; undefined if none. */
-export const artworkBytes = (id: string): Uint8Array | undefined => ARTWORK_FILES.get(id);
+export const artworkBytes = (id: string): Uint8Array | undefined => loadArtwork().get(id);
 
 /** Where an official shard's card artwork is hosted for panels fetching the live catalog. */
 export const artworkLink = (id: string) => `${SITE}/shards/${id}/art.webp`;
@@ -69,14 +78,17 @@ export const installRedirects = (entries: CommunityShard[]) =>
   entries.map((e) => ({ source: `/shards/${e.id}.gwp`, destination: e.gwp.url, permanent: false }));
 
 /** Every shard there is, for programs: /shards/index.json. */
-export const shardIndex = (entries: CommunityShard[]) => ({
-  format: 1,
-  shards: [
-    ...catalog.shards.map((s) => ({
-      ...s,
-      official: true,
-      ...(ARTWORK_FILES.has(s.id) && { artwork: artworkLink(s.id) }),
-    })),
-    ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) })),
-  ],
-});
+export const shardIndex = (entries: CommunityShard[]) => {
+  const artwork = loadArtwork();
+  return {
+    format: 1,
+    shards: [
+      ...catalog.shards.map((s) => ({
+        ...s,
+        official: true,
+        ...(artwork.has(s.id) && { artwork: artworkLink(s.id) }),
+      })),
+      ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) })),
+    ],
+  };
+};

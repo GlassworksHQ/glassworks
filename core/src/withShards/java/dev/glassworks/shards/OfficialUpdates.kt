@@ -60,9 +60,10 @@ class OfficialUpdates(
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
     /** Called when the app's release list is refreshed, to refresh the hosted shard catalog alongside it. */
     private val onListed: () -> Unit = {},
+    /** Current catalog for interactive/background reads (e.g. merged with hosted catalog); defaults to [shipped]. */
+    private val liveCatalog: () -> OfficialCatalog = shipped,
 ) {
-    private val readCatalog = shipped
-    private val catalog: OfficialCatalog get() = readCatalog()
+    private val shippedCatalog by lazy(shipped)
     private val installer by lazy(makeInstaller)
     private val prefs by lazy(openPrefs)
     private val verifying = AtomicBoolean(false)
@@ -81,7 +82,8 @@ class OfficialUpdates(
     fun connect(to: PanelExtensions.UpdatesLink): PanelExtensions.Updates {
         store.onChanged = { runCatching { background(::refresh) }.onFailure { EspHomeLog.w("The shards' states weren't refreshed: $it") } }
         synchronized(this) {
-            shown = states()
+            // Boot path stays strictly on shipped + already-verified offers, and reads nothing if no official shard is installed.
+            shown = states { shippedCatalog }
             link = to
         }
         return object : PanelExtensions.Updates {
@@ -124,21 +126,22 @@ class OfficialUpdates(
 
     /** The app's catalog, with each installed shard's newer verified version in place of its entry. */
     fun merged(): OfficialCatalog {
-        val listed = catalog.entries.map { e -> newest(e.id) ?: e }
+        val current = liveCatalog()
+        val listed = current.entries.map { e -> newest(e.id, current) ?: e }
         // One that came after this app, installed from its link: only what was found since can update it.
-        return OfficialCatalog(listed + installedOfficial().filter { catalog.entry(it.manifest.id) == null }.mapNotNull { found(it.manifest.id) })
+        return OfficialCatalog(listed + installedOfficial().filter { current.entry(it.manifest.id) == null }.mapNotNull { found(it.manifest.id) })
     }
 
     private fun installedOfficial() = store.ids().mapNotNull(store::installed).filter { official(it.publisher) }
 
-    /** The newest version of installed shard [id] known here, from the app's catalog or verified since. */
-    private fun newest(id: String): OfficialCatalog.Entry? {
+    /** The newest version of installed shard [id] known here, from [current] or verified since. */
+    private fun newest(id: String, current: OfficialCatalog = liveCatalog()): OfficialCatalog.Entry? {
         if (id !in store.ids()) return null
-        return listOfNotNull(catalog.entry(id)?.takeIf { it.gwp != null && CatalogPage.cantRun(it, panel, has) == null }, found(id)).reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
+        return listOfNotNull(current.entry(id)?.takeIf { it.gwp != null && CatalogPage.cantRun(it, panel, has) == null }, found(id)).reduceOrNull { a, b -> if (newer(b.version, a.version)) b else a }
     }
 
     /** What [installed] can be updated to on this panel, or null. */
-    private fun updateOf(installed: ShardStore.Installed): OfficialCatalog.Entry? = newest(installed.manifest.id)?.takeIf {
+    private fun updateOf(installed: ShardStore.Installed, current: OfficialCatalog = liveCatalog()): OfficialCatalog.Entry? = newest(installed.manifest.id, current)?.takeIf {
         newer(it.version, installed.manifest.version) && it.key == installed.publisher.fingerprint && CatalogPage.cantRun(it, panel, has) == null
     }
 
@@ -199,7 +202,7 @@ class OfficialUpdates(
             if (staged.current == null) throw IOException("it was removed meanwhile")
             if (!official(staged.publisher)) throw refusal("it isn't signed by Glassworks")
             val size = staged.file.length()
-            val listed = catalog.entry(id)
+            val listed = liveCatalog().entry(id)
             return OfficialCatalog.Entry(
                 id, m.name, listed?.description ?: m.name, version, m.publisher, m.apiVersion, m.minSdk, m.abis, m.uses,
                 listed?.requires.orEmpty().filter { it in m.uses }, staged.publisher.fingerprint, listed?.license ?: "MIT",
@@ -298,24 +301,29 @@ class OfficialUpdates(
         link?.let { if (changed) it.entitiesChanged() else it.publish() }
     }
 
-    private fun states(): Map<String, UpdateStateData> = installedOfficial().associate { i ->
-        val m = i.manifest
-        val e = updateOf(i)
-        val more = e?.let { newUses(it, i) }.orEmpty()
-        val status = messages[m.id]?.takeIf { it.version == m.version }?.text ?: if (more.isEmpty()) "" else T("shards.update.moreAccess", "uses" to ShardLines.uses(more))
-        val release = e?.let { offer -> releases.firstOrNull { it.tag == offer.tag } }
-        m.id to UpdateStateData(
-            missingState = false,
-            inProgress = m.id in installing,
-            hasProgress = false,
-            progress = 0f,
-            currentVersion = m.version,
-            // Home Assistant reads a missing latest version as an update.
-            latestVersion = e?.version ?: m.version,
-            title = m.name,
-            releaseSummary = Releases.summary(release?.body.orEmpty(), status),
-            releaseUrl = "https://github.com/" + Releases.REPO + "/releases/tag/" + OfficialCatalog.tag(m.id, e?.version ?: m.version),
-        )
+    private fun states(current: () -> OfficialCatalog = liveCatalog): Map<String, UpdateStateData> {
+        val installed = installedOfficial()
+        if (installed.isEmpty()) return emptyMap()
+        val snap = current()
+        return installed.associate { i ->
+            val m = i.manifest
+            val e = updateOf(i, snap)
+            val more = e?.let { newUses(it, i) }.orEmpty()
+            val status = messages[m.id]?.takeIf { it.version == m.version }?.text ?: if (more.isEmpty()) "" else T("shards.update.moreAccess", "uses" to ShardLines.uses(more))
+            val release = e?.let { offer -> releases.firstOrNull { it.tag == offer.tag } }
+            m.id to UpdateStateData(
+                missingState = false,
+                inProgress = m.id in installing,
+                hasProgress = false,
+                progress = 0f,
+                currentVersion = m.version,
+                // Home Assistant reads a missing latest version as an update.
+                latestVersion = e?.version ?: m.version,
+                title = m.name,
+                releaseSummary = Releases.summary(release?.body.orEmpty(), status),
+                releaseUrl = "https://github.com/" + Releases.REPO + "/releases/tag/" + OfficialCatalog.tag(m.id, e?.version ?: m.version),
+            )
+        }
     }
 
     companion object {
