@@ -83,7 +83,7 @@ internal object LoadWhenSized {
 
     private fun showing(surface: SurfaceView) = surface.holder.surface?.isValid == true && !surface.holder.surfaceFrame.isEmpty
 
-    private fun surfaceIn(view: View): SurfaceView? = when (view) {
+    internal fun surfaceIn(view: View): SurfaceView? = when (view) {
         is SurfaceView -> view
         is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { surfaceIn(view.getChildAt(it)) }
         else -> null

@@ -164,11 +164,7 @@ class WebIslandCardView(
 
     override val pageLeft: Boolean get() = islandGone
 
-    /**
-     * Runs [block], what this card does with what the page said about its card, on the main thread, unless the island
-     * left the card meanwhile ([islandGone]): a late `cardError` would fail a card that no longer shows the page, and
-     * its grid answer is recorded by config ([IslandCardSizes.recordGrid]), so the card that took the page would take it.
-     */
+    /** Drop reports queued by the old bridge after the page leaves this card. */
     private fun report(block: () -> Unit) {
         ctx.main.post { if (!islandGone) block() }
     }
@@ -226,18 +222,14 @@ class WebIslandCardView(
     /** A release queued by a detach, which an attach before it runs takes back (a layout that moves its cards). */
     private val releaseIfDetached = Runnable { if (!isAttachedToWindow) release() }
 
-    /**
-     * HA's error card, shown over the page while the card's script is late ([showWaitingError]); null otherwise. Main
-     * thread.
-     */
-    private var waitingError: android.view.View? = null
-    private var heightBeforeWaiting = 0
+    private var loading: IslandLoad? = null
+    internal val pageShown get() = pageActive && isAttachedToWindow && isShown && windowVisibility == VISIBLE
+    private val waitingError get() = loading?.tile
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
     private var waitingMessage = ""
     /** The wait for a late script ends: the card is HA's error card for good and its page closes. */
     private val giveUpWaiting = Runnable {
         if (waitingError == null || islandGone) return@Runnable
-        waitingError = null
         fail("island", IslandCardError(waitingMessage))
     }
     /**
@@ -514,7 +506,9 @@ class WebIslandCardView(
                 val h = if (fillViewport) LayoutParams.MATCH_PARENT
                     else kept?.height ?: grid?.heightCss?.let { ctx.px(it) } ?: ctx.px(160f)
                 addView(page.view, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, h))
-                if (kept == null || (!kept.loaded && url.isNotEmpty())) page.load(url)
+                val reload = kept == null || (!kept.loaded && url.isNotEmpty())
+                loading = IslandLoad.bind(page, reload)
+                if (reload) loading?.load(url)
                 if (kept != null) {
                     // Paused under the card before this one: setShown(true) shows it again.
                     pageActive = kept.active
@@ -606,6 +600,7 @@ class WebIslandCardView(
 
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (loading?.interceptTouch(ev) == true) return true
         if (!fillViewport) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -625,7 +620,7 @@ class WebIslandCardView(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> gestureAxis = AXIS_NONE
             }
         }
-        return super.dispatchTouchEvent(ev)
+        return super.dispatchTouchEvent(ev).also { if (it) loading?.touchConsumed(ev) }
     }
 
     /** The island's engine view may ask to keep every gesture; a vertical drag of an inline island is not its to keep. */
@@ -692,7 +687,7 @@ class WebIslandCardView(
                 ctx.main.post {
                     // The island left this card (or the card failed): its pin is answered with the reach this card has,
                     // and nothing else changes. A card headed for HA's error card takes no new size.
-                    if (islandGone || failure != null) {
+                    if (islandGone || failure != null || waitingForScript) {
                         if (pinned) send(overflowMessage(overflowEndPx, ctx.dp, cardPx()))
                         return@post
                     }
@@ -762,30 +757,16 @@ class WebIslandCardView(
         ctx.main.removeCallbacks(showCheck)
         showRetries = 0
         pageActive = shown
+        loading?.visibility()
         islandPage?.setActive(shown)
         if (shown && pageHidden) ctx.main.postDelayed(showCheck, SHOW_RETRY_MS)
     }
 
-    /**
-     * Gives the island up for the next build of this card (the view is being built again), or null when it has none.
-     * The page leaves this card; its slot stays until that build takes it ([Island]) or [Island.close] ends it. Until
-     * then the slot answers to no card ([PARKED]): what the page sends meanwhile reaches nothing, and what it says about
-     * its card once (its error, its script arriving, its size) it says again on its next bridge, to the card that took
-     * it (island-bridge.js `vitroReannounce`).
-     */
+    /** Park the slot until the next build takes it. The page repeats its reports on the new bridge. */
     override fun handOff(): Island? {
         if (islandGone) return null
-        // A card that failed (its error card's tile may still be on its way, [fail]) gives its page to no build: the
-        // failure may be one from this side (the card threw as it drew or updated), which the page knows nothing of
-        // and wouldn't say to the next card. It closes, and the next build opens its own page, which reports its own
-        // error if it has one.
-        if (failure != null) {
-            release()
-            return null
-        }
-        // A page still waiting for its card's script already told this card so, and won't tell the next build: it
-        // closes, and the next build's page waits on its own (its own error card, its own time limit).
-        if (waitingError != null) {
+        // A failed or waiting page cannot tell the next build about its native tile.
+        if (failure != null || waitingError != null) {
             release()
             return null
         }
@@ -803,6 +784,8 @@ class WebIslandCardView(
         // After the swap: a watch this card's bridge still handled is in, and a later one reaches the parked slot.
         watched.addAll(watchedNow())
         val height = pageHeight(page.view)
+        loading?.leave()
+        loading = null
         removeView(page.view)
         clearSenders()
         islandPage = null
@@ -818,6 +801,8 @@ class WebIslandCardView(
     override fun release() {
         ctx.main.removeCallbacks(releaseIfDetached)
         ctx.main.removeCallbacks(giveUpWaiting)
+        loading?.leave(release = true)
+        loading = null
         ctx.main.removeCallbacks(showCheck)
         if (islandGone) return
         islandGone = true
@@ -834,30 +819,19 @@ class WebIslandCardView(
         tellRunsPast()
     }
 
-    /**
-     * The card failed and is HA's error card now: its page closes at once, with its slot and bridges, rather than
-     * when the card leaves the view.
-     */
+    /** A failed card releases its page, slot and bridges immediately. */
     override fun onCardFailed() = release()
 
-    /**
-     * The card's script didn't define it in time ([message]: HA's "Custom element doesn't exist"): HA's error card in
-     * its place, as HA's createCardElement shows one, while the page keeps waiting. A script that comes within
-     * [SCRIPT_WAIT_MS] gives the card back ([scriptArrived]); after that the card is that error card for good and its
-     * page closes, so a card whose script never comes (a typo, a resource that failed to load) holds no browser page.
-     * Main thread.
-     */
+    /** Stand in for a missing script until [scriptArrived] or [giveUpWaiting]. */
     internal fun showWaitingError(message: String) {
         if (failure != null || islandGone || waitingError != null) return
         android.util.Log.i(TAG, "Island ${logCardType(config.type)}: its script hasn't defined it yet; waiting up to ${SCRIPT_WAIT_MS / 1000} s")
         waitingMessage = message
         val error = filledErrorCard(ctx)
-        waitingError = error
         // With no surface GeckoView 144 can miss the late definition. Keep the bridge on a one-pixel page.
-        if (!fillViewport) islandPage?.view?.let {
-            heightBeforeWaiting = pageHeight(it)
-            it.layoutParams = pageParams(1, overflowEndPx, overflowBottomPx)
-        }
+        val view = islandPage?.view ?: return
+        val small = if (fillViewport) null else pageParams(1, overflowEndPx)
+        loading?.waitForScript(error, pageHeight(view), small)
         addView(error, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         (background as? HaCardDrawable)?.borderHidden = true
         ctx.main.postDelayed(giveUpWaiting, SCRIPT_WAIT_MS)
@@ -868,9 +842,8 @@ class WebIslandCardView(
     internal fun scriptArrived() {
         val error = waitingError ?: return
         ctx.main.removeCallbacks(giveUpWaiting)
-        waitingError = null
         // Until the card reports its size, the page holds the error card's: no jump in the column.
-        val h = error.height.takeIf { it > 0 } ?: heightBeforeWaiting
+        val h = loading?.resume() ?: return
         removeView(error)
         (background as? HaCardDrawable)?.borderHidden = false
         if (!fillViewport) islandPage?.view?.let { it.layoutParams = pageParams(h, overflowEndPx, overflowBottomPx) }
@@ -922,6 +895,33 @@ class WebIslandCardView(
         synchronized(seedLock) { senders.forEach { it(msg) } }
     }
 
+    override fun drawBehindSurface(canvas: android.graphics.Canvas) {
+        loading?.fill?.draw(canvas, this)
+    }
+
+    internal fun cancelPageGesture(cancel: MotionEvent) {
+        gestureAxis = AXIS_NONE
+        super.requestDisallowInterceptTouchEvent(false)
+        super.dispatchTouchEvent(cancel)
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
+        loading?.interceptKey(event) != true && super.dispatchKeyEvent(event)
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchHoverEvent(event)
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
+
+    override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
+        if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        loading?.laidOut()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         syncViewport()
@@ -945,6 +945,7 @@ class WebIslandCardView(
         viewport.attach()
         // Where it sits decides what the page paints under its card (a stack-in-card's fill, or the view's).
         updateBackdrop()
+        loading?.surface()
         if (!fillViewport) {
             viewTreeObserver.addOnPreDrawListener(placeWatch)
             viewTreeObserver.addOnGlobalLayoutListener(layoutWatch)
@@ -964,6 +965,8 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        gestureAxis = AXIS_NONE
+        loading?.detach()
         viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)
         viewTreeObserver.removeOnGlobalLayoutListener(layoutWatch)
@@ -977,24 +980,28 @@ class WebIslandCardView(
         if (!islandGone) ctx.main.post(releaseIfDetached)
     }
 
-    /**
-     * The page draws the card's whole `ha-card`, its border included, so it fills this card from its outer edge, as
-     * the card's `ha-card` fills its slot in HA. Laid out inside the frame's border, the page sat one border in, with
-     * the frame's border drawn round its own: a second outline, and the card that much taller.
-     */
+    /** The page draws its own border. Insetting it again would give the card a second outline. */
     override val contentInsideBorder: Boolean get() = false
 
-    /**
-     * Whether the island's page is to be given what earlier cards spill onto it ([IslandSpill]): an inline island whose
-     * card is defined, active and connected. A view-sized island is the view, and nothing lies under it. Main thread.
-     */
+    internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
+    internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
+    internal val viewportPage get() = fillViewport
+    override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        loading?.visibility()
+    }
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        loading?.visibility()
+    }
+    override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        if (isAttachedToWindow) loading?.surface()
+    }
+
+    /** Only a connected, active inline card can show an earlier card's spill. */
     internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()
 
-    /**
-     * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
-     * its card. Each bridge keeps only the newest spill it hasn't written yet ([VitroIslandServer.Line.coalesce]). Main
-     * thread ([IslandSpill]).
-     */
+    /** Each bridge keeps only the latest spill that it hasn't written yet. */
     internal fun sendSpill(line: VitroIslandServer.Line?) {
         val msg = line ?: NO_SPILL
         senders.forEach { it(msg) }
@@ -1014,17 +1021,13 @@ class WebIslandCardView(
     private fun roomBelow(): Int = IslandGeometry.roomBelow(this)
     private fun roomPastEnd(): Int = IslandGeometry.roomPastEnd(this)
 
-    /**
-     * Lets the page's view reach [overflowEndCss] past the island's end, no further than the dashboard's edge
-     * ([roomPastEnd]), and no further at all when it has none: the view, and its browser's surface, is only as big as
-     * what the page shows (#1296). While it reaches past, the island doesn't clip its children and holds no hardware
-     * layer ([spillContent]), as a native card whose content spills. The page hears of a change ([overflowMessage]), and
-     * of an unchanged one when [answer]. Below the island likewise, [overflowBottomCss] no further than the bottom of the
-     * view it scrolls in ([roomBelow]); the page isn't told that reach, since its card keeps its slot's height in px.
-     * Main thread: as the page reports, and on every layout (the island moved).
-     */
+    /** Let overflow reach the dashboard edges, without changing the card's own slot. Answer every width pin. */
     private fun applyOverflow(answer: Boolean = false) {
         if (fillViewport) return
+        if (waitingForScript) {
+            if (answer) answerOwed = true
+            return
+        }
         val v = islandPage?.view ?: return
         // Not laid out in a window (it left it, or has no width yet): the dashboard's edge reads 0 px away then, and the
         // view shrank to the island and told the page none, while its card still ran past it (#1721). Nothing changes;
@@ -1125,6 +1128,7 @@ class WebIslandCardView(
         // backdrop is read ([updateBackdrop]): until then it is the stack's own card fill, the theme's, so the page's
         // first paint (its HTML) already shows that, not the view's color. The stack's card_mod is read on attach.
         if (!fillViewport && !isAttachedToWindow) backdrop = backdropOf(ctx, listOf(ctx.theme.cardBackgroundColor))
+        if (isAttachedToWindow) loading?.surface()
         // A page already connected (one handed over from an earlier build) is told now; a new one hears it on connect.
         if (senders.isNotEmpty()) {
             val msg = themeMessage()
