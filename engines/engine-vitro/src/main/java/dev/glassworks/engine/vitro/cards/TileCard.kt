@@ -484,6 +484,15 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
 
     init {
         if (config.type == MUSHROOM_TEMPLATE) buildMushroomTemplate() else buildTile()
+        if (isTile) {
+            infoStyle.follow(titleView, stateView)
+            ctx.onColors(iconBadge) {
+                val s = config.entity?.let { ctx.store[it] }
+                updateBadge(s, s?.isActive == true)
+                renderTileBadge(s)
+                if (s != null) featureBinders.forEach { it(s) }
+            }
+        }
     }
 
     // Mushroom 5 lays its own padding inside the card: card-mod padding on ha-card adds to it.
@@ -942,26 +951,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
     // Internal for TileCardFeatures.kt and MushroomTileLayout.kt.
     internal var templateTileColor: Int? = null
 
-    /**
-     * HA's `--tile-color` (`hui-tile-card`'s `_computeStateColor`, then its CSS defaults): the card's `color` while the
-     * entity is active (`--state-inactive-color` otherwise); none for a person or device tracker (their badge has it);
-     * a light's own color, lifted for contrast; else the state color, and `--state-icon-color` or
-     * `--state-inactive-color` for a domain without one.
-     */
-    internal fun tileColor(s: EntityState?): Int {
-        if (s == null) return ctx.theme.stateInactiveColor
-        val active = HaStateActive.of(s)
-        val fallback = if (active) ctx.theme.stateIconColor else ctx.theme.stateInactiveColor
-        config.raw.text("color")?.let { c ->
-            return if (active) HaStateColor.cssColor(ctx, c) ?: fallback else fallback
-        }
-        if (s.domain == "person" || s.domain == "device_tracker") return fallback
-        if (s.domain == "light") {
-            val rgb = (s.attributes["rgb_color"] as? List<*>)?.mapNotNull { (it as? Number)?.toDouble() }
-            if (rgb != null && rgb.size >= 3) return HaStateColor.contrastLightColor(rgb[0], rgb[1], rgb[2])
-        }
-        return HaStateColor.of(ctx, s) ?: fallback
-    }
+    internal fun tileColor(s: EntityState?): Int = HaStateColor.tile(ctx, config, s)
 
     /**
      * HA's `renderTileBadge`: an orange `!` while unavailable; a person's or device tracker's zone (its icon, `mdi:home`
