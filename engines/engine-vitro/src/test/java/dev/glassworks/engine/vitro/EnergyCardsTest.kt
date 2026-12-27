@@ -30,6 +30,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
@@ -343,6 +344,26 @@ class EnergyCardsTest {
         show(c)
         val said = said(c)
         assertTrue("$said", said.containsAll(listOf("Solar, 9 kWh", "Grid, ← 2 kWh, → 4 kWh", "Home, 9 kWh", "Battery, ↓ 3 kWh, ↑ 1 kWh")))
+    }
+
+    @Test
+    fun theSectionsBelowTwoRowsOfEnergyGaugesGetTheirCombinedHeight() {
+        val sections = HaGridLayout(activity, 1, 0, 0, stretch = false)
+        val gauges = HaGridLayout(activity, 2, 12, 12, stretch = true)
+        val first = card("""{"type":"energy-solar-consumed-gauge"}""")
+        val second = card("""{"type":"energy-self-sufficiency-gauge"}""")
+        gauges.addView(first, HaGridLayout.LayoutParams(1))
+        gauges.addView(View(activity), HaGridLayout.LayoutParams(1, fixedHeight = 0))
+        gauges.addView(second, HaGridLayout.LayoutParams(1))
+        val chart = FrameLayout(activity).apply { minimumHeight = 100; addView(View(activity)); addView(View(activity)) }
+        sections.addView(card("""{"type":"energy-distribution","title":"Energy distribution"}"""), HaGridLayout.LayoutParams(1))
+        sections.addView(gauges, HaGridLayout.LayoutParams(1))
+        sections.addView(chart, HaGridLayout.LayoutParams(1))
+        show(sections, w = 696, h = 1600)
+        // The title leaves 0.2 px. Two 260.4 px rows and a 12 px gap then take 533 whole px.
+        assertEquals(261, first.height)
+        assertEquals(260, second.height)
+        assertEquals(533, chart.top - gauges.top)
     }
 
     @Test
