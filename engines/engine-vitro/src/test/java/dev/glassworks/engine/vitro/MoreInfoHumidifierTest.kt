@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -266,5 +267,50 @@ class MoreInfoHumidifierTest {
         (sheet.parent as ViewGroup).removeView(sheet)
         main.idleFor(Duration.ofSeconds(2))
         assertTrue(calls.isEmpty())
+    }
+
+    @Test fun octoberCanUndoAKeyBeforeTheServiceAnswers() {
+        open("on", mapOf("humidity" to 50), "2026.10.1")
+        for (key in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT)) {
+            dial.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+            dial.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+        }
+        assertEquals(listOf(51, 50), calls.map { JSONObject(it.substringAfter(' ')).getInt("humidity") })
+    }
+
+    @Test fun aReconnectTakesAnUnchangedSnapshotAndDropsTheQueuedStep() {
+        open("on", mapOf("humidity" to 50))
+        dial.onCommit(55.0)
+        answers.single()(true)
+        main.idle()
+        assertEquals(55f, target)
+        sheet.reconnected()
+        assertEquals(50f, target)
+        dial.nudge(1)
+        sheet.reconnected()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(1, calls.size)
+    }
+
+    @Test fun refreshOnHandoffDropsAnOtherwiseValidPress() {
+        open("on", mapOf("humidity" to 50))
+        val control = dial
+        control.nudge(1)
+        store.putLocal(EntityState(id, "on", mapOf("humidity" to 50, "supported_features" to 256)))
+        control.refresh()
+        assertEquals(null, control.createAccessibilityNodeInfo().rangeInfo)
+        main.idleFor(Duration.ofSeconds(1))
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun aDialRefreshClearsAnOldModeBeforeThePostedBind() {
+        open("on", mapOf("humidity" to 50, "mode" to "auto", "supported_features" to 1, "available_modes" to listOf("auto", "sleep")))
+        val menu = menus.last()
+        val original = visible(menu).filterIsInstance<TextView>().last().text.toString()
+        menu.onPick!!("sleep")
+        val s = store[id]!!
+        store.putLocal(s.copy(attributes = s.attributes + ("humidity" to 51)))
+        dial.refresh()
+        assertEquals(original, visible(menu).filterIsInstance<TextView>().last().text.toString())
     }
 }
