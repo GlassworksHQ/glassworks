@@ -22,7 +22,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -41,6 +40,7 @@ import dev.glassworks.pane.SetupScreen
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppWindow
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.hideKeyboard
 import dev.glassworks.engine.onKeyboardCovers
 import dev.glassworks.ui.ChoiceTile
 import dev.glassworks.ui.Glass
@@ -93,6 +93,7 @@ class SetupOverlay(
     private val panesStep: PanesStep = PanesStep(setupPanes),
     /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
     private val shards: ShardsInSetup? = null,
+    warmLamp: SetupLamp? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -140,6 +141,8 @@ class SetupOverlay(
         val phone: SetupSignals.PhoneSignIn? = null,
         /** What the sign-in code has at its end ([SetupSignals.code]). */
         val signinCode: String = "",
+        val adding: Boolean = false,
+        val differentEntry: String? = null,
         /** Somebody sets the panel up from somewhere else (Kiln, the setup page): it doesn't wait for a tap here. */
         val helped: Boolean = false,
         /** Opened on demand from Settings while offline on a PIN-locked panel: show a Close button to re-lock it. */
@@ -162,6 +165,8 @@ class SetupOverlay(
     /** One of several homes was picked. */
     var onPickHome: ((HaDiscovery.Found, then: (String?) -> Unit) -> Unit)? = null
     var onClosePreview: (() -> Unit)? = null
+    /** A menu can still cover setup after a sheet in it closes and Android gives focus back to the page. */
+    var mayTakeInput: () -> Boolean = { true }
     /** Somebody wants another network while the panel is online. False: it's behind the settings PIN, which is asked for now. */
     var mayChangeWifi: () -> Boolean = { true }
     /** "Close" while Wi-Fi setup was opened from Settings on a PIN-locked panel. */
@@ -174,6 +179,7 @@ class SetupOverlay(
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
+    internal var onApprovalStep: ((ApprovalStep) -> Unit)? = null
 
     /**
      * Whether the screen takes a tap ([Frame.input]). Without ([Input.NONE]) every step shows where to set the panel up
@@ -201,9 +207,14 @@ class SetupOverlay(
      */
     val settingUp: Boolean get() = isShowing && (needsHomeAssistant || model?.step != SetupFlow.WIFI)
 
-    /** True while visible (including the Done fade-out). */
+    internal var onLeaving: (() -> Unit)? = null
+
+    /** Put the next screen underneath before either the fade or a direct removal. */
     var isShowing = false
-        private set
+        private set(value) {
+            if (field && !value) onLeaving?.invoke()
+            field = value
+        }
 
     var model: Model? = null
         private set
@@ -247,7 +258,7 @@ class SetupOverlay(
 
     // ---- the pieces
 
-    private val lamp = SetupLamp(context)
+    private val lamp = warmLamp ?: SetupLamp(context)
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
@@ -375,6 +386,7 @@ class SetupOverlay(
         onPick = { h -> onPickHome?.invoke(h, ::homePicked) ?: homePicked(null) }
     }
     private val wifiHere: WifiHere = WifiHere(context, scenes).apply {
+        password.mayAsk = { isShowing && mayTakeInput() }
         onJoin = { ssid, password -> onJoinNetwork?.invoke(ssid, password) }
         onChoosing = { onChoosingNetwork?.invoke() }
         onTurnOnWifi = { this@SetupOverlay.onTurnOnWifi?.invoke() }
@@ -541,6 +553,7 @@ class SetupOverlay(
 
     /** Shows (or updates) the screen for [m]. */
     fun render(m: Model) {
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         cancelFinish()
         val before = model
         val shownBefore = shown()
@@ -710,6 +723,7 @@ class SetupOverlay(
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         removeCallbacks(welcomeEnds)
         afterWelcome = null
         // Nor does it end setup, or start the app anew, once it's gone.
@@ -937,6 +951,7 @@ class SetupOverlay(
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
         val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        onApprovalStep?.invoke(ApprovalStep.END)
         cancelFinish()
         restarts = restart
         viewing = null
@@ -953,15 +968,44 @@ class SetupOverlay(
     private var shardTiles = 0
 
     /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
-    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0, name: String? = null) {
+        opens = name
         shardTiles = addedShards
         SetupLight.now = light
         lamp.lamp(light)
         stage.turnTo(light)
         homeSeen = true
+        // The heading was already announced in the previous window.
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
         finish(m, holdMs = 0) {}
         fading?.cancel()
         see(1f)
+    }
+
+    /** Only this overlay's settled Done scene, never the window or the page under it. */
+    internal fun lastPlate(): ByteArray? {
+        if (!screenOn || !isShown || shown() != SetupFlow.DONE || moment != null || unfolding || width <= 0 || height <= 0) return null
+        words.forget()
+        words.settle()
+        return OpeningPlate.encode(width, height, ::draw)
+    }
+
+    internal val waitingForLamp get() = screenOn && isShowing && lamp.preparing
+
+    /** The ready signal can come while Vitro's first cards still need layout. Take their picture
+     * after that frame, without waiting a whole polling interval. */
+    internal fun dashboardReady() {
+        if (!isShowing || model?.step != SetupFlow.DONE || unfolding || page() != PageState.READY) return
+        removeCallbacks(opener)
+        if (!moves()) return unfold()
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                post(opener)
+                return true
+            }
+        })
+        invalidate()
     }
 
     private fun opening(m: Model, holdMs: Long) {
@@ -993,7 +1037,7 @@ class SetupOverlay(
     private fun unfold() {
         if (unfolding) return
         val preview = model?.preview == true
-        fun over() { gone(); if (preview) onClosePreview?.invoke() }
+        fun over() { dev.glassworks.OpeningTime.mark("dashboard"); gone(); if (preview) onClosePreview?.invoke() }
         if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
         unfolding = true
         val run = ++unfoldings
@@ -1004,10 +1048,12 @@ class SetupOverlay(
             if (!asked) return
             asked = false
             if (!unfolding || run != unfoldings) return // called off, or called off and started again
+            dev.glassworks.OpeningTime.mark(if (b == null) "noPicture" else "picture")
             stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
         }
         late = { go(null) }
         postDelayed(pictureLate, PICTURE_MS)
+        dev.glassworks.OpeningTime.mark("capture")
         takePicture(::go)
     }
 
@@ -1026,6 +1072,14 @@ class SetupOverlay(
 
     /** Continue on the Panes step, in this process (SetupInputs.panesChosen). */
     val panesChosen: Boolean get() = panes.chosen
+
+    /** Back opens a completed pane's step. Once it asks again it becomes the current step on the next tick. */
+    fun paneFacts(step: SetupStep): PaneStepFacts {
+        val m = model
+        val reopened = m != null && !m.preview && SetupFlow.PANES in m.done &&
+            (m.step == step.id || viewing == step.id && step.id in m.done)
+        return PaneStepFacts(step.id, step.done(), step.reason, wanted(step.id), reopened)
+    }
 
     /** The step [id] of a pane belongs to a pane that is on: as chosen on the Panes step, else as it runs. */
     fun wanted(id: String): Boolean = stepsById[id]?.let { wanted(it.first) } ?: true
@@ -1071,13 +1125,15 @@ class SetupOverlay(
     }
 
     fun hide() {
+        onApprovalStep?.invoke(ApprovalStep.END)
+        if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
         cancelFinish()
         panes.forgetPreview()
         shards?.forgetPreview()
         wifiHere.forget()
         search.forget()
-        more.close()
+        more.close(restoreFocus = false)
         viewing = null // opened again, it starts on its own step, not the one last looked at
         model = null // so the next render counts as a step change (Add it by hand folds), also when not shown
         dropWelcome()
@@ -1090,7 +1146,6 @@ class SetupOverlay(
         removeCallbacks(helloEnds)
         if (!isShowing) return
         isShowing = false
-        hideKeyboard()
         fade(0f, 300) { if (!isShowing) gone() }
     }
 
@@ -1104,6 +1159,7 @@ class SetupOverlay(
 
     /** Off the screen: the dashboard is there. */
     private fun gone() {
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         stopMoves()
         code = null
@@ -1201,6 +1257,14 @@ class SetupOverlay(
     private var sceneTitle: String? = null
 
     private fun bind(m: Model, stepChanged: Boolean) {
+        val focused = findFocus()
+        val keyboardHere = mayTakeInput()
+        // Tab may already have moved focus to the eye or Connect while the keyboard is still up.
+        val editor = when {
+            wifiHere.password.isShown -> wifiHere.password
+            urlField.isShown -> urlField
+            else -> focused?.takeIf { it.onCheckIsTextEditor() }
+        }
         moment = moment(m)
         val covered = moment == Moment.WELCOME
         if ((words.visibility == View.INVISIBLE) != covered) words.visibility = if (covered) View.INVISIBLE else View.VISIBLE
@@ -1209,17 +1273,28 @@ class SetupOverlay(
         val now = moment?.name ?: shown()
         // Never a password: a picture of it would outlive its field.
         if (scene != null && scene != Moment.WELCOME.name && !wifiHere.password.isShown) words.remember()
-        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
-        val focused = findFocus()
         draw(m, stepChanged)
-        if (focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
+        // Keep the QR attempt through the greeting. The phone can offer the action once the steps are visible.
+        if (moment != Moment.HELLO || m.preview) {
+            onApprovalStep?.invoke(when {
+                m.preview || m.step == SetupFlow.DONE || SetupFlow.HA in m.done -> ApprovalStep.END
+                shown() != m.step -> ApprovalStep.AWAY
+                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> ApprovalStep.CODE
+                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> ApprovalStep.STEPS
+                else -> ApprovalStep.AWAY
+            })
+        }
+        // Discovery can change the scene without changing the step or the address field.
+        if (keyboardHere && (!isShowing || stepChanged || editor?.isShown == false)) hideKeyboard()
+        // A row or button of the last draw may have gone for a moment: one that's there again gets the keys' focus back (#468).
+        if (keyboardHere && focused != null && !focused.isFocused && focused.isShown) focused.requestFocus()
         val title = cardTitle.text.toString()
         // Another step with the same heading, "Connecting to" somebody's home, is the same scene to whoever looks.
         if (title != sceneTitle) {
             words.letGo()
             if (scene != null) words.comeIn(if (now != SetupFlow.DONE) SetupWords.COMES_AFTER_MS else if (SetupMove.STANDS in can) 1_000L else 560L)
             column.toTop()
-            more.close()
+            more.close(restoreFocus = keyboardHere)
         } else words.stays()
         scene = now
         sceneTitle = title
@@ -1262,7 +1337,8 @@ class SetupOverlay(
     // ---- what the stack does at this step
 
     /** The dashboard that was picked last, by its name. */
-    private var opens: String? = null
+    internal var opens: String? = null
+        private set
 
     /** What the last draw has the stack hold up, and how it's going: it looks for something ([seeks]), it went wrong ([trouble]), the light goes low ([low]). */
     private var held: SetupStage.Held? = null
@@ -1408,22 +1484,20 @@ class SetupOverlay(
             setContent(null)
             // A preview holds here: Continue shows the last plate becoming the dashboard, which it closes over.
             if (m.preview && input == Input.TOUCH) primary.shows(T("onboarding.continue")) { unfold() }
-            hideKeyboard()
             return
         }
         when (moment) {
-            Moment.WELCOME -> { hideKeyboard(); return } // its own view has its words
-            Moment.HELLO -> { bindHello(); hideKeyboard(); return }
+            Moment.WELCOME -> return // its own view has its words
+            Moment.HELLO -> { bindHello(); return }
             Moment.ADDED -> {
                 cardTitle.put(T("onboarding.ha.added.title"))
                 cardBody.put(T("onboarding.ha.added.body"))
                 status.visibility = View.GONE
                 setContent(null)
                 held = phone?.second?.let { SetupStage.Held.Phone(it) }
-                hideKeyboard()
                 return
             }
-            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); if (v !== urlField) hideKeyboard(); return }
+            Moment.FOUND -> { val v = scene { search.bindFound(m.haUrl.orEmpty(), m.homes, news = !homeAgain && scene != Moment.FOUND.name) }; searchDrawn = true; setContent(v); return }
             null -> {}
         }
         // A step that is done says so, also as a preview's current step (reopened on a set-up panel).
@@ -1435,7 +1509,6 @@ class SetupOverlay(
             used -= cardBody
             seeks = true
             setContent(null)
-            hideKeyboard()
             return
         }
         stepDrawn = shown
@@ -1449,7 +1522,6 @@ class SetupOverlay(
                 used -= primary
                 setContent(null)
             } else setContent(bindFromComputer(m))
-            hideKeyboard()
             return
         }
         // The URL field never goes GONE and back while shown: a view that goes GONE (even for one
@@ -1474,13 +1546,11 @@ class SetupOverlay(
                 stepsById[shown]?.let { (_, step) -> screens.getValue(step.id).bind(paneCard, entered) }
                 if (!statusSet) status.visibility = View.GONE
                 if (!stepContentSet) setContent(null)
-                hideKeyboard()
                 return
             }
         }
         if (!searchDrawn) search.rest()
         setContent(content)
-        if (content !== urlField && content !== wifiHere.password) hideKeyboard()
     }
 
     /** The step's own view under the heading. */
@@ -1651,13 +1721,22 @@ class SetupOverlay(
         cardTitle.put(T("onboarding.ha.steps.title"))
         cardBody.put(T("onboarding.ha.steps.body"))
         steps.rows(listOf(T("onboarding.ha.step.settings"), T("onboarding.ha.step.devices"), T("onboarding.ha.step.add", "name" to haName)))
-        waitingText.put(if (m.haChecking) HA_CHECKING else T("onboarding.ha.waiting"))
+        waitingText.put(when {
+            m.adding -> addText("auth.add.working")
+            m.haChecking -> HA_CHECKING
+            else -> T("onboarding.ha.waiting")
+        })
+        val different = m.differentEntry
+        if (different != null) showStatus(addText("auth.add.remove", "entry" to different), ROSE)
+        else status.visibility = View.GONE
         // Shared with the hotspot's card, so it may be there still.
         if (waiting.parent !== addSteps) { (waiting.parent as? ViewGroup)?.removeView(waiting); addSteps.addView(waiting, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(14f) }) }
         showPhone(steps)
         spare = cardBody
         return addSteps
     }
+
+    private val addText = dev.glassworks.i18n.Catalog("auth")
 
     /** Behind More: what to do when Home Assistant doesn't show the panel. */
     private fun byHand(m: Model, again: Boolean) = scenes.more(T("onboarding.ha.more.title"), listOfNotNull(
@@ -1789,11 +1868,6 @@ class SetupOverlay(
         if (status.text.toString() != text || dotted(status) != dot) status.text = if (dot) RoseDot.before(text, g.dp, hangs = true) else text
         status.setTextColor(if (dot) SetupPieces.SOFT else color)
         status.visibility = View.VISIBLE
-    }
-
-    private fun hideKeyboard() {
-        (context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager)
-            ?.hideSoftInputFromWindow(windowToken, 0)
     }
 
     /**

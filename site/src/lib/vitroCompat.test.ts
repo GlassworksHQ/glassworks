@@ -14,6 +14,7 @@ import {
   topLevelAtRules,
 } from "./vitroCompat";
 import { kotlin, kotlinCardModSheets, kotlinSet, kotlinSetMap, kotlinStringMap } from "./vitroSupportSource";
+import { shadowKind } from "./vitroCssShadow";
 import { cssPaint } from "./vitroCssPaint";
 import { GRID_GAP_NOTE, GRID_QUERY_NOTE, confirmationNotes } from "./vitroNativeOptions";
 
@@ -47,6 +48,17 @@ describe("mixed colors", () => {
     const themed = "color-mix(in srgb, var(--a) 20%, transparent)";
     expect(cssPaint(themed, "color", names)).toBe(true);
     expect(cssPaint(themed, "mix", names)).toBe(false);
+  });
+});
+
+describe("a box-shadow", () => {
+  const { cases }: { cases: { css: string; kind: string }[] } = JSON.parse(
+    readFileSync(join(repo, "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/box-shadow-cases.json"), "utf8"),
+  );
+
+  it("is read, left to a browser or dropped where the engine does", () => {
+    expect(cases.length).toBeGreaterThan(60);
+    for (const { css, kind } of cases) expect(shadowKind(css), css).toBe(kind);
   });
 });
 
@@ -1020,7 +1032,8 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: calc(25% + 2pt)", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-border-radius: 2vw", true],
       [{"type": "tile", "entity": "light.a"}, "--ha-card-background: url(/local/a.png)", true],
-      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", true],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: inset 0 0 4px red", false],
+      [{"type": "tile", "entity": "light.a"}, "--ha-card-box-shadow: 0 0 calc(2px + 1em) red, inset 0 0 1vw red", true],
     ];
     for (const [card, css, noted] of cases) {
       const notes = native({ ...card, card_mod: { style: `ha-card { ${css} }` } }).filter((n) => n.includes("`--ha-"));
@@ -1111,7 +1124,12 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     island(mushroom("ha-card { border: 2px dashed #fff }"), "only solid borders");
     island(mushroom("ha-card { height: 120px }"), "height");
     island(mushroom("ha-card { width: 50% }"), "only applies to pinned");
-    island(mushroom("ha-card { box-shadow: inset 0 0 4px #000 }"), "inset");
+    native(mushroom("ha-card { box-shadow: 0 2px 4px #000, inset 0 0 4px #000 }"));
+    native(mushroom("ha-card { box-shadow: inset 0 0 calc(2 * 1em) color-mix(in srgb, rgb(255, 0, 0) 50%, #000), 0 .2em 1rem }"));
+    for (const css of ["0 0 1vh red", "0 2px 4px #000, inset 0 0 calc(1vw + 2px) red", "inset 0 0 min(4px, 1em) red", "0 0 4px oklch(0.5 0.1 200)"])
+      island(mushroom(`ha-card { box-shadow: ${css} }`), "only a browser reads");
+    // One no browser takes is dropped: it costs nobody a native card.
+    for (const css of ["0 2 4px red", "0 0 4px nocolor", "0 0 -4px red"]) native(mushroom(`ha-card { box-shadow: ${css} }`));
     island(mushroom("ha-card { color: red }"), "`color: red` isn't supported here");
     island(mushroom("ha-card::before { content: '' }"), "pseudo-element");
     island(mushroom("ha-card { pointer-events: none }"), "pointer-events");

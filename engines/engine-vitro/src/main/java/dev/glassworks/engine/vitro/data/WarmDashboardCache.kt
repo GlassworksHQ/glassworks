@@ -7,6 +7,8 @@ package dev.glassworks.engine.vitro.data
 import android.util.Log
 import dev.glassworks.web.HaPageData
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeAccess
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
@@ -26,7 +28,8 @@ import java.util.concurrent.Executors
  * - the themes (`frontend/get_themes`) with the Home Assistant version they came with, the user's theme and dark mode
  *   (the `theme` user-data key), and the Lovelace resources (`lovelace/resources`, with whether
  *   Bubble Card modules apply), in one small file per [Key];
- * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, in a file of its own, for the
+ * - each dashboard's config (`lovelace/config`) as Home Assistant sent it, or Home's finished layout under
+ *   a key that also binds the current user, roles and release, in a file of its own, for the
  *   [MAX_DASHBOARDS] dashboards opened last and at most [MAX_DASHBOARD_BYTES] of them together.
  *
  * Nothing else is kept. No entity state (a wall panel must never draw a lock as locked from yesterday, and states are
@@ -50,9 +53,21 @@ internal class WarmDashboardCache(
      * ([HaPageData.warmStartEpoch]): once a sign-out or reset removes the warm start, nothing more is written for it.
      */
     class Key private constructor(val digest: String, internal val epoch: Int) {
-        override fun equals(other: Any?) = other is Key && other.digest == digest
-        override fun hashCode() = digest.hashCode()
+        override fun equals(other: Any?) = other is Key && other.digest == digest && other.epoch == epoch
+        override fun hashCode() = 31 * digest.hashCode() + epoch
         override fun toString() = "Key(${digest.take(8)}…)"
+
+        fun home(client: HaDashboardClient, account: HomeAccess): Key? {
+            if (!account.matches(client.currentUser, client.connection)) return null
+            return home(account.userId ?: return null, account.isAdmin ?: return null, account.isOwner ?: return null, client.haVersion)
+        }
+
+        /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */
+        fun home(user: String, admin: Boolean, owner: Boolean, version: String): Key? {
+            if (epoch != HaPageData.warmStartEpoch || user.isBlank() || version.isBlank()) return null
+            val scope = listOf("vitro-home", digest, admin, owner, version, user).joinToString("\u0000")
+            return Key(sha256(scope).take(KEY_HEX), epoch)
+        }
 
         companion object {
             /** The key for [origin] signed in as [signIn] (the token's issuer); null without a sign-in: nothing cached. */
@@ -102,16 +117,24 @@ internal class WarmDashboardCache(
             }
             LovelaceResourceList(items, r.optBoolean("bubble_modules", false))
         }
-        val config = readDashboard(key, path)?.let { text ->
+        // Home needs the live user's key. Never use a legacy copy written under the sign-in alone.
+        val config = if (path == HomeDashboardStrategy.PANEL) null else config(key, path)
+        done(Bundle(themes, userTheme, resources, config))
+    }
+
+    fun loadHome(key: Key, done: (DashboardConfig?) -> Unit) = onIo {
+        done(if (key.epoch == HaPageData.warmStartEpoch) config(key, HomeDashboardStrategy.PANEL) else null)
+    }
+
+    private fun config(key: Key, path: String?): DashboardConfig? =
+        readDashboard(key, path)?.let { text ->
             // Whole, but not a config Vitro reads (written by an older Vitro, or HA's text it can't parse): it goes.
-            runCatching { LovelaceParser.parseDashboard(JSONObject(text)) }.getOrNull()
+            runCatching { LovelaceParser.parseDashboard(JSONObject(text), text.takeIf { path == HomeDashboardStrategy.PANEL }) }.getOrNull()
                 ?: run {
                     remove(dashboardFile(key, path))
                     null
                 }
         }
-        done(Bundle(themes, userTheme, resources, config))
-    }
 
     /** Write-through of `frontend/get_themes` as [catalog] parsed it, with the Home Assistant version it carries. */
     fun putThemes(key: Key, catalog: ThemeCatalog) = updateServer(key, "themes") {
@@ -133,16 +156,47 @@ internal class WarmDashboardCache(
      * dashboard as used; one past [MAX_DASHBOARD_BYTES] on its own isn't kept.
      */
     fun putDashboard(key: Key, path: String?, text: String) = writing(key) {
+        writeDashboard(key, path, text)
+    }
+
+    /** Never save the startup screen, recovery mode or an overview that still holds its strategy inputs. */
+    fun putHome(key: Key, config: DashboardConfig) = writing(key) {
+        val overview = config.views.firstOrNull()
+        val text = config.sentText
+        if (text == null || overview?.path != "overview" || overview.strategy || !safeAlerts(overview.raw)) {
+            remove(dashboardFile(key, HomeDashboardStrategy.PANEL))
+        } else {
+            writeDashboard(key, HomeDashboardStrategy.PANEL, text)
+        }
+    }
+
+    // Home copies the alert list verbatim. Only keep the fields HA declares in SecurityAlertEntityConfig.
+    private fun safeAlerts(value: Any?): Boolean = when (value) {
+        is JSONArray -> (0 until value.length()).all { safeAlerts(value.opt(it)) }
+        is JSONObject -> value.keys().asSequence().all { name ->
+            if (name != "alert_entities") return@all safeAlerts(value.opt(name))
+            val alerts = value.optJSONArray(name) ?: return@all false
+            (0 until alerts.length()).all { index ->
+                val item = alerts.optJSONObject(index)
+                item != null && (item.opt("entity") as? String)?.let(HaDashboardClient::isValidEntityId) == true &&
+                    (item.isNull("severity") || item.opt("severity") == "alert" || item.opt("severity") == "warning") &&
+                    item.keys().asSequence().all { it == "entity" || it == "severity" }
+            }
+        }
+        else -> true
+    }
+
+    private fun writeDashboard(key: Key, path: String?, text: String) {
         val file = dashboardFile(key, path)
         val bytes = text.toByteArray(Charsets.UTF_8)
         if (bytes.size > MAX_DASHBOARD_BYTES) {
             remove(file)
-            return@writing
+            return
         }
         val digest = sha256(bytes)
         if (dashboardDigests[file.name] == digest && file.exists()) {
             file.setLastModified(clock())
-            return@writing
+            return
         }
         val header = JSONObject().put("v", VERSION).put("key", key.digest).put("path", path ?: "").put("digest", digest)
         if (writeAtomically(file, header.toString().toByteArray(Charsets.UTF_8) + NEWLINE + bytes)) {

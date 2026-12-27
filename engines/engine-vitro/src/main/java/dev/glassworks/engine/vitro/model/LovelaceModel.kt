@@ -75,6 +75,8 @@ data class DashboardConfig(
      * in); null when it is [source]. What the warm start keeps on disk ([sentText]).
      */
     val asSent: String? = null,
+    /** Carried beside the JSON and never serialized. Disk reads get the access that selected the file. */
+    val homeAccess: HomeAccess? = null,
 ) {
     /** The config's JSON text as Home Assistant sent it, or null when it wasn't parsed from one. */
     val sentText: String? get() = asSent ?: source
@@ -97,9 +99,7 @@ data class DashboardConfig(
     fun viewIndex(path: String?, userId: String?): Int {
         if (views.isEmpty()) return 0
         if (path.isNullOrBlank()) return views.indexOfFirst { it.visibleTo(userId) }.coerceAtLeast(0)
-        views.indexOfFirst { it.path == path }.takeIf { it >= 0 }?.let { return it }
-        path.toIntOrNull()?.takeIf { it in views.indices }?.let { return it }
-        return 0
+        return viewIndex(path)
     }
 }
 
@@ -778,7 +778,10 @@ object CardRouter {
 
 /** Parses Home Assistant's `lovelace/config` JSON payload into [DashboardConfig]. */
 object LovelaceParser {
-    fun parseDashboard(dashboard: JSONObject): DashboardConfig {
+    fun parseDashboard(dashboard: JSONObject): DashboardConfig = parseDashboard(dashboard, null)
+
+    /** Generated panels already encoded the dashboard to compare it with the last delivery. */
+    internal fun parseDashboard(dashboard: JSONObject, encoded: String?): DashboardConfig {
         // button-card's dashboard templates are plain merges: done once here, for the native card and the island alike.
         val raw = dev.glassworks.engine.vitro.cards.ButtonCardTemplates.expandDashboard(dashboard)
         val title = raw.optString("title", "").ifEmpty { null }
@@ -789,7 +792,8 @@ object LovelaceParser {
             views += parseView(i, v)
         }
         // Without templates, the text HA sent is the source itself: no second copy.
-        return DashboardConfig(title, views, raw.toString(), hasStrategy(raw), asSent = if (raw === dashboard) null else dashboard.toString())
+        val source = if (raw === dashboard) encoded ?: raw.toString() else raw.toString()
+        return DashboardConfig(title, views, source, hasStrategy(raw), asSent = if (raw === dashboard) null else encoded ?: dashboard.toString())
     }
 
     fun parseView(index: Int, raw: JSONObject): ViewConfig {
@@ -943,7 +947,7 @@ object LovelaceParser {
         val path = runCatching { java.net.URI(url).path }.getOrNull().orEmpty().trim('/')
         if (path.isEmpty()) return true
         val first = path.substringBefore('/')
-        if (first in NON_DASHBOARD_PREFIXES) return false
+        if (first in NON_DASHBOARD_PREFIXES || (first == EnergyPanel.PANEL && !StrategyPanels.historyBack(url))) return false
         // hui-root renders this special YAML route outside the dashboard's configured views.
         if (path.substringAfter('/', "").substringBefore('/') == "hass-unused-entities") return false
         return !WEB_FILE.containsMatchIn(path.substringAfterLast('/'))
@@ -960,7 +964,7 @@ object LovelaceParser {
      */
     private val NON_DASHBOARD_PREFIXES = setOf(
         "auth", "config", "developer-tools", "profile", "hassio", "hacs",
-        "logbook", "history", "energy", "map", "media-browser", "calendar",
+        "logbook", "history", "map", "media-browser", "calendar",
         "todo", "api", "static", "frontend_latest", "local", "hacsfiles",
     )
 }

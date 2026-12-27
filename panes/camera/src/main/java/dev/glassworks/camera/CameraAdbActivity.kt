@@ -7,9 +7,8 @@ package dev.glassworks.camera
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
-import dev.glassworks.camera.CameraPrefs
-import dev.glassworks.camera.CameraUse
 import dev.glassworks.glassworks
+import dev.glassworks.platform.Platform
 
 /**
  * The camera pane's settings from adb (#117), until the Manage page edits settings (#178 phase 2):
@@ -25,6 +24,7 @@ import dev.glassworks.glassworks
 open class CameraAdbActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         val i = intent
         if (i != null) {
             val c = CameraPrefs(glassworks.paneFile(this, "camera"))

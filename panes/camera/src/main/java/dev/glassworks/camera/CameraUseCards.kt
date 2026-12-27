@@ -14,9 +14,6 @@ import android.graphics.Shader
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import dev.glassworks.camera.CameraPrefs
-import dev.glassworks.camera.CameraUse
-import dev.glassworks.camera.CameraUsePicker
 import dev.glassworks.ui.Glass
 
 /**

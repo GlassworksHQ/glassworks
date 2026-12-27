@@ -12,7 +12,6 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -24,6 +23,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.displayHeightDp
@@ -49,7 +49,7 @@ internal open class HaDialogView(
     private val whole = resources.let { it.displayWidthDp <= 450 || it.displayHeightDp <= 500 }
     private val radius = if (whole) 0f else DialogCorners.dialog(theme) * ctx.dp
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, radius, dialogSurface(theme, wide = true))
     private var fade: android.animation.ValueAnimator? = null
 
     /** The header's close button. */
@@ -78,7 +78,7 @@ internal open class HaDialogView(
         panel.isClickable = true
         VitroAccess.notAControl(panel)
         panel.background = GradientDrawable().apply {
-            setColor(dialogSurface(theme))
+            setColor(dialogSurface(theme, wide = true))
             cornerRadius = radius
         }
         panel.clipToOutline = true
@@ -99,10 +99,10 @@ internal open class HaDialogView(
     protected fun fill(footer: View?, views: LinearLayout.() -> Unit) {
         val body = LinearLayout(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
+            setPadding(ctx.span(0f, 24f), 0, ctx.span(0f, 24f), ctx.span(68f, 92f))
             views()
         }
-        val scroll = ScrollView(ctx.context).apply {
+        val scroll = DialogBodyScroll(ctx).apply {
             isVerticalScrollBarEnabled = false
             addView(body, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         }
@@ -122,31 +122,17 @@ internal open class HaDialogView(
     }
 
     /** `ha-dialog-footer`: `12px 16px 16px`, [first] and [second] at its end, 12 px apart. */
-    protected fun footer(first: HaButton, second: HaButton): View = object : Row() {
-        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
-            super.onLayout(changed, l, t, r, b)
-            first.alignFooterLabel(second.alignFooterLabel(0f))
-        }
-    }.apply {
-        gravity = Gravity.END or Gravity.CENTER_VERTICAL
-        setPadding(ctx.px(16f), ctx.px(12f), ctx.px(16f), ctx.px(16f))
-        addView(first, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)))
-        addView(second, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { leftMargin = ctx.px(12f) })
-    }
+    protected fun footer(first: HaButton, second: HaButton): View = DialogFooter(ctx, first, second)
 
-    private fun header(title: String, action: HaButton?): View = Row().apply {
-        gravity = Gravity.CENTER_VERTICAL
-        val side = ctx.px(if (resources.let { it.displayWidthDp >= 450 && it.displayHeightDp >= 500 }) 8f else 4f)
-        setPadding(side, ctx.px(10f), side, ctx.px(10f))
-        minimumHeight = ctx.px(68f)
+    private fun header(title: String, action: HaButton?): View = DialogHeader(ctx).apply {
         closeButton = FrameLayout(ctx.context).apply {
             addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", theme.primaryTextColor) }, LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             applyHaRipple(this, 999f * ctx.dp, theme.dark)
             VitroAccess.role(this, A11yRole.BUTTON, HaText.ui("ui.common.close"))
             setOnClickListener { onClose() }
         }
-        addView(closeButton, LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f)))
-        addView(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
+        addClose(closeButton)
+        addTitle(cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {
             (this as? GeckoCutText)?.pageParagraph = true
             text = title
             maxLines = 1
@@ -154,11 +140,7 @@ internal open class HaDialogView(
             (this as? GeckoCutText)?.clip = true
             gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             lineBox(ctx, this, 20f, 1.2f, gecko = true)
-        }, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-            // The box that cuts it ends 8 px before the header's padding; the text's own ends 4 px sooner.
-            leftMargin = ctx.px(4f)
-            rightMargin = if (action == null) ctx.px(8f) else 0
-        })
+        }, end = if (action == null) ctx.span(0f, 8f) else 0)
         action?.let { addView(it, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, ctx.px(40f)).apply { setMargins(ctx.px(6f), 0, ctx.px(6f), 0) }) }
     }
 

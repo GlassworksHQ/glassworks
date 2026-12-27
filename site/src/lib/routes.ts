@@ -15,10 +15,6 @@ import { apiReferences } from "./apiDocs";
  * source: a function that lists its pages from the same data its routes are built from, so a new
  * frame, pane, doc or post is in the sitemap in the same commit, with no list to keep by hand.
  * scripts/check-seo.mjs fails the build when a prerendered page is missing here, or the other way round.
- *
- * Docs and the blog are being designed. When one lands, its source goes in `SOURCES` below, reading the
- * same content index its `generateStaticParams` reads (e.g. `docs.map((d) => ({ path: `/docs/${d.slug}`,
- * modified: d.updated }))`), and its pages call `pageMetadata` (src/lib/seo.ts) with `type: "article"`.
  */
 
 export type SiteRoute = {

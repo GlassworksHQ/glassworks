@@ -54,9 +54,10 @@ import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.names
 import dev.glassworks.pocket.setup.SetupStage.Pose
-import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
+import dev.glassworks.welcome.WelcomeScene
+import dev.glassworks.welcome.WelcomeSeen
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import kotlin.system.exitProcess
@@ -64,9 +65,9 @@ import kotlin.system.exitProcess
 private val T = Catalog("pocket")
 
 /**
- * From a fresh install to the dashboard (#1878, docs/design/pocket): how Glassworks is used, which home, who you are and
- * which dashboard opens. [MainActivity] opens it while [FirstRun] is open. With [ADD_HOME] it starts at the home instead,
- * for an app that's Glassworks Pocket already ([PocketActivity] opens it): the one way to add a home.
+ * From a fresh install to the dashboard (#1878, docs/design/pocket): "Welcome to Glassworks", how Glassworks is used, which
+ * home, who you are and which dashboard opens. [MainActivity] opens it while [FirstRun] is open. With [ADD_HOME] it starts
+ * at the home instead, for an app that's Glassworks Pocket already ([PocketActivity] opens it): the one way to add a home.
  *
  * Each step is kept as it's done ([SetupHome]), so leaving the app, or losing its process, goes on from there. That's also
  * so for one more home, once someone has signed in to it: the app's icon leads back here until it's opened, or let go. The
@@ -77,7 +78,7 @@ private val T = Catalog("pocket")
  * the login someone is in the middle of too. From there on it's made again for whichever home opens.
  */
 class PocketSetupActivity : Activity() {
-    private enum class Step { CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
+    private enum class Step { WELCOME, CHOOSE, FIND, FOUND, LOST, ALREADY, SIGN, HELLO, PICK, LAUNCH }
 
     private val handler = Handler(Looper.getMainLooper())
 
@@ -136,6 +137,7 @@ class PocketSetupActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Platform.guardAutofill(window)
         adding = intent?.getBooleanExtra(ADD_HOME, false) == true && PocketMode.on(this)
         if (!adding && !FirstRun.open(this)) { // an old entry in Recents: the app has long been told what it is
             handedOver = true
@@ -158,13 +160,28 @@ class PocketSetupActivity : Activity() {
         if (adding) startAdding(savedInstanceState.takeUnless { takeFresh() }) else start()
     }
 
-    /** Where it was left, or the beginning. */
+    /** The first page of all, once for this install ([WelcomeSeen]): a wall panel's setup after it has none of its own then. */
     private fun start() {
+        if (WelcomeSeen.due(this) { SetupHome.saved(this) != null }) go(Step.WELCOME) else begin()
+    }
+
+    private fun showWelcome() {
+        val w = WelcomeScene(this, fitTitleWords = true)
+        w.onStart = { if (step == Step.WELCOME) begin() }
+        // Its glass gets ready beside the app's own start.
+        @Suppress("DEPRECATION") val screen = android.util.DisplayMetrics().also(windowManager.defaultDisplay::getRealMetrics)
+        w.warm(screen.widthPixels, screen.heightPixels)
+        stage.welcome(w)
+        WelcomeSeen.seen(this)
+    }
+
+    /** Where it was left, or the question. */
+    private fun begin() {
         val kept = if (!FirstRun.pocketPicked(this)) null else SetupHome.saved(this)
         home = kept
         when {
             !FirstRun.pocketPicked(this) -> go(Step.CHOOSE)
-            kept == null -> go(Step.FIND)
+            kept == null -> find()
             else -> goOn(kept)
         }
     }
@@ -217,6 +234,7 @@ class PocketSetupActivity : Activity() {
             finish()
             return
         }
+        stage.screen(true)
         // It has been opened, or removed, in the meantime: not this screen's any more.
         if (home?.id != null && SetupHome.unfinished(this)?.id != home?.id) startOver()
         if (step in SEARCHES) look()
@@ -226,6 +244,7 @@ class PocketSetupActivity : Activity() {
     override fun onStop() {
         super.onStop()
         visible = false
+        if (!handedOver) stage.screen(false)
         if (covered) finish()
         stopLooking() // nobody is there to read what it finds
     }
@@ -236,6 +255,7 @@ class PocketSetupActivity : Activity() {
             handler.removeCallbacksAndMessages(null)
             stopLooking()
             closePage()
+            stage.dropWelcome()
             work.shutdown()
             if (isFinishing && adder === me) adder = null // one that Android only takes down for now comes back
         }
@@ -251,7 +271,7 @@ class PocketSetupActivity : Activity() {
     /** Back, one step. From the first, out of the app, which waits where it is. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() = when (step) {
-        Step.CHOOSE -> { moveTaskToBack(true); Unit }
+        Step.WELCOME, Step.CHOOSE -> { moveTaskToBack(true); Unit }
         Step.FIND, Step.FOUND -> toBeginning()
         Step.LOST -> if (news.isEmpty()) toBeginning() else go(Step.FOUND)
         Step.ALREADY -> go(if (news.isEmpty() || twice?.source == HaDiscovery.SOURCE_MANUAL) Step.LOST else Step.FOUND)
@@ -277,7 +297,16 @@ class PocketSetupActivity : Activity() {
         go(Step.CHOOSE)
     }
 
-    private fun go(to: Step) {
+    /** To the search, or straight to what to do where there's no Wi-Fi to search. */
+    private fun find() {
+        if (onHomeNetwork()) return go(Step.FIND)
+        if (news.isNotEmpty()) return go(Step.FOUND) // it answered before the Wi-Fi went
+        search?.findAgain() // as [Step.FIND] does: Wi-Fi may come on while someone reads this
+        go(Step.LOST, T("pocket.setup.lost.away"))
+    }
+
+    /** [why] there's no home, on the way to [Step.LOST] by itself. */
+    private fun go(to: Step, why: String? = null) {
         step = to
         turn++
         waiting = null
@@ -286,6 +315,7 @@ class PocketSetupActivity : Activity() {
         Platform.darkNavigationButtons(window, dark = to == Step.SIGN && !night) // the sheet goes down under them
         if (to !in SEARCHES) stopLooking() else if (visible) look()
         when (to) {
+            Step.WELCOME -> showWelcome()
             Step.CHOOSE -> stage.show(scenes.choose(phone = resources.configuration.smallestScreenWidthDp < TABLET_DP), Pose.CHOOSE)
             Step.FIND -> {
                 stage.show(scenes.find(), Pose.FIND)
@@ -295,14 +325,14 @@ class PocketSetupActivity : Activity() {
                 later(if (onHomeNetwork()) GIVE_UP_MS else AWAY_MS) { showLost(if (onHomeNetwork()) T("pocket.setup.lost.sub") else T("pocket.setup.lost.away")) }
             }
             Step.FOUND -> stage.show(scenes.found(news), Pose.FOUND)
-            Step.LOST -> showLost(null)
+            Step.LOST -> showLost(why)
             Step.ALREADY -> stage.show(scenes.already(mine().filter { FrontendUrls.sameOrigin(it.base, twice?.url) }, KioskPrefs(this).homes?.all.orEmpty().names()), Pose.FOUND)
             Step.SIGN -> openSignIn()
             Step.HELLO -> hello()
             Step.PICK -> showPick(0)
             Step.LAUNCH -> Unit // launch() has it
         }
-        stage.sky.light(if (to >= Step.HELLO) account?.look?.primary ?: Glass.SKY else Glass.SKY, if (to >= Step.HELLO) account?.look?.accent ?: Glass.VIOLET else Glass.VIOLET)
+        stage.theme(if (to >= Step.HELLO) account?.look else null)
     }
 
     /** [block] in [ms], unless something else has come up by then. */
@@ -325,7 +355,7 @@ class PocketSetupActivity : Activity() {
     private val taps = object : SetupScenes.Taps {
         override fun pocket() {
             FirstRun.pickPocket(this@PocketSetupActivity, true)
-            go(Step.FIND)
+            find()
         }
 
         override fun wallPanel() = beWallPanel()
@@ -344,8 +374,10 @@ class PocketSetupActivity : Activity() {
     private fun beWallPanel() {
         FirstRun.wallPanel(this)
         if (engineMade) return restart(MainActivity::class.java)
-        startActivity(Intent(this, MainActivity::class.java))
+        // In the panel's own task, which Android would slide in: its first picture is the same dark ground.
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION))
         finish()
+        @Suppress("DEPRECATION") overridePendingTransition(0, 0)
     }
 
     // ---- the home
@@ -590,7 +622,7 @@ class PocketSetupActivity : Activity() {
     }
 
     private fun greet(who: HomeAccount) {
-        stage.sky.light(who.look.primary, who.look.accent)
+        stage.theme(who.look)
         stage.show(scenes.hello(who, who.homeName.ifEmpty { home?.name.orEmpty() }.ifEmpty { T("pocket.setup.homeAssistant") }), Pose.HELLO)
         later(HELLO_MS) { if (who.dashboards.size > 1) go(Step.PICK) else whenSeen(::launch) }
     }
@@ -623,7 +655,7 @@ class PocketSetupActivity : Activity() {
         turn++
         val art = OutlineArt(this, SetupScenes.titleOf(chosen), chosen.outline, who.look)
         if (!moves) return whenSeen { finishSetup(chosen.path, art) }
-        val leaf = DashboardLeaf(this, art)
+        val leaf = DashboardLeaf(this, art, stage.sky.lamp.colors)
         val spot = IntArray(2)
         val from = IntArray(2)
         card?.getLocationInWindow(spot)

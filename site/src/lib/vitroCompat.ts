@@ -7,7 +7,8 @@
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
-import { stripCssComments } from "./vitroCss";
+import { splitTopLevel, stripCssComments } from "./vitroCss";
+import { shadowKind } from "./vitroCssShadow";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
@@ -319,11 +320,6 @@ class Reader {
       const row = this.peek();
       if (!row || row.indent !== indent || !(row.text === "-" || row.text.startsWith("- "))) break;
       let rest = row.text.slice(1).trimStart();
-      if (rest === "") {
-        this.p++;
-        out.push(this.block(indent + 1));
-        continue;
-      }
       let anchor: string | null = null;
       const am = rest.match(/^&(\S+)\s*/);
       if (am) {
@@ -909,7 +905,6 @@ function hasNestedQuantifier(pattern: string): boolean {
   let depth = 0;
   let inCharClass = false;
   const isRepeatAt = (idx: number): boolean => {
-    if (idx >= pattern.length) return false;
     const c = pattern[idx];
     return c === "*" || c === "+" || c === "{";
   };
@@ -1046,7 +1041,6 @@ function knownNavigation(path: string): boolean {
   const panel = segments[0] ?? "";
   const sub = segments[1];
   if (panel === "config" && sub === "areas" && segments[2] === "area" && segments[3]) return true;
-  if (panel === "config" && sub === "devices" && segments[2] === "device" && segments[3]) return true;
   if (panel === "config" && sub !== undefined && CONFIG_ROUTES.has(sub)) return true;
   return sub !== undefined && sub.startsWith("areas-");
 }
@@ -1099,7 +1093,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
       if (list && "gradient" in list) {
         const g = list.gradient;
-        // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
         // The card's own check (`mu`, `/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i`) reads three numbers and
         // nothing after them (no closing paren needed); a channel is a number as ClockWeatherCardModel.rgb reads it
         // (Kotlin's toDoubleOrNull: "1.", ".5", "12.5", never "." or "1.2.3").
@@ -1712,28 +1705,6 @@ function splitDeclarations(body: string): string[] {
   return out;
 }
 
-/** Splits `s` at `sep` outside brackets, parentheses and quotes. */
-function splitTopLevel(s: string, sep: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote = "";
-  let b = 0;
-  for (let k = 0; k < s.length; k++) {
-    const c = s[k];
-    if (quote) {
-      if (c === quote) quote = "";
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "(" || c === "[") depth++;
-    else if (c === ")" || c === "]") depth--;
-    else if (c === sep && depth === 0) {
-      out.push(s.slice(b, k));
-      b = k + 1;
-    }
-  }
-  out.push(s.slice(b));
-  return out;
-}
-
 type Decl = { name: string; value: string; important: boolean };
 
 /** The sheet's rules as the browser reads them (ThemeResolver.cssRulesImportant): at-rules and bare declarations left out. */
@@ -1889,7 +1860,6 @@ const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+
  * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
  */
 function readsMediaQuery(query: string): boolean {
-  if (query === "") return true;
   return query.split(",").every((one) => {
     const parts = one.trim().split(/\s+and\s+/i);
     const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
@@ -2204,12 +2174,12 @@ function shownValue(value: string): string {
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
-  if (name === "--ha-card-box-shadow") return value.includes("inset");
   if (name === "--ha-card-border-radius") {
     // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
     return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
       || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
   }
+  if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
@@ -2327,7 +2297,7 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
       return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
     case "box-shadow":
       if (value === "none") return null;
-      if (value.includes("inset")) return "isn't drawn natively (inset shadow)";
+      if (shadowKind(value) === "browser") return "isn't drawn natively (a length or a color only a browser reads)";
       if (GLOW.test(value)) notes.add(gap("box-shadow: glow", shown()));
       return null;
     default:
@@ -2461,7 +2431,6 @@ function validRadialPosition(pos: string): boolean {
 
 function validLinearGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const first = args[0].toLowerCase();
   const hasDir =
     /^(-?[\d.]+)(deg|turn|rad)$/.test(first) ||
@@ -2471,7 +2440,6 @@ function validLinearGradient(body: string): boolean {
 
 function validRadialGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const head = args[0].toLowerCase();
   const firstTok = splitTopLevel(head, " ")[0]?.trim() ?? "";
   const isShape = !isGradientColor(head) && !isGradientColor(firstTok);

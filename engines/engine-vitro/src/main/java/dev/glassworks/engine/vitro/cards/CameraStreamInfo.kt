@@ -22,7 +22,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.LinearLayout.LayoutParams
-import android.widget.ScrollView
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
 import dev.glassworks.engine.vitro.camera.CameraStreamKind.MJPEG
@@ -76,7 +75,7 @@ internal class CameraStreamInfo(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
                 if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
@@ -148,7 +147,7 @@ internal class CameraStreamInfo(
             addView(text(HaText.ui("ui.dialogs.camera_stream_info.title"), 20f, primary, Inter.MEDIUM, 1.2f))
         }
         surface.addView(header, LayoutParams(MATCH_PARENT, ctx.px(68f)))
-        surface.addView(ScrollView(context).apply { addView(content()) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
+        surface.addView(DialogBodyScroll(ctx).apply { addView(content()) }, LayoutParams(MATCH_PARENT, WRAP_CONTENT, 1f))
         val gravity = if (wide) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.BOTTOM
         root.addView(surface, FrameLayout.LayoutParams(if (wide) ctx.px(580f) else MATCH_PARENT, WRAP_CONTENT, gravity)
             .apply { if (wide) topMargin = ctx.px(40f) })

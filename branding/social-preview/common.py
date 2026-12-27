@@ -7,22 +7,6 @@ Visual language: the kiosk's onboarding screen (frames/aqara-s1-plus/android/...
 and dashboard card. That means a #0a0b0f backdrop with soft sky and violet glows,
 light display type with tight tracking, small uppercase letter-spaced labels, glass
 surfaces, and amber as the "current step" accent.
-
-Geometry facts (measured from the stock files):
-  * Bootloader splash: 720x1440 24-bit BMP, bottom-up, 54-byte header. The
-    panel is landscape; the stored image is the landscape picture rotated 90
-    degrees CLOCKWISE (PIL: landscape.transpose(ROTATE_270)). Rotating the
-    stock BMP counter-clockwise makes the stock wordmark read correctly.
-  * Android bootanimation: 800x400 frames are drawn 1:1 (unscaled), centred on
-    the 1440x720 screen at offset (320,160). The rest of the screen is cleared
-    to the part's background colour (desc.txt "#rrggbb", AOSP since Android 7;
-    the default is black). The stock logo sits at exactly the same screen
-    pixels in both stock files.
-
-So every concept is drawn on an 800x400 "stage". Its glows are feathered to
-flat BG at the stage edges. The splash is the first animation frame pasted
-at (320,160) on a flat BG 1440x720 canvas. That makes the splash -> animation
-handoff pixel-identical, with no visible window edge.
 """
 import math
 import os
@@ -31,10 +15,7 @@ import subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-SCREEN = (1440, 720)          # landscape, as the user sees it
 STAGE = (800, 400)            # bootanimation frame size
-OFF = ((SCREEN[0] - STAGE[0]) // 2, (SCREEN[1] - STAGE[1]) // 2)  # (320,160)
-FPS = 30
 SS = 3                        # supersampling factor for antialiasing
 
 
@@ -52,8 +33,6 @@ TX = hexc("#f4f4f5")
 MU = hexc("#a1a1aa")
 FA = hexc("#63636b")
 AMBER = hexc("#fbbf24")
-GREEN = hexc("#34d399")
-ROSE = hexc("#fb7185")
 SKY = (56, 189, 248)          # glow, alpha ~0.13
 VIOLET = (167, 139, 250)      # glow, alpha ~0.14
 GLASS_A, BORDER_A = 0.045, 0.07
@@ -121,17 +100,6 @@ def ease(x):
     return 0.5 - 0.5 * math.cos(math.pi * x)
 
 
-def ease3(x):
-    """Ease-in-out (cubic)."""
-    x = clamp(x)
-    return 4 * x ** 3 if x < 0.5 else 1 - (-2 * x + 2) ** 3 / 2
-
-
-def smoothstep(a, b, x):
-    x = clamp((x - a) / (b - a))
-    return x * x * (3 - 2 * x)
-
-
 def lerp(a, b, t):
     return a + (b - a) * t
 
@@ -178,14 +146,6 @@ def ambient(k_sky=1.0, k_violet=1.0, drift=0.0):
             (590 - 40 * drift, 300 - 14 * drift, 430, 275, VIOLET, 0.17 * k_violet)]
 
 
-def grad_mask(cx, cy, rx, ry, power=1.6, scale=1.0):
-    """Radial 0..255 'L' mask at SS resolution (computed at 1x, then upsampled)."""
-    d = np.sqrt(((_XS - cx) / rx) ** 2 + ((_YS - cy) / ry) ** 2)
-    g = np.clip(1 - d, 0, 1) ** power * scale
-    im = Image.fromarray(np.clip(g * 255 + 0.5, 0, 255).astype(np.uint8), "L")
-    return im.resize((STAGE[0] * SS, STAGE[1] * SS), Image.BILINEAR)
-
-
 # ---------------------------------------------------------------- drawing
 class Mask:
     """An 'L' coverage mask at SS resolution, addressed in stage pixels."""
@@ -194,17 +154,6 @@ class Mask:
         self.im = Image.new("L", (STAGE[0] * SS, STAGE[1] * SS), 0)
         self.d = ImageDraw.Draw(self.im)
 
-    @staticmethod
-    def _p(pts):
-        return [(x * SS, y * SS) for x, y in pts]
-
-    def line(self, pts, width, round_caps=True, value=255):
-        self.d.line(self._p(pts), fill=value, width=max(1, round(width * SS)), joint="curve")
-        if round_caps:
-            for x, y in (pts[0], pts[-1]):
-                self.circle((x, y), width / 2, value=value)
-        return self
-
     def circle(self, c, r, width=None, value=255):
         x, y = c
         box = [(x - r) * SS, (y - r) * SS, (x + r) * SS, (y + r) * SS]
@@ -212,22 +161,6 @@ class Mask:
             self.d.ellipse(box, fill=value)
         else:
             self.d.ellipse(box, outline=value, width=max(1, round(width * SS)))
-        return self
-
-    def arc(self, c, r, start, end, width, round_caps=True, value=255):
-        """Arc centred on the stroke radius r; angles in degrees, 0 = 3 o'clock,
-        clockwise (Pillow convention)."""
-        x, y = c
-        ro = r + width / 2
-        box = [(x - ro) * SS, (y - ro) * SS, (x + ro) * SS, (y + ro) * SS]
-        if end - start >= 360:
-            self.d.ellipse(box, outline=value, width=max(1, round(width * SS)))
-            return self
-        self.d.arc(box, start, end, fill=value, width=max(1, round(width * SS)))
-        if round_caps:
-            for a in (start, end):
-                self.circle((x + r * math.cos(math.radians(a)), y + r * math.sin(math.radians(a))),
-                            width / 2, value=value)
         return self
 
     def rrect(self, box, radius, width=None, value=255):

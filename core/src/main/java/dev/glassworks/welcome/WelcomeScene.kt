@@ -35,6 +35,7 @@ import dev.glassworks.setup.LoadingOverlay
 import dev.glassworks.setup.SetupPieces
 import dev.glassworks.ui.Bakery
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.HeadingWidth
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.PlateStack
@@ -57,14 +58,15 @@ private val T = Catalog("onboarding")
  * on; each turns, lies back and drops onto the one before, and they are the mark. With animations off it's the finished
  * picture at once. Either way the words and the button are ordinary views.
  *
- * It fills whatever it's put in and knows nothing of who shows it: a panel's setup or the phone's. Main thread. In order:
+ * It fills whatever it's put in. Pocket sets [pocketLampBelowButton] to leave room for the light as the window changes.
+ * Main thread. In order:
  *
  * 1. [warm], as early as its size is known: the glass gets ready beside the app's own start.
  * 2. [show], over the boot screen or whatever else has the stack. [onReady]: its words are there. [onStart]: "Get started".
  * 3. [leave] with the place of the next scene's stack, whose words come at `next`; [mark] is where its own stands until then.
  * 4. [gone], at any time: nothing of it is left. [onPlain]: it draws no background after all ([drawsAll]).
  */
-class WelcomeScene(context: Context) : ViewGroup(context) {
+class WelcomeScene(context: Context, private val fitTitleWords: Boolean = false) : ViewGroup(context) {
     /** "Get started" was tapped. */
     var onStart: (() -> Unit)? = null
 
@@ -143,9 +145,10 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     // ---- showing
 
-    private enum class Stage { WAITING, PREPARING, GLASS, COMING, THERE, LEAVING }
+    private enum class Stage { WAITING, PREPARING, GLASS, COMING, ASLEEP, THERE, LEAVING }
 
     private var stage = Stage.WAITING
+    private var askedAt = 0L
 
     private var boot: (() -> Boot?)? = null
     private var only: WelcomeLevel? = null
@@ -157,6 +160,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * milliseconds after [onReady] its holder goes on, which a thin bar shows.
      */
     fun show(button: Boolean, goesOn: Long = 0, still: Boolean = false, only: WelcomeLevel? = null, boot: (() -> Boot?)? = null) {
+        askedAt = SystemClock.uptimeMillis()
         stop()
         dropGlass()
         said = T("onboarding.welcome.title")
@@ -185,6 +189,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         if (!drawsAll) { cool(); GlassTry.forgive(context) }
         stack.visibility = if (drawsAll) INVISIBLE else VISIBLE
         stage = if (still) Stage.THERE else Stage.WAITING
+        if (rests && !still) finishOnWake()
         visibility = VISIBLE
         at(if (still) IN_MS else 0f)
         if (still) post { if (stage == Stage.THERE) readyOnce() }
@@ -196,7 +201,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
      * still has to do. [gone] gives it back where it never is.
      */
     fun warm(width: Int, height: Int) {
-        if (warmed != null || glass != null || !Motion.animatorsOn(context) || !WelcomeGlass.possible(context)) return
+        if (rests || warmed != null || glass != null || !Motion.animatorsOn(context) || !WelcomeGlass.possible(context)) return
         warmed = WelcomeGlass(context).apply { warm(WelcomeShow.Layout.about(width / dp, height / dp), width, height) }
     }
 
@@ -218,20 +223,44 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     private var rests = false
 
     /**
-     * The screen went off ([on] false): nothing is drawn, and what moves waits where it is. On again, it goes on from there.
+     * The screen went off ([on] false): nothing is drawn. Sleep in the first 1.5 seconds skips the opening.
+     * Later, what moves waits where it is and goes on from there.
      * The way on never waits: [leave] takes no time in the dark, and a [leave] that's under way is over.
      */
     fun screen(on: Boolean) {
         if (rests == !on) return
         rests = !on
+        if (rests) {
+            cool()
+            if (visibility == VISIBLE && stage != Stage.LEAVING && stage != Stage.THERE &&
+                SystemClock.uptimeMillis() - askedAt <= EARLY_SLEEP_MS) return finishOnWake()
+        }
         when (stage) {
+            Stage.ASLEEP -> {
+                stage = Stage.THERE
+                stack.visibility = VISIBLE
+                lampComes(still = true)
+                at(IN_MS)
+                readyOnce()
+                requestLayout()
+            }
             Stage.WAITING -> if (on && visibility == VISIBLE) requestLayout()
+            Stage.PREPARING -> if (rests) { dropGlass(); stage = Stage.WAITING }
             Stage.LEAVING -> if (rests) finish()
             Stage.GLASS -> if (rests) { vsync.removeFrameCallback(frames); glass?.rest() } else glassGoesOn()
             Stage.COMING -> if (rests) clock.pause() else { last = SystemClock.uptimeMillis(); clock.resume() }
             else -> {}
         }
         if (!rests) bar.invalidate()
+    }
+
+    /** Retire the surface now, including any pending first picture. The button and its timer wait for wake. */
+    private fun finishOnWake() {
+        stop()
+        dropGlass()
+        drawsAll = false
+        plainFor = "screen-off"
+        stage = Stage.ASLEEP
     }
 
     private fun glassGoesOn() {
@@ -344,7 +373,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** Which scene this is, in one line of the log: the glass, or the plain one and why ([plainFor], a token). Again only if that changes. */
     private fun ran() {
         val now = when {
-            stage == Stage.WAITING || stage == Stage.PREPARING -> "nothing:over-before-its-first-picture"
+            stage == Stage.WAITING || stage == Stage.PREPARING || stage == Stage.ASLEEP -> "nothing:over-before-its-first-picture"
             !drawsAll -> "plain:$plainFor"
             else -> "glass:${glass?.level ?: return}"
         }
@@ -398,6 +427,26 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     /** On a square or upright panel the lamp sits between the mark and the first line, even if the title wraps. */
     val lampLimit: Float get() = title.top - 14f * dp
 
+    private val markFits get() = box.unit * TALL >= 56f * dp
+
+    /** Pocket chooses where the lamp goes from the space inside the system bars. Panels use their own shape. */
+    internal var pocketLampBelowButton: Boolean? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            // The bars can change without changing this view's size.
+            forceLayout()
+        }
+
+    /** Room for a line of light on a phone, clear of the mark, words, button and navigation bar. */
+    internal fun lampY(wanted: Float, foot: Float): Float? {
+        val belowButton = pocketLampBelowButton ?: return null
+        if (!markFits) return null
+        val first = if (belowButton) start.bottom + 8f * dp else box.top + (TOP + TALL) * box.unit + 14f * dp
+        val last = if (belowButton) foot - 8f * dp else title.top - 30f * dp
+        return if (first <= last) wanted.coerceIn(first, last) else null
+    }
+
     /** The boot screen's look where nobody shows one: the stack and the wordmark, as this shape has them. A phone has no wordmark. */
     private fun ownBoot(): Boot {
         val w = width / dp; val h = height / dp
@@ -427,13 +476,20 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         val shape = WelcomeShape.of(w / dp, h / dp)
         val sp = (shape.size * shape.scale(w / dp, h / dp)).coerceIn(30f, 64f)
         val key = Triple(said, sp, shape.lines)
-        if (title.tag != key) { title.tag = key; for (v in arrayOf(title, name)) write(v, sp, shape.lines) }
-        val wide = MeasureSpec.makeMeasureSpec((w - 2 * SIDES * dp).toInt().coerceAtLeast(0), MeasureSpec.AT_MOST)
+        if (title.tag != key) {
+            title.tag = key
+            for (v in arrayOf(title, name)) write(v, sp, shape.lines)
+            headingWidth = if (fitTitleWords && resources.configuration.fontScale > 1f) HeadingWidth(title, sp) else null
+        }
+        val room = (w - 2 * SIDES * dp).toInt().coerceAtLeast(0)
+        headingWidth?.fit(room, name)
+        val wide = MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST)
         for (v in arrayOf(title, name, start)) v.measure(wide, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         bar.measure(exact((BAR_W * dp).toInt()), exact((BAR_H * dp).toInt().coerceAtLeast(2)))
         setMeasuredDimension(w, h)
     }
 
+    private var headingWidth: HeadingWidth? = null
     private var said = ""
 
     /** Both have all of the title, so both break and stand alike; each shows its own part of it. */
@@ -500,14 +556,17 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
         y = min(y, h - edge - tall)
         top = min(top, y - APART * dp - words)
         // The mark takes what the words leave, up to its size, and goes where that's too little to see it by.
-        val gap = if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        val gap = when (pocketLampBelowButton) {
+            true -> MARK_GAP
+            false -> 54f // 24 dp below the plates and 30 dp above the title
+            null -> if (shape == WelcomeShape.WIDE) MARK_GAP else LAMP_GAP
+        }
         val room = top - (EDGE + gap) * dp
         val whole = shape.unit * scale * dp
         val unit = min(whole, room / TALL)
-        val shown = unit * TALL >= 56f * dp
         val middle = min(h * shape.mark, top - gap * dp - (TOP + TALL - BOX / 2f) * unit)
         box = PlateStack.Place(w / 2f - BOX / 2f * unit, middle - BOX / 2f * unit, unit.coerceAtLeast(0.01f))
-        stack.visibility = if (shown && !drawsAll) VISIBLE else INVISIBLE
+        stack.visibility = if (markFits && !drawsAll) VISIBLE else INVISIBLE
         fun put(v: View, top: Float) = v.layout(((w - v.measuredWidth) / 2f).toInt(), top.toInt(), ((w - v.measuredWidth) / 2f).toInt() + v.measuredWidth, top.toInt() + v.measuredHeight)
         put(title, top); put(name, top)
         put(start, y + tall / 2f - start.measuredHeight / 2f)
@@ -596,6 +655,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
 
     /** Without the glass, for [why]: the plain one from its start, or its finished picture where the scene was already on its way. */
     private fun plain(why: String) {
+        if (rests) return finishOnWake()
         plainFor = why
         val under = stage == Stage.GLASS
         dropGlass()
@@ -821,6 +881,7 @@ class WelcomeScene(context: Context) : ViewGroup(context) {
     override fun hasOverlappingRendering() = false
 
     companion object {
+        private const val EARLY_SLEEP_MS = 1_500L
         // The mark, in units of its box of 120, as PlateStack has it: what's drawn of it is 98 high, from 11 down.
         private const val BOX = 120f
         private const val SIDE = 60f

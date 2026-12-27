@@ -51,6 +51,22 @@ function page(cards) {
   return Object.fromEntries(areaCards.map((c) => [c.area, c]));
 }
 
+test('a click on "Clean areas" that got lost is made again after 5 s, though the page\'s Date stands still', (t) => {
+  t.mock.method(Date, 'now', () => 1794499680000);
+  let now = 1000;
+  t.mock.method(performance, 'now', () => now);
+  const button = new El('button', { classes: ['clean-areas-button'] });
+  globalThis.document = new Node([new El('home-assistant'), new El('ha-more-info-dialog', { shadow: [
+    new El('wa-dialog', { shadow: [new El('dialog')] }), new El('ha-more-info-info', { shadow: [new El('more-info-vacuum', { shadow: [button] })] })] })]);
+  globalThis.window = {};
+  const clicks = [0, 4000, 5500, 9000, 11000].map((ms) => {
+    now = 1000 + ms;
+    assert.equal(moreInfoDialog({ moreInfo: 'vacuum.robot', moreInfoCleanAreas: ['office'] }), null);
+    return button.clicks;
+  });
+  assert.deepEqual(clicks, [1, 1, 2, 2, 3]);
+});
+
 test("a requested area with no card keeps the dialog waiting: nothing tapped, nothing marked picked", () => {
   const cards = page(['kitchen', 'office']);
   const opts = { moreInfo: 'vacuum.robot', moreInfoCleanAreas: ['office', 'garage'] };

@@ -32,6 +32,12 @@ class RowEndTest {
         assertEquals(listOf(true, false), DeviceTextRuns.read(dump, 0, emptyList()) { null }.map { it.faded })
     }
 
+    @Test fun aLineScrolledBehindAHeaderIsNotWeighed() {
+        val dump = JSONObject("""{"texts": [{"slot": 0, "text": "7", "visible": "7", "cut": true}, {"slot": 0, "text": "7", "visible": "7"}]}""")
+        val runs = DeviceTextRuns.read(dump, 0, emptyList()) { null }
+        assertEquals(listOf("cut at its top or bottom", null), runs.map(ParityGates::rowEnd))
+    }
+
     @Test fun aWholeAnEllipsizedOrAWrappedTextIsWeighed() {
         assertNull(ParityGates.rowEnd(run("Utilities", "Utilities")))
         assertNull("spaces a page collapses", ParityGates.rowEnd(run("On  now", "On now")))

@@ -95,7 +95,13 @@ internal class PictureStateBadge(private val ctx: VitroCardContext, private val 
         textSize = TITLE_FONT * dp
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, TITLE_FONT, italic = italic)
         isElegantTextHeight = false
-        color = ctx.theme.primaryTextColor
+        color = ctx.primaryInk
+    }
+    init {
+        ctx.onColors(this) {
+            titlePaint.color = ctx.primaryInk
+            invalidate()
+        }
     }
     private val clip = Path()
     private val metricsBuf = Paint.FontMetrics()

@@ -4,11 +4,15 @@
 
 package dev.glassworks.engine.vitro
 
+import android.util.Log
 import dev.glassworks.engine.vitro.compat.CompatWarmup
 import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
+import dev.glassworks.engine.vitro.model.HomeAccess
+import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.theme.ProfileTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
@@ -25,7 +29,8 @@ import java.util.concurrent.atomic.AtomicReference
  * - The cache is read once, at the client's first token ([signedIn]), on the cache's thread.
  * - The kept look (themes, the user's theme choice, resources) goes on [view] at once, unless the live answer came
  *   first.
- * - The kept config of [firstPath] routes its cards and picks the entities to follow at once ([follow]), and goes on
+ * - Home waits for the live user, role, release and panel before reading a saved layout, even on a redirect.
+ * - A saved Lovelace config routes its cards and picks the entities to follow at once ([follow]), and goes on
  *   screen ([show]) only once Home Assistant has said who the user is and which panels they have
  *   ([HaDashboardClient.Listener.onAccessKnown]), if the user may open it and it is still one of their panels. The view
  *   still waits for its live states.
@@ -44,13 +49,15 @@ internal class WarmStart(
     /** The view path the page opens (its cards are routed first, [CompatWarmup]). */
     private val viewPath: () -> String?,
     /** Follows the kept config's first view's entities, as a live config's are. Cache thread. */
-    private val follow: (DashboardConfig) -> Unit,
+    private val follow: (String?, DashboardConfig) -> Unit,
     /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
     private val show: (path: String?, config: DashboardConfig) -> Unit,
 ) {
     /** The sign-in this client's answers are kept under, once its token came; null keeps nothing. */
     @Volatile private var key: WarmDashboardCache.Key? = null
     private val asked = AtomicBoolean(false)
+    private val askedHome = AtomicBoolean(false)
+    @Volatile private var liveHome = false
 
     /** The kept config of [firstPath], read and parsed, until HA has said whether this user may open it. */
     private val config = AtomicReference<Pair<String?, DashboardConfig>?>(null)
@@ -85,7 +92,50 @@ internal class WarmStart(
     }
 
     /** HA said who the user is and which panels they have ([HaDashboardClient.Listener.onAccessKnown]). */
-    fun onAccessKnown() = take()
+    fun onAccessKnown(path: String?) {
+        if (path == HomeDashboardStrategy.PANEL) homeRequested() else take()
+    }
+
+    private fun currentAccount(): HomeAccess? {
+        val c = client() ?: return null
+        return HomeAccess(c.currentUser, c.connection ?: return null)
+    }
+
+    private fun homeKey(account: HomeAccess?): WarmDashboardCache.Key? {
+        val signIn = key ?: return null
+        val c = client() ?: return null
+        if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
+        return signIn.home(c, account ?: return null)
+    }
+
+    private fun readableHome(account: HomeAccess): WarmDashboardCache.Key? {
+        val config = client()?.haConfig ?: return null
+        if (config.optString("state") != "RUNNING" || config.optBoolean("recovery_mode")) return null
+        return homeKey(account)
+    }
+
+    /** Also called after HA redirects a missing default dashboard to Home on the existing client. */
+    fun homeRequested() {
+        val cache = cache ?: return
+        if (liveHome || askedHome.get()) return
+        val account = currentAccount() ?: return
+        val scope = readableHome(account) ?: return
+        if (!askedHome.compareAndSet(false, true)) return
+        fun stillAllowed(): Boolean {
+            if (liveHome) return false
+            if (readableHome(account) == scope) return true
+            // A new access answer may already have arrived while this read held the slot.
+            askedHome.set(false)
+            homeRequested()
+            return false
+        }
+        cache.loadHome(scope) { kept ->
+            if (!stillAllowed() || kept == null) return@loadHome
+            CompatWarmup.start(kept, viewPath())
+            follow(HomeDashboardStrategy.PANEL, kept)
+            post { if (stillAllowed()) show(HomeDashboardStrategy.PANEL, kept.copy(homeAccess = account)) }
+        }
+    }
 
     // ---- Live answers: written through, and the kept ones they make late ----
 
@@ -107,11 +157,21 @@ internal class WarmStart(
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
     fun liveConfig(urlPath: String?) {
         if (urlPath == firstPath) liveConfigIn = true
+        if (urlPath == HomeDashboardStrategy.PANEL) liveHome = true
     }
 
-    /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
+    /** Derive the key from the layout that was actually generated, even if another user has since connected. */
     fun keepDashboard(urlPath: String?, config: DashboardConfig) {
-        config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
+        if (urlPath == HomeDashboardStrategy.PANEL) {
+            val account = config.homeAccess ?: return
+            val home = homeKey(account) ?: return
+            if (home == readableHome(account)) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
+        } else if (config.homeAccess != null) {
+            // Role-dependent generated dashboards (original-states) do not share the role-free sign-in slot.
+            keep { removeDashboard(it, urlPath) }
+        } else {
+            config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
+        }
     }
 
     /** HA failed to give [urlPath]'s config with [code]: unless the connection dropped, it isn't kept. */
@@ -122,7 +182,8 @@ internal class WarmStart(
     /** HA refused [urlPath] to this user, has no config for it or draws it from a strategy: it isn't kept. */
     fun forgetDashboard(urlPath: String?) {
         liveConfig(urlPath)
-        keep { removeDashboard(it, urlPath) }
+        val home = if (urlPath == HomeDashboardStrategy.PANEL) homeKey(currentAccount()) else null
+        keep { removeDashboard(home ?: it, urlPath) }
     }
 
     // ---- The kept answers ----
@@ -134,7 +195,7 @@ internal class WarmStart(
         val kept = bundle.config?.takeIf { WebFallback.dashboardReason(it) == null } ?: return
         if (liveConfigIn) return
         CompatWarmup.start(kept, viewPath())
-        follow(kept)
+        follow(firstPath, kept)
         config.set(firstPath to kept)
         // Access may have been known before the disk answered: then nothing else would take it.
         if (client()?.accessKnown() == true) take()
@@ -164,5 +225,21 @@ internal class WarmStart(
     private fun keep(block: WarmDashboardCache.(WarmDashboardCache.Key) -> Unit) {
         val k = key ?: return
         if (current()) cache?.block(k)
+    }
+}
+
+/** Follow the first view off the UI thread before its cards request their states. The selection on the UI thread
+ * corrects anything that changed in the meantime. Only an unscoped client needs this head start. */
+internal fun HaDashboardClient.followFirstView(config: DashboardConfig, path: String?, logTag: String) {
+    val view = config.views.getOrNull(config.viewIndex(path, currentUser.optString("id", "").ifEmpty { null })) ?: return
+    val (follow, first) = when {
+        CardRouter.followsAllEntities(view) -> null to emptySet<String>()
+        else -> {
+            val refs = CardRouter.referencedEntities(view)
+            CardRouter.dashboardEntities(config, MAX_DASHBOARD_ENTITIES)?.let { it to refs } ?: (refs to emptySet())
+        }
+    }
+    if (followEntitiesIfUnscoped(follow, first)) {
+        Log.i(logTag, "Config in: following ${if (follow == null) "every entity" else "${follow.size} entities, the view's ${first.size} first"}")
     }
 }

@@ -21,11 +21,17 @@ import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import dev.glassworks.setup.SetupLamp
+import dev.glassworks.setup.StageShape
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.SetupLight
+import dev.glassworks.welcome.WelcomeMotion
+import dev.glassworks.welcome.WelcomeScene
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -47,44 +53,114 @@ internal fun plate(cx: Float, top: Float, w: Float = 60f, h: Float = w, r: Float
 
 internal val COS30 = cos(Math.PI / 6).toFloat()
 
-/** The night behind the setup, with one light in each of two corners: Glassworks' own, then the home's theme's. */
+/** Pocket uses the same lamp as the wall setup. Its line follows the plates, above the words on a phone. */
 @SuppressLint("ViewConstructor")
-internal class SetupSky(context: Context) : View(context) {
+internal class SetupSky(context: Context) : FrameLayout(context) {
     private val dp = resources.displayMetrics.density
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { isDither = true }
-    private var a = Glass.SKY
-    private var b = Glass.VIOLET
-    private var animator: ValueAnimator? = null
+    val lamp = SetupLamp(context)
+    private lateinit var shape: StageShape
+    private var travel: ValueAnimator? = null
+    private var target: StageShape.Lamp? = null
+    private var length = 0f
 
-    val glow get() = a
+    init {
+        lamp.into(this)
+        lamp.place(0f, 0f, shows = 0f)
+    }
 
-    fun light(toA: Int, toB: Int) {
-        if (a == toA && b == toB) return
-        animator?.cancel()
-        if (!Motion.animatorsOn(context) || !isLaidOut) { a = toA; b = toB; invalidate(); return }
-        val fromA = a
-        val fromB = b
-        animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1_600
-            addUpdateListener { val k = it.animatedFraction; a = Themes.mix(fromA, toA, k); b = Themes.mix(fromB, toB, k); invalidate() }
+    /** The launch picture starts on plain night. The wash comes through before the lamp's line appears. */
+    var lights: Float
+        get() = lamp.lit
+        set(v) = lamp.turn(v)
+
+    /** True when the current scene needs to be placed again, without flying in from the old size. */
+    fun room(beside: Boolean): Boolean {
+        if (width <= 0 || height <= 0) return false
+        val w = width / dp
+        val h = height / dp
+        val resized = ::shape.isInitialized
+        if (resized && shape.width == w && shape.height == h && shape.over == !beside) return false
+        travel?.cancel()
+        travel = null
+        shape = StageShape.pocket(w, h, resources.configuration.fontScale, beside)
+        val end = shape.lampEnd
+        length = end.width * dp
+        lamp.place(end.x * dp, end.y * dp, length, shows = 0f)
+        lamp.glass(width.toFloat(), height.toFloat(), shape)
+        target = null
+        return resized
+    }
+
+    /** The welcome leaves room under its mark, even when the first line wraps. */
+    fun welcome(over: WelcomeScene, foot: Float, still: Boolean) {
+        if (!::shape.isInitialized) return
+        val end = shape.lampEnd
+        val y = over.lampY(end.y * dp, foot)
+        move(y?.let { end.copy(y = it / dp) }, if (still || y == null) 0L else 1_100L)
+    }
+
+    /** [bottom] and [limit] are the lower edge of the plates and the top of the words, in pixels. */
+    fun under(x: Float, bottom: Float, limit: Float, foot: Float, level: Float, visible: Boolean, ms: Long) {
+        if (!::shape.isInitialized) return
+        // A bars update can already be taking it to the right spot when a turn settles the plates.
+        if (ms == 0L) finishTravel()
+        val line = shape.lamp
+        val y = if (shape.over) minOf(bottom / dp + 38f, limit / dp - 18f) else minOf(line.y, foot / dp - 12f)
+        val room = !shape.over || y >= bottom / dp + 12f
+        if (visible && room) move(line.copy(x = x / dp, y = y), ms) else move(null, minOf(ms, 180L))
+        if (lamp.level != level) lamp.level(level, if (ms > 0) 550L else 0L)
+    }
+
+    private fun move(to: StageShape.Lamp?, ms: Long) {
+        if (to == target) return
+        travel?.cancel()
+        travel = null
+        target = to
+        val x = lamp.x
+        val y = lamp.y
+        val from = lamp.shows
+        val show = if (to == null) 0f else 1f
+        val a = if (to == null) x else to.x * dp
+        val b = if (to == null) y else to.y * dp
+        val start = length
+        val end = if (to == null) start else to.width * dp
+        fun place(t: Float, shows: Float) {
+            length = start + (end - start) * t
+            lamp.place(x + (a - x) * t, y + (b - y) * t, length, shows)
+        }
+        if (ms == 0L || !isAttachedToWindow || !lamp.awake || !Motion.animatorsOn(context)) return place(1f, show)
+        // As on the panel, only the wash crosses the words. The line goes out here and comes on there.
+        val crosses = shape.over && abs(y - b) > 90 * dp
+        travel = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = if (crosses) 980L else ms
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                val k = it.animatedFraction
+                if (crosses) {
+                    val time = k * duration
+                    val away = 1f - WelcomeMotion.part(time, 0f, 170f)
+                    val here = PlateStack.OUT.getInterpolation(WelcomeMotion.part(time, 500f, 980f))
+                    place(PlateStack.IN_OUT.getInterpolation(WelcomeMotion.part(time, 0f, 600f)), from * away + show * here)
+                } else {
+                    place(PlateStack.SETTLE.getInterpolation(k).coerceAtMost(1f), from + (show - from) * WelcomeMotion.smooth(k))
+                }
+            }
             start()
         }
     }
 
-    override fun onDraw(c: Canvas) {
-        c.drawColor(Glass.BG)
-        val r = maxOf(330 * dp, minOf(width, height) * 0.85f)
-        light(c, -0.06f * width, -0.04f * height, r, a, 0.34f)
-        light(c, 1.08f * width, 1.06f * height, r, b, 0.32f)
+    fun screen(on: Boolean) {
+        lamp.awake = on
+        if (on) lamp.retry() else finishTravel()
     }
 
-    private fun light(c: Canvas, x: Float, y: Float, r: Float, color: Int, alpha: Float) {
-        paint.shader = RadialGradient(x, y, r, OverlayLook.withAlpha(color, alpha), OverlayLook.withAlpha(color, 0f), Shader.TileMode.CLAMP)
-        c.drawCircle(x, y, r, paint)
+    private fun finishTravel() {
+        travel?.end()
+        travel = null
     }
 
     override fun onDetachedFromWindow() {
-        animator?.end()
+        finishTravel()
         super.onDetachedFromWindow()
     }
 }
@@ -318,11 +394,12 @@ internal class CardRow(context: Context, private val cards: List<DashboardCard>,
  * unfolds from there. Everything it draws is [OutlineArt], through one matrix.
  */
 @SuppressLint("ViewConstructor")
-internal class DashboardLeaf(context: Context, private val art: OutlineArt) : View(context) {
+internal class DashboardLeaf(context: Context, private val art: OutlineArt, light: SetupLight = SetupLight.BRAND) : View(context) {
     private val dp = resources.displayMetrics.density
     private val clip = Path()
     private val matrix = Matrix()
     private val tint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glass = intArrayOf(SetupLight.fade(light.a, .95f), SetupLight.fade(light.middle, .85f), SetupLight.fade(light.b, .92f))
     private val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     /** Where it is: an affine map from the page's own dp, [h] of them high, with corners of [rx] by [ry] and [glass] over it. */
@@ -366,7 +443,7 @@ internal class DashboardLeaf(context: Context, private val art: OutlineArt) : Vi
         if (p.rx > 0f) c.clipPath(clip)
         art.draw(c, wide, p.h, arrive)
         if (p.glass > 0f) {
-            tint.shader = LinearGradient(0f, 0f, wide, p.h, intArrayOf(0xF238BDF8.toInt(), 0xD9818CF8.toInt(), 0xEBA78BFA.toInt()), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            tint.shader = LinearGradient(0f, 0f, wide, p.h, glass, floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
             tint.alpha = (255 * p.glass).toInt()
             c.drawPath(clip, tint)
             tint.shader = RadialGradient(wide * 0.3f, p.h * 0.15f, wide * 0.8f, 0x73FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)

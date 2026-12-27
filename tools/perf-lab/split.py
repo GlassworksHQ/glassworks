@@ -56,6 +56,8 @@ for pr in [P] + P.get("processes", []):
         if th["name"] == "GeckoMain" and th.get("processType") == "tab" and data and (main is None or cpu > main[0]):
             main = (cpu, th, data, unit)
 
+if main is None:
+    sys.exit(f"no GeckoMain tab samples in the selected window for {view}")
 _, th, data, unit = main
 if unit not in MS_PER_UNIT:
     sys.exit(f"threadCPUDelta is in '{unit}', which this script can't turn into time")

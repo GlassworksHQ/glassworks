@@ -31,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -230,6 +231,8 @@ class IslandSpillTest {
         val s = scene(context()) { it.applyStyleCss("ha-card { background: none; border: none; }") }
         val sent = connect(s.island)
         settle(s.root)
+        assertColor(checkNotNull(s.island.surfaceColor), draw(s.root).getPixel(150, 50))
+        dev.glassworks.engine.vitro.cards.IslandLoad.of(s.island.getChildAt(0))!!.painted()
         val bmp = draw(s.root)
         assertColor(RED, bmp.getPixel(50, 50)) // the tile in its own section
         assertColor(BLUE, bmp.getPixel(150, 50)) // the island: its page, which the window paints nothing over
@@ -255,6 +258,43 @@ class IslandSpillTest {
         val sent = connect(s.island)
         settle(s.root)
         assertEquals(RED, spillOf(sent)!!.getPixel(50, 50))
+        assertColor(checkNotNull(s.island.surfaceColor), draw(s.root).getPixel(150, 50))
+        dev.glassworks.engine.vitro.cards.IslandLoad.of(s.island.getChildAt(0))!!.painted()
+        assertColor(BLUE, draw(s.root).getPixel(150, 50))
+    }
+
+    @Test
+    fun neitherTheColdFillNorTheWaitingTileDrawsTheBrowser() {
+        val s = scene(context())
+        val browser = s.island.getChildAt(0)
+        var draws = 0
+        browser.background = object : android.graphics.drawable.ColorDrawable(BLUE) {
+            override fun draw(canvas: android.graphics.Canvas) {
+                draws++
+                super.draw(canvas)
+            }
+        }
+        draw(s.root)
+        assertEquals(0, draws)
+        dev.glassworks.engine.vitro.cards.IslandLoad.of(browser)!!.painted()
+        draw(s.root)
+        assertTrue(draws > 0)
+        val before = draws
+        s.island.showWaitingError("late")
+        draw(s.root)
+        assertEquals(before, draws)
+    }
+
+    @Test
+    fun roundedColdFillLeavesTheBackdropInTheCornersAndDrawsTheBorder() {
+        val s = scene(context()) {
+            it.applyStyleCss("ha-card { background: #2468ac; border: 4px solid red; border-radius: 16px; }")
+        }
+        val bmp = draw(s.root)
+        assertColor(RED, bmp.getPixel(100, 0))
+        assertColor(RED, bmp.getPixel(150, 1))
+        assertColor(Color.rgb(36, 104, 172), bmp.getPixel(150, 50))
+        dev.glassworks.engine.vitro.cards.IslandLoad.of(s.island.getChildAt(0))!!.painted()
         assertColor(BLUE, draw(s.root).getPixel(150, 50))
     }
 
@@ -311,6 +351,73 @@ class IslandSpillTest {
         val sent = connect(island)
         settle(outer, 200, 100)
         assertEquals(RED, spillOf(sent)!!.getPixel(50, 50))
+    }
+
+    @Test
+    fun theLastSpillClearsAndANewOneAppearsAfterEmptyFrames() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+        s.spiller.removeView(s.tile)
+        settle(s.root)
+        assertNull(spillOf(sent))
+        settle(s.root)
+        s.spiller.addView(s.tile)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+    }
+
+    @Test
+    fun aWaitingOrPausedIslandNeedsNoSpillUntilItPaintsAgain() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+        s.island.showWaitingError("late")
+        settle(s.root)
+        assertNull(spillOf(sent))
+        s.island.setShown(false)
+        s.island.scriptArrived()
+        settle(s.root)
+        assertNull(spillOf(sent))
+        s.island.setShown(true)
+        settle(s.root)
+        assertTrue(spillOf(sent) != null)
+    }
+
+    @Test
+    fun aPageThatReconnectsWhilePausedGetsTheSameSpillOnWake() {
+        val s = scene(context())
+        val first = connect(s.island)
+        settle(s.root)
+        assertEquals(RED, spillOf(first)?.getPixel(50, 50))
+
+        s.island.setShown(false)
+        val next = connect(s.island)
+        idle() // The bridge opens and clears its spill. No pre-draw while paused.
+        assertNull(lastSpill(next))
+
+        s.island.setShown(true)
+        settle(s.root)
+        assertEquals(RED, spillOf(next)?.getPixel(50, 50))
+    }
+
+    @Test
+    fun aSpillClearedByANeighborsRedrawWhilePausedReturnsOnWake() {
+        val s = scene(context())
+        val sent = connect(s.island)
+        settle(s.root)
+        assertEquals(RED, spillOf(sent)?.getPixel(50, 50))
+
+        s.island.setShown(false)
+        draw(s.tile)
+        idle() // The tile's watcher runs without a pre-draw of the island.
+        assertNull(spillOf(sent))
+
+        s.island.setShown(true)
+        settle(s.root)
+        assertEquals(RED, spillOf(sent)?.getPixel(50, 50))
     }
 
     @Test

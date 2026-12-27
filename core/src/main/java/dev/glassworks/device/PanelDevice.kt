@@ -219,6 +219,12 @@ class PanelDevice(
 
     /** The node name it announces, or null before it has started. The Manage page allows it as a Host header (`<name>.local`). */
     val nodeName: String? get() = if (::identity.isInitialized) identity.name else null
+
+    /** Exactly the identity and port of the API server being advertised. */
+    internal fun advertised(address: String): dev.glassworks.auth.PanelFlow.Panel? = synchronized(lifecycle) {
+        val live = server?.takeUnless { stopped } ?: return null
+        dev.glassworks.auth.PanelFlow.Panel(address, live.localPort, identity.macAddress, identity.friendlyName)
+    }
     private lateinit var entities: List<ApiEntity>
     private lateinit var coreEntities: List<ApiEntity>
     private val voicePlayer = ExoAudioPlayer(context, "voice", AudioAttributes.USAGE_ASSISTANT)
@@ -277,7 +283,6 @@ class PanelDevice(
 
     fun start() {
         exec.execute { startInternal() }
-        Chimes.prepare()
     }
 
     fun stop() {
@@ -364,7 +369,7 @@ class PanelDevice(
         }
 
         for ((pane, s) in switches) EspHomeLog.i("Pane $pane ${if (s.on) "on" else "off"}")
-        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) { pane.start(); started += pane.id } } }
+        panes.forEachPane("start") { pane -> unlessStopped { if (isOn(pane)) startPane(pane) } }
         // Shards after the panes, each guarded like one; their entities join the list once they've started.
         if (shards.isNotEmpty()) {
             shards.forEachPane("start") { shard -> unlessStopped { shard.start() } }
@@ -617,6 +622,13 @@ class PanelDevice(
         server?.publishStates()
     }
 
+    private fun startPane(pane: Pane) {
+        // Begin preparing both sounds before Assist can hear its first wake word. It also sets every timer.
+        if (switches[pane.id]?.voiceAssistant == true) Chimes.prepare()
+        pane.start()
+        started += pane.id
+    }
+
     private fun isOn(pane: Pane) = switches[pane.id]?.on != false
 
     /** The voice assistant's features for Home Assistant: none while its pane ([PaneSwitch.voiceAssistant]) is off, or has no switch because it can't run here. */
@@ -634,7 +646,7 @@ class PanelDevice(
             if (on == (pane.id in started)) continue
             if (on) {
                 // Recorded only once start() returned: a pane that failed to start is tried again on the next change.
-                if (!unlessStopped { listOf(pane).forEachPane("start") { it.start(); started += pane.id } }) return changed
+                if (!unlessStopped { listOf(pane).forEachPane("start") { startPane(it) } }) return changed
             } else {
                 started -= pane.id
                 listOf(pane).forEachPane("stop") { it.stop() }

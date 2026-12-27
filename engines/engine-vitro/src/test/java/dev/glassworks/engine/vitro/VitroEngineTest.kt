@@ -2184,11 +2184,16 @@ class VitroEngineTest {
         assertTrue("HA's error card is in place: $texts", dev.glassworks.engine.vitro.ui.ErrorCardView.TITLE in texts)
     }
 
+    private fun islandWithPage(user: JSONObject = JSONObject()): WebIslandCardView {
+        val session = testSession(haUser = { user }, islandServer = vitro().islandServer, openIslandPage = { RecordingPage(activity) })
+        return WebIslandCardView(testContext(activity, session = session), islandCard())
+    }
+
     @Test
     fun anIslandWhoseScriptIsLateIsHasErrorCardUntilItComesAndTheCardAfter() {
         // #799 D6: HA's createCardElement shows its error card and rebuilds the card when the script defines it. The
         // island used to close its page at the first 4 s, so a slow first load stayed an error card.
-        val island = WebIslandCardView(cardContext(user = JSONObject().put("id", "u1").put("is_admin", true)), islandCard())
+        val island = islandWithPage(JSONObject().put("id", "u1").put("is_admin", true))
         activity.setContentView(island)
         val noReply: (JSONObject) -> Unit = { throw AssertionError("no reply") }
         island.handleIslandMessage(
@@ -2209,7 +2214,7 @@ class VitroEngineTest {
 
     @Test
     fun anIslandWhoseScriptNeverComesIsHasErrorCardForGood() {
-        val island = WebIslandCardView(cardContext(), islandCard())
+        val island = islandWithPage()
         activity.setContentView(island)
         island.handleIslandMessage(
             JSONObject().put("type", "cardError").put("message", "Custom element doesn't exist: acme-floorplan-card.").put("waiting", true),

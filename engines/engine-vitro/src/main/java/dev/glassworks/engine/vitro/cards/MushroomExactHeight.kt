@@ -36,12 +36,15 @@ internal fun TileCardView.mushroomExactHeightPx(): Float {
 
 /**
  * How much taller its exact height makes a Mushroom card, as that rounds, than the whole px it has just measured: its paddings,
- * icon and lines each lost a part of one. 0 where they lose nothing, as at 1.5x with Mushroom's own sizes, and for HA's tile.
+ * icon and lines each lost a part of one. For HA's tile only tall labels need this correction.
  */
-internal fun TileCardView.mushroomLostPx(): Int {
-    val exact = if (isTile) Float.NaN else exactHeightPx
+internal fun TileCardView.infoLostPx(): Int {
+    if (isTile && (fixedInfoTitle || !hasCustomLines())) return 0
+    val exact = exactHeightPx
     if (exact.isNaN()) return 0
     val by = ExactOrigin.roundHalfUp(exact.toDouble()) - measuredHeight
+    // With no content left the row disappears, including its margins. Only the borders and padding remain.
+    if (mushroom?.row?.let { it.visibility == GONE && it.parent === this } == true) return by
     // More than its sizes can lose: something in it has a height this doesn't know, and the card keeps its own.
     return if (abs(by) > 4) 0 else by
 }
@@ -51,8 +54,8 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
     val ctx = cardContext
     val vertical = m.row.orientation == LinearLayout.VERTICAL
     if (vertical && ctx.cardLayout == "grid" && config.raw.optJSONObject("grid_options")?.opt("rows") != "auto") return Float.NaN
-    val lines = (if (m.primary.visibility == VISIBLE) 22.4f else 0f) +
-        (if (m.secondary.visibility == VISIBLE) 14.4f * m.secondary.lineCount.coerceAtLeast(1) else 0f)
+    val lines = (if (m.primary.visibility == VISIBLE) ctx.scaledSp(infoStyle.primary.line) else 0f) +
+        (if (m.secondary.visibility == VISIBLE) ctx.scaledSp(infoStyle.secondary.line) * m.secondary.lineCount.coerceAtLeast(1) else 0f)
     val icon = if ((m.avatar.parent as View).visibility == GONE) 0f else 36f
     val content = icon > 0f || lines > 0f
     // A feature beside nothing is as tall as itself, which the row here isn't.
@@ -62,7 +65,7 @@ private fun TileCardView.templateContentPx(m: MushroomTemplateViews): Float {
         vertical -> max(56f, 10f + icon + (if (icon > 0f && lines > 0f) 10f else 0f) + lines + 10f)
         // `.content:has(.multiline)`: 10 px over and under; one line's 36.8 px have room in the 56.
         config.raw.optBoolean("multiline_secondary", false) -> max(56f, 10f + max(icon, lines) + 10f)
-        else -> 56f
+        else -> max(56f, lines)
     }
     val column = m.row.parent as? FeatureColumn
     if (column != null && column.childCount > 1) {

@@ -641,6 +641,12 @@ class DeviceParityRun {
                         return@onMain false
                     }
                     val vv = VitroDump.vitroView(page.view) ?: return@onMain false
+                    if (panel.substringBefore('?').trimStart('/').substringBefore('/') == "energy") {
+                        // Energy is a generated dashboard. Exercise the same URL as Home's summary tile.
+                        vv.applyKiosk(JSONObject().put("hideHeader", false).put("hideSidebar", true))
+                        page.load(batch.getString("url"))
+                        return@onMain true
+                    }
                     val widthCss = activity.root.width / density
                     val baseQ = HistoryQuery.of(panel, panelNow)
                     val q = if (recorder != null) {
@@ -704,10 +710,11 @@ class DeviceParityRun {
             } else if (!batch.optBoolean("transition")) {
                 val known = if (!batch.optBoolean("byCount")) 0 else if (engine == "web") batch.optInt("knownSlots", 0) else otherSlots ?: 0
                 ready = awaitReady(expect, otherSlots, known)
-            } else if (awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)) {
-                // A transition screen (tools/vitro-parity/README.md, Transitions): its cards drew the states before.
-                // Once they hold still, the fake HA pushes the change as HA's subscription does, and the page draws
-                // again: the capture below is of the cards after their change, as HA's own capture is.
+            } else {
+                ready = awaitReady(batch.optInt("expectBefore", expect), otherSlots = null)
+            }
+            // Both engines have drawn the initial cards or panel. Push the same change and wait for the page again.
+            if (ready && batch.optBoolean("transition")) {
                 SystemClock.sleep(TRANSITION_HOLD_MS)
                 http("POST", "$control/transition", ByteArray(0))
                 since = SystemClock.elapsedRealtime()

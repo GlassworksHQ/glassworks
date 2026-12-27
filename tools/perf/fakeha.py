@@ -35,6 +35,7 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import camera  # noqa: E402
@@ -1214,8 +1215,8 @@ class Handler(BaseHTTPRequestHandler):
             Handler.hub.mjpeg_close(n)
 
     def static(self, path):
-        full = os.path.normpath(os.path.join(Handler.front, path.lstrip("/")))
-        if not full.startswith(Handler.front) or not os.path.isfile(full):
+        full = os.path.realpath(os.path.join(Handler.front, path.lstrip("/")))
+        if Path(Handler.front) not in Path(full).parents or not os.path.isfile(full):
             return self.send_bytes(404, b"", "text/plain")
         with open(full, "rb") as f:
             body = f.read()

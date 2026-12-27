@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.ui.ImageBody
 import org.json.JSONObject
@@ -114,7 +115,7 @@ internal fun cardActionUrl(origin: String?, path: String): String? =
     if (path.startsWith("http://") || path.startsWith("https://")) path else FrontendUrls.pathOn(origin, path)
 
 /** Decodes valid `%XX` UTF-8 byte runs without changing `+` or failing on stray `%` characters. */
-private fun decodePercentRuns(raw: String): String {
+internal fun decodePercentRuns(raw: String): String {
     if ('%' !in raw) return raw
     val out = StringBuilder(raw.length)
     var i = 0
@@ -296,14 +297,14 @@ internal fun homeInstead(url: String, overviewHome: String?): String =
 
 /**
  * The address of the view at [viewPath] (its `path`, else its index) of the dashboard at [dashPath] on [origin]. The
- * native summary panels ([StrategyPanels]) have one view and no path for it: its address is the panel's, opened
- * with its back arrow.
+ * single-view summary panels have no path for their view. Energy keeps the view and the original search string.
  */
-internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String): String? {
+internal fun buildViewUrl(origin: String?, dashPath: String?, viewPath: String, currentUrl: String? = null): String? {
     if (origin.isNullOrBlank()) return null
-    if (dashPath in StrategyPanels.ALL) return "${origin.trimEnd('/')}/$dashPath?historyBack=1"
+    if (dashPath in StrategyPanels.SINGLE) return "${origin.trimEnd('/')}/$dashPath?historyBack=1"
     val dash = dashPath?.takeIf { it.isNotBlank() } ?: "lovelace"
     // This path comes from the dashboard config. Keep existing escapes when rebuilding the page address.
     val segment = Uri.encode(viewPath, ";:@&=+$,%")
-    return "${origin.trimEnd('/')}/$dash/$segment"
+    val search = if (dash == EnergyPanel.PANEL) currentUrl?.substringBefore('#')?.substringAfter('?', "") else null
+    return "${origin.trimEnd('/')}/$dash/$segment" + if (search.isNullOrEmpty()) "" else "?$search"
 }

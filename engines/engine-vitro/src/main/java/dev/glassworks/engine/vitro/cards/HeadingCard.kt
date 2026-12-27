@@ -317,7 +317,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
     private var rowView: View? = null
 
     /** ha-heading-badge's text, and an icon with no color of its own: `var(--ha-heading-badge-text-color, var(--secondary-text-color))`, as this card has them (#4408). */
-    private val badgeColor: Int
+    private var badgeColor: Int
 
     /**
      * The card's exact height, device px: the taller of its row (25.6 CSS px with a title) and its minimum (24), 38.4 px
@@ -382,10 +382,10 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // ha-card, else an enclosing card's, else the theme's (#3100: mod-card-panel-shape's headings are #6f7b90).
         val textVar = if (isSubtitle) "secondary-text-color" else "primary-text-color"
         val own = if (isSubtitle) "ha-heading-card-subtitle" else "ha-heading-card-title"
-        fun colorVar(name: String): Int? = (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
+        fun colorVar(name: String): Int? = if (ctx.scope.colors != null) ctx.componentInk(name) else (cardModVar(config.raw, vars, name) ?: ctx.cardVars[name])
             ?.let { ThemeResolver.parseColor(ThemeResolver.resolveValue(it, vars, 0)) }
             ?: ctx.cssVarColor(name)
-        val textColor = ctx.cssVarColor("$own-color") ?: colorVar(textVar)
+        val textColor = ctx.componentInk("$own-color") ?: colorVar(textVar)
             ?: if (isSubtitle) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
         badgeColor = colorVar("ha-heading-badge-text-color") ?: colorVar("secondary-text-color") ?: ctx.theme.secondaryTextColor
 
@@ -464,6 +464,12 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             content.contentDescription = heading
             VitroAccess.role(content, A11yRole.BUTTON)
             content.setGuardedClickListener { ctx.performAction(headingAction, null) }
+        }
+        ctx.onColors(content) {
+            val ink = ctx.componentInk("$own-color") ?: if (isSubtitle) ctx.secondaryInk else ctx.primaryInk
+            hView.setTextColor(ink)
+            for (i in 0 until content.childCount) (content.getChildAt(i) as? MdiIconView)?.tintColor = ink
+            badgeColor = ctx.componentInk("ha-heading-badge-text-color") ?: ctx.secondaryInk
         }
         val conditional = ArrayList<Pair<Int, View>>()
         for (i in 0 until badgeConfigs.length()) {
@@ -574,6 +580,11 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
             val name = nameOf(s)
             item.contentDescription = name
             ctx.showRelativeOr(state, s, HaStateDisplay.of(s, content, ctx.now(), ctx.haConfig(), dashUnavailable = true, name = name).text, ticking)
+        }
+        ctx.onColors(state) {
+            state.setTextColor(badgeColor)
+            val s = ctx.store[eid]
+            if (s != null || !ctx.store.isMissing(eid)) icon.tintColor = s?.let(::iconColor) ?: badgeColor
         }
         render(ctx.store[eid])
         bind { ctx.store.subscribe(eid) { ctx.main.post { render(ctx.store[eid]) } } }

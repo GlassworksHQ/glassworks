@@ -463,6 +463,8 @@ class FakeHaServer {
     /** The code `config/floor_registry/list` fails with while [floorRegistry] is null (an older HA: `unknown_command`). */
     @Volatile var floorRegistryError: String = "unknown_command"
 
+    @Volatile var energyPrefs: JSONObject? = null
+
     /**
      * Commands of these types aren't answered until [release]: they're recorded as they come, and answered in order
      * then, on the connection that sent them, as a Home Assistant slow to work them out would.
@@ -744,6 +746,7 @@ class FakeHaServer {
             }
             "config/area_registry/list" -> if (failAreaRegistry) fail(sock, id, "unknown_error") else ok(sock, id, areaRegistry)
             "usage_prediction/common_control" -> ok(sock, id, JSONObject().put("entities", org.json.JSONArray(commonControls)))
+            "energy/get_prefs" -> energyPrefs?.let { ok(sock, id, it) } ?: fail(sock, id, "unknown_command")
             "frontend/get_system_data" -> {
                 val key = m.optString("key")
                 if (key in failSystemDataKeys) fail(sock, id, "home_assistant_error")
@@ -971,6 +974,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
     /** The last [setActive], or true (a new page is active). */
     val active: Boolean get() = actives.lastOrNull() ?: true
 
+    var surfaceFill: Int? = null
+    override fun setSurfaceColor(color: Int?) { surfaceFill = color }
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
     override fun load(url: String) {
@@ -984,7 +989,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
 
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
-    override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+    var captures = 0
+    override fun capture(done: (android.graphics.Bitmap?) -> Unit) { captures++; done(picture) }
 }
 
 /**

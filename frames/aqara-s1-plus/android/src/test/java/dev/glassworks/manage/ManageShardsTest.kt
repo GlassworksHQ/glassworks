@@ -19,6 +19,7 @@ import dev.glassworks.shards.ShardHost
 import dev.glassworks.shards.ShardLinks
 import dev.glassworks.shards.ShardsPage
 import dev.glassworks.shards.ShardUpdates
+import dev.glassworks.ui.Mockup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -113,7 +114,7 @@ class ManageShardsTest {
         assertFalse(other.get("/shards").text().contains(key))
         assertEquals(403, other.post("/settings", form + ("csrf" to other.csrf())).status)
         f.now += 31_000
-        val page = b.get("/shards").text()
+        val page = b.get("/shards").text().also { Mockup.page("shards", it) }
         assertTrue(page.contains("""name="key" value="$key""""))
         assertTrue(page.contains(">Install and enable</button>"))
         assertFalse(page.contains(KEY.publicKey.fingerprint))
@@ -220,7 +221,7 @@ class ManageShardsTest {
         val b = admin()
         val (body, type) = form(gwp(uses = listOf("network", "speaker")))
         assertEquals(303, b.upload(body, type, b.csrf()).status)
-        val screen = b.get("/shards").text()
+        val screen = b.get("/shards").text().also { Mockup.page("shards-install", it) }
         for (t in listOf("Install Hello?", "Example Labs · key ${KEY.publicKey.fingerprint}", "Network, Speaker",
             "A shard runs with the same access as Glassworks. Only install shards from people you trust.", "It installs turned off.")) {
             assertTrue(t, screen.contains(t))

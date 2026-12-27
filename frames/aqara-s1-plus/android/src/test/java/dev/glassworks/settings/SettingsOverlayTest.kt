@@ -1,6 +1,8 @@
 package dev.glassworks.settings
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityEvent
@@ -23,6 +25,7 @@ import dev.glassworks.radio.radioDefinition
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.Uplight
 
 /** The menu applies each change on its own (#63): no Save & restart, a restart only offered. */
 @RunWith(RobolectricTestRunner::class)
@@ -66,6 +69,30 @@ class SettingsOverlayTest {
     private fun editor(o: View): EditText? = generateSequence(listOf(o)) { level ->
         level.flatMap { v -> (v as? ViewGroup)?.let { g -> List(g.childCount) { g.getChildAt(it) } }.orEmpty() }.ifEmpty { null }
     }.flatten().filterIsInstance<EditText>().firstOrNull { it.isShown }
+
+    /** #4708: baking a light takes a slow panel long, so a page that was open a moment ago has its own at once. Closed, the menu keeps none. */
+    @Test
+    fun backOnAPageItsLightIsntBakedAgain() {
+        val bakeOn = Uplight.bakeOn
+        var bakes = 0
+        Uplight.bakeOn = { bakes++; it.run() }
+        try {
+            val o = open()
+            fun page(id: String): Int {
+                o.previewSection(id); Mockup.idle(); Mockup.layout(o)
+                bakes = 0
+                o.draw(Canvas(Bitmap.createBitmap(Mockup.W, Mockup.H, Bitmap.Config.ARGB_8888)))
+                return bakes
+            }
+            assertEquals("a first visit", 1, page("screen"))
+            assertEquals("its light is another one", 1, page("voice"))
+            assertEquals(0, page("screen"))
+            assertEquals(0, page("voice"))
+            o.hide(); Mockup.idle()
+            o.show(MenuFixture.model(o.context, radioDefinition(o.context, FixedReadout(null, running = true)))); Mockup.idle()
+            assertEquals("the menu was closed", 1, page("screen"))
+        } finally { Uplight.bakeOn = bakeOn }
+    }
 
     /** #242: a change made on the Manage page (or in Home Assistant) shows on the open menu at its next refresh. */
     @Test
