@@ -716,7 +716,7 @@ class VitroIslandServer(
         internal fun publicAsset(path: String): Boolean = PUBLIC_PREFIXES.any { path.startsWith(it) }
 
         /** First path segments a resource never opens: HA's sign-in and this server's own routes. */
-        private val NEVER_RESOURCE = setOf("", "auth", "__vitro")
+        internal val NEVER_RESOURCE = setOf("", "auth", "__vitro")
 
         /**
          * What the proxy forwards for the Lovelace resources [urls] on [haOrigin]: a resource at `/<folder>/…` opens
@@ -747,9 +747,9 @@ class VitroIslandServer(
         }
 
         /** [url]'s scheme, host and effective port (`https://ha.example` and `https://ha.example:443` are one), or null. */
-        private fun originKey(url: String): String? = runCatching { originKey(URL(url)) }.getOrNull()
+        internal fun originKey(url: String): String? = runCatching { originKey(URL(url)) }.getOrNull()
 
-        private fun originKey(url: URL): String? {
+        internal fun originKey(url: URL): String? {
             val scheme = url.protocol?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
             val host = url.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
             return "$scheme://$host:${if (url.port < 0) url.defaultPort else url.port}"

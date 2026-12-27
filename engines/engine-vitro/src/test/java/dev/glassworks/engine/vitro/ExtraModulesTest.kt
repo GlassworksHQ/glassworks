@@ -1,0 +1,605 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Application
+import dev.glassworks.engine.vitro.cards.WebIslandPage
+import dev.glassworks.engine.vitro.compat.BubbleFallback
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.compat.WebFallback
+import dev.glassworks.engine.vitro.data.BubbleModules
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFrontend
+import dev.glassworks.engine.vitro.data.HaResources
+import dev.glassworks.engine.vitro.data.HaStartPage
+import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.engine.vitro.data.WarmDashboardCache
+import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CardTier
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.web.HaPageData
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.StringReader
+import java.nio.file.Files
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Custom card modules registered via HA's `add_extra_js_url` / `frontend: extra_module_url` (#4793):
+ * emitted on HA's start page `/` (not in `lovelace/resources`) across supported HA frontend templates.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class ExtraModulesTest {
+    @get:Rule val lockOrder = LockOrderChecks()
+
+    private lateinit var frontendCache: File
+    private lateinit var warmCacheDir: File
+    private val clients = CopyOnWriteArrayList<HaDashboardClient>()
+    private val servers = CopyOnWriteArrayList<FakeHaServer>()
+
+    @Before
+    fun setUp() {
+        frontendCache = Files.createTempDirectory("vitro-extra-modules-frontend").toFile()
+        warmCacheDir = Files.createTempDirectory("vitro-extra-modules-warm").toFile()
+        HaFrontend.cacheDir = frontendCache
+        HaFrontend.reset()
+        HaText.reset()
+        HaDisplay.reset()
+    }
+
+    @After
+    fun tearDown() {
+        clients.forEach { it.close() }
+        clients.clear()
+        servers.forEach { it.shutdown() }
+        servers.clear()
+        HaFrontend.awaitIdle()
+        HaFrontend.reset()
+        HaFrontend.cacheDir = null
+        HaText.reset()
+        HaDisplay.reset()
+        frontendCache.deleteRecursively()
+        warmCacheDir.deleteRecursively()
+    }
+
+    @Test
+    fun extraModulesFromSupportedHaStartPagesReachResourcesWhenLovelaceResourcesIsEmpty() {
+        val mod = "/acme_integration/acme-card.js?v=1"
+        val es5 = "/acme_integration/acme-card-es5.js"
+        for ((version, page) in listOf(
+            "20260930.5" to startPage20260930(listOf(mod), listOf(es5)),
+            "20261028.8" to startPage20261028(listOf(mod), listOf(es5)),
+            "20261125.5" to startPage20261125(listOf(mod), listOf(es5)),
+        )) {
+            HaFrontend.reset()
+            HaText.reset()
+            HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") page.toByteArray() else null }
+            val server = FakeHaServer().also { servers += it }
+            server.resources = JSONArray()
+            val delivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+            val client = HaDashboardClient(
+                haBase = FakeHaServer.BASE,
+                tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+                store = EntityStore(),
+                connect = server::connect,
+                listener = object : HaDashboardClient.Listener {
+                    override fun onResources(resources: List<LovelaceResource>) {
+                        delivered += resources
+                    }
+                },
+            ).also { clients += it }
+            client.start(null)
+            awaitCondition("$version lovelace/resources answered") { delivered.isNotEmpty() }
+            assertTrue("$version start page read", HaFrontend.awaitIdle())
+            assertEquals(
+                "$version: extra module from start page must reach resources (ES5 variant excluded)",
+                listOf(LovelaceResource(mod, "module")),
+                delivered.last(),
+            )
+            client.close()
+            server.shutdown()
+        }
+
+        // ES5-only start page yields no modern extra modules (HA guards `_ls` behind `if (!window.latestJS)`).
+        assertEquals(
+            emptyList<String>(),
+            HaStartPage.extraModules(startPage20261125(emptyList(), listOf(es5)), FakeHaServer.BASE),
+        )
+    }
+
+    @Test
+    fun loadingOrderMatchesHaAndDeduplicatesNormalizedUrlsWhilePreservingDistinctQueries() {
+        val origin = FakeHaServer.BASE
+        val extra = listOf(
+            "/extra/first.js",
+            "/local/shared.js?v=1",
+            "$origin/local/abs.js",
+            "/local/shared.js?v=1", // duplicate within start page
+        )
+        val lovelace = listOf(
+            LovelaceResource("/local/shared.js?v=1", "module"), // exact duplicate of extra -> skip
+            LovelaceResource("/local/abs.js", "module"), // resolves to same normalized URL as $origin/local/abs.js -> skip
+            LovelaceResource("/local/shared.js?v=2", "module"), // distinct ?v= -> kept (matches browser ES module map & HA)
+            LovelaceResource("/local/style.css", "css"), // stylesheet -> kept
+            LovelaceResource("/local/only-lovelace.js", "module"),
+        )
+        val merged = HaResources.merge(extra, lovelace, origin)
+        assertEquals(
+            listOf(
+                LovelaceResource("/extra/first.js", "module"),
+                LovelaceResource("/local/shared.js?v=1", "module"),
+                LovelaceResource("$origin/local/abs.js", "module"),
+                LovelaceResource("/local/shared.js?v=2", "module"),
+                LovelaceResource("/local/style.css", "css"),
+                LovelaceResource("/local/only-lovelace.js", "module"),
+            ),
+            merged,
+        )
+    }
+
+    @Test
+    fun trustChecksMatchVitroIslandServerAndRejectUnsafeOrBuiltInUrls() {
+        val origin = FakeHaServer.BASE
+        val candidates = listOf(
+            "/acme_integration/card.js?v=1",
+            "$origin/other_int/card.js",
+            "https://cdn.example.com/card.js",
+            "/auth/authorize.js",
+            "/AUTH/token.js",
+            "/__vitro/island/s0.js",
+            "/local/../auth/token.js",
+            "/local/%2e%2e/auth/token.js",
+            "/local/a%2fb.js",
+            "/local/a%5cb.js",
+            "/local//double.js",
+            "//cdn.example.com/proto-rel.js",
+            "javascript:alert(1)",
+            "data:text/javascript,alert(1)",
+            "file:///etc/hosts",
+            "/frontend_latest/app.abc123.js",
+            "/frontend_es5/core.def456.js",
+            "$origin/frontend_latest/core.abc123.js",
+            "/",
+            "$origin/",
+            "https://cdn.example.com/",
+        )
+        val page = startPage20261125(candidates)
+        val parsed = HaStartPage.extraModules(page, origin)
+        assertEquals(
+            listOf(
+                "/acme_integration/card.js?v=1",
+                "$origin/other_int/card.js",
+                "https://cdn.example.com/card.js",
+            ),
+            parsed,
+        )
+        // Same proxy reach as Lovelace resources: only safe same-origin folders open; external CDN gets zero proxy reach.
+        assertEquals(
+            setOf("/acme_integration/", "/other_int/"),
+            VitroIslandServer.resourcePaths(parsed, origin),
+        )
+        // Shared streaming parser (used by IconSetFiles) returns the exact same set.
+        assertEquals(parsed, HaStartPage.imports(StringReader(page), origin))
+    }
+
+    @Test
+    fun firstScreenDoesNotWaitForStartPageAndWarmStartHasNoSecondRebuild() {
+        val mod = "/acme_integration/acme-card.js?v=1"
+        val pageWithMod = startPage20261125(listOf(mod))
+        val pageWithoutMod = startPage20261125(emptyList())
+
+        // 1. Cold start: start page is blocked behind a latch, yet lovelace/resources delivers immediately.
+        val releaseIndex = CountDownLatch(1)
+        val indexStarted = CountDownLatch(1)
+        HaFrontend.fetch = { url ->
+            if (url == "${FakeHaServer.BASE}/") {
+                indexStarted.countDown()
+                assertTrue(releaseIndex.await(5, TimeUnit.SECONDS))
+                pageWithMod.toByteArray()
+            } else null
+        }
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "/local/lovelace-card.js", "type": "module"}]""")
+        val coldDelivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+        val coldClient = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    coldDelivered += resources
+                }
+            },
+        ).also { clients += it }
+        coldClient.start(null)
+        awaitCondition("cold lovelace/resources delivered without waiting for /") { coldDelivered.isNotEmpty() }
+        assertEquals(
+            listOf(LovelaceResource("/local/lovelace-card.js", "module")),
+            coldDelivered.first(),
+        )
+        assertTrue("start page fetch began", indexStarted.await(5, TimeUnit.SECONDS))
+        releaseIndex.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("merged resources delivered once / returned") { coldDelivered.size == 2 }
+        val mergedCold = coldDelivered.last() as LovelaceResourceList
+        assertEquals(
+            listOf(
+                LovelaceResource(mod, "module"),
+                LovelaceResource("/local/lovelace-card.js", "module"),
+            ),
+            mergedCold.toList(),
+        )
+        assertEquals(listOf(mod), mergedCold.extraModules)
+        coldClient.close()
+
+        // 2. Warm start: persist merged resources in WarmDashboardCache; next client seeds extra modules
+        // before connecting, so unchanged start page triggers zero second delivery / zero rebuild.
+        val cache = WarmDashboardCache(warmCacheDir)
+        val key = WarmDashboardCache.Key.of(FakeHaServer.BASE, "user-1")!!
+        cache.putResources(key, mergedCold)
+        val loadedBundle = AtomicReference<WarmDashboardCache.Bundle>()
+        val loadDone = CountDownLatch(1)
+        cache.load(key, null) { loadedBundle.set(it); loadDone.countDown() }
+        assertTrue(loadDone.await(5, TimeUnit.SECONDS))
+        assertEquals(listOf(mod), loadedBundle.get().resources!!.extraModules)
+
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") pageWithMod.toByteArray() else null }
+        val warmDelivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+        val warmClient = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    warmDelivered += resources
+                }
+            },
+        ).also { clients += it }
+        warmClient.seedExtraModules(loadedBundle.get().resources!!.extraModules)
+        warmClient.start(null)
+        awaitCondition("warm resources delivered") { warmDelivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals("unchanged warm start must deliver once (no second rebuild)", 1, warmDelivered.size)
+        assertEquals(mergedCold.toList(), warmDelivered.single())
+        warmClient.close()
+
+        // 3. Module removed in HA: next live `/` clears it from delivered resources and from WarmDashboardCache.
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") pageWithoutMod.toByteArray() else null }
+        val removedDelivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+        val removedClient = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    removedDelivered += resources
+                    cache.putResources(key, resources)
+                }
+            },
+        ).also { clients += it }
+        removedClient.seedExtraModules(loadedBundle.get().resources!!.extraModules)
+        removedClient.start(null)
+        awaitCondition("removal updated resources") {
+            removedDelivered.lastOrNull() == listOf(LovelaceResource("/local/lovelace-card.js", "module"))
+        }
+        assertTrue(HaFrontend.awaitIdle())
+        val afterRemoval = AtomicReference<WarmDashboardCache.Bundle>()
+        val afterDone = CountDownLatch(1)
+        cache.load(key, null) { afterRemoval.set(it); afterDone.countDown() }
+        assertTrue(afterDone.await(5, TimeUnit.SECONDS))
+        assertEquals(emptyList<String>(), afterRemoval.get().resources!!.extraModules)
+        assertEquals(
+            listOf(LovelaceResource("/local/lovelace-card.js", "module")),
+            afterRemoval.get().resources!!.toList(),
+        )
+        removedClient.close()
+
+        // 4. Sign-out removes warm cache completely (and FRONTEND_CACHE never stores extra_modules).
+        cache.putResources(key, mergedCold)
+        val flushed = CountDownLatch(1)
+        cache.flush { flushed.countDown() }
+        assertTrue(flushed.await(5, TimeUnit.SECONDS))
+        val parentCache = warmCacheDir.parentFile!!
+        val signOutWarmDir = File(parentCache, HaPageData.WARM_CACHE)
+        val signOutCache = WarmDashboardCache(signOutWarmDir)
+        val signOutKey = WarmDashboardCache.Key.of(FakeHaServer.BASE, "user-1")!!
+        signOutCache.putResources(signOutKey, mergedCold)
+        val flush2 = CountDownLatch(1)
+        signOutCache.flush { flush2.countDown() }
+        assertTrue(flush2.await(5, TimeUnit.SECONDS))
+        assertTrue(HaPageData.forgetWarmStart(parentCache))
+        assertFalse(signOutWarmDir.exists())
+        assertTrue(
+            "FRONTEND_CACHE must not persist extra_modules across sign-out",
+            frontendCache.listFiles().orEmpty().none { it.isFile && it.readText().contains("extra_modules") },
+        )
+
+        // 5. Switch to another Home Assistant: HA A's extra modules never leak to HA B.
+        val otherOrigin = "http://192.0.2.20:8123"
+        val otherServer = FakeHaServer().also { servers += it }
+        otherServer.resources = JSONArray()
+        HaFrontend.fetch = { url -> if (url == "$otherOrigin/") pageWithoutMod.toByteArray() else null }
+        val otherDelivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+        val otherClient = HaDashboardClient(
+            haBase = otherOrigin,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = otherServer::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    otherDelivered += resources
+                }
+            },
+        ).also { clients += it }
+        otherClient.start(null)
+        awaitCondition("other HA delivered resources") { otherDelivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(emptyList<LovelaceResource>(), otherDelivered.last())
+        otherClient.close()
+    }
+
+    @Test
+    fun islandHtmlLoadsModulesAsyncSoASlowOrFailingModuleDoesNotBlockOtherCards() {
+        val resources = listOf(
+            LovelaceResource("/slow_integration/hang.js", "module"),
+            LovelaceResource("/fast_integration/fast-card.js", "module"),
+        )
+        val ctx = VitroCardContext(
+            context = RuntimeEnvironment.getApplication(),
+            haBase = FakeHaServer.BASE,
+            store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark = true),
+            resources = resources,
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        val card = LovelaceParser.parseCard(JSONObject().put("type", "custom:fast-card"))
+        val html = WebIslandPage.buildIslandHtml(ctx, card, base = "/cap")
+        val slowIdx = html.indexOf("""<script type="module" async src="/cap/slow_integration/hang.js"></script>""")
+        val fastIdx = html.indexOf("""<script type="module" async src="/cap/fast_integration/fast-card.js"></script>""")
+        assertTrue("slow module must be async", slowIdx >= 0)
+        assertTrue("fast module must be async", fastIdx > slowIdx)
+
+        // Start-page failure also never blocks lovelace/resources delivery.
+        HaFrontend.fetch = { null }
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "/fast_integration/fast-card.js", "type": "module"}]""")
+        val delivered = CopyOnWriteArrayList<List<LovelaceResource>>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources
+                }
+            },
+        ).also { clients += it }
+        client.start(null)
+        awaitCondition("lovelace/resources delivered even when / fails") { delivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        assertEquals(listOf(LovelaceResource("/fast_integration/fast-card.js", "module")), delivered.last())
+    }
+
+    @Test
+    fun cardModAndBubbleCardViaExtraModuleUrlUpdateRoutesAndProbeBubbleModules() {
+        val cardModUrl = "/hacsfiles/lovelace-card-mod/card-mod.js"
+        val bubbleUrl = "/hacsfiles/Bubble-Card/bubble-card.js"
+        val mushroomUrl = "/hacsfiles/lovelace-mushroom/mushroom.js"
+        val page = startPage20261125(listOf(cardModUrl, bubbleUrl))
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") page.toByteArray() else null }
+
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "$mushroomUrl", "type": "module"}]""")
+        val probedUrls = CopyOnWriteArrayList<String>()
+        val delivered = CopyOnWriteArrayList<LovelaceResourceList>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources as LovelaceResourceList
+                }
+            },
+            fileProbe = { url ->
+                probedUrls += url
+                BubbleModules.FileProbe(200, "default:")
+            },
+        ).also { clients += it }
+        client.start(null)
+        awaitCondition("initial lovelace/resources delivered") { delivered.isNotEmpty() }
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("extra modules merged and BubbleModules probed") {
+            delivered.any { it.any { r -> r.url == bubbleUrl } }
+        }
+        val merged = delivered.last()
+        assertTrue("BubbleModules probe ran for extra_module_url Bubble Card", probedUrls.any { it.endsWith(BubbleModules.LEGACY_FILE) })
+        assertTrue("Bubble modules detected via extra_module_url", merged.bubbleModules)
+
+        val beforeScripts = IslandScripts.of(listOf(LovelaceResource(mushroomUrl, "module")))
+        val afterScripts = IslandScripts.of(merged)
+        val afterNoBubbleModules = IslandScripts.of(LovelaceResourceList(merged.toList(), bubbleModules = false))
+
+        // 1. card-mod via extra_module_url:
+        //    - IslandScripts.cardMod flips false -> true
+        //    - WebIslandPage.cardModFallback flips from plain CSS fallback -> null (real card-mod runs in island)
+        //    - HACS card with unsupported card_mod flips native -> WEB_ISLAND
+        //    - Built-in card with unsupported card_mod still goes to HA's web view (WebFallback unchanged)
+        assertFalse(beforeScripts.cardMod)
+        assertTrue(afterScripts.cardMod)
+        val mushroomCardMod = LovelaceParser.parseCard(
+            JSONObject(
+                """{"type":"custom:mushroom-entity-card","entity":"light.a","card_mod":{"style":"ha-card::after { content: 'x'; }"}}""",
+            ),
+        )
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(mushroomCardMod, beforeScripts))
+        assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(mushroomCardMod, afterScripts))
+        val plainStyleCard = LovelaceParser.parseCard(
+            JSONObject("""{"type":"custom:acme-card","card_mod":{"style":"ha-card { color: red; }"}}"""),
+        )
+        fun islandCtx(res: List<LovelaceResource>) = VitroCardContext(
+            context = RuntimeEnvironment.getApplication(),
+            haBase = FakeHaServer.BASE,
+            store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), dark = true),
+            resources = res,
+            accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, _ -> },
+            subscribeTemplate = { _, _ -> {} },
+        )
+        assertNotNull(WebIslandPage.cardModFallback(islandCtx(listOf(LovelaceResource(mushroomUrl, "module"))), plainStyleCard))
+        assertNull(WebIslandPage.cardModFallback(islandCtx(merged), plainStyleCard))
+        val modCardWrappingBuiltIn = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"custom:mod-card","card":{"type":"tile","entity":"light.a"},"card_mod":{"style":"ha-card::after { content: 'x'; }"}}]}]}"""),
+        ).views.single()
+        assertNotNull("mod-card wrapping built-in with unsupported card_mod still falls back to HA web view", WebFallback.viewReason(modCardWrappingBuiltIn))
+        val plainBuiltInCardMod = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"tile","entity":"light.a","card_mod":{"style":"ha-card::after { content: 'x'; }"}}]}]}"""),
+        ).views.single()
+        assertNull("plain built-in tile with unsupported card_mod stays native (WebFallback unchanged)", WebFallback.viewReason(plainBuiltInCardMod))
+
+        // 2. Bubble Card via extra_module_url:
+        //    - View with island-only Bubble card (e.g. slider/styles): web view (BubbleFallback) -> native view with Web Island
+        //    - View with unsupported Bubble pop-up: web view (BubbleFallback) -> native view (pop-up opens via FrontendLinks)
+        //    - Plain Bubble card when BubbleModules are active: native -> WEB_ISLAND
+        val bubbleIslandView = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"custom:bubble-card","entity":"switch.fan","sub_button":[{"entity":"switch.fan","sub_button_type":"slider"}]}]}]}"""),
+        ).views.single()
+        assertNotNull("before: Bubble sub-button slider view went to web view", BubbleFallback.reason(bubbleIslandView, beforeScripts))
+        assertNull("after: Bubble sub-button slider view stays native with island", BubbleFallback.reason(bubbleIslandView, afterNoBubbleModules))
+        assertNull("after (with modules): Bubble sub-button slider view stays native with island", BubbleFallback.reason(bubbleIslandView, afterScripts))
+
+        val bubblePopUpView = LovelaceParser.parseDashboard(
+            JSONObject("""{"views":[{"cards":[{"type":"vertical-stack","cards":[{"type":"custom:bubble-card","card_type":"pop-up","hash":"#room","styles":"ha-card { color: red; }"}]}]}]}"""),
+        ).views.single()
+        assertNotNull("before: unsupported Bubble pop-up sent whole view to web view", BubbleFallback.reason(bubblePopUpView, beforeScripts))
+        assertNull("after: view stays native and pop-up hands off on link tap", BubbleFallback.reason(bubblePopUpView, afterNoBubbleModules))
+        assertFalse(FrontendLinks.opensPopUp("${FakeHaServer.BASE}/lovelace/0#room", bubblePopUpView, beforeScripts))
+        assertTrue(FrontendLinks.opensPopUp("${FakeHaServer.BASE}/lovelace/0#room", bubblePopUpView, afterNoBubbleModules))
+
+        val plainBubbleCard = LovelaceParser.parseCard(
+            JSONObject("""{"type":"custom:bubble-card","card_type":"button","entity":"light.a"}"""),
+        )
+        assertEquals(CardTier.NATIVE_HACS, CardRouter.tier(plainBubbleCard, afterNoBubbleModules))
+        assertEquals(CardTier.WEB_ISLAND, CardRouter.tier(plainBubbleCard, afterScripts))
+    }
+
+    companion object {
+        /** Real rendered script tail of `hass_frontend` 20260930.5 (`src/html/index.html.template`). */
+        fun startPage20260930(extraModules: List<String>, extraJsEs5: List<String> = emptyList()): String {
+            val mods = extraModules.joinToString("\n") { u ->
+                """        // Caught, or the boot recovery guard reads it as a stale build.
+        import("$u").catch(function (err) {
+          console.error("Failed to load extra module $u", err);
+        });"""
+            }
+            val es5 = extraJsEs5.joinToString("\n") { u -> """          _ls("$u");""" }
+            return """<!DOCTYPE html><html><head><title>Home Assistant</title></head><body><home-assistant></home-assistant>""" +
+                """<script crossorigin="use-credentials">isModern&&(import("/frontend_latest/core.d18c2184997b3d3d.js"),import("/frontend_latest/app.d6c28fc2e48aeea4.js"),window.customPanelJS="/frontend_latest/custom-panel.a9ef70d1e59d7041.js",window.latestJS=!0)</script>""" +
+                """<script>$mods</script>""" +
+                """<script>window.latestJS||(window.customPanelJS="/frontend_es5/custom-panel.044fc01998c2b489.js",_ls("/frontend_es5/core.40bd5de9a21ae47d.js",!0),_ls("/frontend_es5/app.d3e4e8b3523fb887.js",!0))</script>""" +
+                """<script>if (!window.latestJS) {
+$es5
+        }</script></body></html>"""
+        }
+
+        /** Real rendered script tail of `hass_frontend` 20261028.8 (`src/html/index.html.template`). */
+        fun startPage20261028(extraModules: List<String>, extraJsEs5: List<String> = emptyList()): String =
+            startPageModernWrapper(
+                core = "/frontend_latest/core.029a60ca115b44d9.js",
+                app = "/frontend_latest/app.8ad4bce2a0adcd6a.js",
+                customPanel = "/frontend_latest/custom-panel.4e91f1a0c3b20001.js",
+                es5Core = "/frontend_es5/core.e5dbbcd21c472b3d.js",
+                es5App = "/frontend_es5/app.ffb1940e4320a511.js",
+                extraModules = extraModules,
+                extraJsEs5 = extraJsEs5,
+            )
+
+        /** Real rendered script tail of `hass_frontend` 20261125.5 (`src/html/index.html.template`). */
+        fun startPage20261125(extraModules: List<String>, extraJsEs5: List<String> = emptyList()): String =
+            startPageModernWrapper(
+                core = "/frontend_latest/core.a28be712a3d6952a.js",
+                app = "/frontend_latest/app.f3f3475f96e7d7cd.js",
+                customPanel = "/frontend_latest/custom-panel.d99be79437f83cb6.js",
+                es5Core = "/frontend_es5/core.f1176acb68c133c2.js",
+                es5App = "/frontend_es5/app.63de27300360b3e4.js",
+                extraModules = extraModules,
+                extraJsEs5 = extraJsEs5,
+            )
+
+        private fun startPageModernWrapper(
+            core: String,
+            app: String,
+            customPanel: String,
+            es5Core: String,
+            es5App: String,
+            extraModules: List<String>,
+            extraJsEs5: List<String>,
+        ): String {
+            val mods = extraModules.joinToString("\n") { u ->
+                """          // Caught, or the boot recovery guard reads it as a stale build.
+          import("$u").catch(function (err) {
+            console.error("Failed to load extra module $u", err);
+          });"""
+            }
+            val es5 = extraJsEs5.joinToString("\n") { u -> """            _ls("$u");""" }
+            return """<!DOCTYPE html><html><head><title>Home Assistant</title></head><body><home-assistant></home-assistant>""" +
+                """<script crossorigin="use-credentials">isModern&&(import("$core"),import("$app"),window.customPanelJS="$customPanel",window.latestJS=!0)</script>""" +
+                """<script>window.latestJS||function(){function t(){_ls("$es5Core",!0),_ls("$es5App",!0)}t()}()</script>""" +
+                """<script>// The app entry calls this right after it installs the scoped custom
+        // element registry polyfill, so extra modules define their elements in
+        // the registry that the app uses.
+        window.__haLoadExtraModules = function () {
+$mods
+          if (!window.latestJS) {
+$es5
+          }
+        };
+        if (window.__haScopedRegistryReady) {
+          window.__haLoadExtraModules();
+        }</script></body></html>"""
+        }
+    }
+}

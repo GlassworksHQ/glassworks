@@ -75,6 +75,9 @@ object HaFrontend {
      */
     private var owner: Any? = null
 
+    /** Notified with extra module URLs parsed from HA's start page `/` while [owner] still owns requests. */
+    private var extraModulesListener: ((List<String>) -> Unit)? = null
+
     /**
      * What [HaText] holds now as this object put it there: the strings' source ([Loaded.source] with its origin and
      * language) and the [HaText.version] the install left. The same source again is no change: nothing is installed and
@@ -97,9 +100,10 @@ object HaFrontend {
      * [requester] is the client now, for HA at [origin]: only its requests install strings from here on. Strings
      * another HA served are dropped (the built-in words serve until this one's are read or found in the cache).
      */
-    fun claim(requester: Any, origin: String) {
+    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>) -> Unit)? = null) {
         synchronized(lock) {
             owner = requester
+            extraModulesListener = onExtraModules
             if (installed?.first != origin) HaText.reset()
             installed = null
             wanted = null
@@ -112,8 +116,6 @@ object HaFrontend {
      * were read from (the frontend build and the language file's hash): the same source holds the same strings.
      */
     internal class Loaded(val meta: JSONObject, val strings: Map<String, String>, val complete: Boolean = true, val source: String? = null)
-
-    private val APP_JS = Regex("""/frontend_latest/app\.([0-9a-f]+)\.js""")
 
     /**
      * The strings for [language] from HA at [origin] (`http(s)://host:port`), fetched off the caller's thread;
@@ -139,7 +141,7 @@ object HaFrontend {
                 (owner !== requester || latest != key).also { if (it && wanted == key && wantedRead == mine) wanted = null }
             }
             if (stale) return@execute
-            val r = runCatching { read(origin, language) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
+            val r = runCatching { read(requester, origin, language) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
             synchronized(lock) { if (wanted == key && wantedRead == mine) wanted = null }
             if (r != null && install(requester, key, r)) done()
         }
@@ -210,6 +212,7 @@ object HaFrontend {
             wanted = null
             latest = null
             owner = null
+            extraModulesListener = null
             applied = null
             partial = null
             knownLanguages = null
@@ -219,16 +222,20 @@ object HaFrontend {
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
     internal fun load(origin: String, language: String): Boolean =
-        read(origin, language)?.also { apply(it.meta, language, it.strings) } != null
+        read(null, origin, language)?.also { apply(it.meta, language, it.strings) } != null
 
     /** Installs [language]'s strings from the cache of the frontend [origin] served last; false without one (tests). */
     internal fun loadCached(origin: String, language: String): Boolean =
         readCached(origin, language)?.also { apply(it.meta, language, it.strings) } != null
 
     /** Reads [language]'s strings from HA (the cache standing in for files it has); null when HA can't be read. */
-    private fun read(origin: String, language: String): Loaded? {
+    private fun read(requester: Any?, origin: String, language: String): Loaded? {
         val index = fetch("$origin/")?.toString(Charsets.UTF_8) ?: return null
-        val app = APP_JS.find(index)?.groupValues?.get(1) ?: return null
+        if (requester != null) {
+            val onExtra = synchronized(lock) { if (owner === requester) extraModulesListener else null }
+            if (onExtra != null) runCatching { onExtra(HaStartPage.extraModules(index, origin)) }
+        }
+        val app = HaStartPage.appHash(index) ?: return null
         val meta = cached("meta-$app.json") ?: run {
             val js = fetch("$origin/frontend_latest/app.$app.js")?.toString(Charsets.UTF_8) ?: return null
             val m = metadataOf(js) ?: return null
