@@ -80,6 +80,16 @@ assert_eq "$(cat "$GPIO/gpio13/direction")" "out" "gpio13 configured as output"
 assert_eq "$(cat "$GPIO/gpio17/direction")" "out" "gpio17 configured as output"
 assert_eq "$(cat "$GPIO/gpio99/direction")" "in" "gpio99 configured as input"
 assert_eq "$(cat "$GPIO/gpio111/direction")" "in" "gpio111 configured as input"
+# Outputs must be 0600 (never world-writable 0666)
+perm13=$(ls -ld "$GPIO/gpio13/value" | awk '{print substr($1, 1, 10)}')
+assert_eq "$perm13" "-rw-------" "gpio13/value is mode 0600 (not world-writable)"
+# Re-running dahua_export_gpios when gpio13 is already 'out' must not rewrite direction (which would reset value low)
+chmod 0444 "$GPIO/gpio13/direction"
+MOCK_LOG="$T/mock.log" PATH="$BIN:$PATH" \
+  GW_DAHUA_DEBLOAT_MOD="$MOD" GW_GPIO_ROOT="$GPIO" GW_IIO_TAMPER="$TAMPER" \
+  "$SH" -c '. "$1"; dahua_export_gpios' _ "$ROOT/glassworks_frame.sh"
+assert_eq "$(cat "$GPIO/gpio13/direction")" "out" "gpio13 direction skipped when already out"
+chmod 0644 "$GPIO/gpio13/direction"
 
 # 3. Verify agent runs a full single-iteration loop cleanly with stub lib
 cat > "$T/agent_stub.sh" <<'EOF'

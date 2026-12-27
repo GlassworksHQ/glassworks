@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "E/S cableada",
+  "dahua_io.detail": "Dos salidas cableadas, ocho entradas de alarma e interruptor antisabotaje expuestos a Home Assistant",
+  "dahua_io.off_note": "Las salidas cableadas y entradas de alarma están ocultas en Home Assistant. Su estado físico no cambia.",
+  "dahua_io.output_n": "Salida {n}",
+  "dahua_io.alarm_input_n": "Entrada de alarma {n}",
+  "dahua_io.tamper": "Sabotaje",
+  "dahua_io.triggered": "Activada",
+  "dahua_io.clear": "Normal",
+  "dahua_io.unknown": "Desconocido"
+}

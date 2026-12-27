@@ -48,6 +48,7 @@ adb_restore
 adb_start
 [ -n "$GWA_ONCE" ] && LOOPS=$GWA_ONCE
 while true; do
+  dahua_chown_outputs
   adb_harden
   adb_request
   adb_dialog_close

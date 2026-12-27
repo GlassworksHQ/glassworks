@@ -42,20 +42,42 @@ EOF
   done
 }
 
+dahua_app_uid() {
+  _ad=${GWA_APP_DATA:-/data/data/$PKG}
+  [ -d "$_ad" ] || return 1
+  _u=$(stat -c %u "$_ad" 2>/dev/null) || return 1
+  case "$_u" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$_u" -ge 10000 ] || return 1
+  echo "$_u"
+}
+
+dahua_chown_outputs() {
+  _uid=$(dahua_app_uid) || _uid=""
+  for g in $DAHUA_OUTPUT_GPIOS; do
+    _v="$DAHUA_GPIO_ROOT/gpio$g/value"
+    [ -e "$_v" ] || continue
+    if [ -n "$_uid" ]; then
+      chown "$_uid:$_uid" "$_v" 2>/dev/null || true
+    fi
+    chmod 0600 "$_v" 2>/dev/null || true
+  done
+}
+
 dahua_export_gpios() {
   # Unload Dahua's lamydriver.ko so all 10 wired I/O pins are owned by standard Linux /sys/class/gpio.
   rmmod lamydriver 2>/dev/null || true
   for g in $DAHUA_OUTPUT_GPIOS; do
     [ -d "$DAHUA_GPIO_ROOT/gpio$g" ] || echo "$g" > "$DAHUA_GPIO_ROOT/export" 2>/dev/null || true
     if [ -d "$DAHUA_GPIO_ROOT/gpio$g" ]; then
-      echo out > "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null || true
-      chmod 0666 "$DAHUA_GPIO_ROOT/gpio$g/value" 2>/dev/null || true
+      # Skip writing 'out' when already configured as output: sysfs resets an output low on direction writes.
+      [ "$(cat "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null)" = out ] || echo out > "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null || true
     fi
   done
+  dahua_chown_outputs
   for g in $DAHUA_INPUT_GPIOS; do
     [ -d "$DAHUA_GPIO_ROOT/gpio$g" ] || echo "$g" > "$DAHUA_GPIO_ROOT/export" 2>/dev/null || true
     if [ -d "$DAHUA_GPIO_ROOT/gpio$g" ]; then
-      echo in > "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null || true
+      [ "$(cat "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null)" = in ] || echo in > "$DAHUA_GPIO_ROOT/gpio$g/direction" 2>/dev/null || true
       chmod 0444 "$DAHUA_GPIO_ROOT/gpio$g/value" 2>/dev/null || true
     fi
   done

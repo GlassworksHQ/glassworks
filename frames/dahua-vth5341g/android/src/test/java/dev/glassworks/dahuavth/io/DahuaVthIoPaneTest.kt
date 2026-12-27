@@ -26,9 +26,9 @@ import java.nio.file.Files
 class DahuaVthIoPaneTest {
     private val app get() = RuntimeEnvironment.getApplication()
 
-    private class FakeOutput(var state: Boolean = false, var allowWrite: Boolean = true) : VthOutputDriver {
+    private class FakeOutput(var state: Boolean? = false, var allowWrite: Boolean = true, var failRead: Boolean = false) : VthOutputDriver {
         var writes = 0
-        override fun read() = state
+        override fun read() = if (failRead) null else state
         override fun write(on: Boolean): Boolean {
             writes++
             if (!allowWrite) return false
@@ -74,6 +74,13 @@ class DahuaVthIoPaneTest {
         pane.setRelay(1, true)
         assertEquals(1, out1.writes)
         assertEquals(true, pane.relayOn(1))
+
+        out1.failRead = true
+        pane.setRelay(1, false)
+        assertNull(pane.relayOn(1))
+        out1.failRead = false
+        pane.refresh()
+        assertEquals(false, pane.relayOn(1))
 
         inputs[0].triggered = true
         tamper.triggered = true

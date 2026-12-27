@@ -109,15 +109,25 @@ export async function unprovision(
     r.detail(`${res.out.includes(`Package ${pkg} new state: enabled`) ? 'enabled  ' : 'skip/err '} ${pkg}`);
   }
   if (options.rebootToLoader) {
-    await r.try('su -c "sync; (nohup sh -c \'sleep 1; svc power reboot loader || reboot loader\' >/dev/null 2>&1 < /dev/null &)"');
+    const reboot = await p.run('su -c "sync; (nohup sh -c \'sleep 1; svc power reboot loader || reboot loader\' >/dev/null 2>&1 < /dev/null &)"');
     r.step('Restart into recovery mode');
-    r.detail('queued graceful shutdown into stock U-Boot RockUSB Loader');
+    if (reboot.code === 0) {
+      r.detail('queued graceful shutdown into stock U-Boot RockUSB Loader');
+      return {
+        app: removed ? 'removed' : 'disabled',
+        note: removed
+          ? 'Glassworks is removed, Dahua\'s apps are back on, and the panel is restarting into recovery mode.'
+          : 'Glassworks is turned off, Dahua\'s apps are back on, and the panel is restarting into recovery mode.',
+        inRecovery: true,
+      };
+    }
+    const reason = reboot.out.trim().split(/\r?\n/).find((l) => l.trim().length > 0)?.trim() || `exit ${reboot.code}`;
+    r.detail(`could not queue loader reboot (${reason})`);
     return {
       app: removed ? 'removed' : 'disabled',
       note: removed
-        ? 'Glassworks is removed, Dahua\'s apps are back on, and the panel is restarting into recovery mode.'
-        : 'Glassworks is turned off, Dahua\'s apps are back on, and the panel is restarting into recovery mode.',
-      inRecovery: true,
+        ? 'Glassworks is removed and Dahua\'s apps are back on, but the panel did not restart into recovery mode automatically. Retry or bridge TP1–TP2 to enter recovery.'
+        : 'Glassworks is turned off and Dahua\'s apps are back on, but the panel did not restart into recovery mode automatically. Retry or bridge TP1–TP2 to enter recovery.',
     };
   }
   return {

@@ -371,6 +371,10 @@ export class RockUsbMaskromLoader implements LoaderDevice {
     return this.transport.isMaskrom === true;
   }
 
+  close(): Promise<void> {
+    return this.dev.close();
+  }
+
   async check(l: RockUsbDirectLayout): Promise<string> {
     if (this.inMaskrom) {
       return 'Rockchip MaskROM ready (will load unmodified RAM usbplug and restart into stock U-Boot Loader; zero flash writes)';
@@ -489,8 +493,11 @@ export class RockUsbDirectInstaller implements InstallerLink {
   }
 
   async reboot(): Promise<void> {
-    await this.dev.reset(0);
-    await this.dev.close().catch(() => {});
+    try {
+      await this.dev.reset(0);
+    } finally {
+      await this.dev.close().catch(() => {});
+    }
   }
 }
 

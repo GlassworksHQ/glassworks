@@ -59,7 +59,7 @@ Glassworks on the **Dahua VTH5341G-W** (`DHI-VTH5341G-W`): a 10-inch `1024 × 60
 ## How it installs
 
 1. Remove the rear plastic cover (4 screws) and connect Micro-USB (`J2`) to your computer.
-2. Unplug PoE, briefly bridge **`TP1` ↔ `TP2`** next to the eMMC chip while plugging PoE back in, wait ~2 seconds, and **remove the bridge** so the eMMC bus is free.
+2. Disconnect PoE Ethernet and any 12 V DC power supply, briefly bridge **`TP1` ↔ `TP2`** next to the eMMC chip while plugging PoE (or 12 V DC) back in, wait ~2 seconds, and **remove the bridge** so the eMMC bus is free.
 3. Kiln downloads unmodified `px30_ddr_333MHz_v2.12.bin` and `px30_usbplug_v1.42.bin` from `rockchip-linux/rkbin` (checked by SHA-256), loads them into RAM, and sends `ResetDevice(6)` (`0x5242c301`) to reboot straight into **stock U-Boot RockUSB Loader** (which has no 32 MiB read wall).
 4. Kiln backs up `gpt`, `uboot`, `misc`, `resource`, `boot`, and `recovery`, patches only `boot` with Magisk v31.1 + `glassworks_agent` + a `1024 × 600` splash, and provisions Glassworks while masking all 22 stock Dahua/VTH/Lamy apps in RAM via a reversible Magisk module.
 5. **Undo & future updates** reboot into stock U-Boot Loader over ADB (`svc power reboot loader`) with no tools or cover removal required, and restore stock `boot.img`.

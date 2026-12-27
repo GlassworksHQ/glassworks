@@ -10,6 +10,7 @@ import dev.glassworks.esphome.ApiEntity
 import dev.glassworks.esphome.BinarySensorEntity
 import dev.glassworks.esphome.SwitchEntity
 import dev.glassworks.frame.Capability
+import dev.glassworks.i18n.Catalog
 import dev.glassworks.pane.LocalRelay
 import dev.glassworks.pane.LocalRelays
 import dev.glassworks.pane.Pane
@@ -207,7 +208,7 @@ class DahuaVthIoPane(
             if (!driver.write(on)) {
                 Log.w(TAG, "output $channel: write (${if (on) "on" else "off"}) failed")
             }
-            val now = driver.read() ?: outputStates[index]
+            val now = driver.read()
             outputStates = outputStates.mapIndexed { i, was -> if (i == index) now else was }
         }
         ctx.publishStates()
@@ -250,6 +251,8 @@ class DahuaVthIoPane(
     }
 }
 
+private val T = Catalog("dahua_io")
+
 class DahuaVthIoDefinition(
     file: SharedPreferences,
     private val outputs: List<VthOutputDriver> = SysfsGpioOutput.defaults(),
@@ -263,13 +266,13 @@ class DahuaVthIoDefinition(
         file = file,
         key = KEY_ENABLED,
         default = true,
-        title = TITLE,
-        detail = "Two wired outputs, eight alarm inputs, and tamper switch exposed to Home Assistant",
+        title = { TITLE },
+        detail = { T("dahua_io.detail") },
         objectId = "relay_pane",
         entityName = "Wired I/O pane",
         icon = DahuaVthIoPane.ICON_RELAY,
         inSetup = true,
-        offNote = "Wired outputs and alarm inputs are hidden from Home Assistant. Their physical state is unchanged.",
+        offNote = { T("dahua_io.off_note") },
     )
 
     fun pane(ctx: PaneContext, device: ScheduledExecutorService): DahuaVthIoPane =
@@ -278,23 +281,31 @@ class DahuaVthIoDefinition(
     override fun settings(running: Pane?): List<SettingsSection> {
         val p = running as? DahuaVthIoPane ?: return emptyList()
         val items = mutableListOf<SettingsItem>()
-        items += p.localRelays.map { it.setting("Output ${it.number}", if (it.on() == null) "Unknown" else "") }
+        items += p.localRelays.map {
+            it.setting(
+                T("dahua_io.output_n", "n" to it.number.toString()),
+                if (it.on() == null) T("dahua_io.unknown") else "",
+            )
+        }
         items += p.names.setting(p.localRelays)
         for (ch in 1..DahuaVthIoPane.ALARM_INPUT_COUNT) {
-            items += SettingsItem.Info({ "Alarm input $ch" }, { statusText(p.alarmTriggered(ch)) })
+            items += SettingsItem.Info(
+                { T("dahua_io.alarm_input_n", "n" to ch.toString()) },
+                { statusText(p.alarmTriggered(ch)) },
+            )
         }
-        items += SettingsItem.Info({ "Tamper" }, { statusText(p.tamperTriggered()) })
+        items += SettingsItem.Info({ T("dahua_io.tamper") }, { statusText(p.tamperTriggered()) })
         return listOf(SettingsSection(id, TITLE, items, covers = DahuaVthIoPane.OBJECT_IDS.toSet()))
     }
 
     companion object {
         const val KEY_ENABLED = "relay_enabled"
-        const val TITLE = "Wired I/O"
+        val TITLE: String get() = T("dahua_io.title")
 
         private fun statusText(v: Boolean?) = when (v) {
-            true -> "Triggered"
-            false -> "Clear"
-            null -> "Unknown"
+            true -> T("dahua_io.triggered")
+            false -> T("dahua_io.clear")
+            null -> T("dahua_io.unknown")
         }
     }
 }

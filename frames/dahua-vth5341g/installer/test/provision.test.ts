@@ -24,4 +24,18 @@ describe('Dahua VTH5341G-W provisioning & Undo', () => {
     expect(panel.loaderRebootQueued).toBe(true);
     for (const pkg of VENDOR_APPS) expect(panel.disabled.has(pkg)).toBe(false);
   });
+
+  it('does not claim recovery mode when the loader reboot command fails', async () => {
+    const panel = new FakeVthAndroid();
+    await provision(panel, { apk: new Uint8Array([1, 2, 3]) });
+    const origRun = panel.run.bind(panel);
+    panel.run = async (cmd: string) => {
+      if (cmd.includes('reboot loader')) return { out: 'Permission denied', code: 1 };
+      return origRun(cmd);
+    };
+    const res = await unprovision(panel, () => {}, async () => {}, 5000, { rebootToLoader: true });
+    expect(res.app).toBe('removed');
+    expect(res.inRecovery).toBeUndefined();
+    expect(panel.loaderRebootQueued).toBe(false);
+  });
 });
