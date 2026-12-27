@@ -60,7 +60,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     private val main = Handler(Looper.getMainLooper())
     private var thread: HandlerThread? = null
-    private var work: Handler? = null
+    @Volatile private var work: Handler? = null
     private var answers: ((Boolean) -> Unit)? = null
     private var asked: WelcomeLevel? = null
     private var layout: WelcomeShow.Layout? = null
@@ -137,6 +137,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         val w = work ?: return
         if (width <= 0 || height <= 0) return
         w.post {
+            if (work !== w) return@post
             val ok = can && runCatching { egl.onto(surface, width, height) && first().also { GlassTry.end(context) } }.getOrElse { Log.w(TAG, "can't draw it", it); false }
             if (!ok && why.isEmpty()) why = "chip-cannot-draw-it"
             main.post { answer(ok) }
@@ -179,11 +180,12 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         var a = 0f
         val levels = asked?.let(::listOf) ?: WelcomeLevel.entries.toList()
         for (l in levels) {
+            if (work == null) return false
             if (a * l.scale * l.scale > 2f * FITS_MS && l != levels.last()) continue
             if (!egl.use(l, l.scale)) { Log.w(TAG, "$l: ${egl.renderer.problem}"); return false }
             motion.level = l
             motion.at(motion.dearest)
-            val ms = egl.renderer.cost(motion, times = 2)
+            val ms = egl.renderer.cost(motion, times = 2) { work != null }
             took.append(l).append('=').append(ms).append(' ')
             a = ms / (l.scale * l.scale)
             if (asked != null || ms <= FITS_MS || (l == levels.last() && ms <= LEAST_MS)) { level = l; break }
@@ -198,8 +200,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         val l = level ?: return false
         if (!egl.use(l, 1f)) return false
         motion.at(motion.start)
-        egl.renderer.draw(motion, 0)
-        return egl.show()
+        return work != null && egl.renderer.draw(motion, 0) && work != null && egl.show()
     }
 
     /** Each vsync's moment, or every other's once nothing but the float is left. */
@@ -220,7 +221,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         fun stop() { rest(); say() }
 
         override fun doFrame(now: Long) {
-            if (!runs) return
+            if (!runs || !playing) return
             vsync.postFrameCallback(this)
             val still = time > motion.settled && !leaving && !leans()
             if (still && n++ % 2 == 1) return
@@ -235,9 +236,11 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             val l = level ?: return
             if (egl.scale != (if (flying) l.scale else 1f)) egl.use(l, if (flying) l.scale else 1f)
             motion.at(time, gone)
-            egl.renderer.draw(motion, (time * 60).toInt())
+            if (!playing) return
+            val drawn = egl.renderer.draw(motion, (time * 60).toInt())
+            if (!playing) return
             // A surface that takes no more pictures: the plain one, rather than the last of these for good.
-            if (egl.show()) { unshown = 0; shown = time } else if (++unshown == 10) { why = "surface-takes-no-pictures"; Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
+            if (drawn && egl.show()) { unshown = 0; shown = time } else if (++unshown == 10) { why = "surface-takes-no-pictures"; Log.w(TAG, "its surface takes no pictures"); main.post { onLost?.invoke() } }
         }
 
         private fun leans() = toX != 0f || toY != 0f || abs(motion.leanX) + abs(motion.leanY) > 0.004f

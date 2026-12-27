@@ -137,7 +137,8 @@ class ThemeSwitchesTest {
         assertEquals("the first one is on top", Color.RED, at("0 0 0 4px red, 0 0 0 5px blue", 20, 10))
         val glow = at("0 0 10px 3px red", 10, -2)
         assertTrue("it shows outside the track too: ${Integer.toHexString(glow)}", Color.alpha(glow) in 40..215 && Color.red(glow) > 200 && Color.green(glow) == 0)
-        assertEquals("what Vitro can't read is Home Assistant's own", at("var(--ha-box-shadow-s)", 10, 18), at("0 1rem red", 10, 18))
+        assertEquals("a rem is HA's 14 px: right under the thumb", Color.RED, at("0 1rem red", 10, 18))
+        for (css in listOf("0 1em red", "0 1vw red")) assertEquals("what Vitro can't read is Home Assistant's own: $css", at("var(--ha-box-shadow-s)", 10, 18), at(css, 10, 18))
     }
 
     @Test

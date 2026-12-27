@@ -17,6 +17,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -85,6 +86,22 @@ class UplightViewTest {
         assertSame(current, view.frame()!!.bitmap)
         view.release()
         assertFalse(current.isRecycled)
+    }
+
+    @Test fun placingTheLampDoesNotMakeAnUnfinishedPictureReady() {
+        val view = Uplight(RuntimeEnvironment.getApplication())
+        val jobs = mutableListOf<Runnable>()
+        Uplight.bakeOn = { jobs.add(it) }
+        val wash = UplightMath.setup(200f, 100f)
+        view.prepare(wash)
+        assertTrue(view.preparing)
+        view.layout(0, 0, 200, 100)
+        view.lamp(wash, 50f, 100f, 0f)
+        view.frame()
+        assertTrue(view.preparing)
+        jobs.single().run()
+        assertFalse(view.preparing)
+        assertNotNull(view.frame())
     }
 
     @Test fun aLateSetupLightRecyclesBothLayers() {
