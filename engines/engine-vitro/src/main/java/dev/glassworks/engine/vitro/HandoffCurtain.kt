@@ -554,8 +554,13 @@ internal class IslandSurfaces {
         for ((view, callback) in hidden) {
             view.holder.removeCallback(callback)
             if (restore) {
-                if (view.visibility == View.INVISIBLE) view.visibility = View.VISIBLE
-                IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+                if (view.visibility == View.INVISIBLE) {
+                    // Mark shown before setVisibility: Android can invoke surfaceChanged synchronously inside it.
+                    IslandLoad.surfaceShown(view, true)
+                    view.visibility = View.VISIBLE
+                } else {
+                    IslandLoad.surfaceShown(view, view.visibility == View.VISIBLE)
+                }
             }
         }
         hidden.clear()

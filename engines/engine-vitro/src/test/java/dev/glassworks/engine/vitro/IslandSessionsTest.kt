@@ -560,10 +560,10 @@ class IslandSessionsTest {
         assertTrue(secondLoad.covered)
         assertEquals("first island asked for its own generation once", 1, firstFrames.size)
         assertEquals(firstLoad.surfaceGen, firstFrames.single().getInt("id"))
-        assertEquals(0, firstFrames.single().getInt("height"))
+        assertEquals(first.view.height, firstFrames.single().getInt("height"))
         assertEquals("second island asked for its own generation once", 1, secondFrames.size)
         assertEquals(secondLoad.surfaceGen, secondFrames.single().getInt("id"))
-        assertEquals(0, secondFrames.single().getInt("height"))
+        assertEquals(second.view.height, secondFrames.single().getInt("height"))
         firstSlot.onMessage(JSONObject().put("type", "frame").put("id", firstLoad.surfaceGen)) {}
         idle()
         assertFalse("island that answered through bridge uncovers independently", firstLoad.covered)

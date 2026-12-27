@@ -124,7 +124,8 @@ class WebIslandCardView(
     ) {
         fun close() {
             IslandLoad.of(page.view)?.leave(release = true)
-            server.unregisterSlot(slotId); page.close()
+            server.unregisterSlot(slotId)
+            page.close()
         }
     }
 
@@ -229,6 +230,8 @@ class WebIslandCardView(
     override val coverFillColor get() = coldColor
     override val drawsCoverFill get() = true
     override val requestsFrame get() = true
+    @Volatile private var bridgeEpoch = 0
+    override val bridgeGeneration get() = bridgeEpoch
     override val coverHostView get() = this
     private val waitingError get() = loading?.tile
     /** What the page said is missing while it waits, for the error it becomes if the script never comes. */
@@ -456,6 +459,7 @@ class WebIslandCardView(
                         seedInitialStates(send)
                         registries?.let { send(registriesMessage(it)) }
                         senders += send
+                        bridgeEpoch++
                         // Where the island sits on a view background the page paints, read on the main thread: posted
                         // only now that this socket is one of the senders. Posted before, it could run while this
                         // thread was still seeding, reach only an older socket of the slot, and leave this page without
@@ -920,9 +924,9 @@ class WebIslandCardView(
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
 
-    override fun requestFrame(id: Int, height: Int, frames: Int): Boolean {
+    override fun requestFrame(id: Int, height: Int, frames: Int): Int {
         val msg = JSONObject().put("type", "frame").put("id", id).put("height", height).put("frames", frames)
-        return synchronized(seedLock) { if (senders.isEmpty()) false else { senders.forEach { it(msg) }; true } }
+        return synchronized(seedLock) { if (senders.isEmpty()) 0 else { senders.forEach { it(msg) }; bridgeEpoch } }
     }
 
     override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
@@ -1108,12 +1112,7 @@ class WebIslandCardView(
      * The bridge message that restyles the island to this card's theme, and to stack-in-card's style on its cards when
      * it is one of them (`stack`, null otherwise).
      */
-    private fun themeMessage(): JSONObject = JSONObject()
-        .put("type", "theme")
-        .put("css", themeCss(ctx, fillViewport, inheritedVars, backdrop))
-        .put("dark", ctx.theme.dark)
-        .put("name", ctx.theme.name)
-        .put("stack", stackKeep ?: JSONObject.NULL)
+    private fun themeMessage(): JSONObject = WebIslandPage.themeMessage(ctx, fillViewport, inheritedVars, backdrop, stackKeep)
 
     // vertical-stack-in-card 1.1.4 (vertical-stack-in-card.js:229-278): box-shadow and border off, the fill and the
     // corners kept, but `border-radius: 0` on a card whose `ha-card` isn't in a shadow root (island-bridge.js).

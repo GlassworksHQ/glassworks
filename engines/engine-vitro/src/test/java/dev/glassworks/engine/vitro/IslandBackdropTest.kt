@@ -412,12 +412,16 @@ class IslandBackdropTest {
         load.frame(load.surfaceGen)
         assertFalse(load.covered)
 
-        // surfaceDestroyed bumps surfaceGen and blocks replies until surfaceChanged; restored surface uses 1 rAF + composite.
+        // surfaceDestroyed bumps surfaceGen once; surfaces.show() while waiting keeps that gen and sends ONE request at surfaceChanged.
         val holder = shadowOf(sv).fakeSurfaceHolder
         val genBeforeDestroy = load.surfaceGen
         sent.clear()
+        surfaces.hide(card)
         holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
-        assertTrue("surfaceDestroyed increments surfaceGen", load.surfaceGen > genBeforeDestroy)
+        val genAfterDestroy = load.surfaceGen
+        assertTrue("surfaceDestroyed increments surfaceGen", genAfterDestroy > genBeforeDestroy)
+        surfaces.show()
+        assertEquals("show() while surfaceWaiting does not double-bump surfaceGen", genAfterDestroy, load.surfaceGen)
         assertTrue(load.covered)
         assertEquals("no frame request while surface is destroyed", 0, sent.count { it.optString("type") == "frame" })
         load.frame(genBeforeDestroy)
@@ -428,9 +432,9 @@ class IslandBackdropTest {
         val restoreReq = sent.filter { it.optString("type") == "frame" }
         assertEquals("one frame request on restored surfaceChanged", 1, restoreReq.size)
         assertEquals(load.surfaceGen, restoreReq.single().getInt("id"))
-        assertEquals(0, restoreReq.single().getInt("height"))
+        assertEquals("restored surface asks with its real height", 120, restoreReq.single().getInt("height"))
         assertEquals("restored surface asks for 1 animation frame", 1, restoreReq.single().getInt("frames"))
-        // Order 1: JS frame arrives before onFirstComposite -> stays covered until composite.
+        // Order 1: JS frame arrives before onFirstComposite -> stays covered until composite arrives.
         load.frame(load.surfaceGen)
         assertTrue("restored 1-frame reply still waits for onFirstComposite", load.covered)
         load.composited()
@@ -764,6 +768,105 @@ class IslandBackdropTest {
         surfaces.fallbackHidden()
         assertTrue("explicitly focused sibling keeps focus", chosenSibling.isFocused)
         assertFalse(field.isFocused)
+    }
+
+    @Test fun secondSurfaceResizeWhileWaitingReasksWithNewHeightAndKeepsCompositeState() {
+        val surfaces = IslandSurfaces()
+        lateinit var page: RecordingPage
+        lateinit var sv: android.view.SurfaceView
+        val card = WebIslandCardView(context { p ->
+            page = p
+            surfaces.prepare(p.view)
+            sv = android.view.SurfaceView(activity)
+            (p.view as ViewGroup).addView(sv)
+        }, lockCard())
+        show(card)
+        val sent = connect() as CopyOnWriteArrayList<JSONObject>
+        val load = IslandLoad.of(page.view)!!
+        load.painted()
+
+        // Restore at 120 px, composite arrives, then surface resizes to 220 px before JS replies.
+        val holder = shadowOf(sv).fakeSurfaceHolder
+        sent.clear()
+        holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 200, 120) }
+        idle()
+        val firstGen = load.surfaceGen
+        assertEquals(1, sent.count { it.optString("type") == "frame" })
+        assertEquals(120, sent.last { it.optString("type") == "frame" }.getInt("height"))
+        assertEquals(1, sent.last { it.optString("type") == "frame" }.getInt("frames"))
+        load.composited()
+        assertTrue("still waiting for frame after composite", load.covered)
+
+        // Second surfaceChanged brings new height 220 px: bumps gen, re-asks with height=220 & frames=2, no second composite needed.
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 200, 220) }
+        assertEquals(firstGen + 1, load.surfaceGen)
+        val frameReqs = sent.filter { it.optString("type") == "frame" }
+        assertEquals(2, frameReqs.size)
+        assertEquals(load.surfaceGen, frameReqs.last().getInt("id"))
+        assertEquals(220, frameReqs.last().getInt("height"))
+        assertEquals(2, frameReqs.last().getInt("frames"))
+        load.frame(firstGen)
+        assertTrue("stale 120 px frame reply is rejected", load.covered)
+        load.frame(load.surfaceGen)
+        assertFalse("220 px reply uncovers without waiting for a second onFirstComposite", load.covered)
+    }
+
+    @Test fun growthDuringRestoreStillWaitsForRestoresCompositeAndSkipsDuplicateBridgeRequest() {
+        val surfaces = IslandSurfaces()
+        lateinit var page: RecordingPage
+        lateinit var sv: android.view.SurfaceView
+        val card = WebIslandCardView(context { p ->
+            page = p
+            surfaces.prepare(p.view)
+            sv = android.view.SurfaceView(activity)
+            (p.view as ViewGroup).addView(sv)
+        }, lockCard())
+        show(card)
+        val load = IslandLoad.of(page.view)!!
+        load.painted()
+
+        // Prepare late-script recovery at 56 px.
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        card.showWaitingError("late")
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(56, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(32))
+        card.scriptArrived()
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 56)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 56)
+        load.frame(load.surfaceGen)
+
+        // Surface destroyed and restored at 56 px (compositePending == true), bridge connects without draining posted callback yet.
+        val holder = shadowOf(sv).fakeSurfaceHolder
+        holder.callbacks.toList().forEach { it.surfaceDestroyed(holder) }
+        holder.callbacks.toList().forEach { it.surfaceChanged(holder, android.graphics.PixelFormat.RGBA_8888, 320, 56) }
+        idle()
+        @Suppress("UNCHECKED_CAST")
+        val handler = (islands.javaClass.getDeclaredField("slots").apply { isAccessible = true }.get(islands) as Map<String, VitroIslandServer.SlotHandler>).values.last()
+        val sent = CopyOnWriteArrayList<JSONObject>()
+        handler.onConnected { sent += it } // queues bridgeConnected() on main looper without running it yet
+
+        // Growth 56 -> 176 happens while compositePending is STILL true, before posted bridgeConnected() drains.
+        page.view.layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 176)
+        card.measure(View.MeasureSpec.makeMeasureSpec(320, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        card.layout(0, 0, 320, 176)
+        val gen = load.surfaceGen
+        assertEquals("growth sent once after layout", 1, sent.count { it.optString("type") == "frame" && it.optInt("id") == gen })
+        idle() // drains posted bridgeConnected() -> must NOT send a duplicate for the same sender + gen
+        val growReqs = sent.filter { it.optString("type") == "frame" && it.optInt("id") == gen }
+        assertEquals("posted bridgeConnected does not duplicate the already-sent request", 1, growReqs.size)
+        assertEquals(176, growReqs.single().getInt("height"))
+        assertEquals(2, growReqs.single().getInt("frames"))
+
+        // JS frame arrives for 176 px BEFORE restore's onFirstComposite: must stay covered until composite arrives.
+        load.frame(gen)
+        assertTrue("growth during restore still waits for restore's onFirstComposite", load.covered)
+        load.composited()
+        assertFalse("uncovers once restore's onFirstComposite arrives", load.covered)
     }
 
     @Test

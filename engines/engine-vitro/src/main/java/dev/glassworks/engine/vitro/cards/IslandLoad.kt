@@ -49,10 +49,11 @@ internal interface IslandCoverHost {
     val coverFillColor: Int get() = 0
     val drawsCoverFill: Boolean get() = false
     val requestsFrame: Boolean get() = false
+    val bridgeGeneration: Int get() = 0
     val coverHostView: ViewGroup
     fun invalidateCover() = coverHostView.invalidate()
     fun cancelPageGesture(cancel: MotionEvent)
-    fun requestFrame(id: Int, height: Int, frames: Int = 2): Boolean = false
+    fun requestFrame(id: Int, height: Int, frames: Int = 2): Int = 0
 }
 
 /**
@@ -67,6 +68,7 @@ internal class IslandLoad private constructor(
     private val surfaces: IslandSurfaces?,
     pendingFrame: Boolean = false,
     waitingSurface: Boolean = false,
+    pendingComposite: Boolean = false,
 ) {
     private var awaitingLocation: String? = null
     private val view get() = page.view
@@ -82,9 +84,10 @@ internal class IslandLoad private constructor(
     internal var surfaceGen = if (pendingFrame) 1 else 0
         private set
     private var framedGen = 0
-    private var compositedGen = 0
     private var wsFramedGen = 0
     private var requestedGen = 0
+    private var requestedBridge = 0
+    private var surfaceHeightPx = 0
     private var targetHeight = 0
     private var growing = false
     private var growthFromHeight = 0
@@ -93,7 +96,8 @@ internal class IslandLoad private constructor(
     private var deferred = false
     private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
     private var surfaceWaiting = waitingSurface
-    private var surfaceRecreated = waitingSurface
+    private var compositePending = pendingComposite
+    private var oneFrame = waitingSurface
     private var timedOut = false
     private var remaining = STALLED_MS
     private var started = 0L
@@ -122,18 +126,31 @@ internal class IslandLoad private constructor(
         object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) = Unit
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-                if (!surfaceWaiting) return
-                surfaceWaiting = false
-                visibility()
+                val prev = surfaceHeightPx
+                surfaceHeightPx = height
+                if (surfaceWaiting) {
+                    surfaceWaiting = false
+                    visibility()
+                    return
+                }
+                if (height > 0 && height != prev && (framedGen < surfaceGen || compositePending) &&
+                    !(growing && (targetHeight == 0 || targetHeight == height))) {
+                    oneFrame = false
+                    surfaceGen++
+                    requestedGen = 0
+                    wsFramedGen = 0
+                    maybeRequestFrame()
+                }
             }
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceWaiting = true
-                surfaceRecreated = true
+                compositePending = true
+                oneFrame = true
+                surfaceHeightPx = 0
                 surfaceGen++
                 growing = false
                 targetHeight = 0
                 requestedGen = 0
-                compositedGen = 0
                 wsFramedGen = 0
                 resetBudget()
                 visibility()
@@ -153,7 +170,7 @@ internal class IslandLoad private constructor(
         private set
     val blocksInput get() = covered || tile != null
     private val fallbackVisible get() = surfaces?.fallbackVisible == true
-    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || fallbackVisible)
+    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || compositePending || fallbackVisible)
 
     fun surface() {
         val host = owner ?: return
@@ -190,19 +207,27 @@ internal class IslandLoad private constructor(
     }
 
     fun bridgeConnected() {
-        requestedGen = 0
         maybeRequestFrame()
     }
 
     private fun maybeRequestFrame() {
         val host = owner ?: return
-        if (!host.requestsFrame || !painted || framedGen >= surfaceGen) return
+        if (!host.requestsFrame || !painted || (framedGen >= surfaceGen && !compositePending)) return
         if (tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
         if (growing && targetHeight <= 0) return
-        if (requestedGen == surfaceGen) return
-        // Restored surfaces pre-arm 1 rAF in parallel with Gecko's first composite; growth and new surfaces use 2.
-        val frames = if (!growing && surfaceRecreated) 1 else 2
-        if (host.requestFrame(surfaceGen, targetHeight, frames)) requestedGen = surfaceGen
+        if (requestedGen == surfaceGen && requestedBridge == host.bridgeGeneration) return
+        // Restored surfaces pre-arm 1 rAF in parallel with Gecko's first composite; growth, resizes and new surfaces use 2.
+        val height = when {
+            growing -> targetHeight
+            surfaceHeightPx > 0 -> surfaceHeightPx
+            else -> view.height.coerceAtLeast(0)
+        }
+        val frames = if (!growing && oneFrame) 1 else 2
+        val sent = host.requestFrame(surfaceGen, height, frames)
+        if (sent > 0) {
+            requestedGen = surfaceGen
+            requestedBridge = sent
+        }
     }
 
     /** A second load of a parked slot can race the first document's paint. Give the replacement
@@ -226,16 +251,22 @@ internal class IslandLoad private constructor(
         if (surfaceShown) visibility()
     }
 
-    /** Restored JS islands uncover once both this and the 1-frame reply arrive; iframes rely on this alone. */
+    /**
+     * Clears [compositePending] once Gecko composites after surfaceChanged. GeckoView's callback carries no
+     * surface id, so for JS-bridged islands the page's own [frame] reply after surfaceChanged is the real guard.
+     */
     fun composited() {
-        if (!surfaceShown || surfaceWaiting || framedGen >= surfaceGen) return
+        if (!surfaceShown || surfaceWaiting) return
         val host = owner ?: return
-        compositedGen = surfaceGen
+        compositePending = false
         if (host.requestsFrame) {
-            if (!growing && surfaceRecreated && wsFramedGen == surfaceGen) finishFrame()
+            if (framedGen < surfaceGen && wsFramedGen == surfaceGen &&
+                (!growing || (targetHeight > 0 && targetHeight == view.height))) {
+                finishFrame()
+            }
             return
         }
-        finishFrame()
+        if (framedGen < surfaceGen) finishFrame()
     }
 
     /** The island bridge drew the requested frames on the visible page for the current surface generation. */
@@ -243,14 +274,14 @@ internal class IslandLoad private constructor(
         if (!surfaceShown || surfaceWaiting || id != surfaceGen || framedGen >= surfaceGen) return
         if (growing && (targetHeight <= 0 || targetHeight != view.height)) return
         wsFramedGen = surfaceGen
-        if (!growing && surfaceRecreated && compositedGen < surfaceGen) return
+        if (compositePending) return
         finishFrame()
     }
 
     private fun finishFrame() {
         growing = false
         targetHeight = 0
-        surfaceRecreated = false
+        oneFrame = false
         framedGen = surfaceGen
         visibility()
     }
@@ -272,7 +303,8 @@ internal class IslandLoad private constructor(
         framedGen = surfaceGen
         growing = false
         targetHeight = 0
-        surfaceRecreated = false
+        compositePending = false
+        oneFrame = false
         wsFramedGen = 0
         if (deferred) {
             deferred = false
@@ -290,6 +322,7 @@ internal class IslandLoad private constructor(
         covered = false
         fill = null
         requestedGen = 0
+        requestedBridge = 0
         if (tile == null) unblock()
         host?.invalidateCover()
     }
@@ -444,10 +477,9 @@ internal class IslandLoad private constructor(
         growthFromHeight = view.height
         growing = true
         targetHeight = 0
-        surfaceRecreated = false
+        oneFrame = false
         surfaceGen++
         requestedGen = 0
-        compositedGen = 0
         wsFramedGen = 0
         resetBudget()
         // Resizing a live surface can discard the old buffer before the window displays the fill.
@@ -488,8 +520,8 @@ internal class IslandLoad private constructor(
     private fun finishGrowth() {
         growing = false
         targetHeight = 0
-        surfaceRecreated = false
-        framedGen = surfaceGen
+        oneFrame = false
+        if (!compositePending) framedGen = surfaceGen
         visibility()
     }
 
@@ -552,18 +584,18 @@ internal class IslandLoad private constructor(
         unblock()
         resetInput()
         requestedGen = 0
+        requestedBridge = 0
         if (release) {
             clearRecovery()
             growing = false
             targetHeight = 0
-            surfaceRecreated = false
-            compositedGen = 0
+            compositePending = false
+            oneFrame = false
             wsFramedGen = 0
             detachPage(clearSurfaces = true)
         } else if (growing) {
             targetHeight = 0
             surfaceGen++
-            compositedGen = 0
             wsFramedGen = 0
         }
     }
@@ -584,13 +616,14 @@ internal class IslandLoad private constructor(
             val previous = of(page.view)
             if (!reload && previous != null) return previous
             val surfaces = page.view.getTag(R.id.vitro_island_surfaces) as? IslandSurfaces
-            val pendingFrame = previous != null && (previous.framedGen < previous.surfaceGen || previous.surfaceWaiting)
+            val pendingFrame = previous != null && (previous.framedGen < previous.surfaceGen || previous.surfaceWaiting || previous.compositePending)
             val waitingSurface = previous?.surfaceWaiting == true
+            val pendingComposite = previous?.compositePending == true
             previous?.let {
                 it.leave(release = false)
                 it.detachPage(clearSurfaces = false)
             }
-            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces, pendingFrame, waitingSurface).also {
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1, cold, surfaces, pendingFrame, waitingSurface, pendingComposite).also {
                 page.view.setTag(R.id.vitro_island_load, it)
             }
         }
@@ -602,12 +635,12 @@ internal class IslandLoad private constructor(
                 of(ancestor)?.let { load ->
                     val wasShown = load.surfaceShown
                     load.surfaceShown = shown
-                    if (shown && !wasShown) {
+                    if (shown && !wasShown && !load.surfaceWaiting) {
                         load.surfaceGen++
                         load.growing = false
                         load.targetHeight = 0
                         load.requestedGen = 0
-                        load.compositedGen = 0
+                        load.requestedBridge = 0
                         load.wsFramedGen = 0
                         load.resetBudget()
                     }
