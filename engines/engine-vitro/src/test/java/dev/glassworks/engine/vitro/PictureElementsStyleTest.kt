@@ -466,7 +466,7 @@ class PictureElementsStyleTest {
                 """{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [
                     {"type": "state-label", "entity": "sensor.t", "title": "Percent", "style": {"left": "0px", "top": "10px", "width": "100%", "transform": "none"}},
                     {"type": "state-label", "entity": "sensor.t", "prefix": "Long overflow ", "style": {"left": "10px", "top": "70px", "width": "24px", "transform": "none"}},
-                    {"type": "image", "image": "/overlay.png", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
+                    {"type": "image", "image_entity": "image.overlay", "tap_action": {"action": "none"}, "hold_action": {"action": "none"}, "style": {"left": "0px", "top": "60px", "width": "100%", "height": "60px", "transform": "none"}},
                     {"type": "service-button", "title": "Lights off", "action": "light.turn_off", "style": {"left": "10px", "top": "130px", "width": "140px", "transform": "none"}}
                 ]}""",
             )),
