@@ -21,6 +21,8 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
@@ -137,6 +139,40 @@ class CardTextColorsTest {
         answer("shade", "")
         assertEquals(ctx.theme.primaryTextColor, tile.titleView.currentTextColor)
         assertEquals(ctx.theme.stateInactiveColor, tile.tileColor(store["switch.a"]))
+    }
+
+    @Test fun aLateEntitiesCardReappliesItsThemeAboveTheStacksCurrentAndFutureAnswers() {
+        val themes = JSONObject("""{"Page":{"primary-text-color":"#123456","ha-card-border-radius":"8px"},
+            "Edge":{"ha-card-border-width":"2px"},"Alias":{"primary-text-color":"var(--brand, #555555)"}}""")
+        view.setThemes(ThemeCatalog.parse(JSONObject().put("themes", themes)))
+        view.setUserTheme("Page", false)
+        val root = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack",
+            "card_mod":{"style":":host { --brand: {{ shade }}; }"},"cards":[
+            {"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+             "filter":{"include":[{"domain":"switch","state":"off","options":{"type":"entities","title":"Late",
+             "theme":"Page","entities":[]}}]}},
+            {"type":"entities","theme":"Edge","title":"Edge","entities":[]},
+            {"type":"entities","theme":"Alias","title":"Alias","entities":[]},
+            {"type":"entities","title":"Plain","entities":[]},
+            {"type":"tile","entity":"light.desk","theme":"Page"}]}""")), ctx.withTheme(view.headerTheme()), false)
+        activity.setContentView(root)
+        answer("shade", ":host { --brand: red; --primary-text-color: cyan; --ha-card-border-radius: 3px; }")
+        store.putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
+        shadowOf(Looper.getMainLooper()).idle()
+        fun check(alias: Int, plain: Int, radius: Float) {
+            assertEquals(0xff123456.toInt(), root.text("Late"))
+            assertEquals(0xff141414.toInt(), root.text("Edge"))
+            assertEquals(alias, root.text("Alias"))
+            assertEquals(plain, root.text("Plain"))
+            assertEquals(plain, root.all<TileCardView>().single().titleView.currentTextColor)
+            val cards = root.all<CardSurface>().filter { it.cardType == "entities" }
+            assertEquals(listOf(8f, radius, radius, radius), cards.map { it.cardTheme.cardBorderRadiusDp })
+        }
+        check(Color.RED, Color.CYAN, 3f)
+        answer("shade", ":host { --brand: lime; --primary-text-color: red; --ha-card-border-radius: 5px; }")
+        check(Color.GREEN, Color.RED, 5f)
+        answer("shade", "")
+        check(0xff555555.toInt(), 0xff123456.toInt(), 8f)
     }
 
     private fun stack(children: String) = card("""{"type":"vertical-stack",

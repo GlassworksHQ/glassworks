@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.theme
 
 import dev.glassworks.engine.vitro.data.HaChange
-import dev.glassworks.engine.vitro.data.HaRelease
 import org.json.JSONObject
 
 /** applyThemesOnElement on a view or card. Only the document root receives profile settings. */
@@ -30,9 +29,9 @@ internal object ElementThemes {
         listOf(Modes(light, dark), earlier("2026.11"), earlier("2026.10"))
     }
 
-    private fun base(version: String?): Modes = when {
-        HaRelease.has(HaChange.ELEMENT_CONTENT_GUTTER, version) -> modes[0]
-        HaRelease.has(HaChange.ELEMENT_PICTURE_RADII, version) -> modes[1]
+    private fun base(catalog: ThemeCatalog): Modes = when {
+        catalog.has(HaChange.ELEMENT_CONTENT_GUTTER) -> modes[0]
+        catalog.has(HaChange.ELEMENT_PICTURE_RADII) -> modes[1]
         else -> modes[2]
     }
 
@@ -42,10 +41,10 @@ internal object ElementThemes {
         val definition = if (name == "default") null else catalog.themes[name]
         val custom = definition?.let { it.base + if (dark) it.dark else it.light }.orEmpty()
         if (!dark && custom.isEmpty()) return emptyMap()
-        val stock = base(catalog.haVersion)
+        val stock = base(catalog)
         val rules = (if (dark) stock.dark else stock.light).toMutableMap()
         if (custom.isNotEmpty()) {
-            if (HaRelease.has(HaChange.THEME_PRIMARY_PALETTE, catalog.haVersion)) {
+            if (catalog.has(HaChange.THEME_PRIMARY_PALETTE)) {
                 rules.putAll(HaPalette.rulesFor(custom, dark, ThemeResolver::parseColor))
             }
             rules.putAll(ThemeResolver.cardModTheme(custom, catalog))

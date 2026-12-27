@@ -353,6 +353,8 @@ data class ThemeCatalog(
     /** Applied on the page, kept separately from the server's catalog on disk. */
     val profile: ProfileTheme? = null,
 ) {
+    internal fun has(change: HaChange) = HaRelease.has(change, haVersion)
+
     data class ThemeDefinition(
         val base: Map<String, String>,
         val light: Map<String, String> = emptyMap(),
