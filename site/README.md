@@ -87,7 +87,9 @@ blog/<YYYY-MM-DD>-<slug>/cover.webp  optional hero (set cover_alt). Dev and buil
 src/components/clarity/  the Clarity seal, the frame page's panel, the catalog line
 scripts/brand/banner.mjs  the part banner every banner shares, the mark, each part's light
 scripts/brand/frame.mjs   a frame's README banner, banner-frame-<id>, drawn from its frame.json
+scripts/brand/shard.mjs   the generic shard banner and each official shard's banner, banner-shard-<id>
 src/lib/frameBanners.ts   checks at build time that public/brand/ has each frame's current banner
+src/lib/shardBanners.ts   checks at build time that public/brand/ has each official shard's current banner
 src/app/frames/[slug]/render.webp/route.ts  each frame's render (frame.json `render`), served from ../frames for the card and page
 scripts/brand/clarity.mjs the Clarity README badge, served per frame at /frames/<id>/clarity-on-*.svg
 tests/clarity/         made-up Clarity summaries for working on the site (CLARITY_FIXTURES)

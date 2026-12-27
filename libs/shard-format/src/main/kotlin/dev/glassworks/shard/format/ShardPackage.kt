@@ -31,14 +31,12 @@ public class ShardFile(public val path: String, public val size: Long, public va
  * What a panel offers a shard: [ShardPackage.installableOn] checks a package against it.
  *
  * @property apiVersion The SDK `apiVersion` the panel implements.
- * @property appVersion The Glassworks version it runs, `MAJOR.MINOR.PATCH` (a `-beta.N` suffix counts as the release).
  * @property sdkInt Its Android API level.
  * @property abi The ABI the app runs as (its process's, not every ABI the device supports): native libraries must
  *   match it.
  */
 public class ShardPanel(
     public val apiVersion: Int,
-    public val appVersion: String,
     public val sdkInt: Int,
     public val abi: String,
 )
@@ -106,14 +104,12 @@ public class ShardPackage private constructor(
     public fun nativeLibraries(abi: String): List<ShardFile> = files.filter { it.path.startsWith("lib/$abi/") }
 
     /**
-     * Why this package can't run on [panel], or null when it can: it needs a newer SDK, Glassworks or Android, or ships
-     * native libraries but none for the panel's ABI. A shard without native libraries runs on every ABI.
+     * Why this package can't run on [panel], or null when it can: it needs a newer SDK or Android, or ships native
+     * libraries but none for the panel's ABI. A shard without native libraries runs on every ABI.
      */
     public fun installableOn(panel: ShardPanel): ShardRefusal? = when {
         manifest.apiVersion > panel.apiVersion ->
             ShardRefusal(Kind.API_VERSION, "needs shard SDK apiVersion ${manifest.apiVersion}; this panel has ${panel.apiVersion}")
-        ShardManifest.compareVersions(manifest.minApp, panel.appVersion) > 0 ->
-            ShardRefusal(Kind.APP_VERSION, "needs Glassworks ${manifest.minApp} or later; this panel runs ${panel.appVersion}")
         manifest.minSdk > panel.sdkInt ->
             ShardRefusal(Kind.ANDROID_VERSION, "needs Android API ${manifest.minSdk} or later; this panel has API ${panel.sdkInt}")
         manifest.abis.isNotEmpty() && panel.abi !in manifest.abis ->

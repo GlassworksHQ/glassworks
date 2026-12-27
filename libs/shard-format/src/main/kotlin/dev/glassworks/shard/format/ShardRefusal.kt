@@ -46,9 +46,6 @@ public class ShardRefusal(
         /** The shard needs a newer SDK `apiVersion` than this panel has. */
         API_VERSION,
 
-        /** The shard needs a newer Glassworks than this panel runs (`minApp`). */
-        APP_VERSION,
-
         /** The shard needs a newer Android than this panel runs (`minSdk`). */
         ANDROID_VERSION,
 

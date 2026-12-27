@@ -10,6 +10,8 @@ import { clean, cleanContact, CONTACT_MAX, FLOWS, githubForm, GRADES, issueOf, L
 import type { ProblemFields, ReportKind } from './problem';
 import { reportDemo } from './demo';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { BackButton } from '../components/Nav';
+import d from '../components/DialogSheet.module.css';
 import { useText } from '../i18n/I18n';
 import { kilnText as t, useKilnT } from '../i18n/kiln';
 import { ENGLISH } from '../i18n/made';
@@ -158,7 +160,7 @@ export function ReportSheet({ prefill, transport = routeTransport, start = 'form
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
           <CopyReport {...previewOf(f)} />
-          <button type="button" className="link" onClick={() => setStage('preview')}>{t('common.back')}</button>
+          <BackButton go={{ run: () => { setStage('preview'); } }} label={t('common.back')} />
         </div>
       </>
     );
@@ -308,7 +310,7 @@ export function ReportButton({ prefill, children, transport }: { prefill: Report
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
         {/* the person's part first: what Kiln read is already there */}
-        <Dialog.Content className="sheet report" onOpenAutoFocus={(e) => {
+        <Dialog.Content className={`sheet report ${d.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
         }}>

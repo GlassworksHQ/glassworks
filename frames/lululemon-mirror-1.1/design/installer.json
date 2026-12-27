@@ -72,12 +72,12 @@
       "factory": {
         "title": "Restore original Mirror boot",
         "detail": "Puts the start-up software from your backup back so the Mirror starts its own system again. Your app data stays unless you restore a full eMMC backup by hand.",
-        "restored": "Your mirror is restarting into stock Mirror OS via untouched boot_a."
+        "restored": "Your mirror is restarting into its own system."
       },
       "keep": {
         "title": "Re-enable Mirror apps and restore boot",
         "detail": "Turns the Mirror's own apps back on, removes Glassworks, and puts the start-up software from your backup back.",
-        "restored": "Your mirror is restarting into stock Mirror OS with its original apps enabled."
+        "restored": "Your mirror is restarting into its own system with its apps enabled."
       },
       "giveBack": {
         "lede": "Leave the mirror powered on and plugged in over USB. Kiln re-enables Mirror's apps and removes Glassworks before restoring boot_b and clearing the U-Boot environment.",

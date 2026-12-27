@@ -518,26 +518,29 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     void s;
   });
 
-  it('Foot flattens fragments so compact Uplight footer puts ember button first (Undo Remove)', () => {
-    const origMatch = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
-    try {
-      render(
-        <NavContext.Provider value={{ uplight: true }}>
-          <Foot back={{ run: () => {} }}>
-            <>
-              <button type="button" className="btn ghost">Restore boot only</button>
-              <button type="button" className="btn ember">Connect</button>
-            </>
-          </Foot>
-        </NavContext.Provider>,
-      );
-      const buttons = [...document.querySelectorAll('footer button, .foot button')].map((b) => b.textContent);
-      expect(buttons[0]).toBe('Connect');
-      expect(buttons.at(-1)).toBe('Back');
-    } finally {
-      window.matchMedia = origMatch;
-    }
+  it('Foot puts ember first, secondary second, and Back last on Uplight (desktop and phone), while keeping legacy /setup order when uplight is false', () => {
+    render(
+      <NavContext.Provider value={{ uplight: true }}>
+        <Foot back={{ run: () => {} }}>
+          <>
+            <button type="button" className="btn ghost">Restore boot only</button>
+            <button type="button" className="btn ember">Connect</button>
+          </>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Connect', 'Restore boot only', 'Back']);
+    cleanup();
+
+    render(
+      <NavContext.Provider value={{ uplight: false }}>
+        <Foot back={{ run: () => {} }}>
+          <button type="button" className="btn ghost">Skip</button>
+          <button type="button" className="btn ember">Continue</button>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Back', 'Skip', 'Continue']);
   });
 
   it('Done uses real apostrophe and cools the Uplight lamp to sky-violet', async () => {
@@ -898,8 +901,33 @@ describe('Part 2a: Mirror choice and Uplight Undo & Remove screens', () => {
 
     await show('undo-done', { frame: mirror11Frame, sim: mirror11Sim }, mirror11Frame, '/lululemon-mirror-1.1');
     expect(screen.getByRole('heading', { name: 'Your backup is restored.' })).toBeTruthy();
+    expect(document.body.textContent).toContain('Your mirror is restarting into its own system with its apps enabled.');
+    expect(document.body.textContent).not.toMatch(/stock Mirror OS|boot_a/i);
     expect(document.body.textContent).toContain('Every part verified');
     expect(document.body.textContent).not.toContain('Original software is restored.');
+  });
+
+  it('Part 2b: Mirror ImageFlow, Fastboot RecoveryStage, WrongFrameScreen chevron Back, and Connect chevron Back work cleanly on Uplight', async () => {
+    // Fastboot by hand mounts RecoveryStage once in the stage column (not duplicated inside the left column)
+    const fb = await imageDemo(mirrorEntry, 'place-fastboot', true, {}, handTo().handOver);
+    render(<ImageFlow image={fb.image} app={fb.app} />);
+    await act(async () => { await Promise.resolve(); });
+    expect(document.querySelectorAll('.howto-art')).toHaveLength(1);
+    expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+    cleanup();
+
+    // Connect renders a visible chevron Back button
+    await show('connect');
+    const connectBack = document.querySelector('a.btn.back');
+    expect(connectBack?.textContent).toBe('Back');
+    expect(connectBack?.querySelector('svg')).not.toBeNull();
+    cleanup();
+
+    // WrongFrameScreen Choose another device uses a real Link with chevron Back and runs onHome
+    await show('wrong-device');
+    const wrongBack = document.querySelector('a.btn.back');
+    expect(wrongBack?.textContent).toBe('Choose another device');
+    expect(wrongBack?.querySelector('svg')).not.toBeNull();
   });
 
   it('Undo Done on S1 Plus shows updated heading, verification card, and Install Glassworks again route', async () => {

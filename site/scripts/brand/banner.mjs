@@ -32,6 +32,13 @@ export const PART = {
     strength: 1,
     rim: { dark: ["#7dd3fc", "#c4b5fd"], light: ["#0ea5e9", "#8b5cf6"] },
   },
+  // shards are optional add-ons that snap onto the panel, in the same sky-to-violet light as panes
+  shard: {
+    name: "Shard",
+    sweep: ["#38bdf8", "#a78bfa"],
+    strength: 1,
+    rim: { dark: ["#7dd3fc", "#c4b5fd"], light: ["#0ea5e9", "#8b5cf6"] },
+  },
   kiln: {
     name: "Kiln",
     sweep: ["#fdba74", "#f43f5e"],
@@ -99,6 +106,7 @@ export const TX = CELL + 26;
 export const BANNER_LIGHT = {
   core: PART.core,
   pane: PART.pane,
+  shard: PART.shard,
   kiln: PART.kiln,
   vitro: PART.vitro,
   library: PART.library,

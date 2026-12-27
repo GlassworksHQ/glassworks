@@ -1068,17 +1068,26 @@ Release `esphome-api` before `esphome-api-android`, `sendspin` and `voice`: the 
 sources, API dump, build file, `gradle.properties` or consumer rules changed since its tag, directly or through another
 `dev.glassworks` library it uses (`tools/release/check-lib-deps.py`), means release that one again first.
 
-**The shard libraries, at 1.2** (#2366), go out in this order, each tag after the one before is on Central:
+**The shard libraries, at 1.2** (#2366), can either go out one tag at a time in dependency order (`esphome-api`,
+`zip-listing`, `shard-format`, `shard-check`, `shard-sdk`, `shard-sdk-testing`, `shard-studio`, `shard-gradle-plugin`),
+or together as **one single Central Portal deployment bundle** from Actions → *Library release* → `libraries` on `main`
+(counts as 1 release against Central Portal's monthly quota, and avoids waiting between internal dependencies):
 
-1. `esphome-api`, a new minor version: `shard-sdk` exposes its entities, and it has changed since 0.2.0.
-2. `zip-listing`, which `shard-format` reads packages with.
-3. `shard-format`.
-4. `shard-check`, which reads packages with `shard-format`.
-5. `shard-sdk`, whose public API is then binary-stable for good. Review it first (`libs/shard-sdk/api/shard-sdk.api`).
-6. `shard-sdk-testing`, at the same version as `shard-sdk`: its fakes implement every member of that SDK.
-7. `shard-studio`, which runs a shard on the SDK's fakes. The plugin starts the version in its `gradle.properties`.
-8. `shard-gradle-plugin`. Its tag also publishes the `dev.glassworks.shard` plugin marker
-   (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
+```sh
+gh workflow run libs-release.yml --repo GlassworksHQ/glassworks --ref main \
+  -f libraries="esphome-api zip-listing shard-format shard-check shard-sdk shard-sdk-testing shard-studio shard-gradle-plugin"
+```
+
+For batch runs from `main`, the `maven-central` environment must allow branch `main` in addition to `libs/*/v*` tags:
+
+```sh
+gh api -X POST repos/GlassworksHQ/glassworks/environments/maven-central/deployment-branch-policies \
+  -f name=main -f type=branch
+```
+
+Review `libs/shard-sdk/api/shard-sdk.api` first — once published, `shard-sdk`'s public API is binary-stable for good.
+`shard-gradle-plugin` also publishes the `dev.glassworks.shard` plugin marker
+(`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
 
 Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
 `-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
@@ -1087,7 +1096,8 @@ GitHub release public.
 
 ### What the workflow does
 
-The job runs in the `maven-central` environment, which deploys only from `libs/*/v*` tags.
+The job runs in the `maven-central` environment, which deploys from `libs/*/v*` tags (single library) and `main` (batch
+runs, admins only).
 
 1. Reads the library and version from the tag. It stops if the library doesn't apply the publish
    plugin, if the version isn't `version` in its `gradle.properties`, if the commit isn't on `main`,
