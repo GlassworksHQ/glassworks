@@ -528,7 +528,7 @@ class EntitiesCardView(
                 return flatEntityRow(rowCfg, mode)
             }
             val idx = rowViews.size
-            val row = EntityRowLayout(ctx.context, ctx.span(0f, 8f), ctx.theme.fontScale, badgeInset).apply {
+            val row = EntityRowLayout(ctx.context, ctx.span(0f, 8f), ctx.pageCssPx(PageSize.M), badgeInset).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 minimumHeight = ctx.px(40f)
@@ -537,7 +537,7 @@ class EntitiesCardView(
                 applyHaRipple(this, 4f * ctx.dp, ctx.theme.dark)
             }
             val iconView = MdiIconView(ctx.context)
-            val nameView = cutTextView(ctx, 14f, ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val nameView = cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
             var spokenName = rowCfg.entity
             val control = when {
                 mode == EntityRowSupport.RowMode.EVENT -> EntityRowSupport.buildEventControl(ctx, rowCfg)
@@ -556,7 +556,7 @@ class EntitiesCardView(
             rowViews += shell
             rowVisible += (rowFilter == null)
             val secondaryView = if (control?.hideName != true && (hasSecondary || control?.secondary != null)) {
-                cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply {
+                cutTextView(ctx, ctx.pageSize(PageSize.M), ctx.secondaryInk, Inter.REGULAR).apply {
                     maxLines = 1
                     ellipsize = TextUtils.TruncateAt.END
                 }

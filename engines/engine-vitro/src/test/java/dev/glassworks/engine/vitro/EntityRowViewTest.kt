@@ -403,7 +403,7 @@ class EntityRowViewTest {
     }
 
     @Test fun unplacedPictureStaysCenteredAroundTheIcon() {
-        val row = EntityRowLayout(activity, endPadPx = 12, fontScale = 1f, badgeInsetAu = 0).apply {
+        val row = EntityRowLayout(activity, endPadPx = 12, bodyCssPx = 14f, badgeInsetAu = 0).apply {
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(12, 0, 12, 0)
             addView(MdiIconView(activity), 36, 36)

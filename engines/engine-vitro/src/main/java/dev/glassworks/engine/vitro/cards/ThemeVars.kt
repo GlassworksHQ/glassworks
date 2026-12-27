@@ -101,7 +101,15 @@ internal class TileInfoStyle(
  * asks as it's built, not as it lays out.
  */
 internal enum class PageSize(val variable: String, val css: Float) {
-    S("ha-font-size-s", 12f), M("ha-font-size-m", 14f), L("ha-font-size-l", 16f),
+    XS("ha-font-size-xs", 10f),
+    S("ha-font-size-s", 12f),
+    M("ha-font-size-m", 14f),
+    L("ha-font-size-l", 16f),
+    XL("ha-font-size-xl", 20f),
+    XXL("ha-font-size-2xl", 24f),
+    XXXL("ha-font-size-3xl", 28f),
+    XXXXL("ha-font-size-4xl", 32f),
+    XXXXXL("ha-font-size-5xl", 40f),
 }
 internal enum class PageWeight(val variable: String, val css: Int) {
     NORMAL("ha-font-weight-normal", Inter.REGULAR), MEDIUM("ha-font-weight-medium", Inter.MEDIUM), BOLD("ha-font-weight-bold", Inter.BOLD),
@@ -112,6 +120,23 @@ internal fun VitroCardContext.pageSize(size: PageSize): Float {
     val px = cssVarFontSize(size.variable)?.coerceAtMost(LARGEST) ?: return size.css
     // The scale is taken out of HA's own size again, which leaves it a hair off.
     return if (kotlin.math.abs(px - size.css) < 0.001f) size.css else px
+}
+
+/** [size] as drawn in CSS px (after any theme override or scale), for line-height and layout math. */
+internal fun VitroCardContext.pageCssPx(size: PageSize): Float = pageSize(size) * theme.fontScale
+
+/**
+ * A fixed CSS size (such as `0.75rem`, `0.875rem`, `9px`, `10px`, `36px`) that ignores `--ha-font-size-m` and
+ * `--ha-font-size-scale` as in Home Assistant, scaling only when `--vitro-font-scale` is set explicitly. Returned before
+ * [scaledSp] multiplies by [theme.fontScale].
+ */
+internal fun VitroCardContext.fixedTextSize(cssPx: Float): Float {
+    val scale = theme.vars["vitro-font-scale"]?.trim()?.removeSuffix("x")?.toFloatOrNull()
+        ?.takeIf { it.isFinite() && it > 0f }
+        ?.coerceIn(0.7f, 2.2f)
+        ?: 1f
+    val result = cssPx * scale / theme.fontScale
+    return if (kotlin.math.abs(result - cssPx) < 0.001f) cssPx else result
 }
 
 /** [weight] as the card or the theme sets it, else Home Assistant's. */

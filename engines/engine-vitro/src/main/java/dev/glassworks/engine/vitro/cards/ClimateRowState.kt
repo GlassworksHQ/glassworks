@@ -42,8 +42,9 @@ internal object ClimateRowState {
     }
 
     fun build(ctx: VitroCardContext, humidifier: Boolean): EntityRowControls.Control {
-        val linePx = 22.4f * ctx.dp * ctx.theme.fontScale
-        fun line(color: Int): TextView = textView(ctx, 14f, color, Inter.REGULAR).apply {
+        val body = ctx.pageSize(PageSize.M)
+        val linePx = 1.6f * ctx.pageCssPx(PageSize.M) * ctx.dp
+        fun line(color: Int): TextView = textView(ctx, body, color, Inter.REGULAR).apply {
             // `text-align: right`, on a right-to-left page too.
             gravity = Gravity.RIGHT
             maxLines = 1
@@ -52,7 +53,7 @@ internal object ClimateRowState {
         }
         val target = line(ctx.theme.primaryTextColor)
         val current = line(ctx.theme.secondaryTextColor)
-        val bold = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), 14f)
+        val bold = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), ctx.scaledSp(body))
         // `.unit { direction: ltr }`.
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text
         return EntityRowControls.Control(EventEndBox(ctx, target, current, wraps = false), update = { s ->
