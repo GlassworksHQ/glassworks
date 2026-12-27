@@ -17,5 +17,13 @@
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
+        <activity
+            android:name="dev.glassworks.OpeningActivity"
+            android:theme="@style/SetupOpening"
+            android:process=":restart"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density|navigation" />
     </application>
 </manifest>

@@ -61,6 +61,7 @@ import dev.glassworks.ui.QrCode
 import dev.glassworks.ui.StackView
 import dev.glassworks.ui.TileGrid
 import dev.glassworks.ui.TileView
+import dev.glassworks.ui.UplightStore
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Wrap
 import kotlin.math.roundToInt
@@ -152,10 +153,13 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     /** What only the Manage page can do, at the Overview's end. */
     private val overviewOnly = onlyCard()
 
-    private val overviewPage = OverviewPage(context).apply { onPane = { id -> select(id) }; onSwitch = ::switchPane; foot = overviewOnly }
+    /** The pages' lights, while the menu is open: back on a page, its light is there at once. */
+    private val lights = UplightStore(context)
+
+    private val overviewPage = OverviewPage(context, lights).apply { onPane = { id -> select(id) }; onSwitch = ::switchPane; foot = overviewOnly }
 
     /** A narrow screen's first page, in the sidebar's place. */
-    private val listPage = SettingsListPage(context).apply { onTap = { id -> select(id) } }
+    private val listPage = SettingsListPage(context, lights).apply { onTap = { id -> select(id) } }
     /** What the Overview last read, for the list's headline. */
     private var lastStatus: PanelStatus? = null
 
@@ -185,7 +189,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
         addView(banner.view, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(10f) })
         addView(rows, LinearLayout.LayoutParams(-1, -2).apply { topMargin = px(6f) })
     }
-    private val sectionLit: LitPage by lazy(LazyThreadSafetyMode.NONE) { LitPage(context, sectionPage) }
+    private val sectionLit: LitPage by lazy(LazyThreadSafetyMode.NONE) { LitPage(context, sectionPage, lights) }
     private val page = FrameLayout(context)
     /** A page taller than the card fades at the edge it continues past, and shows its scroll bar (#63 D5). */
     private val scroll = ScrollView(context).apply {
@@ -270,7 +274,7 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
      */
     fun show(m: Model) {
         val opens = !isShowing
-        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.elapsedRealtime() }
+        if (opens) { locked = lock?.isSet == true; touchedAt = SystemClock.elapsedRealtime(); lights.open = true }
         if (locked) askPin(m) else draw(m, opens)
         if (opens) {
             isShowing = true
@@ -374,7 +378,11 @@ class KioskSettingsOverlay(context: Context) : FrameLayout(context) {
     }
 
     /** The lamps' pictures go with the menu: a closed one takes no memory for them. */
-    private fun darken() { overviewPage.release(); listPage.release(); sectionLit.release() }
+    private fun darken() { overviewPage.release(); listPage.release(); sectionLit.release(); lights.open = false }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); lights.open = isShowing }
+
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); lights.open = false }
 
     /** While the menu is open (MainActivity, every couple of seconds): native views, live rows and the rail read their state again. */
     fun refresh() {

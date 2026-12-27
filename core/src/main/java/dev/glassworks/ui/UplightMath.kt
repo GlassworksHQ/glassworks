@@ -194,19 +194,20 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
             return gain
         }
 
-        fun bake(w: Int, h: Int): ByteArray {
+        /** Premultiplied RGBA. An [even] one has no noise ([Grain]). */
+        fun bake(w: Int, h: Int, even: Boolean = false): ByteArray {
             val gain = gain(w, h)
-            val d = Dither()
             val pixel = FloatArray(4)
             val px = ByteArray(w * h * 4)
             for (y in 0 until h) for (x in 0 until w) {
                 sample(x, y, w, h, pixel)
                 if (limit == null && pixel[3] <= 0f) continue
                 val o = (y * w + x) * 4
-                val a = if (limit == null) d.quantize(pixel[3]) else 255
+                fun grain(c: Int) = if (even) 0f else Grain.at(x, y, c)
+                val a = if (limit == null) (pixel[3] + grain(3)).roundToInt().coerceIn(0, 255) else 255
                 for (c in 0..2) {
                     val base = if (limit == null) 0 else night[c]
-                    px[o + c] = (base + gain * pixel[c] + 1.5f * d.noise()).roundToInt().coerceIn(0, a).toByte()
+                    px[o + c] = (base + gain * pixel[c] + grain(c)).roundToInt().coerceIn(0, a).toByte()
                 }
                 // Don't dim the entire picture to leave room for noise. Only at the very peak can
                 // rounding and noise tip a pixel over the limit, by at most two steps per channel.
@@ -223,7 +224,7 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
                 if (limit != null && pixel[3] < 255f) {
                     // Dither the ground's share by one blue step, or the fade shows in vertical bands.
                     val spread = min(pixel[3], 255f / night[2])
-                    alpha = (pixel[3] + spread * d.noise()).roundToInt().coerceIn(0, 255)
+                    alpha = (pixel[3] + spread * grain(3)).roundToInt().coerceIn(0, 255)
                     for (c in 0..2) {
                         val ground = (night[c] * (255 - alpha) + 127) / 255
                         px[o + c] = ((px[o + c].toInt() and 255) - ground).coerceIn(0, alpha).toByte()

@@ -9,7 +9,6 @@
 //   - 'backup' : runs through verified backup (double-reads `boot`) and saves files to `outDir`
 //   - 'patch'  : runs backup + `recipe.patchBoot(ctx)` + verifies `isPatched`, saves patched boot (zero flash writes)
 //   - 'full'   : runs the complete install (every write still gated by owner approval)
-//   - 'undo'   : runs the recipe's backup-verified undo path
 
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';

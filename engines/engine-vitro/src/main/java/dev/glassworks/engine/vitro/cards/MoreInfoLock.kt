@@ -407,6 +407,12 @@ internal class TextControlButton(private val ctx: VitroCardContext, radiusDp: Fl
         paint()
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        val y = geckoCenter(paddingTop, height - paddingBottom, label.height)
+        if (y != label.top) label.offsetTopAndBottom(y - label.top)
+    }
+
     fun setText(text: String) {
         label.text = text
         contentDescription = text
