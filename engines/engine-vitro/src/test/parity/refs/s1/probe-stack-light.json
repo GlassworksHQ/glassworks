@@ -2,7 +2,7 @@
  "case": "probe-stack-light",
  "frame": "s1",
  "source": "fakeha",
- "pngSha256": "4c6b07135e88c69d023bdd8ff91dad92a80b32dc00250a6e2752d0c82356e4be",
+ "pngSha256": "8407d31d8d2935dbd3963274f2d01e89d15eb6cffe71a3e59a21850bf34bb8b0",
  "captureEnv": 5,
  "textRev": 5,
  "haVersion": "2026.12.2",
@@ -15,10 +15,10 @@
   "touch": true
  },
  "clip": {
-  "x": 0,
-  "y": 0,
-  "width": 960,
-  "height": 480
+  "x": 222,
+  "y": 16,
+  "width": 516,
+  "height": 194
  },
  "docSize": {
   "width": 960,
@@ -29,7 +29,7 @@
    "x": 230,
    "y": 24,
    "w": 500,
-   "h": 84.8,
+   "h": 177.59,
    "type": "hui-vertical-stack-card"
   }
  ],
@@ -37,10 +37,23 @@
   {
    "slot": 0,
    "clipped": false,
-   "text": "Test",
+   "text": "Themed",
    "x": 18,
    "y": 22,
-   "w": 44.95,
+   "w": 85.81,
+   "h": 28,
+   "size": 24,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Plain",
+   "x": 18,
+   "y": 114.8,
+   "w": 51.66,
    "h": 28,
    "size": 24,
    "weight": 400,

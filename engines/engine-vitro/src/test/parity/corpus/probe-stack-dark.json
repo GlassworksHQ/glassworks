@@ -4,37 +4,35 @@
   "s1"
  ],
  "dark": true,
- "view_config": {
-  "type": "sections",
-  "sections": [
-   {
-    "type": "grid",
-    "cards": [
-     {
-      "type": "vertical-stack",
-      "card_mod": {
-       "style": ":host { --primary-color:#fb0145; --ha-color-focus:#fb0145; --ha-color-text-disabled:#fb0145; --probe-other:#bb4466; }"
-      },
-      "cards": [
-       {
-        "type": "entities",
-        "theme": "Parity case probe-stack-dark",
-        "entities": [],
-        "title": "Test",
-        "card_mod": {
-         "style": "ha-card { background: var(--primary-color); }"
-        }
-       }
-      ]
-     }
-    ]
-   }
-  ]
- },
  "fixture": {
   "states": {}
  },
  "theme_vars": {
   "ha-card-border-width": "2px"
+ },
+ "card": {
+  "type": "vertical-stack",
+  "card_mod": {
+   "style": ":host { --primary-color:#fb0145; --ha-color-focus:#fb0145; --ha-color-text-disabled:#fb0145; --probe-other:#bb4466; }"
+  },
+  "cards": [
+   {
+    "type": "entities",
+    "theme": "Parity case probe-stack-dark",
+    "entities": [],
+    "title": "Themed",
+    "card_mod": {
+     "style": "ha-card { background: var(--primary-color); }"
+    }
+   },
+   {
+    "type": "entities",
+    "entities": [],
+    "title": "Plain",
+    "card_mod": {
+     "style": "ha-card { background: var(--primary-color); }"
+    }
+   }
+  ]
  }
 }
