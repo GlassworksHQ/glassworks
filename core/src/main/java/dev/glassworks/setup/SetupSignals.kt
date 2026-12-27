@@ -11,6 +11,9 @@ import dev.glassworks.auth.SignInServer
 import dev.glassworks.auth.PanelApproval
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** Going back to a finished step closes the invitation but keeps any removal warning for the return. */
+internal enum class ApprovalStep { CODE, STEPS, AWAY, END }
+
 /**
  * Live Home Assistant ↔ panel signals for the setup screen, fed by the ESPHome device (PanelDevice)
  * from API connection threads. Listeners run on the main thread.
@@ -21,16 +24,36 @@ object SetupSignals {
     @Volatile internal var invitation: PanelApproval.Window? = null
         private set
 
-    internal fun screen(marker: Any, step: String?) {
-        if (step == SetupFlow.SIGNIN && (owner !== marker || invitation?.atSteps == true)) {
-            owner = marker
-            invitation = PanelApproval.Window(::changed)
-        } else if (owner === marker && step == SetupFlow.HA) {
-            invitation?.atSteps = true
-        } else if (owner === marker && step == null) {
-            owner = null
-            invitation = null
+    private var removal: String? = null
+
+    @Synchronized internal fun differentEntry(marker: Any) = removal.takeIf { owner === marker }
+
+    @Synchronized internal fun screen(marker: Any, step: ApprovalStep) {
+        if (owner !== marker && step != ApprovalStep.CODE) return
+        when (step) {
+            ApprovalStep.CODE -> {
+                if (owner === marker && invitation?.atSteps == false) return
+                if (owner !== marker) removal = null
+                owner = marker
+                invitation = PanelApproval.Window(::notice)
+            }
+            ApprovalStep.STEPS -> invitation?.atSteps = true
+            ApprovalStep.AWAY -> invitation = null
+            ApprovalStep.END -> forgetApproval()
         }
+    }
+
+    /** The add finishes on a worker. A result from a closed invitation mustn't reach the next setup. */
+    @Synchronized private fun notice(window: PanelApproval.Window) {
+        if (window !== invitation) return
+        removal = (window.notice as? PanelApproval.Notice.Different)?.entry
+        changed()
+    }
+
+    private fun forgetApproval() {
+        owner = null
+        invitation = null
+        removal = null
     }
 
     /** A client whose Hello said "Home Assistant" connected in this process (also HA's discovery probe). */
@@ -56,7 +79,7 @@ object SetupSignals {
     private const val LETTERS = "abcdefghijkmnpqrstuvwxyz23456789"
 
     /** The code leads to another home now. */
-    fun otherHome() { phone = null; code = newCode() }
+    @Synchronized fun otherHome() { forgetApproval(); phone = null; code = newCode() }
 
     /** Called every so often: a phone that opened the page and never came back has run out by itself. */
     fun tick() { phone?.let { if (it.did == SignInServer.Phone.OPENED && SystemClock.elapsedRealtime() - it.at >= SetupTimes.PHONE_MS) onPhone(SignInServer.Phone.RAN_OUT) } }

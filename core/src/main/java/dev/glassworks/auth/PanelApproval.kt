@@ -25,11 +25,11 @@ internal class PanelApproval(
     }
 
     /** A live setup screen, from the QR code through the three manual steps. Never holds an Activity. */
-    class Window(private val changed: () -> Unit) {
+    class Window(private val changed: (Window) -> Unit) {
         @Volatile var atSteps = false
         @Volatile var notice: Notice? = null
             private set
-        fun show(next: Notice?) { notice = next; changed() }
+        fun show(next: Notice?) { notice = next; changed(this) }
     }
 
     sealed interface Notice {
@@ -48,6 +48,10 @@ internal class PanelApproval(
         var expires = start + OFFER_MS
         var offer: PanelFlow.Offer? = null
         var state = PanelPage.State.CHECKING
+        val accepted get() = when (state) {
+            PanelPage.State.WORKING, PanelPage.State.DONE, PanelPage.State.DIFFERENT, PanelPage.State.UNCONFIRMED -> true
+            else -> false
+        }
         var entry: String? = null
         var checking = false
     }
@@ -101,7 +105,7 @@ internal class PanelApproval(
                 req.headers["content-type"]?.substringBefore(';') != "application/x-www-form-urlencoded") return PanelPage.closed()
             val form = String(req.body, Charsets.US_ASCII)
             val add = "nonce=${g.nonce}&action=add"
-            if (g.state == PanelPage.State.WORKING && form == add) return PanelPage.redirect()
+            if (form == add && g.accepted) return PanelPage.redirect()
             if (g.state != PanelPage.State.OFFER || !pending(g)) return PanelPage.closed()
             when (form) {
                 "nonce=${g.nonce}&action=later" -> g.state = PanelPage.State.LATER

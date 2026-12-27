@@ -7,10 +7,12 @@ package dev.glassworks.setup
 import android.app.Activity
 import android.app.Application
 import android.os.Looper
+import android.view.View
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import dev.glassworks.auth.PanelApproval
 import dev.glassworks.auth.SignInServer.Phone
 import dev.glassworks.frame.GenericAndroid
 import java.time.Duration
@@ -52,11 +54,78 @@ class SetupSignalsTest {
             assertTrue(!qr.atSteps && SetupSignals.invitation === qr)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(SetupOverlay.HELLO_MS))
             assertTrue(qr.atSteps && SetupSignals.invitation === qr)
-            activity.setContentView(android.view.View(activity))
+            qr.show(PanelApproval.Notice.Different("Garden light"))
+            activity.setContentView(View(activity))
             assertEquals(null, SetupSignals.invitation)
+            assertEquals(null, SetupSignals.differentEntry(marker))
         } finally {
-            SetupSignals.screen(marker, null)
+            SetupSignals.screen(marker, ApprovalStep.END)
             controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun backAndContinueKeepTheRemovalWarningButCloseTheInvitation() {
+        val marker = Any()
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val screen = SetupOverlay(activity, GenericAndroid(activity))
+        activity.setContentView(screen)
+        screen.onApprovalStep = { SetupSignals.screen(marker, it) }
+        val steps = SetupOverlay.Model(SetupFlow.HA, setOf(SetupFlow.WIFI, SetupFlow.SIGNIN),
+            WifiSetupStatus.Snapshot(WifiSetupStatus.State.CONNECTED, "Harbour"),
+            "http://homeassistant.local:8123", "mdns", "192.0.2.10", true, homeChosen = true)
+        fun refresh() = screen.render(steps.copy(differentEntry = SetupSignals.differentEntry(marker)))
+        fun shown(text: String) = arrayListOf<View>().apply {
+            screen.findViewsWithText(this, text, View.FIND_VIEWS_WITH_TEXT)
+        }.filter { it.isShown }
+        try {
+            SetupSignals.screen(marker, ApprovalStep.CODE)
+            refresh()
+            val qr = requireNotNull(SetupSignals.invitation)
+            assertTrue(qr.atSteps)
+            qr.show(PanelApproval.Notice.Different("Garden light"))
+            refresh()
+            assertTrue(shown("Garden light").isNotEmpty())
+            assertTrue(screen.back())
+            assertEquals(null, SetupSignals.invitation)
+            refresh()
+            assertTrue(shown("Continue").single().performClick())
+            refresh()
+            assertTrue(shown("Garden light").isNotEmpty())
+            assertEquals(null, SetupSignals.invitation)
+            screen.finish {}
+            assertEquals(null, SetupSignals.differentEntry(marker))
+        } finally {
+            SetupSignals.screen(marker, ApprovalStep.END)
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun aNewAddOrHomeClearsTheWarningAndLateResultsCannotBringItBack() {
+        val marker = Any()
+        fun code(): PanelApproval.Window {
+            SetupSignals.screen(marker, ApprovalStep.CODE)
+            SetupSignals.screen(marker, ApprovalStep.STEPS)
+            return requireNotNull(SetupSignals.invitation)
+        }
+        try {
+            val first = code()
+            first.show(PanelApproval.Notice.Different("Garden light"))
+            SetupSignals.screen(marker, ApprovalStep.AWAY)
+            val next = code()
+            assertEquals("Garden light", SetupSignals.differentEntry(marker))
+            next.show(PanelApproval.Notice.Working)
+            assertEquals(null, SetupSignals.differentEntry(marker))
+            first.show(PanelApproval.Notice.Different("Old result"))
+            assertEquals(null, SetupSignals.differentEntry(marker))
+            next.show(PanelApproval.Notice.Different("Porch light"))
+            assertEquals("Porch light", SetupSignals.differentEntry(marker))
+            SetupSignals.otherHome()
+            assertEquals(null, SetupSignals.invitation)
+            next.show(PanelApproval.Notice.Different("Late result"))
+            assertEquals(null, SetupSignals.differentEntry(marker))
+        } finally {
+            SetupSignals.screen(marker, ApprovalStep.END)
         }
     }
 
@@ -64,19 +133,22 @@ class SetupSignalsTest {
         val first = Any()
         val next = Any()
         try {
-            SetupSignals.screen(first, SetupFlow.SIGNIN)
+            SetupSignals.screen(first, ApprovalStep.CODE)
             val qr = requireNotNull(SetupSignals.invitation)
-            SetupSignals.screen(first, SetupFlow.HA)
+            SetupSignals.screen(first, ApprovalStep.STEPS)
             assertTrue(qr.atSteps && SetupSignals.invitation === qr)
-            SetupSignals.screen(first, null)
-            SetupSignals.screen(next, SetupFlow.HA)
+            qr.show(PanelApproval.Notice.Different("Garden light"))
+            SetupSignals.screen(first, ApprovalStep.AWAY)
+            SetupSignals.screen(next, ApprovalStep.STEPS)
             assertEquals(null, SetupSignals.invitation)
-            SetupSignals.screen(next, SetupFlow.SIGNIN)
-            SetupSignals.screen(first, null)
+            assertEquals(null, SetupSignals.differentEntry(next))
+            SetupSignals.screen(next, ApprovalStep.CODE)
+            SetupSignals.screen(first, ApprovalStep.END)
             assertTrue(requireNotNull(SetupSignals.invitation) !== qr)
+            assertEquals(null, SetupSignals.differentEntry(next))
         } finally {
-            SetupSignals.screen(first, null)
-            SetupSignals.screen(next, null)
+            SetupSignals.screen(first, ApprovalStep.END)
+            SetupSignals.screen(next, ApprovalStep.END)
         }
     }
 

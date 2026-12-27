@@ -179,7 +179,7 @@ class SetupOverlay(
     var onPanesDone: (() -> Unit)? = null
     /** A pane's step was answered on the screen ([SetupHost.next]). */
     var onStepDone: (() -> Unit)? = null
-    internal var onApprovalStep: ((String?) -> Unit)? = null
+    internal var onApprovalStep: ((ApprovalStep) -> Unit)? = null
 
     /**
      * Whether the screen takes a tap ([Frame.input]). Without ([Input.NONE]) every step shows where to set the panel up
@@ -723,7 +723,7 @@ class SetupOverlay(
 
     /** An activity that goes takes nothing along that would restart the app later: the next one has a welcome of its own. */
     override fun onDetachedFromWindow() {
-        onApprovalStep?.invoke(null)
+        onApprovalStep?.invoke(ApprovalStep.END)
         removeCallbacks(welcomeEnds)
         afterWelcome = null
         // Nor does it end setup, or start the app anew, once it's gone.
@@ -951,6 +951,7 @@ class SetupOverlay(
      */
     fun finish(from: Model? = model, holdMs: Long = DONE_MS, restart: (() -> Unit)? = null, loaded: () -> Unit) {
         val m = (from ?: return).copy(step = SetupFlow.DONE, done = flow().toSet())
+        onApprovalStep?.invoke(ApprovalStep.END)
         cancelFinish()
         restarts = restart
         viewing = null
@@ -1124,7 +1125,7 @@ class SetupOverlay(
     }
 
     fun hide() {
-        onApprovalStep?.invoke(null)
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (isShowing && mayTakeInput()) hideKeyboard()
         stopMoves()
         cancelFinish()
@@ -1158,7 +1159,7 @@ class SetupOverlay(
 
     /** Off the screen: the dashboard is there. */
     private fun gone() {
-        onApprovalStep?.invoke(null)
+        onApprovalStep?.invoke(ApprovalStep.END)
         if (model?.preview != true) goneAt = SystemClock.uptimeMillis()
         stopMoves()
         code = null
@@ -1276,10 +1277,11 @@ class SetupOverlay(
         // Keep the QR attempt through the greeting. The phone can offer the action once the steps are visible.
         if (moment != Moment.HELLO || m.preview) {
             onApprovalStep?.invoke(when {
-                m.preview || shown() != m.step || SetupFlow.HA in m.done -> null
-                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> SetupFlow.SIGNIN
-                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> SetupFlow.HA
-                else -> null
+                m.preview || m.step == SetupFlow.DONE || SetupFlow.HA in m.done -> ApprovalStep.END
+                shown() != m.step -> ApprovalStep.AWAY
+                m.step == SetupFlow.SIGNIN && held is SetupStage.Held.Code -> ApprovalStep.CODE
+                m.step == SetupFlow.HA && m.signedIn && held is SetupStage.Held.Phone -> ApprovalStep.STEPS
+                else -> ApprovalStep.AWAY
             })
         }
         // Discovery can change the scene without changing the step or the address field.

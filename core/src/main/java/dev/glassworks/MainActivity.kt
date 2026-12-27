@@ -76,6 +76,7 @@ import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.setup.PaneStepFacts
+import dev.glassworks.setup.ApprovalStep
 import dev.glassworks.setup.SetupChannelServer
 import dev.glassworks.setup.SetupFlow
 import dev.glassworks.setup.SetupInputs
@@ -1049,7 +1050,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             phone = if (preview) null else SetupSignals.phone,
             signinCode = if (preview) "" else SetupSignals.code,
             adding = !preview && SetupSignals.invitation?.notice is dev.glassworks.auth.PanelApproval.Notice.Working,
-            differentEntry = if (preview) null else (SetupSignals.invitation?.notice as? dev.glassworks.auth.PanelApproval.Notice.Different)?.entry,
+            differentEntry = if (preview) null else SetupSignals.differentEntry(setupWindow),
             helped = SetupChannelServer.inUse,
             closable = !preview && wifiSetupUnlocked && wifiSetupPinLocked() && step == SetupFlow.WIFI && !wifiJoinInFlight(),
         )
@@ -2529,7 +2530,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     }
 
     override fun onDestroy() {
-        SetupSignals.screen(setupWindow, null)
+        SetupSignals.screen(setupWindow, ApprovalStep.END)
         if (handedOver) return super.onDestroy()
         HaAuth.removeListener(authListener)
         Language.removeListener(languageListener)

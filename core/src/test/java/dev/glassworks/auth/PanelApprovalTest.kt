@@ -171,11 +171,12 @@ class PanelApprovalTest {
             nonce = Regex("""name="nonce" value="([^"]+)"""").find(page)!!.groupValues[1]
         }
         fun tap(action: String = "add", extra: Map<String, String> = emptyMap()) = request("POST", "nonce=$nonce&action=$action", extra).status
-        fun add() {
+        fun add(repeatStatus: Int = 303) {
             assertEquals(303, tap())
             assertTrue(html().contains("Adding this panel"))
             runJob()
-            assertEquals(403, tap())
+            assertEquals(repeatStatus, tap())
+            assertTrue(queue.isEmpty())
         }
     }
 
@@ -263,6 +264,7 @@ class PanelApprovalTest {
         assertEquals(403, tap("add&host=192.0.2.80"))
         assertEquals(403, request("POST", "nonce=wrong&action=add").status)
         assertEquals(303, tap("later"))
+        assertEquals(403, tap("later"))
         assertEquals(403, tap())
         assertTrue(queue.isEmpty() && writes.isEmpty())
     }
@@ -281,7 +283,13 @@ class PanelApprovalTest {
         assertTrue(screen!!.notice is PanelApproval.Notice.Working)
         runJob()
         assertTrue(html().contains("Panel added"))
-        assertEquals(403, tap())
+        assertEquals(303, tap())
+        assertEquals(403, tap("later"))
+        assertEquals(403, tap(extra = mapOf("origin" to "")))
+        assertEquals(403, tap(extra = mapOf("cookie" to "")))
+        assertEquals(403, request("POST", "nonce=wrong&action=add").status)
+        assertTrue(queue.isEmpty())
+        assertTrue(html().contains("Panel added"))
         assertEquals(listOf("POST", "POST/mine"), writes)
         assertEquals(2, submitted!!.length())
         assertEquals(panel.address, submitted!!.getString("host"))
@@ -385,9 +393,12 @@ class PanelApprovalTest {
         assertEquals(listOf("POST", "POST/mine"), writes)
         assertTrue(html().contains("Panel added"))
         now = 179_000 + 239_999
+        assertEquals(303, tap())
         assertTrue(html().contains("Panel added"))
         now++
+        assertEquals(403, tap())
         assertEquals(403, request().status)
+        assertTrue(queue.isEmpty())
     }
 
     @Test fun aDifferentDeviceAfterTheOfferClosesStillNamesTheEntryOnBothScreens() = with(Home()) {
@@ -456,7 +467,7 @@ class PanelApprovalTest {
     @Test fun aReassignedAddressIsNeverSubmitted() = with(Home()) {
         offer()
         afterStart = { site = site.copy(panel = panel.copy(address = "192.0.2.80")) }
-        add()
+        add(repeatStatus = 403)
         assertEquals(listOf("POST"), writes)
     }
 
