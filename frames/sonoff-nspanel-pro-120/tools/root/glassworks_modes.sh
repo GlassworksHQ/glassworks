@@ -18,8 +18,16 @@ fi
 ZR_ACTIVE="" ZR_FAILED="" ZR_PENDING="" ZR_CMD="" OTBR_PID="" JOINED="" JFAILS=0 TSTORED="" DS_FAILED=""
 ZR_CLEANUP="" OT_RETRIES=0 OT_RETRY_AT=0 OT_STARTED=0
 ZR_MARK=$ZR_DIR/nonstock
+ZR_UPLOADING=$ZR_RUN/uploading
+ZR_TERM_PENDING=""
 ZR_V6=$ZR_PROC/sys/net/ipv6/conf
 ZR_TUN=/dev/tun
+
+zr_upload_begin() { mkdir -p "$ZR_RUN" 2>/dev/null; : > "$ZR_UPLOADING"; }
+zr_upload_end() {
+  rm -f "$ZR_UPLOADING"
+  [ -z "$ZR_TERM_PENDING" ] || exit 0
+}
 
 zr_tool() { "$ZR_BIN/radio-tool" "$ZR_TTY" "$1"; }
 
@@ -132,10 +140,16 @@ zr_recover() {
     esac
   fi
   if [ "$current_" != ncp ]; then
+    [ -z "$ZR_TERM_PENDING" ] || { rm -f "$ZR_UPLOADING"; exit 0; }
     zr_say applying "$ZR_LAST_MODE" "recovering SONOFF firmware"
-    zr_enter "$current_" && zr_upload ncp || return 1
+    zr_upload_begin
+    if ! { zr_enter "$current_" && zr_upload ncp; }; then
+      zr_upload_end
+      return 1
+    fi
   fi
   rm -f "$ZR_MARK"
+  zr_upload_end
 }
 
 zr_switch() {
@@ -180,18 +194,24 @@ zr_switch() {
   [ "${wanted_:-off}" = "$ZR_LAST_MODE" ] || return 1
   WHY="could not record recovery state"
   : > "$ZR_MARK" && sync || return 1
+  [ -z "$ZR_TERM_PENDING" ] || exit 0
+  zr_upload_begin
   zr_say applying "$ZR_LAST_MODE" "entering Gecko"
   if zr_enter "$before_"; then
     if zr_upload "$1"; then
       [ "$1" = ncp ] && rm -f "$ZR_MARK"
+      zr_upload_end
       return 0
     fi
   elif [ "$?" = 3 ]; then
     # The tool refused before requesting a reboot. Leave the running app alone.
     [ "$before_" = ncp ] && rm -f "$ZR_MARK"
+    zr_upload_end
     WHY="could not confirm Gecko 2.x bootloader, no write"
     return 1
   fi
+  # Never start recovery flashing after TERM; keep $ZR_MARK on disk for next boot.
+  zr_upload_end
   WHY="switch failed, SONOFF firmware restored"
   if ! zr_recover; then WHY="recovery failed, keep power connected and check Gecko"; fi
   return 1

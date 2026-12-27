@@ -1294,6 +1294,7 @@ fw_attempt() { # id -> flash it (2 tries) and verify; FW_* from fw_resolve
     [ -z "$fw_term_pending" ] || exit 0
     fwstat "flashing $1: try $a_ (do not unplug the panel)"
     fw_flash_one "$FW_FILE" "$1" && fw_verify "$FW_APP" && return 0
+    [ -z "$fw_term_pending" ] || exit 0
     say "firmware: $1 try $a_ failed: $WHY"
   done
   return 1
@@ -1332,7 +1333,7 @@ fw_do() { # id sha-prefix: the whole explicit operation; the agent restarts afte
 
   fwstat "flashing $id_: stopping the radio"
   status applying "radio firmware update ($id_)"
-  fw_quiet || { fwstat "error $id_: $WHY"; WANT=$MODE_WANT; return 0; }
+  fw_quiet || { [ -z "$fw_term_pending" ] || exit 0; fwstat "error $id_: $WHY"; WANT=$MODE_WANT; return 0; }
   before=$(fw_read_app)
   say "firmware: radio reports APP '${before:-nothing}' before flashing $id_ (APP $FW_APP, sha256 $FW_SHA)"
   [ -z "$fw_term_pending" ] || exit 0
@@ -1400,6 +1401,7 @@ fw_recover() {
       [ -z "$fw_term_pending" ] || exit 0
       exec /system/bin/sh "$0"
     fi
+    [ -z "$fw_term_pending" ] || exit 0
   fi
   FW_HOLD=1
   fwstat "error $i_: interrupted flash, radio held off; flash Aqara stock from Home Assistant"

@@ -203,6 +203,15 @@ va_check() {
 }
 
 [ "$(getprop ro.glassworks.frame.id)" = sonoff-nspanel-pro-gen2 ] || exit 1
+gw_agent_busy() {
+  [ "$HAS_RADIO" = 1 ] && [ -f "$ZR_RUN/uploading" ] && alive "$ZR_PID"
+}
+gw_agent_wait_busy() {
+  while [ -f "$ZR_RUN/uploading" ] && alive "$ZR_PID"; do
+    sleep 0.1
+  done
+  loops_stop
+}
 gw_agent_stop() {
   if [ "$HAS_RADIO" = 1 ]; then zr_stop; fi
   loops_stop

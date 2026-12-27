@@ -746,7 +746,7 @@ rm -rf "$T"
 # Shutdown uses the real handler and loader, with synthetic mountinfo and no privileged operations.
 fresh
 write_frame_conf
-mkdir -p "$T/root-owned/run" "$T/bundle/services" "$T/proc/self/ns" "$T/proc/1/ns"
+mkdir -p "$T/root-owned/run" "$T/bundle/services" "$T/proc/self/ns" "$T/proc/1/ns" "$T/data" "$T/fs"
 echo "$T/bundle 1.0.0" > "$T/root-owned/run/active"
 echo "100.50 0.00" > "$T/proc/uptime"
 mkproc() {
@@ -755,15 +755,37 @@ mkproc() {
   printf 'Name:\t%s\nPPid:\t%s\nUid:\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$4" "$4" "$4" > "$T/proc/$1/status"
   printf '%s\n' "$5" > "$T/proc/$1/exe.target"
 }
+mkfile() { mkdir -p "${1%/*}"; : > "$1"; }
 mock pidof 'if [ "$1" = magiskd ] && [ -s "$T/pids" ]; then cat "$T/pids"; else exit 1; fi'
-mock stat 'if [ "$2" = %u ]; then echo 0; else echo 5:27; fi'
-mock readlink 'case "$1" in */exe) cat "$1.target" 2>/dev/null || exit 1 ;; */ns/mnt) echo "mnt:[4026531840]" ;; *) exit 1 ;; esac'
-mock umount '[ ! -f "$T/slow" ] || sleep 0.1; echo "$*" >> "$T/actions"; if [ -f "$T/fail_first" ] && [ "$2" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; then exit 1; fi; if [ -f "$T/hang" ]; then exec sleep 10; fi'
+mock magisk 'if [ "$1" = --path ] && [ -s "$T/magisk.path" ]; then cat "$T/magisk.path"; else exit 1; fi'
+mock stat 'case "$2" in
+  %u) echo 0 ;;
+  %d) [ "$3" = "$T/data" ] && echo 5 || echo 9 ;;
+  %d:%i)
+    if [ -s "$T/stat.map" ]; then
+      v=$(awk -v p="$3" "\$1==p{print \$2; exit}" "$T/stat.map")
+      [ -n "$v" ] && { echo "$v"; exit 0; }
+    fi
+    echo 5:27 ;;
+  *) echo 0 ;;
+esac'
+mock readlink 'case "$1" in
+  */exe) cat "$1.target" 2>/dev/null || exit 1 ;;
+  */self/ns/mnt) cat "$T/ns.self" 2>/dev/null || echo "mnt:[4026531840]" ;;
+  */1/ns/mnt) cat "$T/ns.init" 2>/dev/null || echo "mnt:[4026531840]" ;;
+  *) exit 1 ;;
+esac'
+mock umount '[ ! -f "$T/slow" ] || sleep 0.1
+echo "$*" >> "$T/actions"
+if [ -f "$T/busy_first" ] && [ "$1" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; then exit 1; fi
+if [ -f "$T/fail_first" ] && { [ "$1" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ] || [ "$2" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; }; then exit 1; fi
+if [ -f "$T/hang" ]; then exec sleep 10; fi'
 mock bb 'cmd=$1; shift
 case "$cmd" in
   kill)
     echo "$*" >> "$T/actions"
-    if [ "$1" = -TERM ] && [ ! -f "$T/stay" ]; then rm -rf "$T/proc/$2"; fi ;;
+    if [ "$1" = -KILL ] && [ -f "$T/real_kill" ]; then /bin/kill "$@" 2>/dev/null || true; fi
+    if [ "$1" = -KILL ] && [ ! -f "$T/stay" ]; then rm -rf "$T/proc/$2"; fi ;;
   sleep) exec sleep 0.01 ;;
   timeout)
     if [ "$4" = /system/bin/sh ]; then shift 4; exec /usr/bin/timeout --foreground -s KILL 2 "$SH" "$@"; fi
@@ -771,10 +793,24 @@ case "$cmd" in
   awk) exec awk "$@" ;;
   *) exit 1 ;;
 esac'
-sed -e "s|^proc=/proc\$|proc=$T/proc|" "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
+sed -e "s|^proc=/proc\$|proc=$T/proc|" -e "s|^data_root=/data\$|data_root=$T/data|" -e 's|^dst_root=""$|dst_root='"$T"'/fs|' \
+  "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
+
+reset_xl_fs() {
+  rm -rf "$T/data" "$T/fs" "$T/stat.map" "$T/ns.self" "$T/ns.init"
+  mkdir -p "$T/data" "$T/fs"
+  : > "$T/stat.map"
+  mkfile "$T/data/glassworks/bundle/current/bootanimation.zip"
+  mkfile "$T/fs/odm/media/bootanimation.zip"
+  mkfile "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk"
+  mkfile "$T/fs/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk"
+  mkfile "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk"
+  mkfile "$T/fs/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk"
+}
 # Real XL mountinfo shape: /data on 179:15, /system/bin/dpm on tmpfs 0:17 (must stay),
 # both XL overlays and bootanimation on 179:15 (must detach), plus foreign/adbd/stacked rows.
-cat > "$T/proc/self/mountinfo" <<'EOF'
+reset_xl_mountinfo() {
+  cat > "$T/proc/self/mountinfo" <<'EOF'
 1 0 179:15 / /data rw - ext4 /dev/block/by-name/userdata rw,dirsync,discard
 2 0 179:15 /glassworks/bundle/current/bootanimation.zip /odm/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
 3 0 0:17 /glassworks/dpm /system/bin/dpm ro - tmpfs tmpfs ro
@@ -787,20 +823,31 @@ cat > "$T/proc/self/mountinfo" <<'EOF'
 10 0 179:15 /glassworks/dev/bootanimation.zip /oem/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
 11 0 179:15 /other /oem/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
 EOF
-cat > "$T/bundle/services/agent.sh" <<'EOF'
-BOOT=/debug_ramdisk
-OV_MOD_ID=glassworks_xl_overlays
-OV_PART_DIR=system/product/overlay
-OV_ENTRIES="hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings"
+}
+write_test_agent() {
+  cat > "$T/bundle/services/agent.sh" <<'EOF'
+BOOT=${GW_TEST_BOOT:-/debug_ramdisk}
+OV_MOD_ID=${GW_TEST_MOD:-glassworks_xl_overlays}
+OV_PART_DIR=${GW_TEST_PART:-system/product/overlay}
+OV_ENTRIES=${GW_TEST_ENTRIES:-"hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings"}
+OV_FLAT=${GW_TEST_FLAT:-}
 CONTRACT=1
 . "$T/lib"
-gw_announce_agent
 if [ -f "$T/radio" ]; then
   HAS_RADIO=1
+  ZR_RUN="$T/zr_run"
+  ZR_PID=""
   zr_stop() { echo radio >> "$T/stopped"; }
   loops_stop() { echo loops >> "$T/stopped"; }
   . "$T/radio"
+  if [ -f "$T/zr_uploading" ]; then
+    mkdir -p "$ZR_RUN"
+    : > "$ZR_RUN/uploading"
+    ( sleep 0.25; echo upload_done > "$T/upload_done"; rm -f "$ZR_RUN/uploading" ) &
+    ZR_PID=$!
+  fi
 fi
+gw_announce_agent
 if [ -f "$T/flash" ]; then
   . "$T/flash"
   radio_operation() {
@@ -811,27 +858,61 @@ if [ -f "$T/flash" ]; then
   fw_protect radio_operation
   exit 1
 fi
+if [ -f "$T/s1_try2" ]; then
+  . "$T/s1_try2"
+  FW_DIR="$T/s1fw"; mkdir -p "$FW_DIR"; echo "stock abc 1" > "$FW_DIR/in-progress"
+  FW_STUCK=""; FW_FILE=img; FW_APP=1; FW_HOLD=""; WHY=""
+  fwstat() { echo "$1" >> "$T/s1stat"; }
+  fwdone() { echo "$1" >> "$T/s1done"; }
+  say() { :; }
+  try_n=0
+  fw_flash_one() {
+    try_n=$((try_n + 1))
+    if [ "$try_n" = 1 ]; then WHY="try1"; return 1; fi
+    touch "$T/ready"
+    sleep 0.2
+    WHY="interrupted"; return 1
+  }
+  fw_verify() { return 1; }
+  fw_quiet() { return 0; }
+  fw_resolve() { return 0; }
+  run_recover() {
+    if fw_quiet && fw_attempt stock; then
+      echo unexpected_ok >> "$T/s1stat"
+    fi
+    [ -z "$fw_term_pending" ] || exit 0
+    FW_HOLD=1
+    fwstat "error stock: interrupted flash, radio held off"
+  }
+  fw_protect run_recover
+  exit 0
+fi
 touch "$T/ready"
 adb_sleep 20
 EOF
+}
+write_test_agent
 cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
 shutdown_trial() {
-  setp sys.powerctl "$1"
+  # $1=sys.powerctl at signal time, $2=leader|group|legacy|dev, $3=optional pre-start sys.powerctl
+  setp sys.powerctl "${3:-}"
   : > "$T/actions"
   : > "$T/kmsg"
-  rm -f "$T/ready"
+  rm -f "$T/ready" "$T/root-owned/gw/bundle/bad-agent"
   GW_RUN="$T/root-owned/run" GW_ROOT="$T/root-owned/gw" GW_KMSG="$T/kmsg" GW_SH="$SH" SH="$SH" \
-    GWA_MAGISK_BB="$T/bin/bb" python3 - "$2" <<'PY' || no "shutdown signal or time limit"
+    GWA_MAGISK_BB="$T/bin/bb" GW_TEST_PCTL="$1" python3 - "$2" <<'PY' || no "shutdown signal or time limit"
 import os, signal, subprocess, sys, time
 t = os.environ["T"]
 cmd = [os.environ["SH"], t+"/boot/glassworks_loader.sh", "run", "agent"]
 p = subprocess.Popen(cmd, start_new_session=True)
 try:
-    for _ in range(200):
+    for _ in range(250):
         if os.path.exists(t+"/ready"): break
         time.sleep(.01)
     else: raise RuntimeError("no agent")
-    if sys.argv[1] == "leader": p.terminate()
+    with open(t+"/props/sys.powerctl", "w") as f:
+        f.write(os.environ["GW_TEST_PCTL"])
+    if sys.argv[1] in ("leader", "dev"): p.terminate()
     else: os.killpg(p.pid, signal.SIGTERM)
     result = p.wait(timeout=2.8)
     if sys.argv[1] == "legacy":
@@ -857,7 +938,10 @@ reset_xl_procs() {
   mkproc 4003 magiskd 391 0 /debug_ramdisk/magisk
   mkproc 4004 su 1 0 /debug_ramdisk/magisk
 }
+reset_xl_fs
+reset_xl_mountinfo
 reset_xl_procs
+printf '/debug_ramdisk\n' > "$T/magisk.path"
 printf '391 3951\n' > "$T/pids"
 shutdown_trial "" leader
 eq "agent restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
@@ -865,58 +949,217 @@ eq "agent restart writes no shutdown kmsg line" "$(grep -c 'glassworks_agent: sh
 shutdown_trial reboot,userspace group
 eq "userspace restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
 eq "userspace restart writes no shutdown kmsg line" "$(grep -c 'glassworks_agent: shutdown' "$T/kmsg" 2>/dev/null || true)" "0"
+# Latched sys.powerctl from an earlier cancelled reboot must not trigger on a later ordinary restart.
+shutdown_trial reboot,cancelled leader reboot,cancelled
+eq "latched sys.powerctl leaves mounts and daemon alone" "$(cat "$T/actions")" ""
+eq "latched sys.powerctl writes no shutdown kmsg line" "$(grep -c 'glassworks_agent: shutdown' "$T/kmsg" 2>/dev/null || true)" "0"
 expected_mounts=$(printf '%s\n' \
-  '-l /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' \
-  '-l /product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk' \
-  '-l /odm/media/bootanimation.zip')
+  '/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' \
+  '/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk' \
+  '/odm/media/bootanimation.zip')
+# SIGKILL confirmed magiskd first, then plain umount deepest first (with lazy fallback only on failure).
 shutdown_trial reboot,adb leader
-eq "XL two-magiskd fixture signals both and detaches all three owned binds deepest first" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 391' '-TERM 3951' "$expected_mounts")"
+eq "XL two-magiskd fixture SIGKILLs both then plain-umounts all three owned binds deepest first" "$(cat "$T/actions")" "$(printf '%s\n' '-KILL 391' '-KILL 3951' "$expected_mounts")"
+eq "clean shutdown does not mark bundle bad-agent" "$(test -e "$T/root-owned/gw/bundle/bad-agent" && echo bad || echo clean)" "clean"
 kline=$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)
-has "XL shutdown kmsg records stopped daemons and 3 detaches" "$kline" "glassworks_agent: shutdown daemon=stopped signaled=2 skipped=0 detached=3 elapsed_ms="
+has "XL shutdown kmsg records killed=2 gone=2 plain=3 lazy=0" "$kline" "glassworks_agent: shutdown killed=2 gone=2 skipped=0 plain=3 lazy=0 elapsed_ms="
 eq "shutdown kmsg contains no paths" "$(printf '%s\n' "$kline" | grep -c '/' || true)" "0"
+# Real blocked-SIGTERM process (simulating Magisk v31.1 SigSet::all()) is terminated by SIGKILL.
+python3 - "$T/blocker.pid" <<'PY' &
+import os, signal, sys, time
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+with open(sys.argv[1], "w") as f: f.write(str(os.getpid()))
+while True: time.sleep(0.05)
+PY
+blocker_bg=$!
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do [ -s "$T/blocker.pid" ] && break; sleep 0.05; done
+bpid=$(cat "$T/blocker.pid")
+kill -TERM "$bpid" 2>/dev/null; sleep 0.05; kill -0 "$bpid" 2>/dev/null || no "blocked-SIGTERM fixture died on SIGTERM"
+mkproc "$bpid" magiskd 1 0 /debug_ramdisk/magisk
+printf '%s\n' "$bpid" > "$T/pids"
+touch "$T/real_kill"
+shutdown_trial shutdown group
+wait "$blocker_bg" 2>/dev/null || true
+rm -f "$T/real_kill" "$T/blocker.pid"
+eq "blocked-SIGTERM magiskd process is terminated by SIGKILL" "$(kill -0 "$bpid" 2>/dev/null && echo alive || echo gone)" "gone"
+has "blocked-SIGTERM kmsg records killed=1 gone=1" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=1 gone=1 skipped=0 plain=3 lazy=0 elapsed_ms="
 reset_xl_procs
 printf '391 4001 4002 4003 4004 3952\n' > "$T/pids"
 shutdown_trial shutdown group
-eq "mixed candidates signal only confirmed magiskd and skip foreign processes" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 391' "$expected_mounts")"
-has "mixed candidates kmsg records signaled and skipped counts" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=stopped signaled=1 skipped=5 detached=3 elapsed_ms="
+eq "mixed candidates kill only confirmed magiskd and skip foreign processes" "$(cat "$T/actions")" "$(printf '%s\n' '-KILL 391' "$expected_mounts")"
+has "mixed candidates kmsg records killed and skipped counts" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=1 gone=1 skipped=5 plain=3 lazy=0 elapsed_ms="
 reset_xl_procs
 printf '4001 4002\n' > "$T/pids"
 shutdown_trial shutdown group
-eq "unconfirmed daemons are skipped without blocking mount detaches" "$(cat "$T/actions")" "$expected_mounts"
-has "unconfirmed daemons kmsg records unconfirmed and detaches" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=unconfirmed signaled=0 skipped=2 detached=3 elapsed_ms="
+eq "unconfirmed daemons are skipped without blocking mount unmounts" "$(cat "$T/actions")" "$expected_mounts"
+has "unconfirmed daemons kmsg records killed=0 skipped=2" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=0 gone=0 skipped=2 plain=3 lazy=0 elapsed_ms="
 : > "$T/pids"
 shutdown_trial shutdown group
 eq "group TERM still handles owned binds without magiskd" "$(cat "$T/actions")" "$expected_mounts"
-has "absent magiskd kmsg records daemon=none and detaches" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=none signaled=0 skipped=0 detached=3 elapsed_ms="
+has "absent magiskd kmsg records killed=0 gone=0 skipped=0" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=0 gone=0 skipped=0 plain=3 lazy=0 elapsed_ms="
 reset_xl_procs
 printf '391\n' > "$T/pids"
 touch "$T/stay"
 shutdown_trial shutdown group
-has "lingering magiskd kmsg records daemon=signaled" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=signaled signaled=1 skipped=0 detached=3 elapsed_ms="
+has "lingering magiskd kmsg records killed=1 gone=0" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "killed=1 gone=0 skipped=0 plain=3 lazy=0 elapsed_ms="
 rm -f "$T/stay"
 : > "$T/pids"
+touch "$T/busy_first"
+shutdown_trial shutdown group
+has "busy plain umount falls back to umount -l for that bind only" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "plain=2 lazy=1 elapsed_ms="
+rm -f "$T/busy_first"
 touch "$T/fail_first"
 shutdown_trial shutdown group
-eq "a failing mount is skipped and the remaining owned binds still detach" "$(cat "$T/actions")" "$expected_mounts"
-has "failing mount kmsg records detached=2 and umount_err=1" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "detached=2 umount_err=1 elapsed_ms="
+eq "a failing mount is skipped and the remaining owned binds still unmount" "$(cat "$T/actions")" "$(printf '%s\n' '/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' '-l /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' '/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk' '/odm/media/bootanimation.zip')"
+has "failing mount kmsg records plain=2 lazy=0 umount_err=1" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "plain=2 lazy=0 umount_err=1 elapsed_ms="
 rm -f "$T/fail_first"
 touch "$T/hang"
 shutdown_trial shutdown group
-has "a hanging detach stays within the total shutdown limit" "$(cat "$T/actions")" "${expected_mounts%%$'\n'*}"
+has "a hanging unmount stays within the total shutdown limit" "$(cat "$T/actions")" "${expected_mounts%%$'\n'*}"
+rm -f "$T/hang"
+
+# Negative safety-guard checks (removing any guard turns a check red).
+# 1) Mount namespace mismatch
+reset_xl_fs; reset_xl_mountinfo; reset_xl_procs; printf '391\n' > "$T/pids"
+echo "mnt:[111]" > "$T/ns.self"; echo "mnt:[222]" > "$T/ns.init"
+shutdown_trial shutdown group
+eq "mount namespace mismatch skips all unmounts and kills" "$(cat "$T/actions")" ""
+has "mount namespace mismatch logs reason=ns" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "reason=ns"
+rm -f "$T/ns.self" "$T/ns.init"
+# 2) Target symlink, source symlink, wrong target device, non-overlay inode mismatch
+reset_xl_fs; reset_xl_mountinfo; : > "$T/pids"
+rm -f "$T/fs/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk"
+ln -s /etc/hosts "$T/fs/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk"
+rm -f "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk"
+ln -s /etc/hosts "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk"
+printf '%s 5:999\n' "$T/data/glassworks/bundle/current/bootanimation.zip" > "$T/stat.map"
+shutdown_trial shutdown group
+eq "symlink targets, symlink sources, and mismatched non-overlay inodes are refused" "$(cat "$T/actions")" ""
+reset_xl_fs; reset_xl_mountinfo
+printf '%s 9:27\n' "$T/fs/odm/media/bootanimation.zip" "$T/fs/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk" "$T/fs/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk" > "$T/stat.map"
+shutdown_trial shutdown group
+eq "targets resolving off /data device are refused" "$(cat "$T/actions")" ""
+
+# 3) Replaced and //deleted overlays (ov_apply before restart) still detach cleanly.
+reset_xl_fs; : > "$T/pids"
+rm -f "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk"
+printf '%s 5:888\n' "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk" > "$T/stat.map"
+cat > "$T/proc/self/mountinfo" <<'EOF'
+1 0 179:15 / /data rw - ext4 fake rw
+2 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk//deleted /product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk ro - ext4 fake ro
+3 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ro - ext4 fake ro
+EOF
+shutdown_trial shutdown group
+eq "replaced and //deleted overlays after ov_apply still detach" "$(cat "$T/actions")" "$(printf '%s\n' '/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk' '/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk')"
+
+# 4) Directory bind + child-mount guard
+reset_xl_fs; : > "$T/pids"
+mkdir -p "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName" \
+         "$T/fs/product/overlay/GlassworksHotspotName" \
+         "$T/data/adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings" \
+         "$T/fs/product/overlay/GlassworksBootStrings"
+cat > "$T/proc/self/mountinfo" <<'EOF'
+1 0 179:15 / /data rw - ext4 fake rw
+2 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName /product/overlay/GlassworksHotspotName ro - ext4 fake ro
+3 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings /product/overlay/GlassworksBootStrings ro - ext4 fake ro
+4 0 179:15 /other /product/overlay/GlassworksBootStrings/child ro - ext4 fake ro
+EOF
+shutdown_trial shutdown group
+eq "directory bind detaches while dir bind with child mount is skipped" "$(cat "$T/actions")" "/product/overlay/GlassworksHotspotName"
+
+# 5) All 7 frame fixtures (including NSPanel Pro 120 starting from /dev/glassworks_boot with OV_FLAT=1).
+frame_fixture() {
+  f_id=$1 f_boot=$2 f_mpath=$3 f_mod=$4 f_part=$5 f_entries=$6 f_flat=$7 f_src=$8 f_dst=$9
+  rm -rf "$T/data" "$T/fs" "$T/stat.map" "$T/proc/501"
+  mkdir -p "$T/data" "$T/fs"
+  : > "$T/stat.map"
+  mkfile "$T/data$f_src"; mkfile "$T/fs$f_dst"
+  mkproc 501 magiskd 1 0 "$f_mpath/magisk"
+  printf '%s\n' "$f_mpath" > "$T/magisk.path"
+  printf '501\n' > "$T/pids"
+  cat > "$T/proc/self/mountinfo" <<EOF
+1 0 179:15 / /data rw - ext4 fake rw
+2 0 179:15 $f_src $f_dst ro - ext4 fake ro
+3 0 179:15 /adb/modules/glassworks_adbd_auth/system/bin/adbd /system/bin/adbd ro - ext4 fake ro
+EOF
+  GW_TEST_BOOT="$f_boot" GW_TEST_MOD="$f_mod" GW_TEST_PART="$f_part" GW_TEST_ENTRIES="$f_entries" GW_TEST_FLAT="$f_flat" \
+    shutdown_trial shutdown group
+  eq "frame $f_id confirms magiskd ($f_mpath) and detaches own overlay only" "$(cat "$T/actions")" "$(printf '%s\n%s' '-KILL 501' "$f_dst")"
+}
+frame_fixture aqara-s1-plus /sbin /sbin s1kiosk_hotspot_name system/product/overlay "hotspot-name.apk:S1HotspotName" "" \
+  /adb/modules/s1kiosk_hotspot_name/system/product/overlay/S1HotspotName/S1HotspotName.apk /product/overlay/S1HotspotName/S1HotspotName.apk
+frame_fixture lululemon-mirror-1.1 /sbin /sbin glassworks_mirror11_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName" "" \
+  /adb/modules/glassworks_mirror11_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk
+frame_fixture shelly-wall-display-x1i /debug_ramdisk /debug_ramdisk glassworks_x1i_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" "" \
+  /adb/modules/glassworks_x1i_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk
+frame_fixture shelly-wall-display-x2i /debug_ramdisk /debug_ramdisk glassworks_x2i_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" "" \
+  /adb/modules/glassworks_x2i_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk /product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk
+frame_fixture shelly-wall-display-xl /debug_ramdisk /debug_ramdisk glassworks_xl_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" "" \
+  /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk
+frame_fixture sonoff-nspanel-pro-120 /dev/glassworks_boot /sbin glassworks_nspanel_overlays system/vendor/overlay "hotspot-name.apk:GlassworksHotspotName" 1 \
+  /adb/modules/glassworks_nspanel_overlays/system/vendor/overlay/GlassworksHotspotName.apk /vendor/overlay/GlassworksHotspotName.apk
+frame_fixture sonoff-nspanel-pro-gen2 /debug_ramdisk /debug_ramdisk glassworks_nspanel_gen2_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" "" \
+  /adb/modules/glassworks_nspanel_gen2_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk
+rm -rf "$T/proc/501"
+printf '/debug_ramdisk\n' > "$T/magisk.path"
+reset_xl_fs; reset_xl_mountinfo; : > "$T/pids"
+
+# 6) NSPanel 120 & Gen 2: normal stop vs active radio upload protection
 for model in 120 gen2; do
   agent="$FA_DIR/../frames/sonoff-nspanel-pro-$model/tools/root/glassworks_agent.sh"
-  sed -n '/^gw_agent_stop() {/,/^}/p' "$agent" > "$T/radio"
+  sed -n '/^gw_agent_busy() {/,/^trap /p' "$agent" | sed '$d' > "$T/radio"
   : > "$T/stopped"
   shutdown_trial "" leader
-  eq "NSPanel $model still stops radio and loops on TERM" "$(cat "$T/stopped")" "$(printf 'radio\nloops')"
+  eq "NSPanel $model still stops radio and loops on idle TERM" "$(cat "$T/stopped")" "$(printf 'radio\nloops')"
+  : > "$T/stopped"
+  rm -f "$T/upload_done"
+  touch "$T/zr_uploading"
+  shutdown_trial shutdown leader
+  eq "NSPanel $model waits for active radio upload on TERM" "$(cat "$T/upload_done" 2>/dev/null)" "upload_done"
+  eq "NSPanel $model skips shutdown cleanup during active upload" "$(cat "$T/actions")" ""
+  eq "NSPanel $model does not call zr_stop during active upload" "$(grep -c '^radio$' "$T/stopped" 2>/dev/null || true)" "0"
+  rm -f "$T/zr_uploading"
 done
-rm -f "$T/hang" "$T/radio"
+rm -f "$T/radio"
+
+# 7) S1 radio operation protection (including TERM during try 2 of fw_attempt)
 s1="$FA_DIR/../frames/aqara-s1-plus/tools/radio/glassworks_agent.sh"
 sed -n '/^fw_protect() {/,/^}/p' "$s1" > "$T/flash"
 shutdown_trial reboot leader
 eq "S1 TERM leaves a running radio operation alone" "$(cat "$T/finished")" finished
 eq "S1 skips shutdown cleanup during radio work" "$(cat "$T/actions")" ""
-rm "$T/flash"
+rm -f "$T/flash"
+{ sed -n '/^fw_attempt() {/,/^}/p' "$s1"; sed -n '/^fw_protect() {/,/^}/p' "$s1"; } > "$T/s1_try2"
+: > "$T/s1stat"; : > "$T/s1done"
+shutdown_trial reboot leader
+eq "S1 TERM on try 2 does not mark radio held off" "$(grep -c 'held off' "$T/s1stat" 2>/dev/null || true)" "0"
+eq "S1 TERM on try 2 keeps in-progress recovery marker" "$(test -s "$T/s1fw/in-progress" && echo kept || echo gone)" "kept"
+rm -f "$T/s1_try2"
+
+# 8) Loader matrix: new loader + old/hanging agent (bounded wait), new loader + plain old agent, dev/override, old mksh loader.
+cat > "$T/bundle/services/agent.sh" <<'EOF'
+trap '' TERM
+touch "$T/ready"
+sleep 10
+EOF
+GW_LOADER_TERM_WAIT=0.3 shutdown_trial shutdown leader
+eq "new loader bounds wait on a stuck/unresponsive agent" "$(test -e "$T/root-owned/gw/bundle/bad-agent" && echo bad || echo clean)" "clean"
+
+cat > "$T/bundle/services/agent.sh" <<'EOF'
+touch "$T/ready"
+sleep 10
+EOF
+shutdown_trial shutdown leader
+eq "new loader + old agent exits cleanly without bad-agent" "$(test -e "$T/root-owned/gw/bundle/bad-agent" && echo bad || echo clean)" "clean"
+
+write_test_agent
+mkdir -p "$T/root-owned/gw/dev"
+cp "$T/bundle/services/agent.sh" "$T/root-owned/gw/dev/agent.sh"
+: > "$T/root-owned/gw/dev/override"
+reset_xl_fs; reset_xl_mountinfo; : > "$T/pids"
+shutdown_trial shutdown dev
+eq "dev/override runs directly and detaches owned mounts on TERM" "$(cat "$T/actions")" "$expected_mounts"
+rm -rf "$T/root-owned/gw/dev"
 
 # Already installed boot images wait on a foreground command. Android mksh defers
 # TERM there, dash does not. Use the original blob when available (including a

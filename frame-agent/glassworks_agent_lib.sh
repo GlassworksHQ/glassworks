@@ -79,7 +79,29 @@ gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, a
   fi
 }
 
+gw_magisk_path() { # resolves this boot's Magisk tmpfs path (works when BOOT=/dev/glassworks_boot on NSPanel 120)
+  mp_=""
+  if [ -r "${GW_RUN:-/dev/glassworks}/magisktmp" ] && [ ! -L "${GW_RUN:-/dev/glassworks}/magisktmp" ]; then
+    mp_=$(cat "${GW_RUN:-/dev/glassworks}/magisktmp" 2>/dev/null)
+  fi
+  if [ -z "$mp_" ]; then
+    for mb_ in "$BOOT/magisk" magisk /debug_ramdisk/magisk /sbin/magisk; do
+      case "$mb_" in
+        /*) [ -x "$mb_" ] || continue ;;
+        *) command -v "$mb_" >/dev/null 2>&1 || continue ;;
+      esac
+      mp_=$(timeout 2 "$mb_" --path 2>/dev/null) && [ -n "$mp_" ] && break
+      mp_=""
+    done
+  fi
+  if [ -z "$mp_" ] && [ -n "${BOOT:-}" ]; then mp_=$BOOT; fi
+  mp_=${mp_%/}
+  case "$mp_" in /*) printf '%s\n' "$mp_" ;; esac
+}
+
 gw_announce_agent() { # publishes the running agent's contract version and source
+  GW_POWERCTL_START=$(getprop sys.powerctl 2>/dev/null)
+  GW_MAGISK_PATH=$(gw_magisk_path)
   trap gw_agent_term TERM
   setprop sys.glassworks.agent.version "$CONTRACT"
   setp sys.glassworks.agent.source "$SOURCE"
@@ -1008,11 +1030,14 @@ adb_sleep() { # sleep up to $1 seconds (default ${GWA_SLEEP:-5}), waking within 
 loops_stop() { tz_stop; portal_stop; adb_stop; }
 
 # init sends TERM to the service group. An ordinary service restart must leave Magisk and
-# all mounts alone. Only handle full shutdown or reboot, never a userspace restart.
+# all mounts alone. Only handle full shutdown or reboot, never a userspace restart or a
+# sys.powerctl value already latched before this agent started.
 gw_shutdown() {
   [ -x "$OV_MAGISK_BB" ] || return 0
-  # Bound the entire operation, including process lookup and all unmounts. No retries.
-  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "${BOOT:-}" "${GW_KMSG:-/dev/kmsg}" <<'SHUTDOWN' 2>/dev/null
+  mpath_=${GW_MAGISK_PATH:-}
+  [ -n "$mpath_" ] || mpath_=$(gw_magisk_path)
+  # Bound the entire operation, including all unmounts and process lookup. No retries.
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" "${GW_POWERCTL_START:-}" <<'SHUTDOWN' 2>/dev/null
 bb=$1
 module=$2
 part=$3
@@ -1020,13 +1045,18 @@ entries=$4
 flat=$5
 mpath=${6%/}
 kmsg=$7
+pctl_start=$8
 case "$mpath" in /*) ;; *) mpath="" ;; esac
-case "$(getprop sys.powerctl)" in
+pctl=$(getprop sys.powerctl)
+if [ -n "$pctl_start" ] && [ "$pctl" = "$pctl_start" ]; then exit 0; fi
+case "$pctl" in
   reboot,userspace|reboot,userspace,*) exit 0 ;;
   reboot|reboot,*|shutdown|shutdown,*) ;;
   *) exit 0 ;;
 esac
 proc=/proc
+data_root=/data
+dst_root=""
 uptime_ms() {
   "$bb" awk '{printf "%.0f", $1*1000}' "$proc/uptime" 2>/dev/null
 }
@@ -1040,35 +1070,43 @@ klog() {
   echo "glassworks_agent: shutdown $1 elapsed_ms=$dt_ms" >> "$kmsg" 2>/dev/null || :
 }
 ns=$(readlink "$proc/self/ns/mnt") && [ -n "$ns" ] && [ "$ns" = "$(readlink "$proc/1/ns/mnt")" ] || {
-  klog "daemon=skipped detached=0 reason=ns"
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=ns"
   exit 0
 }
 mi=$proc/self/mountinfo
 dev=$("$bb" awk '$5=="/data" && $4=="/" {print $3}' "$mi") || dev=""
 case "$dev" in ''|*[!0-9:]*)
-  klog "daemon=skipped detached=0 reason=data_dev"
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=data_dev"
+  exit 0 ;;
+esac
+data_st=$(stat -Lc '%d' "$data_root" 2>/dev/null) || data_st=""
+case "$data_st" in ''|*[!0-9]*)
+  klog "killed=0 gone=0 skipped=0 plain=0 lazy=0 reason=data_stat"
   exit 0 ;;
 esac
 
 # A bind's root in mountinfo is relative to the filesystem, not to /data. Match both ends
-# against the frame's own overlay layout. Skip stacks and anything with child mounts.
+# against the frame's own overlay layout (including //deleted after ov_apply swaps/removes
+# an overlay before restart). Skip stacks and anything with child mounts.
 owned() {
   "$bb" awk -v dev="$dev" -v mod="$module" -v part="$part" -v entries="$entries" -v flat="$flat" '
     BEGIN { n=split(entries,e," ") }
     { paths[$5]++ }
     $3==dev {
-      if (($4=="/glassworks/bundle/current/bootanimation.zip" || $4=="/glassworks/dev/bootanimation.zip") &&
-          $5 ~ /^\/(system|odm|product|oem)\/media\/bootanimation[.]zip$/) own[$5]=$4
+      root=$4; del=0
+      if (sub(/\/\/deleted$/, "", root)) del=1
+      if ((root=="/glassworks/bundle/current/bootanimation.zip" || root=="/glassworks/dev/bootanimation.zip") &&
+          $5 ~ /^\/(system|odm|product|oem)\/media\/bootanimation[.]zip$/) { own[$5]=root; isdel[$5]=del }
       for (i=1;i<=n;i++) {
         split(e[i],pair,":")
         name=pair[2]
         if (name !~ /^[A-Za-z0-9_]+$/) continue
         base="/" part "/" name
         apk=base (flat==1 ? "" : "/" name) ".apk"
-        if ($4=="/adb/modules/" mod apk) p=apk
-        else if (flat!=1 && $4=="/adb/modules/" mod base) p=base
+        if (root=="/adb/modules/" mod apk) p=apk
+        else if (flat!=1 && root=="/adb/modules/" mod base) p=base
         else continue
-        if ($5==p || $5==substr(p,8)) own[$5]=$4
+        if ($5==p || $5==substr(p,8)) { own[$5]=root; isdel[$5]=del }
       }
     }
     END {
@@ -1077,7 +1115,7 @@ owned() {
         child=0
         for (u in paths) if (index(u,t "/")==1) child=1
         if (child) continue
-        print split(t,a,"/"),own[t],t
+        print split(t,a,"/"),isdel[t],own[t],t
       }
     }' "$mi"
 }
@@ -1097,18 +1135,20 @@ is_magiskd() {
   [ "$exe_" = "$mpath/magisk" ] || [ "$exe_" = "$mpath/magisk64" ] || [ "$exe_" = "$mpath/magisk32" ]
 }
 
-# Check each magiskd candidate independently. An open su session can produce a second
-# magiskd with ppid 1. Skip unconfirmed processes without blocking mount detaches.
+# Stop strictly confirmed magiskd with SIGKILL first: Magisk v31.1 blocks all catchable
+# signals (SigSet::all()), so SIGTERM never exits; never call magisk --stop (unmounts all
+# modules). The agent runs directly under init (not su), so stopping magiskd cannot cut off
+# our unmounts. Unconfirmed/foreign candidates are skipped without blocking mount cleanup.
 pids=$(pidof magiskd 2>/dev/null) || pids=""
-sig_pids=""
-signaled=0
+kill_pids=""
+killed=0
 skipped=0
 for p in $pids; do
-  case " $sig_pids " in *" $p "*) continue ;; esac
+  case " $kill_pids " in *" $p "*) continue ;; esac
   if is_magiskd "$p"; then
-    if "$bb" kill -TERM "$p" 2>/dev/null; then
-      sig_pids="$sig_pids $p"
-      signaled=$((signaled + 1))
+    if "$bb" kill -KILL "$p" 2>/dev/null; then
+      kill_pids="$kill_pids $p"
+      killed=$((killed + 1))
     else
       skipped=$((skipped + 1))
     fi
@@ -1117,17 +1157,54 @@ for p in $pids; do
   fi
 done
 
-detached=0
+alive=0
+if [ "$killed" -gt 0 ]; then
+  i=0
+  while [ "$i" -lt 10 ]; do
+    alive=0
+    for p in $kill_pids; do
+      is_magiskd "$p" && alive=$((alive + 1))
+    done
+    [ "$alive" -eq 0 ] && break
+    "$bb" sleep 0.05 2>/dev/null || break
+    i=$((i + 1))
+  done
+fi
+gone=$((killed - alive))
+
+# Try plain umount first on our verified binds (deepest first); fall back to umount -l only
+# when plain umount fails (e.g. EBUSY while zygote/apps still exit with ro overlay APKs
+# mapped; init's FindPartitionsToUmount skips ro mounts, so detaching lets the superblock
+# close cleanly once those processes exit). Skip failures without aborting remaining mounts.
+plain=0
+lazy=0
 umount_err=0
 list=$(owned | sort -rn)
 if [ -n "$list" ]; then
-  while read -r depth src dst; do
+  while read -r depth del src dst; do
     # Recheck ownership just before detaching. Never unmount /data or a partition root.
-    owned | grep -Fxq "$depth $src $dst" || continue
-    inode=$(stat -Lc '%d:%i' "/data$src") && [ -n "$inode" ] &&
-      [ ! -L "/data$src" ] && [ ! -L "$dst" ] && [ "$inode" = "$(stat -Lc '%d:%i' "$dst")" ] || continue
-    if "$bb" timeout -s KILL 1 umount -l "$dst"; then
-      detached=$((detached + 1))
+    owned | grep -Fxq "$depth $del $src $dst" || continue
+    [ ! -L "$dst_root$dst" ] && [ ! -L "$data_root$src" ] || continue
+    dst_id=$(stat -Lc '%d:%i' "$dst_root$dst" 2>/dev/null) || continue
+    [ "${dst_id%%:*}" = "$data_st" ] || continue
+    case "$src" in
+      "/adb/modules/$module/"*) is_ov=1 ;;
+      *) is_ov=0 ;;
+    esac
+    if [ "$del" = 0 ] && [ -e "$data_root$src" ]; then
+      src_id=$(stat -Lc '%d:%i' "$data_root$src" 2>/dev/null) || continue
+      if [ "$src_id" != "$dst_id" ]; then
+        # ov_apply can replace an overlay APK in place before a restart; allow only our
+        # configured module when both ends still resolve on /data's device.
+        [ "$is_ov" = 1 ] && [ "${src_id%%:*}" = "$data_st" ] || continue
+      fi
+    elif [ "$is_ov" != 1 ] && [ "$del" != 1 ]; then
+      continue
+    fi
+    if "$bb" timeout -s KILL 1 umount "$dst"; then
+      plain=$((plain + 1))
+    elif "$bb" timeout -s KILL 1 umount -l "$dst"; then
+      lazy=$((lazy + 1))
     else
       umount_err=$((umount_err + 1))
       continue
@@ -1137,38 +1214,24 @@ $list
 MOUNTS
 fi
 
-alive=0
-if [ "$signaled" -gt 0 ]; then
-  i=0
-  while [ "$i" -lt 6 ]; do
-    alive=0
-    for p in $sig_pids; do
-      is_magiskd "$p" && alive=$((alive + 1))
-    done
-    [ "$alive" -eq 0 ] && break
-    "$bb" sleep 0.05 2>/dev/null || break
-    i=$((i + 1))
-  done
-fi
-
-if [ "$signaled" -gt 0 ] && [ "$alive" -eq 0 ]; then dstate=stopped
-elif [ "$signaled" -gt 0 ]; then dstate=signaled
-elif [ "$skipped" -gt 0 ]; then dstate=unconfirmed
-else dstate=none
-fi
-
 if [ "$umount_err" -ne 0 ]; then
-  klog "daemon=$dstate signaled=$signaled skipped=$skipped detached=$detached umount_err=$umount_err"
+  klog "killed=$killed gone=$gone skipped=$skipped plain=$plain lazy=$lazy umount_err=$umount_err"
 else
-  klog "daemon=$dstate signaled=$signaled skipped=$skipped detached=$detached"
+  klog "killed=$killed gone=$gone skipped=$skipped plain=$plain lazy=$lazy"
 fi
 SHUTDOWN
 }
 
+gw_agent_busy() { return 1; }
+gw_agent_wait_busy() { return 0; }
 gw_agent_stop() { loops_stop; }
 
 gw_agent_term() {
   trap '' TERM INT
+  if gw_agent_busy; then
+    gw_agent_wait_busy
+    exit 0
+  fi
   gw_agent_stop
   gw_shutdown
   exit 0
