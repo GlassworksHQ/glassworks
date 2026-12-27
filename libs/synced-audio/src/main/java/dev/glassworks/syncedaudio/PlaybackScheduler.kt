@@ -265,6 +265,9 @@ public class PlaybackScheduler(
     private var active = false
     private var format: PcmFormat? = null
     private var reopen = false
+    // Unwritten audio or timed silence at the front of buf, tied to the chunk it was scheduled for.
+    private var pendingFrames = 0
+    private var pendingChunkUs = 0L
 
     /** How much earlier than its time to write each sample: the speaker's own delay. */
     @Volatile public var outputDelayUs: Long = 0L
@@ -307,7 +310,13 @@ public class PlaybackScheduler(
 
     /** Without [fromUs], drops everything, also what the output already holds; with it, only audio at or after it. */
     public fun clear(fromUs: Long? = null): Unit = synchronized(lock) {
-        if (fromUs == null) { jb.clear(); reopen = true } else jb.clearFrom(fromUs)
+        if (fromUs == null) {
+            jb.clear()
+            reopen = true
+        } else {
+            jb.clearFrom(fromUs)
+            if (pendingChunkUs >= fromUs) pendingFrames = 0
+        }
         lock.notifyAll()
     }
 
@@ -341,6 +350,7 @@ public class PlaybackScheduler(
             if (reopen) {
                 // Re-created below if still active: drops whatever the output still holds.
                 reopen = false
+                pendingFrames = 0
                 close = openFormat != null
                 openFormat = null
             }
@@ -367,10 +377,15 @@ public class PlaybackScheduler(
         var silence = 0
         var n = 0
         synchronized(lock) {
+            if (pendingFrames > 0) {
+                n = pendingFrames
+                return@synchronized
+            }
             val snap = clock()
             val next = jb.nextTsUs()
             stats.bufferedMs = next?.let { s -> jb.endTsUs()!!.minus(s) / 1000.0 } ?: 0.0
             if (!oc.valid || !snap.ready || next == null) {
+                // This silence has no deadline. Recheck the clocks and queue on the next step.
                 if (next == null && oc.valid) stats.underrunBlocks++
                 silence = block
                 return@synchronized
@@ -379,6 +394,7 @@ public class PlaybackScheduler(
             val playUs = snap.localUs(next) - outputDelayUs
             val err = playUs - outUs
             stats.lastErrUs = err
+            pendingChunkUs = jb.head()!!.streamUs
             when {
                 err >= block * framePeriodUs -> { silence = block; stats.silenceBlocks++ }
                 err > hardUs -> { silence = (err / framePeriodUs).roundToInt().coerceAtLeast(1); stats.snapsEarly++; smooth = 0.0 }
@@ -407,6 +423,7 @@ public class PlaybackScheduler(
                     }
                 }
             }
+            if (n >= 0) pendingFrames = if (silence > 0) silence else n
             stats.smoothErrUs = smooth
         }
         if (n < 0) return true
@@ -415,9 +432,9 @@ public class PlaybackScheduler(
             java.util.Arrays.fill(buf, 0, silence * ch, 0)
             n = silence
         }
-        var off = 0
-        while (off < n) {
-            val w = sink.write(if (off == 0) buf else buf.copyOfRange(off * ch, n * ch), n - off)
+        var remaining = n
+        while (remaining > 0) {
+            val w = sink.write(buf, remaining)
             if (!owns()) return false
             if (w < 0) {
                 // The output died (on Android, the audio server restarted): a new one, from the next step on.
@@ -425,12 +442,21 @@ public class PlaybackScheduler(
                 synchronized(lock) { reopen = true }
                 break
             }
-            if (w == 0) break
+            if (w == 0) {
+                // A sink that keeps returning zero must not spin the audio thread.
+                if (remaining == n) synchronized(lock) { if (active && !reopen) lock.wait(1L) }
+                break
+            }
             failedWrites = 0
-            off += w
+            if (w < remaining) buf.copyInto(buf, 0, w * ch, remaining * ch)
+            remaining -= w
         }
-        framesWritten += off
-        synchronized(lock) { stats.framesPlayed += off }
+        val written = n - remaining
+        framesWritten += written
+        synchronized(lock) {
+            stats.framesPlayed += written
+            if (pendingFrames != 0) pendingFrames = remaining
+        }
         return true
     }
 

@@ -14,6 +14,7 @@ import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Uplight
 import dev.glassworks.ui.UplightMath
 import dev.glassworks.ui.UplightMath.Layer
+import dev.glassworks.ui.UplightStore
 import kotlin.math.roundToInt
 
 /**
@@ -21,15 +22,25 @@ import kotlin.math.roundToInt
  * foot of [stage], a view inside [content]. The page scrolls as a whole, the light with it. The light's shape is the Manage
  * page's (`lamp.css`): as large as [Light] says at full height, uniformly smaller and fainter below it.
  */
-internal class LitPage(context: Context, val content: View) : FrameLayout(context) {
+internal class LitPage(context: Context, val content: View, lights: UplightStore? = null) : FrameLayout(context) {
     /** In dp: the slit's [width], the glow's [wide] and [high] at full height, and how far it reaches [under] the slit. */
     data class Light(val width: Float, val wide: Float, val high: Float, val under: Float)
 
     private val dp = resources.displayMetrics.density
-    private val light = Uplight(context)
+    private val light = Uplight(context).apply { store = lights }
     private val line = View(context).apply { setBackgroundColor(Glass.BD) }
 
-    /** Where the lamp stands: at this view's foot, [centre] of its width from the left. */
+    /** A [stage] that says itself where its lamp stands, once it's measured. */
+    interface Stand {
+        /** How far the stage goes on under its lamp's foot, in px. */
+        val below: Int
+        /** The lamp's place, as a share of the stage's width from the left. */
+        val centre: Float
+        /** The lamp's own light, in place of [size]. */
+        val light: Light?
+    }
+
+    /** Where the lamp stands: at this view's foot, [centre] of its width from the left, or where the view says ([Stand]). */
     var stage: View? = null
         set(v) { if (field !== v) { field = v; requestLayout() } }
     var centre = 0.5f
@@ -93,8 +104,10 @@ internal class LitPage(context: Context, val content: View) : FrameLayout(contex
         line.visibility = light.visibility
         if (s == null) return
         val at = android.graphics.Rect(0, 0, s.width, s.height).also { offsetDescendantRectToMyCoords(s, it) }
-        val x = at.left + at.width() * centre
-        val y = at.bottom - FOOT_DP * dp
+        val stand = s as? Stand
+        val size = stand?.light ?: size
+        val x = at.left + at.width() * (stand?.centre ?: centre)
+        val y = at.bottom - (stand?.below ?: 0) - FOOT_DP * dp
         val foot = (y + size.under * dp).roundToInt().coerceAtMost(height)
         light.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(foot, MeasureSpec.EXACTLY))
         light.layout(0, 0, width, foot)

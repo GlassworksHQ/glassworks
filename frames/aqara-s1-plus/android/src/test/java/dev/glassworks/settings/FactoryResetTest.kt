@@ -11,6 +11,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SettingsPlace
 import dev.glassworks.secrets.SecretStore
 import dev.glassworks.setup.SetupPrefs
+import dev.glassworks.welcome.WelcomeSeen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -75,6 +76,19 @@ class FactoryResetTest {
         assertTrue(kiosk.getBoolean("setup_radio_done", false))
         assertTrue("the once-per-install checks stay done, so no step is skipped", prefs.deviceStepsMigrated && setup.thisDeviceMigrated)
         assertTrue(kiosk.getBoolean("setup_radio_migrated", false))
+    }
+
+    /** Once in an install, whichever setup shows it; again after a reset, though the panel keeps the identity a setup gave it. */
+    @Test fun theWelcomeComesOnceAndAgainAfterAReset() {
+        fun due(setUp: Boolean = false) = WelcomeSeen.due(app) { setUp }
+        assertTrue("a new panel", due())
+        assertFalse("one set up before the app had it", due(setUp = true))
+        WelcomeSeen.seen(app)
+        assertFalse(due())
+        assertTrue(prefs.resetSettings() && SetupPrefs(app).reset())
+        assertTrue("the key it keeps isn't a setup", due(setUp = true))
+        WelcomeSeen.seen(app)
+        assertFalse(due())
     }
 
     /** What Vitro kept from Home Assistant's pages goes too, also when Vitro is off by now. */

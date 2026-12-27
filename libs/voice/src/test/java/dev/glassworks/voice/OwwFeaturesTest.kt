@@ -45,7 +45,7 @@ class OwwFeaturesTest {
 
     private fun close(expected: Double, actual: Double, what: String) {
         val tol = 1e-4 * max(1.0, abs(expected))
-        if (abs(expected - actual) > tol) throw AssertionError("$what: expected $expected, got $actual")
+        assertEquals(what, expected, actual, tol)
     }
 
     @Test

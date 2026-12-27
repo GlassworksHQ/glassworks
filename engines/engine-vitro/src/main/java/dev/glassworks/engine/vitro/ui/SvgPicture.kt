@@ -84,9 +84,9 @@ internal object SvgPicture {
     @Volatile private var off = false
 
     /** Tests: a new session's watchdog state. */
-    internal fun resetForTests() {
+    internal fun resetForTests(turnedOff: Boolean = false) {
         abandoned.set(0)
-        off = false
+        off = turnedOff
         queueRetries = QUEUE_RETRIES
     }
 
@@ -157,7 +157,7 @@ internal object SvgPicture {
      * gave up on that finishes late delivers nothing.
      */
     private class Job(
-        val url: String, val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val needsFrontend: (String, String) -> Unit,
+        val draw: () -> Bitmap?, val finish: (Bitmap?) -> Unit, val refused: (String) -> Unit,
     ) : Runnable {
         val attempt = AtomicInteger(1)
 
@@ -173,7 +173,7 @@ internal object SvgPicture {
         /** Settles it with no picture, its view to HA's frontend for [reason]. */
         fun fallBackNow(reason: String) {
             if (!settle()) return
-            fallBack(url, reason, needsFrontend)
+            refused(reason)
             finish(null)
         }
 
@@ -215,7 +215,7 @@ internal object SvgPicture {
                 }
                 else -> {
                     val reason = if (failed is StackOverflowError) "a draw that overflowed AndroidSVG's stack" else "a draw that failed twice"
-                    fallBack(url, reason, needsFrontend)
+                    refused(reason)
                     finish(null)
                 }
             }
@@ -228,7 +228,11 @@ internal object SvgPicture {
      * view goes to HA's frontend ([BUSY]) rather than leaving it blank.
      */
     fun draw(url: String, draw: () -> Bitmap?, finish: (Bitmap?) -> Unit, needsFrontend: (String, String) -> Unit) =
-        submit(Job(url, draw, finish, needsFrontend), 0)
+        submit(Job(draw, finish) { reason -> fallBack(url, reason, needsFrontend) }, 0)
+
+    /** An inline draw uses the same watchdog. Its caller knows the picture's short key and sign-in generation. */
+    fun drawInline(draw: () -> Bitmap?, refused: (String) -> Unit, finish: (Bitmap?) -> Unit) =
+        submit(Job({ beforeRenderForTests?.invoke(); draw() }, finish, refused), 0)
 
     private fun submit(job: Job, attempt: Int) {
         try {
@@ -255,7 +259,7 @@ internal object SvgPicture {
             off = true
             Log.w(TAG, "$left SVG draws haven't finished: SVG pictures go to HA's frontend for the rest of the session")
         }
-        fallBack(job.url, "a draw that took more than $timeout ms", job.needsFrontend)
+        job.refused("a draw that took more than $timeout ms")
         job.finish(null)
         synchronized(replacing) {
             if (svgThread === runningOn) {

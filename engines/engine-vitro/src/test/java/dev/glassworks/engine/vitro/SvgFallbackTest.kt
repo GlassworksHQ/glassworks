@@ -25,6 +25,32 @@ class SvgFallbackTest {
     private val b = "http://192.0.2.20:8123"
     private fun card(json: String) = LovelaceParser.parseCard(JSONObject(json))
 
+    @Test fun inlineFallbackFollowsPictureSourcesOnly() {
+        val uri = "data:image/svg+xml,%3Csvg%2F%3E"
+        SvgFallback.record(SvgFallback.inlineKey(uri), "a slow draw")
+        val plan = card("""{"type":"picture-elements","elements":[{"type":"image","state_image":{"on":"$uri"}}]}""")
+        val selector = card("""{"type":"picture","image":{"media_content_id":"$uri"}}""")
+        val header = card("""{"type":"entities","header":{"type":"picture","image":"$uri"}}""")
+        for (config in listOf(plan, selector, header)) {
+            val why = requireNotNull(SvgFallback.cardReason(config, a))
+            assertTrue(why.contains("a slow draw"))
+            assertFalse(why.contains(uri))
+        }
+        assertNull(SvgFallback.cardReason(card("""{"type":"markdown","content":"$uri"}"""), a))
+        assertNull(SvgFallback.cardReason(card("""{"type":"picture","image":{"media_content_id":"/local/photo.jpg","metadata":{"image":"$uri"}}}"""), a))
+        assertNull(SvgFallback.cardReason(card("""{"type":"button","tap_action":{"data":{"image":"$uri"}}}"""), a))
+    }
+
+    @Test fun aRefusedInlineBackgroundInCssFindsTheSamePictureAsTheLoader() {
+        val uri = "data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22/%3E"
+        SvgFallback.record(SvgFallback.inlineKey(uri), "a slow draw")
+        fun background(image: String) = JSONObject().put("background", """center / cover url("$image")""")
+        val why = requireNotNull(SvgFallback.backgroundReason(background(uri)))
+        assertTrue(why.contains("a slow draw"))
+        assertFalse(why.contains(uri))
+        assertNull(SvgFallback.backgroundReason(background("/local/other.svg")))
+    }
+
     @Test fun aPictureIsKnownByItsFullUrl() {
         assertTrue(SvgFallback.record("$a/local/plan.svg", "a filter"))
         assertFalse("once is enough", SvgFallback.record("$a/local/plan.svg", "animation"))

@@ -30,7 +30,7 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private val tap = ActionConfig.parse(raw.actionOf("tap_action"), "none")
     private val hold = ActionConfig.parse(raw.actionOf("hold_action"), "none")
     private val defaults = ShortcutDefaults.of(raw.actionOf("tap_action")) ?: ShortcutDefaults.NONE
-    private val color = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.theme.primaryColor
+    private fun color() = HaStateColor.cssColor(ctx, raw.truthyText("color")) ?: ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
     private val description = raw.truthyText("description")
     private val interactive: Boolean
 
@@ -58,7 +58,8 @@ class ShortcutCardView(ctx: VitroCardContext, private val config: CardConfig) :
     private fun bindContent() {
         val label = raw.truthyText("label") ?: defaultLabel()
         setLines(label, description)
-        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color, withDisc = false)
+        paintIcon(raw.truthyText("icon") ?: defaultIcon(), color(), withDisc = false)
+        ctx.onColors(iconView) { iconView.tintColor = color() }
         if (interactive) contentDescription = label
     }
 

@@ -18,6 +18,7 @@ Patterns: a pattern matches a path and everything under it; `*` matches within o
 `**` across folders, and `{a,b}` either. A pattern starting with `!` takes a path back out (the last match wins).
 """
 import argparse
+import functools
 import json
 import os
 import re
@@ -27,14 +28,17 @@ from dataclasses import dataclass
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# The workflows, this selector and the CI scripts beside it, and the files every Gradle module or npm workspace builds
+# The workflows, this selector and the CI scripts beside it, and the files every Gradle module builds
 # with (the root build.gradle.kts reads every frame's frame.json for the ABIs). Not tools/ci's own tests or notes:
 # the scripts job, which runs on every change, runs them.
 EVERYTHING = (
     '.github/workflows/pr.yml', '.github/actions', 'tools/ci/*.py', 'tools/ci/*.sh',
     'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradlew', 'gradlew.bat', 'gradle',
-    'frames/*/design/frame.json', 'package.json', 'package-lock.json',
+    'frames/*/design/frame.json',
 )
+
+# Jobs installing the root workspaces use these. The web rule already includes both.
+NPM_ROOT = ('package.json', 'package-lock.json')
 
 # Every Gradle module and what builds them.
 ANDROID = ('libs', 'core', 'pane-api', 'engines', 'panes', 'testing', 'build-logic',
@@ -184,7 +188,7 @@ RULES = {
     'refract': Rule('refract', when=('kiln/workers',)),
     # Gather's Worker and room, the bench it embeds (which runs Kiln's transports), the rules Kiln shares progress by,
     # and the frames its catalog reads.
-    'gather': Rule('gather', when=(
+    'gather': Rule('gather', when=NPM_ROOT + (
         'gather', 'tools/remote-bench', 'kiln/packages', 'kiln/apps/kiln/src/report',
         'frames/*/design/{frame.json,render.webp}', '!**/*.md')),
     # test_notes; the camera e2e's off-device tests; Vitro's copy of Clarity's dashboard, which test_vitro_fixture.py guards.
@@ -214,7 +218,7 @@ RULES = {
     'nspanel_radio': Rule('nspanel-radio', when=(
         'frames/sonoff-nspanel-pro-120/tools/radio', 'frames/sonoff-nspanel-pro-120/tools/root/glassworks_modes.sh',
         'kiln/assets.lock.json')),
-    'root': Rule('root', when=('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-x2i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
+    'root': Rule('root', when=NPM_ROOT + ('frame-agent', 'frames/aqara-s1-plus/tools/root', 'frames/aqara-s1-plus/tools/radio', 'frames/lululemon-mirror-1.1/tools/root', 'frames/shelly-wall-display-x1i/tools/root', 'frames/shelly-wall-display-x2i/tools/root', 'frames/shelly-wall-display-xl/tools/root', 'frames/sonoff-nspanel-pro-120/tools/root', 'frames/sonoff-nspanel-pro-120/tools/serial-bridge', 'frames/sonoff-nspanel-pro-gen2/tools/root',
                          # the suites run from Kiln's assembled boot overlay
                          'frames/*/installer/src/overlay.ts', 'frames/*/installer/src/recipe.ts', 'kiln/scripts/stage-assets.mjs',
                          'kiln/packages/bootpatch/src/frame-agent.ts', 'kiln/apps/kiln/test/frame-updates-contract.test.ts',
@@ -241,13 +245,16 @@ RULES = {
     # site/scripts/api-docs.mjs reads the libraries' build files and gradle.properties; site's tests also check
     # Vitro's compat lists (SITE_VITRO_COMPAT). It formats its text with Kiln's i18n package, and /shards shows the
     # shard catalog, each shard's icon and the app's own line for it.
-    'site': Rule('site', when=(
-        'site', 'packages', 'frames', 'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
+    'site': Rule('site', when=NPM_ROOT + (
+        'site', 'packages', 'frames', '!frames/*/{android,panes}/**/{*.kt,*.java}',
+        'docs', 'tools/perf/grade.ts', 'tools/perf/page/rubric.json', '**/*.md',
         'libs/*/build.gradle.kts', 'libs/*/gradle.properties', 'kiln/packages/i18n', 'shards/catalog.json', 'marketplace/shards',
         'shards/*/src/main/shard/icon.svg', 'core/src/main/resources/dev/glassworks/i18n/shards') + SITE_VITRO_COMPAT, on_delete=True),
 }
 
 
+# Only rule patterns are cached. Changed paths are matched against them.
+@functools.cache
 def _regex(pattern):
     if not any(c in pattern for c in '*{'):
         return re.compile(re.escape(pattern) + '(/.*)?')

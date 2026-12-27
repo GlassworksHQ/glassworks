@@ -10,9 +10,12 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Typeface
 import android.view.View
 import android.view.ViewGroup
 import dev.glassworks.engine.vitro.cards.GraphWork
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
+import dev.glassworks.engine.vitro.cards.drawnBaseline
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.cards.TrendGraphFeatureView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -23,6 +26,8 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactStackColumn
 import dev.glassworks.engine.vitro.ui.HaGridLayout
+import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.testing.RepoFiles
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -174,16 +179,76 @@ class TrendGraphOriginYTest {
         drawn(l).forEach { assertEquals(0f, it, 0.001f) }
     }
 
+    private fun baselines(tile: TileCardView) = listOf(tile.titleView, tile.stateView).map { text ->
+        generateSequence(text as View) { it.parent as? View }.takeWhile { it !== tile }.sumOf { it.top } +
+            text.drawnBaseline + text.translationY.toInt()
+    }
+
     @Test
     fun theNameFollowsTheTilesExactTopAndTheStateStays() {
+        // The graph and gap leave 66 CSS px for the info. At 1.5x the baselines are 45.7 and 72.3 px.
         // The device run's w498 tile at 5799.7: GeckoView's name a px higher than at a whole 5800, its state where it was.
-        fun texts(l: Laid) = all(l.tile).filterIsInstance<android.widget.TextView>().filter { it.visibility == View.VISIBLE && it.text.isNotEmpty() }
-        val whole = texts(laid(5800f))
-        val fractional = texts(laid(5799.7f))
-        assertEquals(2, fractional.size)
-        whole.forEach { assertEquals("${it.text} at a whole top", 0f, it.translationY, 0.001f) }
-        assertEquals("the name, a px up", -1f, fractional[0].translationY, 0.001f)
-        assertEquals("the state, where it was", 0f, fractional[1].translationY, 0.001f)
+        assertEquals(listOf(46, 72), baselines(laid(5800f).tile))
+        assertEquals(listOf(45, 72), baselines(laid(5799.7f).tile))
+    }
+
+    @Test
+    fun horizontalFixedRowsCenterOnlyTheLinesThatTakeSpace() {
+        // At 1.5x the state baseline is 6 device px below its center. The graph leaves 66 CSS px
+        // for the labels instead of 56. A name above the state moves its center down by 11.2 CSS px.
+        for (graph in listOf(false, true)) {
+            val card = JSONObject(GRAPH)
+            if (!graph) card.remove("features")
+            for (name in listOf("", org.json.JSONArray(), "Lounge")) {
+                card.put("name", name)
+                val tile = laid(120.25f, card.toString(), if (graph) 2 else 1, cardLayout = "grid").tile
+                val named = name == "Lounge"
+                assertEquals(if (named) View.VISIBLE else View.GONE, tile.titleView.visibility)
+                assertEquals(View.VISIBLE, tile.stateView.visibility)
+                val center = (if (graph) 33.0 else 28.0) + if (named) 11.2 else 0.0
+                assertEquals(card.toString(), floor(0.25 + center * 1.5 + 6.0 + 0.5).toInt(), baselines(tile).last())
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun fixedRowsCenterBothTileLinesBeforeRounding() = fixedRows(60.0 / 45, 6.5, 5.5)
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-213dpi")
+    fun aTallStateFontStillFollowsTheFixedRow() {
+        val card = """{"type":"tile","entity":"sensor.lounge","vertical":true}"""
+        val laid = laid(120f, card, 2, cardLayout = "grid")
+        val state = laid.tile.stateView as GeckoCutText
+        val font = Typeface.createFromFile(RepoFiles.root.resolve("engines/engine-vitro/src/test/parity/fixtures/fonts/pacifico.ttf"))
+        CssLineBoxSpan.registerWebFace(1000, 1303, -453, 1303, -453, 0, true, font)
+        state.typeface = font
+        pass(laid.grid)
+        assertTrue(state.lineBoxShiftPx != 0)
+        // Pacifico at 16 device px has ascent 21 and descent 7. The line center is 96 CSS px down.
+        assertEquals(135, baselines(laid.tile).last())
+    }
+
+    @Test
+    @Config(qualifiers = "w960dp-h480dp-land-420dpi")
+    fun fixedRowsUseGeckosScaleForTheLineCenters() = fixedRows(60.0 / 23, 12.5, 11.0)
+
+    private fun fixedRows(scale: Double, nameOffset: Double, stateOffset: Double) {
+        // #4565. ha-tile-info centers 22.4 + 14.4 CSS px in 56. In 120, ha-tile-container
+        // centers 36 + 2 + 32 + 2 + 14.4, with the name centered in its 32 px reservation.
+        // GeckoView uses 45 or 23 app units to a device px. Roboto's baseline offsets are already in device px.
+        for (vertical in listOf(false, true)) {
+            val card = """{"type":"tile","entity":"sensor.lounge","vertical":$vertical}"""
+            val centers = if (vertical) listOf(70.8, 96.0) else listOf(20.8, 39.2)
+            for (f in listOf(0f, -0.375f, 0.35f)) {
+                val tile = laid(120f + f, card, if (vertical) 2 else 1, cardLayout = "grid").tile
+                val expected = centers.zip(listOf(nameOffset, stateOffset)) { center, offset ->
+                    floor(f + center * scale + offset + 0.5).toInt()
+                }
+                assertEquals("vertical=$vertical at $f", expected, baselines(tile))
+            }
+        }
     }
 
     @Test

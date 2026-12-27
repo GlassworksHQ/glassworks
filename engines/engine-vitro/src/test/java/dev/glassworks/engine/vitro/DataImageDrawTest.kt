@@ -9,13 +9,20 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Handler
 import android.os.Looper
 import dev.glassworks.engine.vitro.cards.MdSvg
 import dev.glassworks.engine.vitro.compat.NativeOptions
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.DataImageLoader
+import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.SvgFallback
+import dev.glassworks.engine.vitro.ui.SvgPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -28,6 +35,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * `data:` pictures drawn to real pixels (#1603): HA's generated person initials as the browser paints that SVG (its
@@ -155,17 +164,18 @@ class DataImageDrawTest {
         }
     }
 
-    private fun ctx() = VitroCardContext(
+    private fun ctx(fallback: (String, String) -> Unit = { _, _ -> }) = VitroCardContext(
+        svgNeedsFrontend = fallback,
         context = activity, haBase = "http://192.0.2.1:8123", store = EntityStore(), theme = ThemeResolver.resolve(ThemeCatalog(), true),
         resources = emptyList(), accessToken = { null }, callService = { _, _, _, _ -> }, navigate = {},
         openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
     )
 
-    private fun load(c: VitroCardContext, uri: String): Bitmap? {
+    private fun load(c: VitroCardContext, uri: String, refused: () -> Unit = {}): Bitmap? {
         val before = VitroCardContext.pendingImageLoads.get()
         var got: Bitmap? = null
         var done = false
-        c.loadImage(uri) { got = it; done = true }
+        c.loadImage(uri, refused = refused) { got = it; done = true }
         val deadline = System.nanoTime() + 10_000_000_000L
         while (!done && System.nanoTime() < deadline) {
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(20))
@@ -174,6 +184,84 @@ class DataImageDrawTest {
         assertTrue("delivered", done)
         assertEquals("handed back", before, VitroCardContext.pendingImageLoads.get())
         return got
+    }
+
+    @Test
+    fun inlineSvgWaitsForTheSvgWorkerAndReturnsOnMain() {
+        val release = CountDownLatch(1)
+        val main = Looper.getMainLooper()
+        val handler = Handler(main)
+        val natural = IntArray(2)
+        val replies = mutableListOf<Bitmap?>()
+        // Queue the draw behind another SVG. Run decoding inline so only the SVG worker can still be waiting.
+        SvgPicture.draw("/first.svg", { release.await(10, TimeUnit.SECONDS); null }, {}) { _, _ -> }
+        try {
+            DataImageLoader.load(initials, true, { it.run() }, handler, activity, naturalSizeOut = natural,
+                box = PictureBox(101, 0, fills = true, most = 720), needsFrontend = { _, why -> error(why) }) {
+                assertEquals(main, Looper.myLooper())
+                replies.add(it)
+            }
+            shadowOf(main).idle()
+            assertTrue("the SVG worker is still busy", replies.isEmpty())
+        } finally {
+            release.countDown()
+        }
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (replies.isEmpty() && System.nanoTime() < deadline) {
+            shadowOf(main).idle()
+            Thread.sleep(5)
+        }
+        val bitmap = requireNotNull(replies.single())
+        assertEquals(listOf(50, 50), natural.toList())
+        val expected = DataImageLoader.rasterize(requireNotNull(MdSvg.fromDataUri(initials)), activity, 101)
+        assertTrue("same text, strokes and background as a direct draw", bitmap.sameAs(requireNotNull(expected)))
+    }
+
+    @Test
+    fun anInlineSvgGoesToHaWhenTheWorkerIsOff() {
+        SvgPicture.resetForTests(turnedOff = true)
+        try {
+            assertInlineFallback(SvgPicture.TURNED_OFF)
+        } finally {
+            SvgPicture.resetForTests()
+            SvgFallback.clear()
+        }
+    }
+
+    @Test
+    fun anInlineSvgThatTakesTooLongGoesToHa() {
+        val release = CountDownLatch(1)
+        SvgPicture.drawTimeoutMs = 300
+        SvgPicture.beforeRenderForTests = { release.await(30, TimeUnit.SECONDS) }
+        try {
+            assertInlineFallback("a draw that took more than 300 ms")
+        } finally {
+            release.countDown()
+            SvgPicture.beforeRenderForTests = null
+            SvgPicture.drawTimeoutMs = SvgPicture.DRAW_TIMEOUT_MS
+            SvgFallback.clear()
+        }
+    }
+
+    private fun assertInlineFallback(expected: String) {
+        val replies = mutableListOf<Pair<String, String>>()
+        var onFrontend = false
+        val base = ctx { key, why ->
+            assertEquals(Looper.getMainLooper(), Looper.myLooper())
+            replies.add(key to why)
+            Handler(Looper.getMainLooper()).post { onFrontend = true }
+        }
+        val c = VitroCardContext(base.session, base.scope.copy(build = base.scope.build.copy(onFrontend = { onFrontend })))
+        assertNull(load(c, initials) { error("a handoff must not show a broken image") })
+        val (key, reason) = replies.single()
+        assertEquals(expected, reason)
+        assertTrue("a short key without the data URI", key.length < 80 && !key.contains("data:"))
+        assertNull(SvgFallback.reason(initials))
+        fun card(uri: String) = LovelaceParser.parseCard(JSONObject().put("type", "picture").put("image", uri))
+        assertTrue(SvgFallback.cardReason(card(" $initials "), c.haBase)?.contains(expected) == true)
+        assertNull(SvgFallback.cardReason(card(initials.replace("HI", "BY")), c.haBase))
+        assertNull(load(c, initials) { error("a known handoff must not show a broken image") })
+        assertEquals("reported once", 1, replies.size)
     }
 
     @Test

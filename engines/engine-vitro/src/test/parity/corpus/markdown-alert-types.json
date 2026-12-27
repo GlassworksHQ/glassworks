@@ -1,0 +1,14 @@
+{
+ "title": "The four alert colors with and without titles (#4571)",
+ "frames": [
+  "s1"
+ ],
+ "card": {
+  "type": "markdown",
+  "content": "<ha-alert alert-type=\"info\">Cycle done</ha-alert>\n\n<ha-alert alert-type=\"warning\" title=\"Garage\">Door open</ha-alert>\n\n<ha-alert alert-type=\"error\" title=\"Leak\">Water detected</ha-alert>\n\n<ha-alert alert-type=\"success\">Lights off</ha-alert>"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

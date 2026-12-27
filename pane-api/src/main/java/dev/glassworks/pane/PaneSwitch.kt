@@ -87,7 +87,7 @@ class PaneSwitch(
         set(v) { file.edit().putBoolean(key, v).commit() }
 
     /** Its card on setup's Panes step, and the switch at the top of its settings page. */
-    fun choice() = PaneChoice(title, detail, on = { on }, apply = { on = it; null })
+    fun choice() = PaneChoice(title, detail, on = { on }, apply = { on = it; null }, icon = icon)
 
     fun extra() = IntentExtra.bool(key, default) { on = it }
 
