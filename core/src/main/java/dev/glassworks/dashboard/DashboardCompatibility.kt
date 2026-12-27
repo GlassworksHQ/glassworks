@@ -58,7 +58,7 @@ internal class CompatibilityChecks(
 
     @Synchronized fun clear() { batch = null }
 
-    @Synchronized fun results(dashboards: List<Dashboard>): Map<String, Int> {
+    fun results(dashboards: List<Dashboard>): Map<String, Int> {
         val owner = session() ?: run { clear(); return emptyMap() }
         val occurrences = dashboards.groupingBy { it.urlPath }.eachCount()
         val paths = occurrences.filter { (path, count) ->
@@ -68,20 +68,28 @@ internal class CompatibilityChecks(
             clear()
             return emptyMap()
         }
-        val previous = batch
-        val now = clock()
-        if (previous == null || !previous.reusable(owner, paths, now)) {
-            val next = Batch(owner, paths, now)
-            batch = next
+        var start: Batch? = null
+        val answer = synchronized(this) {
+            val previous = batch
+            val now = clock()
+            if (previous == null || !previous.reusable(owner, paths, now)) {
+                val next = Batch(owner, paths, now)
+                batch = next
+                start = next
+                emptyMap()
+            } else {
+                previous.lastPoll = now
+                buildMap {
+                    for ((label, dashboard) in DashboardOptions.labels(dashboards)) previous.counts[dashboard.urlPath]?.let { put(label, it) }
+                }
+            }
+        }
+        start?.let { next ->
             request(owner, paths, { batch === next && session() == owner }) { path, count ->
                 synchronized(this) { if (batch === next) next.counts[path] = count }
             }
-            return emptyMap()
         }
-        previous.lastPoll = now
-        return buildMap {
-            for ((label, dashboard) in DashboardOptions.labels(dashboards)) previous.counts[dashboard.urlPath]?.let { put(label, it) }
-        }
+        return answer
     }
 
     private companion object {
