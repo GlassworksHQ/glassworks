@@ -76,8 +76,8 @@ fun Window.drawsBehindKeyboard(context: Context): Boolean {
 
 @Suppress("DEPRECATION")
 private fun applyLegacyDialogBars(window: Window, edgeToEdge: Boolean) {
-    window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
     if (edgeToEdge) {
+        window.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
@@ -113,13 +113,18 @@ fun Dialog.showForPanel(context: Context = this.context): Boolean {
         Platform.guardAutofill(w)
         return Platform.edgeToEdgeBehindKeyboard(w, immersive = false)
     }
+    // PhoneWindow only resolves windowIsFloating inside generateLayout() when the decor is installed.
+    // Dialog.create() runs onCreate() (and AlertDialog's requestFeature) safely before touching decorView.
+    if (w.peekDecorView() == null) {
+        create()
+        w.decorView
+    }
     val edgeToEdge = !w.isFloating
     val restoreFocusable = w.attributes.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE == 0
     if (restoreFocusable) w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     try {
         if (!Platform.hasWindowInsetsController) {
-            w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN)
-            if (w.peekDecorView() != null) applyLegacyDialogBars(w, edgeToEdge)
+            applyLegacyDialogBars(w, edgeToEdge)
         }
         show()
         Platform.guardAutofill(w)
@@ -129,6 +134,11 @@ fun Dialog.showForPanel(context: Context = this.context): Boolean {
     } finally {
         if (restoreFocusable) {
             runCatching { w.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) }
+            // On Android 11 (API 30), clearFlags() -> updateViewLayout() copies PhoneWindow's LayoutParams
+            // (insetsFlags.behavior = 0) over ViewRootImpl's, reverting to BEHAVIOR_SHOW_BARS_BY_TOUCH.
+            if (isShowing) {
+                runCatching { Platform.hideSystemBarsWithInsets(w, edgeToEdge = edgeToEdge) }
+            }
         }
     }
     return Platform.edgeToEdgeBehindKeyboard(w, immersive = edgeToEdge)
@@ -141,7 +151,8 @@ fun AlertDialog.Builder.showForPanel(context: Context = this.context): AlertDial
 /**
  * Opens [this] popup while preserving the owning activity's bar policy ([wantsHiddenBars]) and autofill guard (#4660):
  * on a wall panel, opens a focusable popup unfocusable first, applies immersive bar hiding to its attached window root,
- * then restores focusability in `finally` (even if [show] throws or dismisses immediately).
+ * restores focusability in `finally` (even if [show] throws or dismisses immediately), and re-applies bar hiding after
+ * [update] so Android 11's `ViewRootImpl.setLayoutParams` cannot revert `systemBarsBehavior` to touch-to-show.
  */
 fun PopupWindow.showForPanel(context: Context, show: PopupWindow.() -> Unit) {
     contentView?.let(Platform::guardAutofill)
@@ -154,7 +165,16 @@ fun PopupWindow.showForPanel(context: Context, show: PopupWindow.() -> Unit) {
     } finally {
         if (restoreFocusable) {
             isFocusable = true
-            if (isShowing) runCatching { update() }
+            if (isShowing) {
+                runCatching { update() }
+                if (isShowing) contentView?.rootView?.let(::hideViewBars)
+            }
         }
     }
+}
+
+/** Updates a showing popup's bounds and re-applies panel bar hiding so Android 11 `update()` keeps swipe-only bars. */
+fun PopupWindow.updateForPanel(context: Context, x: Int, y: Int, width: Int, height: Int) {
+    update(x, y, width, height)
+    if (isShowing && context.wantsHiddenBars()) contentView?.rootView?.let(::hideViewBars)
 }
