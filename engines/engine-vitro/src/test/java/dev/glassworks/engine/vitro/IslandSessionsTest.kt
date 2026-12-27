@@ -949,11 +949,12 @@ class IslandSessionsTest {
         card.setShown(true)
         assertEquals(View.INVISIBLE, LoadWhenSized.surfaceIn(page.view)!!.visibility)
         assertEquals(null, load.fill)
-        hostOf(page).onFirstPaint()
         shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(5200))
         surfaces.show()
         assertTrue(load.fill != null)
+        surfaces.hide(card)
         hostOf(page).onFirstPaint()
+        surfaces.show()
         assertEquals(null, load.fill)
     }
 

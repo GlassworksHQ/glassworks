@@ -611,17 +611,10 @@ ${bridgeJs}</script>
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
 
-    private fun under(card: WebIslandCardView, backdrop: Backdrop): Int = backdrop.color
-        ?: backdrop.fills.asReversed().fold(card.cardTheme.backgroundColor or android.graphics.Color.BLACK) { color, fill -> over(fill, color) }
-
-    /**
-     * Gecko clears to the RGB channels even when alpha is zero. Composite onto the same backdrop the page paints.
-     * A gradient starts at its first stop until the page can draw the whole background.
-     */
-    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int {
-        val theme = card.cardTheme
-        if (fillViewport) return theme.backgroundColor
-        val under = under(card, backdrop)
+    /** A flat compositor clear is visible over a picture or gradient even after first paint. */
+    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int? {
+        if (fillViewport) return card.cardTheme.backgroundColor
+        val under = backdrop.color ?: return null
         return if (card.seamless) under else coldColor(card, under)
     }
 

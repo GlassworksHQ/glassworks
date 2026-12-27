@@ -176,8 +176,8 @@ interface Page {
      */
     fun setActive(active: Boolean) {}
 
-    /** Opaque color to clear the browser surface with, without covering content already painted. Main thread. */
-    fun setSurfaceColor(color: Int) {}
+    /** Clear to this opaque color, or null for the original background. Never cover painted content. Main thread. */
+    fun setSurfaceColor(color: Int?) {}
 
     /**
      * Something opaque of the panel's own, its screensaver or the black it sleeps under ([setDark]), covers the whole page

@@ -177,7 +177,7 @@ class IslandBackdropTest {
 
     @Test
     @Config(sdk = [23, 27, 30, 34])
-    fun coldFillFollowsTheThemeAndLeavesAtPaintSizeWaitOrStall() {
+    fun coldFillFollowsTheThemeAndLeavesAtPaintWaitOrStall() {
         fun cold(): WebIslandCardView = WebIslandCardView(context(), lockCard()).also {
             show(it)
             assertEquals(it.surfaceColor, it.coldFill!!.color)
@@ -187,10 +187,15 @@ class IslandBackdropTest {
         assertEquals(Color.rgb(36, 104, 172), card.coldFill!!.color)
         IslandLoad.of(card.getChildAt(0))!!.painted()
         assertEquals(null, card.coldFill)
-        val measured = cold()
-        measured.handleIslandMessage(JSONObject().put("type", "resize").put("height", 160)) {}
-        idle()
-        assertEquals(null, measured.coldFill)
+        for (full in listOf(false, true)) {
+            val measured = WebIslandCardView(context(), lockCard(), fillViewport = full)
+            show(measured)
+            measured.handleIslandMessage(JSONObject().put("type", "resize").put("height", 219)) {}
+            idle()
+            assertTrue("a measurement can precede paint", measured.coldFill != null)
+            IslandLoad.of(measured.getChildAt(0))!!.painted()
+            assertEquals(null, measured.coldFill)
+        }
         val waiting = cold()
         waiting.showWaitingError("late")
         assertEquals(null, waiting.coldFill)
@@ -343,9 +348,54 @@ class IslandBackdropTest {
         assertEquals(null, load.fill)
         load.painted()
         surfaces.show()
-        assertTrue(load.fill != null)
-        load.painted()
         assertEquals(null, load.fill)
+    }
+
+    @Test
+    @Config(sdk = [23, 34])
+    fun coveringAnActiveGestureCancelsItOnceAndFiltersPointersUntilPaint() {
+        val touches = mutableListOf<Int>()
+        val pointers = mutableListOf<Int>()
+        val card = WebIslandCardView(context { page ->
+            page.view.setOnTouchListener { _, event -> touches += event.actionMasked; true }
+            page.view.setOnHoverListener { _, event -> pointers += event.actionMasked; true }
+            page.view.setOnGenericMotionListener { _, event -> pointers += event.actionMasked; true }
+        }, lockCard())
+        show(card)
+        val at = android.os.SystemClock.uptimeMillis()
+        fun send(action: Int, x: Float = 40f, mouse: Boolean = false) {
+            val event = MotionEvent.obtain(at, at, action, x, 40f, 0)
+            try {
+                if (mouse) {
+                    event.source = android.view.InputDevice.SOURCE_MOUSE
+                    (card.parent as ViewGroup).dispatchGenericMotionEvent(event)
+                } else card.dispatchTouchEvent(event)
+            } finally { event.recycle() }
+        }
+        fun point() {
+            send(MotionEvent.ACTION_HOVER_ENTER, mouse = true)
+            send(MotionEvent.ACTION_HOVER_MOVE, mouse = true)
+            send(MotionEvent.ACTION_SCROLL, mouse = true)
+        }
+        point()
+        assertTrue(pointers.isEmpty())
+        IslandLoad.of(card.getChildAt(0))!!.painted()
+        point()
+        assertTrue(MotionEvent.ACTION_HOVER_MOVE in pointers)
+        assertTrue(MotionEvent.ACTION_SCROLL in pointers)
+        pointers.clear()
+        send(MotionEvent.ACTION_DOWN)
+        send(MotionEvent.ACTION_MOVE, 180f)
+        card.showWaitingError("late")
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL), touches)
+        point()
+        assertTrue(pointers.isEmpty())
+        card.scriptArrived()
+        send(MotionEvent.ACTION_UP)
+        assertEquals(3, touches.size)
+        send(MotionEvent.ACTION_DOWN)
+        send(MotionEvent.ACTION_UP)
+        assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches.takeLast(2))
     }
 
     @Test fun aTimeoutBeforeThePostedCallbackDoesNotFlashOnShow() {
@@ -358,7 +408,9 @@ class IslandBackdropTest {
         assertEquals(null, card.coldFill)
     }
 
-    @Test fun aCoveredPageCannotTakeFocusOrKeys() {
+    @Test
+    @Config(sdk = [23, 25, 34])
+    fun aCoveredPageCannotTakeFocusOrKeys() {
         lateinit var page: RecordingPage
         val card = WebIslandCardView(context { page = it }, lockCard())
         var keys = 0
@@ -373,6 +425,7 @@ class IslandBackdropTest {
         fun key(code: Int) = card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, code))
         fun covered() {
             assertFalse(field.isFocused)
+            if (!dev.glassworks.platform.Platform.hasFocusableAuto) assertFalse(field.isFocusable)
             assertFalse(field.requestFocus())
             // A keyboard user can still focus the card itself. Even then, keys must pass to the host.
             card.isFocusableInTouchMode = true
@@ -385,7 +438,9 @@ class IslandBackdropTest {
         fun open() {
             assertEquals(original, page.view.importantForAccessibility)
             assertEquals(focus, card.descendantFocusability)
+            assertTrue(field.isFocusableInTouchMode)
             assertTrue(field.requestFocus())
+            assertFalse(card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A)))
             assertTrue(key(android.view.KeyEvent.KEYCODE_A))
         }
         covered()
@@ -405,7 +460,8 @@ class IslandBackdropTest {
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     fun aTranslucentCardLeavesItsRealBackdropVisibleDuringLoad() {
-        val ctx = context(viewBackground = "linear-gradient(red, blue)")
+        lateinit var page: RecordingPage
+        val ctx = context(viewBackground = "linear-gradient(red, blue)") { page = it }
         val card = WebIslandCardView(ctx, lockCard())
         card.applyCardMod(lockCard(), surfaceOnly = true)
         val css = "ha-card { background: rgba(255,255,255,.25); border: none; border-radius: 28px 0 0 0; }"
@@ -416,6 +472,7 @@ class IslandBackdropTest {
         card.applyStyleCss(css)
         val styled = card.background
         assertEquals(null, card.foreground)
+        assertEquals(null, page.surfaceFill)
         assertEquals(64, Color.alpha(card.coldFill!!.color))
         assertEquals(null, card.getChildAt(0).clipBounds)
         val pixels = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
@@ -452,6 +509,24 @@ class IslandBackdropTest {
         card.applyStyleCss("ha-card { color: blue; }")
         IslandLoad.of(card.getChildAt(0))!!.painted()
         assertTrue(base === card.background)
+    }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun aViewportFillHasSquareCornersEvenWithAnUnevenRadius() {
+        val card = WebIslandCardView(context(), lockCard(), fillViewport = true)
+        card.applyCardMod(lockCard(), surfaceOnly = true)
+        card.applyStyleCss("ha-card { background: transparent; border: none; border-radius: 32px 0 0 0; }")
+        show(card)
+        card.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))
+        card.layout(0, 0, 400, 400)
+        assertTrue(card.surfaceCorners != null)
+        val pixels = android.graphics.Bitmap.createBitmap(card.width, card.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(pixels)
+        canvas.drawColor(Color.RED)
+        card.draw(canvas)
+        assertEquals(card.surfaceColor, pixels.getPixel(0, 0))
     }
 
     @Test fun theClearMatchesThePagesRootAndAllItsGradientLayers() {

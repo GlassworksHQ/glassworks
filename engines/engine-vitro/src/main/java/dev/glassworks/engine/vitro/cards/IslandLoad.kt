@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.cards
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
 import dev.glassworks.engine.vitro.ui.SurfaceCorners
 import dev.glassworks.engine.vitro.ui.surfaceHeight
+import dev.glassworks.platform.Platform
 
 /** Paint only a fill that the native frame leaves to the browser. The real frame still draws its
  * border and shadows on top. Nothing is installed as the card's background or foreground. */
@@ -25,9 +27,9 @@ internal class IslandFill(val color: Int) {
 
     fun draw(canvas: Canvas, card: WebIslandCardView) {
         if (card.seamless || card.surfaceFill()?.ushr(24) != 0) return
-        val radius = if (card.stripRadius || card.viewportPage) 0f else
-            (card.activeCardMod.borderRadiusDp ?: card.cardTheme.cardBorderRadiusDp) * card.pageDp
-        draw(canvas, card.width, card.surfaceHeight, radius, card.surfaceCorners)
+        val square = card.stripRadius || card.viewportPage
+        val radius = if (square) 0f else (card.activeCardMod.borderRadiusDp ?: card.cardTheme.cardBorderRadiusDp) * card.pageDp
+        draw(canvas, card.width, card.surfaceHeight, radius, if (square) null else card.surfaceCorners)
     }
 
     fun draw(canvas: Canvas, width: Int, height: Int, radius: Float, corners: SurfaceCorners? = null) {
@@ -50,6 +52,9 @@ internal class IslandLoad private constructor(private val page: Page) {
     private var accessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     private var focusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var blockedGesture = false
+    private var downTime: Long? = null
+    private val blockedKeys = mutableSetOf<Int>()
+    private val focusable = mutableListOf<Pair<View, Boolean>>()
 
     var fill: IslandFill? = null
         private set
@@ -81,10 +86,10 @@ internal class IslandLoad private constructor(private val page: Page) {
     }
 
     fun painted() {
-        // On Back the dashboard can be active while its actual surfaces are still hidden.
-        if (!surfaceShown || painted) return
+        // Gecko may send its only content paint behind HA. Remember it for the next surface show.
+        if (painted) return
         painted = true
-        card?.let(::uncover)
+        if (surfaceShown) card?.let(::uncover)
     }
 
     private fun uncover(owner: WebIslandCardView) {
@@ -97,14 +102,34 @@ internal class IslandLoad private constructor(private val page: Page) {
     }
 
     private fun block(owner: WebIslandCardView) {
+        downTime?.let { down ->
+            downTime = null
+            blockedGesture = true
+            val cancel = MotionEvent.obtain(down, SystemClock.uptimeMillis(), MotionEvent.ACTION_CANCEL, 0f, 0f, 0)
+            try { owner.cancelPageGesture(cancel) } finally { cancel.recycle() }
+        }
         accessibility = view.importantForAccessibility
         focusability = owner.descendantFocusability
         owner.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         view.clearFocus()
+        // Before FOCUSABLE_AUTO, direct requestFocus could bypass the ancestor's descendant policy.
+        if (!Platform.hasFocusableAuto) blockFocus(view)
         view.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     }
 
+    private fun blockFocus(child: View) {
+        if (child.isFocusable) {
+            focusable.add(child to child.isFocusableInTouchMode)
+            child.isFocusable = false
+        }
+        if (child is ViewGroup) for (i in 0 until child.childCount) blockFocus(child.getChildAt(i))
+    }
+
     private fun unblock(owner: WebIslandCardView) {
+        for ((child, inTouchMode) in focusable) {
+            if (inTouchMode) child.isFocusableInTouchMode = true else child.isFocusable = true
+        }
+        focusable.clear()
         owner.descendantFocusability = focusability
         view.importantForAccessibility = accessibility
     }
@@ -113,10 +138,26 @@ internal class IslandLoad private constructor(private val page: Page) {
     fun hides(child: View) = blocksInput && child === view
 
     /** A gesture that started under the fill never reaches the page. The parent can still take a drag. */
-    fun intercept(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) blockedGesture = false
-        if (blocksInput) blockedGesture = true
-        return blockedGesture
+    fun interceptTouch(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                blockedGesture = blocksInput
+                downTime = if (blockedGesture) null else event.downTime
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> downTime = null
+        }
+        return blocksInput || blockedGesture
+    }
+
+    /** Keep reporting unhandled keys to the host, including Back. Never send half a press to the page. */
+    fun interceptKey(event: KeyEvent): Boolean {
+        val key = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP) return blockedKeys.remove(key) || blocksInput
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.repeatCount == 0) blockedKeys.remove(key)
+            if (blocksInput) blockedKeys.add(key)
+        }
+        return blocksInput || key in blockedKeys
     }
 
     private var before = 0
@@ -185,6 +226,8 @@ internal class IslandLoad private constructor(private val page: Page) {
         card?.let(::uncover)
         endWaiting()
         blockedGesture = false
+        downTime = null
+        blockedKeys.clear()
         if (release) view.setTag(R.id.vitro_island_load, null)
     }
 

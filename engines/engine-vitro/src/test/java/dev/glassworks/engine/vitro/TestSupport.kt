@@ -975,7 +975,7 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
     val active: Boolean get() = actives.lastOrNull() ?: true
 
     var surfaceFill: Int? = null
-    override fun setSurfaceColor(color: Int) { surfaceFill = color }
+    override fun setSurfaceColor(color: Int?) { surfaceFill = color }
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
     override fun load(url: String) {

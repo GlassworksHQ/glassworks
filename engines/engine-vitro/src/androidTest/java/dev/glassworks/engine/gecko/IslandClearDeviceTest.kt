@@ -69,6 +69,8 @@ class IslandClearDeviceTest {
                 page.restart()
                 assertNotSame(first, view.session)
                 checkClear(Color.BLUE)
+                page.setSurfaceColor(null)
+                checkClear(Color.WHITE)
             } finally {
                 page.close()
                 activity.finish()

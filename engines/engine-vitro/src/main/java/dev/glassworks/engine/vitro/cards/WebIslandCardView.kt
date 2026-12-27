@@ -600,7 +600,7 @@ class WebIslandCardView(
 
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-        if (loading?.intercept(ev) == true) return true
+        if (loading?.interceptTouch(ev) == true) return true
         if (!fillViewport) {
             when (ev.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -674,7 +674,6 @@ class WebIslandCardView(
                 // page's card would keep a pixel width for good.
                 val pinned = msg.optBoolean("overflowPinned", false)
                 if (fillViewport) {
-                    report { loading?.painted() }
                     if (pinned) send(overflowMessage(0, ctx.dp))
                     return
                 }
@@ -712,7 +711,6 @@ class WebIslandCardView(
                         // The new height only: the view keeps reaching past the card as far as it did.
                         v.layoutParams = pageParams(pxH, overflowEndPx, overflowBottomPx)
                     }
-                    loading?.painted()
                     if (end != overflowEndCss || pinned || bottom != overflowBottomCss) {
                         // Answered even when the view stays as it is (the dashboard's edge, or a page that loaded again
                         // and measured what this card already had): the page lets its card follow the view again. A
@@ -901,8 +899,20 @@ class WebIslandCardView(
         loading?.fill?.draw(canvas, this)
     }
 
+    internal fun cancelPageGesture(cancel: MotionEvent) {
+        gestureAxis = AXIS_NONE
+        super.requestDisallowInterceptTouchEvent(false)
+        super.dispatchTouchEvent(cancel)
+    }
+
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean =
-        if (loading?.blocksInput == true) false else super.dispatchKeyEvent(event)
+        loading?.interceptKey(event) != true && super.dispatchKeyEvent(event)
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchHoverEvent(event)
+
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean =
+        loading?.blocksInput != true && super.dispatchGenericMotionEvent(ev)
 
     override fun drawChild(canvas: android.graphics.Canvas, child: android.view.View, drawingTime: Long): Boolean =
         if (loading?.hides(child) == true) false else super.drawChild(canvas, child, drawingTime)
@@ -972,9 +982,8 @@ class WebIslandCardView(
     /** The page draws its own border. Insetting it again would give the card a second outline. */
     override val contentInsideBorder: Boolean get() = false
 
-    internal val surfaceColor: Int get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
-    internal val coldColor: Int get() = if (!fillViewport && backdrop.color == null)
-        WebIslandPage.coldColor(this, 0) else surfaceColor
+    internal val surfaceColor: Int? get() = WebIslandPage.surfaceColor(this, backdrop, fillViewport)
+    internal val coldColor: Int get() = surfaceColor ?: WebIslandPage.coldColor(this, 0)
     internal val viewportPage get() = fillViewport
     override fun onVisibilityChanged(changedView: android.view.View, visibility: Int) {
         super.onVisibilityChanged(changedView, visibility)
@@ -991,11 +1000,7 @@ class WebIslandCardView(
     /** Only a connected, active inline card can show an earlier card's spill. */
     internal fun spillWanted(): Boolean = pageActive && !waitingForScript && !fillViewport && islandPage != null && senders.isNotEmpty()
 
-    /**
-     * Gives the page what earlier cards spill onto the island, [line] as [spillLine] made it (null: none), to paint under
-     * its card. Each bridge keeps only the newest spill it hasn't written yet ([VitroIslandServer.Line.coalesce]). Main
-     * thread ([IslandSpill]).
-     */
+    /** Each bridge keeps only the latest spill that it hasn't written yet. */
     internal fun sendSpill(line: VitroIslandServer.Line?) {
         val msg = line ?: NO_SPILL
         senders.forEach { it(msg) }

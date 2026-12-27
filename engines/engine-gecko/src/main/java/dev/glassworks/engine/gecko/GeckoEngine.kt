@@ -406,10 +406,10 @@ class GeckoEngine(
 
         override fun setActive(active: Boolean) { session?.setActive(active) }
 
-        override fun setSurfaceColor(color: Int) {
+        override fun setSurfaceColor(color: Int?) {
             if (closed || surfaceColor == color) return
             surfaceColor = color
-            session?.compositorController?.setClearColor(color)
+            session?.compositorController?.setClearColor(color ?: background)
         }
 
         override fun close() {

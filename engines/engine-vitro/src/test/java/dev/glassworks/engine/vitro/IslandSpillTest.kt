@@ -231,7 +231,7 @@ class IslandSpillTest {
         val s = scene(context()) { it.applyStyleCss("ha-card { background: none; border: none; }") }
         val sent = connect(s.island)
         settle(s.root)
-        assertColor(s.island.surfaceColor, draw(s.root).getPixel(150, 50))
+        assertColor(checkNotNull(s.island.surfaceColor), draw(s.root).getPixel(150, 50))
         dev.glassworks.engine.vitro.cards.IslandLoad.of(s.island.getChildAt(0))!!.painted()
         val bmp = draw(s.root)
         assertColor(RED, bmp.getPixel(50, 50)) // the tile in its own section
@@ -258,7 +258,7 @@ class IslandSpillTest {
         val sent = connect(s.island)
         settle(s.root)
         assertEquals(RED, spillOf(sent)!!.getPixel(50, 50))
-        assertColor(s.island.surfaceColor, draw(s.root).getPixel(150, 50))
+        assertColor(checkNotNull(s.island.surfaceColor), draw(s.root).getPixel(150, 50))
         dev.glassworks.engine.vitro.cards.IslandLoad.of(s.island.getChildAt(0))!!.painted()
         assertColor(BLUE, draw(s.root).getPixel(150, 50))
     }
