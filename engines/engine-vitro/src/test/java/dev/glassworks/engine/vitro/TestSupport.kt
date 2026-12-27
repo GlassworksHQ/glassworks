@@ -974,6 +974,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
     /** The last [setActive], or true (a new page is active). */
     val active: Boolean get() = actives.lastOrNull() ?: true
 
+    var surfaceFill: Int? = null
+    override fun setSurfaceColor(color: Int?) { surfaceFill = color }
     override fun setActive(active: Boolean) { if (!closed) actives += active }
     override fun close() { closed = true }
     override fun load(url: String) {
@@ -987,7 +989,8 @@ class RecordingPage(activity: Activity, private val paintsTo: PageHost? = null, 
 
     /** What [capture] answers (null: no picture). */
     var picture: android.graphics.Bitmap? = null
-    override fun capture(done: (android.graphics.Bitmap?) -> Unit) = done(picture)
+    var captures = 0
+    override fun capture(done: (android.graphics.Bitmap?) -> Unit) { captures++; done(picture) }
 }
 
 /**

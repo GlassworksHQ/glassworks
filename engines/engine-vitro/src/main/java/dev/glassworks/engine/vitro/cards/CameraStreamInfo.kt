@@ -75,7 +75,7 @@ internal class CameraStreamInfo(
             isClickable = true
             VitroAccess.notAControl(this)
             background = GradientDrawable().apply {
-                setColor(dialogSurface(theme))
+                setColor(dialogSurface(theme, wide))
                 val r = ctx.px(DialogCorners.sheet(theme)).toFloat()
                 if (wide) cornerRadius = ctx.px(DialogCorners.dialog(theme)).toFloat()
                 else cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)

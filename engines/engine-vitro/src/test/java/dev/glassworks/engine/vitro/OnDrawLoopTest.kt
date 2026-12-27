@@ -143,7 +143,7 @@ class OnDrawLoopTest {
     @Test
     fun theCoverReadsTheScaleAsItsSpringsAndHintStart() {
         counting()
-        val v = CoverControlView(ctx())
+        val v = CoverControlView(ctx(), wide = true)
         fun shade(state: String, position: Int) =
             EntityState("cover.shade", state, mapOf("supported_features" to 255, "friendly_name" to "Shade", "device_class" to "shade", "current_position" to position))
         v.bind(shade("open", 60), CoverMode.POSITION, null)
@@ -162,7 +162,7 @@ class OnDrawLoopTest {
         assertFalse("spinner", asksForFrames(attach(HaSpinner(ctx(), 48f), px(48), px(48))))
         val vacuum = VacuumStatusView(ctx()).apply { bind(EntityState("vacuum.robot", "cleaning", mapOf("friendly_name" to "Robot"))) }
         assertFalse("vacuum", asksForFrames(attach(vacuum, px(200), px(200))))
-        val cover = CoverControlView(ctx())
+        val cover = CoverControlView(ctx(), wide = true)
         cover.bind(EntityState("cover.shade", "opening", mapOf("supported_features" to 255, "device_class" to "shade", "current_position" to 40)), CoverMode.POSITION, null)
         assertFalse("cover", asksForFrames(attach(cover, 300, 300)))
         // And with animations back on, the next start picks that up.
