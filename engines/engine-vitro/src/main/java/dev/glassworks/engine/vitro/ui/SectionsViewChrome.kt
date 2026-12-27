@@ -630,8 +630,8 @@ internal class SectionsViewLayout(
         // three pixels across four columns. Snap the two edges of each box on the page.
         val gap = colGap.toDouble()
         val avail = (width - 2 * gap).coerceAtLeast(0.0)
-        val fractional = gap % 1.0 != 0.0
-        // With whole gaps the grid has always shared out a whole width. Keep its tie direction,
+        val fractional = gap % 1.0 != 0.0 || columnMaxPx % 1f != 0f
+        // With whole columns and gaps the grid has always shared out a whole width. Keep its tie direction,
         // particularly in RTL where snapping the mirrored edge would give a half pixel to the sidebar.
         fun share(px: Double) = if (fractional) px else px.roundToInt().toDouble()
         val span = min(avail, share(cols * columnMaxPx.toDouble() + (cols - 1) * gap))

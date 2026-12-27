@@ -367,9 +367,14 @@ internal class HaGridLayout(
         // GeckoView's tracks are whole app units (1/60 CSS px), each the nearest to the fraction ([LayoutParams.exactWidthCss]):
         // one quantity for the exact width, where cells start and where they end. Ties go up.
         val density = resources.displayMetrics.density
-        val trackAu = floor(colWidth.toDouble() / density * 60.0 + 0.5)
-        val trackCss = (trackAu / 60.0).toFloat()
-        trackPx = trackAu / 60.0 * density
+        // When the outer view supplies the exact section edges, divide that same span here.
+        // Rounding a 320.5 px track to app units at 420 dpi moves its RTL half-pixel tie.
+        val trackCss = if (sectionWidth.isNaN()) {
+            floor(colWidth.toDouble() / density * 60.0 + 0.5) / 60.0
+        } else {
+            colWidth.toDouble() / density
+        }
+        trackPx = trackCss * density
         val origin = ExactOrigin.of(this).toDouble()
         val only = fractionOnly.also { fractionOnly = false }
         val n = childCount
@@ -396,7 +401,7 @@ internal class HaGridLayout(
             val hs = fixed?.let { MeasureSpec.makeMeasureSpec(if (it == 0) child.minimumHeight else it, MeasureSpec.EXACTLY) }
                 ?: MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
             val span = spans[k].first
-            val exactCss = span * trackCss + (span - 1) * gap / density
+            val exactCss = span * trackCss.toFloat() + (span - 1) * gap / density
             // A new exact width lays the cell out again, at the same whole width too (#2921 review): what's in it (a
             // horizontal stack's shares) reads it as it measures, which the natural-height cache below would skip.
             if (lp != null && lp.exactWidthCss != exactCss) {
