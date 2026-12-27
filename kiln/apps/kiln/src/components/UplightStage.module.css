@@ -104,6 +104,15 @@
   transition: fill-opacity 0.5s var(--lamp-ease), stroke-opacity 0.5s var(--lamp-ease);
 }
 
+.origPlate {
+  transform: translateY(0px);
+  transition: transform 0.65s var(--lamp-ease), opacity 0.45s var(--lamp-ease);
+}
+
+.origPlate.origBottom {
+  transform: translateY(27px);
+}
+
 .towerLabels {
   position: absolute;
   inset: 0;
@@ -120,7 +129,7 @@
   white-space: nowrap;
   color: var(--fg);
   opacity: 0;
-  transition: opacity 0.45s var(--lamp-ease);
+  transition: opacity 0.45s var(--lamp-ease), top 0.65s var(--lamp-ease);
 }
 
 .towerLabel.on {
@@ -209,6 +218,7 @@
 
 /* ---- Panel on the wall (Set up & Done): scales generously with window width ---- */
 .panelArea {
+  position: relative;
   width: 100%;
   flex: 1;
   display: flex;
@@ -462,6 +472,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .towerSvg path,
+  .origPlate,
   .aside,
   .towerLabel,
   .recoveryAbove > svg,

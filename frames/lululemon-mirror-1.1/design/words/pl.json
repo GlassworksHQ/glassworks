@@ -55,12 +55,12 @@
     "undo": {
       "factory": {
         "title": "Przywróć oryginalny rozruch Mirrora",
-        "detail": "Przywraca zapisany boot_b i czyści środowisko U-Boot o rozmiarze 4 KiB pod adresem 0x400000, aby oryginalny U-Boot znów uruchamiał nietknięty boot_a. (Aby przywrócić fabryczne userdata sprzed instalacji, przywróć pełną kopię eMMC przez ums 0 mmc 2.)",
+        "detail": "Przywraca oprogramowanie rozruchowe z twojej kopii zapasowej, aby Mirror znów uruchamiał własny system. Dane aplikacji zostają bez zmian, chyba że ręcznie przywrócisz pełną kopię eMMC.",
         "restored": "Twój Mirror uruchamia się ponownie w oryginalnym Mirror OS z nietkniętego boot_a."
       },
       "keep": {
         "title": "Włącz ponownie aplikacje Mirror i przywróć rozruch",
-        "detail": "Włącza ponownie wszystkie 8 oryginalnych aplikacji Mirror, usuwa Glassworks, przywraca boot_b i czyści środowisko U-Boot o rozmiarze 4 KiB pod adresem 0x400000.",
+        "detail": "Ponownie włącza własne aplikacje Mirror, usuwa Glassworks i przywraca oprogramowanie rozruchowe z twojej kopii zapasowej.",
         "restored": "Twój Mirror uruchamia się ponownie w oryginalnym Mirror OS z włączonymi oryginalnymi aplikacjami."
       },
       "giveBack": {
