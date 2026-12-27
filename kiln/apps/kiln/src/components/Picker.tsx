@@ -265,12 +265,17 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   const [query, setQuery] = useState('');
   const [showNeed, setShowNeed] = useState(false);
   const [apkOpen, setApkOpen] = useState(false);
+  const [apkBuild, setApkBuild] = useState(0);
   const apkPopId = useId();
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const needBtnRef = useRef<HTMLButtonElement | null>(null);
   const apkBtnRef = useRef<HTMLButtonElement | null>(null);
   const apkPopRef = useRef<HTMLDivElement | null>(null);
+  const apkBarRef = useRef<HTMLDivElement | null>(null);
+  const lastApkControlRef = useRef<'select' | 'detect' | 'action' | null>(null);
+  const prevShowInlineRef = useRef<boolean | null>(null);
+  const prevApkOpenRef = useRef(false);
   const warmedRef = useRef<Set<string>>(new Set());
   const wasNeedOpenRef = useRef(false);
 
@@ -284,6 +289,20 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     if (typeof img.decode === 'function') void img.decode().catch(() => {});
   };
 
+  const detectApkControl = (el: EventTarget | null): 'select' | 'detect' | 'action' | null => {
+    if (!(el instanceof HTMLElement)) return null;
+    if (el.tagName === 'SELECT') return 'select';
+    if (el.matches('a.link')) return 'detect';
+    if (el.matches('.btn')) return 'action';
+    return null;
+  };
+
+  const focusApkControl = (root: HTMLElement | null, kind: 'select' | 'detect' | 'action') => {
+    if (!root) return;
+    const selector = kind === 'select' ? 'select' : kind === 'detect' ? 'a.link' : '.btn';
+    root.querySelector<HTMLElement>(selector)?.focus();
+  };
+
   const installable = useMemo(() => frames.filter((f) => ships(f.status) && kilnRoute(f)), [frames]);
   const soon = useMemo(() => frames.filter((f) => !installable.includes(f)), [frames, installable]);
   const genericBase = useMemo(() => installable.find((f) => f.kind === 'device' && !f.display), [installable]);
@@ -293,9 +312,12 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     if (old && OLD_LINKS_FRAME) router.replace(OLD_LINKS_FRAME + ROUTES[old]);
   }, [router]);
 
-  // Pre-decode device renders shortly after mount so morph wake-ups never block a frame on image decode.
+  // Pre-decode device renders on full desktop connections only; on phones or Save-Data, warm only the active/hovered device.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+    const isNarrow = compact || (typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 860px)').matches);
+    const saveData = Boolean((navigator as { connection?: { saveData?: boolean } }).connection?.saveData);
+    if (isNarrow || saveData) return;
     const urls = [...new Set(Object.values(RENDERS))];
     const timer = window.setTimeout(() => {
       for (const src of urls) {
@@ -307,7 +329,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
       }
     }, 250);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [compact]);
 
   const q = query.trim().toLowerCase();
   const visible = useMemo(() => installable.filter((f) => matchesSearch(t, f, q, frames)), [installable, frames, q, t]);
@@ -331,9 +353,32 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     }
   }, [compact, design, showNeed]);
 
-  // Close the quiet desktop APK popover when inline APK takes over, on Escape (returning focus), or on outside click.
+  // Always warm the currently selected device render (including on phones and Save-Data).
   useEffect(() => {
-    if (showInlineApk && apkOpen) setApkOpen(false);
+    if (design) warmRender(design.id);
+  }, [design]);
+
+  // Close the quiet desktop APK popover when inline APK takes over, on Escape (returning focus), outside click, or focus leaving.
+  useEffect(() => {
+    const prevShow = prevShowInlineRef.current;
+    const prevOpen = prevApkOpenRef.current;
+    prevShowInlineRef.current = showInlineApk;
+    prevApkOpenRef.current = apkOpen;
+
+    if (prevShow === false && showInlineApk) {
+      const pendingControl = prevOpen ? lastApkControlRef.current : null;
+      if (apkOpen) setApkOpen(false);
+      if (pendingControl) {
+        focusApkControl(apkBarRef.current, pendingControl);
+      }
+    } else if (prevShow === true && !showInlineApk) {
+      const pendingControl = lastApkControlRef.current;
+      if (pendingControl && !apkOpen) {
+        setApkOpen(true);
+      }
+    } else if (!showInlineApk && !prevOpen && apkOpen && lastApkControlRef.current) {
+      focusApkControl(apkPopRef.current, lastApkControlRef.current);
+    }
   }, [showInlineApk, apkOpen]);
 
   useEffect(() => {
@@ -341,20 +386,31 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key.toLowerCase() !== 'escape') return;
       e.preventDefault();
+      lastApkControlRef.current = null;
       setApkOpen(false);
       apkBtnRef.current?.focus();
     };
     const onPointer = (e: PointerEvent) => {
       const target = e.target as Node;
       if (!apkBtnRef.current?.contains(target) && !apkPopRef.current?.contains(target)) {
+        lastApkControlRef.current = null;
+        setApkOpen(false);
+      }
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target as Node | null;
+      if (target && !apkBtnRef.current?.contains(target) && !apkPopRef.current?.contains(target) && !apkBarRef.current?.contains(target)) {
+        lastApkControlRef.current = null;
         setApkOpen(false);
       }
     };
     document.addEventListener('keydown', onKey);
     document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('focusin', onFocusIn);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('focusin', onFocusIn);
     };
   }, [apkOpen]);
 
@@ -531,11 +587,26 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
           </div>
 
           {showInlineApk && APP_INSTALLER?.onDevice && (
-            <div className={p.apkBar}>
+            <div
+              ref={apkBarRef}
+              className={p.apkBar}
+              onFocusCapture={(e) => {
+                const ctrl = detectApkControl(e.target);
+                if (ctrl) lastApkControlRef.current = ctrl;
+              }}
+              onBlurCapture={(e) => {
+                const next = e.relatedTarget as Node | null;
+                if (next && !apkBarRef.current?.contains(next) && !apkPopRef.current?.contains(next)) {
+                  lastApkControlRef.current = null;
+                }
+              }}
+            >
               <ApkDownload
                 lines={APP_INSTALLER.onDevice.lines}
                 primary={false}
                 detectHref={`${APP_INSTALLER.route}/${APP_INSTALLER.onDevice.route}`}
+                buildIndex={apkBuild}
+                onBuildChange={setApkBuild}
               />
             </div>
           )}
@@ -642,11 +713,23 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                       className={p.apkPopover}
                       role="region"
                       aria-label={t('apk.android')}
+                      onFocusCapture={(e) => {
+                        const ctrl = detectApkControl(e.target);
+                        if (ctrl) lastApkControlRef.current = ctrl;
+                      }}
+                      onBlurCapture={(e) => {
+                        const next = e.relatedTarget as Node | null;
+                        if (next && !apkPopRef.current?.contains(next) && !apkBarRef.current?.contains(next)) {
+                          lastApkControlRef.current = null;
+                        }
+                      }}
                     >
                       <ApkDownload
                         lines={APP_INSTALLER.onDevice.lines}
                         primary={false}
                         detectHref={`${APP_INSTALLER.route}/${APP_INSTALLER.onDevice.route}`}
+                        buildIndex={apkBuild}
+                        onBuildChange={setApkBuild}
                       />
                     </div>
                   )}

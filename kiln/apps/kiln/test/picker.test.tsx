@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // The Uplight picker: brand rows, morphing hardware stage, s1.edm.sh's old #/ links, the running install's
 // way back, LastRun, Clarity links, phone layout, APK download at every width, and search keeping selection steady.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -235,9 +237,31 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
       expect(document.activeElement).toBe(trigger);
 
-      // Selecting a tablet or Any tablet or phone shows the inline APK control directly.
+      // Moving focus outside the link and popover (e.g. Shift+Tab) closes the popover (#4).
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const undoLink = screen.getByRole('link', { name: 'Undo an install' });
+      act(() => { undoLink.focus(); });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+
+      // Choosing a build in the popover preserves the build and moves focus to the inline control on shrink, and preserves on Pixel Tablet (#2).
+      fireEvent.click(trigger);
+      const popSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      popSelect.focus();
+      fireEvent.change(popSelect, { target: { value: '3' } });
+      expect(popSelect.value).toBe('3');
+      media.setCompact(true);
+      const inlineSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      expect(inlineSelect.value).toBe('3');
+      expect(document.activeElement).toBe(inlineSelect);
+
+      // Switching back to desktop and picking Pixel Tablet keeps the chosen build too.
+      media.setCompact(false);
+      fireEvent.change(screen.getByRole('combobox', { name: 'Android APK build' }), { target: { value: '2' } });
       fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
-      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      const tabletSelect = screen.getByRole('combobox', { name: 'Android APK build' }) as HTMLSelectElement;
+      expect(tabletSelect.value).toBe('2');
       expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
 
       // Still works identically without WebUSB.
@@ -252,6 +276,15 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
     } finally {
       if (origUsb) Object.defineProperty(navigator, 'usb', origUsb);
+    }
+  });
+
+  it('scopes html scroll-padding-bottom strictly to pages containing the picker (#6)', () => {
+    const css = readFileSync(join(process.cwd(), 'src/components/Picker.module.css'), 'utf8');
+    const blocks = [...css.matchAll(/([^{}\r\n]+)\s*\{\s*scroll-padding-bottom:/g)].map((m) => m[1]!.trim());
+    expect(blocks.length).toBeGreaterThanOrEqual(2);
+    for (const sel of blocks) {
+      expect(sel).toBe(':global(html):has(.page)');
     }
   });
 
@@ -459,5 +492,33 @@ describe('DeviceMorphStage reduced-motion and image error resilience', () => {
     fireEvent.error(img);
     expect(img.style.opacity).toBe('0');
     expect(img.style.visibility).toBe('hidden');
+  });
+
+  it('keeps an undecoded image hidden even if it becomes the outgoing screen during a rapid switch (#7)', () => {
+    const origDecode = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'decode');
+    const pending = new Promise<void>(() => {});
+    Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: () => pending });
+    try {
+      const s1 = FRAMES.find((f) => f.id === 'aqara-s1-plus')!;
+      const mirror = FRAMES.find((f) => f.id === 'lululemon-mirror')!;
+      const square = FRAMES.find((f) => f.id === 'shelly-wall-display-x1i')!;
+
+      const { rerender, container } = render(<DeviceMorphStage design={s1} />);
+      // Switch to Mirror before S1 has decoded: S1 becomes outgoingImg and must remain opacity 0.
+      rerender(<DeviceMorphStage design={mirror} />);
+      const imgs = [...container.querySelectorAll('img')];
+      expect(imgs.length).toBeGreaterThanOrEqual(2);
+      for (const el of imgs) {
+        expect(el.style.opacity).toBe('0');
+      }
+      // Switch again to Square while Mirror is also undecoded: both outgoing and incoming stay opacity 0.
+      rerender(<DeviceMorphStage design={square} />);
+      for (const el of container.querySelectorAll('img')) {
+        expect(el.style.opacity).toBe('0');
+      }
+    } finally {
+      if (origDecode) Object.defineProperty(HTMLImageElement.prototype, 'decode', origDecode);
+      else delete (HTMLImageElement.prototype as unknown as { decode?: unknown }).decode;
+    }
   });
 });

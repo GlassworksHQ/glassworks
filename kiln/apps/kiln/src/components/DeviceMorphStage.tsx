@@ -74,6 +74,8 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
   targetPoseRef.current = targetPose;
   const activeScreenRef = useRef<string | undefined>(shown ? RENDERS[shown.id] : undefined);
   activeScreenRef.current = shown ? RENDERS[shown.id] : undefined;
+  const outgoingScreenRef = useRef<string | undefined>(outgoingId ? RENDERS[outgoingId] : undefined);
+  outgoingScreenRef.current = outgoingId ? RENDERS[outgoingId] : undefined;
 
   const isScreenReady = (src: string | undefined): boolean => {
     if (!src) return false;
@@ -112,9 +114,11 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
 
     const oldImg = oldImgRef.current;
     if (oldImg) {
-      const oldFailed = imgStateRef.current.get(oldImg.getAttribute('src') ?? '') === 'failed';
-      oldImg.style.opacity = oldFailed ? '0' : String(f.oldScreenOpacity);
+      const oldSrc = outgoingScreenRef.current ?? oldImg.getAttribute('src') ?? undefined;
+      const oldFailed = oldSrc ? imgStateRef.current.get(oldSrc) === 'failed' : false;
+      const oldReady = isScreenReady(oldSrc);
       oldImg.style.visibility = oldFailed ? 'hidden' : '';
+      oldImg.style.opacity = oldReady ? String(f.oldScreenOpacity) : '0';
     }
 
     const newImg = newImgRef.current;
@@ -325,7 +329,28 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
               className={s.render}
               src={outgoingScreen}
               alt=""
-              style={{ opacity: initialFrame?.oldScreenOpacity ?? 0 }}
+              onLoad={(e) => {
+                const img = e.currentTarget;
+                const finish = () => {
+                  imgStateRef.current.set(outgoingScreen, 'ready');
+                  const engine = engineRef.current;
+                  if (engine && outgoingScreenRef.current === outgoingScreen) applyFrame(engine.snapshot());
+                };
+                if (typeof img.decode === 'function') {
+                  void img.decode().then(finish, finish);
+                } else {
+                  finish();
+                }
+              }}
+              onError={() => {
+                imgStateRef.current.set(outgoingScreen, 'failed');
+                const engine = engineRef.current;
+                if (engine && outgoingScreenRef.current === outgoingScreen) applyFrame(engine.snapshot());
+              }}
+              style={{
+                opacity: isScreenReady(outgoingScreen) ? (initialFrame?.oldScreenOpacity ?? 0) : 0,
+                visibility: imgStateRef.current.get(outgoingScreen) === 'failed' ? 'hidden' : undefined,
+              }}
             />
           )}
           {activeScreen && (
