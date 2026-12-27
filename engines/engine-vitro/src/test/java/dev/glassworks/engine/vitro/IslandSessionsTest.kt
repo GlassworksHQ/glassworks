@@ -1787,7 +1787,19 @@ class IslandSessionsTest {
         val handed = old.handOff()!!
         WebIslandCardView(context(store, islands, dark = true, pages), LovelaceParser.parseCard(JSONObject(cardJson)), adopted = handed)
         assertEquals("the same page", 1, pages.size)
-        assertEquals("loads the island again", listOf(url, url), page.loads)
+        assertEquals(2, page.loads.size)
+        val replacement = page.loads.last()
+        assertTrue(replacement.startsWith("$url?"))
+        assertEquals(200, status(replacement))
+        val load = IslandLoad.of(page.view)!!
+        showWindow(activity.window.decorView)
+        activity.setContentView(page.view.parent as View)
+        load.locationChanged(url)
+        load.painted()
+        assertTrue("the previous document cannot uncover the new load", load.fill != null)
+        load.locationChanged(replacement)
+        load.painted()
+        assertEquals(null, load.fill)
     }
 
     @Test fun aHandedOffIslandWhoseSlotIsGoneClosesAndTheCardOpensANewPage() {

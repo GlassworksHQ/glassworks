@@ -46,7 +46,9 @@ internal class IslandPages(
         override fun onFirstPaint() {
             page?.view?.let { IslandLoad.of(it)?.painted() }
         }
-        override fun onLocationChange(url: String?) {}
+        override fun onLocationChange(url: String?) {
+            page?.view?.let { IslandLoad.of(it)?.locationChanged(url) }
+        }
         override fun redirect(url: String): String? = null
         // The island's page stays the island's: a card's link or `window.open` (a calendar event's link, an `<a
         // href>`) would load that site at card size with no way back. It opens as a native card's `url` action

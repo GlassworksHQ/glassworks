@@ -508,7 +508,7 @@ class WebIslandCardView(
                 addView(page.view, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, h))
                 val reload = kept == null || (!kept.loaded && url.isNotEmpty())
                 loading = IslandLoad.bind(page, reload)
-                if (reload) page.load(url)
+                if (reload) loading?.load(url)
                 if (kept != null) {
                     // Paused under the card before this one: setShown(true) shows it again.
                     pageActive = kept.active
@@ -620,7 +620,7 @@ class WebIslandCardView(
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> gestureAxis = AXIS_NONE
             }
         }
-        return super.dispatchTouchEvent(ev)
+        return super.dispatchTouchEvent(ev).also { if (it) loading?.touchConsumed(ev) }
     }
 
     /** The island's engine view may ask to keep every gesture; a vertical drag of an inline island is not its to keep. */
@@ -965,6 +965,7 @@ class WebIslandCardView(
     private var attachedOnce = false
 
     override fun onDetachedFromWindow() {
+        gestureAxis = AXIS_NONE
         loading?.detach()
         viewport.detach()
         viewTreeObserver.removeOnPreDrawListener(placeWatch)

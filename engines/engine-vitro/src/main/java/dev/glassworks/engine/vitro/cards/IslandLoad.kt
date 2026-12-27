@@ -41,14 +41,15 @@ internal class IslandFill(val color: Int) {
 }
 
 /** Cold paint belongs to the page, including while it is parked between two builds. Main thread. */
-internal class IslandLoad private constructor(private val page: Page) {
+internal class IslandLoad private constructor(private val page: Page, private val attempt: Int) {
+    private var awaitingLocation: String? = null
     private val view get() = page.view
     private val card get() = view.parent as? WebIslandCardView
     private var painted = false
     private var surfaceShown = (LoadWhenSized.surfaceIn(view)?.visibility ?: View.VISIBLE) == View.VISIBLE
     private var remaining = STALLED_MS
     private var started = 0L
-    private val stalled = Runnable { painted() }
+    private val stalled = Runnable { finish() }
     private var accessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
     private var focusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
     private var blockedGesture = false
@@ -85,7 +86,24 @@ internal class IslandLoad private constructor(private val page: Page) {
         }
     }
 
+    /** A second load of a parked slot can race the first document's paint. Give the replacement
+     * a distinct location and wait for Gecko to commit it before accepting its paint. */
+    fun load(url: String) {
+        val target = if (attempt == 1) url else "$url?vitro_load=$attempt"
+        if (attempt > 1) awaitingLocation = target
+        page.load(target)
+    }
+
+    fun locationChanged(url: String?) {
+        if (url == awaitingLocation) awaitingLocation = null
+    }
+
     fun painted() {
+        if (awaitingLocation != null) return
+        finish()
+    }
+
+    private fun finish() {
         // Gecko may send its only content paint behind HA. Remember it for the next surface show.
         if (painted) return
         painted = true
@@ -142,11 +160,15 @@ internal class IslandLoad private constructor(private val page: Page) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 blockedGesture = blocksInput
-                downTime = if (blockedGesture) null else event.downTime
+                downTime = null
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> downTime = null
         }
         return blocksInput || blockedGesture
+    }
+
+    fun touchConsumed(event: MotionEvent) {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) downTime = event.downTime
     }
 
     /** Keep reporting unhandled keys to the host, including Back. Never send half a press to the page. */
@@ -212,7 +234,14 @@ internal class IslandLoad private constructor(private val page: Page) {
         tile = null
     }
 
+    private fun resetInput() {
+        blockedGesture = false
+        downTime = null
+        blockedKeys.clear()
+    }
+
     fun detach() {
+        resetInput()
         val owner = card ?: return
         uncover(owner)
         shrink?.let {
@@ -225,9 +254,7 @@ internal class IslandLoad private constructor(private val page: Page) {
     fun leave(release: Boolean = false) {
         card?.let(::uncover)
         endWaiting()
-        blockedGesture = false
-        downTime = null
-        blockedKeys.clear()
+        resetInput()
         if (release) view.setTag(R.id.vitro_island_load, null)
     }
 
@@ -237,8 +264,9 @@ internal class IslandLoad private constructor(private val page: Page) {
         fun of(view: View) = view.getTag(R.id.vitro_island_load) as? IslandLoad
 
         fun bind(page: Page, reload: Boolean): IslandLoad {
-            if (!reload) of(page.view)?.let { return it }
-            return IslandLoad(page).also { page.view.setTag(R.id.vitro_island_load, it) }
+            val previous = of(page.view)
+            if (!reload && previous != null) return previous
+            return IslandLoad(page, (previous?.attempt ?: 0) + 1).also { page.view.setTag(R.id.vitro_island_load, it) }
         }
 
         /** IslandSurfaces can hide a page before its card exists, or while the page is parked. */

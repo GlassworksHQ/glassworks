@@ -398,6 +398,40 @@ class IslandBackdropTest {
         assertEquals(listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP), touches.takeLast(2))
     }
 
+    @Test fun anUnclaimedDownAndAnOldAttachmentCannotCancelAnotherGesture() {
+        val card = WebIslandCardView(context(), lockCard())
+        val root = object : FrameLayout(activity) {
+            var released = 0
+            override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
+                if (!disallowIntercept) released++
+                super.requestDisallowInterceptTouchEvent(disallowIntercept)
+            }
+        }
+        activity.setContentView(root)
+        root.addView(card, 320, 160)
+        idle()
+        val browser = card.getChildAt(0)
+        IslandLoad.of(browser)!!.painted()
+        fun down(): Boolean {
+            val event = MotionEvent.obtain(10, 10, MotionEvent.ACTION_DOWN, 40f, 40f, 0)
+            return try { card.dispatchTouchEvent(event) } finally { event.recycle() }
+        }
+        assertFalse(down())
+        root.released = 0
+        card.showWaitingError("late")
+        assertEquals(0, root.released)
+        card.dispatchKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_A))
+        card.scriptArrived()
+        browser.setOnTouchListener { _, _ -> true }
+        assertTrue(down())
+        root.removeView(card)
+        root.addView(card, 320, 160)
+        root.released = 0
+        assertFalse(IslandLoad.of(browser)!!.interceptKey(android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_A)))
+        card.showWaitingError("late")
+        assertEquals(0, root.released)
+    }
+
     @Test fun aTimeoutBeforeThePostedCallbackDoesNotFlashOnShow() {
         val card = WebIslandCardView(context(), lockCard())
         show(card)
