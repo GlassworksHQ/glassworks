@@ -36,7 +36,7 @@ private val T = Catalog("shards")
  * - **Checking it:** the list is only a hint. The package is downloaded once and verified as an install does
  *   ([ShardStore.stage]: signed, by the key the shard is pinned to, for this panel, newer), then dropped. What's kept is
  *   a catalog entry with that copy's SHA-256, so an install takes those bytes and no others ([CatalogInstaller]).
- *   A version this panel can't take is remembered too, until Glassworks or Android changes.
+ *   A version this panel can't take is remembered too, until its shard SDK or Android version changes.
  * - **Installing** from Home Assistant needs nobody at the panel, as the app's update doesn't. A version that uses more
  *   than the installed one is shown there, and installs only from the Shards page.
  *
@@ -197,7 +197,7 @@ class OfficialUpdates(
             val size = staged.file.length()
             val listed = catalog.entry(id)
             return OfficialCatalog.Entry(
-                id, m.name, listed?.description ?: m.name, version, m.publisher, m.apiVersion, m.minApp, m.minSdk, m.abis, m.uses,
+                id, m.name, listed?.description ?: m.name, version, m.publisher, m.apiVersion, m.minSdk, m.abis, m.uses,
                 listed?.requires.orEmpty().filter { it in m.uses }, staged.publisher.fingerprint, listed?.license ?: "MIT",
                 listed?.source ?: "https://github.com/${Releases.REPO}",
                 OfficialCatalog.Gwp(url, ByteArray(32) { i -> staged.sha256.substring(2 * i, 2 * i + 2).toInt(16).toByte() }, size),
@@ -215,7 +215,11 @@ class OfficialUpdates(
     private fun found(id: String): OfficialCatalog.Entry? {
         val text = prefs.getString("$id.$ENTRY", null) ?: return null
         return try {
-            OfficialCatalog.parse(text, official = { fp -> store.installed(id)?.publisher?.let { official(it) && it.fingerprint == fp } == true }).entry(id)
+            OfficialCatalog.parse(
+                text,
+                official = { fp -> store.installed(id)?.publisher?.let { official(it) && it.fingerprint == fp } == true },
+                allowRetired = true,
+            ).entry(id)
         } catch (e: OfficialCatalog.Refused) {
             EspHomeLog.w("Shard $id's kept update left out: ${e.message}")
             null
@@ -237,7 +241,7 @@ class OfficialUpdates(
     private fun save(e: OfficialCatalog.Entry) {
         val gwp = e.gwp!!
         val o = JSONObject().put("id", e.id).put("name", e.name).put("description", e.description).put("version", e.version)
-            .put("publisher", e.publisher).put("apiVersion", e.apiVersion).put("minApp", e.minApp).put("minSdk", e.minSdk)
+            .put("publisher", e.publisher).put("apiVersion", e.apiVersion).put("minSdk", e.minSdk)
             .put("abis", JSONArray(e.abis)).put("uses", JSONArray(e.uses)).put("requires", JSONArray(e.requires)).put("key", e.key)
             .put("license", e.license).put("source", e.source)
             .put("gwp", JSONObject().put("url", gwp.url).put("sha256", Releases.hex(gwp.sha256)).put("size", gwp.size))
@@ -247,11 +251,11 @@ class OfficialUpdates(
 
     private fun forget(id: String) = prefs.edit().remove("$id.$ENTRY").apply()
 
-    /** Copies of [id] refused by this Glassworks on this Android; another one may take them. */
+    /** Copies of [id] refused by this shard SDK on this Android; another one may take them. */
     private fun refused(id: String): Set<String> =
         prefs.getStringSet("$id.$REFUSED", null).orEmpty().filterTo(HashSet()) { it.endsWith(PANEL_SEPARATOR + panelKey) }
 
-    private val panelKey = "${panel.appVersion}/${panel.sdkInt}"
+    private val panelKey = "${panel.apiVersion}/${panel.sdkInt}"
 
     // ------------------------------------------------------------------ Home Assistant
 

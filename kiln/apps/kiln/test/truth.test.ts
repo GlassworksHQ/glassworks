@@ -8,6 +8,7 @@ import { translator, type Catalog } from '@glassworks/i18n';
 import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
 import { kilnFrame as dahuaFrame } from '@glassworks/dahua-vth5341g-installer/kiln';
 import { kilnFrame as mirror11Frame } from '@glassworks/lululemon-mirror-1.1-installer/kiln';
+import { GLASS_PANES_IMAGE, GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE } from '@glassworks/lululemon-mirror-installer';
 import { kilnFrame as x1iFrame } from '@glassworks/shelly-wall-display-x1i-installer/kiln';
 import { kilnFrame as x2iFrame } from '@glassworks/shelly-wall-display-x2i-installer/kiln';
 import { kilnFrame as xlFrame } from '@glassworks/shelly-wall-display-xl-installer/kiln';
@@ -25,7 +26,7 @@ import { kilnText } from '../src/i18n/kiln';
 import { ENGLISH, madeFrom, upperFirst } from '../src/i18n/made';
 import { explain, type Written } from '../src/wizard/explain';
 import { firingSteps, initial, milestones, reduce, type Action, type Changed, type Flow, type WizardState } from '../src/wizard/state';
-import { backupHint, backupTruth, canProveOriginal, failureAdvice, firingSafetyNote, type ClientOs, type TruthFrame } from '../src/wizard/truth';
+import { appStageTruth, backupHint, backupTruth, canProveOriginal, choiceTruth, doneTitle, failureAdvice, firingSafetyNote, imageStageTruth, onDeviceStageTruth, undoTruth, usbStageTruth, type ClientOs, type TruthFrame } from '../src/wizard/truth';
 import { frame as s1PlusFrame } from './s1-frame';
 
 const run = (s: WizardState, ...as: Action[]) => as.reduce(reduce, s);
@@ -643,5 +644,187 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
     // flows × written × earlier × backups × frames × 8 languages, at the least
     expect(checked).toBeGreaterThanOrEqual(2 * 3 * 4 * BACKUPS.length * FRAMES.length * 8);
     expect(violations).toEqual([]);
+  });
+});
+
+describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and choiceTruth', () => {
+  it.each(FRAMES)('$label: undoTruth reports stageAside, primaryAction, panelAlreadyChanged, and labelAsOriginal accurately', ({ frame, provesOriginal }) => {
+    // 1. Clean Undo with no saved backup
+    const noBackup = run(initial('undo'), { type: 'go', screen: 'undo', flow: 'undo' });
+    const tNone = undoTruth(noBackup, frame);
+    expect(tNone.stageAside).toBe('missing');
+    expect(tNone.primaryAction).toBe('choose-file');
+    expect(tNone.usable).toBe(false);
+    expect(tNone.panelAlreadyChanged).toBe(false);
+    expect(tNone.labelAsOriginal).toBe(false);
+
+    // 2. Saved browser backup ready on Step 1 (before checkRestorable runs -> never claims original yet)
+    const ready = run(noBackup, { type: 'undo', patch: { source: 'browser', ready: true, inBrowser: 'b · 2 files' } });
+    const tReady = undoTruth(ready, frame);
+    expect(tReady.stageAside).toBe('kept');
+    expect(tReady.primaryAction).toBe('continue');
+    expect(tReady.usable).toBe(true);
+    expect(tReady.labelAsOriginal).toBe(false);
+
+    // 3. Verified backup on Remove Glassworks (Step 2) -> original ONLY on frames that prove original
+    const onRemove = run(ready, { type: 'go', screen: 'undo-remove', flow: 'undo' });
+    const tRemove = undoTruth(onRemove, frame);
+    expect(tRemove.stageAside).toBe('kept');
+    expect(tRemove.labelAsOriginal).toBe(provesOriginal);
+
+    // 4. Refused backup unlocked -> stageAside is 'none' (never "No copy yet"), primaryAction is choose-file
+    const refused = run(ready, {
+      type: 'undo',
+      patch: { note: { kind: 'err', title: kilnText('explain.backupRefused.title'), sub: 'Missing boot.' } },
+    });
+    const tRefused = undoTruth(refused, frame);
+    expect(tRefused.refused).toBe(true);
+    expect(tRefused.usable).toBe(false);
+    expect(tRefused.stageAside).toBe('none');
+    expect(tRefused.primaryAction).toBe('choose-file');
+
+    // 5. Refused backup locked -> primaryAction is by-hand, panelAlreadyChanged is true, eyebrow is 'changed' when appsBack is false
+    const lockedRefused = run(refused, { type: 'undo', patch: { locked: true, appsBack: false } });
+    const tLockedRef = undoTruth(lockedRefused, frame);
+    expect(tLockedRef.panelAlreadyChanged).toBe(true);
+    expect(tLockedRef.primaryAction).toBe('by-hand');
+    expect(tLockedRef.appsBack).toBe(false);
+    expect(tLockedRef.eyebrow).toBe('changed');
+
+    // 5b. Locked with appsBack true -> eyebrow is 'apps-done'
+    const lockedAppsDone = run(ready, { type: 'undo', patch: { locked: true, appsBack: true } });
+    const tLockedDone = undoTruth(lockedAppsDone, frame);
+    expect(tLockedDone.panelAlreadyChanged).toBe(true);
+    expect(tLockedDone.appsBack).toBe(true);
+    expect(tLockedDone.eyebrow).toBe('apps-done');
+
+    // 5c. Bad file + unreadable browser backup -> fileButtonInNote stays false (card already renders the one file button)
+    const badFileAndUnreadable = run(noBackup, {
+      type: 'undo',
+      patch: {
+        source: 'file',
+        file: 'broken.zip',
+        ready: false,
+        note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Unreadable' },
+      },
+    });
+    const tBoth = undoTruth(badFileAndUnreadable, frame);
+    expect(tBoth.badFile).toBe(true);
+    expect(tBoth.unreadable).toBe(true);
+    expect(tBoth.fileButtonInNote).toBe(false);
+
+    // 5d. Unreadable browser backup with no file card -> fileButtonInNote is true
+    const unreadableOnly = run(noBackup, {
+      type: 'undo',
+      patch: {
+        ready: false,
+        note: { kind: 'err', title: kilnText('undo.browserBackup.title'), sub: 'Unreadable' },
+      },
+    });
+    expect(undoTruth(unreadableOnly, frame).fileButtonInNote).toBe(true);
+
+    // 6. Earlier write (e.g. loader-only install tried) -> panelAlreadyChanged is true (never "Nothing written yet")
+    const earlierWrite = run(noBackup, { type: 'changed', by: 'written' });
+    expect(undoTruth(earlierWrite, frame).panelAlreadyChanged).toBe(true);
+    expect(undoTruth(earlierWrite, frame).eyebrow).toBe('changed');
+  });
+
+  it('Mirror 1.1 Undo firingSteps, milestones, and doneTitle stay neutral (never say "original")', () => {
+    const u = run(
+      initial('undo'),
+      { type: 'start', flow: 'undo', now: 0 },
+      { type: 'progress', p: { overall: 0.5, phase: 'flash', phasePct: 0.5, title: 'Restoring', sub: '' } },
+    );
+    const m11Steps = firingSteps(u, mirror11Frame.short, false, canProveOriginal(mirror11Frame));
+    const m11Log = milestones(u, mirror11Frame.short, false, canProveOriginal(mirror11Frame));
+    expect(m11Steps[2]?.text).toBe('Restore and verify your backup');
+    expect(m11Log.at(-1)?.text).toBe('Restoring your backup');
+    expect(m11Steps.every((row) => !/original/i.test(row.text))).toBe(true);
+    expect(m11Log.every((row) => !/original/i.test(row.text))).toBe(true);
+
+    const s1Steps = firingSteps(u, s1PlusFrame.short, false, canProveOriginal(s1PlusFrame));
+    expect(s1Steps[2]?.text).toBe('Restore and verify your original software');
+
+    const undoDone = { title: kilnText('undo.restored.title') };
+    expect(doneTitle(undoDone, false, t, tx)).toBe('Your backup is restored.');
+    expect(doneTitle(undoDone, true, t, tx)).toBe('Original software is restored.');
+  });
+
+  it('choiceTruth derives keepsSystem and stageAside from Mirror recipe flags and from recipe', () => {
+    expect(choiceTruth(GLASSWORKS_IN_PLACE)).toEqual({ keepsSystem: true, community: false, stageAside: 'kept' });
+    expect(choiceTruth(GLASSWORKS_IMAGE)).toEqual({ keepsSystem: false, community: false, stageAside: 'missing' });
+    expect(choiceTruth(GLASS_PANES_IMAGE)).toEqual({ keepsSystem: false, community: true, stageAside: 'missing' });
+
+    // Coming from in-place keeps the normal plate behavior
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASSWORKS_IN_PLACE).stageAside).toBe('kept');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASSWORKS_IN_PLACE).stageAside).toBe('missing');
+
+    // Coming from a replace or community image: lululemon's system is already gone -> never show a plate
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASS_PANES_IMAGE, GLASSWORKS_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IN_PLACE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASSWORKS_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+    expect(choiceTruth(GLASS_PANES_IMAGE, GLASS_PANES_IMAGE).stageAside).toBe('none');
+  });
+
+  it('imageStageTruth, appStageTruth, usbStageTruth, and onDeviceStageTruth enforce stage & backup-plate honesty', () => {
+    const baseImg = {
+      screen: 'confirm' as const,
+      round: 1 as const,
+      connecting: false,
+    };
+    // Confirm before restore point is saved -> never claims "Your original"
+    // keep: its dashboard until Kiln restarts it, then a dark screen
+    for (const key of [undefined, { state: 'reading', at: 0 }, { state: 'reading', at: 1 }, { state: 'unreachable', why: 'no-adb' }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'awake' });
+    }
+    for (const key of [{ state: 'reading', at: 2 }, { state: 'held', fingerprint: 'ae21' }, { state: 'none' }, { state: 'unreachable', why: 'old-app', restarted: true }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'dark', lamp: 'warm' });
+    }
+    expect(imageStageTruth(baseImg, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    // Restore point saving vs ready vs error
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'saving', digest: null, downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'missing', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'ready', digest: 'abc', downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'kept', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'error', digest: null, downloaded: false, error: 'e', filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: true });
+
+    // Point 1: adb first connect after write always shows a dark screen (never Welcome to Glassworks)
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+    expect(imageStageTruth({ ...baseImg, screen: 'adb' }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'warm' });
+
+    // Point 4: community image screens (choose, download, confirm, adb, done) show dark screen, never Glassworks dashboard; working keeps stack empty
+    for (const screen of ['choose', 'download', 'confirm', 'adb', 'done'] as const) {
+      expect(imageStageTruth({ ...baseImg, screen }, GLASS_PANES_IMAGE)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    }
+    expect(imageStageTruth({ ...baseImg, screen: 'working', work: { step: 'flash-system', x: 0.5 } }, GLASS_PANES_IMAGE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+
+    // Point 5: in-place undo refused or start with undo.error never shows "No copy yet"
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', refused: 'bad' } }, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: true, aside: 'none' });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'start', error: 'read failed' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'none', off: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'undo', undo: { at: 'done' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', undoReturn: 'done', off: false });
+
+    // Point 6: Mirror keeps panel drawing on image/download/keep/restarted fastboot/adb; by-hand fastboot uses RecoveryStage
+    expect(imageStageTruth({ ...baseImg, screen: 'image' }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'keep' }, GLASSWORKS_IMAGE)).toMatchObject({ kind: 'panel', screen: 'awake' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', restarted: true }, GLASSWORKS_IMAGE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark' });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot' }, GLASSWORKS_IN_PLACE, undefined, true)).toEqual({ kind: 'recovery', off: false, wait: false });
+    expect(imageStageTruth({ ...baseImg, screen: 'fastboot', fastboot: { ok: false, checks: [], userdataBytes: 0, info: [] } }, GLASSWORKS_IN_PLACE, undefined, true)).toMatchObject({ kind: 'panel', screen: 'dark', lamp: 'off' });
+
+    // Points 2 & 3: app-only & USB install lights ONLY top (Glassworks) plate; app-only & USB undo never shows silver plate / "Your original"
+    expect(appStageTruth({ screen: 'off', flow: 'install' })).toEqual({ kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'install' })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(appStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'install', granted: { grants: [], silentUpdates: { state: 'allowed', line: '' } } })).toEqual({ kind: 'stack', ember: [0, 0, 1], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'working', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'undo' })).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
+    expect(usbStageTruth({ screen: 'done', flow: 'install' })).toEqual({ kind: 'panel', screen: 'awake', lamp: 'cool', aside: 'none' });
+
+    // Point 6: on-device keeps one consistent device drawing and varies only the lamp
+    expect(onDeviceStageTruth('device', false)).toEqual({ lamp: 'warm', coolTop: false });
+    expect(onDeviceStageTruth('too-old', false)).toEqual({ lamp: 'off', coolTop: false });
+    expect(onDeviceStageTruth('setup', false)).toEqual({ lamp: 'cool', coolTop: true });
+    expect(onDeviceStageTruth('get', true)).toEqual({ lamp: 'off', coolTop: false });
   });
 });

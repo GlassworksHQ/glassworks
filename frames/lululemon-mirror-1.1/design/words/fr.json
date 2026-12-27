@@ -52,13 +52,13 @@
     "undo": {
       "factory": {
         "title": "Restaurer le démarrage d’origine du Mirror",
-        "detail": "Restaure ton boot_b sauvegardé et efface l’environnement U-Boot de 4 Kio à 0x400000, pour que l’U-Boot d’origine redémarre sur boot_a intact. (Pour retrouver les userdata d’usine d’avant l’installation, restaure ta sauvegarde eMMC complète via ums 0 mmc 2.)",
-        "restored": "Ton Mirror redémarre sur le Mirror OS d’origine via boot_a intact."
+        "detail": "Remet en place le logiciel de démarrage de ta sauvegarde pour que le Mirror redémarre sur son propre système. Les données de tes applis restent intactes sauf si tu restaures une sauvegarde eMMC complète à la main.",
+        "restored": "Ton Mirror redémarre sur son propre système."
       },
       "keep": {
         "title": "Réactiver les applis Mirror et restaurer le démarrage",
-        "detail": "Réactive les 8 applis Mirror d’origine, supprime Glassworks, restaure boot_b et efface l’environnement U-Boot de 4 Kio à 0x400000.",
-        "restored": "Ton Mirror redémarre sur le Mirror OS d’origine avec ses applis d’origine activées."
+        "detail": "Réactive les applis propres au Mirror, supprime Glassworks et remet en place le logiciel de démarrage de ta sauvegarde.",
+        "restored": "Ton Mirror redémarre sur son propre système avec ses applis activées."
       },
       "giveBack": {
         "lede": "Laisse le Mirror allumé et branché en USB. Kiln réactive les applis Mirror et supprime Glassworks avant de restaurer boot_b et d’effacer l’environnement U-Boot.",

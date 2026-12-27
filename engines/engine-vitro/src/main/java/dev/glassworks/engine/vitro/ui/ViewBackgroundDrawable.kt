@@ -48,7 +48,7 @@ internal class ViewBackgroundDrawable(
     private val imagePaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
         alpha = (this@ViewBackgroundDrawable.style.opacity * 255f).roundToInt().coerceIn(0, 255)
     }
-    private val shader: BitmapShader? = if (style.repeatX || style.repeatY) {
+    private val shader: BitmapShader? = if (!bitmap.isRecycled && (style.repeatX || style.repeatY)) {
         BitmapShader(
             bitmap,
             if (style.repeatX) Shader.TileMode.REPEAT else Shader.TileMode.CLAMP,
@@ -66,6 +66,11 @@ internal class ViewBackgroundDrawable(
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
+        if (bitmap.isRecycled) {
+            hasDrawRect = false
+            drawnRectForTests.setEmpty()
+            return
+        }
         val w = bounds.width().toFloat()
         val h = bounds.height().toFloat()
         val bw = bitmap.width.toFloat()

@@ -15,6 +15,8 @@ import { PROBLEM_LIMITS, cleanProblem, problemGithubForm, problemIssueOf, proble
 import { problemDemo } from './demo';
 import type { Diagnostic } from './diagnostics';
 import { CopyReport, ReportPreview } from './CopyReport';
+import { BackButton } from '../components/Nav';
+import d from '../components/DialogSheet.module.css';
 import './report.css';
 
 type Stage = 'form' | 'preview' | 'sending' | 'sent' | 'error';
@@ -84,7 +86,7 @@ export function ProblemSheet({ prefill, transport = routeTransport, start = 'for
         <div className="report-foot">
           <a className="btn ember" href={github} target="_blank" rel="noreferrer">{t('report.githubInstead')}</a>
           <CopyReport {...problemPreviewOf(f)} />
-          <button type="button" className="link" onClick={() => { setStage('preview'); }}>{t('common.back')}</button>
+          <BackButton go={{ run: () => { setStage('preview'); } }} label={t('common.back')} />
         </div>
       </>
     );
@@ -179,7 +181,7 @@ export function ReportProblem({ where, browser, transport, demos = true, diagnos
       <Dialog.Trigger className="link report-problem">{label ?? <><Flag />{t('problem.title')}</>}</Dialog.Trigger>
       <Dialog.Portal>
         <Dialog.Overlay className="overlay" />
-        <Dialog.Content className="sheet report" onOpenAutoFocus={(e) => {
+        <Dialog.Content className={`sheet report ${d.sheet}`} onOpenAutoFocus={(e) => {
           const first = (e.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-first]');
           if (first) { e.preventDefault(); first.focus(); }
         }}>

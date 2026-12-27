@@ -48,7 +48,7 @@ describe('the simulated panel', () => {
       const restore = s.connectFel();
       await ask('fastboot');
       await restore;
-      expect(st().done?.title).toBe('Original software restored');
+      expect(st().done?.title).toBe('Original software is restored.');
     } finally {
       s.close();
     }

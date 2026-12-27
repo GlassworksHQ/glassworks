@@ -646,10 +646,6 @@
   border-color: transparent;
 }
 
-.connectFoot :global(.btn.back svg) {
-  display: none;
-}
-
 .connectFoot :global(.usual) {
   color: var(--muted);
   font-size: 14px;
@@ -775,8 +771,140 @@
   color: var(--muted);
 }
 
+/* ---- Undo & Remove screens (u0..u4): backup status card, calm action row, quiet bottom row ---- */
+.undoBackupCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 16px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+
+.undoBackupInfo {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 4px;
+}
+
+.undoBackupHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.undoBackupHead b {
+  font-weight: 500;
+  font-size: 15.5px;
+  color: var(--fg);
+}
+
+.undoBackupBtns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.undoNoteAct {
+  margin-top: 10px;
+}
+
+.undoActs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin-top: 8px;
+}
+
+.undoContinueHint {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.undoFootRow {
+  padding-top: 18px;
+}
+
+.footRow :global(.btn.back),
+.undoFootRow :global(.btn.back) {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.footRow :global(.btn.back:hover),
+.undoFootRow :global(.btn.back:hover) {
+  color: var(--fg);
+}
+
+.undoCliBox {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--edge);
+  background: var(--glass);
+}
+
+.undoCliBox code {
+  word-break: break-word;
+}
+
+.undoFootWrap :global(.foot) {
+  padding-top: 14px;
+}
+
+.undoFootWrap :global(.foot .btn.back) {
+  border: 0;
+  background: none;
+  padding: 6px 0;
+  min-height: 36px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.undoFootWrap :global(.foot .btn.back:hover) {
+  color: var(--fg);
+}
+
 /* ---- Mobile tweaks ---- */
 @media (max-width: 860px) {
+  .undoBackupCard {
+    flex-wrap: wrap;
+  }
+
+  .undoActs {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .undoActs :global(.btn) {
+    width: 100%;
+  }
+
+  .undoActs .quietLink,
+  .undoContinueHint {
+    align-self: center;
+    text-align: center;
+  }
+
   .connectActs {
     flex-direction: column;
     align-items: stretch;

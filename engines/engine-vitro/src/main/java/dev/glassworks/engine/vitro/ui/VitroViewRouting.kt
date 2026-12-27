@@ -12,10 +12,13 @@ import android.view.View.OnAttachStateChangeListener
 import android.view.View.OnLayoutChangeListener
 import android.view.View.VISIBLE
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.FrameLayout.LayoutParams
+import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.CardInBrowser
+import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -179,8 +182,7 @@ internal class BuiltView(
 )
 
 /** Resolves [viewCfg]'s effective theme against the dashboard's theme catalog, mode and user theme. */
-internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme =
-    ThemeResolver.resolve(themeCatalog, darkMode, viewCfg.theme ?: userThemeName, viewCfg.background, viewCfg.backgroundObject)
+internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme = viewTheme(viewCfg)
 
 /**
  * Builds view [index]'s tree and attaches it to [contentHost] (and any pinned cards to [overlayLayer]) under [theme],
@@ -590,3 +592,65 @@ internal fun VitroView.clearOverlay() {
 
 internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =
     backdropController.apply(theme, viewRoot)
+
+internal fun VitroView.buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
+    if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
+
+    val scroll = ViewportCull.Scroller(context).apply {
+        isFillViewport = true
+        isVerticalScrollBarEnabled = false
+    }
+    val widthDp = viewport.widthDp
+
+    val layoutCard = view.layoutCardType
+    val container: View = when {
+        view.isSectionsLayout -> buildSectionsView(view, ctx)
+        view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp).also { rebuildWhenOther(it, scheduler.buildingIndex) { viewport.widthDp >= 760 } }
+        // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
+        layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
+            // A pinned card (card-mod `position: fixed`) goes to the overlay. Its host stays in the layout as an
+            // empty slot, as in HA: a grid cell, or a place (and its card size) in the column placement.
+            // A hidden card's slot goes with it.
+            if (pinIfFixed(child, ctx)) {
+                wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx)
+            } else {
+                wrapVisibility(child, buildCard(child, ctx, false), ctx).also { v ->
+                    // Clarity sees each card by its index in the view's config (a layout-break builds nothing).
+                    clarity?.cardBuilt(scheduler.buildingIndex, view.cards.indexOfFirst { it === child }, child, v)
+                    startCamerasEarly(v)
+                }
+            }
+        })
+        else -> buildMasonryLayout(view.cards, ctx, widthDp)
+    }
+    // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
+    // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
+    val sectionsView = container as? SectionsViewLayout
+    val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
+    scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+        cull?.onScrolled()
+        sectionsView?.updateStickyFooter()
+        if (scroll === currentScroll()) idlePreparer.onUserActivity()
+    }
+    if (cull != null || sectionsView?.footer != null) {
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            cull?.onLayout()
+            sectionsView?.updateStickyFooter()
+        }
+    }
+    // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
+    val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
+        LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            // hui-masonry-view's `hui-view-badges` (hui-sidebar-view's too), `margin: 4px 8px`: on as many rows as they
+            // need, 8 px under the top (4 and 4) and 8 over the first card (4 and the card's own 4, which the cards' container has above them).
+            addView(buildBadgeBar(view.badges, ctx, wrap = true, side = px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
+            addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+    } else {
+        container
+    }
+    scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
+    return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
+}

@@ -53,13 +53,13 @@
     "undo": {
       "factory": {
         "title": "Ursprünglichen Boot des Mirror wiederherstellen",
-        "detail": "Stellt dein gesichertes boot_b wieder her und löscht die 4-KiB-U-Boot-Umgebung bei 0x400000, sodass das originale U-Boot wieder das unveränderte boot_a startet. (Um die Werks-userdata von vor der Installation wiederherzustellen, spiele dein vollständiges eMMC-Backup über ums 0 mmc 2 zurück.)",
-        "restored": "Dein Mirror startet über das unveränderte boot_a mit dem originalen Mirror OS neu."
+        "detail": "Spielt die Startsoftware aus deinem Backup zurück, damit der Mirror wieder sein eigenes System startet. Deine App-Daten bleiben erhalten, außer du spielst ein vollständiges eMMC-Backup von Hand zurück.",
+        "restored": "Dein Mirror startet wieder mit seinem eigenen System."
       },
       "keep": {
         "title": "Mirror-Apps wieder aktivieren und Boot wiederherstellen",
-        "detail": "Aktiviert alle 8 originalen Mirror-Apps wieder, entfernt Glassworks, stellt boot_b wieder her und löscht die 4-KiB-U-Boot-Umgebung bei 0x400000.",
-        "restored": "Dein Mirror startet mit dem originalen Mirror OS und seinen ursprünglichen Apps neu."
+        "detail": "Aktiviert die eigenen Apps des Mirror wieder, entfernt Glassworks und spielt die Startsoftware aus deinem Backup zurück.",
+        "restored": "Dein Mirror startet wieder mit seinem eigenen System und aktivierten Apps."
       },
       "giveBack": {
         "lede": "Lass den Mirror eingeschaltet und per USB angeschlossen. Kiln aktiviert die Mirror-Apps wieder und entfernt Glassworks, bevor es boot_b wiederherstellt und die U-Boot-Umgebung löscht.",

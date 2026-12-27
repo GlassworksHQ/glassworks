@@ -6,7 +6,7 @@ import { facts, unzip } from '../src/package.ts';
 import { difference, entry, type Check } from '../src/submit.ts';
 
 const check: Check = {
-  passed: true, id: 'doorbell', name: 'Doorbell', version: '1.2.0', publisher: 'Ada', key: 'aa bb', fingerprint: '3f2a 91c0', apiVersion: 1, minApp: '1.2.0', minSdk: 26, abis: [], uses: ['speaker'],
+  passed: true, id: 'doorbell', name: 'Doorbell', version: '1.2.0', publisher: 'Ada', key: 'aa bb', fingerprint: '3f2a 91c0', apiVersion: 1, minSdk: 26, abis: [], uses: ['speaker'],
 };
 const listing = { description: 'Rings.', category: 'doorbell', license: 'MIT', source: 'https://github.com/ada/doorbell-shard' };
 const gwp = { url: 'https://x', sha256: 'ab', size: 1 };
@@ -55,7 +55,7 @@ describe('the tools around a shard', () => {
 
   it("won't submit a release that isn't this folder's shard", () => {
     const { passed: _, key, fingerprint: __, ...manifest } = check;
-    const released = (changes: object = {}, signer = key) => zip({ 'icon.svg': '<svg/>', 'manifest.json': JSON.stringify({ format: 1, main: 'a.B', ...manifest, ...changes }), SIGNATURE: `GLASSWORKS-SHARD-SIGNATURE 1\nkey ${signer}\nend\n` });
+    const released = (changes: object = {}, signer = key) => zip({ 'icon.svg': '<svg/>', 'manifest.json': JSON.stringify({ format: 2, main: 'a.B', ...manifest, ...changes }), SIGNATURE: `GLASSWORKS-SHARD-SIGNATURE 1\nkey ${signer}\nend\n` });
     expect(facts(released()).key).toBe('aa bb');
     expect(difference(check, released())).toBeUndefined();
     expect(difference({ ...check, uses: ['network', 'speaker'] }, released({ uses: ['speaker', 'network'] }))).toBeUndefined();

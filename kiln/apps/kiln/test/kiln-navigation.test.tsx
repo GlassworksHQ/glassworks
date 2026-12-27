@@ -118,9 +118,9 @@ describe('the image flow', () => {
 });
 
 describe('Start over', () => {
-  it('is under the rail, and opens a dialog that says what starts again and what stays before it does anything', async () => {
+  it('is in the utility footer, and opens a dialog that says what starts again and what stays before it does anything', async () => {
     const { image } = await showImage('place-restore-point');
-    fireEvent.click(within(document.querySelector('.rail') as HTMLElement).getByRole('button', { name: 'Start over' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
     const dlg = screen.getByRole('dialog', { name: 'Start over?' });
     expect(dlg.textContent).toMatch(/Starts again.*setup helper again.*Where this install got to/);
     expect(dlg.textContent).toMatch(/Stays.*Your Wi-Fi and the app you picked.*What Kiln copied from the Mirror, saved in this browser/);
@@ -129,7 +129,7 @@ describe('Start over', () => {
     expect(dlg.querySelector('.btn.ember')).toBeNull();
     fireEvent.click(within(dlg).getByRole('button', { name: 'Keep going' }));
     expect(image.state).toMatchObject({ screen: 'restore-point', startingOver: false });
-    fireEvent.click(within(document.querySelector('.rail') as HTMLElement).getByRole('button', { name: 'Start over' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
     act(() => { fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Start over' })); });
     expect(image.state.screen).toBe('image');
   });
@@ -144,7 +144,7 @@ describe('resume', () => {
       .toEqual(['Choose Done', 'Prepare Done', 'Fastboot Done', 'Copy Done', 'Install Your turn']);
     expect(now()).toBe('Kiln has what it needs from the Mirror');
     expect(back()).toBeNull(); // resume has no Back: Continue, or a way out
-    expect([...foot().querySelectorAll('.btn')].map((b) => b.textContent)).toEqual(['Start over', 'Continue']);
+    expect([...foot().querySelectorAll('.btn')].map((b) => b.textContent)).toEqual(['Continue', 'Start over']);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(image.state).toMatchObject({ screen: 'fastboot', round: 2, resumed: undefined });
     expect(screen.getByRole('heading', { name: 'Fastboot mode once more' })).toBeTruthy();
@@ -161,11 +161,11 @@ describe('resume', () => {
 });
 
 describe('on a phone', () => {
-  it('the step bar says where you are, and Steps opens the whole rail with its links and actions', async () => {
+  it('the step trigger says where you are, and opens the whole rail with its links and actions', async () => {
     await showImage('place-restore-point');
-    const bar = document.querySelector('.stepbar') as HTMLElement;
-    expect(bar.textContent).toMatch(/Step 6 of 8Install/);
-    fireEvent.click(within(bar).getByRole('button', { name: 'Steps' }));
+    const steps = screen.getByRole('button', { name: /Step 6 of 8.*Install/ });
+    expect(steps.textContent).toBe('Step 6 of 8');
+    fireEvent.click(steps);
     const sheet = screen.getByRole('dialog', { name: 'Steps' });
     expect(within(sheet).getByRole('button', { name: 'Start over' })).toBeTruthy();
     expect(sheet.querySelector('.rail-note')!.textContent).toBe('The setup helper is on the Mirror, so the steps before this one are done for good.');
@@ -176,8 +176,7 @@ describe('on a phone', () => {
 
   it('Close on the Steps sheet gives focus back to Steps', async () => {
     await showImage('place-restore-point');
-    const bar = document.querySelector('.stepbar') as HTMLElement;
-    const steps = within(bar).getByRole('button', { name: 'Steps' });
+    const steps = screen.getByRole('button', { name: /Step 6 of 8.*Install/ });
     fireEvent.click(steps);
     const sheet = screen.getByRole('dialog', { name: 'Steps' });
     await act(async () => { fireEvent.click(within(sheet).getByRole('button', { name: 'Close' })); });

@@ -46,7 +46,7 @@ describe('the Undo screens', () => {
   it('turns "Choose another file" off while a file is checked', async () => {
     const s = await undo('connect'); // no backup in this browser
     await act(() => s.openUndo());
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Choose file/).disabled).toBe(false);
     pick('mine.zip');
     expect(link(/Choose another file/).disabled).toBe(true);
     await vi.waitFor(() => expect(s.store.state.undo.checking).toBe(false));
@@ -77,16 +77,16 @@ describe('the Undo screens', () => {
     const s = await undo('undo-unreadable');
     expect(screen.getByText('Couldn\'t open the browser backup')).toBeTruthy();
     expect(screen.queryByText(/No backup saved in this browser/)).toBeNull();
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Choose file/).disabled).toBe(false);
     expect(link(/^Continue$/).disabled).toBe(true);
     s.close();
   });
 
   it('Step 1 (Backup): turns the backup links off while an action runs', async () => {
     const s = await undo('undo');
-    expect(link(/Choose a backup file/).disabled).toBe(false);
+    expect(link(/Use a file/).disabled).toBe(false);
     act(() => s.store.dispatch({ type: 'busy', busy: 'undo-continue' }));
-    expect(link(/Choose a backup file/).disabled).toBe(true);
+    expect(link(/Use a file/).disabled).toBe(true);
     s.close();
   });
 
@@ -134,7 +134,7 @@ describe('the Undo screens', () => {
     fireEvent.click(link(/^Back$/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('undo'));
     expect(screen.getByText('Backup for this restore')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Choose a backup file/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Use a file|Choose file/ })).toBeNull();
     s.close();
   });
 
@@ -188,11 +188,11 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     s.close();
   });
 
-  it('Step 2 (Remove Glassworks): offers a boot-only rescue skip that explains app data is left intact', async () => {
+  it('Step 2 (Remove Glassworks): offers a rescue skip in plain words that explains app data is left intact', async () => {
     const s = await undoXl('undo-remove');
-    expect(screen.getByText(/restore the boot image alone/i)).toBeTruthy();
-    expect(screen.getByText(/App data is left as it is/i)).toBeTruthy();
-    fireEvent.click(link(/Panel won’t start\? Restore boot only/));
+    expect(screen.getByText(/skip removing Glassworks and restore the system software anyway/i)).toBeTruthy();
+    expect(screen.getByText(/Your app data stays as it is/i)).toBeTruthy();
+    fireEvent.click(link(/Panel won’t start\? Skip this step/));
     await vi.waitFor(() => expect(s.store.state.screen).toBe('connect'));
     expect(s.store.state.undo).toMatchObject({ skipped: true, tried: true, appsBack: false });
     expect(screen.getByText('Skipped removing Glassworks')).toBeTruthy();
@@ -204,7 +204,7 @@ describe('the Undo screens on a non-wiping single-depth frame (Shelly Wall Displ
     const s = await undoXl('undo-still-on');
     expect(screen.queryByRole('button', { name: /Switch to factory reset/ })).toBeNull();
     expect(screen.queryByText(/switch to a factory reset/i)).toBeNull();
-    expect(link(/^Restore boot only$/).disabled).toBe(false);
+    expect(link(/^Skip and restore system$/).disabled).toBe(false);
     expect(link(/^Try again$/).disabled).toBe(false);
     s.close();
   });

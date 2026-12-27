@@ -31,7 +31,7 @@ class CatalogPage(
     private val catalog: OfficialCatalog,
     private val store: ShardStore,
     private val installer: CatalogInstaller,
-    /** What this panel offers a shard: its SDK, Glassworks and Android versions and its ABI. */
+    /** What this panel offers a shard: its SDK and Android versions and its ABI. */
     private val panel: ShardPanel,
     private val restart: () -> Unit = {},
     /** Whether this panel has a piece of hardware a shard may need ([OfficialCatalog.REQUIRES]). */
@@ -141,7 +141,7 @@ class CatalogPage(
          * ([dev.glassworks.shard.format.ShardPackage.installableOn]), then the hardware it needs ([has]).
          */
         fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? = when {
-            e.apiVersion > panel.apiVersion || ShardManifest.compareVersions(e.minApp, panel.appVersion) > 0 -> T("shards.add.newerApp")
+            e.apiVersion > panel.apiVersion -> T("shards.add.newerApp")
             e.minSdk > panel.sdkInt -> T("shards.add.newerAndroid")
             e.abis.isNotEmpty() && panel.abi !in e.abis -> T("shards.add.abi")
             "microphone" in e.requires && !has("microphone") -> T("shards.add.needsMicrophone")

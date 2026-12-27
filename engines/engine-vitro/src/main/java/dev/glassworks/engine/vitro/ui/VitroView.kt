@@ -20,7 +20,6 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
-import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -129,7 +128,7 @@ class VitroView(
      * HA's `notification-manager`: the toasts HA's frontend shows over the page (an update that failed after its dialog
      * closed, a tap with nothing to do, the connection lost), over the view and any sheet.
      */
-    private val toasts = HaToastHost(context) { ThemeResolver.resolve(themeCatalog, darkMode, userThemeName) }.also { it.viewport = viewport }
+    private val toasts = HaToastHost(context) { headerTheme() }.also { it.viewport = viewport }
 
     /** The toast layer over the dashboard and sheets, for device parity dumps (#2213). */
     internal val toastsHost: HaToastHost get() = toasts
@@ -404,7 +403,7 @@ class VitroView(
         androidTheme.changed()
         viewportChanged()
     }
-    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized() }
+    override fun viewportChanged() = screenChecks.toList().forEach { it.run() }.also { layoutGridsResized(); backdropController.onViewportChanged() }
 
     /** Time and user conditions also re-check just after each minute boundary. */
     internal val periodicChecks = LinkedHashSet<PeriodicCheck>()
@@ -578,6 +577,7 @@ class VitroView(
         // Nothing of the old server stays on screen while the new one connects: not its tabs, not its backdrop, and
         // a backdrop image still loading from it doesn't land afterwards.
         header.clear()
+        dashboardThemes = null
         themeCatalog = ThemeCatalog()
         userThemeName = null
         selectedTheme = null
@@ -601,7 +601,7 @@ class VitroView(
     fun showThemeBackdrop() {
         if (dashboard != null) return
         themeBackdropOnly = true
-        applyBackdrop(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName))
+        applyBackdrop(headerTheme())
     }
 
     fun setThemes(catalog: ThemeCatalog) = updateTheme(catalog)
@@ -697,6 +697,7 @@ class VitroView(
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
         islands.forgetVerdicts()
+        if (dashboard !== config) dashboardThemes = null
         dashboard = config
         viewCache.keepSureDrafts()
         themeBackdropOnly = false
@@ -848,7 +849,7 @@ class VitroView(
         }
         fun openNative() = route(false) { showMoreInfo(entityId, trace) }
         // One card context for the decisions below, resolved (theme included) only when one of them needs it.
-        val cardCtx by lazy { cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) }
+        val cardCtx by lazy { cardContext(headerTheme(), viewIndex = -1) }
         // Clarity times the sheet itself; everyone else gets HA's dialog where the sheet would draw a different one.
         if (inFrontend != null && trace == null && view != null) {
             val talk = entityId.startsWith("camera.") && session?.canTalk == true
@@ -883,7 +884,7 @@ class VitroView(
         closeMoreInfo()
         moreInfoEntityId = entityId
         // HA's dialogs live outside the view: a view's `theme` never reaches them, the user's theme does (#885).
-        val theme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
+        val theme = headerTheme()
         // Its fonts are the user theme's too, as a view's cards get their own theme's.
         val cardCtx = cardContext(theme, viewIndex = -1)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return before?.dismiss() ?: Unit
         var sheetRef: MoreInfoSheet? = null
@@ -985,7 +986,13 @@ class VitroView(
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
-    internal fun headerTheme(): ResolvedTheme = ThemeResolver.resolve(themeCatalog, darkMode, userThemeName)
+    private var dashboardThemes: DashboardThemes? = null
+
+    internal fun themes(): DashboardThemes =
+        dashboardThemes?.takeIf { it.matches(themeCatalog, darkMode, userThemeName) }
+            ?: DashboardThemes(themeCatalog, darkMode, userThemeName).also { dashboardThemes = it }
+
+    internal fun headerTheme(): ResolvedTheme = themes().profile
 
     /**
      * HA's toolbar behind the view tabs (`hui-root`'s `.header`, frontend 20261125.1): `--app-header-background-color`,
@@ -1102,69 +1109,6 @@ class VitroView(
     override fun onDescendantInvalidated(child: View, target: View) {
         super.onDescendantInvalidated(child, target)
         cardShadows.changed(target)
-    }
-
-    /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
-    internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
-        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
-
-        val scroll = ViewportCull.Scroller(context).apply {
-            isFillViewport = true
-            isVerticalScrollBarEnabled = false
-        }
-        val widthDp = viewport.widthDp
-
-        val layoutCard = view.layoutCardType
-        val container: View = when {
-            view.isSectionsLayout -> buildSectionsView(view, ctx)
-            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp).also { rebuildWhenOther(it, scheduler.buildingIndex) { viewport.widthDp >= 760 } }
-            // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
-            layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
-                // A pinned card (card-mod `position: fixed`) goes to the overlay. Its host stays in the layout as an
-                // empty slot, as in HA: a grid cell, or a place (and its card size) in the column placement.
-                // A hidden card's slot goes with it.
-                if (pinIfFixed(child, ctx)) {
-                    wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx)
-                } else {
-                    wrapVisibility(child, buildCard(child, ctx, false), ctx).also { v ->
-                        // Clarity sees each card by its index in the view's config (a layout-break builds nothing).
-                        clarity?.cardBuilt(scheduler.buildingIndex, view.cards.indexOfFirst { it === child }, child, v)
-                        startCamerasEarly(v)
-                    }
-                }
-            })
-            else -> buildMasonryLayout(view.cards, ctx, widthDp)
-        }
-        // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
-        // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
-        val sectionsView = container as? SectionsViewLayout
-        val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
-        scroll.setOnScrollChangeListener { _, _, _, _, _ ->
-            cull?.onScrolled()
-            sectionsView?.updateStickyFooter()
-            if (scroll === currentScroll()) idlePreparer.onUserActivity()
-        }
-        if (cull != null || sectionsView?.footer != null) {
-            scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                cull?.onLayout()
-                sectionsView?.updateStickyFooter()
-            }
-        }
-        // layout-card's views draw no badges, and a sections view draws its own in its header ([buildSectionsView]).
-        val withBadges = if (view.badges.isNotEmpty() && layoutCard == null && !view.isSectionsLayout) {
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                // hui-masonry-view's `hui-view-badges` (hui-sidebar-view's too), `margin: 4px 8px`: on as many rows as they
-                // need, 8 px under the top (4 and 4) and 8 over the first card (4 and the card's own 4, which the cards' container has above them).
-                addView(buildBadgeBar(view.badges, ctx, wrap = true, side = px(8f)), LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(8f) })
-                addView(container, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }
-        } else {
-            container
-        }
-        scroll.addView(withBadges, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        // A subview keeps HA's toolbar, its back arrow, even with the kiosk's header hidden (#1001): fixed, as HA's.
-        return if (view.subview) SubviewFrame(context, subviewBackRow(view, ctx), scroll) else scroll
     }
 
     /** The cards' hardware layers and their budget ([LayerPool]). Main thread. */
