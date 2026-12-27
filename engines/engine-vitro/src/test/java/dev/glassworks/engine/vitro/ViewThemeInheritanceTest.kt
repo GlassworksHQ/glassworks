@@ -1,0 +1,95 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Computed properties on hui-view-container in GeckoView, frontend 20261125.5 (#4652). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ViewThemeInheritanceTest {
+    private fun paper(dark: Boolean): VitroView {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val page = VitroView(activity, EntityStore(), Color.BLACK)
+        page.holdFirstBuildForStatesMs = 0
+        page.useTestSession()
+        activity.setContentView(page)
+        val colors = JSONObject(
+            """{"primary-background-color":"#f3e3cf","card-background-color":"#fff8ee",
+                "primary-text-color":"#7a2e0b","amber-color":"#7c3aed","probe-alias":"var(--primary-text-color)"}""",
+        )
+        val themes = JSONObject(
+            """{"Thick edge":{"ha-card-border-width":"3px"},
+                "Switch check":{"ha-card-border-width":"5px","primary-text-color":"#113355","amber-color":"#bc6504"}}""",
+        )
+        themes.put("Paper", JSONObject().put("modes", JSONObject().put("light", colors).put("dark", colors)))
+        page.setThemes(ThemeCatalog.parse(JSONObject().put("themes", themes)))
+        page.setUserTheme("Paper", dark)
+        return page
+    }
+
+    private fun VitroView.show(theme: String?): ResolvedTheme {
+        val view = JSONObject("""{"type":"sections","path":"home","sections":[]}""").put("theme", theme)
+        val dashboard = LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view)))
+        lateinit var resolved: ResolvedTheme
+        onThemeResolved = { resolved = it }
+        setDashboard(dashboard, "home")
+        return resolved
+    }
+
+    @Test
+    fun lightViewDerivesTextButInheritsTheProfilesRgbTriple() {
+        val edge = paper(dark = false).show("Thick edge")
+        assertEquals(0xff141414.toInt(), edge.primaryTextColor)
+        assertEquals("122,46,11", edge.vars["rgb-primary-text-color"])
+        assertEquals(0xfff3e3cf.toInt(), edge.backgroundColor)
+        assertEquals(0xfffff8ee.toInt(), edge.cardBackgroundColor)
+        assertEquals("#7c3aed", edge.vars["state-light-active-color"])
+    }
+
+    @Test
+    fun darkViewSetsTextAndRgbAndKeepsTheProfilesLamp() {
+        val edge = paper(dark = true).show("Thick edge")
+        assertEquals(0xffe1e1e1.toInt(), edge.primaryTextColor)
+        assertEquals("225,225,225", edge.vars["rgb-primary-text-color"])
+        assertEquals(0xff111111.toInt(), edge.backgroundColor)
+        assertEquals(0xff1c1c1c.toInt(), edge.cardBackgroundColor)
+        assertEquals("#7c3aed", edge.vars["state-light-active-color"])
+    }
+
+    @Test
+    fun switchingTheViewThemeKeepsTheAliasComputedAtTheProfile() {
+        val page = paper(dark = false)
+        val profile = page.show(null)
+        val edge = page.show("Thick edge")
+        val switched = page.show("Switch check")
+        assertEquals(0xff113355.toInt(), switched.primaryTextColor)
+        assertEquals("17,51,85", switched.vars["rgb-primary-text-color"])
+        assertEquals("#7a2e0b", switched.vars["probe-alias"])
+        assertEquals("#7a2e0b", edge.vars["probe-alias"])
+        assertEquals("#7a2e0b", profile.vars["probe-alias"])
+        assertEquals(0xff7a2e0b.toInt(), page.headerTheme().primaryTextColor)
+        val restored = page.show(null)
+        assertEquals(0xff7a2e0b.toInt(), restored.primaryTextColor)
+        assertEquals("#7a2e0b", restored.vars["probe-alias"])
+    }
+}
