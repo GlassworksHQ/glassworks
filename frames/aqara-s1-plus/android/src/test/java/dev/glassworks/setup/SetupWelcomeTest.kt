@@ -258,9 +258,11 @@ class SetupWelcomeTest {
             after(ms)
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms % 16))
             s.screenChanged(false)
-            c.frames(80)
+            // Let the window handle any pending layout. Forcing a canvas draw here would start
+            // Android's focus ripple on the overlay for the first time while the screen is off.
+            after(80)
             c.draws = 0
-            c.frames(9_920)
+            after(9_920)
             assertEquals("no drawing in the dark at $ms", 0, c.draws)
             assertFalse("still dark at $ms", SetupEyes.sees(s, "Get started"))
             s.screenChanged(true)

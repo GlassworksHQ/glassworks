@@ -919,8 +919,6 @@ class SetupOverlay(
         if (!on) { arrowMoves?.end(); fading?.end() }
         if (welcomeScene.isInitialized()) welcome.screen(on)
         stage.awake = on // at the very end that's the end of setup
-        // Android's focus ripple can still be running after the welcome has stopped.
-        if (!on) jumpDrawablesToCurrentState()
     }
 
     /** Whether anything may move now: nobody sees it otherwise, and tests and still screens go straight to the end. */
