@@ -16,6 +16,7 @@ import dev.glassworks.engine.vitro.cards.EntityRowView
 import dev.glassworks.engine.vitro.cards.HaHorizontalSliderView
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.PictureStateBadge
+import dev.glassworks.engine.vitro.cards.StackInCardView
 import dev.glassworks.engine.vitro.cards.StateLabelView
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -497,5 +498,26 @@ class CardTextColorsTest {
         check(2, 0xff773399.toInt(), 15f, "#773399")
         answer("shade", "")
         check(0, Color.GREEN, 5f, "red")
+    }
+
+    @Test fun theInnerStackUsesTheFallbackGapToo() {
+        val root = card("""{"type":"custom:stack-in-card","card_mod":{"style":
+            "ha-card { --vertical-stack-card-gap: var(--missing); --stack-card-gap: 20px; }"},
+            "cards":[{"type":"entities","title":"One","entities":[]},{"type":"entities","title":"Two","entities":[]}]}""")
+        root.measure(View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 400, root.measuredHeight)
+        val children = root.all<StackInCardView>().single().children
+        assertEquals(20, children[1].top - children[0].bottom)
+    }
+
+    @Test fun anAnswerCanSetAndWithdrawTheWrappersOwnTextColor() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Bad":{"primary-text-color":"initial"}}}""")))
+        val root = stack("""{"type":"custom:stack-in-card","card_mod":{"style":"ha-card { {{ wrap }} }"},
+            "cards":[{"type":"entities","title":"Inside","theme":"Bad","entities":[]}]}""")
+        answer("shade", ":host { --primary-text-color: red; }")
+        answer("wrap", "ha-card { color: cyan; }")
+        assertEquals(Color.CYAN, root.text("Inside"))
+        answer("wrap", "")
+        assertEquals(Color.RED, root.text("Inside"))
     }
 }

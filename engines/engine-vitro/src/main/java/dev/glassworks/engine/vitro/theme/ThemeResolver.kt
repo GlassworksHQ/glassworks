@@ -674,7 +674,8 @@ object ThemeResolver {
         val scope: Map<String, String> = if (ha.isEmpty()) own else (if (invalid.isEmpty()) ha else ha - invalid) + own
         val resolved = LinkedHashMap<String, String>(raw.size)
         for (k in raw.keys) {
-            if (k !in invalid) resolved[k] = resolveValue(raw[k].orEmpty(), scope, 0).let(CssColorFrom::fillIn)
+            if (k !in invalid) resolved[k] = if (k == "card-mod-card") raw[k].orEmpty()
+            else resolveValue(raw[k].orEmpty(), scope, 0).let(CssColorFrom::fillIn)
         }
 
         return finish(pickedName, dark, resolved, themeDeclared, themeVars.keys, emptyMap(),
@@ -704,7 +705,7 @@ object ThemeResolver {
         val bg = colorOf("primary-background-color")
         // A line whose variable the page doesn't have is `unset`, not one that isn't there (#4293): Vitro's own defaults aren't the page's.
         val sheet = themeDeclared["card-mod-card"]?.let { css ->
-            CardModUnset.inSheet(css) { it in scope && (scope is CssVariables || CssVariables.declared(it, themeDeclared)) }
+            CardModUnset.inSheet(css) { it in scope && CssVariables.declared(it, themeDeclared) }
         }
         val cardMod = if (sheet == null) CardModStyle() else parseCardMod(mapOf("card-mod-card" to CssColorFrom.fillIn(resolveValue(sheet, scope, 0))), resolved)
         val cardBg = cardMod.backgroundColor
@@ -1203,7 +1204,7 @@ object ThemeResolver {
             val result = computed(name, value) ?: return null
             // If substitution invalidates the winner, its color resets. A gradient still has its own layers.
             if ((name == "background" || name == "background-color") && "var(" in value &&
-                !result.equals("currentcolor", true) && CssColors.parse(result) == null &&
+                !result.equals("currentcolor", true) && CssColors.parse(result) == null && !needsMissing(value) { it in scope } &&
                 (name == "background-color" || CssBackground.parse(result) == null)
             ) return name to "none"
             return name to result
