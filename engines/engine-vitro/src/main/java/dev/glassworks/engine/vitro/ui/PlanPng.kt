@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.SystemClock
-import java.util.WeakHashMap
 
 /** Static flat PNGs can have walls much thinner than a display pixel. A thumbnail is for just one size.
  * Larger pictures keep the ordinary sharing and memory limits. */
@@ -36,12 +35,8 @@ internal object PlanPng {
         return false
     }
 
-    private val plans = WeakHashMap<Bitmap, Boolean>()
-    fun mark(bitmap: Bitmap, filtered: Boolean) = synchronized(plans) { plans[bitmap] = filtered }
-    fun filtered(bitmap: Bitmap) = synchronized(plans) { plans[bitmap] }
-
     @Volatile private var waitUntil = 0L
-    fun lowMemory() { waitUntil = SystemClock.uptimeMillis() + 10_000L }
+    fun lowMemory() { waitUntil = SystemClock.uptimeMillis() + BigPictures.TIGHT_MS }
 
     fun size(box: PictureBox?, w: Int, h: Int): Pair<Int, Int>? {
         if (box == null || !box.filterPng || box.small || w <= 0 || h <= 0) return null
@@ -71,7 +66,6 @@ internal object PlanPng {
             try {
                 PlanFilter(source, width, height).draw(out)
                 PictureColors.lookThrough(out)
-                mark(out, true)
                 complete = true
                 return out
             } finally {

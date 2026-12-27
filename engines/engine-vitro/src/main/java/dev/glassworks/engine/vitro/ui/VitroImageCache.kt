@@ -44,20 +44,20 @@ internal object VitroImageCache {
         override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
     }
 
-    /** Intrinsic CSS/file pixel dimensions (packed `w << 32 | h`) per decoded bitmap, freed when the bitmap is GC'd. */
-    private val naturalSizes = java.util.WeakHashMap<Bitmap, Long>()
+    /** Intrinsic CSS/file dimensions, and whether a smaller box can get its own filtered PNG. */
+    private class Shape(val width: Int, val height: Int, val plan: Boolean)
+    private val naturalSizes = java.util.WeakHashMap<Bitmap, Shape>()
 
-    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int) {
+    fun recordNaturalSize(bitmap: Bitmap, width: Int, height: Int, plan: Boolean = false) {
         if (width <= 0 || height <= 0) return
         synchronized(naturalSizes) {
-            naturalSizes[bitmap] = (width.toLong() shl 32) or (height.toLong() and 0xFFFFFFFFL)
+            naturalSizes[bitmap] = Shape(width, height, plan)
         }
     }
 
-    fun naturalSize(bitmap: Bitmap): Pair<Int, Int>? = synchronized(naturalSizes) {
-        val packed = naturalSizes[bitmap] ?: return@synchronized null
-        (packed ushr 32).toInt() to (packed and 0xFFFFFFFFL).toInt()
-    }
+    private fun shapeOf(bitmap: Bitmap) = synchronized(naturalSizes) { naturalSizes[bitmap] }
+    fun naturalSize(bitmap: Bitmap) = shapeOf(bitmap)?.let { it.width to it.height }
+    fun isPlan(bitmap: Bitmap) = shapeOf(bitmap)?.plan == true
 
     /** The bitmaps drawn from an SVG, and how many times as wide as high each SVG is. */
     private val drawn = java.util.WeakHashMap<Bitmap, Float>()
@@ -92,8 +92,7 @@ internal object VitroImageCache {
         return if (part == ImageBody.sampleOf(side, usual)) "" else "#1/$part"
     }
 
-    /** Own sizes (`w << 32 | h`), by address, of the last [MAX_SIZES] pictures loaded for a box. */
-    private class Shape(val width: Int, val height: Int, val plan: Boolean)
+    /** Own sizes, by address, of the last [MAX_SIZES] pictures loaded for a box. */
     private val shapes = object : LinkedHashMap<String, Shape>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shape>?) = size > MAX_SIZES
     }
@@ -121,7 +120,7 @@ internal object VitroImageCache {
                     if (box != null) ratios[url] = svg
                 } else {
                     ratios.remove(url)
-                    if (box != null) naturalSize(loaded)?.let { (w, h) -> shapes[url] = Shape(w, h, PlanPng.filtered(loaded) != null) }
+                    if (box != null) shapeOf(loaded)?.let { shapes[url] = it }
                 }
             }
             ratio = ratios[url]

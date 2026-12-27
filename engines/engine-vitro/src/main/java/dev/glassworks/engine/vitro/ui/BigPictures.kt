@@ -431,11 +431,13 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
         dull = false
         if (big && !hold(bitmap)) return small(bitmap)
         if (!big && held != null) pictures.drop(this)
-        plan = PlanPng.filtered(bitmap) != null
+        plan = VitroImageCache.isPlan(bitmap)
         put(bitmap)
         held = bitmap.takeIf { big }
-        if ((!big || svg != null) && wants()) whenDue()
+        if ((!big || svg != null || planSize(box()) != null) && wants()) whenDue()
     }
+
+    private fun planSize(at: PictureBox?) = if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
 
     private fun hold(bitmap: Bitmap): Boolean = pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null) { small(bitmap) }
 
@@ -451,7 +453,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 val due = ask == asked && turn == step && held === bitmap
                 if (due && copy != null) {
                     svg?.let { VitroImageCache.recordDrawn(copy, it) }
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
                     held = copy
                     dull = true
                     put(copy)
@@ -564,7 +566,7 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
                 if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h) }
+                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h, plan) }
                     if (copy != null) dull = false
                     put(copy ?: bitmap)
                     if (copy == null) {
@@ -628,12 +630,15 @@ internal class SizedPicture(private val ctx: VitroCardContext, val view: View, p
             return
         }
         val ask = asked
-        val target = svg?.let(at::drawn) ?: if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
+        val target = svg?.let(at::drawn) ?: planSize(at)
         tried = target
         ctx.loadImage(url, view, box = at) { sharper ->
             if (ask != asked) return@loadImage
             if (plan && (resizing || at != box())) {
-                if (tried == target) tried = null
+                if (sharper != null && !sharper.isRecycled && max(sharper.width, sharper.height) > VitroCardContext.MAX_IMAGE_DIM) {
+                    SharpPictures.unused(sharper, view)
+                }
+                if (tried === target) tried = null
                 if (!resizing && wants()) whenDue()
                 return@loadImage
             }

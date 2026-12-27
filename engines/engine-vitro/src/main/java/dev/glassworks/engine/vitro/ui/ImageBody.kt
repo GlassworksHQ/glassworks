@@ -373,8 +373,8 @@ internal object ImageBody {
             naturalSizeOut[1] = height
         }
         return shown?.also {
-            VitroImageCache.recordNaturalSize(it, width, height)
-            if (png && target == null && it.config == Bitmap.Config.ARGB_8888) PlanPng.mark(it, false)
+            val plan = filtered != null || (png && target == null && it.config == Bitmap.Config.ARGB_8888)
+            VitroImageCache.recordNaturalSize(it, width, height, plan)
         }
     }
 

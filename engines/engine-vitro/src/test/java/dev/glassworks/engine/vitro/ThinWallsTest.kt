@@ -12,10 +12,13 @@ import android.os.Looper
 import android.view.View
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PlanPng
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,6 +31,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.Duration
 import java.util.Base64
+import java.util.zip.CRC32
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -83,6 +87,40 @@ class ThinWallsTest {
         } finally {
             ImageBody.largestRead = before
         }
+    }
+
+    @Test fun animationsAndPhotosUseTheUsualDecoder() {
+        // acTL before IDAT, including when the animation starts with a perfectly usable still.
+        val control = "acTL".toByteArray() + byteArrayOf(0, 0, 0, 2, 0, 0, 0, 0)
+        val crc = CRC32().apply { update(control) }.value
+        val chunk = byteArrayOf(0, 0, 0, 8) + control + ByteArray(4) { (crc shr (24 - 8 * it)).toByte() }
+        val animated = png.copyOf(33) + chunk + png.copyOfRange(33, png.size)
+        assertFalse(PlanPng.still(animated))
+        assertFalse(PlanPng.still(png, 33))
+        assertEquals(480, read(223, animated).width)
+        val sky = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888)
+        val row = IntArray(960) { Color.rgb(it / 4, 130, 220) }
+        for (y in 0 until 540) sky.setPixels(row, 0, 960, 0, y, 960, 1)
+        for (format in listOf(Bitmap.CompressFormat.JPEG, Bitmap.CompressFormat.PNG)) {
+            val bytes = ByteArrayOutputStream().also { sky.compress(format, 98, it) }.toByteArray()
+            assertTrue(read(223, bytes).sameAs(ImageBody.decodeBytes(bytes)))
+        }
+        sky.recycle()
+    }
+
+    @Test fun neitherLargeOriginalsNorOversizedIntermediatesAreRequested() {
+        for ((w, h) in listOf(1920 to 1080, 3840 to 2160, 7680 to 4320)) {
+            var sample = 0
+            val out = PlanPng.read(w, h, 223 to 125) {
+                sample = it.inSampleSize
+                null
+            }
+            assertNull(out)
+            assertTrue(sample > 1)
+            assertEquals(960, w / sample)
+        }
+        assertNull(PlanPng.size(box(501), 1000, 600))
+        assertEquals(500 to 300, PlanPng.size(box(500), 1000, 600))
     }
 
     @Test fun resizeKeepsTheLastResultAndCoalescesTheDrag() {
