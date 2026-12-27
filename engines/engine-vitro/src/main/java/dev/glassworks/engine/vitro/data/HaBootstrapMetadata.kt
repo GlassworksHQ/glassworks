@@ -494,7 +494,7 @@ internal class HaBootstrapMetadata(
                 refetchRegistry(kind, gen)
             }
         }.filter { it > 0 }
-        for (kind in HassRegistries.Kind.values()) fetchRegistry(kind, gen, epoch, display = false, initial = true)
+        for (kind in HassRegistries.Kind.values()) registryReads.fetch(kind, gen, epoch, display = false, initial = true)
     }
 
     /**
@@ -525,7 +525,7 @@ internal class HaBootstrapMetadata(
             transport.subscribe(JSONObject().put("type", "subscribe_events").put("event_type", HassRegistries.Kind.FLOORS.event), expectedGen = gen) {
                 refetchRegistry(HassRegistries.Kind.FLOORS, gen)
             }
-            fetchRegistry(HassRegistries.Kind.FLOORS, gen, -1, display = true)
+            registryReads.fetch(HassRegistries.Kind.FLOORS, gen, -1, display = true)
         }
     }
 
@@ -534,87 +534,43 @@ internal class HaBootstrapMetadata(
         if (registryGen == transport.generation) registrySubs.forEach(transport::unsubscribe)
         registrySubs = emptyList()
         registryGen = -1
-        if (initialEntities?.epoch == registryEpoch) initialEntities = null
+        registryReads.stopFeed(registryEpoch)
         registryParts.clear()
         registriesNow = null
     }
 
-    /** The two startup consumers can arrive in either order. Share only an outstanding read, never its data. */
-    private class RegistryRead(val gen: Int, var epoch: Int, var display: Boolean)
-    private var initialEntities: RegistryRead? = null
-    private var lastEntityRefresh = -1
+    private val registryReads = RegistryReads(
+        transport, registryLock, displayCount, ::settleDisplay, ::applyRegistryDisplay, ::deliverRegistry,
+    )
 
-    /**
-     * Under [registryLock]. Reads [kind] into [HaDisplay] with [display] and into the feed of [epoch] (none when -1).
-     * The initial compact entity list is the same for both. A change event always starts a separate refresh.
-     */
-    private fun fetchRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, display: Boolean, initial: Boolean = false) {
-        if (display && !displayCount.count(gen)) return
-        val read = RegistryRead(gen, epoch, display)
-        val share = initial && kind == HassRegistries.Kind.ENTITIES
-        if (share) {
-            val waiting = initialEntities
-            if (waiting != null && waiting.gen == gen && waiting.display != display) {
-                waiting.display = true
-                if (!display) waiting.epoch = epoch
-                initialEntities = null
-                return
+    private fun applyRegistryDisplay(kind: HassRegistries.Kind, gen: Int, res: JSONObject) {
+        if (res.optBoolean("success", false)) applyDisplay {
+            when (kind) {
+                HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
+                HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
+                HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
+                HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
             }
-            initialEntities = read
         }
-        val sent = transport.request(JSONObject().put("type", kind.command), expectedGen = gen) { res ->
-            if (gen != transport.generation) return@request
-            if (kind == HassRegistries.Kind.ENTITIES) {
-                // Close the join window before callbacks. An older reply must not undo a successful refresh.
-                val late = registryLock.locked {
-                    if (initialEntities === read) initialEntities = null
-                    val id = res.getInt("id")
-                    if (!initial && res.optBoolean("success")) lastEntityRefresh = maxOf(lastEntityRefresh, id)
-                    id < lastEntityRefresh
-                }
-                if (late) {
-                    if (read.display) settleDisplay(gen)
-                    return@request
-                }
-            }
-            // The feed must still get its reply if applying display data or notifying a card throws.
-            if (read.display) HaWsTransport.contained("registry display") {
-                try {
-                    if (res.optBoolean("success", false)) applyDisplay {
-                        when (kind) {
-                            HassRegistries.Kind.ENTITIES -> res.optJSONObject("result")?.let(HaDisplay::applyRegistry)
-                            HassRegistries.Kind.DEVICES -> res.optJSONArray("result")?.let(HaDisplay::applyDevices)
-                            HassRegistries.Kind.AREAS -> res.optJSONArray("result")?.let(HaDisplay::applyAreas)
-                            HassRegistries.Kind.FLOORS -> res.optJSONArray("result")?.let(HaDisplay::applyFloors)
-                        }
-                    }
-                    // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
-                    if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
-                    // A new entity may be of an integration whose icons and state words aren't in yet.
-                    if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
-                } finally {
-                    settleDisplay(gen)
-                }
-            }
-            if (read.epoch < 0) return@request
-            val (set, watchers) = registryLock.locked {
-                if (gen != transport.generation || registryGen != gen || registryEpoch != read.epoch) return@request
-                // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
-                // last answer.
-                if (res.optBoolean("success", false)) registryParts[kind] = res.opt("result")
-                else if (kind !in registryParts) registryParts[kind] = null
-                if (registryParts.size < HassRegistries.Kind.values().size) return@request
-                val built = HassRegistries.build(registryParts)
-                registriesNow = built
-                built to registryWatchers.toList()
-            }
-            watchers.forEach { it(set) }
+        // An area put on a floor: its name needs the floors, read now if they aren't followed yet.
+        if (kind == HassRegistries.Kind.AREAS) followFloorsIfNeeded(gen)
+        // A new entity may be of an integration whose icons and state words aren't in yet.
+        if (kind == HassRegistries.Kind.ENTITIES) { requests.registryLoaded(gen); loadDisplayFor(displayIds()) }
+    }
+
+    private fun deliverRegistry(kind: HassRegistries.Kind, gen: Int, epoch: Int, res: JSONObject) {
+        val (set, watchers) = registryLock.locked {
+            if (gen != transport.generation || registryGen != gen || registryEpoch != epoch) return
+            // A refused list (an older Home Assistant without floors) counts as empty; a failed refetch keeps the
+            // last answer.
+            if (res.optBoolean("success", false)) registryParts[kind] = res.opt("result")
+            else if (kind !in registryParts) registryParts[kind] = null
+            if (registryParts.size < HassRegistries.Kind.values().size) return
+            val built = HassRegistries.build(registryParts)
+            registriesNow = built
+            built to registryWatchers.toList()
         }
-        // Not sent (the connection is going): nothing will settle it.
-        if (sent <= 0) {
-            if (initialEntities === read) initialEntities = null
-            if (display) settleDisplay(gen)
-        }
+        watchers.forEach { it(set) }
     }
 
     /** Each registry's refetch, once its burst of update events is over ([RegistryBursts]). */
@@ -622,7 +578,7 @@ internal class HaBootstrapMetadata(
 
     /** A registry changed: read it again once its burst of events is over ([RegistryBursts.refetch]). */
     private fun refetchRegistry(kind: HassRegistries.Kind, gen: Int) {
-        if (kind == HassRegistries.Kind.ENTITIES) registryLock.locked { if (initialEntities?.gen == gen) initialEntities = null }
+        if (kind == HassRegistries.Kind.ENTITIES) registryReads.entitiesChanged(gen)
         bursts.refetch(kind, gen)
     }
 
@@ -635,7 +591,7 @@ internal class HaBootstrapMetadata(
             if (gen != transport.generation) return
             val epoch = if (registryGen == gen) registryEpoch else -1
             val display = kind in DISPLAY_REGISTRIES || (kind == HassRegistries.Kind.FLOORS && floorsFollowedGen == gen)
-            if (epoch >= 0 || display) fetchRegistry(kind, gen, epoch, display)
+            if (epoch >= 0 || display) registryReads.fetch(kind, gen, epoch, display)
         }
     }
 
@@ -650,8 +606,7 @@ internal class HaBootstrapMetadata(
     fun connectionEnded() {
         knownUserId = null
         registryLock.locked {
-            initialEntities = null
-            lastEntityRefresh = -1
+            registryReads.connectionEnded()
             displayCount.reset()
             displayChanged.set(false)
         }
@@ -898,7 +853,7 @@ internal class HaBootstrapMetadata(
         // The registry counts as one display request: when it is the only one that succeeds, cards still re-render.
         // Sent as one batch: the first answer can't re-render before the other requests are counted.
         displayBatch { gen ->
-            registryLock.locked { fetchRegistry(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
+            registryLock.locked { registryReads.fetch(HassRegistries.Kind.ENTITIES, gen, -1, display = true, initial = true) }
             // Device names, for HA's default tile names ("<device> <entity>").
             displayCount.count(gen)
             transport.request(JSONObject().put("type", "config/device_registry/list")) { res ->
