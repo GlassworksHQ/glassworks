@@ -7,7 +7,7 @@
  },
  "text_rows": true,
  "expect": {
-  "switch.salon_fan": "on"
+  "switch.salon_fan": "off"
  },
  "fixture": {
   "admin": false,
@@ -20,7 +20,7 @@
   },
   "states": {
    "switch.salon_fan": {
-    "state": "on",
+    "state": "off",
     "last_changed": "-80m",
     "attributes": {
      "friendly_name": "מאוורר"
