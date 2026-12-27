@@ -126,9 +126,11 @@ class ManageApiExtendedTest {
         val byId = (0 until ops.length()).associate { ops.getJSONObject(it).getString("id") to ops.getJSONObject(it) }
         assertTrue(byId.getValue("settings_write").getBoolean("permitted"))
         assertFalse(byId.getValue("screen_capture").getBoolean("permitted"))
-        assertFalse(byId.getValue("reboot").getBoolean("available_via_api"))
-        assertTrue(byId.getValue("reboot").getBoolean("panel_step_required"))
-        assertEquals("physical_approval_required", byId.getValue("reboot").getString("reason_code"))
+        assertTrue(byId.getValue("action_reboot").getBoolean("available_via_api"))
+        assertFalse(byId.getValue("action_reboot").getBoolean("permitted"))
+        assertFalse(byId.getValue("factory_reset").getBoolean("available_via_api"))
+        assertTrue(byId.getValue("factory_reset").getBoolean("panel_step_required"))
+        assertEquals("physical_approval_required", byId.getValue("factory_reset").getString("reason_code"))
 
         // 4. Preview an allowed setting change — does NOT mutate panel state.
         val preview = json(c.postJson(ManageApi.SETTINGS_PREVIEW, JSONObject()
@@ -640,5 +642,61 @@ class ManageApiExtendedTest {
         val retry2 = c.postJson(ManageApi.SETTINGS, JSONObject().put("section", "radio").put("key", "Radio mode").put("value", "zigbee").put("answer", ticket))
         assertEquals(409, retry2.status)
         assertEquals("approval_expired", json(retry2).getString("code"))
+    }
+
+    @Test fun scopedActionsEnforceFrameAndSetupBoundaries() {
+        f.frameUpdate = PanelUpdate("2.1.0", installing = false)
+        f.canReboot = true
+        f.canControlSetup = true
+
+        val (actionsToken, _) = enrollDirect("Actions Only", "diagnostics", "actions")
+        val actionsClient = client(actionsToken)
+
+        // Capabilities mark open-setup/close-setup as HA-admin-only and health hides them from scoped clients.
+        val caps = json(actionsClient.get(ManageApi.CAPABILITIES))
+        val ops = caps.getJSONArray("operations")
+        val byId = (0 until ops.length()).associate { ops.getJSONObject(it).getString("id") to ops.getJSONObject(it) }
+        assertTrue(byId.getValue("action_reboot").getBoolean("permitted"))
+        assertFalse(byId.getValue("action_install_frame").getBoolean("permitted"))
+        assertFalse(byId.getValue("action_open_setup").getBoolean("permitted"))
+        assertEquals("ha_admin_required", byId.getValue("action_open_setup").getString("reason_code"))
+        assertFalse(byId.getValue("action_close_setup").getBoolean("permitted"))
+        assertEquals("ha_admin_required", byId.getValue("action_close_setup").getString("reason_code"))
+
+        val clientHealth = json(actionsClient.get(ManageFleet.HEALTH))
+        val clientActions = (0 until clientHealth.getJSONArray("actions").length()).map { clientHealth.getJSONArray("actions").getString(it) }
+        assertTrue("reboot" in clientActions)
+        assertFalse("open-setup" in clientActions)
+        assertFalse("close-setup" in clientActions)
+
+        // Actions scope can reboot, cannot install-frame (software scope), and cannot open/close setup (HA admin only).
+        assertEquals(200, actionsClient.postJson(ManageFleet.ACTION, JSONObject().put("action", "reboot")).status)
+        assertTrue("reboot" in f.ran)
+
+        val frameDenied = actionsClient.postJson(ManageFleet.ACTION, JSONObject().put("action", "install-frame"))
+        assertEquals(403, frameDenied.status)
+        assertEquals("insufficient_scope", json(frameDenied).getString("code"))
+        assertEquals("software", json(frameDenied).getString("required_scope"))
+
+        val openDenied = actionsClient.postJson(ManageFleet.ACTION, JSONObject().put("action", "open-setup"))
+        assertEquals(403, openDenied.status)
+        assertEquals("ha_admin_required", json(openDenied).getString("code"))
+        assertFalse("open-setup" in f.ran)
+
+        val closeDenied = actionsClient.postJson(ManageFleet.ACTION, JSONObject().put("action", "close-setup"))
+        assertEquals(403, closeDenied.status)
+        assertEquals("ha_admin_required", json(closeDenied).getString("code"))
+        assertFalse("close-setup" in f.ran)
+
+        // Software scope can run install-frame.
+        val (softwareToken, _) = enrollDirect("Software Only", "software")
+        assertEquals(200, client(softwareToken).postJson(ManageFleet.ACTION, JSONObject().put("action", "install-frame")).status)
+        assertTrue("install-frame" in f.ran)
+
+        // Live HA admin can still run open-setup and close-setup.
+        assertEquals(200, client(haAdminToken).postJson(ManageFleet.ACTION, JSONObject().put("action", "open-setup")).status)
+        assertEquals(200, client(haAdminToken).postJson(ManageFleet.ACTION, JSONObject().put("action", "close-setup")).status)
+        assertTrue("open-setup" in f.ran)
+        assertTrue("close-setup" in f.ran)
     }
 }

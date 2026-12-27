@@ -166,6 +166,9 @@ class ManageApi(
 
         // Fleet endpoints (existing All panels + scoped programmatic clients).
         if (more != null) {
+            if (more.requiresHaAdmin(req, params.strings) && caller !is Caller.HaAdmin) {
+                return error(req, 403, "ha_admin_required", manageText("manage.api.clientsAdminOnly"))
+            }
             val required = more.requiredScope(req, params.strings)
             requireScope(req, caller, required)?.let { return it }
             return answer(req, more.handle(req, by, params.strings, redactForClient = caller is Caller.Client))
@@ -436,11 +439,15 @@ class ManageApi(
     private fun capabilities(status: PanelStatus, caller: Caller): JSONObject {
         val hasShardsApi = !refusesShardPost("/$SHARDS_PAGE")
         val canInstallUpdate = host.actions.canInstallUpdate
+        val canInstallFrameUpdate = host.actions.canInstallFrameUpdate
+        val canReboot = host.actions.canReboot
+        val canControlSetup = host.actions.canControlSetup
         val hasScreen = host.screen != null
+        val isHaAdmin = caller is Caller.HaAdmin
         val ops = JSONArray().apply {
             fun op(
                 id: String, method: String, path: String, scope: ManageScope?, available: Boolean = true,
-                panelStep: Boolean = false, reasonCode: String? = null,
+                panelStep: Boolean = false, reasonCode: String? = null, haAdminOnly: Boolean = false,
             ) {
                 put(
                     JSONObject()
@@ -450,7 +457,10 @@ class ManageApi(
                         .put("available_via_api", available)
                         .put("panel_step_required", panelStep)
                         .also { o ->
-                            if (scope != null) {
+                            if (haAdminOnly) {
+                                o.put("ha_admin_only", true)
+                                o.put("permitted", available && isHaAdmin)
+                            } else if (scope != null) {
                                 o.put("scope", scope.wire)
                                 o.put("permitted", available && scope in caller.scopes)
                             } else {
@@ -470,13 +480,24 @@ class ManageApi(
             op("backup_read", "GET", ManageFleet.BACKUP, ManageScope.DIAGNOSTICS)
             op("action_reload", "POST", ManageFleet.ACTION, ManageScope.ACTIONS)
             op("action_restart", "POST", ManageFleet.ACTION, ManageScope.ACTIONS)
+            op("action_reboot", "POST", ManageFleet.ACTION, ManageScope.ACTIONS, available = canReboot, reasonCode = if (canReboot) null else "reboot_unavailable")
             op("action_identify", "POST", ManageFleet.IDENTIFY, ManageScope.ACTIONS, available = hasScreen, reasonCode = if (hasScreen) null else "screen_unavailable")
             op("action_check_updates", "POST", ManageFleet.ACTION, ManageScope.SOFTWARE)
             op("action_install_update", "POST", ManageFleet.ACTION, ManageScope.SOFTWARE, available = canInstallUpdate, reasonCode = if (canInstallUpdate) null else "no_update_available")
+            op("action_install_frame", "POST", ManageFleet.ACTION, ManageScope.SOFTWARE, available = canInstallFrameUpdate, reasonCode = if (canInstallFrameUpdate) null else "no_frame_update_available")
+            op("action_open_setup", "POST", ManageFleet.ACTION, null, available = canControlSetup, haAdminOnly = true, reasonCode = when {
+                !canControlSetup -> "setup_unavailable"
+                !isHaAdmin -> "ha_admin_required"
+                else -> null
+            })
+            op("action_close_setup", "POST", ManageFleet.ACTION, null, available = canControlSetup, haAdminOnly = true, reasonCode = when {
+                !canControlSetup -> "setup_unavailable"
+                !isHaAdmin -> "ha_admin_required"
+                else -> null
+            })
             op("shards_official_install", "POST", ManageFleet.SHARDS, ManageScope.SOFTWARE, available = hasShardsApi, reasonCode = if (hasShardsApi) null else "shards_unavailable")
             op("screen_capture", "POST", ManageFleet.SCREEN, ManageScope.SCREEN, available = hasScreen, reasonCode = if (hasScreen) null else "screen_unavailable")
-            // Explicitly declare physically-gated or local-only operations so clients never guess or parse HTML.
-            op("reboot", "POST", "/action/reboot", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
+            // Explicitly declare Manage-UI-only or local-only operations so clients never guess or parse HTML.
             op("factory_reset", "POST", "/settings", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
             op("wifi_change", "POST", "/settings", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
             op("settings_pin", "POST", "/settings", null, available = false, panelStep = true, reasonCode = "local_only")
@@ -531,7 +552,9 @@ class ManageApi(
                     .put("screen", hasScreen)
                     .put("backup", true)
                     .put("shards", hasShardsApi)
-                    .put("install_update", canInstallUpdate),
+                    .put("reboot", canReboot)
+                    .put("install_update", canInstallUpdate)
+                    .put("install_frame", canInstallFrameUpdate),
             )
             .put("operations", ops)
             .put("panes", JSONArray(status.panes.map(::paneJson)))

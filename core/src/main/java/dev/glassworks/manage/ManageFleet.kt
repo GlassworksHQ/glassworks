@@ -63,11 +63,15 @@ class ManageFleet(
         IDENTIFY -> ManageScope.ACTIONS
         SHARDS -> ManageScope.SOFTWARE
         ACTION -> when (fields["action"]) {
-            OverviewAction.UPDATE.key, INSTALL -> ManageScope.SOFTWARE
+            OverviewAction.UPDATE.key, INSTALL, INSTALL_FRAME -> ManageScope.SOFTWARE
             else -> ManageScope.ACTIONS
         }
         else -> ManageScope.DIAGNOSTICS
     }
+
+    /** Operations exposed on `/manage/api/action` for live HA administrators only (never delegated to scoped clients). */
+    fun requiresHaAdmin(req: HttpRequest, fields: Map<String, String> = req.form): Boolean =
+        req.path == ACTION && fields["action"] in HA_ADMIN_ACTIONS
 
     fun handle(req: HttpRequest, who: String, fields: Map<String, String> = req.form, redactForClient: Boolean = false): Answer = when {
         req.path == HEALTH && req.method == "GET" -> Answer(200, health(host.status(), redactForClient))
@@ -106,7 +110,7 @@ class ManageFleet(
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
         host.frameUpdate()?.let { u -> o.put("frameUpdate", JSONObject().put("version", u.version ?: "").put("installing", u.installing)) }
         o.put("shards", JSONArray(offered(s).map(::shard)))
-        return o.put("actions", JSONArray(ACTIONS.filter(::actionAvailable)))
+        return o.put("actions", JSONArray(ACTIONS.filter { actionAvailable(it) && (!redactForClient || it !in HA_ADMIN_ACTIONS) }))
     }
 
     private fun actionAvailable(name: String): Boolean = when (name) {
@@ -234,6 +238,7 @@ class ManageFleet(
         const val OPEN_SETUP = "open-setup"
         const val CLOSE_SETUP = "close-setup"
         private val ACTIONS = OverviewAction.entries.map { it.key } + listOf(INSTALL, INSTALL_FRAME, REBOOT, OPEN_SETUP, CLOSE_SETUP)
+        private val HA_ADMIN_ACTIONS = setOf(OPEN_SETUP, CLOSE_SETUP)
 
         /** Sentinel returned while an asynchronous action is still starting (answers `202 {"pending": true}`). */
         const val PENDING = "\u0000pending"

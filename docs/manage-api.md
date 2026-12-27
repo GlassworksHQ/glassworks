@@ -36,8 +36,8 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
 |---|---|---|
 | `diagnostics` | `GET /manage/api/capabilities`, `/health`, `/settings`, `/diagnostics`, `/logs`, `/backup`, `POST /manage/api/settings/preview` (read-only) | Any write, action, shard install, screenshot, or credential read |
 | `settings` | `POST /manage/api/settings` for allowed panel settings | `perPanel` settings (HA URL, dashboard, relays), `Trusted HTTP addresses` (HA admin only), Wi-Fi, PIN, write-only `SignIn` credentials, physically-gated actions |
-| `actions` | `POST /manage/api/action` (`reload`, `restart`), `POST /manage/api/identify` | `reboot`, factory reset, setup over the network |
-| `software` | `POST /manage/api/action` (`update`, `install`), `POST /manage/api/shards` (official catalog only) | Third-party `.gwp` uploads/links, shard removal |
+| `actions` | `POST /manage/api/action` (`reload`, `restart`, `reboot`), `POST /manage/api/identify` | `open-setup` / `close-setup` (HA admin only), factory reset |
+| `software` | `POST /manage/api/action` (`update`, `install`, `install-frame`), `POST /manage/api/shards` (official catalog only) | Third-party `.gwp` uploads/links, shard removal |
 | `screen` | `POST /manage/api/screen` (JPEG snapshot) | Remote touch control |
 
 ### Enrollment, inspection, and revocation
@@ -65,7 +65,7 @@ Two authentication mechanisms are accepted on `/manage/api/*`. Browser session c
 ### Transport, physical approvals, and HA outage recovery
 
 - **Local LAN transport:** Manage runs on local HTTP port `8099` (like local Home Assistant) with strict `Host` header validation to block DNS rebinding and private-network CORS checks (`ManageApi.localOrigin`). Use only on a trusted LAN.
-- **Physical approvals preserved:** Reboot, factory reset, Wi-Fi changes, third-party shard installs/uploads, and shard removal are never exposed through `/manage/api/*`. `GET /manage/api/capabilities` marks them `available_via_api: false, panel_step_required: true, reason_code: "physical_approval_required"`.
+- **Manage-UI-only boundaries preserved:** Factory reset, Wi-Fi changes, Network ADB, third-party shard installs/uploads, and shard removal are never exposed through `/manage/api/*`. `GET /manage/api/capabilities` marks them `available_via_api: false, panel_step_required: true, reason_code: "physical_approval_required"`. Network setup control (`open-setup`, `close-setup`) and `Trusted HTTP addresses` remain restricted to live Home Assistant administrators (`ha_admin_required` for scoped clients).
 - **When Home Assistant is offline:** Existing enrolled `gwc_...` clients keep working within their granted scopes until expiry or revocation. An owner standing at the panel can sign into Manage with the 6-digit panel code (and Settings PIN if set) to inspect and **revoke** any client or deny pending requests on `/security` without Home Assistant. Approving new clients still requires a Home Assistant administrator.
 
 ## Endpoints
@@ -83,7 +83,7 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | `GET /manage/api/logs` | `diagnostics` | Redacted, bounded log entries (`?level=info\|warning\|error&source=...&q=...&limit=1..200&since_ms=...`) |
 | `GET /manage/api/health` | `diagnostics` | Compact panel health, tiles, problem panes, updates, offered shards, actions |
 | `GET /manage/api/backup` | `diagnostics` | Redacted settings backup JSON |
-| `POST /manage/api/action` | `actions` / `software` | `reload`, `restart` (`actions`); `update`, `install` (`software`) |
+| `POST /manage/api/action` | `actions` / `software` / HA Admin | `reload`, `restart`, `reboot` (`actions`); `update`, `install`, `install-frame` (`software`); `open-setup`, `close-setup` (HA admin only) |
 | `POST /manage/api/identify` | `actions` | Briefly show panel name on screen |
 | `POST /manage/api/shards` | `software` | Install or update an official catalog shard |
 | `POST /manage/api/screen` | `screen` | Capture JPEG snapshot (`size=small\|full`) |
