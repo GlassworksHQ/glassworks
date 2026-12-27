@@ -1,0 +1,34 @@
+{
+  "about": "What branding/boot/generate.py last wrote here: the target, the SHA-256 of the generator, its font and each output. Rebuild and commit them together; branding.test.ts compares.",
+  "target": {
+    "name": "Dahua VTH5341G-W",
+    "width": 1024,
+    "height": 600,
+    "android_api": 27,
+    "splash": "rockchip-rsce-rgb8",
+    "zip_budget": null,
+    "rotate": null,
+    "compact_budget": null,
+    "fps": 15
+  },
+  "inputs": {
+    "branding/boot/generate.py": "662bbff05a34b5a1fa160772614c554f1a2b84c69a94e9f201af7cdb0e83dc11",
+    "branding/boot/stack.py": "bdc08a1f1691b17f8fbb871e28e80eb51a58571e2446b489511cbc0327b45e83",
+    "branding/boot/formats.py": "7e163a42d1026c0df68405dc92fa8b65ba25cf17879d2c9bc30fb3a4179eec5f",
+    "branding/boot/target.py": "b7210a459d9eca8d4a63a3ac7a240bedff2af37e16974825f31a80efe2710d41",
+    "branding/boot/compact.py": "e2f072c40e9afb163c31361767e53f26e033a1d2f000d1044ad9acb34ae72f82",
+    "Inter": "29160a80ff49ddcab2c97711247e08b1fab27a484a329ce8b813d820dc559031"
+  },
+  "outputs": {
+    "bootlogo.bmp": "6fc4cfb9535a044dc16fcd5e5908c299da5f8578ea3521d07c62634e9fec22a6",
+    "bootanimation.zip": "d39d81c908f2da44d967d137ca1942bd49bf9ca9a41876243758cb368b0c0ebb",
+    "splash-landscape.png": "0d0ecd6ca0dc4be7317fd69511457953b9feb6c304fccd7dc7da37122079545c",
+    "preview.webp": "7c22caf707fb3e13e82b4b7a4c191ed78f737ba8236489261666cdac07c6c78f"
+  },
+  "tools": {
+    "pillow": "13.0.0",
+    "numpy": "2.4.6",
+    "pyoxipng": "9.1.1",
+    "uharfbuzz": "0.57.0"
+  }
+}
