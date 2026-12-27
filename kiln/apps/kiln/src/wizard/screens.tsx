@@ -91,7 +91,7 @@ export function notFoundStepTexts(
     return {
       step1,
       step2,
-      step3: t('failure.notPicked.step3.win'),
+      step3: frame?.drivers.winHelp ?? t('failure.notPicked.step3.win'),
       showGuide: true,
     };
   }

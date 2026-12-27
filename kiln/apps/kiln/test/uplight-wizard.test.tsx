@@ -328,30 +328,39 @@ describe('Uplight wizard Connect states', () => {
 
 describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () => {
   it('Firing displays percentage, elapsed time, remaining time, and honest XL loader-write safety copy', async () => {
-    const s = await show('install');
+    await show('install');
     expect(document.body.textContent).toContain('68%');
     expect(document.body.textContent).toMatch(/\d+:\d+ elapsed/);
     expect(document.body.textContent).toMatch(/under a minute left|~\d+ min left/);
-    // Mid-install without saved backup -> no "Your original"
+    expect(document.querySelector('aside')?.textContent).toContain('Your original');
+    cleanup();
+
+    // Mid-backup before backup completes -> no "Your original", and no "Your backup is saved"
+    const backingUp = await show('connect');
+    await act(async () => {
+      backingUp.store.dispatch({ type: 'start', flow: 'install', now: Date.now() });
+      backingUp.store.dispatch({ type: 'progress', p: { overall: 0.2, phase: 'backup', phasePct: 0.4, title: 'Backing up', sub: '' } });
+    });
     const stageText = () => document.querySelector('aside')?.textContent ?? '';
     expect(stageText()).not.toContain('Your original');
+    expect(document.body.textContent).not.toContain('Your backup is saved');
 
     // Checkpoint backup -> still NOT "Your original"
     await act(async () => {
-      s.store.dispatch({ type: 'backup', backup: { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] } });
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] } });
     });
     expect(stageText()).not.toContain('Your original');
     expect(document.body.textContent).not.toContain('cp-1.zip');
 
     // Already-patched backup -> NOT "Your original"
     await act(async () => {
-      s.store.dispatch({ type: 'backup', backup: { id: 'patched-1', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1024, sha256: 'b' }] } });
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'patched-1', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1024, sha256: 'b' }] } });
     });
     expect(stageText()).not.toContain('Your original');
 
     // Confirmed full unpatched original backup -> shows "Your original"
     await act(async () => {
-      s.store.dispatch({ type: 'backup', backup: { id: 'orig-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'c' }] } });
+      backingUp.store.dispatch({ type: 'backup', backup: { id: 'orig-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'c' }] } });
     });
     expect(stageText()).toContain('Your original');
     cleanup();

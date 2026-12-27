@@ -341,9 +341,7 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       for (const l of sim.installLog) {
         dispatch({ type: 'log', line: `10:15:00 ${l}` });
       }
-      if (which === 'install-saved') {
-        dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: '' })) } });
-      }
+      dispatch({ type: 'backup', backup: { id: `${plan.idPrefix}-20261112-101500`, created: '', bootWasPatched: false, files: plan.parts.map((part) => ({ part, size: part === 'boot' ? 32 << 20 : 1 << 20, sha256: '' })) } });
       progress(0.68, 'flash', 'Writing the new software', 'Writing boot');
       return;
     case 'ask-adb':
