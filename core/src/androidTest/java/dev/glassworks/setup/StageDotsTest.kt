@@ -21,6 +21,8 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,12 +33,18 @@ import org.junit.runner.RunWith
 class StageDotsTest {
     @Test fun noDotsAroundThePlates() {
         ActivityScenario.launch(Activity::class.java).use { window ->
-            val now = picture(window, Ramp.Factory(), Color.RED)
+            val chosen = Ramp.Factory()
+            val now = picture(window, chosen, Color.RED)
             val original = picture(window, Ramp.Factory(pictures = false), Color.GREEN)
-            val dots = dots(now)
-            android.util.Log.i("Glassworks", "bright dots around the plates: $dots, painted with gradients ${dots(original)}")
-            assertTrue("$dots bright dots", dots < 10)
-            if (android.os.Build.VERSION.SDK_INT >= 28) assertTrue("unchanged from Android 9 on", now.sameAs(original))
+            val pictures = picture(window, Ramp.Factory(pictures = true), Color.BLUE)
+            val count = dots(now)
+            android.util.Log.i("Glassworks", "bright dots around the plates: $count, painted with gradients ${dots(original)}")
+            assertEquals("empty corners around the plates", 0, count)
+            // A comparison with an identical control would also pass if the workaround were applied everywhere.
+            assertFalse("the window must distinguish the two renderers", original.sameAs(pictures))
+            val android8 = android.os.Build.VERSION.SDK_INT in 26..27
+            assertEquals("only Android 8 allocates plate pictures", android8, chosen.bytes > 0)
+            assertTrue("the chosen renderer matches pixel for pixel", now.sameAs(if (android8) pictures else original))
         }
     }
 
@@ -75,7 +83,7 @@ class StageDotsTest {
         result.setPixel(0, 0, NIGHT)
         assertTrue("the lower plate is lit", Color.blue(result.getPixel(144, 190)) > 80)
         if (InstrumentationRegistry.getArguments().getString("saveStage") == "true") {
-            val name = if (marker == Color.RED) "as-it-is" else "gradients"
+            val name = when (marker) { Color.RED -> "as-it-is"; Color.GREEN -> "gradients"; else -> "pictures" }
             File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir, "stage-$name.png")
                 .outputStream().use { result.compress(Bitmap.CompressFormat.PNG, 100, it) }
         }

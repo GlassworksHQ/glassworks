@@ -156,7 +156,11 @@ class SetupStage(context: Context) : View(context) {
     private var old = SetupLight.BRAND
     private var new = old
     private val turned = Num(1f)
+    private var turning = false
     private val between = arrayOfNulls<StagePaint.Tones>(STEPS + 1)
+
+    /** Sets of gradients still held by the stage (tests). */
+    internal val toneSets: Int get() = between.count { it != null }
 
     fun turnTo(light: SetupLight, ms: Float = 0f) {
         if (light == new) return
@@ -164,6 +168,7 @@ class SetupStage(context: Context) : View(context) {
         val start = between[from]
         old = lightAt(from)
         new = light
+        turning = true
         between.fill(null)
         between[0] = start
         clock.set(turned, 0f)
@@ -188,9 +193,11 @@ class SetupStage(context: Context) : View(context) {
 
     /** The light plate [i] is in. Keep intermediate gradients only during the turn. */
     private fun tones(i: Int): StagePaint.Tones {
-        if (turned.now >= 1f && old != new) {
+        // Reversing before the first plate moves can leave both ends the same color.
+        if (turning && turned.now >= 1f) {
             between.fill(null, 0, STEPS)
             old = new
+            turning = false
         }
         val k = toneIndex(i)
         return between[k] ?: paint.Tones(lightAt(k)).also { between[k] = it }
