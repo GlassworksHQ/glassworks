@@ -364,10 +364,12 @@ internal object LocalInk {
         var mass = 0.0
         val edges = DoubleArray(w)
         val columns = if (withColumns) DoubleArray(w) else null
+        val peaks = if (withColumns && (supported.isEmpty() || silhouette == null)) DoubleArray(rows.size) else null
         var top = rows.size
         var bottom = -1
         for (i in result.indices) {
             val c = result[i]
+            if (peaks != null) peaks[i / w] = maxOf(peaks[i / w], c)
             if (c < ParityGates.INK_CUT) continue
             mass += c
             top = minOf(top, i / w)
@@ -382,6 +384,7 @@ internal object LocalInk {
         // Without a flat patch the luma mask can count the ramp itself as ink.
         if (supported.isNotEmpty() && silhouette != null) return silhouette.copy(localWeight = mass / width, cores = cores)
         val shares = if (columns == null) emptyList() else (first..last).map { columns[it] / mass }
-        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, originY + top, shares, localWeight = mass / width, cores = cores)
+        return ParityGates.Profile(mass, last - first + 1, bottom - top + 1, originY + top, shares, localWeight = mass / width, cores = cores,
+            rowPeaks = peaks?.asList()?.subList(top, rows.size).orEmpty())
     }
 }

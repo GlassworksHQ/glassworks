@@ -278,6 +278,8 @@ object ParityGates {
         val cores: Cores? = null,
         /** Its first ink column in the image, px; -1 where that isn't known (over a picture or a gradient). */
         val left: Int = -1,
+        /** Strongest coverage on each row from [top] through the crop's end, including antialiasing. */
+        val rowPeaks: List<Double> = emptyList(),
     ) {
         val local: Boolean get() = localWeight != null || unjudged != null
         /** Ink per column of the run: how heavy its strokes are, independent of its length. */
@@ -432,12 +434,17 @@ object ParityGates {
             }
         }
         val columns = if (withColumns) DoubleArray(boxW) else null
+        val peaks = if (withColumns) DoubleArray(boxH) else null
         var mass = 0.0
         var left = 0.0; var right = 0.0
         var minX = Int.MAX_VALUE; var maxX = -1; var minY = Int.MAX_VALUE; var maxY = -1
         k = 0
         for (y in y0 until y1) for (x in x0 until x1) {
             val idx = k++
+            // Include faint edges, but never restore a stroke removed by the ownership filters.
+            if (peaks != null && (on[idx] || contrast[idx] < peak * INK_CUT)) {
+                peaks[y - y0] = max(peaks[y - y0], contrast[idx] / measuredPeak)
+            }
             if (!on[idx]) continue
             val c = min(1.0, contrast[idx] / measuredPeak)
             mass += c
@@ -454,7 +461,8 @@ object ParityGates {
         val weightWidth = if (width == 1) 1.0 else width - 2 + left + right
         // Keep the luma silhouette when the crop has a patch of flat paper.
         // Honour neighbour ownership even when a ramp needs locally measured bounds.
-        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth, left = minX)
+        val profile = Profile(mass, width, maxY - minY + 1, minY, shares, weightWidth, left = minX,
+            rowPeaks = peaks?.asList()?.subList(minY - y0, boxH).orEmpty())
         if (!local) return profile
         val excluded = beforeFilter?.let { before -> BooleanArray(on.size) { before[it] && !on[it] } }
         return color?.let { LocalInk.profile(sub, boxW, it, excluded, withColumns, profile, core, originY = y0) }
@@ -612,7 +620,15 @@ object ParityGates {
     }
 
     /** A run's ink on both sides and how far Vitro's [top] and [bottom] are from the web's, device px from each slot's top. */
-    private class InkRows(val web: Profile, val vitro: Profile, val top: Int, val bottom: Int)
+    private class InkRows(val web: Profile, val vitro: Profile, val top: Int, val bottom: Int) {
+        // A faint last row can straddle INK_CUT. Compare each apparently missing row at the same
+        // offset in both slots. A cut needs a web stroke and ink no stronger than halfway from blank to it.
+        fun missingBottomInk(): Boolean = (max(0, web.height + bottom) until web.height).any { row ->
+            val expected = web.rowPeaks[row]
+            val seen = vitro.rowPeaks.getOrNull(row - top) ?: 0.0
+            expected >= INK_CUT && seen <= expected - seen
+        }
+    }
 
     /**
      * [p]'s ink rows, or null where there's nothing to compare: no pair, a pair the text gates already fail, more than one
@@ -676,7 +692,8 @@ object ParityGates {
         val rows = inkRows(p, web, ww, wh, webTop, vitro, vw, vh, vitroTop, density, null, webRuns, vitroRuns) ?: return@mapNotNull null
         val limit = MAX_TEXT_ROWS_CSS * density
         val off = (rows.top > limit && rows.bottom > limit) || (rows.top < -limit && rows.bottom < -limit)
-        val cut = abs(rows.top) <= limit && rows.bottom < -limit && rows.web.height - rows.vitro.height > limit
+        val cut = abs(rows.top) <= limit && rows.bottom < -limit && rows.web.height - rows.vitro.height > limit &&
+            rows.missingBottomInk()
         val sideways = lefts?.takeIf { rows.web.left >= 0 && rows.vitro.left >= 0 }?.let { (webLeft, vitroLeft) ->
             val left = (rows.vitro.left - vitroLeft) - (rows.web.left - webLeft)
             (left to left + rows.vitro.width - rows.web.width).takeIf { (l, r) -> min(l, r) > MAX_TEXT_SIDEWAYS_PX || max(l, r) < -MAX_TEXT_SIDEWAYS_PX }

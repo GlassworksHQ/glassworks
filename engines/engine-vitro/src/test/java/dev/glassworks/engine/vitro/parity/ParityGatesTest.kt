@@ -1113,6 +1113,47 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), ParityGates.rowProblems(listOf(pair.copy(problems = listOf("not in Vitro"))), web, 40, 30, 0, bars(40, 30, 5, 15, y0 = 14, y1 = 22), 40, 30, 0, 1.5f))
     }
 
+    @Test
+    fun theLastRowCanStraddleTheInkCutoff() {
+        // Overview at 75% zoom (#4759). The strongest stroke is 197 above the background,
+        // so the cutoff is 29.55. The two images have different slot origins.
+        fun gray(level: Int) = black or (level * 0x010101)
+        fun run(y: Int) = ParityGates.Run("Overview", "Overview", 1, intArrayOf(0, y, 40, 20), 14.0, 500, gray(225))
+        val pair = ParityGates.TextPair(run(1), run(5), emptyList())
+        fun image(top: Int, last: Int) = IntArray(40 * 30) { i ->
+            val x = i % 40
+            val y = i / 40 - top
+            gray(28 + when {
+                x in 4..19 && y in 3..11 -> 197
+                x == 12 && y == 12 -> last
+                else -> 0
+            })
+        }
+        fun problems(last: Int) = ParityGates.placeProblems(
+            listOf(pair), image(1, 34), 40, 30, 1, image(5, last), 40, 30, 5, 0.75f,
+        )
+        val cut = listOf("cut off at the bottom: “Overview” ends 1 device px above the web's")
+        assertEquals(cut, problems(0))
+        assertEquals(cut, problems(6))
+        assertEquals(emptyList<String>(), problems(29))
+    }
+
+    @Test
+    fun aFaintTipDoesNotHideTheMissingStemOfADescender() {
+        val run = ParityGates.Run("Playing", "Playing", 1, intArrayOf(0, 0, 40, 30), 14.0, 500, white)
+        val pair = ParityGates.TextPair(run, run, emptyList())
+        val web = bars(40, 30, 5, 15, y0 = 8, y1 = 18)
+        val vitro = web.copyOf()
+        for (y in 18..20) web[y * 40 + 12] = white
+        web[21 * 40 + 12] = 0xff292929.toInt()
+        vitro[21 * 40 + 12] = 0xff242424.toInt()
+        val problems = ParityGates.placeProblems(listOf(pair), web, 40, 30, 0, vitro, 40, 30, 0, 1.5f)
+        assertEquals(listOf("cut off at the bottom: “Playing” ends 4 device px above the web's"), problems)
+        // Where neither side has a stroke, a trace of background noise is no missing stem.
+        for (y in 18..20) web[y * 40 + 12] = 0xff010101.toInt()
+        assertEquals(emptyList<String>(), ParityGates.placeProblems(listOf(pair), web, 40, 30, 0, vitro, 40, 30, 0, 1.5f))
+    }
+
     /** Words 3 px or more to a side, whole and as wide (#3003); 2 px is how far a few texts still are. */
     @Test
     fun aRunOffItsPlaceSidewaysIsATextProblem() {
