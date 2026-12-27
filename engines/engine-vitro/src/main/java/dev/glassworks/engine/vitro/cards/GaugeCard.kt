@@ -371,8 +371,9 @@ internal class GaugeCanvasView(
     }
     // ha-gauge fits the SVG text's getBBox at 16 CSS px. Gecko rounds the font ascender and descender
     // out to device pixels before fitting the box to the dial.
-    private val valueDescent = kotlin.math.ceil(ROBOTO_DESCENT * 16f * dp)
-    private val valueHeight = kotlin.math.ceil(ROBOTO_ASCENT * 16f * dp) + valueDescent
+    private val valueSize = 16f * 60 / GeckoSnap.perPx(dp)
+    private val valueDescent = kotlin.math.ceil(ROBOTO_DESCENT * valueSize)
+    private val valueHeight = kotlin.math.ceil(ROBOTO_ASCENT * valueSize) + valueDescent
     private val oval = RectF()
 
     /**
@@ -498,20 +499,26 @@ internal class GaugeCanvasView(
         // height or, if that's less, to half its width: the box starts at `left: 50%` before its transform, so what's
         // right of the middle is all it's given, under its own `max-width: 55%`. Its bottom is at 90%.
         val h = height.toFloat()
-        textPaint.textSize = 16f * dp
         if (text.isBlank()) return
         if (text != measuredText) {
-            measured16 = textPaint.measureText(text)
+            // Preserve fractional advances before fitting a long amount to the available width.
+            textPaint.textSize = EM
+            measured16 = textPaint.measureText(text) * valueSize / EM
             measuredText = text
         }
         val w16 = measured16
         if (w16 <= 0f) return
-        val k = minOf(0.5f * gw / w16, 0.4f * h / valueHeight)
-        textPaint.textSize = 16f * dp * k
-        canvas.drawText(text, width / 2f, 0.9f * h - valueDescent * k, textPaint)
+        val byWidth = 0.5f * gw / w16
+        val byHeight = 0.4f * h / valueHeight
+        textPaint.textSize = valueSize * minOf(byWidth, byHeight)
+        // A width-limited SVG takes its height from the fitted text. A height-limited one scales
+        // the original box, including its descent (GeckoView measurements in EnergyGaugeDensityTest).
+        val descent = if (byWidth < byHeight) kotlin.math.ceil(ROBOTO_DESCENT * textPaint.textSize) else valueDescent * byHeight
+        canvas.drawText(text, width / 2f, 0.9f * h - descent, textPaint)
     }
 
     private companion object {
+        const val EM = 2048f
         const val SWEEP_MS = 1_000L
         const val MAX_WIDTH = 250f
         /** The inline SVG's line box: ha-gauge is 143.9 px tall for a 137.5 px SVG. */
