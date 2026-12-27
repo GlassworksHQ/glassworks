@@ -73,9 +73,12 @@ internal class Session(
 
     /** Stops the shard, says what it kept hold of, and saves what the next run gets back. */
     fun stop() {
-        hideScreensaver()
         try {
-            shard.stop()
+            try {
+                hideScreensaver()
+            } finally {
+                shard.stop()
+            }
         } finally {
             if (fake.speaker.isHeld) log("After stop, it still held the speaker. Call release() in stop().")
             if (fake.microphone.isHeld) log("After stop, it still held the microphone. Call release() in stop().")
@@ -94,9 +97,9 @@ internal class Session(
     fun showScreensaver() {
         val registered = fake.screensaver.registered ?: return log("The shard has no screensaver: it registers one in start().")
         if (saver) return
-        saver = true
         val view: View = registered.create(screen.context, media())
         screen.screensaver(view)
+        saver = true
     }
 
     fun hideScreensaver() {

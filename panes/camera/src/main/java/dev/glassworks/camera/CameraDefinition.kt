@@ -51,7 +51,7 @@ class CameraDefinition(
         objectId = "camera_pane", entityName = "Camera pane", icon = "mdi:cctv", inSetup = true, offNote = { OFF_NOTE },
     )
 
-    private val step = CameraSetupStep(prefs, on = { switch.on }, turnOff = { switch.on = false }, granted = granted, pickers = pickers, touch = touch)
+    private val step = CameraSetupStep(prefs, on = { switch.on }, turnOff = { switch.on = false }, granted = granted, touch = touch)
 
     /** CantRun drops it on a frame without a camera, as it drops the card. */
     override val setupSteps: List<SetupStep> get() = listOf(step)

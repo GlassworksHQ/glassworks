@@ -569,7 +569,7 @@ class EntitiesCardView(
             val stateTicker: ((EntityState, Long) -> String?) = { st, nowMs ->
                 EntityRowSupport.rowStateDisplay(mode, rowCfg, st, nowMs, ctx.haConfig()).takeIf { it.tickMs != null }?.text
             }
-            control?.rowHeightDp?.let { row.minimumHeight = ctx.px(it) }
+            row.controlHeightDp = if (isCover) ({ 48f }) else control?.rowHeightDp
             val fan = if (isFan) FanRow(ctx, rowCfg.entity, { spokenName }, { row.contentWidth }) else null
             row.clipsEnd = control?.clipsRowEnd == true || isFan
             if (control?.spills == true) row.clipChildren = false
@@ -624,6 +624,7 @@ class EntitiesCardView(
                 resolveRowTint(rowCfg, ctx.store[rowCfg.entity], control, mode, hasAttrAffix)
             }
             fun renderRow(s: EntityState?) {
+                col.contentChanged(shell)
                 val picUrl = EntityRowSupport.rowPictureUrl(rowCfg, s)
                 // The icon is set with a picture too; the row shows it while no picture is loading or shown (setPicture).
                 iconView.setIcon(MdiIcons.resolveIconName(rowCfg.icon, s), resolveRowTint(rowCfg, s, control, mode, hasAttrAffix))

@@ -76,6 +76,21 @@ class HaThreadClientTest {
         assertFalse("never prints the dataset", r.toString().contains(r.tlv))
     }
 
+    /** Setup asks whether there's a network to join: that's all it hears, and the network's key stays where it is. */
+    @Test
+    fun knowsWhetherThereIsANetworkWithoutItsDataset() {
+        val ha = FakeHa()
+        assertEquals(ThreadKnown.THERE, client(ha).hasPreferred("http://ha:8123", "AT"))
+        assertEquals(listOf("auth", "thread/list_datasets"), ha.sent.map { it.getString("type") })
+        assertTrue(ha.closed)
+        fun known(ha: HaSocket) = client(ha).hasPreferred("http://ha:8123", "AT")
+        assertEquals(ThreadKnown.NONE, known(FakeHa(datasets = "[]")))
+        assertEquals("not an administrator", ThreadKnown.UNKNOWN, known(FakeHa(admin = false)))
+        assertEquals("no Thread there, or too old to say", ThreadKnown.UNKNOWN, known(FakeHa(unknownCommand = true)))
+        assertEquals(ThreadKnown.UNKNOWN, known(FakeHa(token = "other")))
+        assertEquals(ThreadKnown.UNKNOWN, HaThreadClient { throw IOException("connect timed out") }.hasPreferred("http://ha:8123", "AT"))
+    }
+
     @Test
     fun notAnAdministrator() {
         val ha = FakeHa(admin = false)

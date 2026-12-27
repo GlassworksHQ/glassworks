@@ -340,6 +340,8 @@ class CardShadowsTest {
             """{"type":"masonry","background":{"image":"data:image/png;base64,$png","size":"cover","attachment":"${if (scrolls) "scroll" else "fixed"}"},"cards":[{"type":"vertical-stack","cards":[${List(count) { tile }.joinToString()}]}]}""",
             fill = "rgba(0, 0, 200, 0.4)", shadow = shadow, "ha-card-backdrop-filter" to "blur(12px)", "ha-card-border-radius" to "16px",
         )
+        // The image threads decode the picture, however long that takes: more frames don't wait for them (#4690).
+        awaitCondition("the page's background", tick = { frame() }) { view.backdropController.activeImageDrawableForTests != null }
         repeat(3) { frame() }
         // Glass is only made for what's near the screen.
         assertTrue("glass", cards.all { it.background is HaCardDrawable } && view.backdropController.glass.shownPieces.let { if (count == 2) it.size == cards.size else it.isNotEmpty() })

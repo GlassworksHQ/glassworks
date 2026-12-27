@@ -401,7 +401,10 @@ class Reader {
       return this.anchors.get(name)!;
     }
     const block = text.match(/^([|>])([+-]?)(\d?)([+-]?)$/);
-    if (block) return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent);
+    if (block) {
+      if (block[3] === "0" || (block[2] && block[4])) throw new YamlError("invalid block scalar header", no);
+      return this.blockScalar(block[1] === ">", block[2] || block[4], parentIndent, Number(block[3]));
+    }
 
     if (text[0] === "[" || text[0] === "{" || text[0] === '"' || text[0] === "'") {
       let joined = text;
@@ -432,44 +435,34 @@ class Reader {
     return scalar(value, no);
   }
 
-  private blockScalar(fold: boolean, chomp: string, parentIndent: number): string {
-    const lines: string[] = [];
-    let blockIndent = -1;
+  private blockScalar(fold: boolean, chomp: string, parentIndent: number, width: number): string {
+    let blockIndent = width ? Math.max(0, parentIndent) + width : undefined;
+    let body = "";
+    let breaks = 0;
+    let indented = false;
     while (this.p < this.raws.length) {
       const raw = this.raws[this.p];
-      if (raw.trim() === "") {
-        lines.push("");
-        this.p++;
-        continue;
-      }
       const indent = raw.match(/^ */)![0].length;
-      if (indent <= parentIndent) break;
-      if (blockIndent === -1) blockIndent = indent;
-      if (indent < blockIndent) break;
-      lines.push(raw.slice(blockIndent));
-      this.p++;
-    }
-    // trailing blank lines are chomping, not content
-    let trailing = 0;
-    while (lines.length > 0 && lines[lines.length - 1] === "") {
-      lines.pop();
-      trailing++;
-    }
-    if (lines.length === 0) return "";
-    let body: string;
-    if (fold) {
-      body = "";
-      for (let i = 0; i < lines.length; i++) {
-        const l = lines[i];
-        if (i === 0) body = l;
-        else if (l === "") body += "\n";
-        else if (lines[i - 1] === "" || l.startsWith(" ") || lines[i - 1].startsWith(" ")) body += (lines[i - 1] === "" ? "" : "\n") + l;
-        else body += ` ${l}`;
+      if (indent < raw.length) {
+        if (indent <= parentIndent) break;
+        blockIndent ??= indent;
+        if (indent < blockIndent) break;
       }
-    } else body = lines.join("\n");
-    if (chomp === "-") return body;
-    if (chomp === "+") return `${body}\n${"\n".repeat(trailing)}`;
-    return `${body}\n`;
+      const line = blockIndent === undefined ? "" : raw.slice(blockIndent);
+      if (line) {
+        const more = /^[ \t]/.test(line);
+        if (fold && body && !indented && !more) body += breaks === 1 ? " " : "\n".repeat(breaks - 1);
+        else body += "\n".repeat(breaks);
+        body += line;
+        indented = more;
+        breaks = 0;
+      }
+      // split() leaves an empty final element after a newline. Only count actual separators.
+      this.p++;
+      if (this.p < this.raws.length) breaks++;
+    }
+    if (chomp === "+") return body + "\n".repeat(breaks);
+    return chomp !== "-" && body && breaks ? body + "\n" : body;
   }
 }
 
@@ -2627,12 +2620,12 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
     else view.tier2++;
   }
   const param = type === "custom:auto-entities" ? generatedParam(card) : undefined;
-  const explicit = param === "cards" ? (Array.isArray(card.entities) ? card.entities.length : 0) : -1;
+  let explicit = -1;
   if (param) {
     // The cards a filter rule's `options` build aren't listed (they depend on live states), but the engine routes them,
     // so one Vitro can't draw sends the view to HA's frontend or itself to an island, as listed cards do.
     // The explicit entries come first, and the inner card's walk below lists them.
-    const entries = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
+    if (param === "cards") explicit = Array.isArray(card.entities) ? card.entities.filter((e) => typeof e === "string" || isObj(e)).length : 0;
     // Every generated card at any depth: one that needs HA's frontend decides, whatever comes before it.
     const off: [Obj, Verdict][] = [];
     const grids = new Set<string>();
@@ -2644,7 +2637,7 @@ function walkCard(card: Obj, loc: string, view: ViewAudit, holdsGenerated = -1) 
       else if (cardType(c) === "iframe" && c.url) off.push([c, { native: false, reasons: ["its page runs in a GeckoView island (the view stays native)"], notes: [] }]);
       else for (const [, inner] of producedCards(c, true)) scan(inner);
     };
-    for (const [, g] of producedCards(card, true).slice(children.length + (explicit >= 0 ? entries : 0))) scan(g);
+    for (const [, g] of producedCards(card, true).slice(children.length + Math.max(0, explicit))) scan(g);
     for (const note of grids) view.warnings.push(`${loc}.generated: ${note}`);
     const first = off.find(([, v]) => v.frontend) ?? off[0];
     if (first) {
@@ -2797,6 +2790,7 @@ export function auditDashboard(input: string): VitroAuditResult {
     view.native = view.tier3 === 0 && !originalStates;
     views.push(view);
   });
+  if (!views.length) return fail("Expected at least one view in the dashboard's `views` list.");
 
   const totals = { tier1: 0, tier2: 0, tier3: 0 };
   for (const v of views) {
