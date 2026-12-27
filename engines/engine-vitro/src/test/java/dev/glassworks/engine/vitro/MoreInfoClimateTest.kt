@@ -634,4 +634,92 @@ class MoreInfoClimateTest {
         all(sheet).filterIsInstance<ThermostatDialView>().first().refresh()
         assertEquals("Dry", texts(mode).last())
     }
+
+    @Test fun aStepSurvivesReconnectAndSendsOnce() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        dial.nudge(1)
+        ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
+        sheet.reconnected()
+        assertTrue("23.5" in dial.contentDescription.toString())
+        assertTrue(services.isEmpty())
+        ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(listOf(23.5), services.map { JSONObject(it.substringAfter(' ')).getDouble("temperature") })
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertEquals(1, services.size)
+    }
+
+    @Test fun narrowedLimitsOnReconnectDropAQueuedStepVisibly() {
+        val sheet = open("supported_features" to 1, "temperature" to 22.0, "max_temp" to 30.0)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        repeat(3) { dial.nudge(1) }
+        assertTrue("23.5" in dial.contentDescription.toString())
+        sheet.reconnected()
+        assertTrue("23.5" in dial.contentDescription.toString())
+        val s = store[AC]!!
+        store.putLocal(s.copy(attributes = s.attributes + ("max_temp" to 23.0)))
+        sheet.reconnected()
+        assertTrue("expected 22.0, got ${dial.contentDescription}", "22.0" in dial.contentDescription.toString())
+        ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(services.isEmpty())
+    }
+
+    @Test fun aModeUndoWinsAcrossReconnectAndFreshSnapshotClearsIt() {
+        autoAnswer = false
+        val attrs = JSONObject().put("friendly_name", "Living Room AC").put("min_temp", 16.0).put("max_temp", 30.0)
+            .put("temperature", 23.0).put("current_temperature", 25.5).put("supported_features", 1)
+            .put("hvac_modes", org.json.JSONArray(listOf("off", "cool", "heat_cool", "auto", "dry", "fan_only")))
+        val snapshot = JSONObject().put("a", JSONObject().put(AC, JSONObject().put("s", "cool").put("a", attrs)))
+        store.applyCompressedEvent(snapshot, emptySet())
+        val sheet = MoreInfoSheet(ctx()) {}
+        activity.setContentView(sheet)
+        sheet.show(AC)
+        ShadowLooper.idleMainLooper()
+        val mode = menus(sheet).single()
+        mode.onPick!!("auto")
+        sheet.reconnected()
+        assertEquals("Auto", texts(mode).last())
+        mode.onPick!!("cool")
+        assertEquals(listOf("auto", "cool"), services.map { JSONObject(it.substringAfter(' ')).getString("hvac_mode") })
+        // A fresh equal snapshot from HA is not dispatched by the store, so onReconnected must clear the stale pick.
+        mode.onPick!!("auto")
+        assertEquals("Auto", texts(mode).last())
+        store.applyCompressedEvent(snapshot, emptySet())
+        sheet.reconnected()
+        assertEquals("Cool", texts(mode).last())
+    }
+
+    @Test fun anOptimisticDialCommitDoesNotClearAnInFlightMenuPick() {
+        autoAnswer = false
+        val sheet = open("supported_features" to 1)
+        val mode = menus(sheet).single()
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        mode.onPick!!("auto")
+        dial.onCommit(24.0)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Auto", texts(mode).last())
+        // Reverting the dial's failed local copy back to the same HA state still keeps the unrelated menu pick.
+        answers[1](false)
+        ShadowLooper.idleMainLooper()
+        assertEquals("Auto", texts(mode).last())
+        mode.onPick!!("cool")
+        assertEquals(
+            listOf("auto", "cool"),
+            services.filter { it.startsWith("climate.set_hvac_mode ") }.map { JSONObject(it.substringAfter(' ')).getString("hvac_mode") },
+        )
+    }
+
+    @Test fun aCommitAfterEntityRemovalClosesMenusAndHidesTheColumn() {
+        val sheet = open("supported_features" to 1)
+        val column = all(sheet).filterIsInstance<MoreInfoClimateView>().single()
+        val dial = all(column).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        menus(sheet).single().performClick()
+        val popup = activity.shownDropdown()
+        assertTrue(popup.isShowing)
+        store.clear()
+        dial.onCommit(24.0)
+        assertTrue(services.isEmpty())
+        assertFalse(column.isShown)
+        assertFalse(popup.isShowing)
+    }
 }
