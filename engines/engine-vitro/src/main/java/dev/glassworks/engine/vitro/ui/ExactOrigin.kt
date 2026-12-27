@@ -257,12 +257,20 @@ internal object ExactOrigin {
         val snapped = snap(f, offset)
         val delta = if (f == 0f) 0 else snapped - roundHalfUp(offset)
         if (delta != 0) content.layout(content.left + delta, content.top, content.right + delta, content.bottom)
-        val origin = if (pageRtl(card)) {
+        val rtl = pageRtl(card)
+        val origin = if (rtl) {
             val extra = exactWidthOf(card)?.minus(card.width) ?: 0f
             f + extra - delta
         } else (f + offset - snapped).toFloat()
-        (name as? GeckoCutText)?.textOriginPx = origin
-        (state as? GeckoCutText)?.textOriginPx = origin
+        // Minikin splits letter spacing across both sides. Gecko leaves the right edge of
+        // a Hebrew glyph flush, with all the spacing on its left (as in GeckoTextCentre).
+        fun place(line: View) {
+            if (line is GeckoCutText) {
+                line.textOriginPx = if (rtl) origin + line.letterSpacing * line.textSize / 2f else origin
+            }
+        }
+        place(name)
+        place(state)
     }
 
     /**

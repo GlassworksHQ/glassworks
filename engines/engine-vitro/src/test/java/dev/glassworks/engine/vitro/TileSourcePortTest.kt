@@ -357,7 +357,7 @@ class TileSourcePortTest {
                 layoutTile(tile, 180, 421)
                 val right = if (fractional) 421.125f else 421f
                 val starts = paintedStarts(tile, lines).zip(lines) { x, line ->
-                    right - (x + line.width + (line as GeckoCutText).textOriginPx)
+                    right - (x + line.width + rtlInkOffset(line as GeckoCutText))
                 }
                 assertEquals(listOf(inset, inset), starts)
             }
@@ -386,7 +386,7 @@ class TileSourcePortTest {
             page.layout(0, 0, 1620, page.measuredHeight)
             val lines = tiles.map { it.titleView }
             val ends = paintedStarts(page, lines).zip(lines) { x, line ->
-                x + line.width + (line as GeckoCutText).textOriginPx
+                x + line.width + rtlInkOffset(line as GeckoCutText)
             }
             // 765 px of tracks and gaps centered at 810. GeckoView's four right edges less 42.25 px.
             assertEquals(listOf(1150.25f, 628.25f, 1150.25f, 758.75f), ends)
@@ -394,6 +394,9 @@ class TileSourcePortTest {
             HaLocale.set(saved, notify = false)
         }
     }
+
+    // Android puts half the tracking to the right of the first Hebrew glyph. Gecko puts it all to the left.
+    private fun rtlInkOffset(line: GeckoCutText) = line.textOriginPx - line.letterSpacing * line.textSize / 2f
 
     private fun paintedStarts(root: View, lines: List<View>): List<Float> {
         val starts = mutableListOf<Float>()
