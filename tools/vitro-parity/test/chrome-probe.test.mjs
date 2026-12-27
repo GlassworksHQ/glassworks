@@ -251,3 +251,41 @@ test('chromeState waits for underlying dashboard cards to lay out before reporti
   const sReady = chromeState(opts);
   assert.equal(sReady.pending, 0, 'ready once underlying dashboard card is laid out');
 });
+
+test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or back button (#4870)', async () => {
+  const width = 720;
+  const height = 1280;
+  const backIcon = new El('ha-icon-button', { rect: { x: 12, y: 4, width: 48, height: 48 } });
+  const backBtn = new El('ha-icon-button-arrow-prev', { shadow: [backIcon], rect: backIcon._rect });
+  const barEl = new El('header', { classes: ['top-app-bar'], children: [backBtn], rect: { x: 0, y: 0, width, height: 56 } });
+  const card = new El('hui-card', { rect: { x: 16, y: 72, width: 320, height: 80 } });
+  const huiView = new El('hui-view', { shadow: [card], rect: { x: 0, y: 56, width, height: height - 56 } });
+  const topBar = new El('ha-top-app-bar-fixed', { shadow: [barEl], children: [huiView] });
+  const lightPanel = new El('ha-panel-light', { shadow: [topBar] });
+  const sidebar = new El('ha-sidebar', { rect: { x: -256, y: 0, width: 256, height }, props: { narrow: true, alwaysExpand: false } });
+  const drawer = new El('ha-drawer', { children: [sidebar, lightPanel], props: { open: false } });
+  const main = new El('home-assistant-main', { shadow: [drawer], props: { narrow: true, hass: { dockedSidebar: 'always_hidden' } } });
+  const ha = new El('home-assistant', {
+    shadow: [main],
+    props: {
+      __resources: { en: { 'ui.sidebar.sidebar_toggle': 'Toggle sidebar' } },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', dockedSidebar: 'always_hidden', themes: { darkMode: true } },
+    },
+  });
+  globalThis.document = new Node([ha]);
+  globalThis.document.body = new Node([]);
+  globalThis.document.documentElement = { scrollWidth: width, scrollHeight: height };
+  globalThis.document.fonts = { ready: Promise.resolve() };
+  globalThis.window = { innerWidth: width, innerHeight: height, scrollX: 0, scrollY: 0, devicePixelRatio: 1.5 };
+  globalThis.innerWidth = width;
+  globalThis.innerHeight = height;
+  const opts = { panel: '/light?historyBack=1', chrome: { sidebar: 'always_hidden' } };
+  const st = chromeState(opts);
+  assert.equal(st.loaded, true);
+  assert.equal(st.pending, 0);
+  const res = await pageProbe({ ...opts, panelInfo: { el: lightPanel, pending: 0 }, chromeInfo: st });
+  const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
+  assert.deepEqual(byName.header.box, { x: 0, y: 0, w: 720, h: 56 });
+  assert.deepEqual(byName['header-toggle'].box, { x: 12, y: 4, w: 48, h: 48 });
+});

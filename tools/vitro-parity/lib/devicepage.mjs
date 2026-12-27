@@ -280,12 +280,14 @@ export async function pageProbe(opts, topLevelViewCards) {
   const chromeMode = !!(opts && opts.chrome);
   const toastMode = !!(opts && opts.toast);
   const popUpMode = !!(opts && opts.popup);
-  const loaded = panelMode
-    ? !!(opts.panelInfo && opts.panelInfo.el)
-    : chromeMode
-      ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
-      : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
-        && !!e.shadowRoot && e.hasUpdated !== false);
+  const loaded = panelMode && chromeMode
+    ? !!(opts.panelInfo && opts.panelInfo.el && opts.chromeInfo && opts.chromeInfo.loaded)
+    : panelMode
+      ? !!(opts.panelInfo && opts.panelInfo.el)
+      : chromeMode
+        ? !!(opts.chromeInfo && opts.chromeInfo.loaded)
+        : all.some((e) => (LAYOUTS.includes(e.localName) || (e.parentElement && e.parentElement.localName === 'hui-view' && /-(view|layout)$/.test(e.localName)))
+          && !!e.shadowRoot && e.hasUpdated !== false);
   const panelPending = panelMode ? (opts.panelInfo ? opts.panelInfo.pending : 1) : 0;
   // The run never takes such a page, however long it waited (DeviceParityRun).
   const panelZoomPending = panelMode && opts.panelAction === 'zoom' && opts.panelInfo?.zoomPending !== false;
@@ -718,7 +720,7 @@ export async function pageProbe(opts, topLevelViewCards) {
       }
     }
   }
-  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+  if (panelMode && !chromeMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
     // Energy's sections scroll with the document. Compare the viewport including the sticky header and footer.
     if (pe.localName === 'ha-panel-energy' || (opts.panelAction && opts.panelInfo.pickerOpen)) {
@@ -1734,7 +1736,7 @@ export async function pageProbe(opts, topLevelViewCards) {
     if (!(w > 0 && ht > 0)) return null;
     return { x: hr.left + (hr.width - w) / 2, y: hr.top + (hr.height - ht) / 2, width: w, height: ht };
   };
-  if (panelMode && opts.panelInfo && opts.panelInfo.el) {
+  if (panelMode && !chromeMode && opts.panelInfo && opts.panelInfo.el) {
     const pe = opts.panelInfo.el;
     if (opts.panelInfo.pickerOpen && opts.panelInfo.pickerEl) {
       const gp = opts.panelInfo.pickerEl;
@@ -2549,6 +2551,8 @@ export function panelState(opts) {
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
+  if ((tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security')
+      && !inside.some((e) => e.localName === 'hui-card')) pending++;
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }
@@ -2928,8 +2932,10 @@ export function chromeState(opts) {
   const hass = ha && ha.hass;
   const main = find(document, 'home-assistant-main');
   const hui = find(document, 'hui-root');
-  const headerEl = hui && hui.shadowRoot && hui.shadowRoot.querySelector('.header');
-  if (!main || !hui || !hui.shadowRoot || !shown(headerEl)) {
+  const topBar = hui ? null : find(document, 'ha-top-app-bar-fixed');
+  const headerRoot = hui ? hui.shadowRoot : topBar && topBar.shadowRoot;
+  const headerEl = headerRoot && headerRoot.querySelector(hui ? '.header' : '.top-app-bar');
+  if (!main || !headerRoot || !shown(headerEl)) {
     return { loaded: false, pending: 1, headerEl: null, toggleEl: null, actionsEl: null, dropdownEl: null, menuEl: null, menuOpen: false, sidebarEl: null, sidebarVisible: false };
   }
   let pending = 0;
@@ -2946,8 +2952,17 @@ export function chromeState(opts) {
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (!hasKey('ui.sidebar.sidebar_toggle')) pending++;
   // Wait for the underlying dashboard cards to lay out so chrome captures never race the view underneath (#2211).
-  const firstCard = find(hui.shadowRoot, 'hui-card');
-  if (!shown(firstCard)) pending++;
+  // Skip hidden cards (such as Energy's uncompared energy-compare card) by checking for any shown hui-card.
+  const hasShownCard = (root) => {
+    if (!root) return false;
+    for (const e of root.querySelectorAll('*')) {
+      if (e.localName === 'hui-card' && shown(e)) return true;
+      if (e.shadowRoot && hasShownCard(e.shadowRoot)) return true;
+    }
+    return false;
+  };
+  const viewRoot = hui ? hui.shadowRoot : (find(document, 'hui-view')?.shadowRoot || null);
+  if (!hasShownCard(viewRoot)) pending++;
 
   const wantDock = opts.chrome.sidebar || 'always_hidden';
   if (hass && hass.dockedSidebar && hass.dockedSidebar !== wantDock) {
@@ -2958,10 +2973,12 @@ export function chromeState(opts) {
     pending++;
   }
 
-  const menuBtn = hui.shadowRoot.querySelector('ha-menu-button');
-  const toggleBtn = (menuBtn && menuBtn.shadowRoot && menuBtn.shadowRoot.querySelector('ha-icon-button')) || menuBtn;
-  const toggleEl = shown(menuBtn) && shown(toggleBtn) ? toggleBtn : null;
-  const actionsEl = hui.shadowRoot.querySelector('.action-items');
+  const menuBtn = headerRoot.querySelector('ha-menu-button');
+  const backBtn = headerRoot.querySelector('ha-icon-button-arrow-prev');
+  const navHost = shown(menuBtn) ? menuBtn : shown(backBtn) ? backBtn : null;
+  const toggleBtn = (navHost && navHost.shadowRoot && navHost.shadowRoot.querySelector('ha-icon-button')) || navHost;
+  const toggleEl = navHost && shown(toggleBtn) ? toggleBtn : null;
+  const actionsEl = hui ? hui.shadowRoot.querySelector('.action-items') : null;
 
   const drawerEl = main.shadowRoot && main.shadowRoot.querySelector('ha-drawer');
   const sidebarEl = find(main.shadowRoot || document, 'ha-sidebar');
@@ -2992,7 +3009,7 @@ export function chromeState(opts) {
   let menuOpen = false;
   let overflowTap;
   if (opts.chrome.action === 'overflow') {
-    const trigger = hui.shadowRoot.querySelector('#dashboardmenu');
+    const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
     if (dropdownEl && dropdownEl.open && shown(menuEl)) {

@@ -1,0 +1,66 @@
+{
+ "title": "Bare Lights panel on narrow screen with menu button (#4870)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "narrow"
+ ],
+ "route": "native",
+ "panel": "/light",
+ "chrome": {
+  "sidebar": "always_hidden"
+ },
+ "fixture": {
+  "panels": [
+   "light"
+  ],
+  "states": {
+   "light.office_desk": {
+    "state": "on",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Desk Lamp",
+     "color_mode": "brightness",
+     "brightness": 128
+    }
+   },
+   "light.hall": {
+    "state": "off",
+    "last_changed": "-40m",
+    "attributes": {
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40,
+     "friendly_name": "Hall"
+    }
+   }
+  },
+  "entities": [
+   {
+    "ei": "light.office_desk",
+    "ai": "office"
+   },
+   {
+    "ei": "light.hall",
+    "ai": "hall"
+   }
+  ],
+  "devices": [],
+  "areas": [
+   {
+    "area_id": "office",
+    "name": "Office"
+   },
+   {
+    "area_id": "hall",
+    "name": "Hall"
+   }
+  ],
+  "floors": []
+ }
+}

@@ -555,7 +555,7 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
-        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const chromeOpts = current?.chrome ? { chrome: b.chromeAction === false ? { ...current.chrome, action: undefined } : current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const compareOpts = b.energyCompare && current?.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {};

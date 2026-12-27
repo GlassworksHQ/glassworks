@@ -677,13 +677,15 @@ object VitroDump {
             emitSurfaceContent(view.panel, density, texts, charts, described)
             if (detail.isReading) dialogPending = 1
         }
-        if (panel && vv != null && vv.drawnDashboard() == "energy") {
-            if (!vv.header.isShown || slots(vv).isEmpty()) panelPending = 1
+        if (panel && !chrome && vv != null && vv.drawnDashboard() in dev.glassworks.engine.vitro.model.StrategyPanels.ALL) {
+            val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
+                .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+            if ((!vv.header.isShown && subviewBar == null) || slots(vv).isEmpty()) panelPending = 1
             val at = screen(vv)
             slots.put(JSONObject().put("x", at[0]).put("y", at[1]).put("w", vv.width).put("h", vv.height)
-                .put("type", "EnergyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
+                .put("type", "StrategyPanel").put("section", -1).put("island", false).put("islandIds", JSONArray()))
             emitSurfaceContent(vv, density, texts, charts, described)
-        } else if (panel && vv != null) {
+        } else if (panel && !chrome && vv != null) {
             val nativePanel = (0 until vv.childCount).map { vv.getChildAt(it) }
                 .filterIsInstance<dev.glassworks.engine.vitro.panels.RecorderPanelView>().lastOrNull()
                 ?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
@@ -733,8 +735,14 @@ object VitroDump {
             }
         }
         if (chrome && vv != null) {
-            val headerView = vv.header.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+            val subviewBar = all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
+                .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+            val headerView = vv.header.takeIf { it.isShown && it.width > 0 && it.height > 0 } ?: subviewBar
             val toggleView = vv.header.navigationView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+                ?: subviewBar?.let { bar ->
+                    listOfNotNull(bar.backButton, bar.sidebarToggle)
+                        .firstOrNull { it.isShown && it.width > 0 && it.height > 0 }
+                }
             val actionsView = vv.header.actionsView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val menuView = vv.header.menu.takeIf { it.open }?.surfaceView?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
             val sidebarView: View? = when {
@@ -744,6 +752,7 @@ object VitroDump {
                 else -> null
             }
             if (headerView == null) chromePending++
+            if (panel && vv.drawnDashboard() !in dev.glassworks.engine.vitro.model.StrategyPanels.ALL) chromePending++
             // Wait for the underlying dashboard view and cards to lay out so chrome captures never race them (#2211).
             if (slots(vv).isEmpty()) chromePending++
             if (wantOverflow && menuView == null) chromePending++
@@ -766,6 +775,10 @@ object VitroDump {
                 Rect(oa[0], oa[1], oa[0] + ov.width, oa[1] + ov.height)
             }
             appendTextsAndDescribed(vv, 0, density, texts, described, overlayHost, overlayRect)
+            all(vv).filter { it is ChartView && it.width > 0 && it.height > 0 && shown(it, vv) }.forEach { c ->
+                val ca = screen(c)
+                charts.put(JSONObject().put("section", -1).put("x", ca[0]).put("y", ca[1]).put("w", c.width).put("h", c.height).put("texts", chartTexts(c, ca)))
+            }
         }
         if (toast && vv != null) {
             val t = activeReadyToast(vv, toastId)
