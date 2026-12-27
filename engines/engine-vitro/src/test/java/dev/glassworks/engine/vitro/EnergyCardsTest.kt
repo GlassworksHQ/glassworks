@@ -346,6 +346,16 @@ class EnergyCardsTest {
     }
 
     @Test
+    fun theEnergyDialAndLabelStayCenteredWhenTheGridGivesThemAnOddPixel() {
+        val gauge = card("""{"type":"energy-solar-consumed-gauge"}""")
+        show(gauge, w = 363, h = 363)
+        val dial = all(gauge).filterIsInstance<dev.glassworks.engine.vitro.cards.GaugeCanvasView>().single()
+        val label = all(gauge).filterIsInstance<TextView>().single { it.isShown }
+        assertEquals("center the dial and label together", Math.round((gauge.height - dial.height - 12 - label.height) / 2f),
+            dial.top + (dial.parent as View).top)
+    }
+
+    @Test
     fun aGaugeWithoutItsNumbersSaysSo() {
         growth = emptyMap()
         // HA's words for each, never a blank.

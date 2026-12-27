@@ -104,6 +104,21 @@ class EnergyGaugeCardView internal constructor(ctx: VitroCardContext, config: Ca
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         super.measureCard(widthMeasureSpec, if (nothing && MeasureSpec.getMode(heightMeasureSpec) != MeasureSpec.EXACTLY) MeasureSpec.makeMeasureSpec(0, MeasureSpec.EXACTLY) else heightMeasureSpec)
+        if (nothing || dial.visibility != View.VISIBLE || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        // Keep room for the whole inline SVG line when the card sizes its own grid row.
+        val line = gaugeLineHeightPx(dial.measuredWidth / ctx.dp, ctx.dp)
+        val height = measuredHeight - dial.measuredHeight + kotlin.math.ceil(line).toInt()
+        setMeasuredDimension(measuredWidth, resolveSize(height, heightMeasureSpec))
+    }
+
+    override fun layoutCard(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.layoutCard(changed, left, top, right, bottom)
+        if (dial.visibility != View.VISIBLE) return
+        // LinearLayout truncates half a pixel above a centered pair. Gecko snaps the two edges to the nearest pixel.
+        val gap = (name.layoutParams as LinearLayout.LayoutParams).topMargin
+        val first = Math.round((column.height - dial.height - gap - name.height) / 2f)
+        dial.offsetTopAndBottom(first - dial.top)
+        name.offsetTopAndBottom(first + dial.height + gap - name.top)
     }
 
     override fun show(d: EnergyData) {
