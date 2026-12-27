@@ -493,6 +493,23 @@ class MoreInfoClimateTest {
         }
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w720dp-h1280dp-240dpi")
+    @Test fun anRtlMenuWithModifierGlyphsStays48DpAtDefaultTextScale() {
+        val before = HaLocale.current
+        HaLocale.set(before.copy(language = "he"), notify = false)
+        try {
+            val ctx = testContext(activity, theme = testTheme())
+            val menu = HaControlSelectMenu(ctx, "mdi:fan", "מוגדר מראש")
+            menu.minimumHeight = ctx.px(48f)
+            menu.bind(listOf("eco" to "ˈEco", "auto" to "ˆAuto"), "eco", enabled = true)
+            menu.measure(View.MeasureSpec.makeMeasureSpec(ctx.px(160f), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals(ctx.px(48f), menu.measuredHeight)
+        } finally {
+            HaLocale.set(before, notify = false)
+        }
+    }
+
     @Test fun aReplacedTimerCannotResetANewerPickAndReleaseEndsTheWait() {
         val sheet = open("supported_features" to 1)
         val mode = menus(sheet).single()
