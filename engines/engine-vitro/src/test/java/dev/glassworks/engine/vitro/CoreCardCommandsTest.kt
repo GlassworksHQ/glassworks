@@ -89,31 +89,62 @@ class CoreCardCommandsTest {
         assertTrue("the code is gone once it's sent", all(card).filterIsInstance<TextView>().none { "•" in it.text })
     }
 
+    private fun alarmFormat(name: String) {
+        store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to name, "supported_features" to 3)))
+        idleMainLooper()
+    }
+
+    @Test fun hidingTheAlarmForgetsADeletedTextCode() = checkDeletedCode("text", submit = false)
+    @Test fun submittingTheAlarmForgetsADeletedTextCode() = checkDeletedCode("text", submit = true)
+    @Test fun hidingTheKeypadForgetsADeletedCode() = checkDeletedCode("number", submit = false)
+    @Test fun submittingTheKeypadForgetsADeletedCode() = checkDeletedCode("number", submit = true)
+
+    private fun checkDeletedCode(format: String, submit: Boolean) {
+        val card = alarm(format = "text")
+        answer(null)
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        input.text.append("1234")
+        input.text.clear()
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertEquals("Undo restores the deletion while editing", "1234", input.text.toString())
+        input.text.clear()
+        // The keypad has Clear but no backspace. A deletion can survive a change to numeric mode.
+        if (format == "number") alarmFormat(format)
+        assertEquals("", input.text.toString())
+        if (submit) {
+            disarm(card)
+            assertEquals("""alarm_control_panel.alarm_disarm {"entity_id":"alarm_control_panel.home"}""", calls.single())
+        } else {
+            card.visibility = View.GONE
+            card.visibility = View.VISIBLE
+        }
+        if (format == "number") alarmFormat("text")
+        input.onTextContextMenuItem(android.R.id.undo)
+        assertEquals("Undo cannot restore the previous code", "", input.text.toString())
+    }
+
     @Test
     fun bothInputModesEditAndSubmitTheSameAlarmCode() {
         val card = alarm()
         answer(null)
-        fun format(name: String) {
-            store.putLocal(EntityState("alarm_control_panel.home", "armed_away", mapOf("code_format" to name, "supported_features" to 3)))
-            idleMainLooper()
-        }
         key(card, "1")!!.performClick()
-        format("text")
+        alarmFormat("text")
         val input = all(card).filterIsInstance<EditText>().single { it.isShown }
         assertEquals("1", input.text.toString())
         input.text.append("2")
-        format("number")
+        alarmFormat("number")
         key(card, "3")!!.performClick()
         val dots = all(card).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "•••" }
         assertEquals(dots.text.toString(), dots.createAccessibilityNodeInfo().text.toString())
-        format("text")
+        alarmFormat("text")
         assertEquals("123", input.text.toString())
-        format("number")
+        assertEquals("•••", input.layout.text.toString())
+        alarmFormat("number")
         disarm(card)
         val (service, data) = calls.single().split(' ', limit = 2)
         assertEquals("alarm_control_panel.alarm_disarm", service)
         assertEquals("123", JSONObject(data).getString("code"))
-        format("text")
+        alarmFormat("text")
         assertEquals("", input.text.toString())
         input.onTextContextMenuItem(android.R.id.undo)
         assertEquals("undo cannot recover a submitted code", "", input.text.toString())

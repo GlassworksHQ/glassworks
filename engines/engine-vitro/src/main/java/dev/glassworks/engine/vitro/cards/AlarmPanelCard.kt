@@ -559,8 +559,8 @@ class AlarmPanelCardView(ctx: VitroCardContext, private val config: CardConfig) 
 
     /** Forgets a code that wasn't submitted: on a shared panel the next person must not find it entered. */
     private fun clearCode() {
-        if (code.isEmpty()) return
-        textCode.setText("") // Replacing the editable also discards its undo history.
+        // Even an empty field can undo the deletion of the last code. Replace its editable to forget that history.
+        textCode.setText("")
         renderCode()
     }
 
