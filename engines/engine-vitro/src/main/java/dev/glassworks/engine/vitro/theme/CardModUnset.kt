@@ -60,7 +60,7 @@ internal object CardModUnset {
      * works them out. A name the sheet sets somewhere, or a card may set itself, isn't missing.
      */
     fun inSheet(sheet: String, has: (String) -> Boolean): String {
-        if ("var(" !in sheet || "{{" in sheet || "{%" in sheet) return sheet
+        if (!CssVarCalls.contains(sheet) || "{{" in sheet || "{%" in sheet) return sheet
         val own = SHEET_NAME.findAll(sheet).mapTo(HashSet()) { it.groupValues[1] }
         return SHEET_LINE.replace(sheet) { m ->
             val (space, name, colon, value) = m.destructured

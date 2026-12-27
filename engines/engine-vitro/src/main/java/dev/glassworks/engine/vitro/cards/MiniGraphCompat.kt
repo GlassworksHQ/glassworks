@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import org.json.JSONObject
 
 /**
@@ -77,7 +78,7 @@ internal object MiniGraphCompat {
         }
         if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or a theme's variable"
         val own = listOf("card_mod", "style").joinToString(" ") { raw.opt(it)?.toString().orEmpty() }
-        if (colors.any { c -> VARIABLE.findAll(c).any { it.groupValues[1] in own } }) reasons += "mini-graph-card color from a variable its own card_mod sets"
+        if (colors.any { c -> CssVarCalls.anyName(c) { "--$it" in own } }) reasons += "mini-graph-card color from a variable its own card_mod sets"
     }
 
     /** The domains whose states are numbers. */
@@ -90,7 +91,7 @@ internal object MiniGraphCompat {
     private fun drawableColor(raw: String): Boolean {
         val v = raw.trim()
         if (v.equals("currentColor", ignoreCase = true) || ButtonCardCss.color(v) != null) return true
-        if ("var(" !in v || v.length > LONGEST) return false
+        if (!CssVarCalls.contains(v) || v.length > LONGEST) return false
         if (OF_VARIABLES.matches(v)) return true
         val fallback = (WITH_FALLBACK.matchEntire(v) ?: return false).groupValues[1]
         return fallback.isBlank() || drawableColor(fallback)
@@ -103,7 +104,6 @@ internal object MiniGraphCompat {
 
     /** Far more than a color with variables needs: the patterns below never read a longer one. */
     private const val LONGEST = 200
-    private val VARIABLE = Regex("""var\([\x20\t\r\n]*(--[A-Za-z0-9_-]+)""")
-    private val WITH_FALLBACK = Regex("""var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*(?:,(.+))?\)""")
+    private val WITH_FALLBACK = Regex("""[vV][aA][rR]\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*(?:,(.+))?\)""")
     private val OF_VARIABLES = Regex("""(?:rgb|hsl)a?\((?:[\x20\t\r\n0-9.,%/]|var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*\))+\)""", RegexOption.IGNORE_CASE)
 }

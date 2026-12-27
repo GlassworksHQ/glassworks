@@ -81,7 +81,6 @@ data class ViewImageBackground(
         private val URL_TOKEN = Regex("""[uU][rR][lL]\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)""")
         private val MULTI_URL = Regex("""[uU][rR][lL]\(""")
         private val GRADIENT = Regex("""-gradient\(""", RegexOption.IGNORE_CASE)
-        private val CSS_VAR = Regex("""\bvar\(""", RegexOption.IGNORE_CASE)
         private val NUM_UNIT = Regex("""^([-+]?(?:\d+\.?\d*|\.\d+))(px|%|rem|em)?$""", RegexOption.IGNORE_CASE)
 
         /** Extracts an image URL or `media-source://` id from either a string or `{ media_content_id }`. */
@@ -136,7 +135,7 @@ data class ViewImageBackground(
             if (trimmed.isEmpty()) return null
             val urlMatches = MULTI_URL.findAll(trimmed).toList()
             if (urlMatches.size != 1) return null
-            if (GRADIENT.containsMatchIn(trimmed) || CSS_VAR.containsMatchIn(trimmed)) return null
+            if (GRADIENT.containsMatchIn(trimmed) || CssVarCalls.contains(trimmed)) return null
             if (hasTopLevelComma(trimmed)) return null
 
             val match = URL_TOKEN.find(trimmed) ?: return null

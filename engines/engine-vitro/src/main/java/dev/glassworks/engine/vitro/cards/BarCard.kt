@@ -19,6 +19,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -211,7 +212,7 @@ class BarCardView(ctx: VitroCardContext, private val config: CardConfig) : CardS
         }
     }
 
-    private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && "var(" !in it }
+    private fun css(raw: String): String? = ThemeResolver.resolveValue(raw, vars, 0).trim().takeIf { it.isNotEmpty() && !CssVarCalls.contains(it) }
 
     /**
      * The page's 14 px text. Roboto's optional "ff"/"ffi" ligatures stay off, as GeckoView sets these runs ("Office" is

@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.ExactOrigin
@@ -211,7 +212,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "border-color", "border-radius", "box-shadow", "opacity")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
-        val page = if ("var(" !in asWritten) cardVars
+        val page = if (!CssVarCalls.contains(asWritten)) cardVars
             else ThemeResolver.withPageVars(asWritten, CardModUnset.declaredVars(asWritten, cardVars, ctx.theme), ctx.theme)
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)

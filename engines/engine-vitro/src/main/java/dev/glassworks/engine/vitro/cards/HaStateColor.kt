@@ -11,6 +11,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.RowStateColor
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -159,12 +160,12 @@ internal object HaStateColor {
     /** Raw CSS color (including `var(...)` resolved against theme/root/card vars), without HA theme color names. */
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        if (v.startsWith("var(", ignoreCase = true)) {
+        if (CssVarCalls.contains(v)) {
             val base = HaRootVars.of(ctx.theme.dark)
             val scope = if (ctx.theme.themeDeclared.isEmpty()) base + ctx.theme.vars + ctx.cardVars
             else (base - ctx.theme.themeDeclared.keys) + ctx.theme.vars + ctx.cardVars
             val resolved = ThemeResolver.resolveValue(v, scope, 0)
-            if (resolved.isNotEmpty() && !resolved.startsWith("var(", ignoreCase = true)) {
+            if (resolved.isNotEmpty() && !CssVarCalls.contains(resolved)) {
                 CssColors.parse(resolved)?.let { return it }
             }
             badgeColor(ctx.theme, v)?.let { return it }
@@ -279,7 +280,13 @@ internal object HaStateColor {
      * A missing resolved value for a declared key means a broken var() chain. Let HA draw it.
      */
     fun badgeColor(theme: ResolvedTheme, value: String): Int? {
-        val name = value.removePrefix("var(--").removeSuffix("-color)")
+        val varName = CssVarCalls.singleName(value)
+        val name = if (varName != null) {
+            if (!varName.endsWith("-color")) return CssColors.parse(value)
+            varName.removeSuffix("-color")
+        } else {
+            value
+        }
         if (name !in NAMED && name !in BADGE_THEME_NAMES) return CssColors.parse(value)
         val key = "$name-color"
         theme.vars[key]?.let { return CssColors.parse(it) }

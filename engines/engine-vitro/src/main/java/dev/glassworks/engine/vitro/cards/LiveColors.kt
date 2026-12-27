@@ -10,6 +10,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ContainedCard
@@ -39,7 +40,7 @@ internal class LiveColors(
         inherited = outer
         resolved = when {
             own.isEmpty() -> outer
-            own.values.none { "var(" in it } -> outer + own
+            own.values.none(CssVarCalls::contains) -> outer + own
             else -> {
                 val source = theme + outer
                 val invalid = ThemeResolver.invalidNames(own, source.keys)

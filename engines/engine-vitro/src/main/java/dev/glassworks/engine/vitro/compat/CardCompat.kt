@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModClasses
 import dev.glassworks.engine.vitro.theme.CssMedia
 import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -669,7 +670,7 @@ object CardCompat {
             // `width: 300px !important` is placed at 300px); a winning calc() is still checked below.
             if (host && name in PLACEMENT && value != hostPlacement[name]) continue
             // A templated or var() value can't be checked here: the property alone decides.
-            val checkable = TPL !in value && "var(" !in value
+            val checkable = TPL !in value && !CssVarCalls.contains(rawValue)
             if (name.startsWith("--")) {
                 val undrawn = checkable && when (name) {
                     "--ha-card-background" -> backgroundProblem(value, allowGradient = true) != null
