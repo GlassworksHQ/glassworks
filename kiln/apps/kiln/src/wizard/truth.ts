@@ -355,7 +355,10 @@ export function imageStageTruth(
     case 'keep': {
       const unreachable = s.key?.state === 'unreachable' && !s.key.restarted;
       const off = unreachable || Boolean(s.connectError);
-      return { kind: 'panel', screen: 'awake', lamp: off ? 'off' : 'warm', aside: 'none' };
+      // Once Kiln has restarted it, its dashboard is gone: the screen is dark until fastboot answers.
+      const restarted = s.key?.state === 'held' || s.key?.state === 'none' || (s.key?.state === 'unreachable' && s.key.restarted === true)
+        || (s.key?.state === 'reading' && s.key.at === 2);
+      return { kind: 'panel', screen: restarted ? 'dark' : 'awake', lamp: off ? 'off' : 'warm', aside: 'none' };
     }
     case 'fastboot': {
       if (s.fastboot && !s.fastboot.ok) return { kind: 'panel', screen: 'dark', lamp: 'off', aside: 'none' };

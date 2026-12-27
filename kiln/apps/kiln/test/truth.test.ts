@@ -775,6 +775,13 @@ describe('truth.ts: undoTruth, doneTitle, Mirror 1.1 neutral undo steps, and cho
       connecting: false,
     };
     // Confirm before restore point is saved -> never claims "Your original"
+    // keep: its dashboard until Kiln restarts it, then a dark screen
+    for (const key of [undefined, { state: 'reading', at: 0 }, { state: 'reading', at: 1 }, { state: 'unreachable', why: 'no-adb' }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'awake' });
+    }
+    for (const key of [{ state: 'reading', at: 2 }, { state: 'held', fingerprint: 'ae21' }, { state: 'none' }, { state: 'unreachable', why: 'old-app', restarted: true }] as const) {
+      expect(imageStageTruth({ ...baseImg, screen: 'keep', key }, GLASSWORKS_IMAGE)).toMatchObject({ screen: 'dark', lamp: 'warm' });
+    }
     expect(imageStageTruth(baseImg, GLASSWORKS_IN_PLACE)).toEqual({ kind: 'stack', ember: [0, 0, 0], off: false, aside: 'none' });
     // Restore point saving vs ready vs error
     expect(imageStageTruth({ ...baseImg, screen: 'restore-point', restorePoint: { status: 'saving', digest: null, downloaded: false, error: null, filename: 'r.zip' } }, GLASSWORKS_IN_PLACE)).toMatchObject({ kind: 'stack', aside: 'missing', off: false });
