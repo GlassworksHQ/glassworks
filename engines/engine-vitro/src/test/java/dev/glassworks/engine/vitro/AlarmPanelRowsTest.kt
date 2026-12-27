@@ -6,7 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
-import android.graphics.drawable.ColorDrawable
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.os.Looper
@@ -19,6 +19,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmPanelCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -26,8 +27,12 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -70,7 +75,7 @@ class AlarmPanelRowsTest {
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     /** The corpus case `alarm-panel` in a section [span] columns wide, laid out. */
-    private fun card(span: Int, theme: ThemeCatalog = ThemeCatalog(), dark: Boolean = true, scope: Map<String, String> = emptyMap()): AlarmPanelCardView {
+    private fun card(span: Int, theme: ThemeCatalog = ThemeCatalog(), dark: Boolean = true): AlarmPanelCardView {
         store.putLocal(EntityState("alarm_control_panel.house_alarm", "disarmed", mapOf(
             "friendly_name" to "House Alarm", "code_format" to "number", "code_arm_required" to false, "supported_features" to 6,
         )))
@@ -78,7 +83,7 @@ class AlarmPanelRowsTest {
         val root = FrameLayout(activity).apply { clipChildren = false }
         activity.setContentView(root)
         root.addView(section, FrameLayout.LayoutParams(((150 * span + 24 * (span - 1)) * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
-        val card = AlarmPanelCardView(ctx(theme, dark).apply { cardVars = scope }, LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
+        val card = AlarmPanelCardView(ctx(theme, dark), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.house_alarm", "name": "Alarm"}""")))
         section.addView(card, HaGridLayout.LayoutParams(12 * span, full = true))
         repeat(3) { idle() }
         return card
@@ -99,32 +104,37 @@ class AlarmPanelRowsTest {
         }
     }
 
-    @Test
-    fun cardModOverridesTheChipAndBothCodeFormatsWithoutATheme() {
-        val card = card(2, scope = mapOf(
-            "text-primary-color" to "var(--chip)", "chip" to "#1b2742",
-            "ha-color-form-background" to "var(--field)", "field" to "#ccddff",
-        ))
+    @Test fun theAlarmReadsItsOwnCardMod() = checkAlarmScope(false)
+
+    @Test fun theAlarmInheritsCardModFromItsStack() = checkAlarmScope(true)
+
+    private fun checkAlarmScope(stack: Boolean) {
+        val id = "alarm_control_panel.house_alarm"
+        store.putLocal(EntityState(id, "disarmed", mapOf("friendly_name" to "House Alarm", "code_format" to "number", "supported_features" to 6)))
+        val alarm = JSONObject("""{"type":"alarm-panel","entity":"$id"}""")
+        val root = if (stack) JSONObject().put("type", "vertical-stack").put("cards", JSONArray().put(alarm)) else alarm
+        val selector = if (stack) ":host" else "ha-card"
+        val style = "$selector { --chip: #1b2742; --text-primary-color: var(--chip); " +
+            "--field: rgba(40, 160, 220, 0.5); --ha-color-form-background: var(--field); }"
+        root.put("card_mod", JSONObject().put("style", style))
+        val owner = VitroView(activity, store, 0)
+        val view = owner.buildCard(LovelaceParser.parseCard(root), ctx(ThemeCatalog(), true), false)
+        val holder = FrameLayout(activity)
+        activity.setContentView(holder)
+        holder.addView(view, FrameLayout.LayoutParams((324 * dp).roundToInt(), ViewGroup.LayoutParams.WRAP_CONTENT))
+        repeat(3) { idle() }
+        val card = all(view).filterIsInstance<AlarmPanelCardView>().single()
         val views = all(card)
         assertEquals(0xFF1B2742.toInt(), views.filterIsInstance<TextView>().single { it.text.toString() == "Disarmed" }.currentTextColor)
         assertEquals(0xFF1B2742.toInt(), views.filterIsInstance<MdiIconView>().first().tintColor)
         val field = views.filterIsInstance<FrameLayout>().mapNotNull { it.background as? LayerDrawable }.single()
-        assertEquals(0xFFCCDDFF.toInt(), (field.getDrawable(0) as GradientDrawable).color?.defaultColor)
-        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
-        idle()
+        val fill = 0x8028A0DC.toInt()
+        assertEquals(fill, (field.getDrawable(0) as GradientDrawable).color?.defaultColor)
+        store.putLocal(EntityState(id, "armed_away", mapOf("code_format" to "text", "supported_features" to 6)))
+        repeat(3) { idle() }
         val input = all(card).filterIsInstance<EditText>().single { it.isShown }
-        assertEquals(0xFFCCDDFF.toInt(), ((input.background as LayerDrawable).getDrawable(0) as ColorDrawable).color)
-    }
-
-    @Test
-    fun textCodesUseTheSameThemedFillAsTheKeypad() {
-        val theme = ThemeCatalog(themes = mapOf("Mint" to ThemeCatalog.ThemeDefinition(base = mapOf("ha-color-form-background" to "#384966"))))
-        val card = card(2, theme)
-        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
-        idle()
-        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
-        val fill = (input.background as? LayerDrawable)?.getDrawable(0) as? ColorDrawable
-        assertEquals(0xFF384966.toInt(), fill?.color)
+        assertEquals(null, input.background)
+        assertEquals(field, (input.parent as View).background)
     }
 
     /** The field for a code that isn't digits showed the code itself. */
@@ -138,13 +148,142 @@ class AlarmPanelRowsTest {
         }
     }
 
-    @Test
-    fun defaultFieldFillStaysTheSameInBothModes() {
-        for (dark in listOf(true, false)) {
-            val field = all(card(2, dark = dark)).filterIsInstance<FrameLayout>().single { it.background is LayerDrawable }
-            val fill = (field.background as LayerDrawable).getDrawable(0) as GradientDrawable
-            assertEquals(if (dark) 0xFF363636.toInt() else 0xFFF5F5F5.toInt(), fill.color?.defaultColor)
+    @Test fun aLongCodeLabelKeepsBothInsets() {
+        for (scale in listOf(1f, 1.5f)) {
+            checkCodeLabel("en", "A long translated alarm code label", scale, wraps = true)
         }
+    }
+
+    @Test fun theLongestAlarmLabelsStayClearOfTheCode() {
+        // In HA 2026.10 through 2026.12 Greek has the longest word. The Telugu and
+        // Afrikaans files still contain translation keys, even longer than that word.
+        for (scale in listOf(1f, 1.5f, 2.2f)) {
+            checkCodeLabel("el", "Κωδικός", scale)
+            checkCodeLabel("te", "ui::card::alarm_control_panel::code", scale)
+            checkCodeLabel("af", "[%key:ui::card::lock::code%]", scale)
+        }
+    }
+
+    private fun checkCodeLabel(language: String, title: String, scale: Float, wraps: Boolean = false) {
+        val old = HaText.installed()
+        val previous = HaText.language
+        val theme = ThemeCatalog(themes = mapOf("Large" to ThemeCatalog.ThemeDefinition(base = mapOf("vitro-font-scale" to scale.toString()))))
+        val card = try {
+            HaText.install(language, mapOf("ui.card.alarm_control_panel.code" to title))
+            card(2, theme)
+        } finally {
+            if (previous == null) HaText.reset() else HaText.install(previous, old)
+        }
+        val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == title }
+        val field = label.parent as View
+        val inset = (16 * dp).roundToInt()
+        assertEquals(14f * dp * scale, label.textSize, 0.01f)
+        assertEquals(inset, label.left)
+        if (wraps) {
+            assertEquals(inset, field.width - label.right)
+            assertTrue(label.lineCount > 1)
+            assertEquals((20 * dp).roundToInt(), label.top)
+        }
+        fun checkDots(value: TextView) {
+            val ink = Rect()
+            value.paint.getTextBounds("•", 0, 1, ink)
+            val dotTop = value.top + value.baseline + ink.top
+            val end = label.bottom
+            assertTrue("$language at $scale, label ends at $end, dots start at $dotTop", end < dotTop)
+            assertTrue(label.top >= 0 && label.height > 0)
+        }
+        assertTrue(all(card).single { it.contentDescription == "1" }.performClick())
+        repeat(3) { idle() }
+        checkDots(all(field).filterIsInstance<TextView>().single { it.isShown && it.text.toString() == "•" })
+        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
+        repeat(3) { idle() }
+        val input = all(field).filterIsInstance<EditText>().single { it.isShown }
+        assertEquals(title, input.contentDescription)
+        assertEquals("•", input.layout.text.toString())
+        checkDots(input)
+    }
+
+    @Test fun aCodeLabelDoesNotSplitItsLongestWord() {
+        val card = card(2)
+        val label = all(card).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
+        val field = label.parent as View
+        val room = field.width - 2 * (16 * dp).roundToInt()
+        val word = "W".repeat((room / label.paint.measureText("W")).toInt() + 1)
+        label.text = word
+        repeat(3) { idle() }
+        assertTrue(label.paint.measureText(word) > room)
+        assertEquals(1, label.lineCount)
+    }
+
+    @Test fun theAlarmFieldUsesHaColorsWithoutATheme() {
+        for (dark in listOf(true, false)) {
+            val theme = ThemeCatalog()
+            checkField(theme, dark, if (dark) 0xFF363636 else 0xFFF3F3F3, if (dark) 0xFFB1B1B1 else 0xFF5E5E5E)
+        }
+    }
+
+    @Test fun theAlarmFieldFollowsTheThemeThroughFocusAndTyping() {
+        val theme = ThemeCatalog(themes = mapOf("Mint" to ThemeCatalog.ThemeDefinition(base = mapOf(
+            "ha-color-form-background" to "#384966", "ha-color-border-neutral-loud" to "#71829a",
+            "primary-color" to "#67dd99", "primary-text-color" to "#f3ebd1", "secondary-text-color" to "#bbccee",
+        ))))
+        checkField(theme, true, 0xFF384966, 0xFF71829A)
+    }
+
+    private fun checkField(theme: ThemeCatalog, dark: Boolean, fill: Long, quiet: Long) {
+        val colors = ctx(theme, dark).theme
+        val card = card(2, theme, dark)
+        val field = all(card).filterIsInstance<FrameLayout>().single { it.background is LayerDrawable }
+        val label = all(field).filterIsInstance<TextView>().single { it.text.toString() == "Code" }
+        fun checkLook(focused: Boolean, raised: Boolean) {
+            idle()
+            assertTrue(field.isShown)
+            assertEquals((150 * dp).roundToInt(), field.width)
+            assertEquals((56 * dp).roundToInt(), field.height)
+            val background = field.background as LayerDrawable
+            background.setBounds(0, 0, field.width, field.height)
+            val base = background.getDrawable(0) as GradientDrawable
+            assertEquals(fill.toInt(), base.color?.defaultColor)
+            assertEquals(listOf(4f, 4f, 4f, 4f, 0f, 0f, 0f, 0f).map { it * dp }, base.cornerRadii?.toList())
+            val line = background.getDrawable(1) as GradientDrawable
+            assertEquals(if (focused) colors.primaryColor else quiet.toInt(), line.color?.defaultColor)
+            assertEquals(if (focused) 3 else 1, line.bounds.height())
+            assertEquals(field.height, line.bounds.bottom)
+            assertEquals(if (focused) colors.primaryColor else colors.secondaryTextColor, label.currentTextColor)
+            assertEquals((if (raised) 10f else 14f) * dp, label.textSize, 0.01f)
+            assertEquals((16 * dp).roundToInt(), label.left)
+        }
+        checkLook(false, false)
+        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "text")))
+        repeat(3) { idle() }
+        val input = all(card).filterIsInstance<EditText>().single { it.isShown }
+        assertEquals(null, input.background)
+        // ha-input keeps its 8 px bottom margin above the card's 16 px padding without a keypad too.
+        assertEquals((24 * dp).roundToInt(), card.height - card.paddingBottom - top(card, field) - field.height)
+        assertEquals(null, input.hint)
+        assertEquals("Code", input.contentDescription)
+        assertEquals(colors.primaryTextColor, input.currentTextColor)
+        assertEquals(null, input.textCursorDrawable)
+        val parking = card.apply { isFocusableInTouchMode = true }
+        assertTrue(parking.requestFocus())
+        assertTrue(parking.isFocused)
+        checkLook(false, false)
+        assertTrue(input.requestFocus())
+        checkLook(true, true)
+        input.setText("x")
+        assertTrue(parking.requestFocus())
+        assertTrue(parking.isFocused)
+        checkLook(false, true)
+        input.setText("")
+        checkLook(false, false)
+
+        assertTrue(input.requestFocus())
+        store.putLocal(EntityState("alarm_control_panel.house_alarm", "armed_away", mapOf("code_format" to "number")))
+        repeat(3) { idle() }
+        checkLook(false, false)
+        assertTrue(all(card).single { it.contentDescription == "1" }.performClick())
+        checkLook(false, true)
+        assertTrue(all(field).filterIsInstance<TextView>().any { it.isShown && it.text.toString() == "•" })
     }
 
     private fun top(card: View, v: View): Int {

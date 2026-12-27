@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import dev.glassworks.engine.vitro.cards.GaugeCardView
 import dev.glassworks.engine.vitro.cards.LightCardView
 import dev.glassworks.engine.vitro.cards.ThermostatDialView
@@ -32,6 +33,8 @@ class CanvasTextDescriptionTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
 
     private val calls = ArrayList<String>()
+
+    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
 
     private fun context(store: EntityStore = EntityStore()) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
@@ -83,7 +86,6 @@ class CanvasTextDescriptionTest {
         val store = EntityStore()
         store.putLocal(EntityState("sensor.load", "42", mapOf("unit_of_measurement" to "%", "friendly_name" to "Load")))
         val card = GaugeCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "gauge", "entity": "sensor.load"}""")))
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val described = all(card).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() }
         assertEquals(1, described.size)
         assertEquals(true, described.single().startsWith("42"))
@@ -94,7 +96,6 @@ class CanvasTextDescriptionTest {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"), "friendly_name" to "Desk")))
         val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}""")))
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val described = { all(card).filter { it !is ViewGroup && !it.contentDescription.isNullOrBlank() }.map { it.contentDescription.toString() } }
         assertEquals(true, "Brightness 50%" in described())
         // HA's brightness line is hidden (opacity 0) but while a drag shows it: no "50%" under the dial.
@@ -112,7 +113,6 @@ class CanvasTextDescriptionTest {
         val store = EntityStore()
         store.putLocal(EntityState("light.desk", "on", mapOf("brightness" to 128, "supported_color_modes" to listOf("brightness"))))
         val card = LightCardView(context(store), LovelaceParser.parseCard(JSONObject("""{"type": "light", "entity": "light.desk"}""")))
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val dial = all(card).single { it.contentDescription?.toString() == "Brightness 50%" }
         assertEquals(true, dial.isClickable)
         dial.performClick()
@@ -154,25 +154,44 @@ class CanvasTextDescriptionTest {
     }
 
     @Test
-    fun anUnsubmittedAlarmCodeIsForgottenWhenTheCardIsHidden() {
+    fun anUnsubmittedAlarmCodeIsForgottenWhenTheCardIsHidden() = checkForgottenCode("number")
+
+    @Test
+    fun anUnsubmittedTextAlarmCodeIsForgottenWhenTheCardIsHidden() = checkForgottenCode("text")
+
+    private fun checkForgottenCode(format: String) {
         val store = EntityStore()
-        store.putLocal(EntityState("alarm_control_panel.home", "disarmed", mapOf("code_format" to "number", "supported_features" to 3)))
+        store.putLocal(EntityState("alarm_control_panel.home", "disarmed", mapOf("code_format" to format, "supported_features" to 3)))
         val card = dev.glassworks.engine.vitro.cards.AlarmPanelCardView(
             context(store), LovelaceParser.parseCard(JSONObject("""{"type": "alarm-panel", "entity": "alarm_control_panel.home"}""")),
         )
         val holder = android.widget.FrameLayout(activity).apply { addView(card) }
         activity.setContentView(holder)
-        val onKey = card.javaClass.getDeclaredMethod("onKey", String::class.java).apply { isAccessible = true }
-        val code = card.javaClass.getDeclaredField("code").apply { isAccessible = true }.get(card) as StringBuilder
-        onKey.invoke(card, "1"); onKey.invoke(card, "2")
-        assertEquals("12", code.toString())
+        val input = all(card).filterIsInstance<EditText>().single()
+        fun enter(value: String) {
+            assertEquals(format == "text", input.isShown)
+            if (format == "text") {
+                input.text.append(value)
+            } else {
+                for (digit in value) {
+                    all(card).single { it.isShown && it.contentDescription == digit.toString() }.performClick()
+                }
+            }
+            assertEquals(value, input.text.toString())
+        }
+        fun checkEmpty() {
+            assertEquals("", input.text.toString())
+            input.onTextContextMenuItem(android.R.id.undo)
+            assertEquals("Undo cannot restore the previous code", "", input.text.toString())
+        }
+        enter("12")
         // A cached view hidden behind another hides the card through its ancestor.
         holder.visibility = View.GONE
-        assertEquals("", code.toString())
+        checkEmpty()
         holder.visibility = View.VISIBLE
-        onKey.invoke(card, "3")
+        enter("3")
         (holder.parent as ViewGroup).removeView(holder)
-        assertEquals("", code.toString())
+        checkEmpty()
     }
 
     @Test
@@ -210,7 +229,6 @@ class CanvasTextDescriptionTest {
         )
         val sheet = dev.glassworks.engine.vitro.cards.MoreInfoSheet(context(store)) {}
         sheet.show("climate.lounge")
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val texts = all(sheet).filterIsInstance<android.widget.TextView>().map { it.text.toString() }
         assertEquals("expected 19.5\\u00A0°C in $texts", true, "19.5\u00A0°C" in texts)
     }
