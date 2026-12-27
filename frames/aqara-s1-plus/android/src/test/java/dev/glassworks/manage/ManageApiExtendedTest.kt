@@ -817,4 +817,88 @@ class ManageApiExtendedTest {
         assertFalse("unavailable frame update must not be permitted", byId["action_install_frame"]!!.getBoolean("permitted"))
         assertFalse("ungranted scope must not be permitted", byId["health"]!!.getBoolean("permitted"))
     }
+
+    @Test fun engineDiagnosticsReportsVitroViewsIslandsFallbacksAndRedacts() {
+        val secretJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ2aXRybyJ9", "c2lnbmF0dXJl").joinToString(".")
+        val homeView = dev.glassworks.engine.ViewDrawing(
+            name = "Home",
+            islands = listOf(
+                dev.glassworks.engine.CardInBrowser(
+                    where = "home › section 1 › card 2 (custom:example-card)",
+                    why = "custom card token=$secretJwt",
+                ),
+            ),
+        )
+        val mapView = dev.glassworks.engine.ViewDrawing(
+            name = "Map",
+            frontend = "a `map` card",
+        )
+        val cleanView = dev.glassworks.engine.ViewDrawing(name = "Lights")
+        val crowdedView = dev.glassworks.engine.ViewDrawing(
+            name = "Crowded",
+            islands = (1..35).map { i -> dev.glassworks.engine.CardInBrowser("card $i", "custom") },
+        )
+        f.engineDiagnostic = EngineDiagnostic(
+            name = "Vitro",
+            vitroEnabled = true,
+            vitroActive = true,
+            sentinelDisabled = false,
+            drawing = dev.glassworks.engine.Drawing(
+                shown = homeView,
+                iconSets = { listOf("phu", "bha") },
+                views = { listOf(homeView, mapView, cleanView, crowdedView) },
+            ),
+        )
+
+        val (diagToken, _) = enrollDirect("Vitro Auditor", "diagnostics")
+        val c = client(diagToken)
+
+        val caps = json(c.get(ManageApi.CAPABILITIES))
+        assertTrue(caps.getJSONObject("features").getBoolean("engine_diagnostics"))
+
+        val diag = json(c.get("${ManageApi.DIAGNOSTICS}?log_limit=0"))
+        assertFalse("JWT secret must be redacted from engine diagnostics", diag.toString().contains(secretJwt))
+
+        val engine = diag.getJSONObject("engine")
+        assertEquals("Vitro", engine.getString("name"))
+        assertTrue(engine.getBoolean("vitro_enabled"))
+        assertTrue(engine.getBoolean("vitro_active"))
+        assertFalse(engine.getBoolean("sentinel_disabled"))
+
+        val shown = engine.getJSONObject("shown")
+        assertEquals("Home", shown.getString("name"))
+        assertEquals("mixed", shown.getString("mode"))
+        assertEquals(1, shown.getInt("island_count"))
+        assertEquals("home › section 1 › card 2 (custom:example-card)", shown.getJSONArray("islands").getJSONObject(0).getString("where"))
+        assertFalse(shown.has("fallback_reason"))
+
+        val views = engine.getJSONArray("views")
+        assertEquals(4, views.length())
+        assertEquals("frontend", views.getJSONObject(1).getString("mode"))
+        assertEquals("a `map` card", views.getJSONObject(1).getString("fallback_reason"))
+        assertEquals("native", views.getJSONObject(2).getString("mode"))
+        assertEquals(0, views.getJSONObject(2).getInt("island_count"))
+        assertEquals(35, views.getJSONObject(3).getInt("island_count"))
+        assertEquals(32, views.getJSONObject(3).getJSONArray("islands").length())
+        assertTrue(views.getJSONObject(3).getBoolean("islands_truncated"))
+
+        val iconSets = engine.getJSONArray("unread_icon_sets")
+        assertEquals(listOf("phu", "bha"), (0 until iconSets.length()).map { iconSets.getString(it) })
+
+        // Sentinel-disabled / inactive Vitro omits `shown` and exposes `sentinel_disabled: true`.
+        f.engineDiagnostic = EngineDiagnostic(
+            name = "GeckoView 159",
+            vitroEnabled = true,
+            vitroActive = false,
+            sentinelDisabled = true,
+            drawing = null,
+        )
+        val offEngine = json(c.get("${ManageApi.DIAGNOSTICS}?log_limit=0")).getJSONObject("engine")
+        assertEquals("GeckoView 159", offEngine.getString("name"))
+        assertTrue(offEngine.getBoolean("vitro_enabled"))
+        assertFalse(offEngine.getBoolean("vitro_active"))
+        assertTrue(offEngine.getBoolean("sentinel_disabled"))
+        assertFalse(offEngine.has("shown"))
+        assertEquals(0, offEngine.getJSONArray("views").length())
+    }
 }
