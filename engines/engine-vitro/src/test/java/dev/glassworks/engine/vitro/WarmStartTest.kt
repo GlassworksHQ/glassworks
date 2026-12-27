@@ -13,6 +13,7 @@ import android.graphics.drawable.ColorDrawable
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -154,6 +155,55 @@ class WarmStartTest {
     }
 
     private fun liveThemes() = ThemeCatalog.parse(server.themes, server.haVersion)
+
+    @Test fun lateEnergyWaitsForTheFingerToLiftAndBuildsHomeOnlyOnceMore() {
+        dashboardUrl = "$base/home"
+        val lamp = "light.lounge_lamp"
+        server.systemData["home"] = JSONObject().put("favorite_entities", org.json.JSONArray().put(lamp))
+        // No registry name overrides the state's friendly name, even after another test on this origin.
+        server.entityRegistryDisplay = JSONObject().put("entities", org.json.JSONArray())
+        server.haConfig.put("state", "RUNNING").put("components", org.json.JSONArray().put("energy"))
+        server.otherPanels = mapOf("home" to "home", "energy" to "energy")
+        server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.grid"}]}""")
+        server.holdTypes += "energy/get_prefs"
+        val builds = CopyOnWriteArrayList<VitroMetrics>()
+        val page = open(engine(warm = false), builds)
+        val vv = vitroView(page)
+        page.load(dashboardUrl)
+        awaitMain("Home without the late summary") { builds.isNotEmpty() }
+        val shown = vv.dashboard
+        vv.openMoreInfo(lamp)
+        awaitMain("More Info over Home") { vv.moreInfoOpen }
+        val sheet = vv.openSheet!!
+        fun title(view: View, name: String): Boolean = when (view) {
+            is TextView -> view.text.contains(name)
+            is ViewGroup -> (0 until view.childCount).any { title(view.getChildAt(it), name) }
+            else -> false
+        }
+        awaitMain("lamp name before replacement") { title(sheet, "Lounge Lamp") }
+        val draws = vv.session!!.stateDraws
+        draws.touched(true)
+        server.release("energy/get_prefs")
+        awaitMain("HA answered") { "energy/get_prefs" in server.answered }
+        settle()
+        assertTrue(shown === vv.dashboard)
+        assertEquals(1, builds.size)
+        draws.touched(false)
+        awaitMain("Home updated after release") { builds.size >= 2 }
+        assertTrue(vv.dashboard!!.source!!.contains("/energy?"))
+        assertTrue("More Info stays over the new Home", vv.moreInfoOpen)
+        assertTrue(vv.openSheet === sheet && sheet.parent === vv && !sheet.isDismissed)
+        settle()
+        val changed = server.initialEntities.getJSONObject(lamp)
+        changed.getJSONObject("a").put("friendly_name", "Reading lamp")
+        vv.store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(lamp, changed)))
+        assertTrue("lamp has a listener", vv.store.listenerCount(lamp) > 0)
+        assertEquals("Reading lamp", vv.store[lamp]?.friendlyName)
+        awaitMain("same sheet still follows the lamp") { title(sheet, "Reading lamp") }
+        assertTrue(vv.closeMoreInfo())
+        assertEquals(2, builds.size)
+        assertEquals(1, server.commands("get_states").size)
+    }
 
     @Test
     fun aRestartDrawsTheKeptDashboardBeforeHomeAssistantAnswersAndItsSameAnswerBuildsNothing() {

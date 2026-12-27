@@ -396,6 +396,7 @@ Home Assistant's frontend ships with core, so a panel on an older Home Assistant
 | `COVER_MORE_INFO` | 2026.12 | A cover's More Info is the redesigned dialog: the cover's drawing, its handle, the position and tilt toggle and its favorite positions. Earlier versions use the older lift controls and saved positions, with tilt left to HA | `cards/MoreInfoCover.kt` (`MoreInfoCoverPresenter`), `cards/MoreInfoRoute.kt` and `cards/MoreInfoSheet.kt` |
 | `THEME_PRIMARY_PALETTE` | 2026.12 | A custom theme that sets `primary-color` and no palette gets its own primary palette, so switches, filled buttons and links follow it | `theme/ThemeResolver.kt` (through `HaPalette`) |
 | `GROUP_ATTRIBUTE_VALUES` | 2026.12 | A group's attribute value, such as a light group's effect, takes a member's translation and icon | `cards/TileCard.kt`, `cards/HaStateDisplay.kt` (through `HaDisplay`) |
+| `MEDIA_ROW_WRAP` | 2026.12 | In an entities card, playback buttons wrap below the volume controls when they no longer fit beside them | `cards/MediaPlayerRow.kt` |
 | `MEDIA_CARD_PAUSED_STOP` | 2026.12 | The media control card shows Stop for a paused player that can't play | `cards/MediaControlCard.kt` |
 | `MEDIA_CARD_NARROW_PAUSE_STOP` | 2026.12 | A narrow media control card gives Pause and Stop the play button's 50 px | `cards/MediaControlCard.kt` |
 | `MEDIA_MORE_INFO_STOP` | 2026.12 | A media player's More Info has a row of secondary controls with Stop | `cards/MoreInfoMedia.kt` |

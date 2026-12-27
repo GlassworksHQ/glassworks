@@ -932,3 +932,23 @@ done
 **Untested on 2.8.7.** A full check needs Kiln install, a restart to confirm Glassworks keeps device
 ownership, and Undo with settings preserved. The separate `Blake-Security` feed timed out, so this
 comparison covers only the `WallDisplayV2` update.
+
+### Android Recovery ("No command") when holding the bezel button (#4666)
+
+**Read, 2026-12-26 (untested on XL with a charge-only cable).** A reporter held the top-right bezel
+button while connecting USB-C and saw the Shelly splash screen followed by Android Recovery's robot
+and `"No command"` instead of a dark RockUSB Loader screen.
+
+In Rockchip's U-Boot boot-mode check (`rockchip_dnl_mode_check()`, also verified by disassembly on
+the Shelly Wall Display X2i in [`frames/shelly-wall-display-x2i/research/hardware.md`](../../shelly-wall-display-x2i/research/hardware.md)),
+holding the download/volume-up key triggers a USB PHY host/VBUS check (`rockchip_u2phy_vbus_detect()`,
+via `rockchip_chg_get_type()`):
+- When a USB data host (SDP/CDP) is detected, U-Boot runs `download` → RockUSB Loader (`2207:350a`,
+  dark screen).
+- When no USB data host is detected (for example, a charge-only cable, a charging-only port, a
+  USB-C to USB-C cable that does not enumerate as a host, or wall-base power without a USB data
+  link), U-Boot instead sets `reboot_mode=recovery-key` and boots Android's `recovery` partition,
+  which displays the Shelly splash followed by the stock Android `"No command"` screen.
+
+Kiln's Shelly XL Connect screen and [`README.md`](../README.md#troubleshooting) now call this out
+explicitly and point Windows users to step-by-step Zadig WinUSB instructions (`2207` `350A`).

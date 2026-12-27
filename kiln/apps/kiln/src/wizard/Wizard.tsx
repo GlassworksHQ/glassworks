@@ -91,7 +91,7 @@ export function Wizard({ session, frame: source, base }: { session: Session; fra
         : s.screen === 'done' ? <Done {...sp} />
         : s.screen === 'undo' ? <Undo {...p} />
         : s.screen === 'undo-remove' ? <UndoRemove {...p} />
-        : <Failure s={s} session={session} help={frame.help} />}
+        : <Failure s={s} session={session} help={frame.help} frame={frame} />}
       <YourTurn s={s} session={session} asks={frame.asks} />
       <WrongFrameDialog
         detected={s.wrongFrame}
