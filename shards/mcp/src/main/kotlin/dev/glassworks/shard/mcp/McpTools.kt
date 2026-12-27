@@ -57,8 +57,15 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
      * Builds the MCP `tools/list` array from Core's `GET /manage/api/capabilities` payload, advertising ONLY tools
      * whose backing Core operation is BOTH `available_via_api` AND `permitted` for the authenticated client.
      */
-    fun listFromCapabilities(capabilities: JSONObject): JSONArray {
-        val opsArray = capabilities.optJSONArray("operations") ?: JSONArray()
+    fun listFromCapabilities(capabilities: JSONObject): JSONArray =
+        listFromOperations(capabilities.optJSONArray("operations") ?: JSONArray())
+
+    /**
+     * Builds the MCP `tools/list` array from Core's `operations` matrix (from `GET /manage/api/capabilities` or
+     * `GET /manage/api/clients/self`), advertising ONLY tools whose backing operation is BOTH `available_via_api` AND
+     * `permitted` for the authenticated client.
+     */
+    fun listFromOperations(opsArray: JSONArray): JSONArray {
         val permittedOps = HashSet<String>()
         for (i in 0 until opsArray.length()) {
             val op = opsArray.optJSONObject(i) ?: continue

@@ -300,7 +300,14 @@ class ManageApi(
     private fun handleClientRoute(req: HttpRequest, caller: Caller, by: String): HttpResponse {
         if (req.path == CLIENTS_SELF) {
             return when (req.method) {
-                "GET" -> json(req, 200, JSONObject().put("api", VERSION).put("schema_version", SCHEMA_VERSION).put("auth", caller.authJson()))
+                "GET" -> json(
+                    req, 200,
+                    JSONObject()
+                        .put("api", VERSION)
+                        .put("schema_version", SCHEMA_VERSION)
+                        .put("auth", caller.authJson())
+                        .put("operations", operationsMatrix(caller)),
+                )
                 "DELETE" -> revokeClient(req, caller, by, "self")
                 else -> methodNotAllowed(req)
             }
@@ -455,7 +462,7 @@ class ManageApi(
 
     // ------------------------------------------------------------------ capabilities & diagnostics
 
-    private fun capabilities(status: PanelStatus, caller: Caller): JSONObject {
+    private fun operationsMatrix(caller: Caller): JSONArray {
         val hasShardsApi = !refusesShardPost("/$SHARDS_PAGE")
         val canInstallUpdate = host.actions.canInstallUpdate
         val canInstallFrameUpdate = host.actions.canInstallFrameUpdate
@@ -463,7 +470,7 @@ class ManageApi(
         val canControlSetup = host.actions.canControlSetup
         val hasScreen = host.screen != null
         val isHaAdmin = caller is Caller.HaAdmin
-        val ops = JSONArray().apply {
+        return JSONArray().apply {
             fun op(
                 id: String, method: String, path: String, scope: ManageScope?, available: Boolean = true,
                 panelStep: Boolean = false, reasonCode: String? = null, haAdminOnly: Boolean = false,
@@ -524,6 +531,15 @@ class ManageApi(
             op("third_party_shard_install", "POST", "/shards/upload", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
             op("shard_remove", "POST", "/settings", null, available = false, panelStep = true, reasonCode = "physical_approval_required")
         }
+    }
+
+    private fun capabilities(status: PanelStatus, caller: Caller): JSONObject {
+        val hasShardsApi = !refusesShardPost("/$SHARDS_PAGE")
+        val canInstallUpdate = host.actions.canInstallUpdate
+        val canInstallFrameUpdate = host.actions.canInstallFrameUpdate
+        val canReboot = host.actions.canReboot
+        val hasScreen = host.screen != null
+        val ops = operationsMatrix(caller)
 
         val shardsById = LinkedHashMap<String, JSONObject>()
         for (sd in host.shardDiagnostics()) {

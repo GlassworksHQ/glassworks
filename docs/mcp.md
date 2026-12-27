@@ -63,7 +63,7 @@ Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `i
 
 ## Dynamic tool catalog
 
-`tools/list` queries Core's `GET /manage/api/capabilities` and advertises **only** tools permitted by **both** the token's scopes and the panel's installed capabilities (for example, `capture_screen` and `identify_panel` are hidden on panels without a screen, and `install_official_shard` is hidden on Google Play builds). No other shard can register or impersonate MCP tools.
+`tools/list` queries Core's operation matrix (`GET /manage/api/capabilities`, or `GET /manage/api/clients/self` when `diagnostics` scope is not granted) and advertises **only** tools permitted by **both** the token's scopes and the panel's installed capabilities (for example, `capture_screen` and `identify_panel` are hidden on panels without a screen, `install` and `install-frame` are hidden when no update is available, and `install_official_shard` is hidden on Google Play builds). No other shard can register or impersonate MCP tools.
 
 | Scope | Tool | Backing Manage API endpoint | Notes |
 |---|---|---|---|

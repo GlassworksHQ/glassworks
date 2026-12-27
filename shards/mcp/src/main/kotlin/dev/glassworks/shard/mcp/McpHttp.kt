@@ -15,6 +15,7 @@ import java.net.SocketTimeoutException
 import java.net.URI
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
@@ -81,6 +82,9 @@ internal class McpHttpServer(
     private val pool = ThreadPoolExecutor(workers, workers, 0L, TimeUnit.MILLISECONDS, ArrayBlockingQueue(queued)) { r ->
         Thread(r, "gw-mcp-http").apply { isDaemon = true }
     }
+    private val watchdog = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "gw-mcp-watchdog").apply { isDaemon = true }
+    }
 
     val localPort: Int get() = serverSocket?.localPort ?: -1
 
@@ -129,22 +133,24 @@ internal class McpHttpServer(
         }
         acceptThread = null
         pool.shutdownNow()
+        watchdog.shutdownNow()
         for (sock in openSockets) closeQuietly(sock)
         openSockets.clear()
     }
 
     private fun serve(sock: Socket) {
+        val deadlineNs = System.nanoTime() + requestDeadlineMs * 1_000_000L
         try {
-            val deadline = DeadlineInput(sock, System.nanoTime() + requestDeadlineMs * 1_000_000L)
+            val deadline = DeadlineInput(sock, deadlineNs)
             val input = BufferedInputStream(deadline)
             val out = sock.getOutputStream()
             val req = try {
                 readRequest(input, out, maxBodyBytes, sock.inetAddress?.hostAddress)
             } catch (_: TooLarge) {
-                writeResponse(out, McpHttpResponse.json(413, """{"error":"payload_too_large"}"""))
+                writeWithDeadline(sock, out, McpHttpResponse.json(413, """{"error":"payload_too_large"}"""), deadlineNs)
                 return
             } catch (_: BadRequest) {
-                writeResponse(out, McpHttpResponse.json(400, """{"error":"bad_request"}"""))
+                writeWithDeadline(sock, out, McpHttpResponse.json(400, """{"error":"bad_request"}"""), deadlineNs)
                 return
             } ?: return
             val res = try {
@@ -152,13 +158,36 @@ internal class McpHttpServer(
             } catch (_: Throwable) {
                 McpHttpResponse.json(500, """{"error":"internal_error"}""")
             }
-            writeResponse(out, res)
+            writeWithDeadline(sock, out, res, deadlineNs)
         } catch (_: SocketTimeoutException) {
-            runCatching { writeResponse(sock.getOutputStream(), McpHttpResponse.json(408, """{"error":"request_timeout"}""")) }
+            val timeoutWriteDeadlineNs = System.nanoTime() + minOf(requestDeadlineMs, 1_000L) * 1_000_000L
+            runCatching {
+                writeWithDeadline(sock, sock.getOutputStream(), McpHttpResponse.json(408, """{"error":"request_timeout"}"""), timeoutWriteDeadlineNs)
+            }
         } catch (_: IOException) {
-            // Client disconnected.
+            // Client disconnected or write deadline expired.
         } finally {
             closeQuietly(sock)
+        }
+    }
+
+    /** Bounds response writes by closing [sock] from [watchdog] if the peer stops reading past [deadlineNs]. */
+    private fun writeWithDeadline(sock: Socket, out: OutputStream, res: McpHttpResponse, deadlineNs: Long) {
+        val remMs = (deadlineNs - System.nanoTime()) / 1_000_000L
+        if (remMs <= 0L) {
+            closeQuietly(sock)
+            return
+        }
+        val kill = try {
+            watchdog.schedule({ closeQuietly(sock) }, remMs, TimeUnit.MILLISECONDS)
+        } catch (_: RejectedExecutionException) {
+            closeQuietly(sock)
+            return
+        }
+        try {
+            writeResponse(out, res)
+        } finally {
+            kill.cancel(false)
         }
     }
 

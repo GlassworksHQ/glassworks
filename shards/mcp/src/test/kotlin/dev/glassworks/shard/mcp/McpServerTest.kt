@@ -239,11 +239,32 @@ class McpServerTest {
         assertFalse("install_official_shard hidden on Play build", "install_official_shard" in restrictedTools)
         assertTrue("run_panel_action still available", "run_panel_action" in restrictedTools)
 
-        // 4. Actions-only token (no diagnostics scope) falls back cleanly to /clients/self.
-        manage.hasScreen = true
+        // 4. Actions-only token (no diagnostics scope) reads Core's operations matrix on /clients/self,
+        //    so unavailable capabilities (screen/reboot) are still hidden without diagnostics scope.
+        manage.hasScreen = false
+        manage.canReboot = false
         val actionsToken = manage.enroll("ActionsOnly", "mcp", setOf("actions"))
         val actionsSession = initialize(actionsToken)
+        assertEquals(setOf("run_panel_action"), listToolNames(actionsToken, actionsSession))
+        assertEquals(setOf("reload", "restart"), actionEnumFor(actionsToken, actionsSession))
+        manage.hasScreen = true
+        manage.canReboot = true
         assertEquals(setOf("run_panel_action", "identify_panel"), listToolNames(actionsToken, actionsSession))
+        assertEquals(setOf("reload", "restart", "reboot"), actionEnumFor(actionsToken, actionsSession))
+
+        // 4b. Software-only token (no diagnostics scope) hides install/install-frame/install_official_shard when unavailable.
+        manage.hasShardsApi = false
+        manage.canInstallUpdate = false
+        manage.canInstallFrame = false
+        val swOnlyToken = manage.enroll("SoftwareNoDiag", "mcp", setOf("software"))
+        val swOnlySession = initialize(swOnlyToken)
+        assertEquals(setOf("run_panel_action"), listToolNames(swOnlyToken, swOnlySession))
+        assertEquals(setOf("update"), actionEnumFor(swOnlyToken, swOnlySession))
+        manage.hasShardsApi = true
+        manage.canInstallUpdate = true
+        manage.canInstallFrame = true
+        assertEquals(setOf("run_panel_action", "install_official_shard"), listToolNames(swOnlyToken, swOnlySession))
+        assertEquals(setOf("update", "install", "install-frame"), actionEnumFor(swOnlyToken, swOnlySession))
 
         // 5. Software-only token advertises both install_official_shard and run_panel_action (update/install/install-frame).
         manage.hasShardsApi = true
@@ -537,6 +558,81 @@ class McpServerTest {
         assertEquals("Client A session survived Client B churn", 200, pingA.status)
     }
 
+    @Test fun upstreamCore503PreservesActiveSession() {
+        val token = manage.enroll("Resilient", "mcp", setOf("diagnostics"))
+        val sessionId = initialize(token)
+        assertEquals(1, mcpProtocol.activeSessionCount)
+
+        // Simulate transient Core 503 (e.g., Core HTTP pool full): MCP returns 503 and preserves the valid session.
+        manage.nextSelfStatus = 503
+        val busyPing = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 101).put("method", "ping").toString(),
+            token = token,
+            sessionId = sessionId,
+        )
+        assertEquals(503, busyPing.status)
+        assertEquals("session must survive transient Core 503", 1, mcpProtocol.activeSessionCount)
+
+        // Once Core recovers, the exact same session keeps working cleanly.
+        val recoveredPing = rawMcp(
+            "POST", "/mcp",
+            JSONObject().put("jsonrpc", "2.0").put("id", 102).put("method", "ping").toString(),
+            token = token,
+            sessionId = sessionId,
+        )
+        assertEquals(200, recoveredPing.status)
+        assertEquals(102, JSONObject(recoveredPing.text()).getInt("id"))
+    }
+
+    @Test fun stalledResponseWriteTimesOutAndFreesWorker() {
+        val bigPayload = ByteArray(16 * 1024 * 1024) { 'x'.code.toByte() }
+        val bigStarted = java.util.concurrent.CountDownLatch(1)
+        val server = McpHttpServer(
+            port = 0,
+            handler = { req ->
+                if (req.path == "/big") {
+                    bigStarted.countDown()
+                    McpHttpResponse(200, mapOf("Content-Type" to "application/octet-stream"), bigPayload)
+                } else {
+                    McpHttpResponse.json(200, """{"ok":true}""")
+                }
+            },
+            bindAddress = InetAddress.getLoopbackAddress(),
+            requestDeadlineMs = 300L,
+            workers = 1,
+            queued = 1,
+        )
+        server.start()
+        try {
+            // Open a stalled client that requests a 16 MiB body and never reads from the socket.
+            val stalled = Socket() // nosemgrep
+            stalled.receiveBufferSize = 4096
+            stalled.connect(java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), server.localPort), 2_000)
+            try {
+                stalled.getOutputStream().write("GET /big HTTP/1.1\r\nHost: 127.0.0.1:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                stalled.getOutputStream().flush()
+                assertTrue("big request reached worker", bigStarted.await(2, java.util.concurrent.TimeUnit.SECONDS))
+
+                // Immediately send /fast on the 1-worker server: it can only complete with 200 once the watchdog aborts /big's stalled write.
+                val startNs = System.nanoTime()
+                val res = Socket(InetAddress.getLoopbackAddress(), server.localPort).use { sock -> // nosemgrep
+                    sock.soTimeout = 4_000
+                    sock.getOutputStream().write("GET /fast HTTP/1.1\r\nHost: 127.0.0.1:${server.localPort}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
+                    sock.getOutputStream().flush()
+                    readHttpResponse(sock.getInputStream())
+                }
+                val elapsedMs = (System.nanoTime() - startNs) / 1_000_000L
+                assertEquals("single worker must be freed after write deadline expires", 200, res.status)
+                assertTrue("watchdog should fire near 300ms deadline, not hang (took ${elapsedMs}ms)", elapsedMs < 3_000L)
+            } finally {
+                runCatching { stalled.close() }
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
     private fun rawWire(requestText: String): RawHttpResult =
         readHttpResponse(rawWireBytes(requestText).inputStream())
 
@@ -681,10 +777,12 @@ internal class FakeManageLoopback {
     @Volatile var hasScreen = true
     @Volatile var hasShardsApi = true
     @Volatile var canReboot = true
+    @Volatile var canInstallUpdate = true
     @Volatile var canInstallFrame = true
     @Volatile var idleSeconds = 120
     @Volatile var radioOn = true
     @Volatile var delayNextMs = 0L
+    @Volatile var nextSelfStatus = 0
 
     private var http: McpHttpServer? = null
     val port: Int get() = http?.localPort ?: -1
@@ -736,18 +834,29 @@ internal class FakeManageLoopback {
         val pathOnly = req.path
         val query = parseQuery(req.query)
         return when (pathOnly) {
-            "/manage/api/clients/self" -> McpHttpResponse.json(
-                200,
-                JSONObject().put(
-                    "auth",
-                    JSONObject()
-                        .put("kind", "client")
-                        .put("client_id", rec.id)
-                        .put("client_name", rec.name)
-                        .put("service", rec.service)
-                        .put("scopes", JSONArray(rec.scopes.sorted())),
-                ).toString(),
-            )
+            "/manage/api/clients/self" -> {
+                val forced = nextSelfStatus
+                if (forced != 0) {
+                    nextSelfStatus = 0
+                    McpHttpResponse.json(forced, JSONObject().put("code", "busy").toString())
+                } else {
+                    McpHttpResponse.json(
+                        200,
+                        JSONObject()
+                            .put(
+                                "auth",
+                                JSONObject()
+                                    .put("kind", "client")
+                                    .put("client_id", rec.id)
+                                    .put("client_name", rec.name)
+                                    .put("service", rec.service)
+                                    .put("scopes", JSONArray(rec.scopes.sorted())),
+                            )
+                            .put("operations", operationsArray(rec))
+                            .toString(),
+                    )
+                }
+            }
             "/manage/api/capabilities" -> {
                 if ("diagnostics" !in rec.scopes) return insufficient("diagnostics")
                 McpHttpResponse.json(200, capabilitiesJson(rec).toString())
@@ -868,7 +977,12 @@ internal class FakeManageLoopback {
         return McpHttpResponse.json(200, ok)
     }
 
-    private fun capabilitiesJson(rec: ClientRecord): JSONObject {
+    private fun capabilitiesJson(rec: ClientRecord): JSONObject = JSONObject()
+        .put("api", 1)
+        .put("schema_version", 2)
+        .put("operations", operationsArray(rec))
+
+    private fun operationsArray(rec: ClientRecord): JSONArray {
         val ops = JSONArray()
         fun add(id: String, scope: String, available: Boolean = true) {
             ops.put(
@@ -890,7 +1004,7 @@ internal class FakeManageLoopback {
         add("action_restart", "actions")
         add("action_reboot", "actions", available = canReboot)
         add("action_check_updates", "software")
-        add("action_install_update", "software")
+        add("action_install_update", "software", available = canInstallUpdate)
         add("action_install_frame", "software", available = canInstallFrame)
         ops.put(
             JSONObject()
@@ -911,10 +1025,7 @@ internal class FakeManageLoopback {
         add("action_identify", "actions", available = hasScreen)
         add("shards_official_install", "software", available = hasShardsApi)
         add("screen_capture", "screen", available = hasScreen)
-        return JSONObject()
-            .put("api", 1)
-            .put("schema_version", 2)
-            .put("operations", ops)
+        return ops
     }
 
     private fun diagnosticsJson(shardFilter: String?): JSONObject {

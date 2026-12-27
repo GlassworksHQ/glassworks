@@ -248,7 +248,7 @@ internal class McpProtocol(
             is CoreAuth.Ok -> r
             is CoreAuth.Denied -> return authDeniedResponse(req, r)
             CoreAuth.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-            is CoreAuth.Unreachable -> return McpHttpResponse.json(503, """{"code":"${r.code}"}""", corsHeaders(req))
+            is CoreAuth.Unreachable -> return unavailableResponse(req, r.code)
         }
         val requested = params.optString("protocolVersion").trim()
         val negotiated = if (requested in SUPPORTED_PROTOCOL_VERSIONS) requested else DEFAULT_PROTOCOL_VERSION
@@ -280,7 +280,7 @@ internal class McpProtocol(
                 authDeniedResponse(req, auth)
             }
             CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-            is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
+            is CoreAuth.Unreachable -> unavailableResponse(req, auth.code)
         }
     }
 
@@ -296,7 +296,7 @@ internal class McpProtocol(
                 authDeniedResponse(req, auth)
             }
             CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-            is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
+            is CoreAuth.Unreachable -> unavailableResponse(req, auth.code)
         }
     }
 
@@ -304,7 +304,7 @@ internal class McpProtocol(
         if (id == null) return jsonRpcErrorResponse(req, 400, JSONObject.NULL, -32600, "invalid_request")
         val toolsArray: JSONArray = when (val caps = bridge.get("/manage/api/capabilities", emptyMap(), token)) {
             ManageCallResult.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-            is ManageCallResult.Unreachable -> return McpHttpResponse.json(503, """{"code":"${caps.code}"}""", corsHeaders(req))
+            is ManageCallResult.Unreachable -> return unavailableResponse(req, caps.code)
             is ManageCallResult.Ok -> {
                 val res = caps.response
                 val body = parseJson(res.text())
@@ -324,18 +324,22 @@ internal class McpProtocol(
                         return McpHttpResponse.json(403, body.toString(), corsHeaders(req))
                     }
                     res.status == 403 && body?.optString("code") == "insufficient_scope" -> {
-                        // Client lacks `diagnostics` scope (e.g., actions-only or screen-only): inspect granted scopes via /clients/self.
+                        // Client lacks `diagnostics` scope: read Core's operations matrix (and scopes) from /clients/self.
                         when (val self = verifyWithCore(token)) {
                             is CoreAuth.Ok -> {
                                 touchSession(session)
-                                tools.listFromScopes(self.scopes)
+                                if (self.operations != null) {
+                                    tools.listFromOperations(self.operations)
+                                } else {
+                                    tools.listFromScopes(self.scopes)
+                                }
                             }
                             is CoreAuth.Denied -> {
                                 removeSession(session.id)
                                 return authDeniedResponse(req, self)
                             }
                             CoreAuth.Timeout -> return McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-                            is CoreAuth.Unreachable -> return McpHttpResponse.json(503, """{"code":"${self.code}"}""", corsHeaders(req))
+                            is CoreAuth.Unreachable -> return unavailableResponse(req, self.code)
                         }
                     }
                     else -> return McpHttpResponse.json(503, """{"code":"upstream_error"}""", corsHeaders(req))
@@ -398,13 +402,16 @@ internal class McpProtocol(
             authDeniedResponse(req, auth)
         }
         CoreAuth.Timeout -> McpHttpResponse.json(503, """{"code":"upstream_timeout"}""", corsHeaders(req))
-        is CoreAuth.Unreachable -> McpHttpResponse.json(503, """{"code":"${auth.code}"}""", corsHeaders(req))
+        is CoreAuth.Unreachable -> unavailableResponse(req, auth.code)
     }
+
+    private fun unavailableResponse(req: McpHttpRequest, code: String): McpHttpResponse =
+        McpHttpResponse.json(503, JSONObject().put("code", code).toString(), corsHeaders(req))
 
     // ------------------------------------------------------------------ Core auth & sessions
 
     private sealed class CoreAuth {
-        class Ok(val clientId: String, val scopes: Set<String>) : CoreAuth()
+        class Ok(val clientId: String, val scopes: Set<String>, val operations: JSONArray? = null) : CoreAuth()
         class Denied(val status: Int, val code: String, val body: JSONObject) : CoreAuth()
         data object Timeout : CoreAuth()
         class Unreachable(val code: String) : CoreAuth()
@@ -432,11 +439,15 @@ internal class McpProtocol(
                         val s = scopesArr.optString(i)
                         if (s.isNotEmpty()) scopes += s
                     }
-                    CoreAuth.Ok(clientId, scopes)
-                } else {
+                    CoreAuth.Ok(clientId, scopes, body.optJSONArray("operations"))
+                } else if (res.status == 401 || res.status == 403) {
                     authFailureCounter.incrementAndGet()
                     val code = body?.optString("code").orEmpty().ifEmpty { if (res.status == 403) "forbidden" else "unauthorized" }
-                    CoreAuth.Denied(res.status.takeIf { it in 400..499 } ?: 401, code, body ?: JSONObject().put("code", code))
+                    CoreAuth.Denied(res.status, code, body ?: JSONObject().put("code", code))
+                } else {
+                    // Upstream 5xx / non-auth error (e.g. Core HTTP pool busy): keep active sessions and report 503.
+                    val code = body?.optString("code").orEmpty().ifEmpty { "upstream_error" }
+                    CoreAuth.Unreachable(code)
                 }
             }
         }

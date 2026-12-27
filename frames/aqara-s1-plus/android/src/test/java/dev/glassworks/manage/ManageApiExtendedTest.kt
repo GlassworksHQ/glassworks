@@ -793,5 +793,28 @@ class ManageApiExtendedTest {
         val afterRevoke = loopback(mcpToken).get(ManageApi.CAPABILITIES)
         assertEquals(401, afterRevoke.status)
         assertEquals("token_revoked", json(afterRevoke).getString("code"))
+
+        // 7. A non-diagnostics client still gets Core's accurate operations availability matrix on /clients/self.
+        val swEnroll = client(haAdminToken).postJson(
+            ManageApi.CLIENTS,
+            JSONObject()
+                .put("name", "Software Only MCP")
+                .put("service", ManageApi.MCP_SERVICE)
+                .put("scopes", JSONArray(listOf("software"))),
+        )
+        assertEquals(201, swEnroll.status)
+        val swToken = json(swEnroll).getString("token")
+        assertEquals(403, loopback(swToken).get(ManageApi.CAPABILITIES).status)
+        val swSelf = loopback(swToken).get(ManageApi.CLIENTS_SELF)
+        assertEquals(200, swSelf.status)
+        val swOps = json(swSelf).getJSONArray("operations")
+        val byId = (0 until swOps.length()).associate {
+            val o = swOps.getJSONObject(it)
+            o.getString("id") to o
+        }
+        assertTrue(byId["action_check_updates"]!!.getBoolean("permitted"))
+        assertFalse("unavailable update must not be permitted", byId["action_install_update"]!!.getBoolean("permitted"))
+        assertFalse("unavailable frame update must not be permitted", byId["action_install_frame"]!!.getBoolean("permitted"))
+        assertFalse("ungranted scope must not be permitted", byId["health"]!!.getBoolean("permitted"))
     }
 }
