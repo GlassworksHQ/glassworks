@@ -37,6 +37,8 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-mdpi")
 class PictureEntityRowsTest {
+    @get:Rule val pictures = PictureLoads()
+
     @get:Rule val mainThread = MainThreadChecks()
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
@@ -52,7 +54,7 @@ class PictureEntityRowsTest {
         activity.setContentView(vv)
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"title": "Home", "type": "sections",
             "sections": [{"type": "grid", "cards": [
-                {"type": "picture-entity", "entity": "sensor.porch", "image": "/local/porch.jpg" $options},
+                {"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/porch.jpg"} $options},
                 {"type": "tile", "entity": "sensor.porch", "grid_options": {"columns": 12}}]}]}]}""")), null)
         vv.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
         vv.layout(0, 0, 1280, 800)
@@ -161,7 +163,7 @@ class PictureEntityRowsTest {
                         {"type": "conditional",
                          "conditions": [{"condition": "state", "entity": "input_boolean.show", "state": "on"}],
                          "grid_options": {"rows": 2, "columns": 6},
-                         "card": {"type": "picture-entity", "entity": "sensor.porch", "image": "/local/porch.jpg",
+                         "card": {"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/porch.jpg"},
                              "aspect_ratio": "1:1", "grid_options": {"rows": 2, "columns": 6}}}]}]}]}""",
                 ),
             ),
@@ -209,7 +211,7 @@ class PictureEntityRowsTest {
         // its img are `height: 100%`. In a masonry column the card's height is auto (only `min-height: 75px`), so the
         // percentage is auto: a 15:1 picture keeps its natural height at the top and the card shows below it. A
         // sections slot stretches the card (a grid item's height is definite), so there the picture fills the card.
-        val card = """{"type": "picture-entity", "entity": "sensor.porch", "image": "/local/banner.png"}"""
+        val card = """{"type": "picture-entity", "entity": "sensor.porch", "state_image": {"unavailable": "/local/banner.png"}}"""
         val masonry = loaded("""{"title": "Home", "cards": [$card]}""", 960, 64)
         val inner = masonry.width - masonry.paddingLeft - masonry.paddingRight
         val natural = Math.round(inner / 15f)

@@ -4,8 +4,8 @@ Writes into each app's src/main/res/ ([APPS]):
   mipmap-anydpi-v26/ic_launcher.xml   the adaptive icon (Android 8+): the layers below
   drawable-v26/ic_launcher_*.xml      its layers: app-icon.svg's night and glows, mark-on-dark.svg, mark-mono.svg
   drawable/ic_notification.xml        the service notification's small icon: mark-mono.svg in white, every API
-  mipmap-*dpi/ic_launcher.png         app-icon.svg itself, for Android 6-7 (only with --png: needs rsvg-convert); the
-                                      generic app only, since the S1's app needs Android 8
+  mipmap-*dpi/ic_launcher.png         app-icon.svg itself, for Android 6-7 (only with --png: needs rsvg-convert); in
+                                      generic-android's src/legacy/res so minSdk 26 builds don't ship unused PNGs
 
 The brand's app icon is the mark on night, "always on dark" (glassworks.dev/brand). Nothing here is drawn: the
 paths, colours and the mark's place in the icon are read from the SVGs, and only mapped onto Android's grids. The
@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BRAND = os.path.join(REPO, "site/public/brand")
 RES = os.path.join(REPO, "frames/generic-android/android/src/main/res")
+LEGACY_RES = os.path.join(REPO, "frames/generic-android/android/src/legacy/res")
 S1_RES = os.path.join(REPO, "frames/aqara-s1-plus/android/src/main/res")
 # Each app's res/, and whether it runs on Android 6-7 and so needs the PNGs.
 APPS = {RES: True, S1_RES: False}
@@ -199,12 +200,12 @@ def outputs():
 
 
 def write_pngs(name="ic_launcher.png", svg=None):
-    """The icon at each density: app-icon.svg, or `svg`'s text."""
+    """The icon at each density for Android 6-7 (legacy build): app-icon.svg, or `svg`'s text."""
     if svg is None:
         with open(os.path.join(BRAND, "app-icon.svg"), encoding="utf-8") as f:
             svg = f.read()
     for density, px in PNGS.items():
-        out = os.path.join(RES, f"mipmap-{density}", name)
+        out = os.path.join(LEGACY_RES, f"mipmap-{density}", name)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         subprocess.run(["rsvg-convert", "-w", str(px), "-h", str(px), "-o", out], input=svg.encode(), check=True)
 

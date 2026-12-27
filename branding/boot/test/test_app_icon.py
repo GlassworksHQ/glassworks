@@ -27,10 +27,14 @@ class AppIconTest(unittest.TestCase):
 
     def test_android_6_has_a_png_at_every_density(self):
         for density, px in app_icon.PNGS.items():
-            with open(os.path.join(app_icon.RES, f"mipmap-{density}", "ic_launcher.png"), "rb") as f:
+            with open(os.path.join(app_icon.LEGACY_RES, f"mipmap-{density}", "ic_launcher.png"), "rb") as f:
                 head = f.read(24)
             self.assertEqual(b"\x89PNG", head[:4], density)
             self.assertEqual((px, px), struct.unpack(">II", head[16:24]), density)
+            self.assertFalse(
+                os.path.exists(os.path.join(app_icon.RES, f"mipmap-{density}", "ic_launcher.png")),
+                f"mipmap-{density}/ic_launcher.png belongs in src/legacy/res, not src/main/res",
+            )
 
     def test_the_notification_icon_is_plain(self):
         text = app_icon.outputs()["drawable/ic_notification.xml"]

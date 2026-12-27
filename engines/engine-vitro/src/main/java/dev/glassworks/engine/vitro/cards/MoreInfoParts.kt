@@ -472,11 +472,20 @@ internal class HaControlSelectMenu(private val ctx: VitroCardContext, icon: Stri
      * container's own width for it where it sets one ([SelectFlow]: 140 px, or at most 140).
      */
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // SelectFlow offers a wrap-content menu an unspecified height. LinearLayout would
+        // ignore the MATCH_PARENT text column when choosing its own height from the icon.
+        // At default text size, keep HA's 48 px anchor height unless the lines alone exceed it;
+        // at larger font scales, include vertical padding so scaled lines never clip.
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            val lines = labelText.layoutParams.height + if (hasValue) valueText.layoutParams.height else 0
+            val needed = if (ctx.theme.fontScale > 1f) lines + paddingTop + paddingBottom else lines
+            MeasureSpec.makeMeasureSpec(maxOf(minimumHeight, needed), MeasureSpec.EXACTLY)
+        } else heightMeasureSpec
+        if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) return super.onMeasure(widthMeasureSpec, h)
         val cap = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.AT_MOST) minOf(ctx.px(160f), MeasureSpec.getSize(widthMeasureSpec)) else ctx.px(160f)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST), h)
         val w = measuredWidth.coerceIn(minOf(ctx.px(120f), cap), cap)
-        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), heightMeasureSpec)
+        super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), h)
     }
 
     /** The options as (value, label), and the one selected. Without a match, the label alone (`.select-no-value`). */

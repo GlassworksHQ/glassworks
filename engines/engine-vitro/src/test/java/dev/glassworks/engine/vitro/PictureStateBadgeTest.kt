@@ -23,6 +23,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,6 +41,8 @@ import kotlin.math.ceil
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], application = Application::class)
 class PictureStateBadgeTest {
+    @get:Rule val pictures = PictureLoads(awaitPictures = true)
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private var now = NOW
@@ -53,7 +56,7 @@ class PictureStateBadgeTest {
 
     private fun badges(elements: String): List<PictureStateBadge> {
         val ctx = testContext(activity, store, session = testSession(store, now = { now }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return all(card).filterIsInstance<PictureStateBadge>()
@@ -199,7 +202,7 @@ class PictureStateBadgeTest {
         dev.glassworks.engine.vitro.data.HaDisplay.applyRegistry(JSONObject("""{"entities": [{"ei": "sensor.moon_phase", "pl": "moon"}]}"""))
         store.putLocal(EntityState("sensor.moon_phase", "full_moon", mapOf("friendly_name" to "Moon")))
         store.putLocal(EntityState("person.sam", "Work", mapOf("friendly_name" to "Sam")))
-        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to "/api/image/ana.png")))
+        store.putLocal(EntityState("person.ana", "home", mapOf("friendly_name" to "Ana", "entity_picture" to "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==")))
         val (moon, sam, ana) = badges("""
             {"type": "state-badge", "entity": "sensor.moon_phase"},
             {"type": "state-badge", "entity": "person.sam"},
