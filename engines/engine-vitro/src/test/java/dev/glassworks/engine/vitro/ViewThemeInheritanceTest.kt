@@ -7,10 +7,13 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Color
+import android.os.Looper
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.VitroView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,10 +22,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Computed properties on hui-view-container in GeckoView, frontend 20261125.5 (#4652). */
+/** Computed properties on hui-view-container and hui-entities-card in GeckoView, frontend 20261125.5 (#4652, #4607). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -38,7 +42,7 @@ class ViewThemeInheritanceTest {
                 "primary-text-color":"#7a2e0b","amber-color":"#7c3aed","probe-alias":"var(--primary-text-color)"}""",
         )
         val themes = JSONObject(
-            """{"Thick edge":{"ha-card-border-width":"3px"},
+            """{"Thick edge":{"ha-card-border-width":"3px"},"Probe":{"ha-card-border-width":"2px"},
                 "Switch check":{"ha-card-border-width":"5px","primary-text-color":"#113355","amber-color":"#bc6504"}}""",
         )
         themes.put("Paper", JSONObject().put("modes", JSONObject().put("light", colors).put("dark", colors)))
@@ -54,6 +58,34 @@ class ViewThemeInheritanceTest {
         onThemeResolved = { resolved = it }
         setDashboard(dashboard, "home")
         return resolved
+    }
+
+    private fun stackBackgrounds(dark: Boolean): List<Int?> {
+        val page = paper(dark)
+        // Make each computed value visible on its own card. The last card has no theme.
+        val names = listOf("primary-color", "ha-color-focus", "ha-color-text-disabled", "probe-other")
+        fun card(name: String) = JSONObject(
+            """{"type":"entities","entities":[],"title":"Test",
+                "card_mod":{"style":"ha-card { background: var(--$name); }"}}""",
+        )
+        val cards = JSONArray()
+        for (name in names) cards.put(card(name).put("theme", "Probe"))
+        cards.put(card("primary-color"))
+        val style = ":host { --primary-color:#fb0145; --ha-color-focus:#fb0145; " +
+            "--ha-color-text-disabled:#fb0145; --probe-other:#bb4466; }"
+        val stack = JSONObject().put("type", "vertical-stack").put("cards", cards)
+            .put("card_mod", JSONObject().put("style", style))
+        val view = JSONObject("""{"type":"sections","sections":[{"type":"grid"}]}""")
+        view.getJSONArray("sections").getJSONObject(0).put("cards", JSONArray().put(stack))
+        page.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(view))), null)
+        shadowOf(Looper.getMainLooper()).idle()
+        return ParityViews.all(page).filterIsInstance<CardSurface>().map { it.activeCardMod.backgroundColor }.toList()
+    }
+
+    @Test
+    fun aThemedEntitiesCardRedefinesThreeStackColorsAndInheritsTheOther() {
+        val expected = listOf(0xff009ac7, 0xff989898, 0xff989898, 0xffbb4466, 0xfffb0145).map { it.toInt() }
+        assertEquals(listOf(expected, expected), listOf(stackBackgrounds(dark = false), stackBackgrounds(dark = true)))
     }
 
     @Test
