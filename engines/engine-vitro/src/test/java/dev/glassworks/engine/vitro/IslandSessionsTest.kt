@@ -856,6 +856,75 @@ class IslandSessionsTest {
         assertEquals("the same page", 1, islandPages().size)
     }
 
+    @Config(sdk = [30])
+    @Test fun aWaitingIslandKeepsOnePixelAndRecoversBeforeTheErrorHasALayout() {
+        fallback = RecordingEngine(surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val card = islandCards(p).single()
+        val page = islandPages().single()
+        val surface = (page.view as ViewGroup).getChildAt(0)
+        val height = page.view.layoutParams.height
+        card.showWaitingError("late")
+        card.setShown(true)
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(1, page.view.layoutParams.height)
+        card.scriptArrived()
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(height, page.view.layoutParams.height)
+        assertFalse(page.closed)
+
+        card.showWaitingError("late")
+        visibility(card, hidden = false)
+        idle()
+        assertTrue(page.active)
+        val errorHeight = card.getChildAt(card.childCount - 1).height
+        assertTrue(errorHeight > 0)
+        card.scriptArrived()
+        assertEquals(errorHeight, page.view.layoutParams.height)
+        card.handleIslandMessage(JSONObject().put("type", "resize").put("height", 123)) {}
+        idle()
+        assertEquals(Math.round(123 * card.pageDp), page.view.layoutParams.height)
+    }
+
+    @Test fun aWaitingIslandLosesItsSurfaceOnlyWhileTheFallbackIsInFront() {
+        fallback = RecordingEngine(surfaces = true)
+        server.dashboardConfig = JSONObject(twoViews)
+        val p = page()
+        p.load("$base/wall-test/a")
+        awaitMain("ready") { readyCount() == 1 && islandPages().size == 1 }
+        val card = islandCards(p).single()
+        val page = islandPages().single()
+        val surface = (page.view as ViewGroup).getChildAt(0)
+        fun visit(url: String) {
+            p.load(url)
+            idle()
+            settleHandoff()
+        }
+        card.showWaitingError("late")
+        visit("$base/energy")
+        card.scriptArrived()
+        assertFalse(page.active)
+        assertEquals(View.INVISIBLE, surface.visibility)
+        visit("$base/wall-test/a")
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+
+        visit("$base/energy")
+        card.showWaitingError("late")
+        visit("$base/wall-test/a")
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+        assertEquals(1, page.view.layoutParams.height)
+        card.scriptArrived()
+        assertTrue(page.active)
+        assertEquals(View.VISIBLE, surface.visibility)
+    }
+
     @Test fun islandsReopenedBehindTheFallbackPageStayHiddenUntilTheDashboardIsBack() {
         fallback = RecordingEngine(surfaces = true)
         server.dashboardConfig = JSONObject(twoViews)

@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.view.MotionEvent
+import android.view.SurfaceView
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.HandoffCurtain.Step
@@ -44,6 +45,37 @@ class HandoffCurtainTest {
     private fun curtain() = HandoffCurtain(container, native, Handler(Looper.getMainLooper()), look = { HandoffLook.of(testTheme()) }, animating = { animations })
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun after(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    @Test
+    fun geckosReplacementSurfaceStaysHiddenUntilThePageReturns() {
+        val surface = SurfaceView(activity).also { container.addView(it) }
+        val holder = shadowOf(surface).fakeSurfaceHolder
+        val original = holder.callbacks.toSet()
+        val dashboard = IslandSurfaces()
+        dashboard.hide(surface)
+        dashboard.hide(surface)
+
+        // GeckoView.requestNewSurface posts a visibility toggle. It can run after we hid the page.
+        fun replace() {
+            surface.visibility = View.INVISIBLE
+            surface.visibility = View.VISIBLE
+            holder.callbacks.toList().forEach { it.surfaceCreated(holder) }
+        }
+        replace()
+        idle()
+        assertEquals(View.INVISIBLE, surface.visibility)
+
+        replace()
+        dashboard.show()
+        idle()
+        assertEquals("a queued callback after the final release", View.VISIBLE, surface.visibility)
+        assertEquals(original, holder.callbacks.toSet())
+
+        dashboard.hide(surface)
+        dashboard.forget()
+        assertEquals(View.INVISIBLE, surface.visibility)
+        assertEquals(original, holder.callbacks.toSet())
+    }
 
     @Test
     fun theNativeViewIsRaisedOverThePageWithoutAShadow() {

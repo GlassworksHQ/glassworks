@@ -23,9 +23,11 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.ImagePool
 import dev.glassworks.engine.vitro.ui.PictureBox
+import dev.glassworks.engine.vitro.ui.PlanPng
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
@@ -77,7 +79,11 @@ class SizedPictureLoadTest {
         }
     }
 
-    @After fun stop() = server.stop(0)
+    @After fun stop() {
+        // Robolectric resets uptime between tests, while the decoder keeps the last trim deadline.
+        PlanPng.resetForTests()
+        server.stop(0)
+    }
 
     private fun image(w: Int, h: Int, format: Bitmap.CompressFormat) =
         ByteArrayOutputStream().also { Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).compress(format, 85, it) }.toByteArray()
@@ -310,6 +316,98 @@ class SizedPictureLoadTest {
         gate.await("still open", 640 to 360)
         gate.card.layoutParams = gate.card.layoutParams.apply { width = 1200 }
         gate.await("sharper in a wider card", 1216 to 684)
+    }
+
+    private inner class Plans(activity: Activity) {
+        private val started = System.nanoTime()
+        private val store = EntityStore()
+        private val ctx = testContext(activity, store, session = testSession(store, haBase = "http://localhost:${server.address.port}"))
+        private val row = LinearLayout(activity).also { activity.setContentView(it) }
+        val widths = ArrayList<Int>()
+        init {
+            ctx.session.bigPictures(activity)
+            files["/plan.png"] = java.io.File("src/test/parity/fixtures/images/thin-walls.png").readBytes()
+        }
+        fun load(w: Int = 223): View {
+            val v = View(row.context).also { row.addView(it, LinearLayout.LayoutParams(w, 100)) }
+            val n = widths.size
+            SizedPicture(ctx, v) { PictureBox(v.width, 0, true, 1440, filterPng = true) }.load("/plan.png") {
+                widths += it?.width ?: 0
+            }
+            awaitCondition("picture", tick = { ShadowLooper.idleMainLooper(20, TimeUnit.MILLISECONDS) }) { widths.size > n }
+            return v
+        }
+        fun resize(v: View, w: Int) {
+            v.layoutParams.width = w
+            v.layout(0, 0, w, v.height)
+            advance(300)
+        }
+        fun advance(ms: Long) {
+            ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+            awaitCondition("picture deliveries", tick = { ShadowLooper.idleMainLooper() }) { ImageLoads.startedSince(started) == 0 }
+        }
+    }
+
+    @Test fun aPlanRecoversOnTheSameCardAfterTheLastLowMemorySignal() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val p = Plans(a.get())
+        PlanPng.lowMemory()
+        p.load()
+        p.advance(5000)
+        PlanPng.lowMemory()
+        p.advance(6000)
+        assertEquals(listOf(480), p.widths)
+        assertEquals(1, asked.size)
+        p.advance(5000)
+        assertEquals(listOf(480, 223), p.widths)
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun aFallbackDoesNotPoisonAnotherCardAtTheSameAddress() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val p = Plans(a.get())
+        PlanPng.lowMemory()
+        val v = p.load()
+        (v.parent as ViewGroup).removeView(v)
+        p.advance(11000)
+        p.load(148)
+        assertEquals(listOf(480, 148), p.widths)
+        assertEquals(2, asked.size)
+    }
+
+    @Test fun afterRecoveryAPhotoPngIsClassifiedOnlyOnce() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val p = Plans(a.get())
+        val sky = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888)
+        val row = IntArray(960) { android.graphics.Color.rgb(it / 4, 130, 220) }
+        for (y in 0 until 540) sky.setPixels(row, 0, 960, 0, y, 960, 1)
+        files["/plan.png"] = ByteArrayOutputStream().also { sky.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        sky.recycle()
+        PlanPng.lowMemory()
+        p.load()
+        p.advance(11000)
+        p.load(148)
+        p.advance(30000)
+        assertEquals("fallback, then one classification shared by both cards", 2, asked.size)
+        assertTrue(p.widths.all { it == 480 })
+    }
+
+    @Test fun resizingUnderPressureKeepsTheFilteredPlanAndRetriesOnlyOnce() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val p = Plans(a.get())
+        val v = p.load()
+        assertEquals(listOf(223), p.widths)
+        val limit = ImageBody.largestRead
+        try {
+            ImageBody.largestRead = 1
+            p.resize(v, 248)
+            assertEquals(2, asked.size)
+            assertEquals(listOf(223), p.widths)
+            p.advance(11000)
+            p.advance(30000)
+            assertEquals(3, asked.size)
+            assertEquals(listOf(223), p.widths)
+        } finally {
+            ImageBody.largestRead = limit
+        }
+        p.resize(v, 260)
+        assertEquals(listOf(223, 260), p.widths)
     }
 
     @Test fun aFailedSvgResizeWaitsForTheNextLayoutToTryAgain() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->

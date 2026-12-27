@@ -12,9 +12,11 @@ function chart(name, after, log) {
   };
 }
 
-test('each waiting chart is scrolled to and read from its own corner; one that never comes stays out', async (t) => {
+test('each waiting chart is scrolled to and read from its own corner; one that never comes stays out', { timeout: 10_000 }, async (t) => {
   const was = globalThis.window;
   t.after(() => { globalThis.window = was; });
+  // As in the device run: the page's Date stands still, and the limit for the stuck one has to come all the same.
+  t.mock.method(Date, 'now', () => 1794499680000);
   const log = [];
   const elements = [chart('shown', undefined, log), chart('below', 120, log), chart('stuck', null, log)];
   globalThis.window = { __gwCharts: { elements, texts: (c, at) => [{ text: '47', x: at.x + 5, cy: at.y + 9 }] } };

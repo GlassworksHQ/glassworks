@@ -100,7 +100,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val footer = buildViewFooter(view, ctx)
-    val built = SectionsViewLayout(context, colGap * dp, px(rowGap), dim("ha-view-sections-column-max-width", 500f) * dp, content, header, sidebar, tabbed, footer).apply {
+    // HA's Energy panel sets the maximum to 100% of the space available at each measure.
+    val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
+        else dim("ha-view-sections-column-max-width", 500f) * dp
+    val built = SectionsViewLayout(context, colGap * dp, px(rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -456,7 +459,7 @@ internal class SectionsViewLayout(
     context: Context,
     private val colGap: Float,
     private val rowGap: Int,
-    private val columnMaxPx: Float,
+    private val columnMaxPx: Float?,
     val content: View,
     val header: View?,
     val sidebar: View?,
@@ -645,7 +648,7 @@ internal class SectionsViewLayout(
         // three pixels across four columns. Snap the two edges of each box on the page.
         val gap = colGap.toDouble()
         val avail = (width - 2 * gap).coerceAtLeast(0.0)
-        val span = min(avail, cols * columnMaxPx.toDouble() + (cols - 1) * gap)
+        val span = columnMaxPx?.let { min(avail, cols * it.toDouble() + (cols - 1) * gap) } ?: avail
         val start = gap + (avail - span) / 2
         innerLeft = ExactOrigin.roundHalfUp(start)
         innerWidth = ExactOrigin.roundHalfUp(start + span) - innerLeft

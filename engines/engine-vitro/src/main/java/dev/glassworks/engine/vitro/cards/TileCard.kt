@@ -269,12 +269,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         tileContainer?.let { snapTileState(it) }
         featureTracks?.let { layoutFeatureTracks(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
-        val row = mushroom?.row ?: return
-        val lp = row.layoutParams as? FrameLayout.LayoutParams ?: return
-        if (row.visibility == GONE || lp.gravity and Gravity.VERTICAL_GRAVITY_MASK != Gravity.CENTER_VERTICAL) return
-        val free = (bottom - top) - paddingTop - paddingBottom - row.measuredHeight - lp.topMargin - lp.bottomMargin
-        val want = paddingTop + kotlin.math.floor(free / 2f + 0.5f).toInt() + lp.topMargin
-        if (want != row.top) row.offsetTopAndBottom(want - row.top)
+        mushroom?.layoutLabels(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
     }
 
     // Outside fixed grid rows, center both lines together before rounding the negative border margins.
@@ -408,11 +403,11 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // its last spec keeps Android's "…" instead (tried 2026-12-04: "Upstairs G…" for GeckoView's "Upstairs Gu…").
         if (exactInfoBoxes(widthSpec)) super.measureCard(widthSpec, heightSpec)
         // Its views stay as measured: only the card takes the px or two its cut sizes lost.
-        grownPx = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) 0 else mushroomLostPx()
+        grownPx = if (MeasureSpec.getMode(heightSpec) == MeasureSpec.EXACTLY) 0 else infoLostPx()
         if (grownPx != 0) setMeasuredDimension(measuredWidth, measuredHeight + grownPx)
     }
 
-    /** What the last measure made a Mushroom card taller than its views ([mushroomLostPx]). */
+    /** What the last measure added to the height of the views ([infoLostPx]). */
     private var grownPx = 0
 
     /**
@@ -613,7 +608,7 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             // 48 px block, not 8.
             val emptySecondary = fixedInfo && config.raw.optBoolean("hide_state", false)
             addView(stateView, LinearLayout.LayoutParams(if (vertical) WRAP_CONTENT else MATCH_PARENT,
-                if (emptySecondary) 0 else tileSecondaryBoxPx(ctx, infoStyle, tileVertical && !fixedInfo)).apply {
+                if (emptySecondary) 0 else tileSecondaryBoxPx(underPrimary = !fixedInfo)).apply {
                 if (fixedInfo) topMargin = ctx.px(2f)
             })
         }
