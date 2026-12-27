@@ -20,6 +20,7 @@ import dev.glassworks.manage.PanelCode
 import dev.glassworks.pane.CantRun
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
+import dev.glassworks.pane.PaneSwitch
 import dev.glassworks.pane.SetupStep
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.platform.HttpsTrust
@@ -39,6 +40,8 @@ import dev.glassworks.setup.SetupPrefs
 import dev.glassworks.manage.HaSignIn
 import dev.glassworks.settings.PinLock
 import dev.glassworks.setup.SetupState
+import dev.glassworks.setup.ShardsInSetup
+import dev.glassworks.setup.ShardsStep
 import dev.glassworks.setup.ThisDeviceStep
 import dev.glassworks.update.ReleaseLine
 import dev.glassworks.update.SilentUpdates
@@ -105,6 +108,10 @@ class GlassworksRuntime(
         }.also { definitions = it }
     }
 
+    /** No switch when the frame lacks a microphone or speaker, even if voice is on in the settings. */
+    fun voiceSwitch(context: Context): PaneSwitch? =
+        paneDefinitions(context).firstOrNull { it.switch?.voiceAssistant == true }?.switch
+
     /**
      * The panes' setup steps, in order, then the device's own ([deviceSetupSteps]), for the setup screen and the setup
      * channel. The only place that reads PaneDefinition.setupSteps (FramePanesTest checks). A step setup can't take
@@ -117,11 +124,23 @@ class GlassworksRuntime(
 
     @Volatile override var restartAfterSetup = false
 
+    private var shardsInSetup: ShardsInSetup? = null
+
+    override fun setupShards(context: Context): ShardsInSetup? = synchronized(this) {
+        val host = extensions.takeIf { touch } ?: return null
+        val ctx = context.applicationContext
+        shardsInSetup ?: SetupPrefs(ctx).let { kept ->
+            ShardsInSetup({ host.offers(ctx) }, { id, done -> host.installAndEnable(ctx, listOf(id), done) }, { kept.extrasOutcome }, { kept.extrasOutcome = it },
+                answered = { kept.extrasAnswered }, markAnswered = { kept.extrasAnswered = true })
+        }.also { shardsInSetup = it }
+    }
+
     /** The frame's screen takes a tap: read once, when setup first asks (a binder call). */
     private val touch by lazy { frame.input == Input.TOUCH }
 
     /**
-     * This device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
+     * The official shards this panel can run (#1878), only on a touch screen and in an app that has shards. Then
+     * this device (#403), only on a touch screen with no frame of its own (a tablet: GenericAndroid), then Silent updates
      * (#422): shown during setup whenever updates ask for a tap and there's a way to change that; then the dashboard, the
      * last thing asked before it opens. The Silent updates
      * answer is read on every ask, at most once a second, once [UpdateManager] has read the frame's root update service;
@@ -134,7 +153,9 @@ class GlassworksRuntime(
             val silent = SilentUpdates.Fresh { updates?.let { u -> u.rootService?.let { SilentUpdates.read(ctx, it) }?.also(u::noticeSilent) } }
             val updating = SilentUpdatesStep(silent, { prefs.silentUpdatesAnswered }, { prefs.silentUpdatesAnswered = true }, { touch })
                 .takeIf { releases.playId == null }
+            val setup = SetupPrefs(ctx)
             listOfNotNull(
+                setupShards(ctx)?.let { ShardsStep(it, { setup.extrasAnswered }, { setup.extrasAnswered = true }) },
                 // Not on a device a frame recognises (the Mirror): its recipe sets both, whatever input it reports.
                 thisDevice(ctx, updating).takeIf { frame is GenericAndroid && frame.namedBy != NamedBy.FRAME && touch },
                 updating,
@@ -182,6 +203,7 @@ class GlassworksRuntime(
         prefs.checkCornerHint(before())
         val setup = SetupPrefs(ctx)
         if (!setup.dashboardMigrated) setup.dashboardAnswered = before()
+        if (!setup.extrasMigrated) setup.extrasAnswered = before()
         if (!setup.thisDeviceMigrated) {
             if (before()) setup.thisDeviceAnswered = true
             setup.thisDeviceMigrated = true

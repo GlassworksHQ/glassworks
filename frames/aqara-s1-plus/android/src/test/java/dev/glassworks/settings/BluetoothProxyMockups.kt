@@ -32,6 +32,8 @@ import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.ui.Mockup
 import dev.glassworks.bluetoothproxy.BluetoothProxyPage
+import dev.glassworks.ui.LightInPlace
+import org.junit.Rule
 
 /**
  * The Bluetooth proxy pane (#121) as approved: its page in every state, the menu with it off (folded
@@ -42,6 +44,8 @@ import dev.glassworks.bluetoothproxy.BluetoothProxyPage
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BluetoothProxyMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     private val app = RuntimeEnvironment.getApplication()

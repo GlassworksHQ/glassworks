@@ -5,101 +5,63 @@
 package dev.glassworks.radio.ui
 
 import android.content.Context
-import android.view.Gravity
 import android.widget.LinearLayout
-import android.widget.TextView
-import dev.glassworks.radio.RadioMode
 import dev.glassworks.radio.radioText
+import dev.glassworks.radio.ui.RadioAnswers.Answer
 import dev.glassworks.ui.ChoiceTile
-import dev.glassworks.ui.Glass
-import dev.glassworks.ui.Inter
 import dev.glassworks.ui.LineIcon
-import dev.glassworks.ui.SetupLight
 
-/**
- * "Use the built-in radio?" on the panel's setup (#1878): a tile for Zigbee and one for Thread, whichever this frame has
- * a role for, and one to leave it off. The lit one shows its roles where it has two. Main thread.
- */
-class RadioChoiceTiles(context: Context, modes: Set<RadioMode>, private val onPick: (RadioMode) -> Unit) : LinearLayout(context) {
-    private val g = Glass(context)
+/** "Got smart lights or sensors?" on the panel's setup (#1878): a tile for each of the [RadioAnswers] there are, one lit. Main thread. */
+class RadioChoiceTiles(context: Context, private val onPick: (Answer) -> Unit) : LinearLayout(context) {
+    private val gap = (10 * resources.displayMetrics.density).toInt()
+    private var tiles = emptyList<Pair<Answer, ChoiceTile>>()
+    private var recommended: Answer? = null
 
-    var chosen: RadioMode = RadioMode.ZIGBEE_TCP
+    var chosen: Answer = Answer.OFF
         set(v) { field = v; rebind() }
 
-    private inner class Tech(icon: LineIcon, val name: String, val line: () -> String, val roles: List<Pair<RadioMode, () -> String>>) {
-        val chips = roles.takeIf { it.size > 1 }.orEmpty().map { (mode, words) ->
-            mode to TextView(context).apply {
-                text = words()
-                textSize = 13.5f
-                typeface = Inter.typeface(context, Inter.MEDIUM, 13.5f)
-                gravity = Gravity.CENTER
-                setPadding(g.px(14f), g.px(8f), g.px(14f), g.px(8f))
-                minHeight = g.px(36f)
-                isFocusable = true
-                setOnClickListener { pick(mode) }
-            }
-        }
-        private val row = chips.takeIf { it.isNotEmpty() }?.let { cs ->
-            LinearLayout(context).apply { cs.forEachIndexed { i, (_, v) -> addView(v, LayoutParams(-2, -2).apply { if (i > 0) marginStart = g.px(8f) }) } }
-        }
-        val tile = ChoiceTile(context, icon, wide = true, ChoiceTile.Role.ONE_OF).apply {
-            onTap = { if (roles.none { it.first == chosen }) pick(roles.first().first) }
-        }
+    init { orientation = VERTICAL }
 
-        fun bind() {
-            val lit = roles.any { it.first == chosen }
-            tile.say(name, line())
-            tile.on = lit
-            tile.under(row.takeIf { lit })
-            chips.forEachIndexed { i, (mode, v) ->
-                val words = roles[i].second()
-                if (v.text.toString() != words) v.text = words
-                val on = mode == chosen
-                v.isSelected = on
-                v.contentDescription = "$name, $words"
-                v.setTextColor(if (on) Glass.BG else Glass.TX)
-                v.background = g.surface(999f, if (on) SetupLight.now.a else Glass.S1, if (on) 0 else Glass.BD)
-            }
+    fun offer(answers: List<Answer>, recommended: Answer) {
+        this.recommended = recommended
+        if (tiles.map { it.first } != answers) {
+            removeAllViews()
+            tiles = answers.map { a -> a to ChoiceTile(context, icon(a), wide = true, ChoiceTile.Role.ONE_OF).apply { isEnabled = this@RadioChoiceTiles.isEnabled; onTap = { pick(a) } } }
+            tiles.forEachIndexed { i, (_, t) -> addView(t, LayoutParams(-1, -2).apply { if (i > 0) topMargin = gap }) }
         }
-    }
-
-    private var offered: Set<RadioMode>? = null
-    private var techs = emptyList<Tech>()
-
-    init {
-        orientation = VERTICAL
-        update(modes)
-    }
-
-    /** The frame may offer more once its agent runs, with the step already open. */
-    fun update(modes: Set<RadioMode>) {
-        if (modes == offered) return
-        offered = modes
-        removeAllViews()
-        techs = listOf(
-            Tech(LineIcon.ZIGBEE, RoleStyle.tileLines(RadioMode.ZIGBEE_TCP).first, { radioText("radio.setup.zigbee") },
-                listOf(RadioMode.ZIGBEE_TCP to { radioText("radio.coordChip") }, RadioMode.ZIGBEE_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in modes }),
-            Tech(LineIcon.THREAD, RoleStyle.tileLines(RadioMode.THREAD).first, { if (chosen == RadioMode.THREAD_ROUTER) radioText("radio.setup.threadJoins") else radioText("radio.setup.thread") },
-                listOf(RadioMode.THREAD to { radioText("radio.borderChip") }, RadioMode.THREAD_ROUTER to { radioText("radio.repeatChip") }).filter { it.first in modes }),
-            Tech(LineIcon.OFF, radioText("radio.setup.off"), { radioText("radio.setup.off.detail") }, listOf(RadioMode.OFF to { "" })),
-        ).filter { it.roles.isNotEmpty() }
-        techs.forEachIndexed { i, t -> addView(t.tile, LayoutParams(-1, -2).apply { if (i > 0) topMargin = g.px(10f) }) }
         rebind()
     }
 
-    /** Made anew in the panel's language now. */
-    fun retranslate() { val m = offered ?: return; offered = null; update(m) }
+    private fun icon(a: Answer) = when (a) {
+        Answer.JOIN, Answer.KEEP_BORDER_ROUTER -> LineIcon.THREAD
+        Answer.COORDINATE -> LineIcon.PLUS
+        Answer.KEEP_ZIGBEE_REPEATER -> LineIcon.ZIGBEE
+        Answer.OFF -> LineIcon.CLOCK
+    }
 
-    private fun pick(m: RadioMode) {
+    private fun words(a: Answer): Pair<String, String> = when (a) {
+        Answer.JOIN -> radioText("radio.setup.join") to radioText("radio.setup.join.detail")
+        Answer.COORDINATE -> radioText("radio.setup.new") to radioText("radio.setup.new.detail")
+        Answer.OFF -> radioText("radio.setup.off") to radioText("radio.setup.off.detail")
+        // Names of their own, as in Settings, where somebody chose them.
+        Answer.KEEP_ZIGBEE_REPEATER, Answer.KEEP_BORDER_ROUTER -> RadioStep.shortName(a.mode) to radioText("radio.setup.keep")
+    }
+
+    private fun pick(a: Answer) {
         if (!isEnabled) return
-        chosen = m
-        onPick(m)
+        chosen = a
+        onPick(a)
     }
 
     override fun setEnabled(enabled: Boolean) {
         super.setEnabled(enabled)
-        techs.forEach { it.tile.isEnabled = enabled }
+        tiles.forEach { (_, t) -> t.isEnabled = enabled }
     }
 
-    private fun rebind() = techs.forEach { it.bind() }
+    /** In the panel's language now. */
+    fun rebind() = tiles.forEach { (a, t) ->
+        val (name, line) = words(a)
+        t.say(name, line, badge = radioText("radio.setup.recommended").takeIf { a == recommended })
+        t.on = a == chosen
+    }
 }

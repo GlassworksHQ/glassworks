@@ -14,7 +14,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import dev.glassworks.s1.frame.TestFrames
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import org.junit.Rule
 
 /**
  * The Home Assistant step's two sub-steps in every state the panel can be in, as SetupState decides them: the
@@ -70,6 +72,8 @@ object HaOrderCases {
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupHaOrderMockups {
+    @get:Rule val lightInPlace = LightInPlace()
+
     @Before fun interFromSources() = Mockup.interFromSources()
 
     @Test

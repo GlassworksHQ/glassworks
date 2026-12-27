@@ -53,7 +53,14 @@ object Inter {
      * Any thread.
      */
     private fun buffer(context: Context): ByteBuffer = data ?: synchronized(this) {
-        data ?: load(context).let { bytes -> ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() } }.also { data = it }
+        data ?: run {
+            dev.glassworks.OpeningTime.mark("font")
+            val bytes = load(context)
+            ByteBuffer.allocateDirect(bytes.size).put(bytes).apply { flip() }.also {
+                data = it
+                dev.glassworks.OpeningTime.mark("fontReady")
+            }
+        }
     }
 
     /**

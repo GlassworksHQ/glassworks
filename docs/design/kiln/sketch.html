@@ -215,9 +215,10 @@ document.getElementById('root').innerHTML=FRAMES.map(([t,n,html],i)=>i===3?`<div
 
 </script>
 <script src="recovery/player.js"></script>
+<script src="recovery/demo.js"></script>
 <script>
 fetch('recovery/aqara-s1-plus.json').then((r) => r.json()).then((f) => {
-  const p = KilnRecovery.mount(document.getElementById('rec'), document.getElementById('recbeats'), f);
+  const p = mountRecovery(document.getElementById('rec'), document.getElementById('recbeats'), f);
   window.KILN_DRAW = p.draw; p.play();
 });
 </script>

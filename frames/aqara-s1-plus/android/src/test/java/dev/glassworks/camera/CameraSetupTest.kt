@@ -11,6 +11,7 @@ import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.SetupCard
 import dev.glassworks.pane.SetupHost
 import dev.glassworks.pane.paneSections
+import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +20,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -95,7 +95,7 @@ class CameraSetupTest {
     @Test fun allowAsksAndKeepsTheUseThenARefusalOffersToTurnItOff() {
         val r = Rig()
         r.def.switch.on = true
-        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val activity = Mockup.activity()
         val screen = r.def.setupSteps.single().screen(activity, r.host())
         val card = Card()
         screen.bind(card, entered = true)
@@ -128,7 +128,7 @@ class CameraSetupTest {
     @Test fun aPreviewChangesNothing() {
         val r = Rig()
         r.def.switch.on = true
-        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val activity = Mockup.activity()
         val screen = r.def.setupSteps.single().screen(activity, r.host(preview = true))
         val card = Card()
         screen.bind(card, entered = true)
@@ -167,7 +167,7 @@ class CameraSetupTest {
     @Test fun aPreviewsTurnTheCameraOffChangesNothing() {
         val r = Rig()
         r.def.switch.on = true
-        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val activity = Mockup.activity()
         val screen = r.def.setupSteps.single().screen(activity, r.host(preview = true))
         val card = Card()
         screen.bind(card, entered = true)

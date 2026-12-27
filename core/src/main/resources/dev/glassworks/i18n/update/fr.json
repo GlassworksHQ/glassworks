@@ -2,13 +2,13 @@
   "update.silent.step": "Mises à jour silencieuses",
   "update.silent.continue": "Continuer",
   "update.silent.not_now": "Pas maintenant",
-  "update.silent.allow.title": "Autoriser les mises à jour automatiques ?",
-  "update.silent.allow.body": "Autorise « Installer des applications inconnues » pour Glassworks afin que les mises à jour provenant de Home Assistant s’installent automatiquement. Glassworks n’installe que ses propres mises à jour signées.",
-  "update.silent.off": "Mises à jour automatiques désactivées — tu devras confirmer chaque mise à jour sur cet écran.",
-  "update.silent.on": "Mises à jour automatiques activées — les mises à jour depuis Home Assistant s’installeront automatiquement.",
-  "update.silent.no_settings": "Impossible d’ouvrir cette page automatiquement. Active l’option dans les paramètres Android → Applications → Glassworks → Installer des applications inconnues.",
+  "update.silent.allow.title": "Toujours à jour ?",
+  "update.silent.allow.body": "Laisse le panneau installer seul les nouvelles versions. Android appelle ça « Installer des applis inconnues ». Glassworks n'installe que ses propres mises à jour signées.",
+  "update.silent.off": "Désactivé pour l'instant : chaque mise à jour te demande avant.",
+  "update.silent.on": "Activé : les nouvelles versions s'installent toutes seules.",
+  "update.silent.no_settings": "Android n'a pas ouvert cette page. Elle est dans les réglages d'Android, sous Applis, Glassworks, « Installer des applis inconnues ».",
   "update.silent.open_settings": "Ouvrir les paramètres Android",
-  "update.silent.owner.title": "Les mises à jour nécessitent une confirmation",
+  "update.silent.owner.title": "Les mises à jour te demanderont avant",
   "update.silent.optional": "Facultatif",
   "update.silent.checking.title": "Vérification des mises à jour",
   "update.silent.checking.body": "Vérification de la prise en charge des mises à jour automatiques sur cet appareil…",
@@ -73,5 +73,7 @@
   "update.frame.up_to_date_sentence": "Le cadre est à jour.",
   "update.frame.app_busy": "une mise à jour de l’application est en cours d’installation. Réessaie une fois l’installation terminée.",
   "update.frame.service_busy": "le service de gestion des paquets du panneau est occupé. Réessaie dans une minute.",
-  "update.frame.no_loader": "le chargeur du panneau n’a pas encore enregistré son état. Réessaie après un redémarrage."
+  "update.frame.no_loader": "le chargeur du panneau n’a pas encore enregistré son état. Réessaie après un redémarrage.",
+  "update.silent.owner.short": "Quand il y a une nouvelle version, le panneau te le dit et tu touches pour l'installer. Pour que ce soit automatique, branche-le une fois à un ordinateur et ouvre Kiln.",
+  "update.silent.more": "Pourquoi il demande"
 }

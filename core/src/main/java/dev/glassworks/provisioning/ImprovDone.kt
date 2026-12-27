@@ -25,6 +25,9 @@ object ImprovDone {
         /** The panel's own setup page, on a phone that joined the panel's setup Wi-Fi. */
         SETUP_PAGE,
 
+        /** Picked and typed on the panel's own setup screen. */
+        PANEL,
+
         /** Not sent to the app: Android's Wi-Fi settings, Ethernet, or a saved network coming back. */
         OTHER,
     }
@@ -72,6 +75,7 @@ object ImprovDone {
             Via.BLUETOOTH -> Card(done, title, url?.let { T("provisioning.done.continue_at", "url" to it) } ?: T("provisioning.done.set_up"), Mark.BLUETOOTH)
             Via.SETUP_PAGE -> Card(done, title, T("provisioning.done.from_phone"), Mark.WIFI)
             Via.COMPUTER -> Card(done, title, T("provisioning.done.from_kiln"), Mark.WIFI)
+            Via.PANEL -> Card(done, title, T("provisioning.done.set_up"), Mark.WIFI)
             Via.OTHER -> Card(T("provisioning.done.label.other"), title, T("provisioning.done.set_up"), Mark.WIFI)
         }
     }

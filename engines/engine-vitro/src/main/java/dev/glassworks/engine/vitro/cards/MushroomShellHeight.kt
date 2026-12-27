@@ -85,10 +85,12 @@ internal fun alignMushroomLines(
     val all = lines.fold(0f) { sum, line -> sum + line.second }
     val icon = if (look.layout != "vertical" || look.iconType == "none") 0f else (sizes.iconSizeDp + sizes.spacingDp) * ctx.dp
     var top = centre - (icon + all) / 2 + icon
+    val origin = ExactOrigin.ofY(card)
     for ((view, line) in lines) {
-        val fm = view.paint.fontMetrics
-        val base = top + CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, view.textSize, line, view.typeface)
-        view.baselineAt(ExactOrigin.roundHalfUp(base.toDouble()) - GeckoSnap.topIn(view.parent as View, card))
+        // Split the leading in whole app units. Half a unit can put the baseline on the other side of a tie.
+        val above = GeckoSnap.baselineInLine(view.paint, GeckoSnap.au(line, ctx.dp), ctx.dp, view.typeface)
+        val base = top + above.toDouble() / GeckoSnap.perPx(ctx.dp)
+        view.baselineAt(ExactOrigin.snap(origin, base) - GeckoSnap.topIn(view.parent as View, card))
         top += line
     }
 }

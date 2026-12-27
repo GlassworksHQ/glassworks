@@ -61,7 +61,6 @@ import dev.glassworks.PaneOverlay
 import dev.glassworks.TimerOverlay
 import dev.glassworks.EdgeGlowOverlay
 import dev.glassworks.VoiceOverlay
-import dev.glassworks.glassworks
 import sh.edm.s1kiosk.AdminReceiver
 import sh.edm.s1kiosk.MainActivity
 
@@ -156,6 +155,11 @@ class S1Panes : AppParts {
             onActivity = host::userActivity
             onDoNotDisturb = { on -> panePrefs.notifications.doNotDisturb = on }
         }
+        // What a pane shows is prepared ahead only while the pane is on.
+        val assist = runtime.voiceSwitch(activity)
+        timers.prepareWith(assist)
+        voice.prepareWith(assist)
+        notes.prepareWith(panePrefs.paneFile("notifications"))
         // The live badges sit below the timers' dock when they would overlap it.
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }

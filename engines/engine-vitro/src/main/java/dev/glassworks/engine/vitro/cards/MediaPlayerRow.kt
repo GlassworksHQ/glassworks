@@ -15,6 +15,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -98,7 +100,7 @@ internal object MediaPlayerRow {
         val end = ButtonRun(ctx, { state?.let { atEnd(it, narrow(rowContentWidth())) }.orEmpty() }) { call(it) }
         val line = VolumeLine(ctx, { w -> state?.let { playback(it, narrow(w)) }.orEmpty() }, ::call)
         return EntityRowControls.Control(
-            end, clipsRowEnd = true, below = line,
+            end, clipsRowEnd = true, below = line, rowHeightDp = { end.heightDp },
             secondary = { s -> s?.let { MediaControlCardView.mediaDescription(it).ifEmpty { it.formattedState() } }.orEmpty() },
             update = { s ->
                 state = s
@@ -154,6 +156,11 @@ internal object MediaPlayerRow {
             if (resized) requestLayout()
         }
 
+        val heightDp: Float get() = if (shown.isEmpty()) 0f else 48f
+
+        // Flex line breaking counts the spaces between the buttons before any edges snap to device pixels.
+        val exactWidth: Float get() = shown.size * 48f * ctx.dp + (shown.size - 1).coerceAtLeast(0) * space
+
         private fun left(i: Int): Int = (i * (48f * ctx.dp + space)).roundToInt()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -176,6 +183,7 @@ internal object MediaPlayerRow {
     class VolumeLine(
         private val ctx: VitroCardContext, playback: (Int) -> List<MediaRowButton>, private val call: (String, JSONObject.() -> Unit) -> Unit,
     ) : ViewGroup(ctx.context) {
+        private var volumeDp = 0f
         private var content = 0
         private var state: EntityState? = null
         internal val mute = RoundButton(ctx)
@@ -222,16 +230,25 @@ internal object MediaPlayerRow {
             val button = ctx.px(48f)
             val size = MeasureSpec.makeMeasureSpec(button, MeasureSpec.EXACTLY)
             for (v in listOf(mute, down, up)) if (v.visibility == VISIBLE) v.measure(size, size)
-            // The slider's 80 px and its 8 px margins count towards wrapping, not what it grows to.
-            val fixed = (if (mute.visibility == VISIBLE) button else 0) + (if (steps) 2 * button else 0)
-            val least = fixed + if (slides) ctx.px(96f) else 0
-            wraps = controls.measuredWidth > 0 && least + controls.measuredWidth > content
+            // Until 2026.12, playback stays on the same line and the slider keeps its default 100 px minimum.
+            val canWrap = HaRelease.has(HaChange.MEDIA_ROW_WRAP, ctx.haConfig())
+            val sliderMin = if (canWrap) 96f else 116f
+            val buttons = (if (mute.visibility == VISIBLE) 1 else 0) + (if (steps) 2 else 0)
+            val least = (buttons * 48f + if (slides) sliderMin else 0f) * ctx.dp
+            wraps = canWrap && controls.shown.isNotEmpty() && least + controls.exactWidth > content
             if (slides) {
-                val track = max(ctx.px(96f), (if (wraps) content else content - controls.measuredWidth) - fixed)
+                val track = max(ctx.px(sliderMin), (if (wraps) content else content - controls.measuredWidth) - buttons * button)
                 slider.measure(MeasureSpec.makeMeasureSpec(track, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(ctx.px(32f), MeasureSpec.EXACTLY))
             }
-            val volume = if (fixed > 0) button else if (slides) ctx.px(6f) else 0
-            setMeasuredDimension(width, if (wraps) volume + controls.measuredHeight else max(volume, controls.measuredHeight))
+            // With no buttons, only the 4 px track and its two 1 px margins hold the volume line open.
+            volumeDp = if (buttons > 0) 48f else if (slides) 6f else 0f
+            setMeasuredDimension(width, exactHeight.roundToInt())
+        }
+
+        val exactHeight: Float get() = ctx.dp * (if (wraps) volumeDp + controls.heightDp else max(volumeDp, controls.heightDp))
+
+        fun placeAt(top: Float) {
+            if (wraps) controls.offsetTopAndBottom(Math.round(top + volumeDp * ctx.dp) - Math.round(top) - controls.top)
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -263,7 +280,7 @@ internal object MediaPlayerRow {
 
 /** An entity row over a line of its own ([MediaPlayerRow.VolumeLine]), as one row of the card's column. */
 @SuppressLint("ViewConstructor")
-internal class RowWithLine(private val row: EntityRowLayout, private val line: View) : LinearLayout(row.context), FractionalHeight {
+internal class RowWithLine(private val row: EntityRowLayout, private val line: MediaPlayerRow.VolumeLine) : LinearLayout(row.context), FractionalHeight {
     init {
         orientation = VERTICAL
         clipChildren = false
@@ -271,6 +288,13 @@ internal class RowWithLine(private val row: EntityRowLayout, private val line: V
         addView(line, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
     }
 
-    override fun fractionalHeight(): Float = row.fractionalHeight() + if (line.visibility == GONE) 0f else line.measuredHeight.toFloat()
-    override fun placeAt(exactTop: Float, top: Int) = row.placeAt(exactTop, top)
+    override fun fractionalHeight(): Float = row.fractionalHeight() + if (line.visibility == GONE) 0f else line.exactHeight
+
+    override fun placeAt(exactTop: Float, top: Int) {
+        row.placeAt(exactTop, top)
+        if (line.visibility == GONE) return
+        val start = exactTop + row.fractionalHeight()
+        line.offsetTopAndBottom(Math.round(start) - top - line.top)
+        line.placeAt(start)
+    }
 }

@@ -11,7 +11,7 @@
   "notifications.critical": "Kritisk",
   "notifications.criticalSound": "På · kritiska ringer fortfarande",
   "notifications.criticalTag": "Kritisk · {tag}",
-  "notifications.detail": "Varningar på skärmen",
+  "notifications.detail": "Aviseringar från hemmet",
   "notifications.dismiss": "Avfärda",
   "notifications.dnd": "Stör ej",
   "notifications.empty": "Redo · inget på panelen",

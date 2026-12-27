@@ -84,6 +84,12 @@ interface Glassworks {
     fun deviceSetupSteps(context: Context): List<SetupStep> = emptyList()
 
     /**
+     * The official shards setup offers, and what came of the picked ones ([dev.glassworks.setup.ShardsStep]): one for the
+     * process. Null where the app has no shards (Google Play), or nobody could tap one.
+     */
+    fun setupShards(context: Context): dev.glassworks.setup.ShardsInSetup? = null
+
+    /**
      * Setup changed something that only a start of the app applies (what draws the dashboard). The panel's setup screen
      * restarts it once, at its very end. Any thread.
      */
