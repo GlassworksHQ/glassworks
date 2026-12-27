@@ -825,8 +825,8 @@ export function Done({ s, session, frame, children, proveOriginal = true }: SP &
         </div>
       ) : (
         <Foot back={null}>
-          {s.flow === 'install' && session.canUndo ? <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button> : <span />}
           <Link className={`btn ${d.backup ? 'ghost' : 'ember'}`} href="/">{t('done.backToKiln')}</Link>
+          {s.flow === 'install' && session.canUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('done.undo')}</button>}
         </Foot>
       )}
     </section>
@@ -1212,24 +1212,22 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           </div>
         ) : (
           <Foot back={null}>
+            {advice.primaryAction === 'undo' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
+            ) : advice.primaryAction === 'choose-backup' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
+            ) : advice.primaryAction === 'choose-undo' ? (
+              <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
+            ) : advice.primaryAction === 'by-hand' ? (
+              <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
+            ) : (
+              <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
+            )}
+            {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
+            {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
+            {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             <span className={x.helpActions}>
               <Collapsible.Trigger className="link">{open ? t('failure.lessHelp') : t('failure.moreHelp')}</Collapsible.Trigger>
-            </span>
-            <span className={x.recoveryActions}>
-              {advice.primaryAction === 'undo' ? (
-                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
-              ) : advice.primaryAction === 'choose-backup' ? (
-                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
-              ) : advice.primaryAction === 'choose-undo' ? (
-                <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
-              ) : advice.primaryAction === 'by-hand' ? (
-                <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
-              ) : (
-                <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
-              )}
-              {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
-              {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
-              {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             </span>
           </Foot>
         )}

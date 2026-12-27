@@ -47,6 +47,7 @@ function Connect({ f, s, d = f.frame }: P) {
   const t = useKilnT();
   const tx = useText();
   const READ_ROWS = [t('keep.read.answers'), t('keep.read.key'), t('keep.read.restart', { the: d.the })];
+  const steps = lines(d.words['keep.steps']);
   const at = s.key?.state === 'reading' ? s.key.at : undefined;
   const reading = at !== undefined && !s.connecting;
   return (
@@ -57,16 +58,18 @@ function Connect({ f, s, d = f.frame }: P) {
         <ol className="join" aria-live="polite">
           {READ_ROWS.map((r, i) => <li key={r} className={i < at! ? 'done' : i === at ? 'cur' : ''}>{r}</li>)}
         </ol>
+      ) : steps.length === 1 ? (
+        <p className="small">{steps[0]}</p>
       ) : (
         <ol className="join">
-          {lines(d.words['keep.steps']).map((x) => <li key={x}>{x}</li>)}
+          {steps.map((x) => <li key={x}>{x}</li>)}
         </ol>
       )}
       {!reading && <p className="small">{tx(thenConnectAndPick(d))}</p>}
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot busy={reading || s.connecting}>
-        <button type="button" className="btn ghost" onClick={() => f.skipKeep()}>{t('keep.firstTime')}</button>
+        <button type="button" className="link foot-alt" onClick={() => f.skipKeep()}>{t('keep.firstTime')}</button>
         <button type="button" className="btn ember" disabled={reading || s.connecting} onClick={() => void f.readKey()}>{reading ? t('keep.reading') : t('common.connect')}</button>
       </Foot>
     </section>
@@ -93,7 +96,7 @@ function Restarted({ f, s, d = f.frame }: P) {
       {s.connecting && <p className="status work" role="status">{tx(picking(d))}</p>}
       {s.connectError && <p className="status err" role="alert">{tx(s.connectError)}</p>}
       <Foot busy={s.connecting}>
-        <button type="button" className="btn ghost" onClick={() => f.skipKeep()}>{t('keep.stillGlassworks')}</button>
+        <button type="button" className="link foot-alt" onClick={() => f.skipKeep()}>{t('keep.stillGlassworks')}</button>
         <button type="button" className="btn ember" disabled={s.connecting} onClick={() => void f.connectFastboot()}>{t('common.connect')}</button>
       </Foot>
     </section>

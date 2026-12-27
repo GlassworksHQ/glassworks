@@ -288,7 +288,7 @@ export function Shell({ steps: given, level, error, chip, href, lock, actions, b
 
           <div className={`${u.layout}${howto ? ' howto' : ''}`}>
             <main className={u.col} ref={main}>
-              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true }}>{children}</NavContext.Provider>
+              <NavContext.Provider value={{ ...nav, report: reportUnder, uplight: true, outcomeLabels: { complete: t('shell.complete'), stopped: t('shell.stopped') } }}>{children}</NavContext.Provider>
               <div className={u.utilityFoot}>
                 {locked && lock && <p className={`rail-note ${u.lockLine}`}><LockGlyph />{t('shell.rail.locked', { lock: tx(lock) })}</p>}
                 {!!actions?.length && actions.map((a) => <FlowAction key={a.label} icon={a.icon} onClick={() => { a.run(); }}>{tx(a.label)}</FlowAction>)}

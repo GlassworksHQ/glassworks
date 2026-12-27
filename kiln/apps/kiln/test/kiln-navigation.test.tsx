@@ -144,7 +144,7 @@ describe('resume', () => {
       .toEqual(['Choose Done', 'Prepare Done', 'Fastboot Done', 'Copy Done', 'Install Your turn']);
     expect(now()).toBe('Kiln has what it needs from the Mirror');
     expect(back()).toBeNull(); // resume has no Back: Continue, or a way out
-    expect([...foot().querySelectorAll('.btn')].map((b) => b.textContent)).toEqual(['Start over', 'Continue']);
+    expect([...foot().querySelectorAll('.btn')].map((b) => b.textContent)).toEqual(['Continue', 'Start over']);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     expect(image.state).toMatchObject({ screen: 'fastboot', round: 2, resumed: undefined });
     expect(screen.getByRole('heading', { name: 'Fastboot mode once more' })).toBeTruthy();

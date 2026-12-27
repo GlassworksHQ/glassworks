@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+'use client';
+import { useContext, type CSSProperties, type ReactNode } from 'react';
+import { NavContext } from './Nav';
 import s from './Outcome.module.css';
 
 const plate = 'M9 26 43 7q5-3 10 0l34 19q8 5 0 10L53 55q-5 3-10 0L9 36q-8-5 0-10Z';
@@ -24,7 +26,20 @@ function Celebration() {
   );
 }
 
-export function Outcome({ children, stopped = false }: { children: ReactNode; stopped?: boolean }) {
+export function Outcome({ children, stopped = false, eyebrow }: { children: ReactNode; stopped?: boolean; eyebrow?: string }) {
+  const { uplight, outcomeLabels } = useContext(NavContext);
+  if (uplight) {
+    const label = eyebrow ?? (stopped ? (outcomeLabels?.stopped ?? 'Stopped') : (outcomeLabels?.complete ?? 'Complete'));
+    return (
+      <>
+        <p className="u-eyebrow">
+          <i className={stopped ? 'u-dot u-dot-bad' : 'u-dot'} aria-hidden="true" />
+          {label}
+        </p>
+        <h2 id="h">{children}</h2>
+      </>
+    );
+  }
   return (
     <div className={`outcome ${stopped ? 'stopped' : 'complete'}`}>
       <svg viewBox="0 0 96 88" width="96" height="88" fill="none" aria-hidden="true" className={stopped ? undefined : s.finish}>

@@ -518,26 +518,29 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
     void s;
   });
 
-  it('Foot flattens fragments so compact Uplight footer puts ember button first (Undo Remove)', () => {
-    const origMatch = window.matchMedia;
-    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener() {}, removeEventListener() {} })) as never;
-    try {
-      render(
-        <NavContext.Provider value={{ uplight: true }}>
-          <Foot back={{ run: () => {} }}>
-            <>
-              <button type="button" className="btn ghost">Restore boot only</button>
-              <button type="button" className="btn ember">Connect</button>
-            </>
-          </Foot>
-        </NavContext.Provider>,
-      );
-      const buttons = [...document.querySelectorAll('footer button, .foot button')].map((b) => b.textContent);
-      expect(buttons[0]).toBe('Connect');
-      expect(buttons.at(-1)).toBe('Back');
-    } finally {
-      window.matchMedia = origMatch;
-    }
+  it('Foot puts ember first, secondary second, and Back last on Uplight (desktop and phone), while keeping legacy /setup order when uplight is false', () => {
+    render(
+      <NavContext.Provider value={{ uplight: true }}>
+        <Foot back={{ run: () => {} }}>
+          <>
+            <button type="button" className="btn ghost">Restore boot only</button>
+            <button type="button" className="btn ember">Connect</button>
+          </>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Connect', 'Restore boot only', 'Back']);
+    cleanup();
+
+    render(
+      <NavContext.Provider value={{ uplight: false }}>
+        <Foot back={{ run: () => {} }}>
+          <button type="button" className="btn ghost">Skip</button>
+          <button type="button" className="btn ember">Continue</button>
+        </Foot>
+      </NavContext.Provider>,
+    );
+    expect([...document.querySelectorAll('.foot button')].map((b) => b.textContent)).toEqual(['Back', 'Skip', 'Continue']);
   });
 
   it('Done uses real apostrophe and cools the Uplight lamp to sky-violet', async () => {

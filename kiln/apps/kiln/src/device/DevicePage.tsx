@@ -13,6 +13,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { BuiltOn, stepCredits } from '../components/Credit';
+import { FilePick } from '../components/FilePick';
 import { imageDiagnostic, appDiagnostic } from '../report/sessionDiagnostic';
 import { Shell, useBrowserChip } from '../components/Shell';
 import { DeviceStage, StackStage } from '../components/UplightStage';
@@ -393,10 +394,12 @@ function Inputs({ s, session }: { s: AppState; session: AppSession }) {
       {s.release && <ReleaseApk m={session} ms={s} />}
       {!s.release && (
         <div className="fields">
-          <label className="field"><span>{t('app.apkFile')}</span>
-            <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-          </label>
+          <FilePick
+            label={t('app.apkFile')}
+            accept=".apk,application/vnd.android.package-archive"
+            fileName={s.apk?.name}
+            onFile={(f) => { void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }}
+          />
         </div>
       )}
       {s.apk && (!s.release || s.apk.error) && (

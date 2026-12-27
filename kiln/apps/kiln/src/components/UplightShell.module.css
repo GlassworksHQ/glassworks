@@ -97,6 +97,13 @@
   font-weight: 500;
 }
 
+.page .top .topRail > li:global(.can-go):hover,
+.page .top .topRail > li:global(.can-go):focus-within {
+  background: none;
+  border-color: transparent;
+}
+
+.page .top .topRail > li:global(.can-go) :global(.step-go),
 .page .top .topRail > li:global(.can-go) .railLink,
 .page .top .railLink {
   flex: none;
@@ -113,6 +120,7 @@
   display: none;
 }
 
+.page .top .topRail > li:global(.can-go) :global(.step-go:hover),
 .page .top .topRail > li:global(.can-go) .railLink:hover,
 .page .top .railLink:hover {
   color: var(--fg);
@@ -396,7 +404,8 @@
   background: var(--muted);
 }
 
-/* Keep primary action visible without scrolling on tall Set up screens like Dashboard */
+/* Keep primary action visible without scrolling on tall Set up screens like Dashboard,
+   and keep one consistent button order across all of Kiln (ember left, secondary beside it, Back on its own row below). */
 .page .col > :global(.card) > :global(.foot) {
   position: sticky;
   bottom: 0;
@@ -404,19 +413,62 @@
   margin-top: auto;
   padding: 18px 0 12px;
   border-top: 0;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
   background: linear-gradient(to top, var(--bg) calc(100% - 16px), transparent);
+}
+
+.page .col :global(.tech) > :global(.foot) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
 }
 
 .page .col :global(.foot-main) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px 14px;
-  flex: 1 1 auto;
+  justify-content: flex-start;
+  gap: 10px 16px;
+  width: 100%;
+  flex: none;
+}
+
+.page .col :global(.foot-main > :last-child) {
+  margin-left: 0;
+}
+
+.page .col :global(.foot-why) {
+  margin-left: 0;
+  text-align: left;
+  flex-basis: 100%;
+}
+
+.page .col :global(.foot-main > .foot-alt) {
+  flex-basis: 100%;
+  justify-self: start;
+  text-align: left;
+  padding: 4px 0;
+  font-size: 14px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .col :global(.foot-main > .foot-alt:hover) {
+  color: var(--fg);
+}
+
+.page .col :global(.foot-main > .links) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px 18px;
 }
 
 .page .col :global(.foot .btn.ghost) {
@@ -425,6 +477,30 @@
   font-size: 14px;
   line-height: 1.3;
   text-align: center;
+}
+
+/* Uniform quiet Report a problem link on every failure page (overrides report.css blue pill) */
+.page .col :global(.trouble-report) {
+  width: auto;
+}
+
+.page .col :global(.trouble-report .report-problem) {
+  min-height: 36px;
+  padding: 6px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 4px;
+}
+
+.page .col :global(.trouble-report .report-problem:hover) {
+  background: none;
+  color: var(--fg);
 }
 
 /* Hide the shell's utility Report a problem when Failure renders its own Report a problem in the foot */
@@ -450,38 +526,50 @@
   text-wrap: balance;
 }
 
-/* On Uplight, the stage carries the visual — let Outcome render as a clean heading with an 8 px status dot. */
-.page .col :global(.outcome) {
+/* Uplight eyebrow + 8 px status dot used by Outcome on stopped/complete pages (no underline, heading flush left). */
+.page .col :global(.u-eyebrow) {
   display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 0;
+  align-items: center;
+  gap: 10px;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--muted);
   margin: 0;
 }
 
-.page .col :global(.outcome > svg),
-.page .col :global(.outcome > span[aria-hidden="true"]) {
-  display: none;
-}
-
-.page .col :global(.outcome::before) {
-  content: "";
-  width: 9px;
-  height: 9px;
+.page .col :global(.u-dot) {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex: none;
-  margin-top: clamp(14px, 1.5vw, 19px);
   background: var(--green);
 }
 
-.page .col :global(.outcome.stopped::before) {
+.page .col :global(.u-dot-bad) {
   background: var(--rose);
+}
+
+@media (prefers-color-scheme: dark) {
+  .page .col :global(.u-dot) {
+    box-shadow: 0 0 9px -1px var(--green);
+  }
+
+  .page .col :global(.u-dot-bad) {
+    box-shadow: 0 0 9px -1px var(--rose);
+  }
+}
+
+.page .col :global(.outcome) {
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 /* Status colors live on 6–8 px dots only: keep labels neutral on device, in-place, USB, and on-device screens. */
 .page .col :global(.status),
-.page .col :global(.live),
-.page .col :global(.turn-label) {
+.page .col :global(.live) {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -489,6 +577,164 @@
   background: none;
   border: 0;
   padding: 0;
+}
+
+/* "YOUR TURN" uses the wizard's eyebrow + 7 px circular amber dot (no monospace, no pill wash, no glow). */
+.page .col :global(.turn-label) {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--f-sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  line-height: 1.2;
+  text-transform: uppercase;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+}
+
+.page .col :global(.turn-label .pulse),
+.page .col :global(.live .pulse),
+.page .col :global(.chip.inline .pulse) {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: none;
+  animation: none;
+}
+
+/* Neutralize Progress step lists across Mirror, USB, and Resume to match Part 1's Installing list. */
+.page .col :global(.prow) {
+  padding: 7px 0;
+}
+
+.page .col :global(.prow[aria-current]::before) {
+  display: none;
+}
+
+.page .col :global(.prow:not(:last-child)::after) {
+  left: 10px;
+  top: 29px;
+  bottom: -7px;
+  width: 1px;
+  background: var(--track);
+}
+
+.page .col :global(.prow.done:not(:last-child)::after) {
+  background: var(--muted);
+}
+
+.page .col :global(.pmark) {
+  width: 22px;
+  height: 22px;
+  border: 1px solid var(--track);
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.page .col :global(.prow.done .pmark) {
+  border: 1px solid var(--muted);
+  background: var(--bg);
+  color: var(--fg);
+}
+
+.page .col :global(.prow.now .pmark) {
+  border-color: var(--fg);
+  background: transparent;
+}
+
+.page .col :global(.prow.turn .pmark) {
+  border: 1px solid var(--track);
+  background: var(--bg);
+}
+
+.page .col :global(.prow.turn .pmark .dot) {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: none;
+  box-shadow: none;
+}
+
+.page .col :global(.prow.bad .pmark) {
+  border: 1px solid var(--track);
+  background: var(--bg);
+  color: var(--rose);
+}
+
+.page .col :global(.prow.done .pmeta) {
+  color: var(--muted);
+}
+
+.page .col :global(.prow.turn .pmeta),
+.page .col :global(.prow.bad .pmeta),
+.page .col :global(.prow.bad .plabel) {
+  color: var(--fg);
+}
+
+/* Neutral check lists, tickable instructions, and note glyphs (no green ticks/shields or amber hands). */
+.page .col :global(.join li.done::before) {
+  color: var(--muted);
+}
+
+.page .col :global(.join li.cur::before) {
+  color: var(--fg);
+}
+
+.page .col :global(.join li.fail) {
+  color: var(--fg);
+}
+
+.page .col :global(.join li.fail::before) {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rose);
+  margin-right: 11px;
+  vertical-align: 1px;
+}
+
+.page .col :global(.checks li.fail) {
+  color: var(--fg);
+}
+
+.page .col :global(.checks li.fail::before) {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rose);
+  margin-right: 8px;
+  vertical-align: 1px;
+}
+
+.page .col :global(.isteps li.ticked .inum) {
+  border: 1px solid var(--muted);
+  background: transparent;
+  color: var(--fg);
+}
+
+.page .col :global(.keep) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 12px 14px;
+}
+
+.page .col :global(.keep > .btn) {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 2px;
 }
 
 .page .col :global(.status.ok::before),
@@ -740,9 +986,14 @@
   text-wrap: balance;
 }
 
-.col :global(.note .ico) {
+.page .col :global(.note .ico),
+.page .col :global(.note.ok .ico),
+.page .col :global(.note.turn .ico),
+.page .col :global(.note.bad .ico),
+.page .col :global(.hands .ico) {
   background: none;
   border: 0;
+  color: var(--muted);
   width: 22px;
   height: 22px;
 }
@@ -917,6 +1168,17 @@
   }
 
   .page .col :global(.foot-main > .btn.ghost) {
+    width: 100%;
+  }
+
+  .page .col :global(.foot-main > .links) {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .page .col :global(.keep > .btn) {
     width: 100%;
   }
 

@@ -30,6 +30,7 @@ import { Shell, useBrowserChip } from '../components/Shell';
 import { DeviceStage, StackStage, UplightStageFrame } from '../components/UplightStage';
 import { WrongFrameDialog } from '../components/WrongFrameDialog';
 import { Foot, NavContext } from '../components/Nav';
+import { FilePick } from '../components/FilePick';
 import { usbStageTruth } from '../wizard/truth';
 import { Hands, Note, Problem, Progress, type ProgressRow } from '../components/Kit';
 import { SilentUpdates } from '../components/SilentUpdates';
@@ -165,10 +166,12 @@ function ApkField({ s, session }: { s: UsbState; session: UsbSession }) {
     <div className="well">
       <div className="grow">
         <span className="row"><span className="pill soon">{t('usb.testOnly')}</span><span className="small">{t('usb.apk.choose')}</span></span>
-        <label className="field"><span>{t('app.apkFile')}</span>
-          <input className="input" type="file" accept=".apk,application/vnd.android.package-archive"
-            onChange={(e) => { const f = e.target.files?.[0]; if (f) void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }} />
-        </label>
+        <FilePick
+          label={t('app.apkFile')}
+          accept=".apk,application/vnd.android.package-archive"
+          fileName={s.apk?.name}
+          onFile={(f) => { void session.pickApk(f.name, f.arrayBuffer().then((b) => new Uint8Array(b))); }}
+        />
         {s.apk?.sha256 && <>
           <span className="small">{s.apk.name} · {s.apk.package ?? t('app.noPackage')} · {fmtSize(s.apk.size)}</span>
           <span className="small">SHA-256 <code className="sha" title={s.apk.sha256}>{s.apk.sha256.slice(0, 12)}…{s.apk.sha256.slice(-12)}</code></span>
