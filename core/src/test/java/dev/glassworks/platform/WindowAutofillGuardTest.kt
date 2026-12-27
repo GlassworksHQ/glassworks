@@ -8,20 +8,24 @@ import dev.glassworks.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
- * Every window the app opens (activities, dialogs, popups, and WindowManager overlays) must guard its root against
- * missing system autofill services (#4660). A new window added without the guard fails here instead of crashing on
- * stripped Android 10/11 builds.
+ * Checks direct window creation sites in app modules (`Activity` subclasses, `Dialog`, `AlertDialog.Builder`,
+ * `PopupWindow`, and `WindowManager` overlays) so each site guards its root against Android 11's missing-autofill
+ * crash (#4660). This is a source scan of direct sites, not a runtime check of dynamic reflection or third-party
+ * shard dialogs.
  */
 class WindowAutofillGuardTest {
-    private val activityDecl = Regex("""\bclass\s+\w+[^{]*:\s*(?:android\.app\.)?Activity\s*\(""")
-    private val javaActivityDecl = Regex("""\bclass\s+\w+[^{]*\bextends\s+(?:android\.app\.)?Activity\b""")
-    private val dialogCtor = Regex("""(?<![\w.])Dialog\s*\(""")
-    private val alertBuilder = Regex("""AlertDialog\.Builder\s*\(""")
-    private val popupCtor = Regex("""(?<![\w.])PopupWindow\s*\(""")
-    private val directWmAdd = Regex("""\b(?:wm|windowManager)\s*\.\s*addView\s*\(""")
+    private val activityDecl = Regex("""\bclass\s+(\w+)[^{]*:\s*(?:android\.app\.)?Activity\s*\(""")
+    private val javaActivityDecl = Regex("""\bclass\s+(\w+)[^{]*\bextends\s+(?:android\.app\.)?Activity\b""")
+    private val dialogSite = Regex("""(?<!\w)(?:android\.app\.)?Dialog\s*\(""")
+    private val alertSite = Regex("""(?<!\w)(?:android\.app\.)?AlertDialog\.Builder\s*\(""")
+    private val popupSite = Regex("""(?<!\w)(?:android\.widget\.)?PopupWindow\s*\(""")
+    private val wmBinding = Regex("""(?:val|var)\s+(\w+)\s*(?::\s*(?:android\.view\.)?WindowManager\b[^=\n]*|[^=\n]*=\s*[^\n]*(?:WindowManager::class|WINDOW_SERVICE|windowManager))""")
+    private val wmParam = Regex("""\b(\w+)\s*:\s*(?:android\.view\.)?WindowManager\b""")
+    private val inlineWmAdd = Regex("""getSystemService\s*\([^)]*(?:WindowManager|WINDOW_SERVICE)[^)]*\)\s*\??\.\s*addView\s*\(""")
+
+    private val memberOrTopFun = Regex("""\n(?:    )?(?:private |internal |protected |public |override )?fun\s+""")
 
     private val exempt = setOf(
         // Test-only conformance host module (does not ship and does not depend on pane-api).
@@ -41,54 +45,91 @@ class WindowAutofillGuardTest {
             if (rel in exempt) continue
             val code = stripComments(raw)
 
-            if (activityDecl.containsMatchIn(code) || javaActivityDecl.containsMatchIn(code)) {
+            // Judge each Activity subclass declaration individually.
+            val actMatches = (activityDecl.findAll(code) + javaActivityDecl.findAll(code)).sortedBy { it.range.first }.toList()
+            for ((idx, m) in actMatches.withIndex()) {
                 activities++
-                if (!code.contains("guardAutofill(window)")) {
-                    problems += "$rel: Activity must call Platform.guardAutofill(window) in onCreate"
+                val end = actMatches.getOrNull(idx + 1)?.range?.first ?: code.length
+                val body = code.substring(m.range.first, end)
+                if ("guardAutofill(window)" !in body) {
+                    problems += "$rel:${lineOf(code, m.range.first)}: Activity ${m.groupValues[1]} must call Platform.guardAutofill(window)"
                 }
             }
 
-            val importsDialog = "import android.app.Dialog" in code || "android.app.Dialog(" in code
-            val importsAlert = "import android.app.AlertDialog" in code || "android.app.AlertDialog.Builder(" in code
-            val hasDialog = (importsDialog && dialogCtor.containsMatchIn(code)) ||
-                (importsAlert && alertBuilder.containsMatchIn(code))
-            if (hasDialog) {
+            // Judge each Dialog(...) and AlertDialog.Builder(...) creation site individually.
+            val importsDialog = "import android.app.Dialog" in code
+            val importsAlert = "import android.app.AlertDialog" in code
+            val rawDialogs = dialogSite.findAll(code).filter { m ->
+                val qualified = m.value.startsWith("android.app.")
+                val prev = code.substring(maxOf(0, m.range.first - 24), m.range.first)
+                val isDecl = prev.trimEnd().endsWith("class")
+                val isOtherQualifier = !qualified && prev.trimEnd().endsWith(".")
+                !isDecl && !isOtherQualifier && (qualified || importsDialog)
+            }
+            val rawAlerts = alertSite.findAll(code).filter { m ->
+                m.value.startsWith("android.app.") || importsAlert
+            }
+            val allDialogs = (rawDialogs + rawAlerts).sortedBy { it.range.first }.toList()
+            for ((idx, m) in allDialogs.withIndex()) {
                 dialogs++
-                val guarded = "keepPanelFullscreen(" in code || "asksForInput(" in code || "guardAutofill" in code
+                val nextStart = allDialogs.getOrNull(idx + 1)?.range?.first ?: code.length
+                val slice = windowSlice(code, m.range.first, nextStart, maxLines = 100)
+                val guarded = "keepPanelFullscreen(" in slice || "asksForInput(" in slice || "guardAutofill" in slice
                 if (!guarded) {
-                    problems += "$rel: Dialog/AlertDialog must call Platform.guardAutofill, asksForInput, or keepPanelFullscreen"
+                    problems += "$rel:${lineOf(code, m.range.first)}: Dialog/AlertDialog must call Platform.guardAutofill, asksForInput, or keepPanelFullscreen"
                 }
             }
 
-            val importsPopup = "import android.widget.PopupWindow" in code || "android.widget.PopupWindow(" in code
-            if (importsPopup && popupCtor.containsMatchIn(code)) {
+            // Judge each PopupWindow(...) creation site individually, including contentView ordering for 1-arg constructor.
+            val importsPopup = "import android.widget.PopupWindow" in code
+            val allPopups = popupSite.findAll(code)
+                .filter { it.value.startsWith("android.widget.") || importsPopup }
+                .sortedBy { it.range.first }.toList()
+            val contentAssignRegex = Regex("""(?:\bcontentView\s*=|\bsetContentView\s*\()""")
+            for ((idx, m) in allPopups.withIndex()) {
                 popups++
-                if ("asksForInput(" !in code && "guardAutofill" !in code) {
-                    problems += "$rel: PopupWindow must guard its contentView via asksForInput or Platform.guardAutofill"
+                val nextStart = allPopups.getOrNull(idx + 1)?.range?.first ?: code.length
+                val slice = windowSlice(code, m.range.first, nextStart, maxLines = 40)
+                val contentAssign = contentAssignRegex.find(slice)?.range?.first ?: -1
+                val guardPos = maxOf(slice.lastIndexOf("asksForInput("), slice.lastIndexOf("guardAutofill"))
+                if (guardPos < 0) {
+                    problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must guard its contentView via asksForInput or Platform.guardAutofill"
+                } else if (contentAssign >= 0 && guardPos < contentAssign) {
+                    problems += "$rel:${lineOf(code, m.range.first)}: PopupWindow must call asksForInput/guardAutofill after setting contentView"
                 }
             }
 
+            // Flag any direct WindowManager.addView outside OverlayWindow.kt, regardless of variable name.
             if (rel != "core/src/main/java/dev/glassworks/platform/OverlayWindow.kt") {
-                if (directWmAdd.containsMatchIn(code)) {
-                    problems += "$rel: WindowManager overlay must use OverlayWindow.add instead of direct addView"
+                val wmNames = buildSet {
+                    add("windowManager")
+                    wmBinding.findAll(code).forEach { add(it.groupValues[1]) }
+                    wmParam.findAll(code).forEach { add(it.groupValues[1]) }
                 }
-                if ("OverlayWindow.add(" in code) {
-                    overlays++
+                for (name in wmNames) {
+                    val call = Regex("""(?<!\w)${Regex.escape(name)}\s*\??\.\s*addView\s*\(""")
+                    call.findAll(code).forEach { m ->
+                        problems += "$rel:${lineOf(code, m.range.first)}: WindowManager overlay ($name.addView) must use OverlayWindow.add"
+                    }
                 }
+                inlineWmAdd.findAll(code).forEach { m ->
+                    problems += "$rel:${lineOf(code, m.range.first)}: WindowManager overlay must use OverlayWindow.add"
+                }
+                overlays += Regex("""OverlayWindow\.add\s*\(""").findAll(code).count()
             }
         }
         return problems to Counts(activities, dialogs, popups, overlays)
     }
 
     @Test
-    fun everyAppWindowGuardsAgainstMissingAutofill() {
+    fun everyAppWindowSiteGuardsAgainstMissingAutofill() {
         val sources = RepoFiles.code(atLeast = 100, inModules = RepoFiles.appModules)
         val (problems, counts) = scan(sources.map { RepoFiles.rel(it) to it.readText() })
         assertEquals("unguarded windows found:\n${problems.joinToString("\n")}", emptyList<String>(), problems)
         assertTrue("expected >= 7 activities, found ${counts.activities}", counts.activities >= 7)
-        assertTrue("expected >= 12 dialog files, found ${counts.dialogs}", counts.dialogs >= 12)
-        assertTrue("expected >= 6 popup files, found ${counts.popups}", counts.popups >= 6)
-        assertTrue("expected >= 4 overlay callers, found ${counts.overlays}", counts.overlays >= 4)
+        assertTrue("expected >= 14 dialog sites, found ${counts.dialogs}", counts.dialogs >= 14)
+        assertTrue("expected >= 6 popup sites, found ${counts.popups}", counts.popups >= 6)
+        assertTrue("expected >= 4 overlay sites, found ${counts.overlays}", counts.overlays >= 4)
     }
 
     @Test
@@ -105,28 +146,65 @@ class WindowAutofillGuardTest {
     }
 
     @Test
-    fun scannerCatchesUnguardedWindowsAndAcceptsGuardedOnes() {
+    fun scannerJudgesEachSiteAndCatchesQualifiedNamesAndOrdering() {
         val bad = listOf(
             "a/BadActivity.kt" to "class BadActivity : Activity() { override fun onCreate(b: Bundle?) { super.onCreate(b) } }",
-            "a/BadDialog.kt" to "import android.app.Dialog\nfun show(c: Context) { Dialog(c).show() }",
-            "a/BadAlert.kt" to "import android.app.AlertDialog\nfun show(c: Context) { AlertDialog.Builder(c).show() }",
-            "a/BadPopup.kt" to "import android.widget.PopupWindow\nfun show(c: Context) { PopupWindow(c) }",
-            "a/BadOverlay.kt" to "fun show(wm: WindowManager, v: View, lp: LayoutParams) { wm.addView(v, lp) }",
+            "a/TwoAlertsOneMissing.kt" to """
+                import android.app.AlertDialog
+                fun one(c: Context) { AlertDialog.Builder(c).show() }
+                fun two(c: Context) { AlertDialog.Builder(c).show().apply { window?.let(Platform::guardAutofill) } }
+            """.trimIndent(),
+            "a/GuardInNextFunction.kt" to """
+                import android.app.Dialog
+                fun one(c: Context) { Dialog(c).show() }
+                fun two(w: Window) { Platform.guardAutofill(w) }
+            """.trimIndent(),
+            "a/QualifiedDialog.kt" to "fun show(c: Context) { android.app.Dialog(c).show() }",
+            "a/PopupWrongOrder.kt" to """
+                import android.widget.PopupWindow
+                fun show(c: Context, v: View) {
+                    val w = PopupWindow(c).apply { asksForInput(c) }
+                    w.contentView = v
+                    w.showAtLocation(v, 0, 0, 0)
+                }
+            """.trimIndent(),
+            "a/OtherWmName.kt" to """
+                import android.view.WindowManager
+                fun show(c: Context, v: View, lp: WindowManager.LayoutParams) {
+                    val manager = c.getSystemService(WindowManager::class.java)
+                    manager.addView(v, lp)
+                }
+            """.trimIndent(),
         )
         val (badProblems, _) = scan(bad)
-        assertEquals(bad.map { it.first }, badProblems.map { it.substringBefore(':') }.distinct())
+        assertEquals(bad.map { it.first }, badProblems.map { it.substringBefore(':') })
 
         val good = listOf(
             "a/GoodActivity.kt" to "class GoodActivity : Activity() { override fun onCreate(b: Bundle?) { super.onCreate(b); Platform.guardAutofill(window) } }",
             "a/GoodDialog.kt" to "import android.app.Dialog\nfun show(c: Context) { val d = Dialog(c); d.window?.keepPanelFullscreen(c); d.show() }",
             "a/GoodAlert.kt" to "import android.app.AlertDialog\nfun show(c: Context) { AlertDialog.Builder(c).show().apply { window?.let(Platform::guardAutofill) } }",
-            "a/GoodPopup.kt" to "import android.widget.PopupWindow\nfun show(c: Context) { PopupWindow(c).apply { asksForInput(c) } }",
+            "a/GoodPopup1.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { PopupWindow(v, 1, 1, true).apply { asksForInput(c) } }",
+            "a/GoodPopup2.kt" to "import android.widget.PopupWindow\nfun show(c: Context, v: View) { val w = PopupWindow(c); w.contentView = v; w.asksForInput(c) }",
             "a/GoodOverlay.kt" to "fun show(wm: WindowManager, v: View, lp: LayoutParams) { OverlayWindow.add(wm, v, lp) }",
         )
         val (goodProblems, counts) = scan(good)
         assertEquals(emptyList<String>(), goodProblems)
-        assertEquals(Counts(activities = 1, dialogs = 2, popups = 1, overlays = 1), counts)
+        assertEquals(Counts(activities = 1, dialogs = 2, popups = 2, overlays = 1), counts)
     }
+
+    private fun windowSlice(code: String, start: Int, limit: Int, maxLines: Int): String {
+        val nextFun = memberOrTopFun.find(code, start)?.range?.first ?: code.length
+        val end = minOf(limit, nextFun)
+        var lines = 0
+        var i = start
+        while (i < end && lines < maxLines) {
+            if (code[i] == '\n') lines++
+            i++
+        }
+        return code.substring(start, i)
+    }
+
+    private fun lineOf(code: String, offset: Int): Int = 1 + code.substring(0, offset).count { it == '\n' }
 
     private fun stripComments(text: String): String {
         val out = StringBuilder(text.length)
@@ -137,6 +215,7 @@ class WindowAutofillGuardTest {
                 inBlock -> {
                     val end = text.indexOf("*/", i)
                     if (end < 0) break
+                    for (k in i until end + 2) if (text[k] == '\n') out.append('\n')
                     i = end + 2
                     inBlock = false
                 }

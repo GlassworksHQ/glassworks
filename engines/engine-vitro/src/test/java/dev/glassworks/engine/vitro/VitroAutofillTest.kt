@@ -8,21 +8,28 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.app.Application
 import android.app.Dialog
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.view.autofill.AutofillManager
 import android.widget.EditText
 import android.widget.FrameLayout
+import dev.glassworks.Licences
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.vitro.cards.CalendarMorePopover
+import dev.glassworks.engine.vitro.cards.HaDropdownPopup
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.asksForInput
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.platform.Platform
@@ -30,6 +37,7 @@ import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -40,8 +48,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowAlertDialog
 import org.robolectric.shadows.ShadowLooper
 import org.robolectric.util.ReflectionHelpers
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class)
@@ -75,7 +85,7 @@ class VitroAutofillTest {
         host.layout(0, 0, 400, 400)
     }
 
-    // Android 10/11 tries to start autofill as a filled, unfocused field comes back into view.
+    // Android 11 tries to start autofill as a filled, unfocused field comes back into view.
     private fun toggleHiddenAndShown(
         host: ViewGroup,
         layer: ViewGroup,
@@ -106,14 +116,15 @@ class VitroAutofillTest {
         if (nullService) ReflectionHelpers.setField(manager, "mService", null)
     }
 
-    private fun verifyNullServiceProtectedOnThisSdk(expectVisibilityCrash: Boolean) {
+    @Test @Config(sdk = [30])
+    fun nullServiceProtectsEveryWindowOnAndroid11() {
         // Even if the ROM declares FEATURE_AUTOFILL, a null AutofillManager binder service must be detected.
         showWindow(root)
         configureAutofill(activity, supported = false, featureDeclared = true, nullService = true)
         val manager = activity.getSystemService(AutofillManager::class.java)
         // Confirm real AOSP AutofillManager.isAutofillSupported() returns false without throwing when mService is null.
         assertFalse(Shadow.directlyOn<Boolean, AutofillManager>(manager, AutofillManager::class.java, "isAutofillSupported"))
-        assertFalse(Platform.supportsAutofill(activity))
+        assertTrue(Platform.shouldGuardAutofill(activity))
         Platform.guardAutofill(activity.window)
         assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, activity.window.decorView.importantForAutofill)
 
@@ -158,20 +169,43 @@ class VitroAutofillTest {
             dialog.dismiss()
         }
 
-        // AlertDialog guarded right after show() (before layout), then hidden and shown again.
-        val alertField = EditText(activity).apply { setText("Alert value") }
-        val alert = AlertDialog.Builder(activity).setView(alertField).show().apply {
-            window?.let(Platform::guardAutofill)
+        // Production AlertDialog wiring (Licences.show) guards its decor view.
+        Licences.show(activity)
+        val licencesDialog = ShadowAlertDialog.getLatestAlertDialog()
+        assertNotNull(licencesDialog)
+        try {
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, licencesDialog.window!!.decorView.importantForAutofill)
+        } finally {
+            licencesDialog.dismiss()
         }
+
+        // Real popup ordering: HaDropdownPopup and CalendarMorePopover must assign contentView before asksForInput().
+        val anchor = View(activity)
+        root.addView(anchor, 100, 40)
+        layoutRoot(root)
+        val theme = ThemeResolver.resolve(ThemeCatalog(), dark = true)
+        val dropdown = HaDropdownPopup()
+        dropdown.options(anchor, theme, listOf("one" to "One"), null) {}
         ShadowLooper.idleMainLooper()
         try {
-            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, alert.window!!.decorView.importantForAutofill)
-            assertFalse(alertField.isImportantForAutofill)
-            alert.hide()
-            alert.show()
-            assertFalse(alertField.isImportantForAutofill)
+            val popup = shadowOf(activity.application).latestPopupWindow
+            assertNotNull(popup)
+            assertTrue(popup.isShowing)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, popup.contentView.importantForAutofill)
         } finally {
-            alert.dismiss()
+            dropdown.dismiss()
+        }
+
+        val popover = CalendarMorePopover(testContext(activity), 0L, TimeZone.getTimeZone("UTC"), emptyList(), { Color.BLUE }, {})
+        popover.show(anchor, Rect(0, 0, 100, 40), 0)
+        ShadowLooper.idleMainLooper()
+        try {
+            val popup = shadowOf(activity.application).latestPopupWindow
+            assertNotNull(popup)
+            assertTrue(popup.isShowing)
+            assertEquals(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS, popup.contentView.importantForAutofill)
+        } finally {
+            popover.dismiss()
         }
 
         // WindowManager overlay root guarded via OverlayWindow.add.
@@ -194,8 +228,7 @@ class VitroAutofillTest {
             wm.removeView(overlayRoot)
         }
 
-        // Positive control: an unguarded window stays autofill-important, and on Android 11 (which added
-        // startAutofillIfNeededLocked to notifyViewVisibilityChangedInternal) hits the null-service NPE (#4660).
+        // Positive control: an unguarded window on Android 11 still reaches the AOSP null-service NPE (#4660).
         val unguarded = Robolectric.buildActivity(Activity::class.java).setup().get()
         val unguardedRoot = FrameLayout(unguarded).apply {
             isFocusableInTouchMode = true
@@ -204,21 +237,18 @@ class VitroAutofillTest {
         }
         showWindow(unguardedRoot)
         configureAutofill(unguarded, supported = false, featureDeclared = true, nullService = true)
-        if (expectVisibilityCrash) {
-            val crash = assertThrows(NullPointerException::class.java) {
-                toggleHiddenAndShown(unguardedRoot, FrameLayout(unguarded))
-            }
-            assertTrue(crash.stackTrace.any { it.methodName == "ensureServiceClientAddedIfNeededLocked" })
-        } else {
-            assertTrue(toggleHiddenAndShown(unguardedRoot, FrameLayout(unguarded)).isImportantForAutofill)
+        val crash = assertThrows(NullPointerException::class.java) {
+            toggleHiddenAndShown(unguardedRoot, FrameLayout(unguarded))
         }
+        assertTrue(crash.stackTrace.any { it.methodName == "ensureServiceClientAddedIfNeededLocked" })
     }
 
-    private fun verifySupportedServiceKeepsAutofillOnThisSdk() {
+    @Test @Config(sdk = [30])
+    fun supportedServiceAndTransientErrorsKeepAutofillOnAndroid11() {
         configureAutofill(activity, supported = true, featureDeclared = true, nullService = false)
-        assertTrue(Platform.supportsAutofill(activity))
+        assertFalse(Platform.shouldGuardAutofill(activity))
         Platform.guardAutofill(activity.window)
-        // Result is cached once per process: flipping the shadow without resetting keeps the cached result.
+        // Clean result is cached once per process: flipping the shadow without resetting keeps the cached result.
         shadowOf(activity.getSystemService(AutofillManager::class.java)).setAutofillSupported(false)
         Platform.guardAutofill(activity.window)
         assertTrue(activity.window.decorView.importantForAutofill != View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS)
@@ -251,27 +281,43 @@ class VitroAutofillTest {
             engine.islandServer.stop()
         }
 
-        // Feature flag is a second reason to say no even when the service answers true.
+        // Feature flag is a second reason to guard even when the service answers true.
         configureAutofill(activity, supported = true, featureDeclared = false, nullService = false)
-        assertFalse(Platform.supportsAutofill(activity))
+        assertTrue(Platform.shouldGuardAutofill(activity))
+
+        // Transient exception/timeout during probe treats autofill as supported and is NOT cached.
+        configureAutofill(activity, supported = false, featureDeclared = true, nullService = true)
+        val throwingContext = object : ContextWrapper(activity) {
+            override fun getSystemService(name: String): Any? {
+                if (name == "autofill") throw RuntimeException("simulated timeout")
+                return super.getSystemService(name)
+            }
+        }
+        assertFalse("transient exception must treat autofill as supported", Platform.shouldGuardAutofill(throwingContext))
+        assertTrue("transient exception must not be cached", Platform.shouldGuardAutofill(activity))
     }
 
-    @Test @Config(sdk = [29])
-    fun nullServiceProtectsEveryWindowOnAndroid10() = verifyNullServiceProtectedOnThisSdk(expectVisibilityCrash = false)
-
-    @Test @Config(sdk = [30])
-    fun nullServiceProtectsEveryWindowOnAndroid11() = verifyNullServiceProtectedOnThisSdk(expectVisibilityCrash = true)
-
-    @Test @Config(sdk = [29])
-    fun supportedServiceKeepsAutofillOnAndroid10() = verifySupportedServiceKeepsAutofillOnThisSdk()
-
-    @Test @Config(sdk = [30])
-    fun supportedServiceKeepsAutofillOnAndroid11() = verifySupportedServiceKeepsAutofillOnThisSdk()
+    private fun verifyNoProbeOutsideAndroid11() {
+        val noIpcContext = object : ContextWrapper(activity) {
+            override fun getSystemService(name: String): Any? {
+                if (name == "autofill") throw AssertionError("must not query AutofillManager outside API 30")
+                return super.getSystemService(name)
+            }
+            override fun getSystemServiceName(serviceClass: Class<*>): String? {
+                if (serviceClass.simpleName == "AutofillManager") throw AssertionError("must not query AutofillManager outside API 30")
+                return super.getSystemServiceName(serviceClass)
+            }
+            override fun getPackageManager(): PackageManager {
+                throw AssertionError("must not query PackageManager outside API 30")
+            }
+        }
+        assertFalse(Platform.shouldGuardAutofill(noIpcContext))
+        Platform.guardAutofill(activity.window)
+    }
 
     @Test @Config(sdk = [23])
-    fun returningToVitroBeforeAndroidHadAutofill() {
-        assertFalse(Platform.supportsAutofill(activity))
-        Platform.guardAutofill(activity.window)
+    fun android6DoesNotProbeAndWorksWithAlertDialogs() {
+        verifyNoProbeOutsideAndroid11()
         toggleHiddenAndShown(root, dashboard())
         toggleHiddenAndShown(root, webCard())
         toggleHiddenAndShown(root, iframe())
@@ -281,4 +327,10 @@ class VitroAutofillTest {
         }
         alert.dismiss()
     }
+
+    @Test @Config(sdk = [29])
+    fun android10DoesNotProbeAutofill() = verifyNoProbeOutsideAndroid11()
+
+    @Test @Config(sdk = [34])
+    fun android14DoesNotProbeAutofill() = verifyNoProbeOutsideAndroid11()
 }

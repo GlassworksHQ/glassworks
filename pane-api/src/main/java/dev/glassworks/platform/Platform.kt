@@ -240,21 +240,40 @@ open class PlatformApi(
     /** `View.setImportantForAutofill` is Android 8's: before, no autofill service reads a view. */
     private val hasAutofill: Boolean get() = apiLevel >= 26
 
+    /**
+     * Only Android 11 (API 30) dereferences a null `AutofillManager.mService` on visibility changes
+     * (`notifyViewVisibilityChangedInternal` -> `startAutofillIfNeededLocked` -> `ensureServiceClientAddedIfNeededLocked`).
+     * Android 10 and earlier lack that branch; Android 12+ checks `mService == null` in `tryAddServiceClientIfNeededLocked` (#4660).
+     */
+    private val hasNullAutofillVisibilityBug: Boolean get() = apiLevel == 30
+
+    /**
+     * Cached result of the Android 11 autofill-service check: `true` if autofill is supported, `false` if cleanly
+     * confirmed unsupported, `null` if not yet probed (or if a probe threw/timed out, which is never cached).
+     */
     @Volatile
     private var autofillSupported: Boolean? = null
 
     /**
-     * Whether Android has a working autofill service on this device (API 26+), cached once per process.
-     * In AOSP 8.0–12+, `AutofillManager.isAutofillSupported()` returns false immediately when `mService` is null,
-     * without throwing; `PackageManager.FEATURE_AUTOFILL` is checked as a second reason to say no (#4660).
+     * Whether this window should exclude its root from autofill on Android 11 because the system lacks a working
+     * autofill service (#4660). Returns `false` immediately with zero IPC on every other Android version.
+     *
+     * On API 30, `AutofillManager.isAutofillSupported()` returns `false` on its first line when `mService == null`
+     * without throwing; `PackageManager.FEATURE_AUTOFILL` is checked as a second reason to say no. Any exception or
+     * timeout (including in manager or feature lookups) indicates a transient failure or a live service that timed out,
+     * so it returns `false` without caching and leaves password managers enabled. An administrator policy that forbids
+     * autofill also answers `false` from `isAutofillSupported()`, which is harmless to guard because autofill is already
+     * disabled for that user.
      */
-    fun supportsAutofill(context: Context): Boolean {
-        if (!hasAutofill) return false
-        autofillSupported?.let { return it }
-        return Api26.isAutofillSupported(context).also { autofillSupported = it }
+    fun shouldGuardAutofill(context: Context): Boolean {
+        if (!hasNullAutofillVisibilityBug) return false
+        autofillSupported?.let { return !it }
+        val supported = Api26.probeAutofillSupport(context) ?: return false
+        autofillSupported = supported
+        return !supported
     }
 
-    /** Clears the cached [supportsAutofill] result for unit tests that switch autofill availability in one process. */
+    /** Clears the cached [shouldGuardAutofill] result for unit tests that switch autofill availability in one process. */
     fun resetAutofillSupportForTest() { autofillSupported = null }
 
     /** No autofill service may read what's typed in [view] (or its children when a [ViewGroup]), or offer to keep it. */
@@ -262,15 +281,15 @@ open class PlatformApi(
 
     /**
      * Keeps a window's root [view] (decor view, popup content, or overlay root) and its descendants out of autofill
-     * when this build has no working autofill service (#4660). Leaves autofill untouched where the OS supports it.
+     * on Android 11 builds that lack a working autofill service (#4660). Leaves every other device untouched.
      */
     fun guardAutofill(view: View) {
-        if (hasAutofill && !supportsAutofill(view.context)) Api26.noAutofill(view)
+        if (shouldGuardAutofill(view.context)) Api26.noAutofill(view)
     }
 
     /** Same as [guardAutofill] for a [Window]'s `decorView`. */
     fun guardAutofill(window: Window) {
-        if (hasAutofill && !supportsAutofill(window.context)) Api26.noAutofill(window.decorView)
+        if (shouldGuardAutofill(window.context)) Api26.noAutofill(window.decorView)
     }
 
     /** `View.setAccessibilityPaneTitle`, which TalkBack announces a sheet by, exists (Android 9). */
@@ -698,15 +717,16 @@ open class PlatformApi(
     }
 
     private object Api26 {
-        fun isAutofillSupported(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < 26) return false
-            val manager = context.getSystemService(AutofillManager::class.java) ?: return false
-            val supported = try {
-                manager.isAutofillSupported()
-            } catch (_: RuntimeException) {
-                false
+        /** Returns true/false on a clean answer, or null when a lookup or IPC throws/times out (never cached). */
+        fun probeAutofillSupport(context: Context): Boolean? {
+            if (Build.VERSION.SDK_INT < 26) return true
+            return try {
+                val manager = context.getSystemService(AutofillManager::class.java) ?: return false
+                if (!manager.isAutofillSupported()) return false
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOFILL)
+            } catch (_: Exception) {
+                null
             }
-            return supported && context.packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOFILL)
         }
         fun noAutofill(view: View) {
             if (Build.VERSION.SDK_INT >= 26) {
