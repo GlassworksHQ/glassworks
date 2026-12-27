@@ -7,7 +7,8 @@
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
-import { stripCssComments } from "./vitroCss";
+import { splitTopLevel, stripCssComments } from "./vitroCss";
+import { shadowKind } from "./vitroCssShadow";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
 import { type HaReads, type NativeOptionsSchema, cardGridNotes, cardOptionReasons, confirmationNotes, gapReason, gridNotes, viewOptionReasons } from "./vitroNativeOptions";
@@ -1712,28 +1713,6 @@ function splitDeclarations(body: string): string[] {
   return out;
 }
 
-/** Splits `s` at `sep` outside brackets, parentheses and quotes. */
-function splitTopLevel(s: string, sep: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
-  let quote = "";
-  let b = 0;
-  for (let k = 0; k < s.length; k++) {
-    const c = s[k];
-    if (quote) {
-      if (c === quote) quote = "";
-    } else if (c === '"' || c === "'") quote = c;
-    else if (c === "(" || c === "[") depth++;
-    else if (c === ")" || c === "]") depth--;
-    else if (c === sep && depth === 0) {
-      out.push(s.slice(b, k));
-      b = k + 1;
-    }
-  }
-  out.push(s.slice(b));
-  return out;
-}
-
 type Decl = { name: string; value: string; important: boolean };
 
 /** The sheet's rules as the browser reads them (ThemeResolver.cssRulesImportant): at-rules and bare declarations left out. */
@@ -2204,12 +2183,12 @@ function shownValue(value: string): string {
 /** Whether Vitro can't draw this value of one of ha-card's own variables, and leaves the theme's (CardVariables.undrawnShape). */
 function undrawnShape(name: string, value: string): boolean {
   if (name === "--ha-card-background") return backgroundProblem(value, true) !== null;
-  if (name === "--ha-card-box-shadow") return value.includes("inset");
   if (name === "--ha-card-border-radius") {
     // CssRadiusReader accepts percentages on either axis, but can't combine them with lengths in a sum.
     return /\b(?:min|max|clamp|round|mod|rem|abs|hypot|env)\(|\d(?:[sld]?v(?:w|h|i|b|min|max)|r?(?:ex|ch|cap|ic|lh)|cq(?:w|h|i|b|min|max))\b/i.test(value)
       || /calc\([^)]*(?:%[^)]*\d(?:px|r?em|cm|mm|q|in|pc|pt)|\d(?:px|r?em|cm|mm|q|in|pc|pt)[^)]*%)/i.test(value);
   }
+  if (name === "--ha-card-box-shadow") return shadowKind(value) === "browser";
   if (name !== "--ha-card-border-width") return false;
   return value.startsWith("calc(") ? value.includes("%") : /^[^"'].*[%/]|^[^"']\S*\s+\S|^[^"'a-z]*\d(?!px|r?em|[\d.])[a-z]/.test(value);
 }
@@ -2327,7 +2306,7 @@ function checkCardValue(name: string, value: string, pinned: boolean, position: 
       return "isn't drawn natively (only centering a pinned card at `left: 50%` / `top: 50%`)";
     case "box-shadow":
       if (value === "none") return null;
-      if (value.includes("inset")) return "isn't drawn natively (inset shadow)";
+      if (shadowKind(value) === "browser") return "isn't drawn natively (a length or a color only a browser reads)";
       if (GLOW.test(value)) notes.add(gap("box-shadow: glow", shown()));
       return null;
     default:

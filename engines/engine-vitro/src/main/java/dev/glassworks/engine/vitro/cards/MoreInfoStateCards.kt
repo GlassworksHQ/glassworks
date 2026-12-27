@@ -21,7 +21,9 @@ import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.mirrorChildren
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.GeckoCutText
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -50,7 +52,9 @@ import dev.glassworks.engine.vitro.ui.pageRtl
  * | `scene` | `state-card-scene` | `state-info`, then Activate (`ha-button` plain, small) |
  */
 @SuppressLint("ViewConstructor")
-internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context) {
+internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val entityId: String) : FrameLayout(ctx.context), ExactHeight {
+    override var exactHeightPx = Float.NaN
+        private set
     private var type: String? = null
     private var update: (EntityState?) -> Unit = {}
     private val theme get() = ctx.theme
@@ -83,9 +87,9 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
 
     private inner class StateInfo {
         val badge = MoreInfoBadge(ctx, entityId)
-        val labels = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
         private val name = label(theme.primaryTextColor)
         private val time = label(theme.secondaryTextColor)
+        val labels = StateInfoLabels(ctx, name, time, inputNumber = false)
         private val times = StateTimesTip(ctx, time)
 
         // state-info's name and time inherit the page direction and ellipsize at the inline end.
@@ -94,11 +98,6 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.RIGHT else Gravity.START
-        }
-
-        init {
-            labels.addView(name, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Math.round(16.8f * ctx.dp)))
-            labels.addView(time, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, Math.round(22.4f * ctx.dp)))
         }
 
         /** The badge alone ([withLabels] false: a select's row) or with the name and the time. */
@@ -119,16 +118,22 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
         return parts.entity ?: parts.device ?: s?.friendlyName ?: entityId
     }
 
-    /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, the row [heightCss] tall. */
+    /** `.horizontal.justified.layout`: state-info, then [end] [endGap] px after it, at least [heightCss] tall. */
     private fun infoRow(info: StateInfo, end: View, endParams: LinearLayout.LayoutParams, endGap: Float, heightCss: Float = 40f) {
-        val row = MirrorLinearLayout(ctx.context).apply {
+        exactHeightPx = maxOf(heightCss * ctx.dp, info.labels.stackHeightPx)
+        val row = object : MirrorLinearLayout(ctx.context) {
+            override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+                super.onLayout(changed, l, t, r, b)
+                info.labels.snap(height)
+            }
+        }.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(info.badge, LinearLayout.LayoutParams(ctx.px(40f), ctx.px(40f)))
-        row.addView(info.labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ctx.px(8f) })
+        row.addView(info.badge, LinearLayout.LayoutParams(ctx.span(0f, 40f), ctx.span(0f, 40f)))
+        row.addView(info.labels, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ctx.span(40f, 48f) })
         row.addView(end, endParams.apply { marginStart = ctx.px(endGap) })
-        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, Math.round(heightCss * ctx.dp)))
+        addView(row, LayoutParams(LayoutParams.MATCH_PARENT, exactHeightPx.roundToInt()))
     }
 
     private fun stateText(): TextView = cssText(ctx, 14f, theme.primaryTextColor).apply {
@@ -215,14 +220,14 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL or if (pageRtl(this)) Gravity.LEFT else Gravity.END
         }
-        val line = Math.round(EVENT_LINE * ctx.dp)
+        val line = EVENT_LINE * theme.fontScale
         val time = stateText()
         val type = stateText().apply { setTextColor(theme.secondaryTextColor) }
-        column.addView(time, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, line))
-        column.addView(type, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, line))
-        // `.container`: two body lines (22.4 px each), taller than the badge, so the row is too.
+        column.addView(time, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.span(0f, line)))
+        column.addView(type, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ctx.span(line, 2 * line)))
+        // `.container` has two regular body lines. At a small text size the badge can be taller.
         infoRow(info, column, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT), 8f,
-            heightCss = maxOf(40f, 2 * EVENT_LINE))
+            heightCss = maxOf(40f, 2 * line))
         return { s ->
             info.bind(s)
             time.text = s?.formattedState() ?: HaText.ui("state.default.unknown")
@@ -327,7 +332,8 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
     private fun buildSelect(): (EntityState?) -> Unit {
         val info = StateInfo()
         val menu = SelectMenu()
-        addView(SelectRow(info.badge, menu), LayoutParams(LayoutParams.MATCH_PARENT, ctx.px(48f)))
+        exactHeightPx = 48f * ctx.dp
+        addView(SelectRow(info.badge, menu), LayoutParams(LayoutParams.MATCH_PARENT, Math.round(exactHeightPx)))
         return { s ->
             info.bind(s, withLabels = false)
             menu.bind(s)
@@ -479,29 +485,33 @@ internal class MoreInfoStateCard(private val ctx: VitroCardContext, private val 
  * (1.6), but state-card-input_number.ts:116 inherits the dialog's normal line height.
  */
 @SuppressLint("ViewConstructor")
-internal class NumberStateLabels(
+internal class StateInfoLabels(
     ctx: VitroCardContext, private val name: TextView, private val time: TextView, inputNumber: Boolean,
 ) : LinearLayout(ctx.context) {
     private val normal = if (inputNumber) time.paint.fontMetrics.let {
         CssLineBoxSpan.normalLine(-it.ascent, it.descent, time.textSize, time.typeface)
     } else null
-    private val nameHeight = if (inputNumber) 1.2f * name.textSize else 16.8f * ctx.dp
+    private val nameHeight = 1.2f * name.textSize
+    private val timeHeight = normal?.get(0) ?: (1.6f * time.textSize)
+    val stackHeightPx = nameHeight + timeHeight
 
     init {
         orientation = VERTICAL
         addView(name, LayoutParams(LayoutParams.MATCH_PARENT, nameHeight.roundToInt()))
-        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, (normal?.get(0) ?: (22.4f * ctx.dp)).roundToInt()))
+        addView(time, LayoutParams(LayoutParams.MATCH_PARENT, stackHeightPx.roundToInt() - nameHeight.roundToInt()))
     }
 
     fun snap(rowHeight: Int) {
-        val (height, above) = normal ?: return
         // Center the unrounded stack first. The two baselines can round in opposite directions.
-        val start = (rowHeight - nameHeight - height) / 2f - top
+        val start = (rowHeight - stackHeightPx) / 2f - top
         // GeckoCutText already centers tall fonts that overflow the condensed name line.
         if (name !is GeckoCutText || name.lineBoxShiftPx == 0) {
             val fm = name.paint.fontMetrics
             val nameAbove = CssLineBoxSpan.geckoAbove(-fm.ascent, fm.descent, name.textSize, nameHeight)
             name.baselineAt((start + nameAbove).roundToInt())
+        }
+        val above = normal?.get(1) ?: time.paint.fontMetrics.let {
+            CssLineBoxSpan.geckoAbove(-it.ascent, it.descent, time.textSize, timeHeight)
         }
         time.baselineAt((start + nameHeight + above).roundToInt())
     }

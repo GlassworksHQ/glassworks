@@ -49,15 +49,20 @@ class SetupPrefs(context: Context) {
      * The app restarts at setup's very end ([dev.glassworks.Glassworks.restartAfterSetup]): the next start goes on with
      * the dashboard opening, in this light and with this many [shards] on the stack, and not with a step. Taken once.
      */
-    fun markOpening(light: SetupLight, shards: Int) { sp.edit().putString("opening", "${light.a} ${light.middle} ${light.b} $shards").commit() }
+    fun markOpening(light: SetupLight, shards: Int, name: String? = null) {
+        val plate = "${light.a} ${light.middle} ${light.b} $shards"
+        sp.edit().putString("opening", if (name == null) plate else "$plate $name").commit()
+    }
 
-    class Opening(val light: SetupLight, val shards: Int)
+    class Opening(val light: SetupLight, val shards: Int, val name: String? = null)
 
     fun takeOpening(): Opening? {
         val v = sp.getString("opening", null) ?: return null
         sp.edit().remove("opening").commit()
-        val c = v.split(' ').mapNotNull { it.toIntOrNull() }
-        return if (c.size == 4) Opening(SetupLight(c[0], c[1], c[2]), c[3]) else Opening(SetupLight.BRAND, 0)
+        // The original four numbers, then the whole label, even if it has spaces or ends in a number.
+        val fields = v.split(' ', limit = 5)
+        val c = fields.take(4).mapNotNull { it.toIntOrNull() }
+        return if (c.size == 4) Opening(SetupLight(c[0], c[1], c[2]), c[3], fields.getOrNull(4)) else Opening(SetupLight.BRAND, 0)
     }
 
     /** A factory reset (#33): forgets every answer, and keeps only what was settled once per install. False when not written. */

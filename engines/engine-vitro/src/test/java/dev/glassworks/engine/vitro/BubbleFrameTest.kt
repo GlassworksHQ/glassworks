@@ -101,6 +101,7 @@ class BubbleFrameTest {
         for (css in listOf("inset 0 0 4px red", "0 0 4px red, inset 0 0 4px red", "0 0 1em red", "0 0 4px oklch(0.7 0.1 150)")) {
             assertTrue(css, frame("button", "bubble-box-shadow", css).unreadable)
         }
+        assertFalse("one no browser takes is none", frame("button", "bubble-box-shadow", "0 2 4px red").unreadable)
     }
 
     @Test fun aTypesOwnComesFirst() {

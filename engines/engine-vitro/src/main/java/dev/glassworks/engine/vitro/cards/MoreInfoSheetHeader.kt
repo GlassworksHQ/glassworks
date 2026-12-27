@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
 
 /**
@@ -111,10 +112,30 @@ internal class MoreInfoSheetHeader(
         menuButton.visibility = if (hasMenu && ownView) View.VISIBLE else View.GONE
     }
 
-    fun resize(wide: Boolean) = bar.applySides(wide)
+    fun resize(wide: Boolean) {
+        bar.applySides(wide)
+        val lp = titles.layoutParams as LinearLayout.LayoutParams
+        val gap = titleGap(wide)
+        if (lp.leftMargin == gap) return
+        lp.leftMargin = gap
+        lp.rightMargin = gap
+        titles.layoutParams = lp
+    }
+
+    // The name starts after the inset, the entire 48 px button and a 4 px gap.
+    private fun titleGap(wide: Boolean) = ctx.span(0f, if (wide) 60f else 56f) -
+        ctx.span(0f, if (wide) 8f else 4f) - buttonWidth
+
+    private val buttonWidth = ctx.span(0f, 48f)
+    private val buttonHeight = ctx.span(10f, 58f)
+
+    private val titles = FrameLayout(ctx.context).apply {
+        addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(18f, 34f)).apply { topMargin = ctx.span(0f, 18f) })
+        addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.span(34f, 58f)).apply { topMargin = ctx.span(0f, 34f) })
+    }
 
     private fun View.applySides(wide: Boolean) {
-        val side = ctx.px(if (wide) 8f else 4f)
+        val side = ctx.span(0f, if (wide) 8f else 4f)
         setPadding(side, 0, side, 0)
     }
 
@@ -136,19 +157,14 @@ internal class MoreInfoSheetHeader(
             breadcrumbView.gravity = Gravity.CENTER_VERTICAL or Gravity.LEFT
             titleView.gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
         }
-        // .title: the breadcrumb's 16 px line 18 px down, the name's 24 px line under it (22 px down without one).
-        val titles = FrameLayout(ctx.context).apply {
-            addView(breadcrumbView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(16f)).apply { topMargin = ctx.px(18f) })
-            addView(titleView, FrameLayout.LayoutParams(MATCH_PARENT, ctx.px(24f)).apply { topMargin = ctx.px(34f) })
+        val titleLp = LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply {
+            leftMargin = titleGap(wideHeader)
+            rightMargin = leftMargin
         }
-        val titleLp = LinearLayout.LayoutParams(0, ctx.px(HEIGHT_DP), 1f).apply {
-            leftMargin = ctx.px(4f)
-            rightMargin = ctx.px(4f)
-        }
-        val closeLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
-        val historyLp = LinearLayout.LayoutParams(ctx.px(48f), ctx.px(48f))
+        val closeLp = LinearLayout.LayoutParams(buttonWidth, buttonHeight)
+        val historyLp = LinearLayout.LayoutParams(buttonWidth, buttonHeight)
         // A child view's action: never beside History, which a child view hides.
-        val actionsLp = LinearLayout.LayoutParams(WRAP_CONTENT, ctx.px(48f))
+        val actionsLp = LinearLayout.LayoutParams(WRAP_CONTENT, buttonHeight)
         if (rtl) {
             addView(headerActions, actionsLp)
             addView(menuButton, LinearLayout.LayoutParams(historyLp))
@@ -202,7 +218,7 @@ internal class MoreInfoSheetHeader(
 
     fun setAction(action: View?) {
         headerActions.removeAllViews()
-        action?.let { headerActions.addView(it, FrameLayout.LayoutParams(ctx.px(48f), ctx.px(48f))) }
+        action?.let { headerActions.addView(it, FrameLayout.LayoutParams(buttonWidth, buttonHeight)) }
     }
 
     /**
@@ -221,9 +237,12 @@ internal class MoreInfoSheetHeader(
         breadcrumbView.visibility = if (crumb.isEmpty()) View.GONE else View.VISIBLE
         applyBreadcrumbStyle()
         (titleView.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
-            val top = ctx.px(if (crumb.isEmpty()) 22f else 34f)
-            if (lp.topMargin != top) {
+            val start = if (crumb.isEmpty()) 22f else 34f
+            val top = ctx.span(0f, start)
+            val line = ctx.span(start, start + 24f)
+            if (lp.topMargin != top || lp.height != line) {
                 lp.topMargin = top
+                lp.height = line
                 titleView.layoutParams = lp
             }
         }
@@ -251,7 +270,7 @@ internal class MoreInfoSheetHeader(
     private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {
         icon.setIcon(name, theme.primaryTextColor)
         // ha-icon-button: a 24 px icon in its 48 px circle.
-        addView(icon, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+        addView(icon, FrameLayout.LayoutParams(ctx.span(12f, 36f), ctx.span(22f, 46f), Gravity.CENTER))
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.TRANSPARENT)
