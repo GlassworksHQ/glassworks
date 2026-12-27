@@ -6,6 +6,7 @@
 // keys HA's code reads for each built-in card and a view, and a top-level key a spec doesn't list and HA doesn't read
 // isn't checked.
 
+import { hasCssVar } from "./vitroCss";
 import { cssPaint } from "./vitroCssPaint";
 import { cssSheet } from "./vitroCssSheet";
 import { dataImageProblem, isDataUri } from "./vitroDataImages";
@@ -393,7 +394,7 @@ export function gridNotes(schema: NativeOptionsSchema, layout: unknown, cards: u
     const read = Object.entries(over).filter(([k]) => k.startsWith("grid") || k === "place-items" || k === "place-content");
     return autoGridColumnReason(schema, "", { ...layout, ...Object.fromEntries(read) }, cards) !== null;
   });
-  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && l["grid-gap"].includes("var("));
+  const gap = [layout, ...queries].some((l) => typeof l["grid-gap"] === "string" && hasCssVar(l["grid-gap"]));
   return [...(sends ? [GRID_QUERY_NOTE] : []), ...(gap ? [GRID_GAP_NOTE] : [])];
 }
 
