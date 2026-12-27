@@ -157,7 +157,9 @@ class MushroomExactHeightTest {
         // Two 56.4 px rows and two with 66 px of padding, icon and gap, three 8 px gaps and four border overlaps.
         val height = (4 * 56.4f + 2 * 66 + 3 * 8) * ctx.dp + 4 * border(ctx.dp)
         assertEquals(height, stack.exactHeightPx, 0.01f)
-        assertEquals(568, stack.height)
+        // The last card starts at 385.8 px and needs all 183 of its own pixels to fit.
+        assertEquals(386, stack.getChildAt(3).top)
+        assertEquals(height, stack.height.toFloat(), 1f)
     }
 
     @Test fun aHorizontalTemplateGrowsPastItsMinimumForTallerLines() {
