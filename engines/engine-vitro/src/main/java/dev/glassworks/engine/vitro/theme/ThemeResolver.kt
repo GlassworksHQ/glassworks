@@ -753,13 +753,6 @@ object ThemeResolver {
         return (px / HA_DEFAULT_FONT_SIZE_PX).coerceIn(MIN_FONT_SCALE, MAX_FONT_SCALE)
     }
 
-    /** A browser drops a declaration it can't read before the cascade: what came before it stays. Known for these two properties. */
-    private fun isValid(name: String, declared: String): Boolean = when (name) {
-        "border-radius" -> CssRadiusReader.validDeclaration(declared.replace(IMPORTANT, "").trim())
-        "box-shadow" -> CssShadow.kind(declared.replace(IMPORTANT, "")) != CssShadow.Kind.INVALID
-        else -> true
-    }
-
     /**
      * Maps a CSS `box-shadow` (`0px 2px 6px rgba(0,0,0,0.2)`) to an Android elevation of 1..12 dp: half the blur
      * plus the vertical offset, from the first visible outer shadow. `none`, blank, unparsable values and shadows
@@ -997,7 +990,7 @@ object ThemeResolver {
         // The cascade: the last `!important` one, else the last.
         fun prop(vararg names: String): String? {
             val all = names.filter { it in lowerCss }.flatMap { themeDecl(it).findAll(css) }.sortedBy { it.range.first }.map { it.groupValues[1] }
-                .filter { isValid(names.first(), it) }
+                .filter { CssDropped.keeps(names.first(), it.replace(IMPORTANT, "")) }
             return (all.lastOrNull(IMPORTANT::containsMatchIn) ?: all.lastOrNull())?.replace(IMPORTANT, "")?.trim()
         }
 
@@ -1194,7 +1187,7 @@ object ThemeResolver {
 
         // As in the browser: the last `!important` declaration wins, else the last one. card-mod keeps the flag.
         fun prop(name: String): String? {
-            val values = declList.filter { it.first == name && isValid(name, it.second) }.map { it.second }
+            val values = declList.filter { it.first == name && CssDropped.keeps(name, it.second.replace(IMPORTANT, "")) }.map { it.second }
             val winner = values.lastOrNull { IMPORTANT.containsMatchIn(it) } ?: values.lastOrNull()
             return winner?.replace(IMPORTANT, "")?.trim()?.takeIf { it.isNotEmpty() }?.let { computed(name, it) }
         }
