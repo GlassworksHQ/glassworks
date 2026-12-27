@@ -27,6 +27,8 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.ExactHeight
+import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.inlineLeft
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
@@ -45,7 +47,9 @@ import kotlin.math.roundToInt
  * its 120 px `min-width`, and its name ellipsizes. Narrower still, the control overflows the row's end.
  */
 @SuppressLint("ViewConstructor")
-internal class StateCardRow(context: Context, private val badge: View, private val labels: NumberStateLabels, private val dp: Float) : android.view.ViewGroup(context) {
+internal class StateCardRow(context: Context, private val badge: View, private val labels: StateInfoLabels, private val dp: Float) : android.view.ViewGroup(context), ExactHeight {
+    override var exactHeightPx = Float.NaN
+        private set
     private var control: View? = null
 
     /** The row's width and the `.flex`'s, as last measured (px): what the slider shares. */
@@ -75,7 +79,7 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         badge.measure(MeasureSpec.makeMeasureSpec(badgePx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(badgePx, MeasureSpec.EXACTLY))
         labels.measure(unspecified, unspecified)
         val minInfo = Math.round(120f * dp)
-        val natural = maxOf(minInfo, badgePx + Math.round(8f * dp) + labels.measuredWidth)
+        val natural = maxOf(minInfo, span(dp, 0f, 48f) + labels.measuredWidth)
         rowWidthPx = w
         val c = control
         val lp = c?.layoutParams
@@ -87,13 +91,14 @@ internal class StateCardRow(context: Context, private val badge: View, private v
         infoPx = info
         flexWidthPx = maxOf(w - info, controlMin)
         // The labels get what state-info has after the badge (they ellipsize).
-        labels.measure(MeasureSpec.makeMeasureSpec((info - badgePx - Math.round(8f * dp)).coerceAtLeast(0), MeasureSpec.EXACTLY), unspecified)
+        labels.measure(MeasureSpec.makeMeasureSpec((info - span(dp, 0f, 48f)).coerceAtLeast(0), MeasureSpec.EXACTLY), unspecified)
         var h = badgePx
         c?.let {
             it.measure(MeasureSpec.makeMeasureSpec(flexWidthPx, MeasureSpec.AT_MOST), hs)
             h = maxOf(h, it.measuredHeight)
         }
         h = maxOf(h, labels.measuredHeight)
+        exactHeightPx = if (h == badgePx) 40f * dp else h.toFloat()
         setMeasuredDimension(w, h)
     }
 
@@ -107,7 +112,7 @@ internal class StateCardRow(context: Context, private val badge: View, private v
             v.layout(x, top, x + v.measuredWidth, top + v.measuredHeight)
         }
         center(badge, 0)
-        center(labels, badge.measuredWidth + Math.round(8f * dp))
+        center(labels, span(dp, 0f, 48f))
         labels.snap(h)
         // `.flex { justify-content: flex-end }`: the control at the `.flex`'s end, which is the row's unless it overflows.
         control?.let { c -> center(c, infoPx + flexWidthPx - c.measuredWidth) }
