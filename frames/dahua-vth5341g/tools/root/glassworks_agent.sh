@@ -21,6 +21,7 @@ OV_ALLOW_BOOT=1
 HN_PKG=dev.glassworks.overlay.dahua_vth5341g.hotspotname
 HN_OVERLAY_NAME=GlassworksHotspotName
 HN_LIVE_LIST=${GWA_HN_LIVE_LIST:-/data/resource-cache/overlays.list}
+export ANIM_DST=/system/media/bootanimation.zip
 # Android 8.1 ADB framework: UsbDebuggingManager log tag, IUsbManager.allowUsbDebugging (tx 17), no 7-day timeout.
 ADB_LOG_TAG=UsbDebuggingManager
 ADB_SVC=usb
@@ -74,7 +75,8 @@ if [ -n "${GWA_ONCE:-}" ]; then
   exit 0
 fi
 
-trap 'loops_stop; exit 0' TERM INT
+trap 'loops_stop; exit 0' INT
+trap 'loops_stop; gw_shutdown; exit 0' TERM
 tz_start
 portal_start
 ov_apply

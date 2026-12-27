@@ -1,0 +1,36 @@
+{
+ "title": "Zoom 0.75: the header and the docked sidebar on more room than the screen has (#4239)",
+ "frames": [],
+ "zoom": 0.75,
+ "device_viewports": [
+  "wide"
+ ],
+ "chrome": {
+  "sidebar": "docked"
+ },
+ "view_config": {
+  "title": "Living room",
+  "type": "sections",
+  "max_columns": 2,
+  "sections": [
+   {
+    "type": "grid",
+    "cards": [
+     {
+      "type": "heading",
+      "heading": "Kitchen"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {},
+  "entities": [
+   {
+    "ei": "conversation.home_assistant",
+    "pl": "conversation"
+   }
+  ]
+ }
+}
