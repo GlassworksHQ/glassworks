@@ -4,7 +4,7 @@
   "name": "Dahua VTH5341G-W",
   "brand": "Dahua",
   "aka": ["DHI-VTH5341G-W"],
-  "status": "alpha",
+  "status": "beta",
   "summary": "A 10-inch 1024×600 PoE and Wi-Fi intercom wall panel with 2 GB RAM, 64-bit Android 8.1, 8 wired alarm inputs, and 2 wired GPIO outputs. Installs in Chrome or Edge over USB via MaskROM without touching U-Boot.",
   "tagline": "10-inch PoE panel, 2 GB RAM, 8 alarm inputs.",
   "kiln": "/dahua-vth5341g",
@@ -95,7 +95,7 @@
   ],
   "provides": ["microphone", "speaker", "relay"],
   "agent": {
-    "capabilities": ["app-updates", "time-zone", "hotspot-portal", "frame-bundle"]
+    "capabilities": ["app-updates", "time-zone", "hotspot-portal", "hotspot-name", "frame-bundle"]
   },
   "panes": {
     "assist": {
@@ -117,7 +117,7 @@
       "support": "stable"
     },
     "relay": {
-      "support": "alpha",
+      "support": "beta",
       "note": "Exposes the two wired outputs (GPIO 13 and GPIO 17), 8 wired alarm inputs (GPIO 99–111), and SARADC tamper switch."
     },
     "bluetooth-proxy": {
@@ -134,7 +134,7 @@
     }
   },
   "install": {
-    "compatibility": "Alpha: verified on shipping DHI-VTH5341G-W firmware V4.400.0000003.0.R.20210721 (BootROM secure boot off, unsigned boot.img and uboot.img).",
+    "compatibility": "Beta: verified on shipping DHI-VTH5341G-W firmware V4.400.0000003.0.R.20210721 (BootROM secure boot off, unsigned boot.img and uboot.img).",
     "how": "Browser install in Chrome or Edge over Micro-USB. Remove the back cover, bridge TP1 and TP2 during PoE power-on for 2 seconds to enter PX30 MaskROM, and Kiln boots Rockchip's unmodified RAM loader straight into stock U-Boot Loader, backs up your stock software, and installs Glassworks without touching U-Boot or /system."
   },
   "ratings": {
@@ -173,7 +173,7 @@
       "value": "ha"
     }
   },
-  "ratingsNote": "Alpha: 64-bit Android 8.1 with 2 GB RAM and native PoE Ethernet runs dashboards smoothly once the 25 stock Dahua background processes (~1.1 GB RAM) are masked in RAM via Magisk.",
+  "ratingsNote": "Beta: 64-bit Android 8.1 with 2 GB RAM and native PoE Ethernet runs dashboards smoothly once the 25 stock Dahua background processes (~1.1 GB RAM) are masked in RAM via Magisk.",
   "credits": [
     {
       "id": "magisk",

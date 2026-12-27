@@ -19,14 +19,14 @@
     </picture>
   </a>
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-alpha-on-dark.svg">
-    <img alt="Status: alpha" src="https://www.glassworks.dev/brand/badge-status-alpha-on-light.svg" height="30">
+    <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/badge-status-beta-on-dark.svg">
+    <img alt="Status: beta" src="https://www.glassworks.dev/brand/badge-status-beta-on-light.svg" height="30">
   </picture>
 </p>
 
 <p align="center">
   <a href="https://www.glassworks.dev/frames/dahua-vth5341g">Frame page on glassworks.dev</a> ·
-  <a href="https://kiln.glassworks.dev/dahua-vth5341g">Install with Kiln (alpha)</a> ·
+  <a href="https://kiln.glassworks.dev/dahua-vth5341g">Install with Kiln (beta)</a> ·
   <a href="https://www.glassworks.dev/frames">All frames</a>
 </p>
 
@@ -34,7 +34,7 @@ Glassworks on the **Dahua VTH5341G-W** (`DHI-VTH5341G-W`): a 10-inch `1024 × 60
 
 ## Status
 
-**Alpha** (`kind: full`). Verified on shipping `DHI-VTH5341G-W` firmware `V4.400.0000003.0.R.20210721` (BootROM secure boot off, unsigned `boot.img` and `uboot.img`).
+**Beta** (`kind: full`). Verified on shipping `DHI-VTH5341G-W` firmware `V4.400.0000003.0.R.20210721` (BootROM secure boot off, unsigned `boot.img` and `uboot.img`).
 
 ## Hardware
 

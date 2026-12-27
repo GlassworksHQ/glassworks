@@ -130,3 +130,11 @@ Stock firmware launches 8 native daemons (`lamysonia`, `lamy_base`, `dvrchannel`
   - DMC `performance` (`666 MHz`, +26% DRAM bandwidth), GPU `simple_ondemand` `300–480 MHz` + `polling_interval=20` ms + `power_policy=coarse_demand`, CPU `interactive` `600–1512 MHz` (`65 / 65 / 10ms / 0 / 80ms / 500ms boostpulse / io_is_busy=1`), Wi-Fi power-save `0/0/0`, and ART heap `32m / 8m / 32m / 0.5 / 256m` (removed automatically with `glassworks_dahua_debloat` on Undo).
   - Measured gains vs. stock on the same `arm64-v8a` release APK: cold start `3,082–3,256 ms → 2,500–2,779 ms` (cold-start GCs halved from `3–5` to `1–2`), live dashboard scroll p50/p90/p99 `55.6 / 72.2 / 96.7 ms → 44.5 / 64.1 / 87.7 ms`, setup moves `52.1 → 57.3 fps` (`tile` `62.6 fps`, UI p50 `14.6 → 5.5 ms`).
   - Steady-state idle thermals after 60 s soak: `51.2–52.1 °C` SoC / `50.8 °C` GPU vs. `53.8 °C` stock (~18 °C below the first passive trip point). Pinned `max_clocks` (`1512 / 480 always_on / 666`) was skipped because it scored slightly slower on dashboard scroll (`45.4` vs `44.5 ms`) while running ~2 °C warmer at idle.
+
+### Full software Undo verification (2026-12-27, verified)
+- Verified end-to-end against live hardware from `vth-boot-patched-v4.img` (`glassworks_dahua_debloat` + `glassworks_dahua_overlays` + `dev.glassworks.dahua_vth5341g` Device Owner):
+  1. Verified stock `boot.img` backup (`33,554,432` bytes, SHA-256 `c4851be736e00072bd875da68e52c011b6a1b2fdfdac55d9f8b1b5c281a3d1f5`).
+  2. Ran `unprovision(panel, ..., { rebootToLoader: true })`: dropped Device Owner, uninstalled `dev.glassworks.dahua_vth5341g` (`app: "removed"`), removed `/data/adb/modules/glassworks_dahua_debloat` (including its `system.prop`) and `/data/adb/modules/glassworks_dahua_overlays`, and queued `svc power reboot loader` (`inRecovery: true`).
+  3. Panel entered stock U-Boot RockUSB `Loader` (`2207:330d`) with zero tweezers/cover removal.
+  4. Flashed stock `boot.img` to `0x22000` (`rkdeveloptool wl 0x22000`), read back all `65,536` sectors (`0x10000`) and verified exact SHA-256 match (`c4851be7...`), then reset (`rkdeveloptool rd`).
+  5. Stock Dahua Android booted cleanly within 35 s (`product:px30_evb`, stock `adbd` gate restored returning `error: closed`).
