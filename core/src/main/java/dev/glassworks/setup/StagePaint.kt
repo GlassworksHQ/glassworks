@@ -26,6 +26,7 @@ import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * How setup's stage draws glass: a clear plate, a lit one, a ring of light, the lamp's light on its way up (#1878). It all takes its light from
@@ -285,12 +286,30 @@ internal class StagePaint(private val ramps: Ramp.Factory = Ramp.Factory()) {
 
     private val passing = ramps.line(-.3f, 0f, 0f, .12f, intArrayOf(0x00FFFFFF, fade(Color.WHITE, .34f), 0x00FFFFFF), floatArrayOf(0f, .7f, 1f))
 
-    /** A small piece of glass in the air. */
+    /** The six pieces in orbit are tilted rounded rectangles. Android 8 uploads a fresh mask for each changing path. */
     fun bit(c: Canvas, at: Pose, a: Float, color: Int, dp: Float) {
-        outline(c, at) {
-            c.fill(path, null, a * .62f, color)
-            c.stroke(path, null, a * .75f, 1.2f * dp)
+        val v = at.v
+        val area = v[0] * v[3] - v[1] * v[2]
+        if (area <= 0f || a * .75f <= .003f) return
+        // The distance between opposite edges is the area divided by their length. Using those distances
+        // for the rectangle keeps the rim 1.2 dp thick perpendicular to each edge as the piece turns.
+        val w = area / sqrt(v[2] * v[2] + v[3] * v[3])
+        val h = area / sqrt(v[0] * v[0] + v[1] * v[1])
+        val rx = w * v[6]; val ry = h * v[7]
+        at.into(m, scratch, w, h)
+        val save = c.save()
+        c.concat(m)
+        if (a * .62f > .003f) {
+            fill.shader = null
+            fill.color = color
+            fill.alpha = part(a * .62f * Color.alpha(color) / 255f)
+            c.drawRoundRect(0f, 0f, w, h, rx, ry, fill)
         }
+        line.shader = null
+        line.color = fade(Color.WHITE, a * .75f)
+        line.strokeWidth = 1.2f * dp
+        c.drawRoundRect(0f, 0f, w, h, rx, ry, line)
+        c.restoreToCount(save)
     }
 
     /** A ring over the floor. A slow panel draws one line of it ([plain]), else it has two soft ones under it. */
