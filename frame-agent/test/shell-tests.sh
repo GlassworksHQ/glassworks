@@ -1076,7 +1076,7 @@ kill -KILL "$sub_parent" "$sub_child" 2>/dev/null || true
 wait "$sub_parent" 2>/dev/null || true
 rm -f "$T/subshell_test" "$T/sub_ready" "$T/sub_pid"
 
-# Boot-animation ownership: refuse dev zip and non-configured destinations; verify all 7 frames match glassworks_frame.sh.
+# Boot-animation ownership: refuse dev zip and non-configured destinations; verify all frames match glassworks_frame.sh.
 reset_xl_fs; : > "$T/pids"
 mkfile "$T/data/glassworks/dev/bootanimation.zip"
 mkfile "$T/fs/system/media/bootanimation.zip"
@@ -1145,7 +1145,7 @@ EOF
 shutdown_trial shutdown direct
 eq "directory bind detaches while dir bind with child mount is skipped" "$(cat "$T/actions")" "/product/overlay/GlassworksHotspotName"
 
-# 5) All 7 frame fixtures (including NSPanel Pro 120 starting from /dev/glassworks_boot with OV_FLAT=1).
+# 5) All 8 frame fixtures (including NSPanel Pro 120 and Dahua VTH5341G-W starting from /dev/glassworks_boot with OV_FLAT=1).
 frame_fixture() {
   f_id=$1 f_boot=$2 f_mpath=$3 f_mod=$4 f_part=$5 f_entries=$6 f_flat=$7 f_src=$8 f_dst=$9
   rm -rf "$T/data" "$T/fs" "$T/stat.map" "$T/proc/501"
@@ -1166,6 +1166,8 @@ EOF
 }
 frame_fixture aqara-s1-plus /sbin /sbin s1kiosk_hotspot_name system/product/overlay "hotspot-name.apk:S1HotspotName" "" \
   /adb/modules/s1kiosk_hotspot_name/system/product/overlay/S1HotspotName/S1HotspotName.apk /product/overlay/S1HotspotName/S1HotspotName.apk
+frame_fixture dahua-vth5341g /dev/glassworks_boot /sbin glassworks_dahua_overlays system/vendor/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" 1 \
+  /adb/modules/glassworks_dahua_overlays/system/vendor/overlay/GlassworksHotspotName.apk /vendor/overlay/GlassworksHotspotName.apk
 frame_fixture lululemon-mirror-1.1 /sbin /sbin glassworks_mirror11_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName" "" \
   /adb/modules/glassworks_mirror11_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk
 frame_fixture shelly-wall-display-x1i /debug_ramdisk /debug_ramdisk glassworks_x1i_overlays system/product/overlay "hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings" "" \
@@ -1196,6 +1198,17 @@ for model in 120 gen2; do
   eq "NSPanel $model shutdown TERM stops radio, loops and unmounts owned binds" "$(cat "$T/stopped")" "$(printf 'radio\nloops')"
   eq "NSPanel $model shutdown TERM unmounts owned binds" "$(cat "$T/actions")" "$expected_mounts"
 done
+# Dahua VTH5341G-W: real trap lines keep loops_stop and run gw_shutdown only on shutdown TERM.
+grep "^trap " "$FA_DIR/../frames/dahua-vth5341g/tools/root/glassworks_agent.sh" > "$T/nspanel_trap"
+shutdown_trial "" direct
+eq "Dahua ordinary TERM stops loops" "$(cat "$T/stopped")" "loops"
+eq "Dahua ordinary TERM leaves mounts alone" "$(cat "$T/actions")" ""
+shutdown_trial shutdown int
+eq "Dahua INT stops loops without gw_shutdown" "$(cat "$T/stopped")" "loops"
+eq "Dahua INT leaves mounts alone" "$(cat "$T/actions")" ""
+shutdown_trial shutdown direct
+eq "Dahua shutdown TERM stops loops" "$(cat "$T/stopped")" "loops"
+eq "Dahua shutdown TERM unmounts owned binds" "$(cat "$T/actions")" "$expected_mounts"
 rm -f "$T/nspanel_trap"
 
 # 7) S1 real fw_request and fw_init disable TERM during fw_do/fw_recover and restore gw_agent_term afterwards.
