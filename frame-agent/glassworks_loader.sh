@@ -285,9 +285,6 @@ check)
 boot)
   say "boot: checking the frame bundle"   # with "boot: done" below: dmesg's timestamps give the step's cost (L5)
   rm -rf "$RUN"; mkdir -p "$RUN" && chmod 700 "$RUN"
-  # Record the boot-time ${MAGISKTMP} path so agents started from /dev/glassworks_boot (NSPanel Pro 120)
-  # know where this boot's Magisk binary lives without calling magisk --path at shutdown.
-  printf '%s\n' "$HERE" > "$RUN/magisktmp" 2>/dev/null || true
   own_dirs || say "cannot prepare $BDIR"
   # A record from an earlier boot must never pass for this one's: the file is written again below.
   rm -f "$PUB_DIR/frame-bundle"
@@ -436,32 +433,8 @@ run)
       quick=0
       while :; do
         t0=$(uptime_s)
-        if [ "$slot" = agent ]; then
-          # Keep the service leader alive until the agent finishes its TERM handler, bounded to
-          # 2.5 s so a stuck child cannot hold the loader until init's SIGKILL. Existing boot images
-          # with the old loader wait on a foreground child: Android mksh survives group TERM while
-          # the child cleans up, whereas leader-only TERM is deferred without forwarding until SIGKILL.
-          agent_pid=""
-          loader_term=""
-          trap 'loader_term=1; [ -n "$agent_pid" ] && kill -TERM "$agent_pid" 2>/dev/null' TERM
-          GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh" &
-          agent_pid=$!
-          wait "$agent_pid"
-          rc=$?
-          if [ -n "$loader_term" ]; then
-            trap '' TERM
-            ( sleep ${GW_LOADER_TERM_WAIT:-2.5}; kill -ALRM $$ 2>/dev/null ) &
-            timer_pid=$!
-            trap 'kill "$timer_pid" 2>/dev/null; exit 0' ALRM
-            wait "$agent_pid" 2>/dev/null || :
-            kill "$timer_pid" 2>/dev/null || :
-            exit 0
-          fi
-          trap - TERM
-        else
-          GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
-          rc=$?
-        fi
+        GW_SOURCE="bundle $FV" GW_BUNDLE="$B" "$SH_BIN" "$B/services/$slot.sh"
+        rc=$?
         [ -n "$GW_LOADER_ONCE" ] && exit $rc   # tests only
         if [ $(( $(uptime_s) - t0 )) -lt 60 ]; then quick=$((quick + 1)); else quick=0; fi
         say "$slot from bundle $FV exited ($rc), quick exits in a row: $quick"

@@ -528,12 +528,10 @@ zr_apply() {
 # restart of the panel, brings it back.
 zr_start() {
   mkdir -p "$ZR_RUN" 2>/dev/null; chmod 700 "$ZR_RUN" 2>/dev/null
-  rm -f "$ZR_RUN/uploading"
   (
     if command -v zr_modes >/dev/null; then
       umask 077
-      ZR_TERM_PENDING=""
-      trap 'if [ -f "$ZR_RUN/uploading" ]; then ZR_TERM_PENDING=1; else zr_services_stop; exit 0; fi' TERM INT
+      trap 'zr_services_stop; exit 0' TERM INT
     else
       trap 'zr_bridge_stop; exit 0' TERM INT
     fi

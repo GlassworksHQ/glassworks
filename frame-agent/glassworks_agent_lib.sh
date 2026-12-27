@@ -79,21 +79,21 @@ gw_prepare_dir() { # ensures root-only state dir $DIR (and its parent) exists, a
   fi
 }
 
-gw_magisk_path() { # resolves this boot's Magisk tmpfs path (works when BOOT=/dev/glassworks_boot on NSPanel 120)
+gw_magisk_path() { # resolves this boot's Magisk tmpfs path once at start (works when BOOT=/dev/glassworks_boot on NSPanel 120)
   mp_=""
-  if [ -r "${GW_RUN:-/dev/glassworks}/magisktmp" ] && [ ! -L "${GW_RUN:-/dev/glassworks}/magisktmp" ]; then
-    mp_=$(cat "${GW_RUN:-/dev/glassworks}/magisktmp" 2>/dev/null)
-  fi
-  if [ -z "$mp_" ]; then
-    for mb_ in "$BOOT/magisk" magisk /debug_ramdisk/magisk /sbin/magisk; do
-      case "$mb_" in
-        /*) [ -x "$mb_" ] || continue ;;
-        *) command -v "$mb_" >/dev/null 2>&1 || continue ;;
-      esac
-      mp_=$(timeout 2 "$mb_" --path 2>/dev/null) && [ -n "$mp_" ] && break
-      mp_=""
-    done
-  fi
+  for mb_ in "$BOOT/magisk" magisk /debug_ramdisk/magisk /sbin/magisk; do
+    case "$mb_" in
+      /*) [ -x "$mb_" ] || continue ;;
+      *) command -v "$mb_" >/dev/null 2>&1 || continue ;;
+    esac
+    if [ -x "${OV_MAGISK_BB:-}" ]; then
+      mp_=$("$OV_MAGISK_BB" timeout -s KILL 1 "$mb_" --path 2>/dev/null)
+    else
+      mp_=$(timeout 1 "$mb_" --path 2>/dev/null)
+    fi
+    [ -n "$mp_" ] && break
+    mp_=""
+  done
   if [ -z "$mp_" ] && [ -n "${BOOT:-}" ]; then mp_=$BOOT; fi
   mp_=${mp_%/}
   case "$mp_" in /*) printf '%s\n' "$mp_" ;; esac
@@ -1029,15 +1029,29 @@ adb_sleep() { # sleep up to $1 seconds (default ${GWA_SLEEP:-5}), waking within 
 
 loops_stop() { tz_stop; portal_stop; adb_stop; }
 
-# init sends TERM to the service group. An ordinary service restart must leave Magisk and
-# all mounts alone. Only handle full shutdown or reboot, never a userspace restart or a
-# sys.powerctl value already latched before this agent started.
+# Only act on full shutdown or reboot, never an ordinary restart, userspace reboot, or a
+# sys.powerctl value already latched before this agent started. Residual edge case: on
+# Android 11 init publishes sys.powerctl before validating a bootloader message, so a
+# reboot that aborts after startup leaves it set and a later SIGTERM would kill magiskd
+# (losing su until the next reboot; ordinary ctl.restart uses SIGKILL and bypasses TERM).
+gw_is_shutdown() {
+  pctl_=$(getprop sys.powerctl 2>/dev/null)
+  if [ -n "${GW_POWERCTL_START:-}" ] && [ "$pctl_" = "$GW_POWERCTL_START" ]; then return 1; fi
+  case "$pctl_" in
+    reboot,userspace|reboot,userspace,*) return 1 ;;
+    reboot|reboot,*|shutdown|shutdown,*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# init sends TERM to the service group on shutdown. The helper itself is bounded to 2 s
+# total (0.5 s max wait for magiskd exit, 1 s per umount); any foreground command running
+# before TERM arrives (or zr_stop on NSPanels) precedes this bound.
 gw_shutdown() {
+  gw_is_shutdown || return 0
   [ -x "$OV_MAGISK_BB" ] || return 0
-  mpath_=${GW_MAGISK_PATH:-}
-  [ -n "$mpath_" ] || mpath_=$(gw_magisk_path)
-  # Bound the entire operation, including all unmounts and process lookup. No retries.
-  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" "${GW_POWERCTL_START:-}" <<'SHUTDOWN' 2>/dev/null
+  mpath_=${GW_MAGISK_PATH:-${BOOT:-}}
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "$mpath_" "${GW_KMSG:-/dev/kmsg}" <<'SHUTDOWN' 2>/dev/null
 bb=$1
 module=$2
 part=$3
@@ -1045,15 +1059,7 @@ entries=$4
 flat=$5
 mpath=${6%/}
 kmsg=$7
-pctl_start=$8
 case "$mpath" in /*) ;; *) mpath="" ;; esac
-pctl=$(getprop sys.powerctl)
-if [ -n "$pctl_start" ] && [ "$pctl" = "$pctl_start" ]; then exit 0; fi
-case "$pctl" in
-  reboot,userspace|reboot,userspace,*) exit 0 ;;
-  reboot|reboot,*|shutdown|shutdown,*) ;;
-  *) exit 0 ;;
-esac
 proc=/proc
 data_root=/data
 dst_root=""
@@ -1120,6 +1126,28 @@ owned() {
     }' "$mi"
 }
 
+verify_owned() {
+  owned | grep -Fxq "$1 $2 $3 $4" || return 1
+  [ ! -L "$dst_root$4" ] && [ ! -L "$data_root$3" ] || return 1
+  dst_id=$(stat -Lc '%d:%i' "$dst_root$4" 2>/dev/null) || return 1
+  [ "${dst_id%%:*}" = "$data_st" ] || return 1
+  case "$3" in
+    "/adb/modules/$module/"*) is_ov=1 ;;
+    *) is_ov=0 ;;
+  esac
+  if [ "$2" = 0 ] && [ -e "$data_root$3" ]; then
+    src_id=$(stat -Lc '%d:%i' "$data_root$3" 2>/dev/null) || return 1
+    if [ "$src_id" != "$dst_id" ]; then
+      # ov_apply can replace an overlay APK in place before a restart; allow only our
+      # configured module when both ends still resolve on /data's device.
+      [ "$is_ov" = 1 ] && [ "${src_id%%:*}" = "$data_st" ] || return 1
+    fi
+  elif [ "$is_ov" != 1 ] && [ "$2" != 1 ]; then
+    return 1
+  fi
+  return 0
+}
+
 is_magiskd() {
   p_=$1
   [ -n "$mpath" ] || return 1
@@ -1138,7 +1166,8 @@ is_magiskd() {
 # Stop strictly confirmed magiskd with SIGKILL first: Magisk v31.1 blocks all catchable
 # signals (SigSet::all()), so SIGTERM never exits; never call magisk --stop (unmounts all
 # modules). The agent runs directly under init (not su), so stopping magiskd cannot cut off
-# our unmounts. Unconfirmed/foreign candidates are skipped without blocking mount cleanup.
+# our unmounts. Unconfirmed/foreign candidates are skipped; if a daemon lingers past 0.5 s,
+# log gone<killed and still proceed to unmount our own binds.
 pids=$(pidof magiskd 2>/dev/null) || pids=""
 kill_pids=""
 killed=0
@@ -1173,41 +1202,27 @@ fi
 gone=$((killed - alive))
 
 # Try plain umount first on our verified binds (deepest first); fall back to umount -l only
-# when plain umount fails (e.g. EBUSY while zygote/apps still exit with ro overlay APKs
-# mapped; init's FindPartitionsToUmount skips ro mounts, so detaching lets the superblock
-# close cleanly once those processes exit). Skip failures without aborting remaining mounts.
+# when plain umount fails (expected on an ro overlay APK still mapped by an exiting app
+# during init's SIGTERM window; init's FindPartitionsToUmount skips ro mounts, so detaching
+# lets the superblock close cleanly once those processes exit). Re-verify ownership right
+# before both plain and lazy umount so a replacement or stacked mount is never detached.
 plain=0
 lazy=0
 umount_err=0
 list=$(owned | sort -rn)
 if [ -n "$list" ]; then
   while read -r depth del src dst; do
-    # Recheck ownership just before detaching. Never unmount /data or a partition root.
-    owned | grep -Fxq "$depth $del $src $dst" || continue
-    [ ! -L "$dst_root$dst" ] && [ ! -L "$data_root$src" ] || continue
-    dst_id=$(stat -Lc '%d:%i' "$dst_root$dst" 2>/dev/null) || continue
-    [ "${dst_id%%:*}" = "$data_st" ] || continue
-    case "$src" in
-      "/adb/modules/$module/"*) is_ov=1 ;;
-      *) is_ov=0 ;;
-    esac
-    if [ "$del" = 0 ] && [ -e "$data_root$src" ]; then
-      src_id=$(stat -Lc '%d:%i' "$data_root$src" 2>/dev/null) || continue
-      if [ "$src_id" != "$dst_id" ]; then
-        # ov_apply can replace an overlay APK in place before a restart; allow only our
-        # configured module when both ends still resolve on /data's device.
-        [ "$is_ov" = 1 ] && [ "${src_id%%:*}" = "$data_st" ] || continue
-      fi
-    elif [ "$is_ov" != 1 ] && [ "$del" != 1 ]; then
-      continue
-    fi
+    verify_owned "$depth" "$del" "$src" "$dst" || continue
     if "$bb" timeout -s KILL 1 umount "$dst"; then
       plain=$((plain + 1))
-    elif "$bb" timeout -s KILL 1 umount -l "$dst"; then
-      lazy=$((lazy + 1))
     else
-      umount_err=$((umount_err + 1))
-      continue
+      verify_owned "$depth" "$del" "$src" "$dst" || continue
+      if "$bb" timeout -s KILL 1 umount -l "$dst"; then
+        lazy=$((lazy + 1))
+      else
+        umount_err=$((umount_err + 1))
+        continue
+      fi
     fi
   done <<MOUNTS
 $list
@@ -1222,17 +1237,13 @@ fi
 SHUTDOWN
 }
 
-gw_agent_busy() { return 1; }
-gw_agent_wait_busy() { return 0; }
-gw_agent_stop() { loops_stop; }
-
 gw_agent_term() {
-  trap '' TERM INT
-  if gw_agent_busy; then
-    gw_agent_wait_busy
-    exit 0
+  if ! gw_is_shutdown; then
+    trap - TERM
+    kill -TERM "$$"
+    exit 143
   fi
-  gw_agent_stop
+  trap '' TERM INT
   gw_shutdown
   exit 0
 }
