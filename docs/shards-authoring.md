@@ -97,6 +97,9 @@ plugins and for dependencies alike, as the template's does:
 ```kotlin
 pluginManagement {
     repositories {
+        if (providers.gradleProperty("glassworks.mavenLocal").isPresent) {
+            mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()
@@ -105,6 +108,9 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        if (providers.gradleProperty("glassworks.mavenLocal").isPresent) {
+            mavenLocal { content { includeGroupByRegex("dev\\.glassworks(\\..*)?") } }
+        }
         google()   // D8, which the shard plugin runs
         mavenCentral()
     }
@@ -123,8 +129,10 @@ and pass `-Pglassworks.mavenLocal`:
 ```sh
 # In the Glassworks checkout:
 ./gradlew publishToMavenLocal
-# In your shard (or the hello template):
+# Build the hello template from the Glassworks checkout root:
 ./gradlew -p shards/hello -Pglassworks.mavenLocal assemble
+# Or inside your own shard folder:
+./gradlew -Pglassworks.mavenLocal assemble
 ```
 
 The `shards/hello` template has no Gradle wrapper of its own; projects created with `npx @glassworks/shard new` include
