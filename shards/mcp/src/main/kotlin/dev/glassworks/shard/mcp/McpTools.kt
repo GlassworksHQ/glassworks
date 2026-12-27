@@ -78,8 +78,10 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
         val allowedActions = buildList {
             if ("action_reload" in permittedOps) add("reload")
             if ("action_restart" in permittedOps) add("restart")
+            if ("action_reboot" in permittedOps) add("reboot")
             if ("action_check_updates" in permittedOps) add("update")
             if ("action_install_update" in permittedOps) add("install")
+            if ("action_install_frame" in permittedOps) add("install-frame")
         }
         if (allowedActions.isNotEmpty()) {
             out.put(toolRunPanelAction(allowedActions))
@@ -109,10 +111,12 @@ internal class McpTools(private val docs: McpToolDocs = McpToolDocs.EMPTY) {
             if ("actions" in scopes) {
                 add("reload")
                 add("restart")
+                add("reboot")
             }
             if ("software" in scopes) {
                 add("update")
                 add("install")
+                add("install-frame")
             }
         }
         if (fallbackActions.isNotEmpty()) out.put(toolRunPanelAction(fallbackActions))

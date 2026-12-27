@@ -74,12 +74,12 @@ Protocol versions `2025-06-18` and `2025-03-26` are supported. Standard flow: `i
 | `diagnostics` | `panel_settings` | `GET /manage/api/settings` | Settings metadata and current values (never passwords or PINs) |
 | `diagnostics` | `preview_setting_change` | `POST /manage/api/settings/preview` | Non-mutating validation, restart impact, confirmation/local-only checks |
 | `settings` | `apply_setting_change` | `POST /manage/api/settings` | Always sends `Idempotency-Key` (pass an explicit `idempotency_key` for safe retries across disconnects/restarts); surfaces `confirmation_required` / `panel_step_required` without auto-confirming; never modifies `perPanel`, relays, Wi-Fi, or credentials |
-| `actions` / `software` | `run_panel_action` | `POST /manage/api/action` | Safe actions: `reload`, `restart` (`actions`), `update`, `install` (`software`); never reboot or factory reset |
+| `actions` / `software` | `run_panel_action` | `POST /manage/api/action` | Allowed actions: `reload`, `restart`, `reboot` (`actions`, when supported), `update`, `install`, `install-frame` (`software`, when available); never factory reset or setup mode (`open-setup` / `close-setup`) |
 | `actions` | `identify_panel` | `POST /manage/api/identify` | Briefly displays panel name on screen |
 | `software` | `install_official_shard` | `POST /manage/api/shards` | Official catalog installs/updates only (never third-party uploads or removal) |
 | `screen` | `capture_screen` | `POST /manage/api/screen` | Returns an MCP `image` (`image/jpeg`) block + `asleep` flag; refuses private screens |
 
-Physically-gated operations (reboot, factory reset, Wi-Fi changes, PIN changes, write-only credentials, third-party shard uploads, and shard removal) are never exposed as MCP tools.
+HA-admin-only and physically-gated operations (setup mode `open-setup`/`close-setup`, factory reset, Wi-Fi changes, PIN changes, write-only credentials, third-party shard uploads, and shard removal) are never exposed as MCP tools.
 
 ## Common workflows
 

@@ -56,9 +56,9 @@
     }
   },
   "run_panel_action": {
-    "description": "Run an allowed safe panel action such as reloading the dashboard, restarting the Glassworks app, or checking/installing updates. Never reboots or factory-resets the device.",
+    "description": "Run an allowed panel action such as reloading the dashboard, restarting the Glassworks app, rebooting when supported, or checking/installing app or frame updates. Never factory-resets the device or opens setup mode.",
     "params": {
-      "action": "Action name to execute (for example 'reload', 'restart', 'update', or 'install')."
+      "action": "Action name to execute (for example 'reload', 'restart', 'reboot', 'update', 'install', or 'install-frame')."
     }
   },
   "identify_panel": {

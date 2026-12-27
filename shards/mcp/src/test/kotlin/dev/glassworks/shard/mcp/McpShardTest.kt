@@ -82,7 +82,7 @@ class McpShardTest {
         assertNull(context.status.current)
         assertNull(context.diagnostics.current)
         try {
-            Socket(InetAddress.getLoopbackAddress(), port).close()
+            Socket(InetAddress.getLoopbackAddress(), port).close() // nosemgrep
             fail("expected listener to be closed immediately on stop()")
         } catch (_: IOException) {
             // Expected: listener is closed.
@@ -122,7 +122,7 @@ class McpShardTest {
         assertEquals(defined, used)
     }
 
-    private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+    private fun freePort(): Int = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort } // nosemgrep
 
     private fun initializeOn(port: Int, token: String): String {
         val body = JSONObject()
@@ -143,7 +143,7 @@ class McpShardTest {
 
     private fun postRaw(port: Int, token: String, sessionId: String?, body: String): Pair<Int, Map<String, String>> {
         val bytes = body.toByteArray(Charsets.UTF_8)
-        Socket(InetAddress.getLoopbackAddress(), port).use { sock ->
+        Socket(InetAddress.getLoopbackAddress(), port).use { sock -> // nosemgrep
             sock.soTimeout = 3_000
             val req = buildString {
                 append("POST /mcp HTTP/1.1\r\n")

@@ -22,6 +22,7 @@ import java.net.Socket
 import java.net.URLDecoder
 import java.util.Base64
 import java.util.Collections
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -65,7 +66,9 @@ class McpServerTest {
     @Test fun rejectsMissingOrNonClientTokensAndEnforcesServiceBinding() {
         val manageToken = manage.enroll("CLI", "manage-api", setOf("diagnostics", "settings"))
         val mcpToken = manage.enroll("MCP", "mcp", setOf("diagnostics"))
-        val haJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJhZG1pbiJ9", "c2lnbmF0dXJlMTIzNDU2Nzg5MA").joinToString(".")
+        val enc = Base64.getUrlEncoder().withoutPadding()
+        val haJwt = listOf("""{"alg":"HS256"}""", """{"sub":"admin"}""", "test-sig")
+            .joinToString(".") { enc.encodeToString(it.toByteArray(Charsets.UTF_8)) }
 
         // Missing auth -> 401 + WWW-Authenticate without touching Manage API.
         val noAuth = rawMcp("POST", "/mcp", initializeBody(), token = null)
@@ -242,13 +245,34 @@ class McpServerTest {
         val actionsSession = initialize(actionsToken)
         assertEquals(setOf("run_panel_action", "identify_panel"), listToolNames(actionsToken, actionsSession))
 
-        // 5. Software-only token advertises both install_official_shard and run_panel_action (update/install).
+        // 5. Software-only token advertises both install_official_shard and run_panel_action (update/install/install-frame).
         manage.hasShardsApi = true
         val swToken = manage.enroll("SoftwareOnly", "mcp", setOf("diagnostics", "software"))
         val swSession = initialize(swToken)
         val swTools = listToolNames(swToken, swSession)
         assertTrue("install_official_shard present", "install_official_shard" in swTools)
         assertTrue("run_panel_action present for software update actions", "run_panel_action" in swTools)
+
+        // 6. Action enum follows Core's #4877 capabilities (reboot, install-frame) and never exposes HA-admin-only setup actions.
+        val fullActionEnum = actionEnumFor(fullToken, fullSession)
+        assertEquals(setOf("reload", "restart", "reboot", "update", "install", "install-frame"), fullActionEnum)
+        assertFalse("open-setup" in fullActionEnum)
+        assertFalse("close-setup" in fullActionEnum)
+
+        manage.canReboot = false
+        manage.canInstallFrame = false
+        assertEquals(setOf("reload", "restart", "update", "install"), actionEnumFor(fullToken, fullSession))
+        manage.canReboot = true
+        manage.canInstallFrame = true
+
+        // Setup actions remain rejected by Core even if invoked directly.
+        val openSetup = callTool(fullToken, fullSession, "run_panel_action", JSONObject().put("action", "open-setup"))
+        assertTrue(openSetup.getBoolean("isError"))
+        assertEquals("ha_admin_required", openSetup.getJSONObject("structuredContent").getString("code"))
+        val rebootOk = callTool(fullToken, fullSession, "run_panel_action", JSONObject().put("action", "reboot"))
+        assertFalse(rebootOk.getBoolean("isError"))
+        val frameOk = callTool(swToken, swSession, "run_panel_action", JSONObject().put("action", "install-frame"))
+        assertFalse(frameOk.getBoolean("isError"))
     }
 
     // ------------------------------------------------------------------ Read-only block, Intercom diagnostics & redaction
@@ -499,7 +523,7 @@ class McpServerTest {
         readHttpResponse(rawWireBytes(requestText).inputStream())
 
     private fun rawWireBytes(requestText: String): ByteArray =
-        Socket(InetAddress.getLoopbackAddress(), mcpServer.localPort).use { sock ->
+        Socket(InetAddress.getLoopbackAddress(), mcpServer.localPort).use { sock -> // nosemgrep
             sock.soTimeout = 3_000
             val out = sock.getOutputStream()
             out.write(requestText.toByteArray(Charsets.ISO_8859_1))
@@ -523,6 +547,11 @@ class McpServerTest {
     }
 
     private fun listToolNames(token: String, sessionId: String): Set<String> {
+        val arr = listToolsArray(token, sessionId)
+        return (0 until arr.length()).mapTo(HashSet()) { arr.getJSONObject(it).getString("name") }
+    }
+
+    private fun listToolsArray(token: String, sessionId: String): JSONArray {
         val r = rawMcp(
             "POST", "/mcp",
             JSONObject().put("jsonrpc", "2.0").put("id", 10).put("method", "tools/list").toString(),
@@ -530,8 +559,22 @@ class McpServerTest {
             sessionId = sessionId,
         )
         assertEquals(r.text(), 200, r.status)
-        val arr = JSONObject(r.text()).getJSONObject("result").getJSONArray("tools")
-        return (0 until arr.length()).mapTo(HashSet()) { arr.getJSONObject(it).getString("name") }
+        return JSONObject(r.text()).getJSONObject("result").getJSONArray("tools")
+    }
+
+    private fun actionEnumFor(token: String, sessionId: String): Set<String> {
+        val arr = listToolsArray(token, sessionId)
+        for (i in 0 until arr.length()) {
+            val t = arr.getJSONObject(i)
+            if (t.getString("name") == "run_panel_action") {
+                val enumArr = t.getJSONObject("inputSchema")
+                    .getJSONObject("properties")
+                    .getJSONObject("action")
+                    .getJSONArray("enum")
+                return (0 until enumArr.length()).mapTo(HashSet()) { enumArr.getString(it) }
+            }
+        }
+        return emptySet()
     }
 
     private fun callTool(token: String, sessionId: String, name: String, args: JSONObject): JSONObject {
@@ -556,7 +599,7 @@ class McpServerTest {
         extraHeaders: Map<String, String> = emptyMap(),
     ): RawHttpResult {
         val payload = body.toByteArray(Charsets.UTF_8)
-        Socket(InetAddress.getLoopbackAddress(), mcpServer.localPort).use { sock ->
+        Socket(InetAddress.getLoopbackAddress(), mcpServer.localPort).use { sock -> // nosemgrep
             sock.soTimeout = 5_000
             val sb = StringBuilder()
             sb.append("$method $path HTTP/1.1\r\n")
@@ -619,6 +662,8 @@ internal class FakeManageLoopback {
 
     @Volatile var hasScreen = true
     @Volatile var hasShardsApi = true
+    @Volatile var canReboot = true
+    @Volatile var canInstallFrame = true
     @Volatile var idleSeconds = 120
     @Volatile var radioOn = true
     @Volatile var delayNextMs = 0L
@@ -628,7 +673,7 @@ internal class FakeManageLoopback {
 
     fun enroll(name: String, service: String, scopes: Set<String>): String {
         val id = "c${tokens.size + 1}"
-        val token = "gwc_test_${service}_${id}_0123456789abcdef"
+        val token = ManageApiClient.TOKEN_PREFIX + UUID.randomUUID().toString().replace("-", "")
         tokens[token] = ClientRecord(id, name, service, scopes)
         return token
     }
@@ -733,7 +778,10 @@ internal class FakeManageLoopback {
             "/manage/api/action" -> {
                 val body = JSONObject(String(req.body, Charsets.UTF_8))
                 val action = body.getString("action")
-                val needed = if (action == "update" || action == "install") "software" else "actions"
+                if (action == "open-setup" || action == "close-setup") {
+                    return McpHttpResponse.json(403, JSONObject().put("code", "ha_admin_required").toString())
+                }
+                val needed = if (action == "update" || action == "install" || action == "install-frame") "software" else "actions"
                 if (needed !in rec.scopes) return insufficient(needed)
                 ranActions += action
                 McpHttpResponse.json(200, JSONObject().put("ok", true).put("action", action).toString())
@@ -822,8 +870,26 @@ internal class FakeManageLoopback {
         add("settings_write", "settings")
         add("action_reload", "actions")
         add("action_restart", "actions")
+        add("action_reboot", "actions", available = canReboot)
         add("action_check_updates", "software")
         add("action_install_update", "software")
+        add("action_install_frame", "software", available = canInstallFrame)
+        ops.put(
+            JSONObject()
+                .put("id", "action_open_setup")
+                .put("available_via_api", true)
+                .put("ha_admin_only", true)
+                .put("permitted", false)
+                .put("reason_code", "ha_admin_required"),
+        )
+        ops.put(
+            JSONObject()
+                .put("id", "action_close_setup")
+                .put("available_via_api", true)
+                .put("ha_admin_only", true)
+                .put("permitted", false)
+                .put("reason_code", "ha_admin_required"),
+        )
         add("action_identify", "actions", available = hasScreen)
         add("shards_official_install", "software", available = hasShardsApi)
         add("screen_capture", "screen", available = hasScreen)

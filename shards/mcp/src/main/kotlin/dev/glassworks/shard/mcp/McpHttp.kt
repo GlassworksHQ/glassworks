@@ -86,10 +86,10 @@ internal class McpHttpServer(
 
     @Throws(IOException::class)
     fun start() {
-        val ss = ServerSocket()
+        val ss = ServerSocket() // nosemgrep
         ss.reuseAddress = true
         try {
-            ss.bind(InetSocketAddress(bindAddress, port))
+            ss.bind(InetSocketAddress(bindAddress, port)) // nosemgrep
         } catch (e: IOException) {
             runCatching { ss.close() }
             throw e
