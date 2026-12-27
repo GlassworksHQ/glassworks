@@ -1138,7 +1138,7 @@ class WarmStartTest {
         awaitMain("theme request in flight for user A") { server.commands("frontend/get_themes").size >= 2 }
 
         // User B replaces user A while main-thread signInChanged() has NOT run yet; a token check on A's client sees B's token.
-        val tokenB = "eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJ1c2VyLWIifQ.sigB"
+        val tokenB = jwt("user-b")
         val keyB = WarmDashboardCache.Key.of(base, dev.glassworks.engine.vitro.ui.VitroCardContext.tokenSignIn(tokenB))!!
         signInGen = 2L
         token = tokenB
