@@ -307,9 +307,13 @@ class SetupOverlay(
         onStart = { endWelcome() }
         onTouched = { if (welcomeReady) { welcomeSince = SystemClock.uptimeMillis(); model?.let(::timeWelcome) } }
         onReady = { welcomeSince = SystemClock.uptimeMillis(); welcomeReady = true; model?.let(::timeWelcome) }
-        onPlain = { see(0f); fade(1f, 250) }
+        onPlain = { if (!behind) { see(0f); fade(1f, 250) } else see(seen) }
         onBehind = { behind = true; see(seen) }
-        onLamp = { still -> stage.lampComes(still) }
+        onLamp = { still ->
+            welcomeLamp = true
+            if (width > 0) stage.welcomeLimit = lampLimit
+            stage.lampComes(still)
+        }
         // Over the light, under the rest: its mark flies to where the stack will be, and the words come in over it.
         this@SetupOverlay.addView(this, lamp.views().size)
     } }
@@ -452,6 +456,14 @@ class SetupOverlay(
             shape = StageShape.of(w / dp, h / dp, letters)
             stage.shape = shape
             lamp.glass(w.toFloat(), h.toFloat(), shape)
+            if (welcoming) {
+                if (welcomeLamp) {
+                    if (welcomeUp && welcome.width > 0) stage.welcomeLimit = welcome.lampLimit
+                    stage.lampComes(still = true)
+                } else {
+                    aimWelcomeLamp()
+                }
+            }
             stage.namesFit = letters < StageShape.LARGE_LETTERS
             // What the stack holds up may have no room on this one ([bare]).
             model?.let(::bindStage)
@@ -532,7 +544,10 @@ class SetupOverlay(
         words.layout(area.leftMargin, area.topMargin, area.leftMargin + words.measuredWidth, area.topMargin + words.measuredHeight)
         if (welcomeUp) {
             welcome.layout(0, 0, right - left, bottom - top)
-            if (welcoming) stage.welcomeLimit = welcome.lampLimit
+            if (welcoming) {
+                stage.welcomeLimit = welcome.lampLimit
+                if (!welcomeLamp) aimWelcomeLamp()
+            }
         }
         if (more.visibility != View.GONE) more.layout(0, 0, right - left, bottom - top)
         val edge = px(StageShape.BACK_EDGE)
@@ -628,6 +643,17 @@ class SetupOverlay(
     /** When its words were there; before that, when it was asked for. */
     private var welcomeSince = 0L
     private var welcomeReady = false
+    private var welcomeLamp = false
+    private var stageBound = false
+
+    /** Centers the lamp under the welcome mark and keeps it dark until the welcome turns it on. */
+    private fun aimWelcomeLamp() {
+        val dp = g.dp
+        val a = shape.lampEnd
+        val y = if (shape.over && welcomeScene.isInitialized() && welcome.width > 0) minOf(a.y * dp, welcome.lampLimit) else a.y * dp
+        lamp.place(a.x * dp, y, a.width * dp, shows = 1f, flat = 1f)
+        lamp.turn(0f)
+    }
 
     /** What waits for it to end: the restart Home Assistant's address needs, or the end of setup. */
     private var afterWelcome: (() -> Unit)? = null
@@ -648,8 +674,15 @@ class SetupOverlay(
         welcome.untilGone = untilGone
         welcoming = true
         welcomeReady = false
+        welcomeLamp = false
         behind = false
         welcomeSince = SystemClock.uptimeMillis()
+        if (stageBound) stage.show(SetupStage.Scene())
+        stage.fold()
+        // Cancel any frame callback left over from a prior step before aiming the lamp for the welcome.
+        stage.awake = false
+        stage.awake = screenOn
+        aimWelcomeLamp()
         stage.alpha = 0f
         welcome.screen(screenOn)
         welcome.show(button = input == Input.TOUCH, goesOn = WELCOME_MS, still = still, only = only, boot = boot.takeIf { only == null }) // a preview starts as where there's no boot screen
@@ -688,6 +721,7 @@ class SetupOverlay(
         removeCallbacks(welcomeEnds)
         arriving = true
         lamp.show(seen) // under the glass, which covers it until it's gone
+        stageBound = true
         stage.show(SetupStage.Scene())
         // The step's words come while the mark is on its way; none do where something else waits for its end.
         fun uncover() { leavingWelcome = false; model?.let { bind(it, true) } }
@@ -733,10 +767,13 @@ class SetupOverlay(
         unfolding = false
         unfoldings++
         // Nor is it anywhere in the welcome if it's ever put on a window again.
+        val wasWelcoming = welcoming
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         if (welcomeUp) welcome.gone()
+        if (wasWelcoming) lamp.turn(1f)
         stage.alpha = seen
         wifiHere.password.forget()
         stopMoves()
@@ -755,12 +792,13 @@ class SetupOverlay(
     private fun dropWelcome() {
         val was = welcoming || arriving
         welcoming = false
+        welcomeLamp = false
         leavingWelcome = false
         arriving = false
         afterWelcome = null
         removeCallbacks(welcomeEnds)
         if (welcomeScene.isInitialized()) welcome.gone()
-        if (was) onWelcomed?.invoke()
+        if (was) { lamp.turn(1f); onWelcomed?.invoke() }
     }
 
     /** "That's my home" was tapped, or needn't be. */
@@ -1171,6 +1209,7 @@ class SetupOverlay(
         model = null
         viewing = null
         visibility = View.GONE
+        stageBound = false
         stage.letGo()
         stage.fold()
         if (SetupLight.now != SetupLight.BRAND) leftIn = SetupLight.now
@@ -1396,6 +1435,7 @@ class SetupOverlay(
             else -> 2
         }
         val radio = stepDrawn?.takeIf { it == RADIO && m.step != SetupFlow.DONE }?.let { stepsById[it]?.first }
+        stageBound = true
         stage.show(SetupStage.Scene(
             plates = plates,
             held = held.takeIf { m.step != SetupFlow.DONE && !bare },

@@ -1,16 +1,28 @@
 package dev.glassworks.setup
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Path
+import android.graphics.RectF
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.s1.frame.TestFrames
 import dev.glassworks.i18n.Language
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.PlateStack
 import dev.glassworks.welcome.GlassTry
 import dev.glassworks.welcome.WelcomeGlass
+import dev.glassworks.welcome.WelcomeScene
 import java.time.Duration
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -391,5 +403,144 @@ class SetupWelcomeTest {
         SetupEyes.button(s, "Get started").performClick()
         after(1_500)
         assertEquals(listOf("ran as plain:no-opengl-es3"), said())
+    }
+
+    /** First frame matches the boot screen's stack within 1 px, and the lamp stays centered within 1 px from its first visible frame. */
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun firstFrameMatchesBootStackAndLampStaysCentered() = checkBootAndLamp(1024, 600)
+
+    @Test @Config(qualifiers = "w960dp-h480dp-land-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun firstFrameMatchesBootStackAndLampStaysCenteredOnS1() = checkBootAndLamp(1440, 720)
+
+    @Test @Config(qualifiers = "w480dp-h480dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun firstFrameMatchesBootStackAndLampStaysCenteredOnSquare() = checkBootAndLamp(480, 480)
+
+    @Test @Config(qualifiers = "w800dp-h1280dp-port-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun firstFrameMatchesBootStackAndLampStaysCenteredUpright() = checkBootAndLamp(800, 1280)
+
+    private fun checkBootAndLamp(w: Int, h: Int) {
+        Mockup.interFromSources()
+        for (priorStep in listOf(false, true)) {
+            val a = Mockup.activity()
+            val host = FrameLayout(a)
+            val loading = LoadingOverlay(a).apply { show(LoadingOverlay.State.Connecting("Starting up", "")); hold() }
+            val s = SetupOverlay(a, if (w == 1440) TestFrames.s1() else TestFrames.tablet(a)).apply { boot = { loading.bootLook() } }
+            host.addView(loading, FrameLayout.LayoutParams(w, h))
+            host.addView(s, FrameLayout.LayoutParams(w, h))
+            a.setContentView(host, ViewGroup.LayoutParams(w, h))
+            after(16)
+            Mockup.layout(host, w, h)
+            Mockup.layout(host, w, h)
+            // TextView with EXACTLY width+height builds its Layout on first draw, just like the live boot screen before welcome.
+            loading.draw(Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)))
+            if (priorStep) {
+                // Aim the lamp for the Wi-Fi step (off to the left on wide screens) before welcome starts.
+                s.render(offline)
+                Mockup.layout(host, w, h)
+                after(400)
+            }
+            s.welcome()
+            s.render(offline)
+            Mockup.layout(host, w, h)
+
+            val boot = requireNotNull(loading.bootLook()) { "boot stack laid out" }
+            val scene = SetupEyes.views(s).filterIsInstance<WelcomeScene>().single()
+            val plates = SetupEyes.views(scene).filterIsInstance<PlateStack>().single()
+            val lamp = requireNotNull(SetupEyes.stage(s).lamp)
+
+            // First frame: all three plates lie at the boot stack's exact place and size (within 1 px), no flat front-on shape.
+            val actual = RectF()
+            val expected = RectF()
+            val path = Path()
+            for (i in 0..2) {
+                val p = plates.plates[i]
+                assertEquals("plate $i lies flat on frame 0 (priorStep=$priorStep)", 0f, p.look.standing, 0f)
+                path.reset(); p.pose.addTo(path); path.computeBounds(actual, true)
+                path.reset(); plates.stacked(i, boot.stack).lift(LoadingOverlay.BOOT_LIFTS[i]).addTo(path); path.computeBounds(expected, true)
+                assertTrue("plate $i left ${actual.left} vs ${expected.left}", abs(actual.left - expected.left) <= 1f)
+                assertTrue("plate $i top ${actual.top} vs ${expected.top}", abs(actual.top - expected.top) <= 1f)
+                assertTrue("plate $i right ${actual.right} vs ${expected.right}", abs(actual.right - expected.right) <= 1f)
+                assertTrue("plate $i bottom ${actual.bottom} vs ${expected.bottom}", abs(actual.bottom - expected.bottom) <= 1f)
+            }
+            assertEquals("top plate lit at boot", 1f, plates.plates[0].look.glass, 0f)
+            assertTrue("lower plates outlined at boot", plates.plates[1].look.line > 0f && plates.plates[2].look.line > 0f)
+            assertEquals("lamp dark on frame 0", 0f, lamp.lit, 0f)
+
+            // Lamp stays centered within 1 px of the mark from frame 0 through the finished picture.
+            val markCenterX = scene.mark.left + 60f * scene.mark.unit
+            assertTrue("frame 0 lamp.x=${lamp.x} vs mark=$markCenterX (priorStep=$priorStep)", abs(lamp.x - markCenterX) <= 1f)
+            var sawLit = false
+            for (step in 1..200) {
+                after(16)
+                if (lamp.lit > 0f) sawLit = true
+                assertTrue("step $step lamp.x=${lamp.x} vs mark=$markCenterX (priorStep=$priorStep)", abs(lamp.x - markCenterX) <= 1f)
+            }
+            assertTrue("lamp turned on during welcome (priorStep=$priorStep)", sawLit && lamp.lit > 0.99f)
+        }
+    }
+
+    /** With reduced motion, the finished picture and centered lamp appear at once. */
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
+    fun reducedMotionShowsFinishedPictureAndCenteredLampAtOnce() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            val a = Mockup.activity()
+            val s = SetupOverlay(a, TestFrames.tablet(a))
+            a.setContentView(s, ViewGroup.LayoutParams(1024, 600))
+            after(16)
+            s.welcome()
+            s.render(offline)
+            Mockup.layout(s, 1024, 600)
+            val scene = SetupEyes.views(s).filterIsInstance<WelcomeScene>().single()
+            val lamp = requireNotNull(SetupEyes.stage(s).lamp)
+            assertTrue("button immediately visible", SetupEyes.sees(s, "Get started"))
+            assertEquals(1f, SetupEyes.button(s, "Get started").alpha, 0f)
+            assertEquals(1f, lamp.lit, 0f)
+            assertTrue("lamp centered at once: ${lamp.x}", abs(lamp.x - (scene.mark.left + 60f * scene.mark.unit)) <= 1f)
+        } finally {
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+    }
+
+    /** Title and button contrast over the welcome lamp is at least 4.5:1. */
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun textOverTheLampMeetsContrastRatio() {
+        Mockup.interFromSources()
+        val a = Mockup.activity()
+        val s = SetupOverlay(a, TestFrames.tablet(a))
+        a.setContentView(s, ViewGroup.LayoutParams(1024, 600))
+        shadowOf(Looper.getMainLooper()).idle()
+        s.welcome(still = true)
+        s.render(offline)
+        Mockup.layout(s, 1024, 600)
+        after(300)
+        assertEquals(1f, SetupEyes.stage(s).lamp!!.lit, 0f)
+        val scene = SetupEyes.views(s).filterIsInstance<WelcomeScene>().single()
+        val headings = SetupEyes.views(scene).filterIsInstance<TextView>().filter { "Glassworks" in it.text }.toList()
+        assertEquals(2, headings.size)
+        val softInk = 0xA6F4F6FA.toInt()
+        val brightInk = 0xFFF4F6FA.toInt()
+        for ((index, label) in headings.withIndex()) {
+            val box = SetupEyes.box(s, label)
+            val bmp = Bitmap.createBitmap(label.width, label.height, Bitmap.Config.ARGB_8888)
+            fun draw() = IntArray(label.width * label.height).also {
+                bmp.eraseColor(Color.TRANSPARENT)
+                s.draw(Canvas(bmp).apply { translate(-box.left.toFloat(), -box.top.toFloat()) })
+                bmp.getPixels(it, 0, label.width, 0, 0, label.width, label.height)
+            }
+            val shown = draw()
+            label.visibility = View.INVISIBLE
+            val backing = draw()
+            label.visibility = View.VISIBLE
+            val ink = if (index == 0) softInk else brightInk
+            var lowest = Double.POSITIVE_INFINITY
+            for (i in shown.indices) {
+                if (shown[i] == backing[i]) continue
+                val blended = Themes.mix(backing[i], ink and 0xFFFFFF or (0xFF shl 24), Color.alpha(ink) / 255f)
+                lowest = minOf(lowest, Themes.contrast(blended, backing[i]))
+            }
+            assertTrue("heading $index contrast $lowest < 4.5", lowest.isFinite() && lowest >= 4.5)
+        }
     }
 }

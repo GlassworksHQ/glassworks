@@ -25,12 +25,125 @@ import kotlin.math.exp
 import kotlin.math.max
 
 /**
+ * Picks which [WelcomeLevel] to start with from pre-start timings (`FULL` and, if needed, `BARE`), and watches real
+ * playback frames to step down or give up if the device still can't hold 30 fps. Pure Kotlin so JVM tests can call it
+ * directly with numbers.
+ *
+ * `WelcomeRenderer.cost()` reads a pixel back after each frame, draining the GPU pipeline synchronously. On a chip where
+ * that check reads right (1x), `cost(L)` matches real playback. On tile-based mobile GPUs like the PX30's Mali-G31, the
+ * readback stall makes `cost(L)` read roughly double real pipelined playback. Subtracting `tBare` from `tFull` cancels
+ * the constant per-frame/readback stall to expose the real pixel-fill slope (`fill`), while `est(L) / 2` bounds fixed-
+ * overhead or CPU-bound slow chips under the 2x readback ceiling. Pre-start picks a conservative first level (preferring
+ * a level too low over a visible surface-resize step-down) and rejects only chips that are hopeless even at 2x inflation;
+ * real playback ([Watch]) decides from there.
+ */
+object WelcomeChoice {
+    /** Full-res direct fit: even if cost() reads 1x, <= 12 ms at the burst peak leaves headroom for 60 fps + compositor. */
+    const val FULL_MS = 12f
+
+    /** GOOD keeps chromatic SPLIT and 64 splinters; require optimistic real cost <= 14 ms to avoid stepping down mid-burst. */
+    const val GOOD_MS = 14f
+
+    /**
+     * LEAN drops SPLIT and halves splinters/specks, so linear scale² interpolation from FULL overstates LEAN by ~20-30%.
+     * Optimistic <= 24 ms keeps 2x-readback chips like the PX30 (18.1-21.5 ms) at 60 fps and 1x chips comfortably over 30.
+     */
+    const val LEAN_MS = 24f
+
+    /**
+     * Hopeless cutoff on BARE: 30 fps is 33.3 ms (~30 ms with compositor). Even if cost() reads double,
+     * tBare > 60 ms means real BARE > 30 ms — hopeless at the cheapest level.
+     */
+    const val HOPELESS_MS = 60f
+
+    /** Playback frame time above which a frame is under 30 fps. */
+    const val SLOW_MS = 34f
+
+    /**
+     * Sustained slow frames before stepping down or giving up: never 1..5 frames (one long GC or burst frame never steps
+     * down), and at most ~400-500 ms even at 10-15 fps (at least 6 slow frames totaling >= 400 ms, or 12 in a row).
+     */
+    const val MIN_SLOW_FRAMES = 6
+    const val MAX_SLOW_FRAMES = 12
+    const val SLOW_WINDOW_MS = 400f
+
+    private val FULL_AREA = WelcomeLevel.FULL.scale * WelcomeLevel.FULL.scale
+    private val BARE_AREA = WelcomeLevel.BARE.scale * WelcomeLevel.BARE.scale
+    private val AREA_SPAN = FULL_AREA - BARE_AREA
+
+    /**
+     * Probes `FULL`, and if `FULL` doesn't fit, probes `BARE`. Returns null if hopeless or if [measure] fails (non-finite
+     * or negative). At most two probes; one on fast chips.
+     */
+    fun choose(measure: (WelcomeLevel) -> Float): WelcomeLevel? {
+        val tFull = measure(WelcomeLevel.FULL)
+        if (!tFull.isFinite() || tFull < 0f) return null
+        if (tFull <= FULL_MS) return WelcomeLevel.FULL
+        val tBare = measure(WelcomeLevel.BARE)
+        if (!tBare.isFinite() || tBare < 0f) return null
+        return pick(tFull, tBare)
+    }
+
+    /** Picks the starting level from measured `(FULL, BARE)` ms, or null if hopeless. */
+    fun pick(tFull: Float, tBare: Float): WelcomeLevel? {
+        if (!tFull.isFinite() || !tBare.isFinite() || tFull < 0f || tBare < 0f) return null
+        if (tFull <= FULL_MS) return WelcomeLevel.FULL
+        if (tBare > HOPELESS_MS) return null
+        if (optimistic(WelcomeLevel.GOOD, tFull, tBare) <= GOOD_MS) return WelcomeLevel.GOOD
+        if (optimistic(WelcomeLevel.LEAN, tFull, tBare) <= LEAN_MS) return WelcomeLevel.LEAN
+        return WelcomeLevel.BARE
+    }
+
+    /** Lowest plausible real frame time (ms) for [level] from measured [tFull] and [tBare]. */
+    fun optimistic(level: WelcomeLevel, tFull: Float, tBare: Float): Float {
+        val delta = max(0f, tFull - tBare)
+        val area = level.scale * level.scale
+        val est = tBare + delta * ((area - BARE_AREA) / AREA_SPAN)
+        val fill = (delta / AREA_SPAN) * area
+        return max(est / 2f, fill)
+    }
+
+    sealed interface Action {
+        data object Keep : Action
+        data class Down(val next: WelcomeLevel) : Action
+        data object GiveUp : Action
+    }
+
+    /** Watches real playback frame intervals, stepping down or giving up if sustained frames fall below 30 fps. */
+    class Watch(initial: WelcomeLevel) {
+        var level: WelcomeLevel = initial
+            private set
+        private var slowFrames = 0
+        private var slowMs = 0f
+
+        fun onFrame(ms: Float): Action {
+            if (!ms.isFinite() || ms <= SLOW_MS) {
+                slowFrames = 0
+                slowMs = 0f
+                return Action.Keep
+            }
+            slowFrames++
+            slowMs += ms
+            val sustained = slowFrames >= MAX_SLOW_FRAMES || (slowFrames >= MIN_SLOW_FRAMES && slowMs >= SLOW_WINDOW_MS)
+            if (!sustained) return Action.Keep
+            slowFrames = 0
+            slowMs = 0f
+            val next = WelcomeLevel.entries.getOrNull(level.ordinal + 1) ?: return Action.GiveUp
+            level = next
+            return Action.Down(next)
+        }
+    }
+}
+
+/**
  * A [WelcomeShow] on screen: a thread of its own with an OpenGL ES 3 context, and the one clock of the scene. The words
  * over it read that clock ([time], [gone]) in their own frames, so a frame that comes late is late for all of it.
  *
- * Before it shows anything it draws its dearest moment out of sight and takes the most a frame has time for
- * ([WelcomeLevel]). That needs no view yet, so [warm] can do it while the app still starts. [start] says when its first
- * picture is on screen, or that this device can't. [free] gives back the context, its pictures and the thread at once. Main thread, but for what runs on its own.
+ * Before it shows anything it draws its dearest moment out of sight and picks a starting [WelcomeLevel] ([WelcomeChoice]).
+ * That needs no view yet, so [warm] can do it while the app still starts. [start] says when its first picture is on screen,
+ * or that this device can't. During playback, [Frames] steps down on sustained slow frames and fires [onTooSlow] if even
+ * the last level can't hold 30 fps. [free] gives back the context, its pictures and the thread at once. Main thread, but
+ * for what runs on its own.
  */
 class WelcomeGlass(context: Context) : TextureView(context), TextureView.SurfaceTextureListener {
     /** Seconds since the boot screen, and since "Get started", below zero before that. */
@@ -49,6 +162,9 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
 
     /** Its surface went while it ran (the window was put away), or takes no more pictures: there's nothing left of it. */
     var onLost: (() -> Unit)? = null
+
+    /** Even the last level couldn't hold 30 fps in playback; its last frame is still on the surface to crossfade out of. */
+    var onTooSlow: (() -> Unit)? = null
 
     /** Why there's no picture of it: a token for the log. */
     @Volatile var why = ""
@@ -171,33 +287,37 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
     /** This device can draw it, at [level]. */
     private var can = false
 
-    /** The most a frame has time for. What one costs says about what the smaller ones will, so the hopeless ones aren't tried. */
+    /** Picks a sensible starting level and rules out hopeless chips in at most two probes ([WelcomeChoice]). */
     private fun choose(layout: WelcomeShow.Layout, width: Int, height: Int): Boolean {
         val from = SystemClock.uptimeMillis()
         motion.layout = layout
         egl.width = width; egl.height = height
         val took = StringBuilder()
-        var a = 0f
-        val levels = asked?.let(::listOf) ?: WelcomeLevel.entries.toList()
-        for (l in levels) {
-            if (work == null) return false
-            if (a * l.scale * l.scale > 2f * FITS_MS && l != levels.last()) continue
-            if (!egl.use(l, l.scale)) { Log.w(TAG, "$l: ${egl.renderer.problem}"); return false }
+        var failed = false
+        fun probe(l: WelcomeLevel): Float {
+            if (work == null) return Float.NaN
+            if (!egl.use(l, l.scale)) { Log.w(TAG, "$l: ${egl.renderer.problem}"); failed = true; return Float.NaN }
             motion.level = l
             motion.at(motion.dearest)
             val ms = egl.renderer.cost(motion, times = 2) { work != null }
             took.append(l).append('=').append(ms).append(' ')
-            a = ms / (l.scale * l.scale)
-            if (asked != null || ms <= FITS_MS || (l == levels.last() && ms <= LEAST_MS)) { level = l; break }
+            return ms
+        }
+        val picked = asked?.let { l -> if (probe(l).isFinite()) l else null } ?: WelcomeChoice.choose(::probe)
+        if (picked != null) {
+            level = picked
+            motion.level = picked
+        } else if (!failed && work != null) {
+            why = "too-slow"
         }
         Log.i(TAG, "a frame at its dearest, ms: $took, draws ${level ?: "none: too slow"}; context ${egl.tookContext} ms, programs ${egl.tookPrograms} ms, level ${SystemClock.uptimeMillis() - from} ms")
-        if (level == null) why = "too-slow"
         return level != null
     }
 
     private fun first(): Boolean {
         motion.layout = layout ?: return false
         val l = level ?: return false
+        motion.level = l
         if (!egl.use(l, 1f)) return false
         motion.at(motion.start)
         return work != null && egl.renderer.draw(motion, 0) && work != null && egl.show()
@@ -211,7 +331,7 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         private var runs = false
         private val took = FloatArray(1_200)
         private var flown = 0
-        private var slow = 0
+        private var watcher: WelcomeChoice.Watch? = null
         private var unshown = 0
 
         fun start() { if (!runs) { runs = true; last = 0L; vsync.postFrameCallback(this) } }
@@ -232,7 +352,10 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             if (leaving) gone = (if (gone < 0f) 0f else gone + step).coerceAtMost(untilGone)
             follow(step)
             val flying = time in motion.busy
-            if (flying && flown < took.size) { took[flown++] = ms; watch(ms) }
+            if (flying && ms > 0f) {
+                if (flown < took.size) took[flown++] = ms
+                if (!watch(ms)) return
+            }
             val l = level ?: return
             if (egl.scale != (if (flying) l.scale else 1f)) egl.use(l, if (flying) l.scale else 1f)
             motion.at(time, gone)
@@ -254,16 +377,30 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
             motion.leanY += (y - motion.leanY) * k
         }
 
-        /** Less of it from here on where a dozen frames in a row came below thirty a second. */
-        private fun watch(ms: Float) {
-            slow = if (ms > SLOW_MS) slow + 1 else 0
-            if (slow < 12 || asked != null) return
-            slow = 0
-            val next = WelcomeLevel.entries.getOrNull((level ?: return).ordinal + 1) ?: return
-            Log.i(TAG, "slower than thirty a second: down to $next")
-            level = next
-            motion.level = next
-            egl.use(next, next.scale)
+        /** Steps down on sustained frames under 30 fps; gives up calmly if even the last level can't hold it. False: stopped. */
+        private fun watch(ms: Float): Boolean {
+            if (asked != null) return true
+            val l = level ?: return false
+            val w = watcher ?: WelcomeChoice.Watch(l).also { watcher = it }
+            return when (val action = w.onFrame(ms)) {
+                WelcomeChoice.Action.Keep -> true
+                is WelcomeChoice.Action.Down -> {
+                    Log.i(TAG, "slower than thirty a second: down to ${action.next}")
+                    level = action.next
+                    motion.level = action.next
+                    egl.use(action.next, action.next.scale)
+                    last = 0L // don't charge the surface-resize frame against the new level
+                    true
+                }
+                WelcomeChoice.Action.GiveUp -> {
+                    Log.i(TAG, "slower than thirty a second at $l: giving up")
+                    why = "too-slow"
+                    playing = false
+                    rest()
+                    main.post { onTooSlow?.invoke() }
+                    false
+                }
+            }
         }
 
         private fun say() {
@@ -396,11 +533,6 @@ class WelcomeGlass(context: Context) : TextureView(context), TextureView.Surface
         const val TAG = "Glassworks.Welcome"
         private const val ES3 = 0x40
         private const val LATE_MS = 4_000L
-
-        /** A frame has 16.6 ms, and the window over it needs some of them. The last level may take longer: never under 30 a second. */
-        private const val FITS_MS = 10.5f
-        private const val LEAST_MS = 26f
-        private const val SLOW_MS = 34f
 
         /** The clock never jumps further than this in one frame. */
         private const val LONGEST = 0.05f
