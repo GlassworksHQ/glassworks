@@ -95,16 +95,19 @@ internal object GroupSpeakersDialog {
 
         /** Half of the 16 px between two rows, which is theirs: their switches' touch targets reach that far. */
         private val gap = ctx.span(0f, 8f)
-        private val list = FractionalColumn(ctx.context).apply {
-            originOffset = {
-                // The first half-gap starts 84 px below the panel top, plus the header's divider.
-                // In a centered dialog the equal space below the list leaves half a pixel either way.
-                val inset = 84f * ctx.dp
-                val free = this@Speakers.height - 2 * inset - CardSurface.borderPx(1f, ctx.dp) - exactHeight
-                val center = if (panel.height == this@Speakers.height || error.visibility == VISIBLE || free < 80f * ctx.dp) 0f else free / 2
-                inset - (ctx.span(0f, 92f) - gap) + (center - Math.round(center))
-            }
+        private val list = DialogColumn(ctx.context)
+
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            super.onLayout(changed, l, t, r, b)
+            // The header and footer are 68 px each. The row owns 8 of the 24 px inside either end.
+            val inset = 84f * ctx.dp
+            val divider = CardSurface.borderPx(1f, ctx.dp)
+            val warning = if (error.visibility == VISIBLE) error.height else 0
+            val free = height - 2 * inset - divider - warning - list.exactHeight
+            val start = if (panel.height == height || free <= 80f * ctx.dp) panel.top.toFloat() else free / 2
+            list.placeFrom(start - panel.top + inset + divider + warning - GeckoSnap.topIn(list, panel))
         }
+
         val rows = LinkedHashMap<String, SpeakerRow>()
 
         private val members = ((ctx.store[entityId]?.attributes?.get("group_members") as? List<*>)?.filterIsInstance<String>() ?: emptyList()).filter { it != entityId }
@@ -228,13 +231,20 @@ internal object GroupSpeakersDialog {
                 (this as? GeckoCutText)?.pageParagraph = true
                 gravity = if (pageRtl(this)) Gravity.RIGHT else Gravity.LEFT
             }
-            val switch = HaSwitchView(ctx, full = true)
+            val switch = HaSwitchView(ctx, full = true, snappedTrack = true)
             private val switchTarget = SwitchTouchTarget()
             private val parts = listOf<View>(icon, LinearLayout(ctx.context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(name, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
                 addView(place, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, switch)
+
+            // The gap is part of the touch target. Its independently rounded halves must not
+            // take height away from a label when the row is remeasured to its snapped height.
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+                setMeasuredDimension(measuredWidth, resolveSize(Math.round(fractionalHeight()), heightMeasureSpec))
+            }
 
             override fun dispatchTouchEvent(ev: MotionEvent): Boolean = switchTarget.dispatch(this, ev) ?: super.dispatchTouchEvent(ev)
 
@@ -282,7 +292,7 @@ internal object GroupSpeakersDialog {
                 place.visibility = if (secondary.isEmpty()) GONE else VISIBLE
                 if (place.text.toString() != secondary) {
                     place.text = secondary
-                    placeHeight = normalLineBox(place, exact = true)
+                    placeHeight = normalLineBox(place, exact = true, keepInk = true)
                 }
                 switch.contentDescription = primary
             }

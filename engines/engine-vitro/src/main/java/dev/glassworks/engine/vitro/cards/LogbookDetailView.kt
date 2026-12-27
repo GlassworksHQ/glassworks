@@ -72,8 +72,7 @@ internal class LogbookDetailView(
     private val shadow = if (wide) DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme)) else null
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
-    private val content = FractionalColumn(ctx.context)
-    private val chainRows = ArrayList<LinearLayout>()
+    private val content = DialogColumn(ctx.context)
     private val drag = if (wide) null else SheetDrag(this, panel, ctx.dp, onClose)
     private var ago: TextView? = null
 
@@ -137,26 +136,28 @@ internal class LogbookDetailView(
         if (now == drawn) return
         drawn = now
         content.removeAllViews()
-        chainRows.clear()
         content.list(factList(facts, settled))
-        if (warn) content.addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.logbook.retrieval_error")) }, below())
+        if (warn) {
+            val alert = HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.logbook.retrieval_error")) }
+            content.addView(alert, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            content.cssMarginAbove(ctx, alert, 16f)
+        }
         if (steps == null && !waiting) return
         content.heading(HaText.ui("ui.dialogs.logbook_detail.what_happened"), on = this, top = 16f)
-        val list = frame()
+        val list = frame(DialogColumn(ctx.context))
         when {
             steps == null -> list.addView(FrameLayout(ctx.context).apply {
                 addView(HaSpinner(ctx, 48f), LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.CENTER))
             }, LinearLayout.LayoutParams(MATCH_PARENT, ctx.px(114f)))
             steps.isEmpty() -> list.addView(text(14f, theme.secondaryTextColor, Inter.REGULAR, HaText.ui("ui.dialogs.logbook_detail.no_known_cause")).apply {
-                val pad = ctx.px(12f)
+                val pad = ctx.span(0f, 12f)
                 setPadding(pad, pad, pad, pad)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             else -> steps.forEachIndexed { i, s -> list.step(s, first = i == 0) }
         }
         content.list(list)
+        content.cssMarginAbove(ctx, list, 4f)
     }
-
-    private fun below() = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = ctx.px(16f) }
 
     private fun header(): View = DialogHeader(ctx).apply {
         addClose(FrameLayout(ctx.context).apply {
@@ -180,7 +181,7 @@ internal class LogbookDetailView(
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    private fun factList(f: LogbookDetailWords.Facts, settled: Boolean): FractionalColumn = frame().apply {
+    private fun factList(f: LogbookDetailWords.Facts, settled: Boolean): FractionalColumn = frame(DialogColumn(ctx.context)).apply {
         row(subject(f), minHeight = 56f, padBlock = 12f)
         // Until it's known what the state was before, the line isn't there: it would change while somebody reads it.
         if (f.state != null) { if (settled) fact(HaText.ui("ui.dialogs.logbook_detail.state"), state(f)) } else if (f.event != null) fact(HaText.ui("ui.dialogs.logbook_detail.event"), text(14f, theme.primaryTextColor, Inter.REGULAR, f.event, end = true))
@@ -206,7 +207,7 @@ internal class LogbookDetailView(
                 setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.REGULAR, 14f)), 0, length, 0)
                 val at = length
                 append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")
-                setSpan(PaddedSpan(ctx.px(4f), theme.color("disabled-color")), at, length, 0)
+                setSpan(PaddedSpan(ctx.span(0f, 4f), theme.color("disabled-color")), at, length, 0)
             }
             append(f.state)
         }
@@ -263,39 +264,62 @@ internal class LogbookDetailView(
                 s.whenSec?.let {
                     line(12f, text(12f, theme.secondaryTextColor, Inter.REGULAR, HaFormat.formatTimeWithMilliseconds((it * 1000).toLong()), end = true).apply { fontFeatureSettings = "tnum" })
                 }
-            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ctx.px(12f) })
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ctx.span(0f, 12f) })
         }
-        chainRows.add(row)
         val holder = if (first) row else LogbookCaret(ctx, theme.dividerColor).apply { addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         row(row, minHeight = 56f, padBlock = 8f, holder)
     }
 
-    /** A frame, a row and the two text columns all have fractional edges. Snap each baseline
-     * just once, from the start of the panel, including when a trace or a date wraps. */
+    /** Place both frames from the same unrounded panel top. The header and bottom padding
+     * occupy 68 and 24 CSS px. A capped panel keeps its actual screen position while scrolling. */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
-        if (chainRows.isEmpty()) return
         val dp = ctx.dp
-        val chain = content.getChildAt(content.childCount - 1) as FractionalColumn
-        val header = headerChromeView.height + (68f * dp - ctx.span(0f, 68f))
-        val headingMargins = 20f * dp - ctx.span(0f, 20f)
-        var top = header + content.exactHeight - content.paddingBottom - chain.exactHeight + headingMargins + line
-        for (row in chainRows) {
-            val height = rowHeight(row, 56f, 8f)
-            for (i in 0 until row.childCount) {
-                val labels = row.getChildAt(i) as? FractionalColumn ?: continue
-                var y = top + (height - labels.exactHeight) / 2
-                val base = GeckoSnap.topIn(labels, panel)
-                for (j in 0 until labels.childCount) {
-                    val label = labels.getChildAt(j) as TextView
-                    val lineAu = GeckoSnap.lineAu(label.paint, dp)
-                    val above = GeckoSnap.baselineInLine(label.paint, lineAu, dp)
-                    label.baselineAt(GeckoSnap.snap(GeckoSnap.au(y, dp) + above, dp) - base)
-                    y += lineAu * label.lineCount.toFloat() / GeckoSnap.perPx(dp)
+        val body = content.exactHeight - content.paddingBottom
+        val free = height - 92f * dp - body
+        val start = when {
+            wide && free >= 80f * dp -> free / 2
+            !wide && free >= maxOf(height * 0.1f, 48f * dp) -> free
+            else -> panel.top.toFloat()
+        }
+        content.placeFrom(start - panel.top + 68f * dp - headerChromeView.height) { child, y, _ ->
+            when (child) {
+                is DialogColumn -> child.placeFrom(y - child.top, ::placeRow)
+                is TextView -> placeLine(child, y)
+            }
+        }
+    }
+
+    private fun placeRow(holder: View, y: Float, height: Float) {
+        val row = if (holder is LogbookCaret) holder.getChildAt(0) else holder
+        if (row !is LinearLayout || row is FractionalColumn) return
+        val middle = y - holder.top + height / 2
+        for (i in 0 until row.childCount) {
+            val child = row.getChildAt(i)
+            when (child) {
+                is TextView -> placeLine(child, middle - child.textSize * GroupedRows.LINE * child.lineCount / 2)
+                is FractionalColumn -> {
+                    var top = middle - child.exactHeight / 2
+                    child.offsetTopAndBottom(Math.round(top) - child.top)
+                    for (j in 0 until child.childCount) {
+                        val label = child.getChildAt(j) as TextView
+                        placeLine(label, top - child.top)
+                        top += label.textSize * GroupedRows.LINE * label.lineCount
+                    }
+                }
+                else -> {
+                    val size = (if (i == 0) 32f else 24f) * ctx.dp
+                    child.layout(child.left, Math.round(middle - size / 2), child.right, Math.round(middle + size / 2))
                 }
             }
-            top += height
         }
+    }
+
+    private fun placeLine(label: TextView, top: Float) {
+        val dp = ctx.dp
+        val above = GeckoSnap.baselineInLine(label.paint, GeckoSnap.lineAu(label.paint, dp), dp)
+        val baseline = GeckoSnap.snap(GeckoSnap.au(top, dp) + above, dp)
+        label.offsetTopAndBottom(baseline - label.drawnBaseline - label.top)
     }
 
     /** `.chain-node`: a round (a run's square, 8 px at the corners) in its color at 15 %, the 18 px icon in it; a person's is their badge. */

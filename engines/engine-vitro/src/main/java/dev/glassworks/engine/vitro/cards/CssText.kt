@@ -89,8 +89,12 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
  * ascent and descent are each rounded up to a px, as GeckoView's are, where Android rounds them: a "▸" at 21 px is 23 over the
  * baseline and 7 under it, not 22 and 6.
  */
-internal fun normalLineBox(tv: TextView, exact: Boolean = false): Float {
-    val (height, above) = normalLineMetrics(tv, exact)
+internal fun normalLineBox(tv: TextView, exact: Boolean = false, keepInk: Boolean = false): Float {
+    val (normal, ascent) = normalLineMetrics(tv, exact)
+    // A fallback's combining marks can extend beyond the ascent reported for its base glyphs.
+    val ink = if (keepInk) android.graphics.Rect().also { tv.paint.getTextBounds(tv.text.toString(), 0, tv.text.length, it) } else null
+    val above = maxOf(ascent, -(ink?.top ?: 0).toFloat())
+    val height = above + maxOf(normal - ascent, (ink?.bottom ?: 0).toFloat())
     val line = height.roundToInt()
     if (tv.minHeight != line) tv.minHeight = line
     // A TextView given only an end keeps itself at the top, and TOP or CENTER_VERTICAL is TOP.
