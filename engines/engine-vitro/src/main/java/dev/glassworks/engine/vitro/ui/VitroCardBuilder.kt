@@ -39,6 +39,7 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.cards.headerText
+import dev.glassworks.engine.vitro.cards.primaryInk
 import dev.glassworks.engine.vitro.cards.titleColor
 import dev.glassworks.engine.vitro.cards.titleSize
 import dev.glassworks.engine.vitro.R
@@ -49,6 +50,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaConfigErrors
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
@@ -211,7 +213,7 @@ private fun CardScope.withCardTheme(override: ResolvedTheme): CardScope {
     val result = if (theme.cardShape.isEmpty() && cardVars.isEmpty()) withTheme(override) else {
         forChild(cardVars - local.keys, cardLayout).withTheme(override.withCardShape(theme.cardShape - local.keys))
     }
-    colors?.let { result.colors = LiveColors(it, local, theme) }
+    colors?.let { result.colors = it.themed(local, theme) }
     return result
 }
 
@@ -221,8 +223,8 @@ private fun VitroView.effectiveTheme(card: CardConfig, ctx: VitroCardContext) =
         if (t === ctx.theme) t else ctx.scope.beside?.clear?.let(t::withoutCardSurface) ?: t
     }
 
-internal fun VitroCardContext.styleVars(vars: Map<String, String> = theme.vars) =
-    if (cardVars.isEmpty()) vars else vars + cardVars
+internal fun VitroCardContext.styleVars() =
+    if (cardVars.isEmpty()) theme.vars else CssVariables(theme.elementInputs, cardVars)
 
 internal fun VitroView.layoutStyle(card: CardConfig, ctx: VitroCardContext): CardModStyle =
     if (cardModStyles(card)) effectiveTheme(card, ctx).let {
@@ -259,7 +261,7 @@ internal fun VitroView.makeCard(
     // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
     val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
-    val set = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.customProperties.isNotEmpty()) stackMod.customProperties - CardShape.RESTORED else stackMod.customProperties
+    val set = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.declarations.isNotEmpty()) stackMod.declarations - CardShape.RESTORED else stackMod.declarations
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
     val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
     val waits = CardCorners.waits(style)
@@ -278,7 +280,7 @@ internal fun VitroView.makeCard(
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
             val inherited = fontCtx.scope.colors
             if (template != null || inherited != null && own.isNotEmpty()) {
-                val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars) }
+                val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars, fontCtx.theme) }
                 it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme)
             }
             it.scope.corners.templated = waits
@@ -286,8 +288,16 @@ internal fun VitroView.makeCard(
         }
     }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
+    // Unlike a plain stack, these wrappers put an ha-card between the view and the child.
+    val insideCard = when (card.type) {
+        "custom:stack-in-card", "custom:vertical-stack-in-card", "custom:mod-card" -> {
+            val text = ctx.primaryInk
+            if (ctx.theme.hostText == text) ctx else VitroCardContext(ctx.session, ctx.scope.withTheme(ctx.theme.copy(hostText = text)))
+        }
+        else -> ctx
+    }
     val childBuilder: CardBuilder = { child ->
-        wrapVisibility(child, buildCard(child, ctx, false, ignoreStackCardMod = card.type == "custom:mod-card"), ctx)
+        wrapVisibility(child, buildCard(child, insideCard, false, ignoreStackCardMod = card.type == "custom:mod-card"), insideCard)
     }
     // The cards built inside this one's build (its children, at any depth through them): a build that fails lets them
     // go, and what they listen to from their build goes with them (#1829 review: an overflow passing up the levels).

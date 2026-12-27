@@ -69,13 +69,4 @@ internal object CardModUnset {
             else space + name + colon + unset + if ("!important" in value) " !important" else ""
         }
     }
-
-    /**
-     * [vars] without the defaults Vitro gives names Home Assistant's page declares nowhere ([ThemeDefaults.ownNames], such as
-     * `--ha-card-background`), where neither the theme nor a card around sets them: a [css] that names one finds nothing.
-     */
-    fun declaredVars(css: String, vars: Map<String, String>, theme: ResolvedTheme): Map<String, String> {
-        val filled = ThemeDefaults.ownNames.filter { it in css && it !in theme.themeDeclared && it in vars && vars[it] == theme.vars[it] }
-        return if (filled.isEmpty()) vars else vars - filled.toSet()
-    }
 }

@@ -58,15 +58,8 @@ internal object ElementThemes {
             if (key !in inherited) parent.pageVar(key)?.let { inherited[key] = it }
         }
         // These are Vitro fallbacks, not actual CSS declarations on the parent.
-        for (key in ThemeDefaults.ownNames) if (key !in parent.themeDeclared) inherited.remove(key)
+        for (key in ThemeDefaults.ownNames) if (!CssVariables.declared(key, parent.themeDeclared)) inherited.remove(key)
         return inherited
-    }
-
-    /** CSS-wide initial hides an inherited name and makes a reference to it take its fallback. */
-    fun invalid(own: Map<String, String>, inherited: Set<String>): Set<String> {
-        val initial = own.filterValues { it.equals("initial", true) }.keys
-        return if (initial.isEmpty()) ThemeResolver.invalidNames(own, inherited)
-            else initial + ThemeResolver.invalidNames(own - initial, inherited - initial)
     }
 
     /** Inherit computed values. In particular a new --primary-text-color cannot recolor an inherited alias. */
@@ -75,19 +68,16 @@ internal object ElementThemes {
         background: String? = null, image: JSONObject? = null, hostText: Int = parent.primaryTextColor,
     ): ResolvedTheme {
         if (local.isEmpty() && background == null && image == null) return parent
-        val inherited = parent.elementInputs + around
+        val inherited = CssVariables(parent.elementInputs, around)
         val own = local.filterValues { !it.equals("inherit", true) && !it.equals("unset", true) }
-        val invalid = invalid(own, inherited.keys)
-        val scope = (inherited + own) - invalid
-        val resolved = inherited.toMutableMap()
-        for ((key, value) in own) {
-            if (key in invalid) resolved.remove(key)
-            else resolved[key] = CssColorFrom.fillIn(ThemeResolver.resolveValue(value, scope, 0))
-        }
+        val computed = CssVariables.cascade(inherited, own).mapValues { CssColorFrom.fillIn(it.value) }
+        val scope = CssVariables(inherited, computed)
+        val resolved = scope.toMutableMap()
         // card-mod looks up the raw stylesheet by the selected name. Only its ordinary variables
         // inherit computed values. Selecting a theme with no sheet clears the old one.
         val sheet = if ("card-mod-theme" in own) own["card-mod-card"] else parent.themeDeclared["card-mod-card"]
         val declared = parent.themeDeclared.mapValuesTo(mutableMapOf()) { parent.vars[it.key] ?: "initial" }
+        declared.putAll(around)
         declared.putAll(own)
         if (sheet == null) {
             declared.remove("card-mod-card")

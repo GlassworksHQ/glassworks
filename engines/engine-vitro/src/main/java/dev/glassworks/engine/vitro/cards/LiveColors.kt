@@ -10,7 +10,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.R
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
-import dev.glassworks.engine.vitro.theme.ElementThemes
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardShape
@@ -32,33 +32,24 @@ internal class LiveColors(
     private val theme: ResolvedTheme? = null,
 ) {
     private var inherited: Map<String, String>? = null
-    private var resolved: Map<String, String> = emptyMap()
+    private lateinit var resolved: CssVariables
 
-    // Compute each alias where it is declared. A child's --brand cannot change the meaning of an
-    // inherited --ink: var(--brand). Children share this snapshot until a declaration above changes.
-    private fun values(): Map<String, String> {
-        val outer = parent?.values() ?: emptyMap()
-        if (inherited === outer) return resolved
-        inherited = outer
-        resolved = when {
-            own.isEmpty() -> outer
-            own.values.none { "var(" in it } -> outer + own
-            else -> {
-                val source = theme?.elementInputs.orEmpty().toMutableMap()
-                for ((key, value) in outer) {
-                    if (value.equals("initial", true)) source.remove(key) else source[key] = value
-                }
-                val invalid = ElementThemes.invalid(own, source.keys)
-                val scope = (source + own) - invalid
-                outer + own.mapValues { (name, raw) ->
-                    if (name in invalid) "initial" else ThemeResolver.resolveValue(raw, scope, 0)
-                }
-            }
+    private fun values(): CssVariables {
+        val outer = parent?.values() ?: theme?.elementInputs.orEmpty()
+        if (inherited !== outer) {
+            inherited = outer
+            resolved = CssVariables(outer, CssVariables.cascade(outer, own))
         }
         return resolved
     }
 
-    operator fun get(name: String): String? = values()[name]
+    // Repeated children commonly use the same theme. Only this read-only layer is shared.
+    // The templates on the children still own separate answers.
+    private var last: LiveColors? = null
+    fun themed(rules: Map<String, String>, base: ResolvedTheme): LiveColors =
+        last?.takeIf { it.own === rules && it.theme === base } ?: LiveColors(this, rules, base).also { last = it }
+
+    operator fun get(name: String): String? = values().local(name)
 
     // A new answer replaces this card's old declarations. Only the surrounding ones still apply.
     fun surrounding() = parent?.values()
@@ -68,8 +59,8 @@ internal class LiveColors(
         val css = view.activeCardCss.orEmpty()
         val live = values()
         val applied = view.cardTheme.cardShape
-        val base = view.cardScope.theme.cardShape
-        if ("var(" in css || CardShape.NAMES.any { applied[it] != (live[it] ?: base[it]) }) {
+        val base = view.cardScope.theme
+        if ("var(" in css || CardShape.NAMES.any { applied[it] != (live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }
@@ -87,19 +78,21 @@ internal class LiveColors(
     }
 }
 
-/** Keep the common case on the theme's already parsed colors. */
+/** A live layer replaces what was known at build time, including when a template withdraws a value. */
+private fun VitroCardContext.localColor(name: String): String? =
+    if (scope.colors == null) cardVars[name] else scope.colors?.get(name)
+
 internal fun VitroCardContext.colorOverride(name: String): Int? {
-    val live = scope.colors
-    val value = (if (live == null) cardVars[name] else live[name]) ?: return null
-    val computed = cssVar(name, value) ?: return null
-    // var() only tries another variable for a missing value. A set value such as "banana"
-    // stops that chain and invalidates color, which inherits the surrounding text color.
-    return CssColors.parse(computed) ?: if (name == "primary-text-color") null else primaryInk
+    val value = localColor(name) ?: return null
+    return cssVarColor(name, value) ?: if (name == "primary-text-color") theme.hostText else primaryInk
 }
 
-/** A component's own color variable comes before its fallback to the surrounding text. */
-internal fun VitroCardContext.componentInk(name: String): Int? =
-    colorOverride(name) ?: theme.vars[name]?.let { cssVarColor(name, it) }
+/** Missing component colors take the component's fallback. An invalid color inherits the surrounding text. */
+internal fun VitroCardContext.componentInk(name: String): Int? {
+    val value = localColor(name) ?: theme.vars[name] ?: return null
+    val computed = cssVar(name, value) ?: return null
+    return CssColors.parse(computed) ?: primaryInk
+}
 
 internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-text-color") ?: theme.primaryTextColor
 internal val VitroCardContext.secondaryInk: Int get() = colorOverride("secondary-text-color") ?: theme.secondaryTextColor

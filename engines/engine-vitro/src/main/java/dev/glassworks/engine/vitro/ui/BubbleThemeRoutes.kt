@@ -60,7 +60,7 @@ internal class ThemedBubbles private constructor(private val cards: List<Themed>
                 theme = next
             }
             val mod = cardModAround(card, theme, if (outer.isEmpty()) theme.vars else theme.vars + outer, inModCard = parent?.type == "custom:mod-card")
-            if (mod.customProperties.isNotEmpty()) outer = outer + mod.customProperties
+            if (mod.declarations.isNotEmpty()) outer = outer + mod.declarations
             parent = card
         }
         // One auto-entities makes gets an entity when it's built; which one makes no difference here ([BubbleLook]).

@@ -66,9 +66,9 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
     fun card(parent: ResolvedTheme, name: String, vars: Map<String, String> = emptyMap()): ResolvedTheme {
         val local = declarations(name)
         if (local.isEmpty()) return parent
-        // hui-view-container sets variables, not color. The card host still inherits the page's text.
+        // hui-view-container sets variables, not color. Only an enclosing ha-card changes the inherited text.
         return cards.getOrPut(CardKey(parent, name, vars)) {
-            ElementThemes.resolve(parent, name, local, vars, hostText = profile.primaryTextColor)
+            ElementThemes.resolve(parent, name, local, vars, hostText = parent.hostText)
         }
     }
 }
