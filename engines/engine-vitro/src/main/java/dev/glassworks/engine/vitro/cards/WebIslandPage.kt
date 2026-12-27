@@ -611,6 +611,35 @@ ${bridgeJs}</script>
     internal fun viewBackdrop(ctx: VitroCardContext): Int? =
         (ctx.theme.background as? dev.glassworks.engine.vitro.theme.ThemeBackground.Solid)?.color?.takeIf { (it ushr 24) == 0xFF }
 
+    private fun under(card: WebIslandCardView, backdrop: Backdrop): Int = backdrop.color
+        ?: backdrop.fills.asReversed().fold(card.cardTheme.backgroundColor or android.graphics.Color.BLACK) { color, fill -> over(fill, color) }
+
+    /**
+     * Gecko clears to the RGB channels even when alpha is zero. Composite onto the same backdrop the page paints.
+     * A gradient starts at its first stop until the page can draw the whole background.
+     */
+    internal fun surfaceColor(card: WebIslandCardView, backdrop: Backdrop, fillViewport: Boolean): Int {
+        val theme = card.cardTheme
+        if (fillViewport) return theme.backgroundColor
+        val under = under(card, backdrop)
+        return if (card.seamless) under else coldColor(card, under)
+    }
+
+    /** With a picture or gradient below the card, leave the fill translucent over the actual dashboard. */
+    internal fun coldColor(card: WebIslandCardView, under: Int): Int {
+        val theme = card.cardTheme
+        fun composite(color: Int, base: Int) = ThemeResolver.over(color, base) ?: base
+        val mod = card.activeCardMod
+        val layers = mod.backgroundLayers ?: if (mod.backgroundColor == null && mod.backgroundGradient == null) theme.cardBackgroundLayers else null
+        // A shorthand with no color explicitly sets transparent. A lone background-image keeps its base.
+        val base = theme.cardBackgroundLayers?.let { it.color ?: 0 } ?: theme.cardBackgroundColor
+        val solid = composite(mod.backgroundColor ?: base, under)
+        if (layers != null) return layers.layers.asReversed().fold(solid) { below, layer ->
+            layer.stops.firstOrNull()?.let { composite(it.color, below) } ?: below
+        }
+        return mod.backgroundGradient?.colors?.firstOrNull()?.let { composite(it, solid) } ?: solid
+    }
+
     /** [top] drawn over the opaque [under], as the browser composites a translucent fill. */
     internal fun over(top: Int, under: Int): Int {
         val a = android.graphics.Color.alpha(top) / 255f

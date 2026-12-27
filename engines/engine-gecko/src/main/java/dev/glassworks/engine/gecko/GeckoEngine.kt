@@ -250,6 +250,7 @@ class GeckoEngine(
         private val host: PageHost,
         private val background: Int,
     ) : Page {
+        private var surfaceColor: Int? = null
         override val view: GeckoView = TypingGeckoView(activity) { host.onTyped() }
             .apply { if (host.clearsKeyboard) onKeyboardCovers { setPadding(0, 0, 0, it) } }
         private val main = Handler(Looper.getMainLooper())
@@ -310,6 +311,7 @@ class GeckoEngine(
             s.setActive(false)
             view.setSession(s)
             view.coverUntilFirstPaint(background)
+            surfaceColor?.let { s.compositorController.setClearColor(it) }
             session = s
         }
 
@@ -403,6 +405,12 @@ class GeckoEngine(
         private var closed = false
 
         override fun setActive(active: Boolean) { session?.setActive(active) }
+
+        override fun setSurfaceColor(color: Int) {
+            if (closed || surfaceColor == color) return
+            surfaceColor = color
+            session?.compositorController?.setClearColor(color)
+        }
 
         override fun close() {
             if (closed) return
