@@ -19,6 +19,7 @@ import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
 import android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.AlarmModesSelect
+import dev.glassworks.engine.hideBars
 import dev.glassworks.engine.vitro.cards.EnterCodeView
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.KeypadGrid
@@ -510,8 +511,12 @@ class HaCodeDialogTest {
         .build()
 
     private fun checkKeyboard(keyboardHeight: Int, useInsets: Boolean = false, barsVisible: Boolean = false, title: Boolean = true) {
-        if (useInsets) activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
-        else activity.window.addFlags(FLAG_FULLSCREEN)
+        if (useInsets) {
+            if (!barsVisible) activity.window.hideBars()
+            activity.hostBarVisibility(status = barsVisible, navigation = barsVisible)
+        } else {
+            activity.window.addFlags(FLAG_FULLSCREEN)
+        }
         val v = codeDialog("text")
         val screen = shadowOf(v.display)
         val h = v.height

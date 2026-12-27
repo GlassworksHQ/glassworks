@@ -206,7 +206,7 @@ data class ViewConfig(
             }
             CardRouter.producedCards(card, perEntity = false).forEach { walk(it.value, theme, card) }
         }
-        CardRouter.viewRoots(this).forEach { walk(it.card, theme) }
+        CardRouter.viewRoots(this).forEach { walk(it.card, null) }
         colors
     }
 
