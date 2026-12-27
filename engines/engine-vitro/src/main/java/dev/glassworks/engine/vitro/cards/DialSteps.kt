@@ -46,6 +46,15 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
 
     fun valueToSend(detaching: Boolean) = target?.takeIf { !detaching || it == pressedTarget }
 
+    /** Drop the whole pending change if either edited end would now be clamped. */
+    fun discardOutside(min: Double, max: Double): Boolean {
+        if (!waiting) return false
+        fun outside(v: Double?) = v != null && v !in min..max
+        if (!outside(target) && !outside(low) && !outside(high)) return false
+        clear()
+        return true
+    }
+
     fun followReport(value: Double?) {
         if (target != null) target = value
     }

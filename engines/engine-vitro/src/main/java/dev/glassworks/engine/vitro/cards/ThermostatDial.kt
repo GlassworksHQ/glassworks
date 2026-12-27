@@ -429,15 +429,11 @@ internal class ThermostatDialView(
 
     /** A changed limit cannot turn a pending press into a different command on close. */
     fun discardOutOfRangeSteps() {
-        if (!steps.waiting) return
-        if (!validLimits || steps.target?.let { it !in min..max } == true ||
-            steps.low?.let { it !in min..max } == true || steps.high?.let { it !in min..max } == true) {
-            steps.clear()
-            if (!dragging && !keyPending) {
-                showTargets()
-                describe()
-                invalidate()
-            }
+        val cleared = if (!validLimits) steps.waiting.also { if (it) steps.clear() } else steps.discardOutside(min, max)
+        if (cleared && !dragging && !keyPending) {
+            showTargets()
+            describe()
+            invalidate()
         }
     }
 
