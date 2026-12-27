@@ -10,7 +10,7 @@ import android.content.SharedPreferences
 import android.os.Looper
 import android.view.ViewGroup
 import dev.glassworks.AdminReceiver
-import dev.glassworks.AppBuild
+import dev.glassworks.platform.AppBuild
 import dev.glassworks.AppComponents
 import dev.glassworks.AppParts
 import dev.glassworks.GlassworksApp
@@ -32,10 +32,11 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.ui.HaToast
 import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.OverlayHost
+import dev.glassworks.PaneOverlay
+import dev.glassworks.device.DeviceHost
 import dev.glassworks.frame.GenericAndroid
 import dev.glassworks.manage.ManagePage
-import dev.glassworks.pane.DeviceHost
-import dev.glassworks.pane.OverlayHost
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneDefinition
 import dev.glassworks.update.ReleaseLine
@@ -71,7 +72,7 @@ class MainActivitySignInApp : Application(), GlassworksApp {
         override val components = AppComponents(MainActivity::class.java, KioskService::class.java, AdminReceiver::class.java, UpdateInstallReceiver::class.java)
         override fun paneDefinitions(context: Context, runtime: GlassworksRuntime, frameDefinitions: List<PaneDefinition>) = emptyList<PaneDefinition>()
         override fun devicePanes(runtime: GlassworksRuntime, host: DeviceHost): List<Pane> = emptyList()
-        override fun overlays(runtime: GlassworksRuntime, host: OverlayHost) = emptyList<dev.glassworks.pane.Overlay>()
+        override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> = emptyList()
         override fun paneFile(context: Context, namespace: String): SharedPreferences = getSharedPreferences("pane_$namespace", MODE_PRIVATE)
         override fun managePage(context: Context, runtime: GlassworksRuntime, signIn: SignInServer, tokens: HaTokenClient, prefs: KioskPrefs): ManagePage = error("unused")
     }
@@ -104,9 +105,12 @@ class MainActivitySignInTest {
     private var controller: ActivityController<MainActivity>? = null
     private var engine: VitroEngine? = null
 
+    private val httpField = HaAuth::class.java.getDeclaredField("http").apply { isAccessible = true }
+    private fun setHaHttp(poster: HttpPoster) = httpField.set(HaAuth, poster)
+
     @Before fun setUp() {
         app = RuntimeEnvironment.getApplication() as MainActivitySignInApp
-        realHttp = HaAuth.http
+        realHttp = httpField.get(HaAuth) as HttpPoster
         realDashboards = HaAuth.dashboardClient
         HaAuth.dashboardClient = { _, _ -> null }
         prefs = KioskPrefs(app)
@@ -130,7 +134,7 @@ class MainActivitySignInTest {
     @After fun tearDown() {
         runCatching { controller?.pause()?.stop()?.destroy() }
         runCatching { engine?.islandServer?.stop() }
-        HaAuth.http = realHttp
+        setHaHttp(realHttp)
         HaAuth.dashboardClient = realDashboards
         server.shutdown()
     }
@@ -153,7 +157,7 @@ class MainActivitySignInTest {
     @Test fun productionAuthListenerHandlesStartRestoreReplacementAndSignOut() {
         val holdBRefresh = AtomicReference<CountDownLatch?>(null)
         val bRefreshStarted = AtomicReference<CountDownLatch?>(null)
-        HaAuth.http = object : HttpPoster {
+        setHaHttp(object : HttpPoster {
             override fun postForm(url: String, body: String): Pair<Int, String> {
                 if (url.endsWith("/auth/revoke")) return 200 to ""
                 return when {
@@ -167,7 +171,7 @@ class MainActivitySignInTest {
                 }
             }
             override fun get(url: String, maxBytes: Int) = -1 to ""
-        }
+        })
         server.acceptedTokens = setOf("tok-A", "tok-B")
         val authA = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A")
         val authB = StoredAuth(base, "http://192.0.2.20:8099/", "rt-B")

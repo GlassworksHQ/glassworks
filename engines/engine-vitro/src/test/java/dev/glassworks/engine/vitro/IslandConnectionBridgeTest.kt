@@ -345,7 +345,7 @@ class IslandConnectionBridgeTest {
             },
             currentSignIn = { currentGen },
         )
-        val ctx = VitroCardContext(session, dev.glassworks.engine.vitro.ui.CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true)))
+        val ctx = VitroCardContext(session, dev.glassworks.engine.vitro.ui.CardScope(activity, ThemeResolver.resolve(ThemeCatalog(), true), dev.glassworks.engine.vitro.ui.ViewBuildTag(emptyList())))
         val view = WebIslandCardView(ctx, card())
         activity.setContentView(view)
         idle()

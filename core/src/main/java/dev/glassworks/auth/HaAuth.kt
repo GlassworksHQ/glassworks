@@ -187,7 +187,7 @@ object HaAuth {
      * ([movedAway]), although the old sign-in is still stored (#467).
      */
     val signedIn: Boolean get() = stored != null
-    internal val signInGeneration: Long get() = cache.generation()
+    val signInGeneration: Long get() = cache.generation()
 
     /** The HA base URL the stored token belongs to, if a sign-in is stored (also after a move). */
     val signedInBase: String? get() = if (::prefs.isInitialized) prefs.auth?.haBase else null
@@ -937,13 +937,20 @@ object HaAuth {
                 }
                 is TokenResult.Error -> {
                     AuthLog.w("token refresh failed: ${r.code} (${r.httpStatus})")
-                    val current = synchronized(homeLock) { stillHome(home) && cache.generation() == epoch }
-                    if (!current) {
+                    val (here, sameEpoch) = synchronized(homeLock) { stillHome(home) to (cache.generation() == epoch) }
+                    if (here && !sameEpoch) {
                         done(Access.Failed("sign_in_changed", signedOut = false, signIn = epoch))
                         return@onAuthThread
                     }
                     val refused = r.isRevoked || (r.code == "invalid_request" && r.httpStatus == 400)
-                    if (refused && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
+                    if (!here && home != null) {
+                        // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
+                        // server refused it, clear only that background home's sign-in and never report signedOut for the open one.
+                        if (refused && !takenOut(home, signIn.haBase) && !notThere(home, signIn, r.code) && proves(home, signIn.haBase)) {
+                            clearHome(home, signIn)
+                        }
+                        done(ANOTHER_HOME)
+                    } else if (refused && home != null && (takenOut(home, signIn.haBase) || notThere(home, signIn, r.code))) {
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (refused && home != null && !proves(home, signIn.haBase)) {
                         // Over http nothing proves who answered: a phone is also in other houses, where another Home
