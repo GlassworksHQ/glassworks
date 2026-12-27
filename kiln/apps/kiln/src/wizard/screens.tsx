@@ -959,7 +959,11 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
     else session.retryConnection();
   };
   const driverGuide = frame?.help?.drivers ?? help?.drivers;
-  const undoGuide = frame?.help?.undo ?? help?.undo;
+  // The frame's own command for restoring by hand sits in More help: open it there, and take the focus along.
+  const byHandRef = useRef<HTMLParagraphElement>(null);
+  const [byHand, setByHand] = useState(0);
+  useEffect(() => { if (byHand) byHandRef.current?.focus(); }, [byHand]);
+  const showByHand = () => { setOpen(true); setByHand((n) => n + 1); };
   const proveOriginal = canProveOriginal(frame?.recipe ? { recipe: frame.recipe } : undefined);
   return (
     <section className="card err" aria-labelledby="h" role="alert">
@@ -967,7 +971,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <i className={`${x.dot} ${x.dotBad}`} aria-hidden="true" />
         {advice.connectNotFound ? t('failure.eyebrow.notPicked') : s.flow === 'undo' ? t('image.undo.error.title') : t('failure.eyebrow.stopped')}
       </p>
-      <h2 id="h">{tx(f.title)}</h2>
+      <h2 id="h">{advice.title}</h2>
       {advice.connectNotFound && f.happened ? (
         <>
           <p className="lede" role="status">{advice.happened}</p>
@@ -1044,16 +1048,12 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
                 <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseAnotherBackup')}</button>
               ) : advice.primaryAction === 'choose-undo' ? (
                 <button type="button" className="btn ember" onClick={() => { void session.undo(); }}>{t('failure.chooseRestoreOption')}</button>
-              ) : advice.primaryAction === 'manual-guide' ? (
-                undoGuide
-                  ? <a className="btn ember" href={undoGuide} target="_blank" rel="noopener">{t('undo.check.guide')}</a>
-                  : <Link className="btn ember" href="/">{t('done.backToKiln')}</Link>
+              ) : advice.primaryAction === 'by-hand' ? (
+                <button type="button" className="btn ember" onClick={showByHand}>{t('failure.byHand')}</button>
               ) : (
                 <button type="button" className="btn ember" onClick={retry}>{t('common.tryAgain')}</button>
               )}
-              {advice.secondaryGuide && undoGuide && (
-                <a className="btn ghost" href={undoGuide} target="_blank" rel="noopener">{t('undo.check.guide')}</a>
-              )}
+              {advice.secondaryByHand && <button type="button" className="btn ghost" onClick={showByHand}>{t('failure.byHand')}</button>}
               {advice.secondaryRetry && <button type="button" className="btn ghost" onClick={retry}>{t('common.tryAgain')}</button>}
               {advice.secondaryUndo && <button type="button" className="btn ghost" onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>}
             </span>
@@ -1062,10 +1062,10 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
         <Collapsible.Content className="more">
           <ol className="tips">{advice.tips.map(([b, tip]) => <li key={b}><b>{b}</b> {tip}</li>)}</ol>
           {f.raw && <pre className="raw">{f.raw}</pre>}
-          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'manual-guide' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
+          {help && !f.wrote && session.canUndo && advice.primaryAction !== 'by-hand' && advice.primaryAction !== 'choose-backup' && advice.primaryAction !== 'choose-undo' && (
             <button type="button" className={`link ${x.moreUndo}`} onClick={() => { void session.undo(); }}>{t('common.undoWithBackup')}</button>
           )}
-          {help && <p className="small">{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
+          {help && <p className="small" ref={byHandRef} tabIndex={-1}>{rich(t, 'failure.cli', { cli: <code>{help.undoCli}</code>, guide: <a className="link" href={help.undo} target="_blank" rel="noopener">{t('failure.cli.guide')}</a> })}</p>}
           <TechLog s={s} />
         </Collapsible.Content>
       </Collapsible.Root>

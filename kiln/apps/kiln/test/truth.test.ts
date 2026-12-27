@@ -1,5 +1,7 @@
 // Table-driven truth tests across every wizard frame kind: FEL, XL (loader without checkpoint),
 // RockUSB with checkpoint (X1i), X2i, NSPanel 120, Mirror 1.1 (UART), and USB/image frame (no flash frame).
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { translator, type Catalog } from '@glassworks/i18n';
 import { BackupRefused, WipeFailed, WipeRefused } from '@glassworks/kiln-core';
@@ -230,7 +232,7 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     );
     const advUnlocked = failureAdvice(undoUnlocked, 'win', xlFrame, t, tx, true);
     expect(advUnlocked.primaryAction).toBe('choose-backup');
-    expect(advUnlocked.secondaryGuide).toBe(true);
+    expect(advUnlocked.secondaryByHand).toBe(true);
     expect(advUnlocked.secondaryRetry).toBe(false);
     expect(advUnlocked.fix).toContain('first install');
     expect(advUnlocked.fix).not.toContain('use Undo with your saved backup');
@@ -242,10 +244,10 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
       { type: 'fail', failure: explain(new BackupRefused('missing boot'), 3, 'maybe', false, undefined, 2) },
     );
     const advLocked = failureAdvice(undoLocked, 'win', xlFrame, t, tx, true);
-    expect(advLocked.primaryAction).toBe('manual-guide');
+    expect(advLocked.primaryAction).toBe('by-hand');
     expect(advLocked.secondaryRetry).toBe(false);
     expect(advLocked.secondaryUndo).toBe(false);
-    expect(advLocked.fix).toContain('manual restore guide');
+    expect(advLocked.fix).toContain('restore the panel by hand');
 
     const installCheckpoint = run(
       initial('install'),
@@ -256,6 +258,49 @@ describe('truth.ts: failureAdvice across loader writes, serial refusals, and mac
     expect(advInstall.primaryAction).toBe('retry');
     expect(advInstall.fix).toContain('try again');
     expect(advInstall.fix).not.toContain('first install');
+  });
+
+  it('a loader copy that fails its check is never blamed on the backup to restore, on Undo either, even with the apps given back', () => {
+    for (const reason of LOADER_COPY_REASONS) {
+      for (const locked of [false, true]) {
+        const s = run(
+          initial('undo'),
+          { type: 'undo', patch: { locked, ready: true } },
+          { type: 'start', flow: 'undo', now: 0 },
+          { type: 'fail', failure: explain(new BackupRefused(reason), 3, 'none', false, undefined, 2) },
+        );
+        const adv = failureAdvice(s, 'win', xlFrame, t, tx, true);
+        expect(adv.title).toBe('Kiln couldn’t save a copy of the panel’s loader');
+        expect(adv.primaryAction).toBe('retry');
+        expect(adv.secondaryByHand).toBe(false);
+        expect(adv.fix).toBe('Put the panel back into recovery mode and try again.');
+      }
+    }
+    // The engine says it in words only: every refusal it raises before the loader's write ends the same way, no other one does.
+    const engine = readFileSync(fileURLToPath(new URL('../../../packages/kiln-core/src/flow.ts', import.meta.url)), 'utf8');
+    const [before, after] = engine.split('await this.recipe.fel.boot(');
+    const said = (src: string) => [...src.matchAll(/new BackupRefused\((['"`])(.*?)\1\)/g)].map((m) => m[2]!);
+    expect(said(before!)).toEqual(LOADER_COPY_REASONS);
+    expect(said(after!).length).toBeGreaterThan(2);
+    for (const reason of said(after!)) expect(reason).not.toMatch(/Nothing was written\.$/);
+  });
+
+  it('a backup taken after an earlier install never counts as the way back', () => {
+    const patched = { id: 'b-2', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1, sha256: 'b' }] };
+    const base = initial('install');
+    const failure = explain(new Error('transfer error'), 2, 'verified');
+    // reinstalled earlier; this time only the loader was written
+    const earlier = failureAdvice({ ...base, backup: patched, failure }, 'win', xlFrame, t, tx, true);
+    expect(earlier.primaryAction).toBe('retry');
+    expect(earlier.secondaryUndo).toBe(true);
+    expect(earlier.fix).toContain('No full backup was saved from this attempt');
+    // reinstalled now: the copy exists, but it isn't one Undo takes
+    const now = failureAdvice({ ...base, backup: patched, backupSavedThisRun: true, failure }, 'win', s1PlusFrame, t, tx, true);
+    expect(now.primaryAction).toBe('retry');
+    expect(now.secondaryUndo).toBe(true);
+    expect(now.fix).toContain('can’t undo the install');
+    expect(now.fix).not.toContain('No full backup was saved');
+    expect(now.tips.map(([title]) => title)).toContain('This backup can’t be used to restore.');
   });
 
   it('WipeRefused leads back to choosing Undo depth instead of looping Try again; WipeFailed keeps its own instructions', () => {
@@ -312,11 +357,19 @@ function makeI18n(lang: string) {
   return { t: tFn, tx: txFn };
 }
 
+/** What kiln-core's bootFromFel says when the copy of the panel's own loader fails its check. */
+const LOADER_COPY_REASONS = [
+  'Cannot verify browser storage. Nothing was written.',
+  'Empty loader backup. Nothing was written.',
+  'The saved loader does not match the panel. Nothing was written.',
+];
+
 describe('truth.ts: exhaustive rule table across every failure × flow × written × earlier × backup × frame × OS × 9 languages (twice)', () => {
   const FAILURE_CASES: { id: string; error: () => unknown; atPick?: boolean; installed?: boolean }[] = [
     { id: 'wipeRefused', error: () => new WipeRefused('boot-recovery') },
     { id: 'wipeFailed', error: () => new WipeFailed('transfer error') },
     { id: 'backupRefused', error: () => new BackupRefused('missing boot') },
+    { id: 'loaderCopy', error: () => new BackupRefused('The saved loader does not match the panel. Nothing was written.') },
     { id: 'denied', error: () => new DOMException('Access denied.', 'SecurityError'), atPick: true },
     { id: 'claimed', error: () => new DOMException('Unable to claim interface.', 'NetworkError'), atPick: true },
     { id: 'notFound', error: () => new DOMException('No device selected.', 'NotFoundError'), atPick: true },
@@ -335,191 +388,209 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
   const FLOWS: Flow[] = ['install', 'undo'];
   const WRITTENS: Written[] = ['none', 'maybe', 'verified'];
   const EARLIERS: (Changed | undefined)[] = [undefined, 'unknown', 'written', 'apps'];
-  const BACKUPS = ['none', 'checkpoint', 'full-this-run', 'full-earlier'] as const;
+  const BACKUPS = ['none', 'checkpoint', 'full-this-run', 'full-earlier', 'patched-this-run', 'patched-earlier'] as const;
   const OSS: ClientOs[] = ['win', 'linux', 'mac', 'cros', 'other'];
   const LANGS = Object.keys(CATALOGS);
   const I18N = Object.fromEntries(LANGS.map((l) => [l, makeI18n(l)]));
 
   const CHECKPOINT_BACKUP = { id: 'cp-1', created: '', checkpoint: true, bootWasPatched: false, files: [{ part: 'uboot', size: 1024, sha256: 'a' }] };
+  const PATCHED_BACKUP = { id: 'patched-1', created: '', bootWasPatched: true, files: [{ part: 'boot', size: 1024, sha256: 'c' }] };
   const FULL_BACKUP = { id: 'full-1', created: '', bootWasPatched: false, files: [{ part: 'boot', size: 1024, sha256: 'b' }] };
 
-  it('enforces all truth, safety, recovery, announcement, idempotency, and translation invariants across all combinations', () => {
+  // One test per failure: each stays quick on a busy machine, and a break names its failure.
+  it.each(FAILURE_CASES)('$id: truth, safety, way back, announcement and translations hold in every combination', (fc) => {
     const violations: string[] = [];
     const enNotFoundFix = enCat['explain.notFound.fix'];
     let checked = 0;
 
-    for (const fc of FAILURE_CASES) {
-      for (const flow of FLOWS) {
-        const pickAt = flow === 'undo' ? 2 : 1;
-        const at = fc.installed ? 3 : fc.atPick ? pickAt : pickAt + 1;
-        for (const written of WRITTENS) {
-          for (const earlier of EARLIERS) {
-            const failure = explain(fc.error(), at, written, Boolean(fc.installed), earlier, pickAt);
-            const earlierOnly = (earlier === 'written' || earlier === 'apps') && written === 'none' && !fc.installed;
+    for (const flow of FLOWS) {
+      const pickAt = flow === 'undo' ? 2 : 1;
+      const at = fc.installed ? 3 : fc.atPick ? pickAt : pickAt + 1;
+      for (const written of WRITTENS) {
+        for (const earlier of EARLIERS) {
+          const failure = explain(fc.error(), at, written, Boolean(fc.installed), earlier, pickAt);
+          const earlierOnly = (earlier === 'written' || earlier === 'apps') && written === 'none' && !fc.installed;
 
-            for (const backupKind of BACKUPS) {
-              const undoVariants = fc.id === 'backupRefused' && flow === 'undo' ? [false, true] : [false];
-              for (const locked of undoVariants) {
-                const state: WizardState = {
-                  ...initial(flow),
-                  screen: 'error',
-                  flow,
-                  changed: earlier,
-                  wrote: written === 'verified',
-                  touched: written !== 'none',
-                  backup: backupKind === 'checkpoint' ? CHECKPOINT_BACKUP : backupKind === 'none' ? undefined : FULL_BACKUP,
-                  backupSavedThisRun: backupKind === 'full-this-run',
-                  undo: {
-                    ...initial(flow).undo,
-                    ready: flow === 'undo' && (backupKind === 'full-this-run' || backupKind === 'full-earlier'),
-                    locked,
-                  },
-                  failure,
-                };
+          for (const backupKind of BACKUPS) {
+            const undoVariants = fc.id === 'backupRefused' && flow === 'undo' ? [false, true] : [false];
+            for (const locked of undoVariants) {
+              const state: WizardState = {
+                ...initial(flow),
+                screen: 'error',
+                flow,
+                changed: earlier,
+                wrote: written === 'verified',
+                touched: written !== 'none',
+                backup: backupKind === 'checkpoint' ? CHECKPOINT_BACKUP : backupKind === 'none' ? undefined
+                  : backupKind.startsWith('patched') ? PATCHED_BACKUP : FULL_BACKUP,
+                backupSavedThisRun: backupKind.endsWith('this-run'),
+                undo: {
+                  ...initial(flow).undo,
+                  ready: flow === 'undo' && (backupKind === 'full-this-run' || backupKind === 'full-earlier'),
+                  locked,
+                },
+                failure,
+              };
 
-                for (const fr of FRAMES) {
-                  const frame = fr.frame;
-                  const backupKnown = backupKind === 'full-this-run'
-                    || backupKind === 'full-earlier'
-                    || Boolean(earlierOnly && !fr.writesLoader);
-                  const isSerialRefusal = Boolean(fr.uart && at === pickAt && (fc.id === 'denied' || fc.id === 'claimed' || fc.id === 'otherProgram'));
+              for (const fr of FRAMES) {
+                const frame = fr.frame;
+                const backupKnown = backupKind === 'full-this-run'
+                  || backupKind === 'full-earlier'
+                  || Boolean(earlierOnly && !fr.writesLoader && !backupKind.startsWith('patched'));
+                const isSerialRefusal = Boolean(fr.uart && at === pickAt && (fc.id === 'denied' || fc.id === 'claimed' || fc.id === 'otherProgram'));
 
-                  for (const os of OSS) {
-                    const enFirst = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
-                    const enSecond = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
-                    const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|lock=${locked}|${fr.label}|${os}`;
+                for (const os of OSS) {
+                  const enFirst = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
+                  const enSecond = failureAdvice(state, os, frame, I18N.en!.t, I18N.en!.tx, true);
+                  const ctx = `${fc.id}|${flow}|w=${written}|e=${earlier ?? 'none'}|b=${backupKind}|lock=${locked}|${fr.label}|${os}`;
 
-                    // Idempotency in English
-                    if (enFirst.fix !== enSecond.fix || enFirst.announceBody !== enSecond.announceBody || enFirst.primaryAction !== enSecond.primaryAction) {
-                      violations.push(`[en-idempotency] ${ctx}`);
-                    }
-
-                    // Rule: refused backup or reset never leads back to the same choice
-                    if (fc.id === 'backupRefused') {
-                      if (flow === 'undo') {
-                        const want = locked ? 'manual-guide' : 'choose-backup';
-                        if (enFirst.primaryAction !== want || enFirst.secondaryRetry || enFirst.secondaryUndo) {
-                          violations.push(`[backupRefused-undo-loop] ${ctx}: action=${enFirst.primaryAction}`);
-                        }
-                      } else if (enFirst.primaryAction !== 'retry') {
-                        violations.push(`[backupRefused-install-action] ${ctx}: action=${enFirst.primaryAction}`);
-                      }
-                    }
-                    if (fc.id === 'wipeRefused') {
-                      if (enFirst.primaryAction !== 'choose-undo' || enFirst.secondaryRetry) {
-                        violations.push(`[wipeRefused-loop] ${ctx}: action=${enFirst.primaryAction}`);
-                      }
-                    }
-
-                    // Rule: where something was written, a way back or clear next step is always on screen
-                    if (failure.wrote && (!enFirst.fix.trim() || !enFirst.announceBody.trim())) {
-                      violations.push(`[written-no-next-step] ${ctx}`);
-                    }
-
-                    // Rule: no advice names an unhedged saved backup when none is known
-                    if (!backupKnown) {
-                      if (/saved backup|Then use Undo with your backup/i.test(enFirst.fix)) {
-                        violations.push(`[unbacked-fix] ${ctx}: ${enFirst.fix}`);
-                      }
-                      for (const [, tipBody] of enFirst.tips) {
-                        if (/restore your saved backup|If a saved backup is still readable/i.test(tipBody)) {
-                          violations.push(`[unbacked-tip] ${ctx}: ${tipBody}`);
-                        }
-                      }
-                    }
-
-                    // Rule: no WinUSB where a serial port was refused
-                    if (isSerialRefusal) {
-                      if (/WinUSB|Zadig/i.test(enFirst.fix) || /WinUSB|Zadig/i.test(enFirst.driver ?? '') || /WinUSB|Zadig/i.test(enFirst.announceBody)) {
-                        violations.push(`[serial-winusb] ${ctx}: fix=${enFirst.fix} driver=${enFirst.driver ?? ''}`);
-                      }
-                      if (enFirst.tips.some(([, body]) => body === enCat['explain.tips.clean.driver.body'])) {
-                        violations.push(`[serial-winusb-tip] ${ctx}`);
-                      }
-                    }
-
-                    // Rule: an undo that wrote something says so, and never calls it the new software; an install keeps explain's words
-                    if (flow === 'undo' && !fc.installed ? /new software/i.test(enFirst.happened) || !enFirst.happened : enFirst.happened !== failure.happened) {
-                      violations.push(`[happened] ${ctx}: ${enFirst.happened}`);
-                    }
-
-                    // Rule: screen fix text === announced fix text
-                    if (enFirst.connectNotFound) {
-                      const expectedAnnounce = `${enFirst.happened} ${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
-                      if (enFirst.announceBody !== expectedAnnounce) {
-                        violations.push(`[en-announce-notfound] ${ctx}`);
-                      }
-                    } else if (failure.happened) {
-                      const expectedAnnounce = `${enFirst.happened} ${enFirst.fix}`.trim();
-                      if (enFirst.announceBody !== expectedAnnounce) {
-                        violations.push(`[en-announce-mismatch] ${ctx}`);
-                      }
-                    }
-
-                    // Evaluate TWICE in every non-English catalog across all 5 OSes (full Cartesian product)
-                    for (const lang of LANGS.slice(1)) {
-                      const { t: lt, tx: ltx } = I18N[lang]!;
-                      const first = failureAdvice(state, os, frame, lt, ltx, true);
-                      const second = failureAdvice(state, os, frame, lt, ltx, true);
-                      checked++;
-
-                      // Second evaluation === first
-                      if (
-                        first.fix !== second.fix
-                        || first.announceBody !== second.announceBody
-                        || first.primaryAction !== second.primaryAction
-                        || first.tips.length !== second.tips.length
-                        || first.tips.some(([a, b], i) => a !== second.tips[i]![0] || b !== second.tips[i]![1])
-                      ) {
-                        violations.push(`[${lang}-idempotency] ${ctx}`);
-                      }
-
-                      // Screen fix === announced fix in every language
-                      if (!first.connectNotFound && failure.happened) {
-                        const expAnn = `${first.happened} ${first.fix}`.trim();
-                        if (first.announceBody !== expAnn) {
-                          violations.push(`[${lang}-announce-mismatch] ${ctx}`);
-                        }
-                      }
-
-                      if (first.happened && first.happened === enFirst.happened) {
-                        violations.push(`[${lang}-english-happened] ${ctx}: ${first.happened}`);
-                      }
-
-                      // No unbacked saved-backup key in translated catalogs
-                      if (!backupKnown) {
-                        if (first.fix === lt('explain.fix.undo')) {
-                          violations.push(`[${lang}-unbacked-fix] ${ctx}`);
-                        }
-                        if (first.tips.some(([, body]) => body === lt('explain.tips.written.recovery.body') || body === lt('explain.tips.written.backup.body'))) {
-                          violations.push(`[${lang}-unbacked-tip] ${ctx}`);
-                        }
-                      }
-
-                      // No English sentence leaking into a translated catalog (including nested thenUndo fix!)
-                      if (first.fix && first.fix === enFirst.fix) {
-                        violations.push(`[${lang}-english-fix] ${ctx}: ${first.fix}`);
-                      }
-                      if (first.fix.includes(enNotFoundFix)) {
-                        violations.push(`[${lang}-english-nested-fix] ${ctx}: ${first.fix}`);
-                      }
-                      if (!first.connectNotFound && first.announceBody && first.announceBody === enFirst.announceBody) {
-                        violations.push(`[${lang}-english-announce] ${ctx}`);
-                      }
-                      if (first.connectNotFound) {
-                        if (first.notFoundSteps.step1 === enFirst.notFoundSteps.step1 || first.notFoundSteps.step2 === enFirst.notFoundSteps.step2) {
-                          violations.push(`[${lang}-english-notfound-step] ${ctx}`);
-                        }
-                      }
-                      for (let i = 0; i < first.tips.length; i++) {
-                        if (first.tips[i]![0] === enFirst.tips[i]![0] || first.tips[i]![1] === enFirst.tips[i]![1]) {
-                          violations.push(`[${lang}-english-tip] ${ctx}: ${first.tips[i]![0]}`);
-                        }
-                      }
-                    }
-
-                    if (violations.length > 20) break;
+                  // Idempotency in English
+                  if (enFirst.fix !== enSecond.fix || enFirst.announceBody !== enSecond.announceBody || enFirst.primaryAction !== enSecond.primaryAction) {
+                    violations.push(`[en-idempotency] ${ctx}`);
                   }
+
+                  // Rule: refused backup or reset never leads back to the same choice
+                  if (fc.id === 'backupRefused') {
+                    if (flow === 'undo') {
+                      const want = locked ? 'by-hand' : 'choose-backup';
+                      if (enFirst.primaryAction !== want || enFirst.secondaryRetry || enFirst.secondaryUndo) {
+                        violations.push(`[backupRefused-undo-loop] ${ctx}: action=${enFirst.primaryAction}`);
+                      }
+                    } else if (enFirst.primaryAction !== 'retry') {
+                      violations.push(`[backupRefused-install-action] ${ctx}: action=${enFirst.primaryAction}`);
+                    }
+                  }
+                  if (fc.id === 'wipeRefused') {
+                    if (enFirst.primaryAction !== 'choose-undo' || enFirst.secondaryRetry) {
+                      violations.push(`[wipeRefused-loop] ${ctx}: action=${enFirst.primaryAction}`);
+                    }
+                  }
+
+                  // Rule: where something was written, a way back or clear next step is always on screen
+                  if (failure.wrote && (!enFirst.fix.trim() || !enFirst.announceBody.trim())) {
+                    violations.push(`[written-no-next-step] ${ctx}`);
+                  }
+
+                  // Rule: no advice names an unhedged saved backup when none is known
+                  if (!backupKnown) {
+                    if (/saved backup|Then use Undo with your backup/i.test(enFirst.fix)) {
+                      violations.push(`[unbacked-fix] ${ctx}: ${enFirst.fix}`);
+                    }
+                    for (const [, tipBody] of enFirst.tips) {
+                      if (/restore your saved backup|If a saved backup is still readable/i.test(tipBody)) {
+                        violations.push(`[unbacked-tip] ${ctx}: ${tipBody}`);
+                      }
+                    }
+                  }
+
+                  // Rule: no WinUSB where a serial port was refused
+                  if (isSerialRefusal) {
+                    if (/WinUSB|Zadig/i.test(enFirst.fix) || /WinUSB|Zadig/i.test(enFirst.driver ?? '') || /WinUSB|Zadig/i.test(enFirst.announceBody)) {
+                      violations.push(`[serial-winusb] ${ctx}: fix=${enFirst.fix} driver=${enFirst.driver ?? ''}`);
+                    }
+                    if (enFirst.tips.some(([, body]) => body === enCat['explain.tips.clean.driver.body'])) {
+                      violations.push(`[serial-winusb-tip] ${ctx}`);
+                    }
+                  }
+
+                  // Rule: a refused loader copy isn't about the backup to restore: try again, in every state
+                  if (fc.id === 'loaderCopy' && (enFirst.primaryAction !== 'retry' || enFirst.secondaryByHand || /backup/i.test(enFirst.title) || (flow === 'undo' && /first install/i.test(enFirst.fix)))) {
+                    violations.push(`[loader-copy] ${ctx}: ${enFirst.title} ${enFirst.primaryAction} ${enFirst.fix}`);
+                  }
+
+                  // Rule: an undo that wrote says only that writing began: what is verified may be the temporary loader, already
+                  // put back. Everything else keeps explain's own words.
+                  const wroteInUndo = flow === 'undo' && !fc.installed && written !== 'none' && fc.id !== 'wipeRefused' && fc.id !== 'wipeFailed';
+                  const wantHappened = !wroteInUndo ? failure.happened
+                    : written === 'verified' ? 'Kiln had already started writing to the panel.' : 'Kiln may have started writing to the panel.';
+                  if (enFirst.happened !== wantHappened) {
+                    violations.push(`[happened] ${ctx}: ${enFirst.happened}`);
+                  }
+
+                  // Rule: screen fix text === announced fix text
+                  if (enFirst.connectNotFound) {
+                    const expectedAnnounce = `${enFirst.happened} ${enFirst.notFoundSteps.step1} ${enFirst.notFoundSteps.step2} ${enFirst.notFoundSteps.step3}`.trim();
+                    if (enFirst.announceBody !== expectedAnnounce) {
+                      violations.push(`[en-announce-notfound] ${ctx}`);
+                    }
+                  } else if (failure.happened) {
+                    const expectedAnnounce = `${enFirst.happened} ${enFirst.fix}`.trim();
+                    if (enFirst.announceBody !== expectedAnnounce) {
+                      violations.push(`[en-announce-mismatch] ${ctx}`);
+                    }
+                  }
+
+                  // Without connection advice nothing depends on the computer's system, so the translations need one system there
+                  if (!failure.connectHelp && os !== OSS[0]) {
+                    const same = failureAdvice(state, OSS[0]!, frame, I18N.en!.t, I18N.en!.tx, true);
+                    if (same.announceBody !== enFirst.announceBody || same.primaryAction !== enFirst.primaryAction || same.driver !== enFirst.driver || same.tips.join() !== enFirst.tips.join()) {
+                      violations.push(`[os-dependent] ${ctx}`);
+                    }
+                    continue;
+                  }
+
+                  // Evaluate TWICE in every non-English catalog
+                  for (const lang of LANGS.slice(1)) {
+                    const { t: lt, tx: ltx } = I18N[lang]!;
+                    const first = failureAdvice(state, os, frame, lt, ltx, true);
+                    const second = failureAdvice(state, os, frame, lt, ltx, true);
+                    checked++;
+
+                    // Second evaluation === first
+                    if (
+                      first.fix !== second.fix
+                      || first.announceBody !== second.announceBody
+                      || first.primaryAction !== second.primaryAction
+                      || first.tips.length !== second.tips.length
+                      || first.tips.some(([a, b], i) => a !== second.tips[i]![0] || b !== second.tips[i]![1])
+                    ) {
+                      violations.push(`[${lang}-idempotency] ${ctx}`);
+                    }
+
+                    // Screen fix === announced fix in every language
+                    if (!first.connectNotFound && failure.happened) {
+                      const expAnn = `${first.happened} ${first.fix}`.trim();
+                      if (first.announceBody !== expAnn) {
+                        violations.push(`[${lang}-announce-mismatch] ${ctx}`);
+                      }
+                    }
+
+                    if (first.happened && first.happened === enFirst.happened) {
+                      violations.push(`[${lang}-english-happened] ${ctx}: ${first.happened}`);
+                    }
+
+                    // No unbacked saved-backup key in translated catalogs
+                    if (!backupKnown) {
+                      if (first.fix === lt('explain.fix.undo')) {
+                        violations.push(`[${lang}-unbacked-fix] ${ctx}`);
+                      }
+                      if (first.tips.some(([, body]) => body === lt('explain.tips.written.recovery.body') || body === lt('explain.tips.written.backup.body'))) {
+                        violations.push(`[${lang}-unbacked-tip] ${ctx}`);
+                      }
+                    }
+
+                    // No English sentence leaking into a translated catalog (including nested thenUndo fix!)
+                    if (first.fix && first.fix === enFirst.fix) {
+                      violations.push(`[${lang}-english-fix] ${ctx}: ${first.fix}`);
+                    }
+                    if (first.fix.includes(enNotFoundFix)) {
+                      violations.push(`[${lang}-english-nested-fix] ${ctx}: ${first.fix}`);
+                    }
+                    if (!first.connectNotFound && first.announceBody && first.announceBody === enFirst.announceBody) {
+                      violations.push(`[${lang}-english-announce] ${ctx}`);
+                    }
+                    if (first.connectNotFound) {
+                      if (first.notFoundSteps.step1 === enFirst.notFoundSteps.step1 || first.notFoundSteps.step2 === enFirst.notFoundSteps.step2) {
+                        violations.push(`[${lang}-english-notfound-step] ${ctx}`);
+                      }
+                    }
+                    for (let i = 0; i < first.tips.length; i++) {
+                      if (first.tips[i]![0] === enFirst.tips[i]![0] || first.tips[i]![1] === enFirst.tips[i]![1]) {
+                        violations.push(`[${lang}-english-tip] ${ctx}: ${first.tips[i]![0]}`);
+                      }
+                    }
+                  }
+
                   if (violations.length > 20) break;
                 }
                 if (violations.length > 20) break;
@@ -535,7 +606,8 @@ describe('truth.ts: exhaustive rule table across every failure × flow × writte
       if (violations.length > 20) break;
     }
 
-    expect(checked).toBeGreaterThan(100_000);
+    // flows × written × earlier × backups × frames × 8 languages, at the least
+    expect(checked).toBeGreaterThanOrEqual(2 * 3 * 4 * BACKUPS.length * FRAMES.length * 8);
     expect(violations).toEqual([]);
   });
 });

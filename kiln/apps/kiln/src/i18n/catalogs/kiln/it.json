@@ -1358,13 +1358,16 @@
   "connect.install.loader": "Kiln avvia prima un programma di installazione temporaneo sul pannello, poi esegue il backup del software originale prima di modificare il sistema.",
   "connect.install.neutral": "Non cambia ancora nulla. Kiln esegue prima il backup del software sul pannello.",
   "wizard.firing.backUpNeutral": "Esegui il backup del software del pannello e verifica la copia",
-  "explain.backupRefused.fixLocked": "Questo backup non può essere cambiato qui perché le app del pannello sono già state ripristinate con esso. Segui la guida al ripristino manuale per completare il ripristino del pannello.",
+  "explain.backupRefused.fixLocked": "Le app del pannello sono già state ripristinate con questo backup, quindi qui non è possibile cambiarlo. Per finire, ripristina il pannello a mano con il backup della tua prima installazione.",
   "explain.backupRefused.fixInstallClean": "Rimetti il pannello in modalità di ripristino e riprova.",
   "explain.tips.written.recoveryRefused.body": "Anche se il pannello non si avvia normalmente, puoi sempre rimetterlo in modalità di ripristino e ripristinare con il backup della prima installazione o con la guida al ripristino manuale.",
   "explain.tips.written.backupRefused.title": "Questo backup non può essere usato per il ripristino.",
   "explain.tips.written.backupRefused.body": "Scegli il file ZIP di backup della prima installazione se ne hai uno, oppure segui la guida al ripristino manuale.",
   "failure.chooseAnotherBackup": "Scegli un altro backup",
   "failure.chooseRestoreOption": "Scegli l’opzione di ripristino",
-  "failure.undo.written": "Parte del ripristino è stata scritta sul pannello.",
-  "failure.undo.maybe": "Parte del ripristino potrebbe essere stata scritta sul pannello."
+  "failure.undo.written": "Kiln aveva già iniziato a scrivere sul pannello.",
+  "failure.undo.maybe": "Kiln potrebbe aver già iniziato a scrivere sul pannello.",
+  "failure.loaderCopy.title": "Kiln non è riuscito a salvare una copia del loader del pannello",
+  "explain.fix.retryPatched": "Riporta il pannello in modalità di ripristino e fai clic su Riprova. Il backup di questo tentativo non può annullare l’installazione, perché il pannello era già stato modificato. Usa Annulla solo se hai il backup della tua prima installazione.",
+  "failure.byHand": "Ripristina a mano"
 }

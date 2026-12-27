@@ -1372,13 +1372,16 @@
   "connect.install.loader": "Kiln starts a temporary installer on the panel first, then backs up the original software before changing the system.",
   "connect.install.neutral": "Nothing changes yet. Kiln backs up the software on the panel first.",
   "wizard.firing.backUpNeutral": "Back up the panel’s software and check the copy",
-  "explain.backupRefused.fixLocked": "This backup can’t be changed here because the panel’s apps were already restored against it. Follow the manual restore guide to finish restoring the panel.",
+  "explain.backupRefused.fixLocked": "The panel’s apps were already restored with this backup, so it can’t be swapped here. To finish, restore the panel by hand with the backup from your first install.",
   "explain.backupRefused.fixInstallClean": "Put the panel back into recovery mode and try again.",
   "explain.tips.written.recoveryRefused.body": "Even if the panel doesn’t start normally, you can always put it back into recovery mode and restore with the backup from your first install or the manual restore guide.",
   "explain.tips.written.backupRefused.title": "This backup can’t be used to restore.",
   "explain.tips.written.backupRefused.body": "Choose the backup ZIP from your first install if you have one, or follow the manual restore guide.",
   "failure.chooseAnotherBackup": "Choose another backup",
   "failure.chooseRestoreOption": "Choose restore option",
-  "failure.undo.written": "Part of the restore was written to the panel.",
-  "failure.undo.maybe": "Part of the restore may have been written to the panel."
+  "failure.undo.written": "Kiln had already started writing to the panel.",
+  "failure.undo.maybe": "Kiln may have started writing to the panel.",
+  "failure.loaderCopy.title": "Kiln couldn’t save a copy of the panel’s loader",
+  "explain.fix.retryPatched": "Put the panel back into recovery mode and click Try again. This attempt’s backup can’t undo the install, because the panel had already been changed. Use Undo only if you have the backup from your first install.",
+  "failure.byHand": "Restore by hand"
 }

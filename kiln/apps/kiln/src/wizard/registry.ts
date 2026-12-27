@@ -2,7 +2,8 @@
 // a running install. Type-only imports: the picker reads this without loading the engine.
 import type { StandardSession } from '../standard/session';
 import type { Changed, Failure, SavedBackup, WizardState } from './state';
-import { detectClientOs, englishKilnT, failureAdvice, type TruthFrame } from './truth';
+import { kilnText } from '../i18n/kiln';
+import { detectClientOs, englishKilnT, failureAdvice, isLoaderCopyRefused, type TruthFrame } from './truth';
 
 export interface Entry {
   /** the frame's route base, its installer.json `route` */
@@ -117,7 +118,8 @@ const notify = () => { for (const l of listeners) l(); };
 function keep(e: Entry, s: WizardState) {
   if (s.screen !== 'error' || !s.failure) return;
   const advice = failureAdvice(s, detectClientOs(), e.frame, englishKilnT, (x) => x, e.session.canUndo);
-  lastFailure = { name: e.name, when: new Date(), failure: s.failure, log: s.log, summary: advice.announceBody };
+  const failure = isLoaderCopyRefused(s.failure) ? { ...s.failure, title: kilnText('failure.loaderCopy.title') } : s.failure;
+  lastFailure = { name: e.name, when: new Date(), failure, log: s.log, summary: advice.announceBody };
 }
 
 function watch(e: Entry) {

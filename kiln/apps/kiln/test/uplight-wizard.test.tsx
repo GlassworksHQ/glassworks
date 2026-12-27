@@ -570,24 +570,26 @@ describe('Uplight wizard Firing, Backup truth, Wi-Fi preview, Undo & Done', () =
   });
 
   it('Round 6: Undo BackupRefused and WipeRefused never loop back to the refused choice, and failureLog exports screen advice', async () => {
-    // Unlocked Undo BackupRefused: Choose another backup (ember) + Manual restore guide (ghost), no Try again
+    // Unlocked Undo BackupRefused: Choose another backup (ember) + Restore by hand (ghost), no Try again
     await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
     const chooseBtn = screen.getByRole('button', { name: 'Choose another backup' });
     expect(chooseBtn.className).toContain('ember');
     // An undo says so: never the install, never the new software
     expect(document.body.textContent).toContain('The restore stopped');
-    expect(document.body.textContent).toContain('Part of the restore may have been written to the panel.');
+    expect(document.body.textContent).toContain('Kiln may have started writing to the panel.');
     expect(document.body.textContent).not.toMatch(/The install stopped|new software/);
-    expect(screen.getByRole('link', { name: 'Manual restore guide' }).getAttribute('href')).toBe(xlFrame.help.undo);
+    // By hand: More help opens on the frame's own command, and the focus goes there
+    fireEvent.click(screen.getByRole('button', { name: 'Restore by hand' }));
+    await waitFor(() => { expect(document.activeElement?.textContent).toContain(xlFrame.help.undoCli); });
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
     cleanup();
 
-    // Locked Undo BackupRefused: Manual restore guide is the ember action, never reopens the locked choice
+    // Locked Undo BackupRefused: Restore by hand is the ember action, never reopens the locked choice
     const lockedSess = await show('error-undo-backup-refused', { frame: xlFrame, sim: xlSim }, xlFrame, '/shelly-wall-display-xl');
     await act(async () => {
       lockedSess.store.dispatch({ type: 'undo', patch: { locked: true, ready: true } });
     });
-    const guideEmber = screen.getByRole('link', { name: 'Manual restore guide' });
+    const guideEmber = screen.getByRole('button', { name: 'Restore by hand' });
     expect(guideEmber.className).toContain('ember');
     expect(screen.queryByRole('button', { name: 'Choose another backup' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();

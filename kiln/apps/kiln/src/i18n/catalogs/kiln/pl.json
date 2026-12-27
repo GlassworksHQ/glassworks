@@ -1358,13 +1358,16 @@
   "connect.install.loader": "Kiln najpierw uruchamia tymczasowy instalator na panelu, a potem tworzy kopię oryginalnego oprogramowania przed zmianą systemu.",
   "connect.install.neutral": "Nic się jeszcze nie zmienia. Kiln najpierw tworzy kopię oprogramowania na panelu.",
   "wizard.firing.backUpNeutral": "Utwórz kopię oprogramowania panelu i sprawdź ją",
-  "explain.backupRefused.fixLocked": "Nie można tu zmienić tej kopii zapasowej, ponieważ aplikacje panelu zostały już na jej podstawie przywrócone. Postępuj zgodnie z instrukcją ręcznego przywracania, aby dokończyć przywracanie panelu.",
+  "explain.backupRefused.fixLocked": "Aplikacje panelu zostały już przywrócone z tej kopii zapasowej, więc nie można jej tu zmienić. Aby dokończyć, przywróć panel ręcznie z kopii zapasowej z pierwszej instalacji.",
   "explain.backupRefused.fixInstallClean": "Przełącz panel ponownie w tryb przywracania i spróbuj jeszcze raz.",
   "explain.tips.written.recoveryRefused.body": "Nawet jeśli panel nie uruchamia się normalnie, zawsze możesz przełączyć go z powrotem w tryb przywracania i przywrócić kopię z pierwszej instalacji lub skorzystać z instrukcji ręcznego przywracania.",
   "explain.tips.written.backupRefused.title": "Tej kopii zapasowej nie można użyć do przywracania.",
   "explain.tips.written.backupRefused.body": "Wybierz plik ZIP kopii zapasowej z pierwszej instalacji, jeśli go masz, albo skorzystaj z instrukcji ręcznego przywracania.",
   "failure.chooseAnotherBackup": "Wybierz inną kopię zapasową",
   "failure.chooseRestoreOption": "Wybierz opcję przywracania",
-  "failure.undo.written": "Część przywracania została zapisana na panelu.",
-  "failure.undo.maybe": "Część przywracania mogła zostać zapisana na panelu."
+  "failure.undo.written": "Kiln zaczął już zapisywać dane na panelu.",
+  "failure.undo.maybe": "Możliwe, że Kiln zaczął już zapisywać dane na panelu.",
+  "failure.loaderCopy.title": "Kiln nie mógł zapisać kopii loadera panelu",
+  "explain.fix.retryPatched": "Ponownie przełącz panel w tryb odzyskiwania i kliknij Spróbuj ponownie. Kopia zapasowa z tej próby nie pozwala cofnąć instalacji, ponieważ panel był już wcześniej zmieniony. Użyj opcji Cofnij tylko wtedy, gdy masz kopię zapasową z pierwszej instalacji.",
+  "failure.byHand": "Przywróć ręcznie"
 }

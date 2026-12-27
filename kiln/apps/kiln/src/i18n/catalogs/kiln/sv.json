@@ -1358,13 +1358,16 @@
   "connect.install.loader": "Kiln startar först ett tillfälligt installationsprogram på panelen och säkerhetskopierar sedan originalmjukvaran innan systemet ändras.",
   "connect.install.neutral": "Inget ändras än. Kiln säkerhetskopierar först mjukvaran på panelen.",
   "wizard.firing.backUpNeutral": "Säkerhetskopiera panelens mjukvara och kontrollera kopian",
-  "explain.backupRefused.fixLocked": "Den här säkerhetskopian kan inte bytas här eftersom panelens appar redan återställdes utifrån den. Följ guiden för manuell återställning för att slutföra återställningen.",
+  "explain.backupRefused.fixLocked": "Panelens appar har redan återställts med den här säkerhetskopian, så den kan inte bytas här. Återställ panelen för hand med säkerhetskopian från din första installation för att bli klar.",
   "explain.backupRefused.fixInstallClean": "Sätt panelen i återställningsläge igen och försök på nytt.",
   "explain.tips.written.recoveryRefused.body": "Även om panelen inte startar som vanligt kan du alltid sätta den i återställningsläge igen och återställa med säkerhetskopian från din första installation eller med guiden för manuell återställning.",
   "explain.tips.written.backupRefused.title": "Den här säkerhetskopian kan inte användas för återställning.",
   "explain.tips.written.backupRefused.body": "Välj ZIP-filen med säkerhetskopian från din första installation om du har en, eller följ guiden för manuell återställning.",
   "failure.chooseAnotherBackup": "Välj en annan säkerhetskopia",
   "failure.chooseRestoreOption": "Välj återställningsalternativ",
-  "failure.undo.written": "En del av återställningen skrevs till panelen.",
-  "failure.undo.maybe": "En del av återställningen kan ha skrivits till panelen."
+  "failure.undo.written": "Kiln hade redan börjat skriva till panelen.",
+  "failure.undo.maybe": "Kiln kan redan ha börjat skriva till panelen.",
+  "failure.loaderCopy.title": "Kiln kunde inte spara en kopia av panelens loader",
+  "explain.fix.retryPatched": "Sätt panelen i återställningsläge igen och klicka på Försök igen. Säkerhetskopian från det här försöket kan inte ångra installationen, eftersom panelen redan hade ändrats. Använd Ångra bara om du har säkerhetskopian från din första installation.",
+  "failure.byHand": "Återställ för hand"
 }

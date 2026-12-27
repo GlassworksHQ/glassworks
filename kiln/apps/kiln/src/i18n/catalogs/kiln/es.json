@@ -1358,13 +1358,16 @@
   "connect.install.loader": "Kiln inicia primero un instalador temporal en el panel y luego hace una copia de seguridad del software original antes de cambiar el sistema.",
   "connect.install.neutral": "Todavía no cambia nada. Kiln hace primero una copia de seguridad del software del panel.",
   "wizard.firing.backUpNeutral": "Hacer copia de seguridad del software del panel y verificarla",
-  "explain.backupRefused.fixLocked": "Esta copia de seguridad no se puede cambiar aquí porque las aplicaciones del panel ya se restauraron con ella. Sigue la guía de restauración manual para terminar de restaurar el panel.",
+  "explain.backupRefused.fixLocked": "Las aplicaciones del panel ya se restauraron con esta copia de seguridad, así que no se puede cambiar aquí. Para terminar, restaura el panel manualmente con la copia de seguridad de tu primera instalación.",
   "explain.backupRefused.fixInstallClean": "Vuelve a poner el panel en modo de recuperación e inténtalo de nuevo.",
   "explain.tips.written.recoveryRefused.body": "Aunque el panel no inicie con normalidad, siempre puedes volver a ponerlo en modo de recuperación y restaurar con la copia de tu primera instalación o con la guía de restauración manual.",
   "explain.tips.written.backupRefused.title": "Esta copia de seguridad no se puede usar para restaurar.",
   "explain.tips.written.backupRefused.body": "Elige el archivo ZIP de copia de seguridad de tu primera instalación si tienes uno, o sigue la guía de restauración manual.",
   "failure.chooseAnotherBackup": "Elegir otra copia de seguridad",
   "failure.chooseRestoreOption": "Elegir opción de restauración",
-  "failure.undo.written": "Se escribió parte de la restauración en el panel.",
-  "failure.undo.maybe": "Es posible que se haya escrito parte de la restauración en el panel."
+  "failure.undo.written": "Kiln ya había empezado a escribir en el panel.",
+  "failure.undo.maybe": "Es posible que Kiln ya haya empezado a escribir en el panel.",
+  "failure.loaderCopy.title": "Kiln no pudo guardar una copia del cargador del panel",
+  "explain.fix.retryPatched": "Vuelve a poner el panel en modo de recuperación y haz clic en Volver a intentarlo. La copia de seguridad de este intento no puede deshacer la instalación, porque el panel ya se había modificado. Usa Deshacer solo si tienes la copia de seguridad de tu primera instalación.",
+  "failure.byHand": "Restaurar manualmente"
 }

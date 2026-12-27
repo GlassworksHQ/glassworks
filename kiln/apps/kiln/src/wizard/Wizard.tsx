@@ -46,7 +46,7 @@ export function announce(
   }
   if (s.screen === 'error') {
     const advice = failureAdvice(s, detectClientOs(), frame, t, tx);
-    return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: advice.announceBody });
+    return t('wizard.announce.error', { title: advice.title, body: advice.announceBody });
   }
   if (s.screen === 'done') {
     if (!s.done) return '';

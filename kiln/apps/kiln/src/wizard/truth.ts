@@ -11,7 +11,7 @@ import type { DoneState, WizardState } from './state';
 
 export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 export type BackupStatus = 'none' | 'loader-only' | 'in-progress' | 'saved';
-export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'manual-guide';
+export type FailurePrimaryAction = 'undo' | 'retry' | 'choose-backup' | 'choose-undo' | 'by-hand';
 
 type KilnT = ReturnType<typeof useKilnT>;
 type TextFn = ReturnType<typeof useText>;
@@ -67,6 +67,14 @@ export function hasUniqueLoaderPick(felPick: string): boolean {
 export function isConnectNotFound(f: WizardState['failure'], flow: WizardState['flow'] = 'install'): boolean {
   const pickAt = flow === 'undo' ? 2 : 1;
   return Boolean(f && f.connectHelp && f.at === pickAt && !f.wrote && !f.raw && madeKey(f.title) === 'explain.notFound.title');
+}
+
+/**
+ * Before a frame's temporary loader is written, Kiln saves a copy of the panel's own (kiln-core's bootFromFel). When that
+ * copy fails its check, the engine raises BackupRefused too, on Undo as well: it's about that copy, never the backup to restore.
+ */
+export function isLoaderCopyRefused(f: WizardState['failure']): boolean {
+  return Boolean(f && madeKey(f.title) === 'explain.backupRefused.title' && /Nothing was written\.$/.test(f.raw ?? ''));
 }
 
 export interface BackupTruth {
@@ -212,8 +220,10 @@ export interface FailureAdvice {
   primaryAction: FailurePrimaryAction;
   secondaryUndo: boolean;
   secondaryRetry: boolean;
-  secondaryGuide: boolean;
-  /** What happened, in the words of this flow: an undo writes the restore, not the new software. */
+  /** Restoring by hand, offered next to the leading action: opens More help, where the frame's own command is. */
+  secondaryByHand: boolean;
+  title: string;
+  /** What happened, in the words of this flow: an undo never writes the new software, and a verified write may be the temporary loader only. */
   happened: string;
   fix: string;
   announceBody: string;
@@ -247,7 +257,8 @@ export function failureAdvice(
       primaryAction: 'retry',
       secondaryUndo: false,
       secondaryRetry: false,
-      secondaryGuide: false,
+      secondaryByHand: false,
+      title: '',
       happened: '',
       fix: '',
       announceBody: '',
@@ -269,19 +280,25 @@ export function failureAdvice(
   const connectNotFound = isConnectNotFound(f, s.flow);
   const isDenied = titleKey === 'explain.denied.title';
   const isClaimed = titleKey === 'explain.claimed.title';
-  const isBackupRefused = titleKey === 'explain.backupRefused.title';
+  const loaderCopyRefused = isLoaderCopyRefused(f);
+  // on an install nothing is restored, so a refused copy is always one Kiln just made: try again
+  const copyRefused = titleKey === 'explain.backupRefused.title' && (loaderCopyRefused || s.flow === 'install');
+  const isBackupRefused = titleKey === 'explain.backupRefused.title' && !copyRefused;
   const isWipeRefused = titleKey === 'explain.wipeRefused.title' || happenedKey === 'explain.said.wipeRefused';
   const isWipeFailed = titleKey === 'explain.wipeFailed.title';
   const isSerialConnect = Boolean(frame?.recovery?.uart && f.at === pickAt);
   const serialRefused = isSerialConnect && (isDenied || isClaimed);
 
   const bTruth = backupTruth(s, frame?.recipe ? { recipe: frame.recipe } : undefined);
-  const hasRunFullBackup = Boolean((f.backup && !f.backup.diagnostic) || bTruth.hasFullBackup);
-  const hasStoredFullBackup = Boolean(s.backup && !s.backup.checkpoint);
+  // A backup taken after an earlier install can't undo it: checkRestorable refuses it, so it never counts as the way back.
+  const patchedBackup = Boolean(s.backup && !s.backup.checkpoint && s.backup.bootWasPatched);
+  const hasRunFullBackup = Boolean((f.backup && !f.backup.diagnostic) || bTruth.hasFullBackup) && !patchedBackup;
+  const patchedThisRun = bTruth.hasFullBackup && patchedBackup;
+  const hasStoredFullBackup = Boolean(s.backup && !s.backup.checkpoint && !patchedBackup);
   const hasUndoBackup = Boolean(s.flow === 'undo' && s.undo?.ready && !isBackupRefused);
   // An earlier try wrote and this one didn't: its full backup came first on frames that don't write a loader first.
   const earlierOnly = happenedKey === 'explain.said.earlierWrote' || happenedKey === 'explain.said.earlierApps';
-  const earlierGuaranteedBackup = Boolean(earlierOnly && !frame?.recipe?.fel.writes);
+  const earlierGuaranteedBackup = Boolean(earlierOnly && !frame?.recipe?.fel.writes && !patchedBackup);
   const backupKnown = hasRunFullBackup || hasStoredFullBackup || hasUndoBackup || earlierGuaranteedBackup;
   const wroteBeforeBackup = Boolean(f.wrote && !backupKnown);
 
@@ -296,11 +313,9 @@ export function failureAdvice(
   // 3) When something was written and no full backup is known, lead with Try again instead of naming a saved backup.
   let fix = tx(f.fix ?? '');
   if (isBackupRefused) {
-    if (s.flow === 'undo') {
-      fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fix');
-    } else {
-      fix = f.wrote ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
-    }
+    fix = s.undo?.locked ? t('explain.backupRefused.fixLocked') : t('explain.backupRefused.fix');
+  } else if (copyRefused) {
+    fix = f.wrote && s.flow === 'install' ? t('explain.fix.retryNoBackup') : t('explain.backupRefused.fixInstallClean');
   } else if (isWipeRefused) {
     fix = t('explain.wipeRefused.fix');
   } else if (isWipeFailed) {
@@ -324,7 +339,7 @@ export function failureAdvice(
       fix = t('explain.denied.fixSerial');
     }
     if (wroteBeforeBackup && (fixKey === 'explain.fix.undo' || fixKey === 'explain.fix.thenUndo')) {
-      fix = t('explain.fix.retryNoBackup');
+      fix = patchedThisRun ? t('explain.fix.retryPatched') : t('explain.fix.retryNoBackup');
     }
   }
 
@@ -334,7 +349,7 @@ export function failureAdvice(
     if (isSerialConnect && tk === 'explain.tips.clean.driver.title') {
       return [t('explain.tips.clean.serial.title'), t('explain.tips.clean.serial.body')];
     }
-    if (isBackupRefused && s.flow === 'undo') {
+    if (isBackupRefused) {
       if (tk === 'explain.tips.written.recovery.title') {
         return [tx(title), t('explain.tips.written.recoveryRefused.body')];
       }
@@ -342,12 +357,14 @@ export function failureAdvice(
         return [t('explain.tips.written.backupRefused.title'), t('explain.tips.written.backupRefused.body')];
       }
     }
-    if (wroteBeforeBackup || (isBackupRefused && s.flow === 'install')) {
+    if (wroteBeforeBackup || (copyRefused && s.flow === 'install')) {
       if (tk === 'explain.tips.written.recovery.title') {
         return [tx(title), t('explain.tips.written.recoveryRetry.body')];
       }
       if (tk === 'explain.tips.written.backup.title') {
-        return [t('explain.tips.written.noBackup.title'), t('explain.tips.written.noBackup.body')];
+        return patchedThisRun
+          ? [t('explain.tips.written.backupRefused.title'), t('explain.tips.written.backupRefused.body')]
+          : [t('explain.tips.written.noBackup.title'), t('explain.tips.written.noBackup.body')];
       }
     }
     return [tx(title), tx(body)];
@@ -356,20 +373,20 @@ export function failureAdvice(
   let primaryAction: FailurePrimaryAction;
   let secondaryUndo = false;
   let secondaryRetry = false;
-  let secondaryGuide = false;
+  let secondaryByHand = false;
 
-  if (isBackupRefused && s.flow === 'undo') {
+  if (isBackupRefused) {
     if (s.undo?.locked) {
-      primaryAction = 'manual-guide';
+      primaryAction = 'by-hand';
     } else {
       primaryAction = 'choose-backup';
-      secondaryGuide = true;
+      secondaryByHand = true;
     }
   } else if (isWipeRefused) {
     primaryAction = 'choose-undo';
-  } else if (isBackupRefused && s.flow === 'install') {
+  } else if (copyRefused) {
     primaryAction = 'retry';
-    secondaryUndo = Boolean(f.wrote && canUndo);
+    secondaryUndo = Boolean(f.wrote && s.flow === 'install' && canUndo);
   } else {
     primaryAction = f.wrote && !wroteBeforeBackup ? 'undo' : 'retry';
     secondaryUndo = wroteBeforeBackup && canUndo;
@@ -388,7 +405,8 @@ export function failureAdvice(
     primaryAction,
     secondaryUndo,
     secondaryRetry,
-    secondaryGuide,
+    secondaryByHand,
+    title: loaderCopyRefused ? t('failure.loaderCopy.title') : tx(f.title),
     happened,
     fix,
     announceBody,
