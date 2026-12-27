@@ -1,7 +1,7 @@
 {
  "title": "Two grid meters and two batteries, shown separately.",
  "frames": [],
- "device_viewports": ["wide"],
+ "device_viewports": ["wide-tall"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
  "storage": {"energy-combine-sources-_energy_dashboard": "false"},

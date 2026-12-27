@@ -1,7 +1,7 @@
 {
  "title": "Solar without export. Self-sufficiency and carbon share a row.",
  "frames": [],
- "device_viewports": ["phone"],
+ "device_viewports": ["phone-tall"],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
  "transition": {
