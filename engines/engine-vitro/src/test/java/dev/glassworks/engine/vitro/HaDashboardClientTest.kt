@@ -3227,10 +3227,18 @@ class HaDashboardClientTest {
         server.release(command)
         c.roundTrip()
         assertEquals("kitchen", HaDisplay.areaOf("sensor.child"))
-        val view = listener.configs.single { it.first == "energy" }.second.views.single()
-        val flow = view.sections.last().cards.single { it.type == "energy-sankey" }
-        assertFalse(flow.raw.getBoolean("group_by_area"))
-        assertFalse(flow.raw.getBoolean("group_by_floor"))
+        fun flows() = listener.configs.filter { it.first == "energy" }.map { (_, config) ->
+            val flow = config.views.single().sections.last().cards.single { it.type == "energy-sankey" }
+            flow.raw.getBoolean("group_by_area") to flow.raw.getBoolean("group_by_floor")
+        }
+        assertEquals(listOf(false to false), flows())
+
+        // Move the plug next to its parent meter. The display update and feed share one refetch.
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"hall"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("the new room reaches the flow") { flows().size >= 2 }
+        c.roundTrip()
+        assertEquals(listOf(false to false, true to true), flows())
     }
 
     @Test fun coldEnergyWaitsForConfigBeforeDecidingWhetherItCanDraw() {
