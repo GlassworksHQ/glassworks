@@ -75,7 +75,7 @@ export function ShardPage({ lang, id }: { lang: string; id: string }) {
 
       <Tiles cols={3}>
         <Tile label={t("pane.tile.needs")} value={needs.charAt(0).toLocaleUpperCase(lang) + needs.slice(1)} />
-        <Tile label={t("pane.tile.runs")} value={t("shard.android", { version: x.android })} sub={t("shard.app", { version: x.app })} />
+        <Tile label={t("pane.tile.runs")} value={t("shard.android", { version: x.android })} />
         <Tile label={t("shard.version")} value={x.version} sub={x.download && size(lang, x.download.bytes)} />
       </Tiles>
 

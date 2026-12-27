@@ -49,12 +49,12 @@
       "factory": {
         "title": "Oorspronkelijke boot van de Mirror terugzetten",
         "detail": "Zet de opstartsoftware uit je back-up terug zodat de Mirror weer op zijn eigen systeem opstart. Je app-gegevens blijven staan tenzij je handmatig een volledige eMMC-back-up terugzet.",
-        "restored": "Je Mirror start opnieuw op in het originele Mirror OS via de onaangeroerde boot_a."
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem."
       },
       "keep": {
         "title": "Mirror-apps weer inschakelen en boot terugzetten",
         "detail": "Zet de eigen apps van de Mirror weer aan, verwijdert Glassworks en zet de opstartsoftware uit je back-up terug.",
-        "restored": "Je Mirror start opnieuw op in het originele Mirror OS met zijn originele apps ingeschakeld."
+        "restored": "Je Mirror start opnieuw op in zijn eigen systeem met zijn apps ingeschakeld."
       },
       "giveBack": {
         "lede": "Laat de Mirror aanstaan en via USB aangesloten. Kiln schakelt de Mirror-apps weer in en verwijdert Glassworks voordat boot_b wordt teruggezet en de U-Boot-omgeving wordt gewist.",

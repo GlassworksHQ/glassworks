@@ -117,7 +117,7 @@ class ShardSecretsTest {
                 "icon.svg" to file("icon.svg", "<svg/>"),
                 "words/en.json" to file("words/en.json", """{ "intercom.title": "Intercom" }"""),
             )
-            val m = ShardManifest("intercom", "Intercom", version, "Example", "com.example.Intercom", 1, "1.2.0", 26, emptyList(), emptyList())
+            val m = ShardManifest("intercom", "Intercom", version, "Example", "com.example.Intercom", 1, 26, emptyList(), emptyList())
             return File(work, "intercom-$version.gwp").also { ShardPackageWriter.write(it, m, files, signer) }
         }
         host.store.install(gwp("1.0.0", ShardSigningKey.generate()).inputStream())

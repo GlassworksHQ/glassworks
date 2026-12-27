@@ -49,12 +49,12 @@
       "factory": {
         "title": "Återställ Mirrorns ursprungliga start",
         "detail": "Lägger tillbaka startprogramvaran från din säkerhetskopia så att Mirror startar sitt eget system igen. Dina appdata finns kvar om du inte återställer en fullständig eMMC-säkerhetskopia för hand.",
-        "restored": "Din Mirror startar om i original-Mirror OS via den orörda boot_a."
+        "restored": "Din Mirror startar om i sitt eget system."
       },
       "keep": {
         "title": "Aktivera Mirror-apparna igen och återställ start",
         "detail": "Slår på Mirrors egna appar igen, tar bort Glassworks och lägger tillbaka startprogramvaran från din säkerhetskopia.",
-        "restored": "Din Mirror startar om i original-Mirror OS med sina ursprungliga appar aktiverade."
+        "restored": "Din Mirror startar om i sitt eget system med sina appar aktiverade."
       },
       "giveBack": {
         "lede": "Låt Mirrorn vara påslagen och ansluten via USB. Kiln aktiverar Mirror-apparna igen och tar bort Glassworks innan boot_b återställs och U-Boot-miljön rensas.",

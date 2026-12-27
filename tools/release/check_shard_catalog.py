@@ -35,7 +35,7 @@ OFFICIAL = "core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt"
 REPO = "GlassworksHQ/glassworks"
 
 FORMAT = 1
-FIELDS = ["id", "name", "description", "version", "publisher", "apiVersion", "minApp", "minSdk", "abis", "uses",
+FIELDS = ["id", "name", "description", "version", "publisher", "apiVersion", "minSdk", "abis", "uses",
           "requires", "key", "license", "source", "gwp"]
 GWP_FIELDS = ["url", "sha256", "size"]
 # As ShardManifest: what a shard may use and run on, and what a panel can need of the hardware.
@@ -45,7 +45,7 @@ REQUIRES = {"microphone", "speaker", "camera"}
 # ShardPackage.MAX_ZIP: MAX_TOTAL (96 MiB) and 8 MiB of zip overhead.
 MAX_ZIP = 104 * 1024 * 1024
 # The manifest fields an entry repeats, which a released .gwp's manifest.json must match.
-MANIFEST_FIELDS = ["id", "name", "version", "publisher", "apiVersion", "minApp", "minSdk", "abis", "uses"]
+MANIFEST_FIELDS = ["id", "name", "version", "publisher", "apiVersion", "minSdk", "abis", "uses"]
 # Tags no release that panels or Kiln read may have: an official shard's, and a throwaway test one's.
 SHARD_TAGS = ("shards/", "shards-test/")
 
@@ -132,9 +132,8 @@ def check_entry(entry, root, keys):
     for k in ("name", "description", "publisher", "license", "key", "source"):
         if not isinstance(entry[k], str) or not entry[k].strip():
             raise ValueError(f"{sid}: {k} must be a string")
-    for k in ("version", "minApp"):
-        if not isinstance(entry[k], str) or not SEMVER.match(entry[k]):
-            raise ValueError(f"{sid}: {k} must be MAJOR.MINOR.PATCH")
+    if not isinstance(entry["version"], str) or not SEMVER.match(entry["version"]):
+        raise ValueError(f"{sid}: version must be MAJOR.MINOR.PATCH")
     for k in ("apiVersion", "minSdk"):
         if not isinstance(entry[k], int) or isinstance(entry[k], bool) or entry[k] < 1:
             raise ValueError(f"{sid}: {k} must be a whole number")
