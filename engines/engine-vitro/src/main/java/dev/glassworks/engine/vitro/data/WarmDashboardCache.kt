@@ -58,8 +58,8 @@ internal class WarmDashboardCache(
         override fun toString() = "Key(${digest.take(8)}…)"
 
         fun home(client: HaDashboardClient, account: HomeAccess): Key? {
-            if (!account.confirmed || client.connection != account.connection) return null
-            return home(account.userId ?: return null, account.isAdmin, account.isOwner ?: return null, client.haVersion)
+            if (!account.matches(client.currentUser, client.connection)) return null
+            return home(account.userId ?: return null, account.isAdmin ?: return null, account.isOwner ?: return null, client.haVersion)
         }
 
         /** Home's layout depends on the live user, their role and the HA release, even on the same sign-in. */

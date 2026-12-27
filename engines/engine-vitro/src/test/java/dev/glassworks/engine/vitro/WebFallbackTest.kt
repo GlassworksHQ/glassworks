@@ -565,34 +565,29 @@ class WebFallbackTest {
         assertNull(server.eventSubscriptionId("user_updated"))
     }
 
-    @Test fun areaFollowsAdminLossAndChecksAgainOnReentry() {
-        val url = "$base/home/areas-empty"
+    @Test fun roomVisitsReuseTheOverviewAndTheConnectionsUser() {
+        val url = "$base/home/overview"
+        server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf("home" to "home")
-        server.areaRegistry = org.json.JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
-        val admin = server.currentUser!!
+        server.areaRegistry = org.json.JSONArray("""[{"area_id":"empty","name":"Empty"},{"area_id":"hall","name":"Hall"}]""")
         val p = page(settings.copy(dashboard = url))
         p.load(url)
         val vv = vitroView(p)
-        fun buttons() = vv.dashboard?.views?.singleOrNull { it.path == "areas-empty" }?.cards?.singleOrNull()?.raw?.has("buttons")
-        awaitMain("native admin room") { buttons() == true && server.eventSubscriptionId("user_updated") != null }
-        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
-        assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
-        val watch = server.eventSubscriptionId("user_updated")!!
-        server.currentUser = JSONObject(admin.toString()).put("is_admin", false)
-        server.pushEvent(watch, JSONObject().put("event_type", "user_updated").put("data", JSONObject().put("user_id", admin.getString("id"))))
-        awaitMain("member room, subscription stopped") {
-            buttons() == false && server.commands("unsubscribe_events").any { it.optInt("subscription") == watch }
+        awaitMain("overview built") { vv.viewCache[0] != null }
+        val overview = vv.viewCache[0]
+        server.currentUser = JSONObject(server.currentUser.toString()).put("is_admin", false)
+        for (room in listOf("empty", "hall")) {
+            p.load("$base/home/areas-$room")
+            awaitMain("room built") { vv.dashboard?.views?.getOrNull(vv.currentViewIndex)?.path == "areas-$room" && vv.currentViewOnScreen }
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
+            assertTrue(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
         }
-        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons)
-        assertFalse(HeaderAction.EDIT_AREA in HeaderActions.forView(vv, true).overflow)
-        vv.header.invokeAction(HeaderAction.EDIT_AREA)
-        assertNull(pageFallback())
-        p.load("$base/home/overview")
-        awaitMain("overview") { vv.dashboard!!.views[vv.currentViewIndex].path == "overview" }
-        server.currentUser = admin
         p.load(url)
-        awaitMain("admin again") { buttons() == true && HeaderAction.EDIT_AREA in HeaderActions.forView(vv, false).buttons }
-        assertNull(pageFallback())
+        awaitMain("returned to overview") { vv.currentViewIndex == 0 && vv.currentViewOnScreen }
+        assertTrue(overview === vv.viewCache[0])
+        assertEquals(1, server.commands("auth/current_user").size)
+        assertEquals(1, server.commands("get_states").size)
+        assertNull(server.eventSubscriptionId("user_updated"))
     }
 
     /** Recovery mode from a cold start: the Home panel's recovery-mode view is HA's frontend's, as on a load once known. */

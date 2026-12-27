@@ -6,23 +6,15 @@ package dev.glassworks.engine.vitro.model
 
 import org.json.JSONObject
 
-/** The account that supplied a Home layout. A new connection must confirm its own role. */
-data class HomeAccess(
-    val userId: String?,
-    val isAdmin: Boolean,
-    val isOwner: Boolean?,
-    val connection: Int,
-    val confirmed: Boolean,
-) {
-    val admin: Boolean get() = confirmed && isAdmin
+/**
+ * One auth/current_user answer. Its identity distinguishes two clients even if their connection numbers,
+ * user IDs and roles coincide. Only the role and ID enter the saved layout's key, never the answer itself.
+ */
+class HomeAccess internal constructor(internal val user: JSONObject, private val connection: Int) {
+    internal val userId = (user.opt("id") as? String)?.takeIf { it.isNotBlank() }
+    internal val isOwner = user.opt("is_owner") as? Boolean
+    internal val isAdmin = user.opt("is_admin") as? Boolean
+    internal val admin get() = isAdmin == true
 
-    internal companion object {
-        val UNKNOWN = HomeAccess(null, false, null, -1, false)
-
-        fun of(user: JSONObject, connection: Int): HomeAccess {
-            val id = (user.opt("id") as? String)?.takeIf { it.isNotBlank() }
-            val admin = user.opt("is_admin") as? Boolean
-            return HomeAccess(id, admin == true, user.opt("is_owner") as? Boolean, connection, id != null && admin != null)
-        }
-    }
+    internal fun matches(answer: JSONObject?, generation: Int?) = user === answer && connection == generation
 }

@@ -2173,7 +2173,8 @@ class VitroFallbackReturnTest {
         val page = openLounge(fb, admin = true)
         assertTrue("admin starts in native Lounge", fb.opens.isEmpty())
         val native = vitroView(page)
-        awaitMain("live admin for this room") { native.session?.areaAdmin?.invoke() == true }
+        awaitMain("room drawn") { native.currentViewOnScreen }
+        val generations = server.commands("get_states").size
         assertFalse(native.dashboard!!.views[native.currentViewIndex].strategy)
         native.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT_AREA)
         awaitMain("HA's area editor is available") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
@@ -2184,6 +2185,8 @@ class VitroFallbackReturnTest {
             native.isShown && native.dashboard?.views?.getOrNull(native.currentViewIndex)?.title == "Reading room"
         }
         assertEquals("$base/home/areas-lounge", host.locations.last())
+        assertEquals(generations + 1, server.commands("get_states").size)
+        assertEquals(1, server.commands("auth/current_user").size)
         assertEquals(1, fb.fallbackPage().loads.size)
     }
 

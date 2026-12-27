@@ -48,7 +48,7 @@ internal class GeneratedDashboards(
     /** The registry feed ([HaBootstrapMetadata.watchRegistries]): it calls back on every change. */
     private val watchRegistries: ((JSONObject) -> Unit) -> (() -> Unit),
     private val haConfig: () -> JSONObject,
-    private val access: () -> HomeAccess,
+    private val access: () -> HomeAccess?,
     /**
      * `hass.panels`' url paths to their `component_name`, null while HA hasn't listed them (the Home overview's summaries
      * read them; the summary panels are drawn only where they're listed).
@@ -112,10 +112,8 @@ internal class GeneratedDashboards(
      */
     @Volatile private var titlesLoaded = false
 
-    /** Equal JSON can belong to a different account or to an earlier, provisional role. */
-    private var delivered: Pair<HomeAccess?, String>? = null
-    @Volatile var layoutAccess: HomeAccess? = null
-        private set
+    /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
+    private var delivered: String? = null
     private var energy: HomeEnergy? = null
 
     // The deadline and the socket can finish Home on different threads. The first one drains
@@ -417,53 +415,47 @@ internal class GeneratedDashboards(
     ) {
         val panel = StrategyPanels.of(raw, urlPath)
         val overview = panel == null && HomeDashboardStrategy.uses(raw)
-        val (read, account) = lock.locked {
+        val read = lock.locked {
             if (epoch != mine) return
             if (running) { again = true; return }
             running = true
             energy?.cancel()
             energy = if (overview) HomeEnergy(transport.generation) else null
-            // Capture before any registry or energy wait. A timer can finish after the account changed.
-            layoutAccess = if (overview) access() else null
-            energy to layoutAccess
+            energy
         }
         // The panels deliver only a dashboard that changed: their generations follow more than the registries.
         val home = overview || panel != null
+        // The energy deadline may finish this generation after the socket has reconnected.
+        val account = if (overview) access() else null
         fun finish(config: JSONObject?, error: String?) {
             val text = if (home) config?.toString() else null
-            val layout = text?.let { account to it }
             var same = false
-            var rerun = lock.locked {
+            val rerun = lock.locked {
                 if (epoch != mine || read?.active == false) return
                 running = false
-                same = layout != null && layout == delivered
+                same = text != null && text == delivered
                 again.also { again = false }
             }
             when {
                 error != null -> if (stillShown()) fail(error)
                 config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
                 config != null && !same -> {
+                    // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
                     if (home) lock.locked {
                         if (epoch != mine || read?.active == false) return
-                        delivered = layout
+                        delivered = text
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
-                    if (account == null || account == access()) {
-                        deliver(if (account == null) parsed else parsed.copy(homeAccess = account))
-                    } else lock.locked {
-                        if (epoch == mine && delivered == layout) {
-                            delivered = null
-                            rerun = account.connection == transport.generation
-                        }
-                    }
+                    if (!overview) deliver(parsed)
+                    else if (account != null && account === access()) deliver(parsed.copy(homeAccess = account))
                 }
             }
             if (rerun && error == null) generate(mine, urlPath, raw, stillShown, deliver, fail)
         }
         when {
             panel != null -> readPanel(panel, mine, ::finish)
-            read != null -> readHome(mine, raw, read, checkNotNull(account)) { config, error -> inHomeOrder { finish(config, error) } }
+            read != null -> readHome(mine, raw, read, account?.admin == true) { config, error -> inHomeOrder { finish(config, error) } }
             else -> read { inputs, error -> finish(inputs?.let { OriginalStatesStrategy.expand(raw, it) }, error) }
         }
     }
@@ -474,7 +466,7 @@ internal class GeneratedDashboards(
      * `hass.areas`, then the `home` strategy. An area list Home Assistant didn't give is the last one it did; with none
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
-    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, account: HomeAccess, done: (JSONObject?, String?) -> Unit) {
+    private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, admin: Boolean, done: (JSONObject?, String?) -> Unit) {
         val initial = haConfig()
         if (HomeOverviewRead.statusOnly(initial)) {
             val now = readNow(initial, panels())
@@ -516,7 +508,7 @@ internal class GeneratedDashboards(
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
-                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), account.admin)
+                val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), admin)
                 val prefs = if (!HomeOverviewRead.statusOnly(config) && known.registries != null) read.start(transport, config) else null
                 HomeOverviewRead.expand(transport, HomeOverviewRead.dashboardFactory(raw, config, areas, results), known,
                     results.filterKeys { it in early }, prefs) { d, alerts ->
@@ -588,7 +580,7 @@ internal class GeneratedDashboards(
                         val localize = { key: String, args: Map<String, String> -> panelText(key, args) }
                         // HA's header gives an admin a pencil once the panel's config is read (`is_admin && this._config`), which
                         // opens HA's own editor: Vitro has neither, so that page is HA's to draw.
-                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && access().admin) {
+                        if (panel == SecurityPanel.PANEL && ok(all["security"]) && access()?.admin == true) {
                             return@settle done(null, SecurityPanel.ADMIN_EDITS)
                         }
                         val made = when (panel) {
@@ -698,7 +690,7 @@ internal class GeneratedDashboards(
             titles = titles,
             running = config.optString("state", "RUNNING") != "NOT_RUNNING",
             recoveryMode = config.optBoolean("recovery_mode", false),
-            isAdmin = access().admin,
+            isAdmin = access()?.admin == true,
             energyPrefs = energy,
             titlesInHass = titlesLoaded,
         )

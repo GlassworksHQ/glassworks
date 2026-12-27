@@ -16,6 +16,8 @@ import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.EmptyStateCardView
+import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.HaToken
@@ -109,7 +111,7 @@ class WarmStartTest {
     private fun engine(warm: Boolean = true, token: String = TOKEN, fallback: RecordingEngine = RecordingEngine(), tokenNow: () -> String? = { token }) = VitroEngine(
         fallback = fallback,
         settings = {
-            EngineSettings(secureHosts = listOf("192.0.2.10"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
+            EngineSettings(secureHosts = listOf("192.0.2.10", "192.0.2.11"), zoom = 1f, remoteDebugging = false, dashboard = dashboardUrl)
         },
         // #1572's HaToken: a token, or signed out when there is none.
         tokenProvider = { _, done -> done(tokenNow()?.let { HaToken.Ok(it) } ?: HaToken.SignedOut("signed out")) },
@@ -174,141 +176,108 @@ class WarmStartTest {
         saveHome()
         val page = open(engine())
         val vv = vitroView(page)
+        server.holdTypes += "auth/current_user"
         page.load("$base/home/areas-empty")
-        awaitMain("saved room") { vv.dashboard?.views?.getOrNull(vv.currentViewIndex)?.path == "areas-empty" }
+        awaitMain("user pending") { server.commands("auth/current_user").size >= 2 }
+        flushCache()
+        idle()
+        assertNull(roomButtons(vv))
+        server.release("auth/current_user")
+        awaitMain("saved room") { roomButtons(vv) == 2 }
         val room = vv.dashboard!!.views[vv.currentViewIndex]
         assertFalse(room.strategy)
         assertEquals(2, room.cards.single().raw.getJSONArray("buttons").length())
         server.release("frontend/get_system_data")
     }
 
-    private enum class AccessChange { IN_ROOM, OTHER_VIEW, OFFLINE, RECONNECT, CHECK_PENDING, TIMER, DIALOG, REFUSED }
+    private fun descendants(v: View): List<View> = listOf(v) +
+        if (v is ViewGroup) (0 until v.childCount).flatMap { descendants(v.getChildAt(it)) } else emptyList()
 
-    @Test fun roleLostInRoom() = checkRoom(AccessChange.IN_ROOM)
-    @Test fun roleLostInAnotherView() = checkRoom(AccessChange.OTHER_VIEW)
-    @Test fun roleUnknownOffline() = checkRoom(AccessChange.OFFLINE)
-    @Test fun roleUnknownOnReconnect() = checkRoom(AccessChange.RECONNECT)
-    @Test fun roleAnswerInFlight() = checkRoom(AccessChange.CHECK_PENDING)
-    @Test fun roleLostWhileDeliveryIsPending() = checkRoom(AccessChange.TIMER)
-    @Test fun roleLostWhileEditorIsOpen() = checkRoom(AccessChange.DIALOG)
-    @Test fun roleWatchRefused() = checkRoom(AccessChange.REFUSED)
+    private fun roomButtons(view: VitroView): Int? = descendants(view.contentHost).filterIsInstance<EmptyStateCardView>()
+        .singleOrNull()?.let { descendants(it).filterIsInstance<HaButton>().size }
 
-    /** Each row checks the visible room, both header widths, stale taps and both roles' saved files. */
-    private fun checkRoom(change: AccessChange) {
-        val room = "$base/home/areas-empty"
-        val admin = server.currentUser!!
-        val member = JSONObject(admin.toString()).put("is_admin", false)
-        val id = admin.getString("id")
-        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"},{"area_id":"hall","name":"Hall"}]""")
+    private fun homeClient(page: Page) =
+        page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page) as HaDashboardClient
+
+    @Test fun adminBecomesMemberOnReconnect() = reconnectRoom(true, false)
+    @Test fun memberBecomesAdminOnReconnect() = reconnectRoom(false, true)
+    @Test fun sameUserOnANewConnectionCannotOverwriteTheNewSavedRoom() = reconnectRoom(true, true)
+    @Test fun differentUserOnReconnect() = reconnectRoom(true, true, "second-user")
+
+    private fun reconnectRoom(before: Boolean, after: Boolean, nextId: String = "wall-user") {
+        val first = server.currentUser!!.put("is_admin", before)
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
         server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf("home" to "home")
-        dashboardUrl = room
+        dashboardUrl = "$base/home/areas-empty"
         val fallback = RecordingEngine()
         val page = open(engine(fallback = fallback))
         val view = vitroView(page)
         view.hideHeader = false
-        fun roomButtons() = view.dashboard?.views?.getOrNull(view.currentViewIndex)?.cards?.singleOrNull()?.raw?.has("buttons") == true
-        fun watches() = server.commands("subscribe_events").filter { it.optString("event_type") == "user_updated" }
-        fun loseRole() {
-            server.currentUser = member
-            server.pushEvent(watches().last().getInt("id"), JSONObject().put("event_type", "user_updated")
-                .put("data", JSONObject().put("user_id", id)))
+        page.load(dashboardUrl)
+        awaitMain("first room") { roomButtons(view) == if (before) 2 else 0 }
+        val previous = view.dashboard!!
+        val client = homeClient(page)
+        val receiver = HaDashboardClient::class.java.getDeclaredField("listener").apply { isAccessible = true }.get(client)
+        server.holdTypes += "auth/current_user"
+        server.currentUser = JSONObject(first.toString()).put("id", nextId).put("is_admin", after)
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"New name"}]""")
+        server.dropConnection()
+        awaitMain("reconnecting") { server.commands("auth/current_user").size == 2 }
+        assertEquals(0, view.session!!.haUser().length())
+        assertFalse(client.mayOpen("not-in-panels"))
+        assertNull("no previous room in the view tree", roomButtons(view))
+        assertTrue(view.statusShowing)
+        for (narrow in listOf(false, true)) {
+            val actions = HeaderActions.forView(view, narrow)
+            assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
         }
-        fun saved(adminRole: Boolean): Boolean? {
-            val key = WarmDashboardCache.Key.of(base, VitroCardContext.tokenSignIn(TOKEN))!!.home(id, adminRole, false, server.haVersion)!!
-            var result: Boolean? = null
-            WarmDashboardCache.of(warmDir).loadHome(key) { cfg ->
-                result = cfg?.views?.singleOrNull { it.path == "areas-empty" }?.cards?.singleOrNull()?.raw?.has("buttons")
-            }
-            flushCache()
-            return result
-        }
-        fun blocked() {
-            assertFalse("$change still shows admin actions", roomButtons())
-            assertFalse("old card taps must not run", view.session?.areaAdmin?.invoke() == true)
-            for (narrow in listOf(false, true)) {
-                val actions = HeaderActions.forView(view, narrow)
-                assertFalse((actions.buttons + actions.overflow).any { it == HeaderAction.ADD || it == HeaderAction.EDIT_AREA })
-            }
-            val loads = fallback.pages.sumOf { it.loads.size }
+        view.header.invokeAction(HeaderAction.EDIT_AREA)
+        view.header.invokeAction(HeaderAction.DEVICE)
+        idle()
+        assertTrue(fallback.opens.isEmpty())
+        server.release("auth/current_user")
+        awaitMain("new room") { roomButtons(view) == if (after) 2 else 0 }
+        assertFalse(view.statusShowing)
+        val newRoom = view.contentHost.getChildAt(0)
+        assertEquals(after, HeaderAction.EDIT_AREA in HeaderActions.forView(view, false).buttons)
+        if (!after) {
             view.header.invokeAction(HeaderAction.EDIT_AREA)
             view.header.invokeAction(HeaderAction.DEVICE)
             idle()
-            assertEquals("no queued action opens HA", loads, fallback.pages.sumOf { it.loads.size })
-            assertFalse("member file contains admin buttons", saved(false) == true)
-            assertFalse("admin file overwritten with member room", saved(true) == false)
+            assertTrue("the member cannot run old actions", fallback.opens.isEmpty())
         }
-        server.refuseUserWatch = change == AccessChange.REFUSED
-        page.load(room)
-        if (change == AccessChange.REFUSED) {
-            awaitMain("refusal regenerates a member room") {
-                watches().isNotEmpty() && view.dashboard?.homeAccess?.confirmed == false
-            }
-            assertNull("no member file for an unconfirmed user", saved(false))
-            blocked()
-            server.refuseUserWatch = false
-            page.load("$base/home/areas-hall")
-            awaitMain("retry on next visit") { watches().size == 2 && roomButtons() }
-            return
-        }
-        awaitMain("confirmed room") { roomButtons() && view.session?.areaAdmin?.invoke() == true }
-        assertTrue(saved(true) == true)
-        val stale = view.dashboard!!
-        val reads = server.commands("auth/current_user").size
-        when (change) {
-            AccessChange.OTHER_VIEW, AccessChange.DIALOG -> {
-                if (change == AccessChange.DIALOG) {
-                    view.header.invokeAction(HeaderAction.EDIT_AREA)
-                    awaitMain("editor opened") { fallback.opens.isNotEmpty() }
-                } else {
-                    page.load("$base/home/overview")
-                    awaitMain("left room") { host.locations.last() == "$base/home/overview" }
-                }
-                server.currentUser = member
-                server.holdTypes += "auth/current_user"
-                if (change == AccessChange.DIALOG) page.goBack() else page.load(room)
-                awaitMain("new role read") { server.commands("auth/current_user").size > reads }
-                assertEquals("do not subscribe on stale rights", 1, watches().size)
-            }
-            AccessChange.OFFLINE, AccessChange.RECONNECT -> {
-                server.refuseConnections = change == AccessChange.OFFLINE
-                server.holdTypes += "auth/current_user"
-                server.currentUser = member
-                server.dropConnection()
-                awaitMain("offline") { view.session?.knownUserId?.invoke() == null }
-                if (change == AccessChange.RECONNECT) {
-                    awaitMain("connecting") { server.commands("auth/current_user").size > reads }
-                    page.load("$base/home/areas-hall")
-                    assertEquals(1, watches().size)
-                }
-            }
-            AccessChange.CHECK_PENDING -> {
-                server.holdTypes += "auth/current_user"
-                loseRole()
-                awaitMain("checking") { server.commands("auth/current_user").size > reads }
-            }
-            else -> loseRole()
-        }
-        if (change != AccessChange.IN_ROOM && change != AccessChange.TIMER) {
-            settle(80)
-            blocked()
-            if (change == AccessChange.OFFLINE) return
-            server.release("auth/current_user")
-        }
-        // A member room may already be on screen while the user read is pending. Only the confirmed one is saved.
-        awaitMain("confirmed member layout") {
-            val account = view.dashboard?.homeAccess
-            account?.confirmed == true && !account.admin && account == view.session?.homeAccess?.invoke() && !roomButtons()
-        }
-        if (change == AccessChange.TIMER) {
-            // The timer has passed the generation lock and is delivering the previous role's finished layout.
-            val client = page.javaClass.getDeclaredField("client").apply { isAccessible = true }.get(page)
-            val receiver = HaDashboardClient::class.java.getDeclaredField("listener").apply { isAccessible = true }.get(client)
-            (receiver as HaDashboardClient.Listener).onDashboardConfig("home", stale)
-            settle()
-        }
-        blocked()
-        assertEquals(false, saved(false))
+        (receiver as HaDashboardClient.Listener).onDashboardConfig("home", previous)
+        idle()
+        val key = WarmDashboardCache.Key.of(base, VitroCardContext.tokenSignIn(TOKEN))!!.home(nextId, after, false, server.haVersion)!!
+        var title: String? = null
+        WarmDashboardCache.of(warmDir).loadHome(key) { cfg -> title = cfg?.views?.singleOrNull { it.path == "areas-empty" }?.title }
+        flushCache()
+        assertEquals("the last connection must not overwrite the file", "New name", title)
+        assertTrue("the old room must not replace the new view", newRoom === view.contentHost.getChildAt(0))
+        assertEquals(2, server.commands("get_states").size)
+        assertNull(server.eventSubscriptionId("user_updated"))
+    }
+
+    @Test fun anotherServerWithTheSameUserAndConnectionNumberCannotReuseAnAdminRoom() {
+        server.areaRegistry = JSONArray("""[{"area_id":"empty","name":"Empty"}]""")
+        saveHome()
+        val page = open(engine())
+        val view = vitroView(page)
+        page.load("$base/home/areas-empty")
+        awaitMain("saved room") { roomButtons(view) == 2 }
+        val old = view.dashboard!!
+        val former = homeClient(page)
+        dashboardUrl = "http://192.0.2.11:8123/home/areas-empty"
+        page.load(dashboardUrl)
+        awaitMain("another server") { homeClient(page) !== former && homeClient(page).accessKnown() }
+        assertEquals(0, former.currentUser.length())
+        val receiver = HaDashboardClient::class.java.getDeclaredField("listener").apply { isAccessible = true }.get(homeClient(page))
+        (receiver as HaDashboardClient.Listener).onDashboardConfig("home", old)
+        idle()
+        assertNull(roomButtons(view))
+        server.release("frontend/get_system_data")
+        awaitMain("other server's room") { roomButtons(view) == 2 }
     }
 
     @Test fun savedHomeWaitsForUserAndPanelAndBuildsOnceWhenLiveMatches() {

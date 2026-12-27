@@ -312,7 +312,7 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
     }
 
     private fun runAction(action: ActionConfig, defaultEntityId: String?) {
-        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.areaAdmin()) return
+        if (HomeDashboardStrategy.requiresAreaAdmin(action, pageUrl()) && !session.haUser().optBoolean("is_admin")) return
         // HA's handleAction tells in a toast when an action has nothing to act on.
         fun missing(key: String) = showToast(HaToast(HaText.ui(key)))
         when (action.action) {

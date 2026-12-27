@@ -48,7 +48,6 @@ internal class WarmStart(
     private val post: (() -> Unit) -> Unit,
     /** The view path the page opens (its cards are routed first, [CompatWarmup]). */
     private val viewPath: () -> String?,
-    private val access: () -> HomeAccess,
     /** Follows the kept config's first view's entities, as a live config's are. Cache thread. */
     private val follow: (String?, DashboardConfig) -> Unit,
     /** Puts the kept config on screen if nothing is there yet and HA's answer hasn't come. Main thread. */
@@ -97,30 +96,34 @@ internal class WarmStart(
         if (path == HomeDashboardStrategy.PANEL) homeRequested() else take()
     }
 
-    private fun homeKey(account: HomeAccess = access()): WarmDashboardCache.Key? {
+    private fun currentAccount(): HomeAccess? {
+        val c = client() ?: return null
+        return HomeAccess(c.currentUser, c.connection ?: return null)
+    }
+
+    private fun homeKey(account: HomeAccess?): WarmDashboardCache.Key? {
         val signIn = key ?: return null
         val c = client() ?: return null
         if (!current() || !c.accessKnown() || c.panels()?.components?.get(HomeDashboardStrategy.PANEL) != "home") return null
-        if (access() != account) return null
-        return signIn.home(c, account)
+        return signIn.home(c, account ?: return null)
     }
 
-    private fun readableHome(): WarmDashboardCache.Key? {
+    private fun readableHome(account: HomeAccess): WarmDashboardCache.Key? {
         val config = client()?.haConfig ?: return null
         if (config.optString("state") != "RUNNING" || config.optBoolean("recovery_mode")) return null
-        return homeKey()
+        return homeKey(account)
     }
 
     /** Also called after HA redirects a missing default dashboard to Home on the existing client. */
     fun homeRequested() {
         val cache = cache ?: return
         if (liveHome || askedHome.get()) return
-        val account = access()
-        val scope = readableHome() ?: return
+        val account = currentAccount() ?: return
+        val scope = readableHome(account) ?: return
         if (!askedHome.compareAndSet(false, true)) return
         fun stillAllowed(): Boolean {
             if (liveHome) return false
-            if (account == access() && readableHome() == scope) return true
+            if (readableHome(account) == scope) return true
             // A new access answer may already have arrived while this read held the slot.
             askedHome.set(false)
             homeRequested()
@@ -152,19 +155,17 @@ internal class WarmStart(
     }
 
     /** HA's answer for [urlPath]'s config is in: the kept one of it is late. */
-    fun liveConfig(urlPath: String?, account: HomeAccess? = null): WarmDashboardCache.Key? {
+    fun liveConfig(urlPath: String?) {
         if (urlPath == firstPath) liveConfigIn = true
-        if (urlPath != HomeDashboardStrategy.PANEL) return null
-        liveHome = true
-        return homeKey(account ?: access())
+        if (urlPath == HomeDashboardStrategy.PANEL) liveHome = true
     }
 
-    /** [urlPath]'s config, accepted and about to be shown: the next start draws it from disk. */
-    fun keepDashboard(urlPath: String?, config: DashboardConfig, home: WarmDashboardCache.Key?) {
+    /** Derive the key from the layout that was actually generated, even if another user has since connected. */
+    fun keepDashboard(urlPath: String?, config: DashboardConfig) {
         if (urlPath == HomeDashboardStrategy.PANEL) {
-            if (home != null && home == homeKey(config.homeAccess ?: return)) {
-                if (home == readableHome()) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
-            }
+            val account = config.homeAccess ?: return
+            val home = homeKey(account) ?: return
+            if (home == readableHome(account)) cache?.putHome(home, config) else cache?.removeDashboard(home, urlPath)
         } else {
             config.sentText?.let { text -> keep { putDashboard(it, urlPath, text) } }
         }
@@ -177,7 +178,8 @@ internal class WarmStart(
 
     /** HA refused [urlPath] to this user, has no config for it or draws it from a strategy: it isn't kept. */
     fun forgetDashboard(urlPath: String?) {
-        val home = liveConfig(urlPath)
+        liveConfig(urlPath)
+        val home = if (urlPath == HomeDashboardStrategy.PANEL) homeKey(currentAccount()) else null
         keep { removeDashboard(home ?: it, urlPath) }
     }
 

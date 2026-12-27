@@ -10,7 +10,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.data.COMPONENT_LOADED_DEBOUNCE_MS
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaToken
-import dev.glassworks.engine.vitro.data.HomeAreaAccess
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.data.REGISTRY_DEBOUNCE_MAX_MS
 import dev.glassworks.engine.vitro.data.ServiceCallOutcome
@@ -57,8 +56,7 @@ class HaDashboardClientTest {
 
 
     /** Records what the client tells its listener; [mark] puts connects and drops on the server's timeline too. */
-    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener, HomeAreaAccess.Host {
-        override lateinit var homeAreas: HomeAreaAccess
+    private class RecordingListener(private val mark: (String) -> Unit) : HaDashboardClient.Listener {
         val connected = CopyOnWriteArrayList<String>()
         val authRequired = AtomicInteger(0)
         val dashboards = CopyOnWriteArrayList<List<DashboardSummary>>()
@@ -238,7 +236,8 @@ class HaDashboardClientTest {
     @Test
     fun httpsBecomesWssAndAPortAndPathAreDropped() {
         newClient(haBase = "https://homeassistant.local:8443/dashboard/ignored").start(null)
-        awaitCondition("connect") { server.connectUrls.isNotEmpty() }
+        // The fake records the URL before it returns the socket. Let the client own it before teardown.
+        awaitCondition("connected") { listener.connected.isNotEmpty() }
         assertEquals(listOf("wss://homeassistant.local:8443/api/websocket"), server.connectUrls.toList())
     }
 
@@ -1358,7 +1357,9 @@ class HaDashboardClientTest {
         server.refuseConnections = true
         server.dropConnection()
         awaitCondition("nobody known while it's down") { c.knownUserId == null }
-        assertTrue("the last record stays, for what may show it", c.currentUser.has("id"))
+        assertEquals(0, c.currentUser.length())
+        assertFalse(c.mayOpen("not-in-panels"))
+        assertFalse(c.accessKnown())
     }
 
     @Test
@@ -3645,9 +3646,9 @@ class HaDashboardClientTest {
 
     @Test fun aNewGenerationCannotOvertakeHomeOnTheTimer() = homeDeliveryOrder(regenerate = true)
 
-    @Test fun aHomeTimerDoesNotDeliverAnAdminsLayoutToAMember() = homeDeliveryOrder(regenerate = false, demote = true)
+    @Test fun aTimerFromTheOldConnectionCannotDeliverAfterDisconnect() = homeDeliveryOrder(regenerate = false, disconnect = true)
 
-    private fun homeDeliveryOrder(regenerate: Boolean, demote: Boolean = false) {
+    private fun homeDeliveryOrder(regenerate: Boolean, disconnect: Boolean = false) {
         homeWithEnergy()
         server.holdTypes += "energy/get_prefs"
         server.holdTypes += "usage_prediction/common_control"
@@ -3673,21 +3674,17 @@ class HaDashboardClientTest {
         awaitCondition("overview waiting for predictions", tick = { clock.advance(0) }) {
             server.commands("usage_prediction/common_control").isNotEmpty()
         }
-        if (demote) {
-            listener.homeAreas.selectHomeArea("areas-lounge")
-            awaitCondition("watch and confirmation") { listener.homeAreas.areaAdmin }
-        }
         server.release("usage_prediction/common_control")
         readerPastReply()
         val timer = Thread { clock.advance(200) }
         timer.start()
         try {
             assertTrue("timer reached delivery", entered.await(10, TimeUnit.SECONDS))
-            if (demote) {
-                server.currentUser = wallUser
-                server.pushEvent(server.eventSubscriptionId("user_updated")!!, JSONObject().put("event_type", "user_updated")
-                    .put("data", JSONObject().put("user_id", wallUser.getString("id"))))
-                awaitCondition("demotion before the timer hands over the layout") { !c.currentUser.optBoolean("is_admin") }
+            if (disconnect) {
+                server.refuseConnections = true
+                server.dropConnection()
+                awaitCondition("disconnected during delivery") { c.connection == null }
+                return
             }
             server.release("energy/get_prefs")
             if (regenerate) {
@@ -3704,11 +3701,7 @@ class HaDashboardClientTest {
         } finally {
             resume.countDown()
             timer.join(10_000)
-        }
-        if (demote) {
-            awaitCondition("member layout", tick = { clock.advance(0) }) { listener.configs.isNotEmpty() }
-            assertTrue(listener.configs.all { it.second.homeAccess?.isAdmin == false })
-            return
+            if (disconnect) assertTrue("old timer discarded", listener.configs.isEmpty())
         }
         awaitCondition("Home including energy") { listener.configs.size == 2 }
         assertFalse(listener.configs.first().second.source!!.contains("/energy?"))
@@ -3933,77 +3926,48 @@ class HaDashboardClientTest {
         assertEquals("/home/areas-den", cards()[1].raw.getJSONObject("tap_action").getString("navigation_path"))
     }
 
-    @Test fun aRegistryUpdateDuringTheRoleCheckCannotLeaveTheRoomUnconfirmed() {
+    @Test fun aLateUserReplyCannotReinstateAnAdministrator() {
+        server.holdCurrentUser = true
+        val c = started("home")
+        awaitCondition("initial user read") { server.lastId("auth/current_user") != null }
+        val oldId = server.lastId("auth/current_user")!!
+        val admin = server.currentUser!!
+        server.currentUser = wallUser
+        server.holdCurrentUser = false
+        server.dropConnection()
+        awaitConnection(2, "member confirmed") { c.accessKnown() }
+        server.sockets.last().push(JSONObject().put("id", oldId).put("type", "result").put("success", true).put("result", admin))
+        c.roundTrip()
+        assertFalse(c.currentUser.getBoolean("is_admin"))
+        assertFalse(c.mayOpen("not-in-panels"))
+        assertEquals(1, listener.users.size)
+    }
+
+    @Test fun aClosedClientCannotKeepItsUser() {
+        val c = connected()
+        assertTrue(c.currentUser.getBoolean("is_admin"))
+        c.close()
+        assertEquals(0, c.currentUser.length())
+        assertNull(c.knownUserId)
+        assertFalse(c.accessKnown())
+    }
+
+    @Test fun aRenameWhileConnectingGeneratesHomeOnceWithTheNewRoom() {
         server.haConfig.put("state", "RUNNING")
         server.otherPanels = mapOf("home" to "home")
-        connected(dashboardPath = "home")
         server.holdTypes += "auth/current_user"
-        listener.homeAreas.selectHomeArea("areas-lounge")
-        awaitCondition("user read held") { server.commands("auth/current_user").size == 2 }
+        val client = started("home")
+        awaitCondition("connecting") { server.commands("auth/current_user").size == 1 && server.eventSubscriptionId("area_registry_updated") != null }
         server.areaRegistry = JSONArray("""[{"area_id":"lounge","name":"Renamed"}]""")
         server.pushEvent(server.eventSubscriptionId("area_registry_updated")!!, JSONObject().put("event_type", "area_registry_updated"))
-        fun renamed() = listener.configs.last().second.views.any { it.title == "Renamed" }
-        awaitCondition("member room while checking") { renamed() && listener.configs.last().second.homeAccess?.admin == false }
+        client.roundTrip()
+        assertTrue(listener.configs.isEmpty())
         server.release("auth/current_user")
-        awaitCondition("confirmed room after checking") { renamed() && listener.configs.last().second.homeAccess?.admin == true }
-    }
-
-    @Test fun lateAdminAnswerCannotOverrideADemotionAfterTheWatchStarts() {
-        server.otherPanels = mapOf("home" to "home")
-        val client = connected(dashboardPath = "home")
-        server.holdTypes += "subscribe_events"
-        listener.homeAreas.selectHomeArea("areas-lounge")
-        awaitCondition("watch requested") { server.eventSubscriptionId("user_updated") != null }
-        assertFalse(listener.homeAreas.areaAdmin)
-        server.holdCurrentUser = true
-        server.release("subscribe_events")
-        awaitCondition("watch accepted and role being checked again") { server.commands("auth/current_user").size == 3 }
-        val stale = server.lastId("auth/current_user")!!
-        val watch = server.eventSubscriptionId("user_updated")!!
-        server.pushEvent(watch, JSONObject().put("event_type", "user_updated"))
-        server.pushEvent(watch, JSONObject().put("event_type", "user_updated").put("data", JSONObject().put("user_id", "other")))
-        server.pushEvent(watch, JSONObject().put("event_type", "user_updated").put("data", JSONObject().put("user_id", wallUser.getString("id"))))
-        awaitCondition("own role changed") { server.commands("auth/current_user").size >= 4 }
-        fun answer(id: Int, user: JSONObject) = server.sockets.last().push(
-            JSONObject().put("id", id).put("type", "result").put("success", true).put("result", user)
-        )
-        answer(server.lastId("auth/current_user")!!, wallUser)
-        answer(stale, server.currentUser!!)
-        val seen = java.util.concurrent.CountDownLatch(1)
-        transportOf(client).request(JSONObject().put("type", "get_config")) { seen.countDown() }
-        assertTrue(seen.await(10, TimeUnit.SECONDS))
-        assertEquals(4, server.commands("auth/current_user").size)
-        assertFalse(client.currentUser.optBoolean("is_admin"))
-        assertFalse(listener.homeAreas.areaAdmin)
-        assertTrue(listener.homeAreas.access.confirmed)
-    }
-
-    @Test fun homeAreaAccessFollowsReconnectAndStopsOnLeavingTheRoom() {
-        server.otherPanels = mapOf("home" to "home")
-        val client = connected(dashboardPath = "home")
-        val admin = server.currentUser
-        server.holdTypes += "auth/current_user"
-        listener.homeAreas.selectHomeArea("areas-lounge")
-        awaitCondition("role check before watching") { server.commands("auth/current_user").size == 2 }
+        awaitCondition("renamed room") { listener.configs.any { cfg -> cfg.second.views.any { it.title == "Renamed" } } }
+        client.roundTrip()
+        assertEquals(1, listener.configs.size)
+        assertEquals(1, server.commands("get_states").size)
         assertNull(server.eventSubscriptionId("user_updated"))
-        assertFalse(listener.homeAreas.areaAdmin)
-        server.release("auth/current_user")
-        awaitCondition("role checked") { listener.homeAreas.areaAdmin }
-        assertEquals("the watch is live before the last check", 3, server.commands("auth/current_user").size)
-        server.currentUser = wallUser
-        server.dropConnection()
-        awaitConnection(2, "no admin on new connection") { !client.currentUser.optBoolean("is_admin") && client.accessKnown() }
-        assertFalse(listener.homeAreas.areaAdmin)
-        assertEquals(1, server.commands("subscribe_events").count { it.optString("event_type") == "user_updated" })
-        server.currentUser = admin
-        server.dropConnection()
-        awaitConnection(3, "admin watch restored") {
-            server.commands("subscribe_events").count { it.optString("event_type") == "user_updated" } == 2
-        }
-        val watch = server.commands("subscribe_events").last { it.optString("event_type") == "user_updated" }.getInt("id")
-        listener.homeAreas.selectHomeArea(null)
-        assertFalse(listener.homeAreas.areaAdmin)
-        awaitCondition("watch stopped on leaving the room") { server.commands("unsubscribe_events").any { it.optInt("subscription") == watch } }
     }
 
     @Test fun octoberRoomStripsTheAreaPrefixAndHasNoPowerBadgeLabels() {

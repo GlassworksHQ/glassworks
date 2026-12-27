@@ -690,10 +690,7 @@ class VitroView(
         }
     }
 
-    internal val roomGate = HomeRoomGate(this)
-
     fun setDashboard(config: DashboardConfig, initialViewPath: String?) {
-        roomGate.clear()
         moreInfoRequest++
         drawnLocale = Triple(HaLocale.current, HaLocale.timeZone().id, HaText.version)
         scheduler.forgetWaits()
@@ -941,14 +938,16 @@ class VitroView(
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
     fun userChanged() = refreshHeader()
 
-    /** Drop the previous administrator's cards immediately, even if the new Home is still waiting for HA. */
-    internal fun discardAdminHome() {
-        closeMoreInfo()
+    /** Header choices and generated Home views belong to the connection that just ended. */
+    internal fun userDisconnected() {
+        if (dashboard?.homeAccess == null) return refreshHeader()
         header.menu.close()
+        closeMoreInfo()
         header.clear()
         dashboard = null
         viewBackStack.clear()
         dropBuiltViews(keepIslands = false)
+        showStatus(HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     }
 
     /** get_panels title for hui-root when the first view has no title. */

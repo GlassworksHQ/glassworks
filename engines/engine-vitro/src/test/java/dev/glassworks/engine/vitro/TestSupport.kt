@@ -443,7 +443,6 @@ class FakeHaServer {
 
     /** `frontend/get_system_data` keys that fail (`home_assistant_error`) while set. */
     @Volatile var failSystemDataKeys: Set<String> = emptySet()
-    @Volatile var refuseUserWatch = false
 
     /** `config/area_registry/list` and `get_config` fail (`unknown_error`) while set. */
     @Volatile var failAreaRegistry: Boolean = false
@@ -661,10 +660,7 @@ class FakeHaServer {
                 }
             "get_config" -> if (failGetConfig) fail(sock, id, "unknown_error") else ok(sock, id, haConfig)
             "frontend/get_themes" -> ok(sock, id, themes)
-            "subscribe_events" -> if (refuseUserWatch && m.optString("event_type") == "user_updated") {
-                fail(sock, id, "unauthorized")
-            } else ok(sock, id, JSONObject.NULL)
-            "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
+            "subscribe_events", "unsubscribe_events" -> ok(sock, id, JSONObject.NULL)
             "lovelace/dashboards/list" -> if (failDashboardList) fail(sock, id, "unknown_error") else ok(sock, id, dashboards)
             "frontend/subscribe_user_data" -> if (m.optString("key") == "theme") {
                 initialThemeEvent?.let { event(sock, id, JSONObject().put("value", it)) }

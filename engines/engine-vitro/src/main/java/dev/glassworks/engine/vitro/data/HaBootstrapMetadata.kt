@@ -8,7 +8,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.CONFIG_NOT_F
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.DEFAULT_DASHBOARD_PANEL
 import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isTransportError
 import dev.glassworks.engine.vitro.model.DashboardSummary
-import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
+import dev.glassworks.engine.vitro.model.HomeAccess
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.LovelaceResourceList
 import dev.glassworks.engine.vitro.theme.ProfileTheme
@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * ## Locks
  *
- * - [pathLock] guards the requested dashboard's path state and the active Home area's role watch. Held while the requested path is read and its
+ * - [pathLock] guards the requested dashboard's path state. Held while the requested path is read and its
  *   `lovelace/config` sent: taken before the transport's queue lock, never inside it or another lock of the client's.
  * - [accessLock] guards who the user is and which panels they have, and the answers waiting for them: a leaf. Nothing
  *   is taken inside it, and the held answers run after it is released.
@@ -103,18 +103,10 @@ internal class HaBootstrapMetadata(
         haVersion = authOk.optString("ha_version", "")
     }
 
-    /** The signed-in HA user from `auth/current_user` (`id`, `name`, `is_admin`, ...); empty until it arrives. */
-    val currentUser: JSONObject get() = users.currentUser
-
-    /**
-     * True once `auth/current_user` has answered on this connection: with the user, or with an error, which leaves no
-     * user and so no administrator (as HA's frontend has `hass.user` undefined). Each connection asks again: the user
-     * may have changed since (another sign-in, a role changed in HA).
-     */
-    @Volatile private var userKnown = false
-
-    /** [currentUser]'s `id` from this connection's answer until the connection ends, else null (#3885). */
-    val knownUserId: String? get() = users.knownUserId
+    // A refused auth/current_user still answers the access check, with no user or privileges.
+    @Volatile private var account: HomeAccess? = null
+    val currentUser: JSONObject get() = account?.user ?: JSONObject()
+    val knownUserId: String? get() = account?.userId
 
     /**
      * `lovelace/dashboards/list` as Home Assistant last answered it on this connection, for the panel's Dashboard select
@@ -151,7 +143,7 @@ internal class HaBootstrapMetadata(
     /** Answers that wait for HA to say who the user is and which panels they have ([afterAccessKnown]). */
     private val heldForAccess = ArrayList<() -> Unit>()
 
-    private fun accessKnown(): Boolean = userKnown && panelsAnswered
+    private fun accessKnown(): Boolean = account != null && panelsAnswered
 
     /** Whether Home Assistant has said, on this connection, who the user is and which panels they have. Any thread. */
     fun accessKnownNow(): Boolean = accessLock.locked { accessKnown() }
@@ -189,7 +181,7 @@ internal class HaBootstrapMetadata(
      * and HA's frontend decides for any other.
      */
     fun mayOpen(urlPath: String?): Boolean {
-        if (currentUser.optBoolean("is_admin", false)) return true
+        if (account?.admin == true) return true
         val panel = urlPath?.takeIf { it.isNotEmpty() } ?: DEFAULT_DASHBOARD_PANEL
         val known = panels ?: return panel == DEFAULT_DASHBOARD_PANEL
         return panel in known.components
@@ -335,21 +327,7 @@ internal class HaBootstrapMetadata(
     }
 
     /** The dashboards HA's frontend makes up itself (no config, `original-states`, the Home panel), made here instead. */
-    private val generated: GeneratedDashboards = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { users.access }, { panels?.components }, { panelsAnswered })
-
-    private val users = HaUserAccess(transport, listener, pathLock, closed, { generated.layoutAccess }, ::refreshForUser).also {
-        if (listener is HomeAreaAccess.Host) listener.homeAreas = it
-    }
-
-    // Retire pending generation, including late energy preferences, before refreshing the new role's panels.
-    private fun refreshForUser() {
-        val home = HomeDashboardStrategy.PANEL
-        val fetch = pathLock.locked { dashboardFetch.takeIf { stillShown(home) } }
-        if (fetch != null) generated.stop(fetch)
-        fetchPanels()
-        fetchDashboardList()
-        pathLock.locked { if (stillShown(home) && dashboardFetch == fetch) fetchDashboard(home) }
-    }
+    private val generated = GeneratedDashboards(transport, ::watchRegistries, { haConfig }, { account }, { panels?.components }, { panelsAnswered })
 
     /** Whether [urlPath] is still the dashboard the page shows: a generated config for another one goes nowhere. */
     private fun stillShown(urlPath: String?) = !closed.get() && dashboardActive && requestedDashboardPath == urlPath
@@ -622,7 +600,7 @@ internal class HaBootstrapMetadata(
      * one, so none can raise [displayCount] after it. The client calls it only for the generation that just ended.
      */
     fun connectionEnded() {
-        users.connectionEnded()
+        clearUser()
         registryLock.locked { displayCount.reset(); displayChanged.set(false) }
         generated.connectionEnded()
     }
@@ -755,14 +733,7 @@ internal class HaBootstrapMetadata(
      * the client's startup). The client subscribes the entities (5) and then calls [onAuthenticatedAfterEntities].
      */
     fun onAuthenticatedBeforeEntities() {
-        // Who the user is and which panels they have are this connection's to say: nothing is handed on with the last
-        // one's answers. What a dropped connection held goes too: this one asks for it again, and decides afresh.
-        accessLock.locked {
-            heldForAccess.clear()
-            userKnown = false
-            panels = null
-            panelsAnswered = false
-        }
+        clearUser()
         pathLock.locked { hasDelivered = false }
         displayCount.reset()
         // Icons and state labels are this Home Assistant's: a new connection loads them again. Those of the same Home
@@ -824,8 +795,17 @@ internal class HaBootstrapMetadata(
      */
     fun onAuthenticatedAfterEntities() {
         // 6. The signed-in user and the theme they picked in their HA profile (kept after the steps above)
-        users.connected {
-            userKnown = true
+        // HA's ws-user.ts uses getUser on subscribe and on ready. It has no event subscription.
+        val connection = transport.generation
+        transport.request(JSONObject().put("type", "auth/current_user"), connection) { res ->
+            if (isTransportError(res)) return@request
+            val user = res.optJSONObject("result")?.takeIf { res.optBoolean("success") }
+            accessLock.locked {
+                // Transport retires the old connection's request IDs. A concurrent close also takes this lock.
+                if (closed.get()) return@request
+                account = HomeAccess(user ?: JSONObject(), connection)
+            }
+            if (user != null) listener.onCurrentUser(user)
             releaseHeldForAccess()
         }
         // data/theme.ts and themes-mixin.ts: a null value keeps the local choice. An empty object
@@ -933,8 +913,17 @@ internal class HaBootstrapMetadata(
 
     private val bubbleProbeExecutor = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-bubble-probe").apply { isDaemon = true } }
 
+    /** No permission, queued answer or panel list carries over to another connection. */
+    fun clearUser() = accessLock.locked {
+        account = null
+        panels = null
+        panelsAnswered = false
+        heldForAccess.clear()
+    }
+
     /** The client closed: the Bubble Card probe stops. */
     fun close() {
+        clearUser()
         bubbleProbeExecutor.shutdownNow()
     }
 
