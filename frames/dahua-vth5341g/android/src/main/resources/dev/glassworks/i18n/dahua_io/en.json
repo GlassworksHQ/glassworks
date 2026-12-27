@@ -1,0 +1,11 @@
+{
+  "dahua_io.title": "Wired I/O",
+  "dahua_io.detail": "Two wired outputs, eight alarm inputs, and tamper switch exposed to Home Assistant",
+  "dahua_io.off_note": "Wired outputs and alarm inputs are hidden from Home Assistant. Their physical state is unchanged.",
+  "dahua_io.output_n": "Output {n}",
+  "dahua_io.alarm_input_n": "Alarm input {n}",
+  "dahua_io.tamper": "Tamper",
+  "dahua_io.triggered": "Triggered",
+  "dahua_io.clear": "Clear",
+  "dahua_io.unknown": "Unknown"
+}

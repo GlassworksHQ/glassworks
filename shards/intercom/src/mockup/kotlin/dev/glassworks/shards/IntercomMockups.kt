@@ -2,6 +2,7 @@
 
 package dev.glassworks.shards
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -15,6 +16,7 @@ import android.view.ViewGroup
 import android.view.TextureView
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.TextView
 import dev.glassworks.i18n.Language
 import dev.glassworks.shard.Claim
 import dev.glassworks.esphome.DeviceIdentity
@@ -26,6 +28,7 @@ import dev.glassworks.shard.SettingsHost
 import dev.glassworks.shard.ShardContext
 import dev.glassworks.shard.Words
 import dev.glassworks.shard.format.ShardWords
+import dev.glassworks.shard.intercom.CallAction
 import dev.glassworks.shard.intercom.CallVolume
 import dev.glassworks.shard.intercom.CallPicture
 import dev.glassworks.shard.intercom.CallVideo
@@ -40,6 +43,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
@@ -110,6 +114,8 @@ class IntercomMockups {
         override val microphone: Claim get() = error("unused")
         override val camera: dev.glassworks.shard.ShardCamera get() = error("unused")
         override val overlays: OverlayHost get() = host
+        override val fullScreen: dev.glassworks.shard.FullScreenHost get() = error("unused")
+        override val mediaPlayers: dev.glassworks.shard.MediaPlayers get() = error("unused")
         override val volume: PanelVolume get() = Level
         override val panel: dev.glassworks.shard.PanelControls get() = NoPanel
         override val peers: dev.glassworks.shard.PeerDirectory = NoPeers("intercom-peer/")
@@ -175,6 +181,60 @@ class IntercomMockups {
         else -> null
     }
 
+    private fun View.findText(label: String): TextView? = when (this) {
+        is TextView -> takeIf { text.toString() == label }
+        is ViewGroup -> (0 until childCount).firstNotNullOfOrNull { getChildAt(it).findText(label) }
+        else -> null
+    }
+
+    @Test @Config(qualifiers = "w1024dp-h600dp-land-mdpi")
+    fun callButton() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
+        val p = Panel()
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        activity.get().setContentView(p.layer)
+        var presses = 0
+        val label = words("intercom.action.default")
+        val action = CallAction(CallAction.Config(label), android.os.SystemClock::elapsedRealtime) { presses++ }
+        fun tap(text: String) = checkNotNull(p.layer.findText(text)) { text }.performClick()
+        fun shot(name: String) {
+            idle()
+            save("intercom-action-$name", p.layer, 1024, 600)
+        }
+        p.screen.incoming("8001", camera = false)
+        shot("before")
+        check(p.layer.findText(label) == null)
+        p.screen.incoming("8001", camera = false, action)
+        shot("incoming")
+        tap(label)
+        check(presses == 1)
+        val stream = CallVideo {}
+        val start = System.currentTimeMillis() - 42_000
+        p.screen.inCall("8001", start, false, stream, action = action)
+        idle()
+        check(p.layer.findText(label) == null)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        val picture = checkNotNull(p.layer.picture())
+        picture.removeViewAt(0)
+        picture.addView(ImageView(app).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageBitmap(BitmapFactory.decodeFile(File(repo, "tools/showcase/photos/front-garden.jpg").path))
+        }, 0, FrameLayout.LayoutParams(-1, -1))
+        shot("video")
+        val button = checkNotNull(p.layer.findText(label))
+        button.performClick()
+        button.performClick()
+        shot("requested")
+        check(presses == 2 && p.layer.picture() === picture && picture.height > 0)
+        check(!button.isEnabled)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        check(button.isEnabled && button.text == label)
+        p.screen.dismiss()
+        idle()
+        p.overlays.detach(p.layer)
+        activity.pause().stop().destroy()
+    }
+
     private fun calls(w: Int, h: Int) {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
         val p = Panel()
@@ -205,6 +265,11 @@ class IntercomMockups {
         p.screen.dismiss()
         idle()
         twoWay(p, start, w, h)
+        p.screen.inCall("8001", start, muted = false, video = stream,
+            action = CallAction(CallAction.Config(words("intercom.action.default")), android.os.SystemClock::elapsedRealtime) {})
+        idle()
+        save("intercom-button-$w", p.layer, w, h)
+        check(checkNotNull(p.layer.picture()).height > 0)
         idle()
         p.overlays.detach(p.layer)
     }

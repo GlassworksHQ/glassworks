@@ -62,7 +62,7 @@ internal data class HeaderActions(
                 // ha-panel-home.ts:236-257 supplies extra actions and sets no-edit.
                 val path = owner.dashboard?.views?.getOrNull(owner.currentViewIndex)?.path
                 if (path.isNullOrEmpty() || path == "overview") primary += HeaderAction.EDIT_OVERVIEW
-                else if (path.startsWith("areas-")) primary += HeaderAction.EDIT_AREA
+                else if (admin && path.startsWith("areas-")) primary += HeaderAction.EDIT_AREA
             } else {
                 if (owner.header.yamlDashboard()) {
                     overflow += HeaderAction.REFRESH
