@@ -329,7 +329,7 @@ open class GeckoCutText(context: Context) : TextView(context), PicksLigatures, S
 
     /**
      * The box this text asked for itself, when a measure left it the choice: its content's whole px (-1: none that needs care), and GeckoView's
-     * width, up to a px more ([geckosWidthPast]). Given just that box, it's shown whole. It asks for the same px either way, so what adds up
+     * width if greater ([geckosWidthPast]). Given just that box, it's shown whole. It asks for the same px either way, so what adds up
      * widths (a row of chips, a legend) wraps where it did.
      */
     private var ownPx = -1

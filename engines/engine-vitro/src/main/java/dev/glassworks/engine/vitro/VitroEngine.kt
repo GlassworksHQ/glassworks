@@ -1691,11 +1691,25 @@ class VitroEngine(
                 }
             }
 
+            private var pendingHome: DashboardConfig? = null
+
             // [config] of [urlPath] on screen: HA's answer, or with [kept] the last start's ([WarmStart]) while nothing is. The
             // config on screen again (a reconnect, an edit undone, a kept one HA confirms) builds nothing.
             private fun showConfig(urlPath: String?, config: DashboardConfig, kept: Boolean) {
                 if (kept && (!nativeActive || urlPath != currentDashboardPath || displayedDashboard != null)) return
                 if (kept) Log.i(logTag, "Warm start: the dashboard as kept, until Home Assistant's answer")
+                pendingHome = null
+                val sameHome = urlPath == HomeDashboardStrategy.PANEL && displayedDashboard == (origin to urlPath)
+                val draws = vitroView.session?.stateDraws
+                if (sameHome && draws?.fingerOn == true) {
+                    pendingHome = config
+                    draws.replaceAfterTouch {
+                        if (pendingHome === config && generation == clientGeneration && !disposed && nativeActive &&
+                            currentDashboardPath == urlPath && displayedDashboard == (origin to urlPath)
+                        ) showConfig(urlPath, config, kept = false)
+                    }
+                    return
+                }
                 val forced = !kept && rebuildNextConfig
                 if (!kept) rebuildNextConfig = false
                 val shown = vitroView.dashboard
@@ -1728,6 +1742,7 @@ class VitroEngine(
                     labs.forgetNative()
                     vitroView.viewCache.forgetViewState()
                 }
+                if (sameHome) vitroView.keptViews.rememberAll()
                 vitroView.setDashboard(config, pendingViewPath)
                 labs.publish()
                 // A kept config isn't HA's answer (a refetch skipped meanwhile is still owed), but it's delivered as one for

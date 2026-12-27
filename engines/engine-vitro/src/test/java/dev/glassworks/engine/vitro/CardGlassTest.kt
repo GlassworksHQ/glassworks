@@ -86,6 +86,9 @@ class CardGlassTest {
         val picture = """{"image": "$halves", "attachment": "$attachment", "size": "cover"}"""
         vv.setDashboard(LovelaceParser.parseDashboard(JSONObject("""{"views": [{"path": "one", "background": $picture, $view "cards": [$cards]}, {"path": "two", "cards": []}]}""")), "one")
         idle(1000)
+        // The image threads decode the picture, however long that takes: moving the looper's clock doesn't wait for them (#4690).
+        awaitCondition("the page's background", tick = { idle(0) }) { vv.backdropController.activeImageDrawableForTests != null }
+        idle(1000)
     }
 
     private fun tile(i: Int, more: String = "") = """{"type": "tile", "entity": "sensor.a$i" $more}"""

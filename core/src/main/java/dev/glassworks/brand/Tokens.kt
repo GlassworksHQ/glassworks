@@ -69,7 +69,7 @@ object Tokens {
     const val R_TILE = 22
     const val R_PANE = 12
     const val R_DIALOG = 28
-    const val DIALOG_WIDTH = 560
+    const val DIALOG_WIDTH = 500
 
     /** A settings row's least height. */
     const val ROW_MIN = 64

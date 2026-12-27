@@ -39,6 +39,10 @@
       "title": "Håll nätströmmen frånkopplad",
       "body": "Låt den bakre strömdosan vara frånkopplad medan höljet är öppet. Driv panelen bara via den interna micro-USB-kabeln från den här datorn."
     },
+    "recoveryHelp": {
+      "title": "Visade skärmen SONOFF-logotypen eller en Android-robot (\"No command\")?",
+      "body": "Panelen missade antingen bygeln mellan UBOOT och GND eller kände inte av någon USB-dataanslutning från den här datorn. Med den bakre strömdosan bortkopplad, dra ur USB, prova en annan micro-USB-datakabel eller datorport och bygla UBOOT och GND när du ansluter igen."
+    },
     "recoverySteps": [
       "**Koppla från all ström**, även USB.",
       "**Skruva ur de fyra skruvarna** i bakstycket.",
@@ -49,8 +53,9 @@
       "**Ta bort bygeln efter 3–5 sekunder.** Skärmen förblir svart i RockUSB Loader."
     ],
     "drivers": {
-      "win": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig och kopplar sedan ur och in den igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
-      "linux": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) lägger du till en udev-regel för 2207:330d en gång och kopplar sedan ur och in den igen."
+      "win": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) ger du den WinUSB-drivrutinen en gång med Zadig, drar sedan (med den bakre strömdosan bortkopplad) ur micro-USB och byglar UBOOT och GND när du ansluter igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
+      "winHelp": "När skärmen förblir svart i återställningsläget öppnar du Zadig (zadig.akeo.ie), aktiverar Options → List All Devices, väljer enheten med USB ID 2207 330D, väljer WinUSB och klickar på Install Driver (eller Replace Driver). Dra sedan (med den bakre strömdosan bortkopplad) ur micro-USB och bygla UBOOT och GND när du ansluter igen. Det ersätter Rockchips drivrutin, så RKDevTool ser inte panelen förrän du återställer den.",
+      "linux": "Försök först hitta panelen: klicka på Anslut och leta efter Rockchip Loader (2207:330d). Om den inte visas (eller inte går att öppna) lägger du till en udev-regel för 2207:330d en gång, drar sedan (med den bakre strömdosan bortkopplad) ur micro-USB och byglar UBOOT och GND när du ansluter igen."
     },
     "undo": {
       "factory": {

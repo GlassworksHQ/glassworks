@@ -84,6 +84,12 @@ const js = async (expression) => (await call('Runtime.evaluate', { expression, a
 const until = async (test, what) => { for (let i = 0; i < 100; i++) { if (typeof test === 'string' ? await js(test) : test()) return; await sleep(50); } throw new Error('never: ' + what + '; sent: ' + got.slice(-6).join(' | ') + '; page: ' + (await js("document.querySelector('.rmb p')?.textContent"))); };
 const status = () => js("document.querySelector('.rmb p').textContent");
 const click = (word) => js(`[...document.querySelectorAll('#gw-remote button')].find((b) => !b.hidden && b.textContent === '${word}').click()`);
+/** A button by its word, pressed from the keyboard. */
+const enter = async (word) => {
+  await js(`[...document.querySelectorAll('#gw-remote button')].find((b) => !b.hidden && b.textContent === '${word}').focus()`);
+  for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: type === 'keyDown' ? '\r' : undefined });
+};
+const focused = () => js("document.activeElement.textContent.slice(0, 40)");
 const look = (width, scheme) => call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 600 }).then(() => call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] }));
 const shot = async (name) => { await sleep(150); writeFileSync(join(out, name + '.png'), Buffer.from((await call('Page.captureScreenshot', { format: 'png' })).data, 'base64')); console.log('wrote', name); };
 /** Where [x], [y] (0 to 1 of the picture) is on the page. */
@@ -178,6 +184,30 @@ try {
   await until("document.querySelector('.rms img')?.naturalWidth", 'the picture on a phone');
   await shot('04-phone');
   assert.ok(await js('document.documentElement.scrollWidth <= 390'), 'no sideways scrolling on a phone');
+  // From the keyboard, the focus follows to a button that's there, and stays where it was put meanwhile.
+  await call('Page.navigate', { url: PAGE });
+  await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page once more');
+  const looks = got.filter((g) => g === 'picture').length;
+  await enter('Look now');
+  await until("document.querySelector('.rms img')?.naturalWidth && !document.querySelector('.rms button')", 'the picture');
+  assert.equal(await focused(), 'Look now', 'after the first picture');
+  await enter('Look now');
+  await until(() => got.filter((g) => g === 'picture').length === looks + 2, 'a second look');
+  await sleep(200);
+  assert.equal(await focused(), 'Look now', 'after another picture');
+  await enter('Take control');
+  await until("document.querySelector('.rms').classList.contains('on')", 'control from the keyboard');
+  assert.equal(await focused(), 'Wake the screen', 'after Take control');
+  await enter('Stop');
+  await until("!document.querySelector('.rms').classList.contains('on')", 'Stop from the keyboard');
+  assert.equal(await focused(), 'Take control', 'after Stop');
+  await call('Page.navigate', { url: 'about:blank' });
+  await call('Page.navigate', { url: PAGE });
+  await until("document.querySelectorAll('#gw-remote button').length > 2", 'the page a last time');
+  await click('Look now');
+  await js("document.querySelector('.rmb button:not([hidden])').focus()");
+  await until("document.querySelector('.rms img')?.naturalWidth && !document.querySelector('.rms button')", 'the picture again');
+  assert.equal(await focused(), 'Take control', "a focus that's elsewhere stays");
   assert.deepEqual(refused, [], 'the CSP blocked nothing, and no script failed');
   console.log('ok');
 } finally {
