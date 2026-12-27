@@ -23,7 +23,6 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,7 +80,7 @@ class MoreInfoClimateTest {
 
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it.isShown && it.text.isNotEmpty() }.map { it.text.toString() }
 
-    @Test
+    @Test @Config(qualifiers = "w412dp-h800dp-mdpi")
     fun theMaintainersAcHasItsModeAndFanMenus() {
         // supported_features 395: target temperature, range, fan mode, turn on and off.
         val sheet = open("supported_features" to 395, "fan_modes" to listOf("low", "medium", "high", "auto"), "fan_mode" to "auto")
@@ -479,7 +478,7 @@ class MoreInfoClimateTest {
                 assertEquals(dial.width, dial.height)
                 val menu = all(view).filterIsInstance<HaControlSelectMenu>().first()
                 val labels = all(menu).filterIsInstance<TextView>()
-                assertTrue("menu at $scale", menu.height - menu.paddingTop - menu.paddingBottom >= labels.sumOf { it.height })
+                assertTrue("menu at $scale: ${menu.height}, lines ${labels.map { it.height }}", menu.height - menu.paddingTop - menu.paddingBottom >= labels.sumOf { it.height })
             }
         }
     }
