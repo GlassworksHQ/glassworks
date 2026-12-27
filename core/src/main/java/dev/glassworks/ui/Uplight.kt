@@ -605,6 +605,9 @@ class Uplight(context: Context) : View(context) {
         invalidate()
     }
 
+    /** Stops any in-flight early linking; a later [warmSpread] picks up at the remaining steps. */
+    fun cancelWarm() = stopWarm()
+
     private fun stopWarm() {
         warming = false
         warmDue = false

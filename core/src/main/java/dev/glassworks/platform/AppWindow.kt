@@ -39,6 +39,9 @@ internal object AppWindow {
      */
     val animates: Boolean get() = Build.VERSION.SDK_INT < Build.VERSION_CODES.O || ValueAnimator.areAnimatorsEnabled()
 
+    /** The process's animator duration scale on Android 13+, or 1f before that (read from Settings instead). */
+    val durationScale: Float get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Api33.durationScale() else 1f
+
     /** ComposeShader checks for new native children after a local matrix change from Android 8 on. */
     val movingShaders: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
@@ -65,5 +68,10 @@ internal object AppWindow {
         }
 
         fun corner(view: View): Float = view.rootWindowInsets?.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT)?.radius?.toFloat() ?: 0f
+    }
+
+    @TargetApi(Build.VERSION_CODES.TIRAMISU)
+    private object Api33 {
+        fun durationScale(): Float = ValueAnimator.getDurationScale()
     }
 }

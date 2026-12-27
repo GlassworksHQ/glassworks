@@ -30,6 +30,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.frame.GenericAndroid
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.SetupLight
 import dev.glassworks.ui.Uplight
 import java.time.Duration
@@ -37,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -51,6 +53,8 @@ import org.robolectric.shadows.ShadowChoreographer
 @Config(sdk = [34], application = Application::class, qualifiers = "w1024dp-h600dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SetupEarlyLinkTest {
+    @get:Rule val frames = FreshFrames()
+
     private val bakeOn = Uplight.bakeOn
     private val picture = Uplight.picture
 
@@ -227,6 +231,38 @@ class SetupEarlyLinkTest {
         signedIn = false,
     )
 
+    private fun fieldValue(obj: Any, name: String): Any? {
+        var c: Class<*>? = obj.javaClass
+        while (c != null) {
+            val f = runCatching { c.getDeclaredField(name) }.getOrNull()
+            if (f != null) { f.isAccessible = true; return f.get(obj) }
+            c = c.superclass
+        }
+        return null
+    }
+
+    private fun diag(overlay: SetupOverlay, light: Uplight, warmFrames: List<Int>): String {
+        val animState = runCatching {
+            val tl = android.view.animation.AnimationUtils::class.java.getDeclaredField("sAnimationState").apply { isAccessible = true }.get(null) as ThreadLocal<*>
+            val state = tl.get()
+            if (state == null) "null" else fieldValue(state, "lastReportedTimeMillis")?.toString() ?: state.toString()
+        }.getOrElse { it.toString() }
+        val welcome = runCatching {
+            val lazy = fieldValue(overlay, "welcomeScene") as? Lazy<*>
+            if (lazy?.isInitialized() == true) lazy.value else null
+        }.getOrNull()
+        val stage = fieldValue(overlay, "stage")
+        val lamp = fieldValue(overlay, "lamp") as? SetupLamp
+        val stageLampOn = stage?.let { fieldValue(it, "lampOn") }?.let { fieldValue(it, "now") }
+        val stageRunning = stage?.let { fieldValue(it, "running") ?: (fieldValue(it, "frames") as? android.animation.ValueAnimator)?.isStarted }
+        return "warmed=${Uplight.warmedPrograms} warmFrames=$warmFrames " +
+            "light(alpha=${light.alpha},w=${light.width},h=${light.height},att=${light.isAttachedToWindow},shown=${light.isShown},awake=${light.awake},warming=${fieldValue(light, "warming")},warmDue=${fieldValue(light, "warmDue")},front=${fieldValue(light, "front") != null}) " +
+            "overlay(showing=${overlay.isShowing},screenOn=${fieldValue(overlay, "screenOn")},seen=${fieldValue(overlay, "seen")},welcoming=${overlay.welcoming},leaving=${fieldValue(overlay, "leavingWelcome")},arriving=${fieldValue(overlay, "arriving")},unfolding=${fieldValue(overlay, "unfolding")},welcomeLamp=${fieldValue(overlay, "welcomeLamp")},w=${overlay.width},can=${overlay.can},step=${(fieldValue(overlay, "model") as? SetupOverlay.Model)?.step}) " +
+            "lamp(lit=${lamp?.lit},shows=${lamp?.shows}) stage(lampOn=$stageLampOn,running=$stageRunning) " +
+            "welcome(stage=${welcome?.let { fieldValue(it, "stage") }},time=${welcome?.let { fieldValue(it, "time") }},len=${welcome?.let { fieldValue(it, "length") }}) " +
+            "motion(on=${dev.glassworks.ui.Motion.animatorsOn(overlay.context)},uptime=${android.os.SystemClock.uptimeMillis()},animLastMs=$animState)"
+    }
+
     private fun stepFrames(light: Uplight, ms: Long, drawn: MutableSet<ProgramKey>, warmFrames: MutableList<Int>? = null) {
         val bmp = Bitmap.createBitmap(maxOf(1, light.width), maxOf(1, light.height), Bitmap.Config.ARGB_8888)
         repeat((ms / 16).toInt()) {
@@ -264,7 +300,7 @@ class SetupEarlyLinkTest {
         val warmFrames = mutableListOf<Int>()
         stepFrames(light, 4_000L, drawnBeforeMeasure, warmFrames)
 
-        assertEquals("all 4 warm programs linked during signin pause", Uplight.WARM_STEPS, Uplight.warmedPrograms)
+        assertEquals("all 4 warm programs linked during signin pause: ${diag(overlay, light, warmFrames)}", Uplight.WARM_STEPS, Uplight.warmedPrograms)
         assertEquals("4 separate frames of 1 warm draw each", listOf(1, 2, 3, 4), warmFrames)
         assertTrue(
             "missing warm program keys before measured move: ${expectedWarmKeys - drawnBeforeMeasure}",
@@ -310,7 +346,7 @@ class SetupEarlyLinkTest {
         val warmFrames = mutableListOf<Int>()
         stepFrames(light, 3_500L, drawnAfterWelcome, warmFrames)
 
-        assertEquals("all 4 warm programs linked after welcome settled", Uplight.WARM_STEPS, Uplight.warmedPrograms)
+        assertEquals("all 4 warm programs linked after welcome settled: ${diag(overlay, light, warmFrames)}", Uplight.WARM_STEPS, Uplight.warmedPrograms)
         assertEquals("4 separate frames of 1 warm draw each", listOf(1, 2, 3, 4), warmFrames)
         assertTrue(
             "missing warm program keys after welcome: ${expectedWarmKeys - drawnAfterWelcome}",
@@ -336,7 +372,51 @@ class SetupEarlyLinkTest {
         assertEquals("must not warm during fade-in", 0, Uplight.warmedPrograms)
 
         stepFrames(light, 1_500L, drawn, warmFrames)
-        assertEquals("all 4 warm programs linked after fade-in and still pause", Uplight.WARM_STEPS, Uplight.warmedPrograms)
+        assertEquals("all 4 warm programs linked after fade-in and still pause: ${diag(overlay, light, warmFrames)}", Uplight.WARM_STEPS, Uplight.warmedPrograms)
+        assertEquals("4 separate frames of 1 warm draw each", listOf(1, 2, 3, 4), warmFrames)
+        assertTrue("missing warm program keys: ${expectedWarmKeys - drawn}", drawn.containsAll(expectedWarmKeys))
+    }
+
+    @Test fun leavingAllowedStateHalfwayStopsAndResumesLater() {
+        val controller = Robolectric.buildActivity(Activity::class.java).create()
+        val activity = controller.get()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val overlay = SetupOverlay(activity, GenericAndroid(activity)).apply { can = SetupMove.ALL }
+        activity.setContentView(overlay, ViewGroup.LayoutParams(-1, -1))
+        overlay.render(signinModel(preview = true))
+        controller.start().resume().visible()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+
+        val light = uplightOf(overlay)
+        val drawn = LinkedHashSet<ProgramKey>()
+        val warmFrames = mutableListOf<Int>()
+        val bmp = Bitmap.createBitmap(light.width, light.height, Bitmap.Config.ARGB_8888)
+
+        fun stepUntil(target: Int, maxMs: Long) {
+            repeat((maxMs / 16).toInt()) {
+                if (Uplight.warmedPrograms >= target) return
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+                val before = Uplight.warmedPrograms
+                val probe = DrawProbe(bmp)
+                light.draw(probe)
+                drawn.addAll(probe.keys)
+                if (Uplight.warmedPrograms > before) warmFrames += Uplight.warmedPrograms
+            }
+        }
+
+        // Advance until 2 of the 4 warm steps have drawn, then leave the allowed state (drop LIGHT from can).
+        stepUntil(2, 2_000L)
+        assertEquals("reached step 2 before leaving: ${diag(overlay, light, warmFrames)}", 2, Uplight.warmedPrograms)
+        overlay.can = SetupMove.ALL - SetupMove.LIGHT
+
+        // Further frames must not draw the remaining warm steps while LIGHT is disallowed.
+        stepFrames(light, 320L, drawn, warmFrames)
+        assertEquals("stopped at step 2 while LIGHT disallowed: ${diag(overlay, light, warmFrames)}", 2, Uplight.warmedPrograms)
+
+        // Restoring LIGHT re-schedules and picks up at step 3, finishing all 4 programs.
+        overlay.can = SetupMove.ALL
+        stepFrames(light, 1_500L, drawn, warmFrames)
+        assertEquals("resumed and finished all 4 warm programs: ${diag(overlay, light, warmFrames)}", Uplight.WARM_STEPS, Uplight.warmedPrograms)
         assertEquals("4 separate frames of 1 warm draw each", listOf(1, 2, 3, 4), warmFrames)
         assertTrue("missing warm program keys: ${expectedWarmKeys - drawn}", drawn.containsAll(expectedWarmKeys))
     }
