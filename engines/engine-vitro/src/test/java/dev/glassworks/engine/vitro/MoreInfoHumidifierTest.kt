@@ -53,12 +53,18 @@ class MoreInfoHumidifierTest {
         else -> listOf(v)
     }
 
+    private fun deliver(state: String, attrs: Map<String, Any?>) {
+        val a = JSONObject()
+        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> org.json.JSONArray(v); else -> v })
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", a))))
+    }
+
     private fun open(state: String, attrs: Map<String, Any?>, version: String = "2026.12.1") {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(store, haConfig = { JSONObject().put("version", version) },
             callService = { d, s, data, _ -> calls += "$d.$s $data" },
             callServiceThen = { d, s, data, _, done -> calls += "$d.$s $data"; answers += done })
-        store.putLocal(EntityState(id, state, attrs))
+        deliver(state, attrs)
         sheet = MoreInfoSheet(testContext(activity, session = session)) {}
         activity.setContentView(sheet)
         sheet.show(id)
@@ -67,7 +73,7 @@ class MoreInfoHumidifierTest {
 
     private fun update(humidity: Int) {
         val s = store[id]!!
-        store.putLocal(s.copy(attributes = s.attributes + ("humidity" to humidity)))
+        deliver(s.state, s.attributes + ("humidity" to humidity))
         main.idle()
     }
 
@@ -115,7 +121,7 @@ class MoreInfoHumidifierTest {
         main.idleFor(Duration.ofMillis(1))
         assertEquals(before, selected())
         val pick = menus.last().onPick!!
-        store.putLocal(EntityState(id, "on", mapOf("supported_features" to 0)))
+        deliver("on", mapOf("supported_features" to 0))
         main.idle()
         pick("sleep")
         assertEquals(1, calls.size)
@@ -183,7 +189,7 @@ class MoreInfoHumidifierTest {
         val opened = mutableListOf<String>()
         sheet.inFrontend = { entity, _, _ -> opened += entity }
         val s = store[id]!!
-        store.putLocal(s.copy(attributes = s.attributes + ("available_modes" to listOf("auto", 4))))
+        deliver(s.state, s.attributes + ("available_modes" to listOf("auto", 4)))
         main.idle()
         assertEquals(listOf(id), opened)
     }
@@ -232,7 +238,7 @@ class MoreInfoHumidifierTest {
 
     @Test fun aNarrowerLimitAlreadyInTheStoreRejectsTheOldDrag() {
         open("on", mapOf("humidity" to 50, "max_humidity" to 80))
-        store.putLocal(EntityState(id, "on", mapOf("humidity" to 50, "max_humidity" to 70)))
+        deliver("on", mapOf("humidity" to 50, "max_humidity" to 70))
         dial.onCommit(78.0)
         assertTrue(calls.isEmpty())
     }
@@ -240,7 +246,7 @@ class MoreInfoHumidifierTest {
     @Test fun invalidLimitsOnHandoffCannotTurnAPressIntoADifferentCommand() {
         open("on", mapOf("humidity" to 50))
         dial.nudge(1)
-        store.putLocal(EntityState(id, "on", mapOf("humidity" to 50, "min_humidity" to 80, "max_humidity" to 20)))
+        deliver("on", mapOf("humidity" to 50, "min_humidity" to 80, "max_humidity" to 20))
         main.idleFor(Duration.ofSeconds(2))
         assertTrue(calls.isEmpty())
     }
@@ -278,16 +284,27 @@ class MoreInfoHumidifierTest {
         assertEquals(listOf(51, 50), calls.map { JSONObject(it.substringAfter(' ')).getInt("humidity") })
     }
 
-    @Test fun aReconnectTakesAnUnchangedSnapshotAndDropsTheQueuedStep() {
+    @Test fun anEqualSnapshotClearsASettledTargetWhileALocalCopyDoesNotAndSupersededOffCancelsSteps() {
         open("on", mapOf("humidity" to 50))
         dial.onCommit(55.0)
         answers.single()(true)
         main.idle()
         assertEquals(55f, target)
-        sheet.reconnected()
+        // A dashboard card's optimistic local copy must not clear the dialog's pending target.
+        store.putLocal(store[id]!!.copy(attributes = store[id]!!.attributes + ("humidity" to 49)))
+        main.idle()
+        assertEquals(55f, target)
+        // An unchanged snapshot from Home Assistant after reconnect clears the settled target.
+        deliver("on", mapOf("humidity" to 50))
+        main.idle()
         assertEquals(50f, target)
+        // A quick off -> on delivered before the main thread runs cancels a queued press via onSuperseded.
         dial.nudge(1)
-        sheet.reconnected()
+        assertEquals(51f, target)
+        deliver("off", mapOf("humidity" to 50))
+        deliver("on", mapOf("humidity" to 50))
+        main.idle()
+        assertEquals(50f, target)
         main.idleFor(Duration.ofSeconds(2))
         assertEquals(1, calls.size)
     }
@@ -296,7 +313,7 @@ class MoreInfoHumidifierTest {
         open("on", mapOf("humidity" to 50))
         val control = dial
         control.nudge(1)
-        store.putLocal(EntityState(id, "on", mapOf("humidity" to 50, "supported_features" to 256)))
+        deliver("on", mapOf("humidity" to 50, "supported_features" to 256))
         control.refresh()
         assertEquals(null, control.createAccessibilityNodeInfo().rangeInfo)
         main.idleFor(Duration.ofSeconds(1))
@@ -309,7 +326,7 @@ class MoreInfoHumidifierTest {
         val original = visible(menu).filterIsInstance<TextView>().last().text.toString()
         menu.onPick!!("sleep")
         val s = store[id]!!
-        store.putLocal(s.copy(attributes = s.attributes + ("humidity" to 51)))
+        deliver(s.state, s.attributes + ("humidity" to 51))
         dial.refresh()
         assertEquals(original, visible(menu).filterIsInstance<TextView>().last().text.toString())
     }

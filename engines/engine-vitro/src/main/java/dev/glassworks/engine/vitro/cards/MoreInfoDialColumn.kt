@@ -113,7 +113,6 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             HaSelectMenuBox.closeOptionsUnder(this)
             frames.forEach { (_, dial) -> dial.clearControl() }
             pendingTarget?.reset()
-            onMissing()
         } else {
             show(state)
             frames.forEach { (_, dial) -> dial.discardOutOfRangeSteps() }
@@ -124,26 +123,41 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         if (released) return
         if (state == null || state.state == "off" || state.state == "unavailable") {
             frames.forEach { (_, dial) -> dial.cancelStepsBefore(seenVersion, liveVersion, removed = state == null) }
+            if (state == null || state.state == "unavailable") pendingTarget?.onSuperseded(state, seenVersion, liveVersion)
         }
     }
 
     /** Check the live store even when its posted bind has not arrived yet. */
-    protected fun live(dial: ThermostatDialView): EntityState? {
+    protected fun live(dial: ThermostatDialView): EntityState? = liveWithVersion(dial)?.first
+
+    private fun liveWithVersion(dial: ThermostatDialView): Pair<EntityState, Long>? {
         if (released) return null
-        val state = ctx.store[entityId]?.takeUnless { pendingTarget?.handsOff(it) == true }
+        val (raw, version) = ctx.store.stateWithVersion(entityId)
+        val state = raw?.takeUnless { pendingTarget?.handsOff(it) == true }
         if (state == null || !dial.humidifier && unit != ThermostatCardView.temperatureUnit(ctx)) {
             bind(state)
             return null
         }
-        return state
+        return state to version
+    }
+
+    private fun updateEqualWatch() {
+        val need = !released && (pending.isNotEmpty() || pendingTarget?.hasPending == true)
+        if (need && unsubEqual == null) {
+            unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) {
+                ctx.main.post { if (!released) bind(ctx.store[entityId]) }
+            }
+        } else if (!need) {
+            unsubEqual?.invoke()
+            unsubEqual = null
+        }
     }
 
     private fun clearPicks() {
         pending.values.forEach { ctx.main.removeCallbacks(it) }
         pending.clear()
         pickedVersion = -1L
-        unsubEqual?.invoke()
-        unsubEqual = null
+        updateEqualWatch()
     }
 
     override fun release() {
@@ -155,6 +169,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     }
 
     override fun onDetachedFromWindow() {
+        pendingTarget?.reset()
         clearPicks()
         super.onDetachedFromWindow()
     }
@@ -197,12 +212,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val service = command(value, data)
             val request = Pick(menu, value)
             pickedVersion = version
-            if (unsubEqual == null) {
-                unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) {
-                    ctx.main.post { if (!released) bind(ctx.store[entityId]) }
-                }
-            }
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
+            updateEqualWatch()
             bind(s)
             ctx.callServiceThen(s.domain, service, data, null, request::answered)
         }
@@ -226,12 +237,21 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         private val guarded = HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())
         private val sync = PendingValueSync()
         private var latest: Double? = null
-        private var reported: EntityState? = null
+        private var reportedVersion = -1L
+
+        val hasPending get() = latest != null
 
         fun reset() {
             sync.reset()
             latest = null
-            reported = null
+            reportedVersion = -1L
+            updateEqualWatch()
+        }
+
+        fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {
+            if (latest == null) return
+            val stale = if (state == null) reportedVersion != liveVersion else seenVersion == 0L || reportedVersion < seenVersion
+            if (stale) reset()
         }
 
         fun handsOff(s: EntityState) = presenter.handOff(entityId, s) != null
@@ -243,21 +263,23 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         init {
             pendingTarget = this
             dial.onCommit = commit@{ next ->
-                val s = live(dial) ?: return@commit
+                val (s, version) = liveWithVersion(dial) ?: return@commit
                 if (s.state == "unavailable" || read(s) == null || next !in limits(s)) {
                     bind(s)
                     return@commit
                 }
                 val value: Number = if (next % 1.0 == 0.0) next.toInt() else next
                 val data = JSONObject().put("entity_id", entityId).put(attribute, value)
-                reported = s
+                reportedVersion = version
                 latest = next
+                updateEqualWatch()
                 sync.run({ answer ->
                     // A canceled drag restores the bound target. A key release compares against it.
                     bind(s)
                     ctx.callServiceThen(s.domain, service, data, null, answer)
                 }) {
                     latest = null
+                    updateEqualWatch()
                     bind(ctx.store[entityId])
                 }
             }
@@ -265,11 +287,16 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
 
         fun value(s: EntityState): Double? {
             val target = read(s)?.toDouble()?.takeUnless { s.state == "unavailable" }
+            val version = ctx.store.deliveredVersion(entityId)
+            val fresh = reportedVersion >= 0L && version != reportedVersion
             if (target == null) sync.reset()
-            // Rebinding the same state (clock tick or menu pick) is not a report from Home Assistant.
-            if (target == null || s !== reported && (!guarded || sync.synced)) latest = null
-            if (!guarded && s !== reported) dial.followReport(target)
-            reported = s
+            // Only a state delivered by Home Assistant clears a settled target or updates October's debounce.
+            if (target == null || fresh && (!guarded || sync.synced)) {
+                latest = null
+                updateEqualWatch()
+            }
+            if (!guarded && fresh) dial.followReport(target)
+            reportedVersion = version
             dial.sliderDescription = if (guarded && target != null) { number ->
                 (sliderLabel ?: HaDisplay.attributeName(s, attribute)) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
             } else null

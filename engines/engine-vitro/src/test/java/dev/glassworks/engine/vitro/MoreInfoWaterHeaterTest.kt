@@ -52,6 +52,12 @@ class MoreInfoWaterHeaterTest {
 
     private var liveUnit: String? = null
 
+    private fun deliver(state: String, attrs: Map<String, Any?>) {
+        val a = JSONObject()
+        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> org.json.JSONArray(v); else -> v })
+        store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", a))))
+    }
+
     private fun open(state: String, attrs: Map<String, Any?>, version: String = "2026.12.1", unit: String = "°C") {
         val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val session = testSession(store, haConfig = {
@@ -59,7 +65,7 @@ class MoreInfoWaterHeaterTest {
         },
             callService = { d, s, data, _ -> calls += "$d.$s $data" },
             callServiceThen = { d, s, data, _, done -> calls += "$d.$s $data"; answers += done })
-        store.putLocal(EntityState(id, state, attrs))
+        deliver(state, attrs)
         sheet = MoreInfoSheet(testContext(activity, session = session)) {}
         activity.setContentView(sheet)
         sheet.show(id)
@@ -131,7 +137,7 @@ class MoreInfoWaterHeaterTest {
         assertEquals(50.5f, target)
         main.idleFor(Duration.ofSeconds(1))
         assertEquals(listOf("""water_heater.set_temperature {"entity_id":"$id","temperature":50.5}"""), calls)
-        store.putLocal(EntityState(id, "off", tank + ("temperature" to 45)))
+        deliver("off", tank + ("temperature" to 45))
         main.idle()
         assertEquals(50.5f, target)
         answers.single()(false)
@@ -144,7 +150,7 @@ class MoreInfoWaterHeaterTest {
         dial.nudge(-1)
         assertEquals(49f, target)
         main.idleFor(Duration.ofSeconds(1))
-        store.putLocal(EntityState(id, "gas", tank + ("temperature" to 47)))
+        deliver("gas", tank + ("temperature" to 47))
         main.idle()
         assertEquals(47f, target)
     }
@@ -153,14 +159,14 @@ class MoreInfoWaterHeaterTest {
         open("unknown", tank + mapOf("temperature" to 64, "target_temp_step" to 2))
         dial.nudge(1)
         assertEquals(65f, target)
-        store.putLocal(EntityState(id, "unknown", tank + ("supported_features" to 6)))
+        deliver("unknown", tank + ("supported_features" to 6))
         main.idleFor(Duration.ofSeconds(1))
         assertEquals(null, target)
         assertTrue(calls.isEmpty())
     }
 
     private fun report(value: Int) {
-        store.putLocal(EntityState(id, "eco", tank + ("temperature" to value)))
+        deliver("eco", tank + ("temperature" to value))
         main.idle()
     }
 
@@ -258,15 +264,33 @@ class MoreInfoWaterHeaterTest {
         assertEquals(40f, target)
     }
 
-    @Test fun aReconnectRereadsTheSameStateAndIgnoresAnOlderAnswer() {
+    @Test fun anEqualSnapshotClearsSettledTargetAndSupersededOffCancelsStepWhileIgnoringOlderAnswer() {
         open("eco", tank)
         dial.onCommit(55.0)
-        sheet.reconnected()
+        answers.first()(true)
+        main.idle()
+        assertEquals(55f, target)
+        // Equal snapshot after reconnect clears settled target without extra dashboard redraws.
+        deliver("eco", tank)
+        main.idle()
+        assertEquals(50f, target)
+        // New commit ignores an older superseded failure after unavailable -> eco.
+        dial.onCommit(56.0)
+        deliver("unavailable", tank)
+        deliver("eco", tank)
+        main.idle()
         assertEquals(50f, target)
         dial.onCommit(57.0)
-        answers.first()(false)
+        answers[1](false)
         main.idle()
         assertEquals(57f, target)
+        // Superseded off -> eco before main runs cancels queued step.
+        dial.nudge(1)
+        deliver("off", tank)
+        deliver("eco", tank)
+        main.idle()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(3, calls.size)
     }
 
     @Test fun aNewTemperatureUnitDropsThePreviousTargetAndChangesTheStep() {
