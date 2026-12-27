@@ -5,7 +5,7 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { paneById } from '@glassworks/frame-card';
-import type { DetectedFrame } from '@glassworks/frames/catalog';
+import { INSTALLERS, type DetectedFrame } from '@glassworks/frames/catalog';
 import { fmtSize } from '@glassworks/kiln-core';
 import Link from 'next/link';
 import { BuiltOn, stepCredits } from '../components/Credit';
@@ -25,7 +25,7 @@ import { Foot, TroubleReport } from '../components/Nav';
 import { BrowserAsk, DriverNote, Hands, Instructions, Note, Progress, Usually, Wait, clock, type ProgressRow } from '../components/Kit';
 import { rich as frameRich } from '../device/rich';
 import { useText } from '../i18n/I18n';
-import { useKilnT } from '../i18n/kiln';
+import { kilnText, useKilnT } from '../i18n/kiln';
 import { useSetupT } from '../i18n/setup';
 import { rich } from '../i18n/rich';
 import { upperFirst } from '../i18n/made';
@@ -34,21 +34,37 @@ type P = { s: WizardState; session: Session; frame: KilnFrame };
 /** The standard flow's screens (every frame's steps after its install): any frame's session, the frame as the flow reads it. */
 type SP = { s: WizardState; session: StandardSession; frame: StandardFrame };
 
-type ClientOs = 'win' | 'linux' | 'cros' | 'other';
+export type ClientOs = 'win' | 'linux' | 'cros' | 'mac' | 'other';
 
-function detectClientOs(): ClientOs {
+export function detectClientOs(): ClientOs {
   if (typeof navigator === 'undefined') return 'other';
   const ua = navigator.userAgent;
   if (/Android/.test(ua)) return 'other';
   if (/CrOS/.test(ua)) return 'cros';
   if (/Windows/.test(ua)) return 'win';
   if (/Linux/.test(ua)) return 'linux';
+  if (/Macintosh|Mac OS X/.test(ua)) return 'mac';
   return 'other';
 }
 
-/** True when Failure represents a cancelled / empty recovery device picker (NotFoundError), distinct from USB refusals. */
+/** True when Failure represents a cancelled / empty recovery chooser (NotFoundError), never an empty-message SecurityError or USB refusal. */
 export function isConnectNotFound(f: WizardState['failure']): boolean {
-  return Boolean(f && f.connectHelp && f.at === 1 && !f.wrote && !f.raw);
+  return Boolean(f && f.connectHelp && f.at === 1 && !f.wrote && !f.raw && f.title === kilnText('explain.notFound.title'));
+}
+
+/** True while Kiln is still identifying / catching the panel over USB or UART before chip/prompt verification passes (install & Undo). */
+export function isIdentifying(s: WizardState): boolean {
+  return s.screen === 'firing' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01;
+}
+
+/** True when `felPick` uniquely identifies a single Kiln frame across the catalog (rather than a shared loader VID:PID). */
+export function hasUniqueLoaderPick(felPick: string): boolean {
+  let count = 0;
+  for (const inst of Object.values(INSTALLERS)) {
+    const pick = (inst.words as { felPick?: string } | undefined)?.felPick;
+    if (pick === felPick) count++;
+  }
+  return count === 1;
 }
 
 /** Frame- and OS-specific step texts for Nothing found, shared by the visible list and live screen-reader announcement. */
@@ -57,19 +73,25 @@ export function notFoundStepTexts(
   os: ClientOs,
   frame?: Pick<KilnFrame, 'drivers' | 'recovery' | 'recoveryMethods'>,
 ): { step1: string; step2: string; step3: string; showGuide: boolean } {
-  const step1 = t('failure.notPicked.step1');
-  const step2 = frame?.recovery.uart
+  const isUart = Boolean(frame?.recovery.uart);
+  const step1 = isUart ? t('failure.notPicked.step1.uart') : t('failure.notPicked.step1');
+  const step2 = isUart
     ? t('failure.notPicked.step2.uart')
     : frame?.recoveryMethods?.some((m) => m.action === 'adb-loader')
       ? t('failure.notPicked.step2.adb')
       : frame?.recovery.button?.bridge
         ? t('failure.notPicked.step2.bridge')
         : t('failure.notPicked.step2.button');
+  if (isUart) {
+    if (os === 'win' && frame?.drivers.win) return { step1, step2, step3: frame.drivers.win, showGuide: true };
+    if (os === 'linux' && frame?.drivers.linux) return { step1, step2, step3: frame.drivers.linux, showGuide: true };
+    return { step1, step2, step3: t('failure.notPicked.step3.uartOther'), showGuide: false };
+  }
   if (os === 'win') {
     return {
       step1,
       step2,
-      step3: frame?.drivers.winHelp ?? t('failure.notPicked.step3.win'),
+      step3: t('failure.notPicked.step3.win'),
       showGuide: true,
     };
   }
@@ -79,7 +101,22 @@ export function notFoundStepTexts(
   if (os === 'cros') {
     return { step1, step2, step3: t('failure.notPicked.step3.cros'), showGuide: false };
   }
-  return { step1, step2, step3: t('failure.notPicked.step3.mac'), showGuide: false };
+  if (os === 'mac') {
+    return { step1, step2, step3: t('failure.notPicked.step3.mac'), showGuide: false };
+  }
+  return { step1, step2, step3: t('failure.notPicked.step3.other'), showGuide: false };
+}
+
+/** Calculated remaining time from progress data alone (never splitting a translated string on punctuation). */
+function remainingTimeText(t: ReturnType<typeof useKilnT>, s: WizardState, now: number): string {
+  const { overall, started } = s.progress;
+  if (!started) return '';
+  const elapsed = (now - started) / 1000;
+  if (overall < 0.08 || overall >= 0.97 || elapsed < 20) return '';
+  const left = (elapsed / overall) * (1 - overall);
+  if (left > 90) return t('firing.eta.minutesLeft', { min: Math.round(left / 60) });
+  if (left > 15) return t('firing.eta.underMinuteLeft');
+  return '';
 }
 
 /** True during the brief post-connect handoff before backup/flash progress starts, when nothing has changed yet. */
@@ -92,10 +129,9 @@ export function isFoundState(s: WizardState, writesLoader: boolean): boolean {
     !s.wrote &&
     !s.touched &&
     !s.backupSavedThisRun &&
-    !writesLoader &&
     s.progress.phase === 'boot' &&
     s.progress.overall > 0 &&
-    s.progress.overall < 0.05
+    s.progress.overall < (writesLoader ? 0.015 : 0.05)
   );
 }
 
@@ -129,6 +165,12 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
     onShowRecovery?.(showRecovery);
   }, [showRecovery, onShowRecovery]);
 
+  useEffect(() => {
+    if (!session.simulated || !methods?.length) return;
+    const wanted = new URLSearchParams(window.location.search).get('method');
+    if (wanted && methods.some((m) => m.id === wanted)) setMethodId(wanted);
+  }, [session.simulated, methods]);
+
   const selectMethod = (id: string) => {
     setMethodId(id);
     const next = methods?.find((m) => m.id === id) ?? methods?.[0];
@@ -138,10 +180,11 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
 
   if (waitingForBrowser) {
     const listed = restartBusy ? frame.asks.connect.pick : frame.felPick;
+    const isSerial = Boolean(uart && !restartBusy);
     const pickGuidance = restartBusy
-      ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })
+      ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code> }, { the })
       : uart
-        ? rich(t, 'connect.waiting.pickUart', { pick: <code>{listed}</code>, the })
+        ? rich(t, 'connect.waiting.pickUart', { pick: <code>{listed}</code> }, { the })
         : adbLoader
           ? rich(t, 'connect.waiting.pickAdb', { pick: <code>{listed}</code> })
           : pads
@@ -153,13 +196,15 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
           <i className={`${x.dot} ${x.dotWarn} ${x.dotPulse}`} aria-hidden="true" />
           {restartBusy ? t('connect.adbLoader.busyTitle') : t('connect.waiting.eyebrow')}
         </p>
-        <h2 id="h">{t('connect.waiting.title')}</h2>
+        <h2 id="h">{isSerial ? t('connect.waiting.title.serial') : t('connect.waiting.title')}</h2>
         <p className="lede">
           {undo
             ? (wipes ? t('connect.undo.wipes') : t('connect.undo.keep'))
             : restartBusy
-              ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code>, the })
-              : t('connect.waiting.lede')}
+              ? rich(t, 'connect.adbLoader.busyBody', { pick: <code>{frame.asks.connect.pick}</code> }, { the })
+              : isSerial
+                ? t('connect.waiting.lede.serial')
+                : t('connect.waiting.lede')}
         </p>
         {note && (
           <Note tone="info" title={note.title}>
@@ -172,6 +217,16 @@ export function Connect({ s, session, frame, onShowRecovery }: P & { onShowRecov
             {pickGuidance}
           </BrowserAsk>
         </div>
+        {steps?.length ? (
+          <ol className={x.waitingSteps} aria-label={t('connect.steps')}>
+            {steps.map((step, idx) => (
+              <li key={idx}>
+                <span className={x.waitingStepNum} aria-hidden="true">{idx + 1}</span>
+                <span>{frameRich(step)}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
         <div className={x.connectActs}>
           <button type="button" className="btn ghost" disabled aria-disabled="true">
             {t('connect.waiting.button')}
@@ -334,10 +389,12 @@ export function WrongFrameScreen({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === 'escape') {
-        e.preventDefault();
-        onDismiss();
-      }
+      if (e.key.toLowerCase() !== 'escape') return;
+      if (e.defaultPrevented) return;
+      if (e.target instanceof Element && e.target.closest('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      e.preventDefault();
+      onDismiss();
     };
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('keydown', onKey); };
@@ -438,10 +495,13 @@ export function Firing({ s, session, frame }: P) {
     return () => { clearInterval(tick); };
   }, []);
   const writesLoader = !!frame.recipe.fel.writes;
+  const identifying = isIdentifying(s);
+  const the = frame.the ?? `the ${frame.short}`;
+  const uartPowerStep = frame.recovery.uart && frame.recovery.power ? frame.recoverySteps?.at(-1) : undefined;
 
   if (isFoundState(s, writesLoader)) {
-    const chipConfirmed = s.progress.overall >= 0.01;
-    const the = frame.the ?? `the ${frame.short}`;
+    const chipConfirmed = !identifying;
+    const uniqueChip = hasUniqueLoaderPick(frame.felPick);
     const stepText = chipConfirmed
       ? t('wizard.firing.start')
       : s.progress.title && s.progress.title !== t('wizard.progress.starting')
@@ -449,14 +509,18 @@ export function Firing({ s, session, frame }: P) {
         : t('connect.checking.step');
     const stepSub = s.progress.sub ? tx(s.progress.sub) : '';
     const hasNextPrompt = Boolean(frame.asks.fastboot);
-    const uartPowerStep = frame.recovery.uart && frame.recovery.power ? frame.recoverySteps?.at(-1) : undefined;
+    const heading = !chipConfirmed
+      ? t('connect.checking.title')
+      : uniqueChip
+        ? t('connect.found.title', { short: frame.short })
+        : t('connect.connected.neutral');
     return (
       <section className="card" aria-labelledby="h">
         <p className={x.eyebrow}>
           <i className={x.dot} aria-hidden="true" />
           {t('connect.found.eyebrow')}
         </p>
-        <h2 id="h">{chipConfirmed ? t('connect.found.title', { short: frame.short }) : t('connect.checking.title')}</h2>
+        <h2 id="h">{heading}</h2>
         <p className="lede">{t('connect.found.lede')}</p>
         <div className={x.foundRow} role="status">
           <i className={x.foundSpin} aria-hidden="true" />
@@ -465,7 +529,7 @@ export function Firing({ s, session, frame }: P) {
             {stepSub && <small className={x.foundStepSub}>{stepSub}</small>}
           </div>
         </div>
-        {uartPowerStep && !chipConfirmed && (
+        {uartPowerStep && identifying && (
           <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
             {frameRich(uartPowerStep)}
           </Note>
@@ -488,14 +552,35 @@ export function Firing({ s, session, frame }: P) {
   // how long a step usually takes, where the frame's words say: the restart is the install's first boot
   const time = (m: (typeof steps)[number]) => (!undo && m.step ? frame.time?.steps?.[m.step] : undefined);
   const rows: ProgressRow[] = steps.map((m, i) => ({ id: m.text, label: tx(m.text), state: m.done ? 'done' : i === at ? (s.ask ? 'turn' : 'now') : 'next', ...(time(m) ? { time: time(m) } : {}) }));
-  const backupPhase = !undo && (s.progress.phase === 'boot' || s.progress.phase === 'backup');
-  const etaText = s.ask ? '' : tx(eta(s, now));
-  const remainingText = etaText.includes('·') ? etaText.split('·').slice(1).join('·').trim() : '';
+  const hasFullBackup = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
+  const inLoader = !undo && s.progress.overall <= 0.05;
+  const remainingText = s.ask ? '' : remainingTimeText(t, s, now);
+  const showUndoChecking = undo && !identifying && !end && s.progress.overall >= 0.01 && s.progress.overall < 0.98;
+  const waitingForUartPower = Boolean(uartPowerStep && identifying);
+  const safetyNote = undo
+    ? t('firing.note.undo')
+    : hasFullBackup
+      ? t('firing.note.saved')
+      : inLoader && writesLoader
+        ? (frame.recipe.fel.checkpoint ? t('firing.note.checkpoint') : t('firing.note.loader'))
+        : t('firing.note.backup', { short: frame.short });
 
   return (
     <section className="card" aria-labelledby="h">
       <h2 id="h">{undo ? (end ? t('undo.restoring.done') : t('undo.restoring.title')) : (end ? t('firing.done') : t('firing.keepPluggedIn'))}</h2>
-      <p className="lede">{end ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp')) : (undo ? t('undo.restoring.lede') : t('firing.lede'))}</p>
+      <p className="lede">
+        {end
+          ? (undo ? t('undo.restoring.restarting') : t('firing.startingUp'))
+          : waitingForUartPower
+            ? t('connect.checking.uartLede', { the })
+            : (undo ? t('undo.restoring.lede') : t('firing.lede'))}
+      </p>
+
+      {waitingForUartPower && uartPowerStep && (
+        <Note tone="info" title={t('connect.checking.uartTitle', { the })}>
+          {frameRich(uartPowerStep)}
+        </Note>
+      )}
 
       <div className={x.nums}>
         <div className={x.bigPct} aria-hidden="true"><span>{pct}</span><i>%</i></div>
@@ -506,9 +591,9 @@ export function Firing({ s, session, frame }: P) {
           <span className={x.clkSub}>
             {remainingText
               ? remainingText
-              : undo
+              : showUndoChecking
                 ? t('firing.checkingParts')
-                : frame.time?.total
+                : !undo && frame.time?.total
                   ? <Usually time={frame.time.total} />
                   : ''}
           </span>
@@ -516,16 +601,13 @@ export function Firing({ s, session, frame }: P) {
       </div>
 
       <div className={x.firingProgress}>
-        <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : etaText} />
+        <Progress rows={rows} label={tx(s.progress.title)} overall={s.progress.overall} aside={s.ask ? undefined : tx(eta(s, now))} />
       </div>
 
-      {/* what keeps the person safe while it writes (issue 672): the backup comes first, and every write is read back */}
+      {/* what keeps the person safe while it writes (issue 672): never claim backup saved before a full backup is confirmed */}
       <p className={x.safetyLine}>
-        <i className={`${x.dot} ${backupPhase ? x.dotWarn : ''}`} aria-hidden="true" />
-        <span>{undo ? t('firing.note.undo')
-          : frame.recipe.fel.checkpoint && backupPhase ? t('firing.note.checkpoint')
-          : backupPhase ? t('firing.note.backup', { short: frame.short })
-          : t('firing.note.saved')}</span>
+        <i className={`${x.dot} ${!undo && !hasFullBackup ? x.dotWarn : ''}`} aria-hidden="true" />
+        <span>{safetyNote}</span>
       </p>
 
       {!undo && s.backupSavedThisRun && s.backup && !s.backup.checkpoint && (
@@ -625,13 +707,13 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
       <div className={x.uCard}>
         <div className="fields">
           <label className="field"><span>{t('app.settings.language')}</span>
-            <select className="select" value={locale} onChange={(e) => setLocale(e.target.value)} disabled={busy}>
+            <select className="select" value={locale} onChange={(e) => { setLocale(e.target.value); }} disabled={busy}>
               <option value="">{t('app.settings.leave')}</option>
               {locales.map(({ tag, n }) => <option key={tag} value={tag}>{n} ({tag})</option>)}
             </select>
           </label>
           <label className="field"><span>{t('app.settings.timeZone')}</span>
-            <select className="select" value={tz} onChange={(e) => setTz(e.target.value)} disabled={busy}>
+            <select className="select" value={tz} onChange={(e) => { setTz(e.target.value); }} disabled={busy}>
               <option value="">{t('app.settings.leave')}</option>
               {tzs.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
             </select>
@@ -642,14 +724,14 @@ function Settings({ s, session, frame, setup }: SP & { setup: Extract<Setup, { p
             <RadioGroup.Item value="12">{t('app.settings.12h')}</RadioGroup.Item>
             <RadioGroup.Item value="24">{t('app.settings.24h')}</RadioGroup.Item>
           </RadioGroup.Root>
-          {offersKeyboard && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => setKeyboard(e.target.checked)} disabled={busy} /> {t('app.settings.keyboard')}</label>}
+          {offersKeyboard && !setup.apply && <label className="check"><input type="checkbox" checked={keyboard} onChange={(e) => { setKeyboard(e.target.checked); }} disabled={busy} /> {t('app.settings.keyboard')}</label>}
         </div>
       </div>
       {setup.error && <p className="status err" role="alert">{tx(setup.error)}</p>}
       <Foot>
         {setup.apply ? <span /> : <span className="small">{t('app.settings.takes')}</span>}
         <button type="button" className="btn ember" disabled={busy || !!s.busy}
-          onClick={() => void session.click('install-app', () => session.installApp({ locale: locale || undefined, timezone: tz || undefined, clock24: clockMode === '24', keyboard }))}>
+          onClick={() => { void session.click('install-app', () => session.installApp({ locale: locale || undefined, timezone: tz || undefined, clock24: clockMode === '24', keyboard })); }}>
           {setup.apply ? t('common.continue') : setup.update ? t('app.update.go') : t('app.install', { app: frame.app })}
         </button>
       </Foot>
@@ -945,6 +1027,8 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
   const connectNotFound = isConnectNotFound(f);
   const driverGuide = frame?.help.drivers ?? help?.drivers;
   const steps = notFoundStepTexts(t, os, frame);
+  const deniedWithoutDriver = !driver && f.title === kilnText('explain.denied.title');
+  const fixText = deniedWithoutDriver ? t('explain.denied.fixNoDriver') : tx(f.fix ?? '');
   return (
     <section className="card err" aria-labelledby="h" role="alert">
       <p className={x.eyebrow}>
@@ -954,7 +1038,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
       <h2 id="h">{tx(f.title)}</h2>
       {connectNotFound && f.happened ? (
         <>
-          <p className="lede" role="status">{t('failure.notPicked.nothingWritten')}</p>
+          <p className="lede" role="status">{tx(f.happened)}</p>
           <div className={x.notPickedSteps} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.whatToDo')}</b>
             <ol className={x.stepList}>
@@ -995,7 +1079,7 @@ export function Failure({ s, session, help, frame }: { s: WizardState; session: 
           )}
           <div className={`fix ${x.fixBlock}`} role="group" aria-labelledby="fix-h">
             <b id="fix-h">{t('failure.fix')}</b>
-            <span>{tx(f.fix)}</span>
+            <span>{fixText}</span>
           </div>
         </>
       ) : (

@@ -1,14 +1,18 @@
 'use client';
 // What an Android phone or tablet sees first on Kiln: active session / last failure first when present,
-// then the right APK build for this device (detected via readFacts or selectable), and the wall panel route below.
+// then the right APK build via the frames registry's onDevice identify/abiFor/buildFor (waits for detection,
+// manual selection always wins, alternate build stays reachable after Get, Continue goes straight to setup steps),
+// and the wall panel route below.
 import { INSTALLERS } from '@glassworks/frames/catalog';
+import { KILN } from '@glassworks/frames/kiln';
+import type { BrowserFacts, OnDevice } from '@glassworks/kiln-core';
 import Link from 'next/link';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { readFacts } from '../device/onDevice/facts';
-import { download, loadRelease, type Release } from '../device/onDevice/model';
+import { abiFor, buildFor, download, loadRelease, type Release } from '../device/onDevice/model';
+import { FRAMES } from '../frames/catalog';
 import { useKilnT } from '../i18n/kiln';
-import { registry } from '../wizard/registry';
-import { ROUTES, canonical, status } from '../wizard/routes';
+import { useRunning } from '../wizard/useRunning';
 import { APK_BUILDS } from './ApkDownload';
 import { copy } from './copy';
 import { LanguagePicker } from './LanguagePicker';
@@ -16,99 +20,87 @@ import { LastRun } from './LastRun';
 import { GlassworksMark, Mark } from './Mark';
 import s from './AndroidLanding.module.css';
 
-const APP_INSTALLER = Object.values(INSTALLERS).find((i) => i.onDevice);
-const NONE: readonly never[] = [];
+const APP_ENTRY = Object.entries(INSTALLERS).find(([, i]) => i.onDevice);
+const APP_ID = APP_ENTRY?.[0];
+const APP_INSTALLER = APP_ENTRY?.[1];
 
-function detectBuildIndex(userAgent: string, bitness?: string, platformVersion?: string): { index: number; sure: boolean } {
-  const versionMatch = platformVersion
-    ? /^(\d+)/.exec(platformVersion)
-    : /Android\s+(\d+)/.exec(userAgent);
-  const major = versionMatch ? Number(versionMatch[1]) : undefined;
-  const legacy = major !== undefined && major >= 6 && major <= 7;
-  let bits: 64 | 32 | undefined;
-  if (bitness === '64') bits = 64;
-  else if (bitness === '32') bits = 32;
-  else if (/\b(?:arm64|aarch64|x86_64|wow64)/i.test(userAgent)) bits = 64;
-  else if (/\b(?:armeabi|armv7|armv8l|i686)/i.test(userAgent)) bits = 32;
-  const base = legacy ? 2 : 0;
-  return { index: base + (bits === 32 ? 1 : 0), sure: bits !== undefined };
+async function loadIdentifier(): Promise<((f: BrowserFacts) => OnDevice) | undefined> {
+  if (!APP_ID || !KILN[APP_ID]) return undefined;
+  const entry = await KILN[APP_ID]!();
+  return entry.kind === 'usb' ? entry.frame.onDevice?.identify : undefined;
 }
 
-function activeRunningInstall(): { name: string; href: string } | undefined {
-  const entry = registry.get();
-  if (entry && status(entry.session.store.state) === 'running') {
-    return { name: entry.name, href: entry.base + ROUTES[canonical(entry.session.store.state)] };
-  }
-  for (const act of registry.activities()) {
-    const href = act.running();
-    if (href) return { name: act.name, href };
-  }
-  return undefined;
+function buildIndexFromOnDevice(on: OnDevice): { index: number; sure: boolean } {
+  const lineKey = buildFor(on);
+  const { abi, sure } = abiFor(on, FRAMES);
+  const idx = APK_BUILDS.findIndex((b) => b.line === lineKey && b.abi === abi);
+  return { index: idx >= 0 ? idx : 0, sure };
 }
 
 export function AndroidLanding({
   onBrowseAll,
   initialGot = false,
   load = loadRelease,
+  read = readFacts,
+  identify,
 }: {
   onBrowseAll: () => void;
   initialGot?: boolean;
   load?: (line: string) => Promise<Release>;
+  read?: () => Promise<BrowserFacts>;
+  identify?: (f: BrowserFacts) => OnDevice;
 }) {
   const t = useKilnT();
   const [got, setGot] = useState(initialGot);
   const [sent, setSent] = useState<'idle' | 'copied' | 'shared'>('idle');
   const [buildIndex, setBuildIndex] = useState(0);
+  const [detecting, setDetecting] = useState(true);
   const [abiSure, setAbiSure] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{ line: string; release: Release }>();
+  const manualRef = useRef(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const entry = useSyncExternalStore(registry.subscribe, registry.get, () => undefined);
-  const activities = useSyncExternalStore(registry.subscribe, registry.activities, () => NONE);
-  const entryState = useSyncExternalStore(
-    (l) => (entry ? entry.session.store.subscribe(l) : () => {}),
-    () => entry?.session.store.state,
-    () => undefined,
-  );
-  useSyncExternalStore(
-    (l) => {
-      const offs = activities.map((a) => a.subscribe(l));
-      return () => { for (const off of offs) off(); };
-    },
-    () => activities.map((a) => a.running() ?? '').join('|'),
-    () => '',
-  );
-  const running = entryState ? activeRunningInstall() : activeRunningInstall();
+  const running = useRunning();
 
   const lines = APP_INSTALLER?.onDevice?.lines;
-  const legacyHref = APP_INSTALLER?.onDevice ? `${APP_INSTALLER.route}/${APP_INSTALLER.onDevice.route}` : '/';
+  const onDeviceRoute = APP_INSTALLER?.onDevice ? `${APP_INSTALLER.route}/${APP_INSTALLER.onDevice.route}` : '/';
+  const setupHref = `${onDeviceRoute}?step=setup`;
   const build = APK_BUILDS[buildIndex] ?? APK_BUILDS[0];
   const line = lines?.[build.line];
 
   useEffect(() => {
     let active = true;
-    void readFacts().then((facts) => {
-      if (!active) return;
-      const detected = detectBuildIndex(facts.userAgent, facts.hints?.bitness, facts.hints?.platformVersion);
-      setBuildIndex(detected.index);
-      setAbiSure(detected.sure);
-    }).catch(() => {});
+    void (async () => {
+      try {
+        const [facts, idFn] = await Promise.all([read(), identify ? Promise.resolve(identify) : loadIdentifier()]);
+        if (!active || manualRef.current) return;
+        if (idFn) {
+          const detected = buildIndexFromOnDevice(idFn(facts));
+          setBuildIndex(detected.index);
+          setAbiSure(detected.sure);
+        }
+      } catch {
+        // Fall back to default selection with manual picker enabled.
+      } finally {
+        if (active) setDetecting(false);
+      }
+    })();
     return () => { active = false; };
-  }, []);
+  }, [read, identify]);
 
   useEffect(() => {
-    if (!line) return;
+    if (!line || detecting) return;
     let active = true;
     void load(line).then((r) => { if (active) setResult({ line, release: r }); });
     return () => { active = false; };
-  }, [line, load, attempt]);
+  }, [line, load, attempt, detecting]);
 
   useEffect(() => () => {
     if (copyTimerRef.current !== undefined) clearTimeout(copyTimerRef.current);
   }, []);
 
-  const release = result && result.line === line ? result.release : undefined;
+  const release = !detecting && result && result.line === line ? result.release : undefined;
   const file = release ? download(release, build.abi) : undefined;
   const unavailable = Boolean(release && !file);
 
@@ -173,7 +165,7 @@ export function AndroidLanding({
         <div className={s.ctaBlock}>
           {got && file ? (
             <>
-              <Link className={`btn ember ${s.ctaBtn}`} href={legacyHref}>
+              <Link className={`btn ember ${s.ctaBtn}`} href={setupHref}>
                 {t('landing.android.setupSteps')}
               </Link>
               <a className={s.quietLink} href={file.href} download={file.name}>
@@ -213,30 +205,30 @@ export function AndroidLanding({
             </p>
           )}
 
-          {!got && (
-            <div className={s.buildRow}>
-              <select
-                className={s.buildSelect}
-                aria-label={t('apk.select')}
-                value={buildIndex}
-                onChange={(e) => {
-                  setBuildIndex(Number(e.target.value));
-                  setAbiSure(true);
-                }}
-              >
-                {APK_BUILDS.map((b, i) => (
-                  <option key={b.line + b.abi} value={i}>
-                    {t('apk.build', { android: b.android, bits: b.bits })}
-                  </option>
-                ))}
-              </select>
-              {!abiSure && (
-                <Link className={s.quietLink} href={legacyHref}>
-                  {t('apk.detect')}
-                </Link>
-              )}
-            </div>
-          )}
+          <div className={s.buildRow}>
+            <select
+              className={s.buildSelect}
+              aria-label={t('apk.select')}
+              value={buildIndex}
+              onChange={(e) => {
+                manualRef.current = true;
+                setDetecting(false);
+                setBuildIndex(Number(e.target.value));
+                setAbiSure(true);
+              }}
+            >
+              {APK_BUILDS.map((b, i) => (
+                <option key={b.line + b.abi} value={i}>
+                  {t('apk.build', { android: b.android, bits: b.bits })}
+                </option>
+              ))}
+            </select>
+            {!abiSure && (
+              <Link className={s.quietLink} href={onDeviceRoute}>
+                {t('apk.detect')}
+              </Link>
+            )}
+          </div>
 
           <p className={s.note}>
             {got && file ? (
@@ -245,7 +237,7 @@ export function AndroidLanding({
               <>
                 {t('landing.android.pocket')}
                 <br />
-                <Link className={s.quietLink} href={legacyHref}>{t('landing.android.legacy')}</Link>
+                <Link className={s.quietLink} href={onDeviceRoute}>{t('landing.android.legacy')}</Link>
               </>
             )}
           </p>

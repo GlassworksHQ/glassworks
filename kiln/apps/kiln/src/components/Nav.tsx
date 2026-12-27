@@ -4,7 +4,7 @@
 // screen's other actions as ghost buttons, the one ember button on the right. Leaving the path (Start over) is a
 // dialog that says what starts again and what stays.
 import * as Dialog from '@radix-ui/react-dialog';
-import { Children, createContext, isValidElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { Children, Fragment, createContext, isValidElement, useContext, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { useText } from '../i18n/I18n';
 import { useSetupT } from '../i18n/setup';
 
@@ -76,6 +76,19 @@ function isEmberNode(node: ReactNode): boolean {
   return typeof cls === 'string' && /\bember\b/.test(cls);
 }
 
+/** Recursively flatten React.Fragment children so fragment-wrapped foot actions (e.g. Undo Remove) still reorder cleanly. */
+function flattenFootNodes(nodes: ReactNode): ReactNode[] {
+  const out: ReactNode[] = [];
+  for (const child of Children.toArray(nodes)) {
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) {
+      out.push(...flattenFootNodes(child.props.children));
+    } else {
+      out.push(child);
+    }
+  }
+  return out;
+}
+
 /**
  * Every screen's foot. `back`: this screen's own way back (inside its step), in place of the rail's; `null`: none here,
  * even if the rail has one. `children`: the other actions, the ember one last.
@@ -92,7 +105,7 @@ export function Foot({ back, backLabel, children, busy, keepOrder = false }: { b
 
   // On Uplight phones, keep keyboard/DOM order identical to visual order: ember first, secondary choice, then Back.
   if (nav.uplight && compact && !keepOrder) {
-    const flat = Children.toArray(children);
+    const flat = flattenFootNodes(children);
     const primary = flat.filter(isEmberNode);
     const rest = flat.filter((n) => !isEmberNode(n));
     return (

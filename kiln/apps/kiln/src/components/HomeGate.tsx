@@ -1,6 +1,7 @@
 'use client';
-// Home entry gate: renders the Android phone/tablet landing page on Android devices (or ?demo=android in dev/demo builds),
-// and the desktop/browser device picker everywhere else — without modifying Picker.tsx.
+// Home entry gate: renders the Android phone/tablet landing page on Android devices (or ?demo=android* in dev/demo builds),
+// and the desktop/browser device picker everywhere else.
+import type { BrowserFacts } from '@glassworks/kiln-core';
 import { useEffect, useRef, useState } from 'react';
 import type { Release } from '../device/onDevice/model';
 import { AndroidLanding } from './AndroidLanding';
@@ -15,8 +16,16 @@ const demoLoad = async (): Promise<Release> => ({
   assets: ['glassworks-arm64-v8a-1.0.0.apk', 'glassworks-armeabi-v7a-1.0.0.apk'],
 });
 
+const demo32BitRead = async (): Promise<BrowserFacts> => ({
+  userAgent: '',
+  platform: '',
+  hints: { platform: `${String.fromCharCode(65)}ndroid`, platformVersion: '8.1', bitness: '32' },
+  maxTouchPoints: 10,
+  screen: { width: 1280, height: 800, dpr: 1.5 },
+});
+
 export function HomeGate() {
-  const [mode, setMode] = useState<'picker' | 'android' | 'android-demo' | 'android-got'>('picker');
+  const [mode, setMode] = useState<'picker' | 'android' | 'android-demo' | 'android-got' | 'android-32bit'>('picker');
   const focusPickerRef = useRef(false);
 
   useEffect(() => {
@@ -28,6 +37,10 @@ export function HomeGate() {
     }
     if (demo === 'android-got') {
       setMode('android-got');
+      return;
+    }
+    if (demo === 'android-32bit') {
+      setMode('android-32bit');
       return;
     }
     if (params.get('picker') === '1') return;
@@ -46,6 +59,7 @@ export function HomeGate() {
   }, [mode]);
 
   if (mode === 'picker') return <Picker />;
+  const isDemo = mode === 'android-demo' || mode === 'android-got' || mode === 'android-32bit';
   return (
     <AndroidLanding
       onBrowseAll={() => {
@@ -53,7 +67,8 @@ export function HomeGate() {
         setMode('picker');
       }}
       initialGot={mode === 'android-got'}
-      load={mode === 'android-demo' || mode === 'android-got' ? demoLoad : undefined}
+      load={isDemo ? demoLoad : undefined}
+      read={mode === 'android-32bit' ? demo32BitRead : undefined}
     />
   );
 }

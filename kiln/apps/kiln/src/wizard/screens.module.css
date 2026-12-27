@@ -126,6 +126,11 @@
   color: var(--fg);
 }
 
+.ticksWrap :global(.itext code),
+.waitingSteps code {
+  white-space: nowrap;
+}
+
 .ticksWrap :global(.isteps li.ticked .itext b) {
   font-weight: 400;
   color: var(--muted);
@@ -182,6 +187,42 @@
   padding: 7px 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--sky) 32%, transparent);
+}
+
+.waitingSteps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.waitingSteps li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  font-size: 13.5px;
+  line-height: 1.42;
+  color: var(--muted);
+}
+
+.waitingSteps li b {
+  font-weight: 500;
+  color: var(--fg);
+}
+
+.waitingStepNum {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--track);
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- Connect Checking / Found (con=2): calm handoff, real step + tech log ---- */

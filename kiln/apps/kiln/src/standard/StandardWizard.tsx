@@ -39,19 +39,18 @@ export function StandardWizard({ session, base, before, outcome }: { session: St
         ? (s.setup.joining.step === 'ok' ? s.setup.joining.ssid : undefined)
         : s.setup.on?.ssid)
     : undefined;
-  const hasRestorableBackup = Boolean(
+  const hasConfirmedErrorBackup = Boolean(
     s.failure?.backup &&
     !s.failure.backup.diagnostic &&
     s.backup &&
-    !s.backup.checkpoint &&
-    !s.backup.bootWasPatched,
+    !s.backup.checkpoint,
   );
   const stage = unsupported
     ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} />
     : s.wrongFrame
     ? <DevicePreviewStage frameId={s.wrongFrame.id} dim off label={s.wrongFrame.name} />
     : s.screen === 'error'
-    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasRestorableBackup ? 'kept' : 'none'} />
+    ? <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasConfirmedErrorBackup ? 'kept' : 'none'} asideLabel={t('stage.yourBackup')} />
     : s.screen === 'done'
     ? <PanelStage frameId={f.id} awake lamp={{ height: 1, cool: true }} />
     : <PanelStage frameId={f.id} awake={false} subtitle={wifiSsid ? t('stage.connectedTo', { ssid: wifiSsid }) : undefined} lamp={{ height: 1 }} />;

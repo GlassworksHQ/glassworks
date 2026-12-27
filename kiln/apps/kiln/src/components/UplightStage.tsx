@@ -86,11 +86,13 @@ export interface StackStageProps {
   coolTop?: boolean;
   /** Silver original plate returning inside the stack (Undo restoring / done). */
   originalInStack?: { at: 'mid' | 'bottom'; label?: string };
-  /** Silver "Your original" plate floating aside. */
+  /** Silver plate floating aside (`kept`: confirmed backup; `missing`: no usable backup yet). */
   aside?: 'kept' | 'missing' | 'none';
+  /** Custom label for `aside="kept"` (e.g. "Your backup" when metadata cannot prove factory original). */
+  asideLabel?: string;
 }
 
-export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalInStack, aside = 'none' }: StackStageProps) {
+export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalInStack, aside = 'none', asideLabel }: StackStageProps) {
   const t = useKilnT();
   const plates = [PLATE_BOTTOM, PLATE_MID, PLATE_TOP] as const;
   const origD = originalInStack?.at === 'bottom' ? PLATE_BOTTOM : PLATE_MID;
@@ -112,7 +114,7 @@ export function StackStage({ lamp, ember = [1, 0, 0], coolTop = false, originalI
                 strokeWidth="1"
               />
             </svg>
-            <span>{aside === 'missing' ? t('stage.noCopyYet') : t('stage.yourOriginal')}</span>
+            <span>{aside === 'missing' ? t('stage.noCopyYet') : (asideLabel ?? t('stage.yourOriginal'))}</span>
           </div>
         )}
         <div className={s.towerWrap}>

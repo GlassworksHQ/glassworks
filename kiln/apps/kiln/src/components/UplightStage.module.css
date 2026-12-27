@@ -10,12 +10,12 @@
   overflow: visible;
 }
 
-/* Fixed-height region above the lit line: identical across Connect, Waiting, Found, Nothing found, Wrong device,
-   multi-method panels, Install, Wi-Fi, Dashboard, and Done so the lit line never jumps vertically. */
+/* Fixed-height region above the lit line: scales down with taller windows (> 800 px) while staying comfortable on low windows,
+   and identical across Connect, Waiting, Found, Nothing found, Wrong device, multi-method panels, Install, Wi-Fi, Dashboard, and Done. */
 .above {
   position: relative;
   width: 100%;
-  height: clamp(310px, calc(100dvh - 216px), 490px);
+  height: clamp(310px, calc(100dvh - 208px), 780px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -282,6 +282,7 @@
   color: var(--s-fg);
 }
 
+/* The panel's own screen is always dark (--night), so its inner cool lamp always glows as in dark mode even on light pages. */
 .panelInnerLamp {
   --x: 50%;
   --y: calc(100% - 7px);
@@ -291,6 +292,36 @@
   --sl: 102px;
   --u: 16px;
   z-index: 0;
+}
+
+.panelInnerLamp::before {
+  opacity: calc(0.3 + 0.7 * var(--h));
+  background:
+    radial-gradient(12% 20% at 50% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-core) 64%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-core) 49%, transparent) 22%,
+      color-mix(in srgb, var(--lamp-core) 22%, transparent) 46%,
+      color-mix(in srgb, var(--lamp-core) 5.5%, transparent) 70%,
+      transparent 98%),
+    radial-gradient(28% 50% at 50% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-a) 44%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-a) 22%, transparent) 38%,
+      color-mix(in srgb, var(--lamp-a) 6%, transparent) 72%,
+      transparent 96%),
+    radial-gradient(46% 86% at 50% calc(100% - var(--u)),
+      color-mix(in srgb, var(--lamp-b) 28%, transparent) 0%,
+      color-mix(in srgb, var(--lamp-b) 10%, transparent) 48%,
+      transparent 96%);
+}
+
+.panelInnerLamp::after {
+  top: -2px;
+  height: 3.5px;
+  background: linear-gradient(90deg, var(--lamp-pa) 0%, var(--lamp-core) 34%, var(--lamp-core) 66%, var(--lamp-pb) 100%);
+  box-shadow:
+    0 0 8px 0 color-mix(in srgb, var(--lamp-core) 52%, transparent),
+    -10px 0 22px 1px color-mix(in srgb, var(--lamp-a) 64%, transparent),
+    10px 0 22px 1px color-mix(in srgb, var(--lamp-b) 46%, transparent);
 }
 
 .panelRender {

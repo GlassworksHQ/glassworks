@@ -10,8 +10,9 @@ import { Shell, useBrowserChip } from '../components/Shell';
 import { DevicePreviewStage, PanelStage, RecoveryStage, StackStage } from '../components/UplightStage';
 import type { KilnFrame } from '@glassworks/kiln-core';
 import { useText } from '../i18n/I18n';
-import { useKilnT } from '../i18n/kiln';
-import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, isConnectNotFound, isFoundState, notFoundStepTexts } from './screens';
+import { kilnText, useKilnT } from '../i18n/kiln';
+import { hostOs } from './explain';
+import { Browser, Connect, Done, Failure, Firing, SetUp, Undo, UndoRemove, WrongFrameScreen, YourTurn, detectClientOs, isConnectNotFound, isFoundState, isIdentifying, notFoundStepTexts } from './screens';
 import type { Session } from './session';
 import { ROUTES, status } from './routes';
 import { milestones, rail, shownUpdates, stackLevel, type RailStep, type WizardState } from './state';
@@ -39,19 +40,23 @@ export function announce(
 ): string {
   if (s.ask && ask) return t('wizard.announce.ask', { title: ask.title, pick: ask.pick });
   if (s.screen === 'firing') {
-    if (s.flow === 'install' && s.progress.phase === 'boot' && s.progress.overall > 0 && s.progress.overall < 0.01) {
-      return t('connect.checking.title');
-    }
+    if (isIdentifying(s)) return t('connect.checking.title');
     if (!milestone) return '';
     return milestone.done ? t('wizard.announce.stepDone', { step: tx(milestone.text) }) : t('wizard.announce.step', { step: tx(milestone.text) });
   }
   if (s.screen === 'error') {
     if (isConnectNotFound(s.failure)) {
-      const ua = typeof navigator === 'undefined' ? '' : navigator.userAgent;
-      const os = /Android/.test(ua) ? 'other' : /CrOS/.test(ua) ? 'cros' : /Windows/.test(ua) ? 'win' : /Linux/.test(ua) ? 'linux' : 'other';
+      const os = detectClientOs();
       const steps = notFoundStepTexts(t, os, frame);
-      const body = `${t('failure.notPicked.nothingWritten')} ${steps.step1} ${steps.step2} ${steps.step3}`;
+      const happened = tx(s.failure?.happened ?? '');
+      const body = `${happened} ${steps.step1} ${steps.step2} ${steps.step3}`.trim();
       return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body });
+    }
+    const os = hostOs();
+    const hasDriver = os === 'win' ? Boolean(frame?.drivers.win) : os === 'linux' ? Boolean(frame?.drivers.linux) : false;
+    if (!hasDriver && s.failure?.title === kilnText('explain.denied.title')) {
+      const body = `${tx(s.failure.happened)} ${t('explain.denied.fixNoDriver')}`.trim();
+      return t('wizard.announce.error', { title: tx(s.failure.title), body });
     }
     return t('wizard.announce.error', { title: tx(s.failure?.title ?? ''), body: tx(s.failure?.body ?? '') });
   }
@@ -108,6 +113,9 @@ function wizardStage(
       />
     );
   }
+  const canProveOriginal = frame.recipe.backup.restore.includes('boot');
+  const backupPlateLabel = canProveOriginal ? t('stage.yourOriginal') : t('stage.yourBackup');
+
   if (s.screen === 'firing') {
     const writesLoader = Boolean(frame.recipe.fel.writes);
     if (isFoundState(s, writesLoader)) {
@@ -123,19 +131,21 @@ function wizardStage(
         <StackStage
           lamp={{ height: 0.42 + 0.58 * overall }}
           ember={[done ? 0 : 1, 0, 0]}
-          originalInStack={{ at: done ? 'bottom' : 'mid' }}
+          originalInStack={{ at: done ? 'bottom' : 'mid', label: backupPlateLabel }}
         />
       );
     }
     const cool = overall >= 0.996;
-    // Show "Your original" only once a full, unpatched, restorable backup is confirmed in this run.
-    const restorable = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint && !s.backup.bootWasPatched);
+    // Show a backup plate only once a full non-checkpoint backup is confirmed in this run; say "Your original" only when metadata proves it.
+    const confirmedFull = Boolean(s.backupSavedThisRun && s.backup && !s.backup.checkpoint);
+    const provedOriginal = confirmedFull && canProveOriginal && !s.backup?.bootWasPatched;
     return (
       <StackStage
         lamp={{ height: 0.42 + 0.58 * overall, cool }}
         ember={[1, overall >= 0.6 || s.wrote ? 1 : 0, 0]}
         coolTop={cool}
-        aside={restorable ? 'kept' : 'none'}
+        aside={confirmedFull ? 'kept' : 'none'}
+        asideLabel={provedOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
   }
@@ -150,17 +160,23 @@ function wizardStage(
   }
   if (s.screen === 'done') {
     if (s.flow === 'undo') {
-      return <StackStage lamp={{ height: 0.64 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom' }} />;
+      return <StackStage lamp={{ height: 0.64 }} ember={[0, 0, 0]} originalInStack={{ at: 'bottom', label: backupPlateLabel }} />;
     }
     return <PanelStage frameId={frame.id} awake lamp={{ height: 1, cool: true }} />;
   }
   if (s.screen === 'undo' || s.screen === 'undo-remove') {
+    const undoRefused = s.undo.note?.kind === 'err' && !s.undo.note.usable;
+    const undoPassedCheck = s.undo.ready && !undoRefused && (
+      s.screen === 'undo-remove' || s.undo.appsBack || Boolean(s.undo.locked) || s.undo.note?.kind === 'ok'
+    );
+    const showKept = s.undo.ready && !undoRefused;
     return (
       <StackStage
-        lamp={{ height: s.undo.ready ? 0.42 : 0.24 }}
+        lamp={{ height: showKept ? 0.42 : 0.24 }}
         ember={[0, 0, 0]}
         coolTop
-        aside={s.undo.ready ? 'kept' : 'missing'}
+        aside={showKept ? 'kept' : 'missing'}
+        asideLabel={undoPassedCheck && canProveOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
       />
     );
   }
@@ -171,14 +187,21 @@ function wizardStage(
     }
     return <RecoveryStage data={frame.recovery} pose="stopped" lamp={{ off: true }} dim />;
   }
-  const hasRestorableBackup = Boolean(
+  const hasConfirmedErrorBackup = Boolean(
     s.failure?.backup &&
     !s.failure.backup.diagnostic &&
     s.backup &&
-    !s.backup.checkpoint &&
-    !s.backup.bootWasPatched,
+    !s.backup.checkpoint,
   );
-  return <StackStage lamp={{ off: true }} ember={[0, 0, 0]} aside={hasRestorableBackup ? 'kept' : 'none'} />;
+  const errorProvedOriginal = hasConfirmedErrorBackup && canProveOriginal && !s.backup?.bootWasPatched;
+  return (
+    <StackStage
+      lamp={{ off: true }}
+      ember={[0, 0, 0]}
+      aside={hasConfirmedErrorBackup ? 'kept' : 'none'}
+      asideLabel={errorProvedOriginal ? t('stage.yourOriginal') : t('stage.yourBackup')}
+    />
+  );
 }
 
 export function Wizard({ session, frame: source, base }: { session: Session; frame: KilnFrame; base: string }) {
