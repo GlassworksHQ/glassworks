@@ -1,7 +1,7 @@
 {
  "title": "Now shows live home power, battery charge and the power graph without a date picker.",
  "frames": [],
- "device_viewports": ["phone"],
+ "device_viewports": ["phone", "wide"],
  "route": "native",
  "panel": "/energy/now?historyBack=1&backPath=/home",
  "transition": {

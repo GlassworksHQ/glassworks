@@ -114,7 +114,7 @@ internal object EnergyPanel {
     ): Boolean {
         val meters = devices.associateBy { it.statConsumption }
         for (device in devices) {
-            val parent = device.raw.opt("included_in_stat") as? String ?: continue
+            val parent = (device.raw.opt("included_in_stat") as? String)?.takeIf { it.isNotEmpty() } ?: continue
             val meter = meters[parent] ?: continue
             val childArea = areaOf(entity(device) ?: continue) ?: continue
             val parentArea = areaOf(entity(meter) ?: continue) ?: continue

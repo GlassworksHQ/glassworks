@@ -229,10 +229,50 @@ class EnergyPanelTest {
         fun badges(sources: String) = EnergyPanelRead.generate(result(prefs("$live,$sources")), refused)!!
             .getJSONArray("views").items().last().getJSONArray("badges").items().drop(1)
         assertFalse(badges(one).single().has("show_name"))
+        assertFalse(badges("$one,$battery").single().has("show_name"))
+        val unnamed = JSONObject(battery).put("stat_soc", "sensor.west").toString()
+        val mixed = badges("$one,$unnamed")
+        assertTrue(mixed.all { it.getString("type") == "entity" && it.getBoolean("show_name") })
+        assertEquals("east", mixed[0].getString("name"))
+        assertFalse(mixed[1].has("name"))
         val pair = badges("$one,${charge("west")}")
         assertEquals(listOf("sensor.east", "sensor.west"), pair.map { it.getString("entity") })
         assertTrue(pair.all { it.getString("type") == "entity" && it.getBoolean("show_name") })
         assertEquals(listOf("east", "west"), pair.map { it.getString("name") })
+        val deviceRate = """{"stat_consumption":"sensor.a","stat_rate":"sensor.power_a"}"""
+        val deviceViews = EnergyPanelRead.generate(result(prefs("$grid,$one", electric = deviceRate)), refused)!!.getJSONArray("views").items()
+        assertEquals(listOf("electricity", "now"), deviceViews.map { it.getString("path") })
+        assertEquals(listOf("entity"), deviceViews.last().getJSONArray("badges").types())
+    }
+
+    @Test fun everyPowerSourceKindAndAllHiddenRestoreFollowHa() {
+        val powerConfig = """{"type":"grid","stat_energy_from":"sensor.import","power_config":{"stat_rate_from":"sensor.in_w"}}"""
+        val solarRate = JSONObject(solar).put("stat_rate", "sensor.solar_w").toString()
+        val batteryRate = JSONObject(battery).put("stat_rate", "sensor.bat_w").toString()
+        val homeRate = JSONObject(home).put("stat_rate", "sensor.home_w").toString()
+        for (sources in listOf(powerConfig, "$grid,$solarRate", "$grid,$batteryRate", "$grid,$homeRate")) {
+            val views = EnergyPanelRead.generate(result(prefs(sources)), refused)!!.getJSONArray("views").items()
+            assertEquals(sources, listOf("overview", "electricity", "now"), views.map { it.getString("path") })
+            assertEquals(listOf("power-total"), views.last().getJSONArray("badges").types())
+        }
+        val allHidden = setOf(
+            "overview.energy-distribution", "overview.energy-sources-table", "overview.power-sources-graph", "overview.energy-usage-graph",
+            "electricity.energy-distribution", "electricity.energy-carbon-consumed-gauge", "electricity.energy-usage-graph", "electricity.energy-sources-table",
+            "now.power-sources-graph",
+        )
+        val restored = EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), allHidden, { null }) { it }!!.getJSONArray("views").items()
+        assertEquals(listOf("overview", "electricity", "now"), restored.map { it.getString("path") })
+        val compare = restored[0].getJSONArray("sections").items().single().getJSONArray("cards").items().single()
+        assertEquals("energy-compare", compare.getString("type"))
+        assertEquals("full", compare.getJSONObject("grid_options").getString("columns"))
+        assertEquals(0, restored[2].main().length())
+        assertEquals(listOf("power-total"), restored[2].getJSONArray("badges").types())
+        // Gas rate still adds a gas-total badge on Now even if gas tab and summary gas card are hidden.
+        val gasWithEnergy = """{"type":"gas","stat_energy_from":"sensor.gas","stat_rate":"sensor.gas_rate"}"""
+        val hideGas = setOf("gas.energy-gas-graph", "gas.energy-sources-table", "overview.energy-gas-graph")
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs("$live,$gasWithEnergy")), hideGas, { null }) { it })
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), emptySet(), { null }) { if (it.endsWith(".overview")) "" else it })
+        assertNull(EnergyPanel.dashboard(EnergyPrefs.parse(prefs(live)), emptySet(), { null }) { if (it.endsWith("power_sources_graph_title")) "" else it })
     }
 
     @Test fun onlyListedEnergyPanelsOnTheSupportedReleaseOpenFromHome() {
