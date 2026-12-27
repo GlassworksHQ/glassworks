@@ -328,6 +328,7 @@ internal class ThermostatDialView(
 
     /** The target Home Assistant last reported, kept during a drag so a cancelled one goes back to it. */
     private var boundTarget: Double? = null
+    private var validLimits = true
 
     /** The state as HA shows it big when there's no target ("Off"). */
     private var stateLabel = ""
@@ -358,8 +359,9 @@ internal class ThermostatDialView(
         val wasRange = isRange
         this.hvacModes = hvacModes
         this.stateLabel = stateLabel
+        validLimits = max > min
         this.min = min
-        this.max = if (max > min) max else min + 1.0
+        this.max = if (validLimits) max else min + 1.0
         if (step != this.step) {
             info.stepChanged()
         }
@@ -406,10 +408,15 @@ internal class ThermostatDialView(
 
     /** A changed limit cannot turn a pending press into a different command on close. */
     fun discardOutOfRangeSteps() {
-        if (steps.target?.let { it !in min..max } == true ||
+        if (!steps.waiting) return
+        if (!validLimits || steps.target?.let { it !in min..max } == true ||
             steps.low?.let { it !in min..max } == true || steps.high?.let { it !in min..max } == true) {
             steps.clear()
-            if (!dragging && !keyPending) showTargets()
+            if (!dragging && !keyPending) {
+                showTargets()
+                describe()
+                invalidate()
+            }
         }
     }
 
