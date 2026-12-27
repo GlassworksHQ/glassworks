@@ -58,8 +58,11 @@ class OfficialUpdates(
     private val freeSpace: () -> Long,
     /** Whether a key is one of Glassworks' own ([OfficialShards]); a test passes its own. */
     private val official: (ShardKey) -> Boolean = OfficialShards::isOfficial,
+    /** Called when the app's release list is refreshed, to refresh the hosted shard catalog alongside it. */
+    private val onListed: () -> Unit = {},
 ) {
-    private val catalog by lazy(shipped)
+    private val readCatalog = shipped
+    private val catalog: OfficialCatalog get() = readCatalog()
     private val installer by lazy(makeInstaller)
     private val prefs by lazy(openPrefs)
     private val verifying = AtomicBoolean(false)
@@ -101,6 +104,7 @@ class OfficialUpdates(
     fun listed(releases: List<GithubRelease>) {
         this.releases = releases
         messages.clear()
+        runCatching(onListed).onFailure { EspHomeLog.w("The hosted shard catalog refresh failed: $it") }
         refresh()
         val ids = installedOfficial().map { it.manifest.id }
         if (ids.isEmpty() || !verifying.compareAndSet(false, true)) return

@@ -9,6 +9,7 @@ import dev.glassworks.manage.ManageExtensions
 import dev.glassworks.manage.ManageShards
 import dev.glassworks.shards.CatalogInstaller
 import dev.glassworks.shards.CatalogPage
+import dev.glassworks.shards.HostedCatalog
 import dev.glassworks.shards.OfficialCatalog
 import dev.glassworks.shards.OfficialUpdates
 import dev.glassworks.shards.ShardFiles
@@ -30,26 +31,41 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
 
     private var updates: OfficialUpdates? = null
 
+    private var hosted: HostedCatalog? = null
+
     private fun host(context: Context): ShardHost = synchronized(this) {
         host ?: ShardHost(context.applicationContext ?: context, runtime.build).also { host = it }
     }
 
+    private fun hostedCatalog(context: Context): HostedCatalog = synchronized(this) {
+        val app = context.applicationContext ?: context
+        val host = host(app)
+        hosted ?: HostedCatalog(
+            host.links(runtime.releases.id),
+            openPrefs = { ShardFiles.open(app, HostedCatalog.PREFS) },
+            artDir = File(app.cacheDir, HostedCatalog.ART_DIR),
+            background = ::inBackground,
+        ).also { hosted = it }
+    }
+
     override fun run(context: Context, services: ShardServices): List<ShardPane> = host(context).panes(services)
     override fun started(context: Context, id: String) = host(context).store.markStarted(id)
-    override fun page(context: Context, restart: () -> Unit) =
-        ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: officialUpdates(context).merged(), restart),
+    override fun page(context: Context, restart: () -> Unit): dev.glassworks.pane.SettingsSection {
+        hostedCatalog(context).refresh()
+        return ShardsPage(host(context), restart = restart, catalog = catalogPage(context, debugCatalog(context) ?: officialUpdates(context).merged(), restart),
             status = ::statusOf, configurable = { id -> active.any { it.shardId == id && it.section() != null } }).section()
+    }
     override fun clear(context: Context) = host(context).removeAll()
 
-    override fun offers(context: Context) = catalogPage(context, OfficialCatalog.shipped).offers()
+    override fun offers(context: Context) = catalogPage(context, hostedCatalog(context).official(OfficialCatalog.shipped)).offers()
 
     override fun installAndEnable(context: Context, ids: List<String>, done: (String?) -> Unit) =
-        catalogPage(context, OfficialCatalog.shipped).installAndEnable(ids, done)
+        catalogPage(context, hostedCatalog(context).official(OfficialCatalog.shipped)).installAndEnable(ids, done)
 
     private fun catalogPage(context: Context, catalog: OfficialCatalog, restart: () -> Unit = {}): CatalogPage {
         val host = host(context)
         val app = context.applicationContext ?: context
-        return CatalogPage(catalog, host.store, installer(app), host.panel, restart, CatalogPage.hardware(app))
+        return CatalogPage(catalog, host.store, installer(app), host.panel, restart, hostedCatalog(app)::artwork, CatalogPage.hardware(app))
     }
 
     private fun installer(app: Context): CatalogInstaller = synchronized(this) {
@@ -66,9 +82,11 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
     private fun officialUpdates(context: Context): OfficialUpdates = synchronized(this) {
         val app = context.applicationContext ?: context
         val host = host(app)
+        val hc = hostedCatalog(app)
         updates ?: OfficialUpdates(
-            { OfficialCatalog.shipped }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
+            { hc.official(OfficialCatalog.shipped) }, host.store, host.links(runtime.releases.id), { installer(app) }, host.panel, CatalogPage.hardware(app),
             openPrefs = { ShardFiles.open(app, OfficialUpdates.PREFS) }, background = ::inBackground, freeSpace = { app.filesDir.usableSpace },
+            onListed = { hc.refresh() },
         ).also { updates = it }
     }
 
@@ -78,6 +96,7 @@ private class InstalledShards(runtime: Glassworks) : ShardExtensions(runtime) {
         val host = host(context)
         val links = host.links(runtime.releases.id)
         val updates = host.updates(links) { work -> Thread(work, "gw-shard-updates").apply { isDaemon = true }.start() }
-        return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart)
+        val hc = hostedCatalog(context)
+        return ManageShards(host, links, updates, freeSpace = { context.filesDir.usableSpace }, restart = restart, onCheck = { hc.refresh() })
     }
 }
