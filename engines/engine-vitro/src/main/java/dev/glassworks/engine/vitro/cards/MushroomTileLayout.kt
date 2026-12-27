@@ -178,9 +178,11 @@ internal fun TileCardView.buildMushroomTemplate() {
     val secondary: TextView = if (multiline) manyLines(ctx, secondaryStyle, vertical) else MarkdownRenderer.cssLine(ctx.context, dp, "", secondaryStyle).apply {
         ellipsize = TextUtils.TruncateAt.END
     }
-    // Lines under each other stack at their fractional heights, each baseline on the px nearest its place.
-    val primaryLine = if (multiline) geckoLines(primary, primaryHeight * dp) else null
-    val secondaryLine = if (multiline) geckoLines(secondary, secondaryHeight * dp) else null
+    // When the lines outgrow the row, snap their baselines from the same origin as wrapped text.
+    // Rounding each line separately puts the second baseline a pixel low at 1.5x (#4721).
+    val stackLines = multiline || (!fixedInfo && primaryHeight + secondaryHeight > 56f)
+    val primaryLine = if (stackLines) geckoLines(primary, primaryHeight * dp) else null
+    val secondaryLine = if (stackLines) geckoLines(secondary, secondaryHeight * dp) else null
     if (vertical) {
         primary.gravity = Gravity.CENTER_HORIZONTAL
         secondary.gravity = Gravity.CENTER_HORIZONTAL
@@ -191,9 +193,9 @@ internal fun TileCardView.buildMushroomTemplate() {
     }
     // Where lines set the card's height, add their fractional heights before rounding, even in a
     // horizontal row whose theme makes the lines taller than its 56 px minimum.
-    val labels = (if ((vertical || multiline || primaryHeight + secondaryHeight > 56f) && !fixedInfo) CssLinesColumn(ctx.context).apply {
+    val labels = (if ((vertical || stackLines) && !fixedInfo) CssLinesColumn(ctx.context).apply {
         // The content starts over the card's border, which the browser draws a whole px wide.
-        if (multiline) originPx = { containerMarginPx }
+        if (stackLines) originPx = { containerMarginPx }
         line(primary, primaryHeight * dp)
         line(secondary, secondaryHeight * dp)
     } else LinearLayout(ctx.context)).apply {

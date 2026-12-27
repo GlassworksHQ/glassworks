@@ -92,19 +92,22 @@ private fun TileCardView.tileContentCssAndLaid(
     if (missingWarning?.visibility == View.VISIBLE) return null
     val row = container.getChildAt(0)
     val dp = resources.displayMetrics.density
+    var linesPx = 0
+    if (title.visibility != View.GONE) linesPx += title.layoutParams.height
+    if (state.visibility != View.GONE) linesPx += state.layoutParams.height
     val infoCss: Float = if (!vertical) {
-        // Horizontal, only at its minimum: a taller row (larger text) has a height this doesn't know.
-        if (row.measuredHeight != row.minimumHeight) return null
-        56f
+        // Taller text can set the row height here too. Keep its fraction for the cards below (#4721).
+        when (row.measuredHeight) {
+            linesPx -> maxOf(56f, visibleTileLinesPx(ctx, title, state) / dp)
+            row.minimumHeight -> 56f
+            else -> return null
+        }
     } else {
         val icon = ((row as? ViewGroup)?.getChildAt(0)?.layoutParams as? ViewGroup.MarginLayoutParams) ?: return null
-        var linesPx = 0
-        if (title.visibility != View.GONE) linesPx += title.layoutParams.height
-        if (state.visibility != View.GONE) linesPx += state.layoutParams.height
         val padPx = row.paddingTop + row.paddingBottom
         val iconPx = icon.height + icon.bottomMargin
         if (row.measuredHeight != padPx + iconPx + linesPx) return null
-        10f + 36f + 10f + 10f + tileLinesExactPx(ctx, true, false, title, state) / dp
+        10f + 36f + 10f + 10f + visibleTileLinesPx(ctx, title, state) / dp
     }
     val (featuresCss, featuresPx) = featuresCssAndLaid(ctx, container) ?: return null
     return (infoCss + featuresCss) to row.measuredHeight + featuresPx
@@ -253,6 +256,11 @@ internal fun TileCardView.fitStateLine() {
 internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: Boolean): Int =
     if (fixedInfo) maxOf(primary.roundToInt(), ctx.px(32f)) else primary.roundToInt()
 
+private fun TileCardView.visibleTileLinesPx(ctx: VitroCardContext, title: View, state: View): Float {
+    val (primary, secondary) = tileLinePx(ctx, infoStyle)
+    return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
+}
+
 /**
  * A tile's lines under its icon's shape, exact device px, for where the shape sits ([ExactOrigin.alignTileY]):
  * 0 for a horizontal tile, whose row holds the shape alone; a vertical tile's primary and secondary lines ([tileLinePx]:
@@ -265,8 +273,8 @@ internal fun tilePrimaryBoxPx(ctx: VitroCardContext, primary: Float, fixedInfo: 
  */
 internal fun TileCardView.tileLinesExactPx(ctx: VitroCardContext, vertical: Boolean, fixedInfo: Boolean, title: View, state: View): Float {
     if (!vertical) return 0f
+    if (!fixedInfo) return visibleTileLinesPx(ctx, title, state)
     val (primary, secondary) = tileLinePx(ctx, infoStyle)
-    if (!fixedInfo) return (if (title.visibility == View.GONE) 0f else primary) + (if (state.visibility == View.GONE) 0f else secondary)
     val dp = ctx.dp
     val box = if (title.visibility == View.VISIBLE) maxOf(32f * dp, primary) else 32f * dp
     return maxOf(48f * dp, box + 2f * dp + if (state.visibility == View.VISIBLE) secondary else 0f)
