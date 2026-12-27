@@ -34,6 +34,9 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
+        // Let the dial's radial glow (120% of its box, matching HA's ::after) extend past the dial view.
+        clipChildren = false
+        clipToPadding = false
     }
     private val selects = SelectFlow(ctx)
     private val frames = mutableListOf<Triple<FrameLayout, ThermostatDialView, LinearLayout>>()
@@ -50,6 +53,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
 
     init {
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
         gapAbove = MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -65,6 +70,9 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                 val side = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
                 super.onMeasure(side, side)
             }
+        }.apply {
+            clipChildren = false
+            clipToPadding = false
         }
         frame.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         frame.addView(steps, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -122,8 +130,9 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {
         if (released) return
         if (state == null || state.state == "off" || state.state == "unavailable") {
-            frames.forEach { (_, dial) -> dial.cancelStepsBefore(seenVersion, liveVersion, removed = state == null) }
-            if (state == null || state.state == "unavailable") pendingTarget?.onSuperseded(state, seenVersion, liveVersion)
+            val endGesture = state == null || state.state == "unavailable"
+            frames.forEach { (_, dial) -> dial.cancelEditsBefore(seenVersion, liveVersion, removed = state == null, endGesture = endGesture) }
+            if (endGesture) pendingTarget?.onSuperseded(state, seenVersion, liveVersion)
         }
     }
 
@@ -213,6 +222,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val request = Pick(menu, value)
             pickedVersion = version
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
+            // Drop any queued target steps immediately so closing or debounce expiry cannot write on top of Off/mode.
+            frames.forEach { (_, dial) -> dial.cancelEdits() }
             updateEqualWatch()
             bind(s)
             ctx.callServiceThen(s.domain, service, data, null, request::answered)
@@ -228,7 +239,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     protected inner class DialTarget(
         private val dial: ThermostatDialView,
         private val presenter: MoreInfoPresenter,
-        private val limits: (EntityState) -> ClosedFloatingPointRange<Double>,
+        private val limits: (EntityState) -> ClosedFloatingPointRange<Double>?,
         private val attribute: String,
         service: String,
         private val sliderLabel: String? = null,
@@ -264,7 +275,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             pendingTarget = this
             dial.onCommit = commit@{ next ->
                 val (s, version) = liveWithVersion(dial) ?: return@commit
-                if (s.state == "unavailable" || read(s) == null || next !in limits(s)) {
+                val bounds = limits(s)
+                if (s.state == "unavailable" || read(s) == null || bounds == null || next !in bounds) {
                     bind(s)
                     return@commit
                 }
@@ -290,12 +302,11 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val version = ctx.store.deliveredVersion(entityId)
             val fresh = reportedVersion >= 0L && version != reportedVersion
             if (target == null) sync.reset()
-            // Only a state delivered by Home Assistant clears a settled target or updates October's debounce.
+            // Only a state delivered by Home Assistant clears a settled target. Queued +/- steps stay what the user pressed.
             if (target == null || fresh && (!guarded || sync.synced)) {
                 latest = null
                 updateEqualWatch()
             }
-            if (!guarded && fresh) dial.followReport(target)
             reportedVersion = version
             dial.sliderDescription = if (guarded && target != null) { number ->
                 (sliderLabel ?: HaDisplay.attributeName(s, attribute)) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())

@@ -939,4 +939,49 @@ class MoreInfoClimateTest {
         assertFalse(column.isShown)
         assertFalse(popup.isShowing)
     }
+
+    @Test fun pickingModeDropsQueuedStepsBeforeClose() {
+        autoAnswer = false
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        val mode = menus(sheet).single()
+        dial.nudge(1)
+        assertTrue("23.5" in dial.contentDescription.toString())
+        mode.onPick!!("off")
+        assertTrue("23.0" in dial.contentDescription.toString())
+        sheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("""climate.set_hvac_mode {"entity_id":"$AC","hvac_mode":"off"}"""), services)
+    }
+
+    @Test fun aDragDoesNotSurviveUnavailableOrSupersededRemovalThroughTheStore() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        fun touch(action: Int, value: Double) {
+            val r = dial.height * 145f / 320f
+            val a = Math.toRadians(135 + 270 * (value - 16.0) / 14.0)
+            val now = android.os.SystemClock.uptimeMillis()
+            val ev = android.view.MotionEvent.obtain(now, now, action,
+                dial.width / 2f + r * kotlin.math.cos(a).toFloat(), dial.height / 2f + r * kotlin.math.sin(a).toFloat(), 0)
+            try { dial.dispatchTouchEvent(ev) } finally { ev.recycle() }
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN, 23.0)
+        touch(android.view.MotionEvent.ACTION_MOVE, 26.0)
+        val cur = store[AC]!!
+        report(cur.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        report(cur.copy(state = "cool", attributes = cur.attributes + ("temperature" to 21.0)))
+        ShadowLooper.idleMainLooper()
+        touch(android.view.MotionEvent.ACTION_UP, 26.0)
+        assertTrue(services.isEmpty())
+
+        // Superseded removal + replacement before main runs must also cancel the drag.
+        touch(android.view.MotionEvent.ACTION_DOWN, 21.0)
+        touch(android.view.MotionEvent.ACTION_MOVE, 27.0)
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put(AC)))
+        report(cur.copy(state = "cool", attributes = cur.attributes + ("temperature" to 20.0)))
+        ShadowLooper.idleMainLooper()
+        touch(android.view.MotionEvent.ACTION_UP, 27.0)
+        assertTrue(services.isEmpty())
+    }
 }

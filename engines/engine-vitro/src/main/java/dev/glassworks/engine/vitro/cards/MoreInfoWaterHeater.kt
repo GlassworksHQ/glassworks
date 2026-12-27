@@ -26,8 +26,13 @@ internal object MoreInfoWaterHeaterPresenter : MoreInfoTargetPresenter(
         val attrs = state.attributes
         if (state.supports(OPERATION_MODE) && !validModes(attrs["operation_list"])) return false
         if (state.supports(AWAY_MODE) && attrs["away_mode"] !in listOf(null, "on", "off")) return false
-        return (state.reading("min_temp") ?: 0.0) < (state.reading("max_temp") ?: 100.0) &&
-            (state.reading("target_temp_step") ?: 1.0) >= 0
+        // ha-state-control-water_heater-temperature has no fallback min_temp/max_temp; hand off when a writable target lacks them.
+        val min = state.reading("min_temp")
+        val max = state.reading("max_temp")
+        val writable = state.supports(TARGET_TEMPERATURE) && state.reading("temperature") != null
+        if (writable && (min == null || max == null)) return false
+        if (min != null && max != null && min >= max) return false
+        return (state.reading("target_temp_step") ?: 1.0) >= 0
     }
 
     override fun column(ctx: VitroCardContext, entityId: String): MoreInfoDialColumn = MoreInfoWaterHeaterView(ctx, entityId)
@@ -43,7 +48,11 @@ private class MoreInfoWaterHeaterView(ctx: VitroCardContext, entityId: String) :
         if (it.supports(MoreInfoWaterHeaterPresenter.TARGET_TEMPERATURE)) it.reading("temperature") else null
     }
 
-    private fun limits(s: EntityState) = (s.reading("min_temp") ?: 0.0)..(s.reading("max_temp") ?: 100.0)
+    private fun limits(s: EntityState): ClosedFloatingPointRange<Double>? {
+        val lo = s.reading("min_temp") ?: return null
+        val hi = s.reading("max_temp") ?: return null
+        return if (lo < hi) lo..hi else null
+    }
 
     init {
         current.addView(reading.root, LayoutParams(0, WRAP_CONTENT, 1f))
@@ -70,16 +79,16 @@ private class MoreInfoWaterHeaterView(ctx: VitroCardContext, entityId: String) :
         dial.label = if (value == null || value == 0.0) state else HaText.ui("ui.card.water_heater.target")
         val bounds = limits(s)
         dial.bind(
-            min = bounds.start,
-            max = bounds.endInclusive,
+            min = bounds?.start ?: 0.0,
+            max = bounds?.endInclusive ?: 100.0,
             step = ClimateTargets.stepOf(s.attributes, unit),
-            current = s.reading("current_temperature"),
-            target = value,
+            current = s.reading("current_temperature").takeIf { bounds != null },
+            target = value.takeIf { bounds != null },
             mode = s.state,
             action = null,
             stateLabel = state,
         )
-        steps.visibility = if (value != null) VISIBLE else GONE
+        steps.visibility = if (value != null && bounds != null) VISIBLE else GONE
         val enabled = s.state != "unavailable"
         operation.visibility = if (s.supports(MoreInfoWaterHeaterPresenter.OPERATION_MODE) && s.attributes["operation_list"] != null) VISIBLE else GONE
         if (operation.visibility == VISIBLE) {

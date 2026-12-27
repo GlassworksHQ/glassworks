@@ -36,6 +36,7 @@ private class MoreInfoHumidifierView(ctx: VitroCardContext, entityId: String) : 
     private val mode = HaControlSelectMenu(ctx, "mdi:tune-variant", HaText.ui("ui.card.humidifier.mode"))
     private val target = DialTarget(dial, MoreInfoHumidifierPresenter, ::limits, "humidity", "set_humidity") { it.reading("humidity") }
 
+    // ha-state-control-humidifier-humidity explicitly defaults min_humidity ?? 0 and max_humidity ?? 100.
     private fun limits(s: EntityState) = (s.reading("min_humidity") ?: 0.0)..(s.reading("max_humidity") ?: 100.0)
 
     init {

@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import java.time.Duration
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,8 +55,12 @@ class MoreInfoWaterHeaterTest {
 
     private fun deliver(state: String, attrs: Map<String, Any?>) {
         val a = JSONObject()
-        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> org.json.JSONArray(v); else -> v })
+        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> JSONArray(v); else -> v })
         store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", a))))
+    }
+
+    private fun remove() {
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put(id)))
     }
 
     private fun open(state: String, attrs: Map<String, Any?>, version: String = "2026.12.1", unit: String = "°C") {
@@ -255,13 +260,91 @@ class MoreInfoWaterHeaterTest {
         open("eco", tank)
         dial.onCommit(55.0)
         val column = visible().filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoDialColumn>().single()
-        column.bind(null)
+        remove()
+        main.idle()
         assertFalse(column.isShown)
         report(40)
         assertEquals(40f, target)
         answers.single()(false)
         main.idle()
         assertEquals(40f, target)
+    }
+
+    @Test fun pickingOffOrModeDropsQueuedStepsBeforeCloseOrTimer() {
+        open("eco", tank)
+        dial.nudge(1)
+        assertEquals(50.5f, target)
+        menus.first().onPick!!("off")
+        assertEquals(50f, target)
+        sheet.dismiss()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("""water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"off"}"""), calls)
+
+        calls.clear()
+        answers.clear()
+        open("eco", tank)
+        dial.nudge(1)
+        assertEquals(50.5f, target)
+        menus.first().onPick!!("gas")
+        assertEquals(50f, target)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("""water_heater.set_operation_mode {"entity_id":"$id","operation_mode":"gas"}"""), calls)
+    }
+
+    @Test fun aDragDoesNotSurviveUnavailableOrSupersededRemovalThroughTheStore() {
+        open("eco", tank)
+        touch(MotionEvent.ACTION_DOWN, 50.0)
+        touch(MotionEvent.ACTION_MOVE, 55.0)
+        deliver("unavailable", tank)
+        main.idle()
+        deliver("eco", tank + ("temperature" to 45))
+        main.idle()
+        val now = android.os.SystemClock.uptimeMillis()
+        val up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, dial.width / 2f, dial.height / 2f, 0)
+        try { dial.dispatchTouchEvent(up) } finally { up.recycle() }
+        assertTrue(calls.isEmpty())
+
+        // Superseded removal -> replacement before main runs must also cancel the drag.
+        touch(MotionEvent.ACTION_DOWN, 45.0)
+        touch(MotionEvent.ACTION_MOVE, 58.0)
+        remove()
+        deliver("eco", tank + ("temperature" to 42))
+        main.idle()
+        val up2 = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, dial.width / 2f, dial.height / 2f, 0)
+        try { dial.dispatchTouchEvent(up2) } finally { up2.recycle() }
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun missingLimitsWithAWritableFahrenheitTargetHandsOffAndNeverClampsTo100() {
+        open("eco", tank + mapOf("min_temp" to 90, "max_temp" to 140, "temperature" to 120), unit = "°F")
+        val opened = mutableListOf<String>()
+        sheet.inFrontend = { entity, _, _ -> opened += entity }
+        deliver("eco", tank - "max_temp" + ("temperature" to 120))
+        main.idle()
+        assertEquals(listOf(id), opened)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun octoberStillSendsWhatTheUserPressedAfterAReconnectSnapshot() {
+        open("eco", tank, "2026.10.1")
+        dial.nudge(1)
+        assertEquals(50.5f, target)
+        deliver("eco", tank)
+        main.idle()
+        assertEquals(50.5f, target)
+        main.idleFor(Duration.ofSeconds(1))
+        assertEquals(listOf("""water_heater.set_temperature {"entity_id":"$id","temperature":50.5}"""), calls)
+    }
+
+    @Test fun arrowKeysStepByOneWithoutSnappingAcrossAllReleases() {
+        for (version in listOf("2026.10.1", "2026.11.1", "2026.12.1")) {
+            calls.clear()
+            answers.clear()
+            open("eco", tank + mapOf("min_temp" to 30, "max_temp" to 80, "temperature" to 45, "target_temp_step" to 2), version)
+            dial.onKeyDown(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT))
+            dial.onKeyUp(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_RIGHT))
+            assertEquals("$version", 47.0, JSONObject(calls.single().substringAfter(' ')).getDouble("temperature"), 0.0)
+        }
     }
 
     @Test fun anEqualSnapshotClearsSettledTargetAndSupersededOffCancelsStepWhileIgnoringOlderAnswer() {

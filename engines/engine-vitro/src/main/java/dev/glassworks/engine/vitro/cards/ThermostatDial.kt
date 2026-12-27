@@ -74,7 +74,7 @@ internal class ThermostatDialView(
     }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { style = Paint.Style.FILL }
     /** The texts in the dial's middle ([DialInfo]). */
     private val info = DialInfo(ctx, unit, showCurrentInDial, object : DialReadings {
         override val target get() = this@ThermostatDialView.target ?: readOnlyTarget
@@ -209,9 +209,6 @@ internal class ThermostatDialView(
     private var readOnlyTarget: Double? = null
     var sliderDescription: ((Double) -> String)? = null
 
-    /** October's dial reads the live target again even while a button press waits for its timer. */
-    fun followReport(value: Double?) = steps.followReport(value)
-
     /** The ends of a heat/cool range, as shown (a drag or a key moves them before HA hears about it). */
     private var low: Double? = null
     private var high: Double? = null
@@ -221,7 +218,7 @@ internal class ThermostatDialView(
     private var boundHigh: Double? = null
 
     /** What − and + set and HA wasn't told yet. */
-    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS)) { sendSteps(detaching = false) }
+    private val steps = DialSteps(ctx.main, ctx.scope.pressWait(DialSteps.WAIT_MS)) { sendSteps() }
 
     /** The target as drawn on the ring; eases towards [target] when it changes from a nudge or from HA. */
     private var shownTarget: Double? = null
@@ -384,13 +381,20 @@ internal class ThermostatDialView(
         // No target any more (turned off, say): a single target's key edit has nothing to set, so it's dropped now, not
         // sent by a release that comes after the target is back.
         val single = steps.target != null
+        val unavailable = mode == "unavailable"
+        val lostSingle = target == null
+        val lostRange = target != null || low == null || high == null
         // Turned off, it drops what waits: some devices start heating on a new target. HA's timer would still send it.
         if (mode == "off" && this.mode != "off") steps.clear()
-        if (mode == "unavailable" || single && target == null || !single && (target != null || low == null || high == null)) steps.clear()
-        if (keyPending && !wasRange && target == null) dropEdit()
-        if (!dragging && !keyPending) showTargets()
+        if (unavailable || single && lostSingle || !single && lostRange) steps.clear()
         this.mode = mode
         this.action = action
+        val cancelDrag = unavailable || ((finger.down || dragging) && if (activeHandle != null || wasRange) lostRange else lostSingle)
+        val cancelKey = unavailable || (keyPending && if (wasRange) lostRange else lostSingle)
+        if (unavailable) pressedNumber = null
+        if (cancelDrag) finger.stop()
+        if (cancelKey && keyPending) dropEdit()
+        if (!dragging && !keyPending) showTargets()
         describe()
         if (wasRange != isRange) {
             // The virtual sliders went (or came): no stale accessibility focus or hover on them.
@@ -408,13 +412,43 @@ internal class ThermostatDialView(
     }
 
     internal var currentVersion: () -> Long = { 0L }
-    private var editVersion = 0L
+    private var stepsVersion = 0L
+    private var gestureVersion = 0L
 
-    /** Drops queued +/- steps that predate a superseded canceling transition (e.g. off -> cool before main ran). */
-    fun cancelStepsBefore(seenVersion: Long, liveVersion: Long, removed: Boolean) {
-        if (!steps.waiting) return
-        val stale = if (removed) editVersion != liveVersion else seenVersion == 0L || editVersion < seenVersion
-        if (stale) steps.clear()
+    /** Drops queued +/- steps and ends any active drag or key edit, restoring HA's last bound targets. */
+    fun cancelEdits() {
+        val hadSteps = steps.waiting
+        steps.clear()
+        pressedNumber = null
+        val hadTouch = finger.down || dragging
+        finger.stop()
+        if (keyPending) dropEdit()
+        else if (hadSteps && !hadTouch) {
+            showTargets()
+            describe()
+            invalidate()
+        }
+    }
+
+    /** Drops queued +/- steps — and on removal or unavailability, any active drag or key edit — older than a superseded transition. */
+    fun cancelEditsBefore(seenVersion: Long, liveVersion: Long, removed: Boolean, endGesture: Boolean = false) {
+        fun stale(edit: Long) = if (removed) edit != liveVersion else seenVersion == 0L || edit < seenVersion
+        var changed = false
+        if (steps.waiting && stale(stepsVersion)) {
+            steps.clear()
+            changed = true
+        }
+        if (endGesture && (finger.down || dragging || keyPending || pressedNumber != null) && stale(gestureVersion)) {
+            pressedNumber = null
+            finger.stop()
+            if (keyPending) dropEdit()
+            changed = true
+        }
+        if (changed && !dragging && !keyPending) {
+            showTargets()
+            describe()
+            invalidate()
+        }
     }
 
     /** A missing entity must not leave an edit behind for its replacement. */
@@ -459,7 +493,7 @@ internal class ThermostatDialView(
             low = lo
             high = hi
             steps.press(selected, if (selected == ClimateHandle.LOW) lo else hi)
-            editVersion = currentVersion()
+            stepsVersion = currentVersion()
             if (dragging || keyPending) steps.hold() else showTargets()
             afterRangeMove()
             return
@@ -469,15 +503,15 @@ internal class ThermostatDialView(
         val next = ClimateTargets.plus(t, sign * step).coerceIn(min, max)
         if (next == t) return
         steps.press(null, next)
-        editVersion = currentVersion()
+        stepsVersion = currentVersion()
         if (dragging || keyPending) steps.hold()
         showTarget(next)
     }
 
     /** The second after the last press is up, or the dial goes away: one call for all of them. */
-    private fun sendSteps(detaching: Boolean) {
+    private fun sendSteps() {
         if (steps.waiting) refresh()
-        val single = steps.valueToSend(detaching)?.coerceIn(min, max)
+        val single = steps.target?.coerceIn(min, max)
         val lo = steps.low
         val hi = steps.high
         steps.clear()
@@ -563,7 +597,7 @@ internal class ThermostatDialView(
         finger.stop()
         if (keyPending) dropEdit()
         // HA's timer outlives its card and dialog, so what was pressed is still sent.
-        sendSteps(detaching = true)
+        sendSteps()
     }
 
     override fun onDetachedFromWindow() {
@@ -942,6 +976,10 @@ internal class ThermostatDialView(
         dragging = false
         val handle = activeHandle
         activeHandle = null
+        if (mode == "unavailable") {
+            dropEdit()
+            return
+        }
         // TalkBack reads what the drag left, as it does a SeekBar's.
         if (handle != null) {
             commitRange(handle, valueAt(x, y))
@@ -965,6 +1003,7 @@ internal class ThermostatDialView(
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (mode == "unavailable") return false
             // A range's numbers lie over the slider, as in HA: beside the ring as it's drawn, they win over a thumb's reach.
             pressedNumber = when {
                 !isRange || onDrawnRing(event.x, event.y) -> null
@@ -973,6 +1012,7 @@ internal class ThermostatDialView(
                 else -> null
             }
             if (pressedNumber != null) {
+                gestureVersion = currentVersion()
                 if (keyPending) dropEdit()
                 return true
             }
@@ -980,6 +1020,7 @@ internal class ThermostatDialView(
             val away = fromThumb(event.x, event.y)
             if (if (inCard) !RingTouch.holds(away, boxSize, dp) else !onRing(event.x, event.y)) return false
             if (keyPending) dropEdit()
+            gestureVersion = currentVersion()
             finger.start(event, sets = !inCard || RingTouch.sets(away, boxSize))
             return true
         }
@@ -1048,8 +1089,8 @@ internal class ThermostatDialView(
         val tenth = maxOf(step, (max - min) / 10.0)
         // Left and right, as on Android's SeekBar: up and down stay free for moving between controls.
         return when (keyCode) {
-            KeyEvent.KEYCODE_DPAD_RIGHT -> from + step
-            KeyEvent.KEYCODE_DPAD_LEFT -> from - step
+            KeyEvent.KEYCODE_DPAD_RIGHT -> ClimateTargets.plus(from, step)
+            KeyEvent.KEYCODE_DPAD_LEFT -> ClimateTargets.plus(from, -step)
             KeyEvent.KEYCODE_PAGE_UP -> from + tenth
             KeyEvent.KEYCODE_PAGE_DOWN -> from - tenth
             KeyEvent.KEYCODE_MOVE_HOME -> min
@@ -1058,15 +1099,17 @@ internal class ThermostatDialView(
         }
     }
 
-    /** Where a key takes the value: Home and End to the device's exact limits, the others snapped to a step. */
-    private fun keyTarget(keyCode: Int, v: Double): Double =
-        if (keyCode == KeyEvent.KEYCODE_MOVE_HOME || keyCode == KeyEvent.KEYCODE_MOVE_END) v.coerceIn(min, max) else snap(v)
+    /** Arrow keys and Home/End stay within the device's limits without snapping; only Page Up and Page Down use the step grid. */
+    private fun keyTarget(keyCode: Int, v: Double): Double = when (keyCode) {
+        KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_PAGE_DOWN -> snap(v)
+        else -> v.coerceIn(min, max)
+    }
 
     private fun isConfirmKey(keyCode: Int) =
         keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        if (finger.down || pressedNumber != null) return super.onKeyDown(keyCode, event)
+        if (mode == "unavailable" || finger.down || pressedNumber != null) return super.onKeyDown(keyCode, event)
         if (isRange) {
             if (isConfirmKey(keyCode)) {
                 // Enter moves the − and + (and the arrow keys) to the other end of the range.
@@ -1088,6 +1131,7 @@ internal class ThermostatDialView(
                 keyProposal = proposal
                 return true
             }
+            if (!keyPending) gestureVersion = currentVersion()
             keyPending = true
             steps.hold()
             keyHandle = handle
@@ -1102,6 +1146,7 @@ internal class ThermostatDialView(
         val next = keyTarget(keyCode, keyValue(keyCode, t) ?: return super.onKeyDown(keyCode, event))
         if (next == t) return if (keyPending && keyCode == keyCodePending) true else super.onKeyDown(keyCode, event)
         dragTarget(next)
+        if (!keyPending) gestureVersion = currentVersion()
         keyPending = true
         steps.hold()
         keyCodePending = keyCode

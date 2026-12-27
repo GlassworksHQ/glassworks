@@ -6,8 +6,14 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
 import android.os.Looper
+import android.os.SystemClock
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -20,10 +26,12 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import java.time.Duration
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +39,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -55,8 +64,22 @@ class MoreInfoHumidifierTest {
 
     private fun deliver(state: String, attrs: Map<String, Any?>) {
         val a = JSONObject()
-        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> org.json.JSONArray(v); else -> v })
+        for ((k, v) in attrs) a.put(k, when (v) { is List<*> -> JSONArray(v); else -> v })
         store.applyCompressedEvent(JSONObject().put("a", JSONObject().put(id, JSONObject().put("s", state).put("a", a))))
+    }
+
+    private fun remove() {
+        store.applyCompressedEvent(JSONObject().put("r", JSONArray().put(id)))
+    }
+
+    private fun touch(action: Int, value: Double, min: Double = 0.0, max: Double = 100.0) {
+        val d = dial
+        val r = d.height * 145f / 320f
+        val a = Math.toRadians(135 + 270 * (value - min) / (max - min))
+        val now = SystemClock.uptimeMillis()
+        val event = MotionEvent.obtain(now, now, action,
+            d.width / 2f + r * kotlin.math.cos(a).toFloat(), d.height / 2f + r * kotlin.math.sin(a).toFloat(), 0)
+        try { d.dispatchTouchEvent(event) } finally { event.recycle() }
     }
 
     private fun open(state: String, attrs: Map<String, Any?>, version: String = "2026.12.1") {
@@ -208,14 +231,17 @@ class MoreInfoHumidifierTest {
         assertEquals(48f, target)
     }
 
-    @Test fun octoberUsesAReportThatArrivesBeforeTheTimerFires() {
+    @Test fun octoberStillSendsWhatTheUserPressedAfterAReconnectSnapshot() {
         open("on", mapOf("humidity" to 50), "2026.10.1")
         assertTrue(visible().any { it.contentDescription == HaText.ui("ui.components.number-buttons.increment") })
         dial.nudge(1)
-        update(47)
-        assertEquals(47f, target)
+        assertEquals(51f, target)
+        // Reconnect brings the old 50 before the debounce timer ends: what the user pressed (51) is still sent.
+        deliver("on", mapOf("humidity" to 50))
+        main.idle()
+        assertEquals(51f, target)
         main.idleFor(Duration.ofSeconds(1))
-        assertEquals(listOf("""humidifier.set_humidity {"entity_id":"$id","humidity":47}"""), calls)
+        assertEquals(listOf("""humidifier.set_humidity {"entity_id":"$id","humidity":51}"""), calls)
     }
 
     @Test fun octoberTakesAReportWhileTheServiceIsPending() {
@@ -256,23 +282,133 @@ class MoreInfoHumidifierTest {
         dial.nudge(1)
         main.idleFor(Duration.ofSeconds(1))
         val column = visible().filterIsInstance<dev.glassworks.engine.vitro.cards.MoreInfoDialColumn>().single()
-        column.bind(null)
+        remove()
+        main.idle()
         assertFalse(column.isShown)
-        update(40)
+        deliver("on", mapOf("humidity" to 40))
+        main.idle()
         assertEquals(40f, target)
         answers.single()(false)
         main.idle()
         assertEquals(40f, target)
     }
 
-    @Test fun closingDoesNotFlushAReplacementReadingAsAPressInOctober() {
+    @Test fun pickingPowerOrModeDropsQueuedStepsBeforeCloseOrTimer() {
+        open("on", mapOf("humidity" to 50, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"), "mode" to "auto"))
+        dial.nudge(1)
+        assertEquals(51f, target)
+        menus.first().onPick!!("off")
+        assertEquals(50f, target)
+        sheet.dismiss()
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("""humidifier.turn_off {"entity_id":"$id"}"""), calls)
+
+        calls.clear()
+        answers.clear()
+        open("on", mapOf("humidity" to 50, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"), "mode" to "auto"))
+        dial.nudge(1)
+        assertEquals(51f, target)
+        menus.last().onPick!!("sleep")
+        assertEquals(50f, target)
+        main.idleFor(Duration.ofSeconds(2))
+        assertEquals(listOf("""humidifier.set_mode {"entity_id":"$id","mode":"sleep"}"""), calls)
+    }
+
+    @Test fun aDragDoesNotSurviveUnavailableOrSupersededRemovalThroughTheStore() {
+        open("on", mapOf("humidity" to 50))
+        touch(MotionEvent.ACTION_DOWN, 50.0)
+        touch(MotionEvent.ACTION_MOVE, 60.0)
+        deliver("unavailable", mapOf("humidity" to 50))
+        main.idle()
+        deliver("on", mapOf("humidity" to 40))
+        main.idle()
+        touch(MotionEvent.ACTION_UP, 60.0)
+        assertTrue(calls.isEmpty())
+
+        // Superseded removal + replacement before main runs must also cancel the drag.
+        touch(MotionEvent.ACTION_DOWN, 40.0)
+        touch(MotionEvent.ACTION_MOVE, 65.0)
+        remove()
+        deliver("on", mapOf("humidity" to 35))
+        main.idle()
+        touch(MotionEvent.ACTION_UP, 65.0)
+        assertTrue(calls.isEmpty())
+    }
+
+    @Test fun arrowKeysStepByOneWithoutSnappingWhilePageKeysUseTheStepGridAcrossAllReleases() {
+        for (version in listOf("2026.10.1", "2026.11.1", "2026.12.1")) {
+            calls.clear()
+            answers.clear()
+            open("on", mapOf("humidity" to 45, "min_humidity" to 30, "max_humidity" to 75, "target_humidity_step" to 2), version)
+            fun press(key: Int) {
+                dial.onKeyDown(key, KeyEvent(KeyEvent.ACTION_DOWN, key))
+                dial.onKeyUp(key, KeyEvent(KeyEvent.ACTION_UP, key))
+            }
+            press(KeyEvent.KEYCODE_DPAD_RIGHT)
+            assertEquals("$version right", 47, JSONObject(calls.last().substringAfter(' ')).getInt("humidity"))
+            answers.removeAt(0)(true)
+            main.idle()
+            deliver("on", mapOf("humidity" to 45, "min_humidity" to 30, "max_humidity" to 75, "target_humidity_step" to 2))
+            main.idle()
+            press(KeyEvent.KEYCODE_DPAD_LEFT)
+            assertEquals("$version left", 43, JSONObject(calls.last().substringAfter(' ')).getInt("humidity"))
+            answers.removeAt(0)(true)
+            main.idle()
+            deliver("on", mapOf("humidity" to 45, "min_humidity" to 30, "max_humidity" to 75, "target_humidity_step" to 2))
+            main.idle()
+            // Page Up uses the step grid: 45 + max(2, (75 - 30) / 10 = 4.5) = 49.5 -> snapped to 50.
+            press(KeyEvent.KEYCODE_PAGE_UP)
+            assertEquals("$version page up", 50, JSONObject(calls.last().substringAfter(' ')).getInt("humidity"))
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dialGlowExtendsPastItsBoxWithoutGrowingTouchAreaAndUsesDithering() {
+        fun render(action: String): Pair<Bitmap, IntArray> {
+            open("on", mapOf("device_class" to "dehumidifier", "action" to action, "humidity" to 45, "current_humidity" to 64))
+            val surface = sheet.surface
+            sheet.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+            sheet.layout(0, 0, 360, 720)
+            val bitmap = Bitmap.createBitmap(surface.width, surface.height, Bitmap.Config.ARGB_8888)
+            surface.draw(Canvas(bitmap))
+            val surfaceLoc = IntArray(2).also { surface.getLocationInWindow(it) }
+            val dialLoc = IntArray(2).also { dial.getLocationInWindow(it) }
+            return bitmap to intArrayOf(dialLoc[0] - surfaceLoc[0] + dial.width / 2, dialLoc[1] - surfaceLoc[1] + dial.height + 6)
+        }
+        val (idleBitmap, idlePt) = render("idle")
+        val (glowBitmap, glowPt) = render("drying")
+        val cx = glowPt[0]
+        val belowBox = glowPt[1]
+        assertEquals(idlePt[0], cx)
+        assertEquals(idlePt[1], belowBox)
+        assertNotEquals("pixel just outside the dial's box must carry glow", idleBitmap.getPixel(cx, belowBox), glowBitmap.getPixel(cx, belowBox))
+        val glowPaint = ThermostatDialView::class.java.getDeclaredField("glowPaint").apply { isAccessible = true }.get(dial) as Paint
+        assertTrue("glow paint must be dithered", glowPaint.isDither)
+        // Touch area stays confined to the dial's own box (<= 320 px, not enlarged for the glow).
+        assertEquals(dial.width, dial.height)
+        assertTrue(dial.height <= 320)
+        val now = SystemClock.uptimeMillis()
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, cx.toFloat(), belowBox.toFloat(), 0)
+        val up = MotionEvent.obtain(now, now + 10, MotionEvent.ACTION_UP, cx.toFloat(), belowBox.toFloat(), 0)
+        try {
+            sheet.surface.dispatchTouchEvent(down)
+            sheet.surface.dispatchTouchEvent(up)
+        } finally {
+            down.recycle()
+            up.recycle()
+        }
+        assertTrue("tapping in the glow outside the dial box must not commit", calls.isEmpty())
+    }
+
+    @Test fun closingFlushesThePressedValueInOctoberEvenAfterAReport() {
         open("on", mapOf("humidity" to 50), "2026.10.1")
         dial.nudge(1)
         update(47)
-        assertEquals(47f, target)
+        assertEquals(51f, target)
         (sheet.parent as ViewGroup).removeView(sheet)
         main.idleFor(Duration.ofSeconds(2))
-        assertTrue(calls.isEmpty())
+        assertEquals(listOf("""humidifier.set_humidity {"entity_id":"$id","humidity":51}"""), calls)
     }
 
     @Test fun octoberCanUndoAKeyBeforeTheServiceAnswers() {
