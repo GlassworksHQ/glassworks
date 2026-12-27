@@ -14,7 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * HA's Home views share a state and registry snapshot. Members get the overview, Media players, area views and Other devices.
+ * HA's Home views share a state and registry snapshot. Only administrators' Other devices views keep their strategy.
  * Each generated view replaces its strategy and keeps its own path, title and icon.
  *
  * It reads what HA's overview reads from `hass`: `get_states` (`hass.states`, in Home Assistant's order), the entity and
@@ -205,14 +205,12 @@ internal object HomeOverviewRead {
             base.remove("strategy")
             for (key in generated.keys()) base.put(key, generated.get(key))
         }
-        // HA's home-area strategy reads hass.user when generated. A role change alone doesn't regenerate it.
-        // Leave both strategies intact for admins so HA can open Edit area and Assign area in place.
-        val areas = if (known.isAdmin) null else HomeAreaStrategy(inputs, attributes::get)
+        val areas = HomeAreaStrategy(inputs, attributes::get, HaRelease.has(HaChange.HOME_AREA_NAMES, known.haConfig))
         for (i in 0 until views.length()) {
             val config = views.getJSONObject(i).optJSONObject("strategy") ?: continue
             when (config.optString("type")) {
                 "home-media-players" -> expandView(i, HomeMediaPlayersStrategy.generate(inputs))
-                "home-area" -> if (areas != null) reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it)) }
+                "home-area" -> reg.areas[config.optString("area")]?.let { expandView(i, areas.generate(it, config.optBoolean("home_panel"))) }
                 "home-other-devices" -> if (!known.isAdmin) expandView(i, HomeOtherDevicesStrategy.generate(inputs))
             }
         }

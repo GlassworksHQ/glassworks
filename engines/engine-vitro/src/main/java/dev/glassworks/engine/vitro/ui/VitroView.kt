@@ -938,6 +938,19 @@ class VitroView(
     /** The signed-in user changed (it arrived, or another one signed in): the tabs follow their views' `visible`. */
     fun userChanged() = refreshHeader()
 
+    /** Clears generated Home views when the authenticated user, role, or sign-in changes. */
+    internal fun clearHomeViews() {
+        if (dashboard?.homeAccess == null) return refreshHeader()
+        scheduler.forgetWaits()
+        header.menu.close()
+        closeMoreInfo()
+        header.clear()
+        dashboard = null
+        viewBackStack.clear()
+        dropBuiltViews(keepIslands = false)
+        showStatus(HaText.ui("ui.panel.lovelace.cards.energy.loading"))
+    }
+
     /** get_panels title for hui-root when the first view has no title. */
     internal var panelTitle: () -> String? = { null }
 
