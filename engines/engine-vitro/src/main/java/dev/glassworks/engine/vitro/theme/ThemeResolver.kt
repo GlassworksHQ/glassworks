@@ -13,18 +13,25 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Background description parsed from HA's `lovelace-background` / `primary-background-color`. */
+/** Background description parsed from HA's `lovelace-background` / `ha-panel-background` / `primary-background-color`. */
 sealed class ThemeBackground {
     data class Solid(val color: Int) : ThemeBackground()
     /** CSS `linear-gradient(...)`: the angle plus every parsed color stop, in order. */
-    data class LinearGradient(val angleDeg: Float, val colors: IntArray, val stops: List<CssBackground.Stop>? = null) : ThemeBackground()
-
+    data class LinearGradient(val angleDeg: Float, val colors: IntArray, val stops: List<CssBackground.Stop>? = null, val fixed: Boolean = false) : ThemeBackground()
     /** CSS `radial-gradient(...)`: every parsed color stop, center to edge. Shape and position keywords are ignored. */
-    data class RadialGradient(val colors: IntArray) : ThemeBackground()
+    data class RadialGradient(val colors: IntArray, val fixed: Boolean = false) : ThemeBackground()
     data class ImageUrl(val url: String, val fallbackColor: Int, val style: ViewImageBackground = ViewImageBackground(url, fallbackColor)) : ThemeBackground()
-
-    /** Several gradient layers, or a radial one with a size or position: painted as the browser stacks them. */
+    /** Several layers (gradients and/or pictures), or a radial one with a size or position: painted as the browser stacks them. */
     data class Layers(val css: CssBackground, val fallbackColor: Int) : ThemeBackground()
+
+    /** True when at least one drawable layer scrolls with the view's content (#4423). */
+    val hasScrollingLayers: Boolean get() = when (this) {
+        is Solid -> false
+        is LinearGradient -> !fixed
+        is RadialGradient -> !fixed
+        is ImageUrl -> !style.fixed
+        is Layers -> css.splitByAttachment().second != null
+    }
 }
 
 /** CSS box insets (in dp), matching 1/2/3/4-value shorthand and per-side properties. */
@@ -702,8 +709,14 @@ object ThemeResolver {
             ?: colorOf("divider-color")
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
-        val bgSpec = viewBackground?.takeIf { it.isNotBlank() } ?: resolved["lovelace-background"]
-        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg)
+        val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
+        val bgSpec = viewBgSpec
+            ?: resolved["lovelace-background"]?.takeIf { it.isNotBlank() }
+            ?: resolved["ha-panel-background"]?.takeIf { it.isNotBlank() }
+        // HA's hui-view-background sets `:host([fixed-background]) { position: fixed; background-attachment: scroll !important; }`
+        // whenever view.background has standalone token `"fixed"`, locking all layers to the viewport.
+        val viewAllFixed = viewBgSpec != null && viewBgSpec.trim().split(' ').any { it.equals("fixed", ignoreCase = true) }
+        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg, viewAllFixed)
 
         val cardGap = (resolved["masonry-view-card-margin"] ?: resolved["ha-view-sections-column-gap"])
             ?.let { parseDimensionDp(it, 8f) }?.coerceIn(4f, 24f) ?: 8f
@@ -941,21 +954,20 @@ object ThemeResolver {
         }
     }
 
-    fun parseBackground(spec: String?, fallbackColor: Int): ThemeBackground {
+    fun parseBackground(spec: String?, fallbackColor: Int, forceAllFixed: Boolean = false): ThemeBackground {
         if (spec.isNullOrBlank()) return ThemeBackground.Solid(fallbackColor)
+        ViewImageBackground.parseCss(spec, fallbackColor)?.let { parsed ->
+            val style = if (forceAllFixed && !parsed.fixed) parsed.copy(fixed = true) else parsed
+            return ThemeBackground.ImageUrl(style.image, fallbackColor, style)
+        }
+        CssBackground.parse(spec, allowImages = true)
+            ?.let { if (forceAllFixed) it.withAllFixed() else it }
+            ?.let { return it.toThemeBackground(fallbackColor) }
         ViewImageBackground.parseCssOrUrl(spec, fallbackColor)?.let { parsed ->
-            return ThemeBackground.ImageUrl(parsed.image, fallbackColor, parsed)
+            val style = if (forceAllFixed && !parsed.fixed) parsed.copy(fixed = true) else parsed
+            return ThemeBackground.ImageUrl(style.image, fallbackColor, style)
         }
-        val css = CssBackground.parse(spec)
-        css?.takeIf { it.layers.size > 1 || it.color != null || it.layers[0] is CssBackground.Radial }
-            ?.let { return ThemeBackground.Layers(it, fallbackColor) }
-        // One linear layer: the parsed one, with its angle (`.25turn`, `to top right`) and stops (`10px`), which the
-        // plain pattern below can't read.
-        (css?.layers?.singleOrNull() as? CssBackground.Linear)?.let { l ->
-            // A corner keyword's angle depends on the box: painted from the layer itself.
-            if (l.corner != null) return ThemeBackground.Layers(css, fallbackColor)
-            return ThemeBackground.LinearGradient(l.angleDeg, l.stops.map { it.color }.toIntArray(), l.stops)
-        }
+        val fixedFallback = forceAllFixed || spec.trim().split(' ').any { it.equals("fixed", ignoreCase = true) }
         LINEAR_GRADIENT_PATTERN.find(spec)?.let { m ->
             val parts = splitTopLevelCommas(m.groupValues[2])
             // CSS side keywords (`to right`, `to bottom left`) become their angle; a plain list defaults to 180deg.
@@ -968,13 +980,13 @@ object ThemeResolver {
                 parseColor(cleaned)
             }
             // Keep the parsed stops (with their positions) for painting; `colors` stays the plain list.
-            if (stops.size >= 2) return ThemeBackground.LinearGradient(angle, stops.toIntArray(), (css?.layers?.singleOrNull() as? CssBackground.Linear)?.stops)
+            if (stops.size >= 2) return ThemeBackground.LinearGradient(angle, stops.toIntArray(), null, fixedFallback)
         }
         RADIAL_GRADIENT_PATTERN.find(spec)?.let { m ->
             val stops = splitTopLevelCommas(m.groupValues[1]).mapNotNull { stop ->
                 parseColor(stop.trim().replace(STOP_POSITION, ""))
             }
-            if (stops.size >= 2) return ThemeBackground.RadialGradient(stops.toIntArray())
+            if (stops.size >= 2) return ThemeBackground.RadialGradient(stops.toIntArray(), fixedFallback)
         }
         // No layer Vitro draws, or none at all: the last one's color is the page's.
         (parseColor(spec) ?: CssBackground.lastColor(spec))?.let { return ThemeBackground.Solid(it) }

@@ -1143,7 +1143,10 @@ class WarmStartTest {
         val page = open(engine())
         val vv = vitroView(page)
         page.load(dashboardUrl)
-        awaitMain("server theme before a selection") { vv.dashboard != null && vv.backdrop.visibility == View.VISIBLE &&
+        fun hasGradientBackdrop(): Boolean =
+            vv.backdrop.visibility == View.VISIBLE ||
+                (vv.viewCache[0] as? android.widget.ScrollView)?.getChildAt(0)?.background is dev.glassworks.engine.vitro.ui.CssBackgroundDrawable
+        awaitMain("server theme before a selection") { vv.dashboard != null && hasGradientBackdrop() &&
             vv.headerTheme().name == "Ocean" }
         fun capture(name: String) {
             val dir = System.getProperty("vitro.mockupDir") ?: return
@@ -1158,7 +1161,7 @@ class WarmStartTest {
         val sub = server.commands("frontend/subscribe_user_data").single { it.optString("key") == "theme" }
         server.pushEvent(sub.getInt("id"), JSONObject("""{"value":{"theme":"default","dark":false}}"""))
         awaitMain("the stock profile theme replaces the server gradient") {
-            vv.headerTheme().name == "default" && vv.backdrop.visibility == View.GONE
+            vv.headerTheme().name == "default" && !hasGradientBackdrop()
         }
         capture("after")
     }

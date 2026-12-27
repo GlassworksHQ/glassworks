@@ -158,6 +158,16 @@ data class ViewImageBackground(
             )
         }
 
+        /** Extracts the URL from a single `url(...)` token, or null if malformed or referencing a CSS `var()`. */
+        internal fun parseLayerUrl(token: String): String? {
+            val trimmed = token.trim()
+            if (CSS_VAR.containsMatchIn(trimmed)) return null
+            val match = URL_TOKEN.matchEntire(trimmed) ?: return null
+            return (match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } })
+                .trim()
+                .takeIf { it.isNotEmpty() }
+        }
+
         /** What stands beside the image in one layer of a CSS `background`. */
         internal class Rest(
             val color: Int?, val size: Size, val alignX: Align, val alignY: Align, val repeatX: Boolean, val repeatY: Boolean, val fixed: Boolean,

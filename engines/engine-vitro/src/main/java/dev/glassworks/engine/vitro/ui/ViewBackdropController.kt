@@ -39,12 +39,15 @@ internal class ViewBackdropController(private val host: VitroView) {
     private var activeScrollTarget: View? = null
     private var entityUnsub: (() -> Unit)? = null
     private var connUnsub: (() -> Unit)? = null
+    private val layerWatchers = ArrayList<() -> Unit>()
     private var lastTheme: ResolvedTheme? = null
     private var releasedOnDetach = false
     private var shownKey: VitroImageCache.BackdropKey? = null
     private var shownDecoded: MediaSourceResolver.DecodedBitmap? = null
     private var shownEntityStamp: Int? = null
     private var shownCacheGen: Int = -1
+    private val shownLayerDecoded = LinkedHashMap<String, MediaSourceResolver.DecodedBitmap>()
+    private var shownLayerCacheGen: Int = -1
 
     /** The last [ViewBackgroundDrawable] currently painted (either fixed or scrolling). Tests. */
     internal var activeImageDrawableForTests: ViewBackgroundDrawable? = null
@@ -79,6 +82,8 @@ internal class ViewBackdropController(private val host: VitroView) {
         shownDecoded = null
         shownEntityStamp = null
         shownCacheGen = -1
+        shownLayerDecoded.clear()
+        shownLayerCacheGen = -1
     }
 
     private fun releaseResources() {
@@ -143,6 +148,22 @@ internal class ViewBackdropController(private val host: VitroView) {
             }
         }
 
+        fun setScrollDrawable(scrollTarget: View, drawable: Drawable, key: Any, underColor: Int, copy: () -> Drawable, keepBackdrop: Boolean = false) {
+            if (activeScrollTarget !== scrollTarget) {
+                clearScrollTarget()
+                activeScrollTarget = scrollTarget
+            }
+            if (!glass.follow(theme, key, underColor, scrollTarget, drawable, copy) && scrollTarget.groundBackground !== drawable) {
+                scrollTarget.groundBackground = drawable
+            }
+            if (!keepBackdrop) {
+                host.backdrop.background = null
+                host.backdrop.visibility = GONE
+                host.backdrop.setLayerType(View.LAYER_TYPE_NONE, null)
+                host.setBackgroundColor(underColor)
+            }
+        }
+
         // What a gradient that lets something through lies on.
         val page = theme.vars["primary-background-color"]?.let { theme.color("primary-background-color") } ?: host.neutralBackground
         when (val bg = theme.background) {
@@ -154,25 +175,117 @@ internal class ViewBackdropController(private val host: VitroView) {
             }
             is ThemeBackground.LinearGradient -> {
                 clearShown()
-                clearScrollTarget()
                 activeImageDrawableForTests = null
-                val css = CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) })), null)
-                setFixedPicture(CssBackgroundDrawable(css, host.dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(css, host.dp) }
+                val css = CssBackground(listOf(CssBackground.Linear(bg.angleDeg, bg.stops ?: bg.colors.map { CssBackground.Stop(it, null, null) }, fixed = bg.fixed)), null)
+                val scrollTarget = if (bg.fixed) null else scrollTargetOf(viewRoot)
+                if (scrollTarget == null) {
+                    clearScrollTarget()
+                    setFixedPicture(CssBackgroundDrawable(css, host.dp))
+                    glass.follow(theme, bg, page) { CssBackgroundDrawable(css, host.dp) }
+                } else {
+                    val d = CssBackgroundDrawable(css, host.dp, emptyMap(), page)
+                    setScrollDrawable(scrollTarget, d, bg, page, { CssBackgroundDrawable(css, host.dp, emptyMap(), page) })
+                }
             }
             is ThemeBackground.RadialGradient -> {
                 clearShown()
-                clearScrollTarget()
                 activeImageDrawableForTests = null
-                setFixedPicture(RadialBackdrop(bg.colors))
-                glass.follow(theme, bg, page) { RadialBackdrop(bg.colors) }
+                val scrollTarget = if (bg.fixed) null else scrollTargetOf(viewRoot)
+                if (scrollTarget == null) {
+                    clearScrollTarget()
+                    setFixedPicture(RadialBackdrop(bg.colors))
+                    glass.follow(theme, bg, page) { RadialBackdrop(bg.colors) }
+                } else {
+                    val d = RadialBackdrop(bg.colors)
+                    setScrollDrawable(scrollTarget, d, bg, page, { RadialBackdrop(bg.colors) })
+                }
             }
             is ThemeBackground.Layers -> {
-                clearShown()
-                clearScrollTarget()
                 activeImageDrawableForTests = null
-                setFixedPicture(CssBackgroundDrawable(bg.css, host.dp))
-                glass.follow(theme, bg, page) { CssBackgroundDrawable(bg.css, host.dp) }
+                val scrollTarget = scrollTargetOf(viewRoot)
+                val (fixedBg, scrollBg) = bg.css.splitByAttachment()
+
+                fun paintLayers(decoded: Map<String, MediaSourceResolver.DecodedBitmap>) {
+                    val snap = if (decoded.isEmpty()) emptyMap() else LinkedHashMap(decoded)
+                    val glassKey: Any = if (snap.isEmpty()) bg else bg to snap.mapValues { it.value.bitmap }
+                    when {
+                        scrollTarget == null -> {
+                            clearScrollTarget()
+                            setFixedPicture(CssBackgroundDrawable(bg.css, host.dp, snap, bg.fallbackColor))
+                            glass.follow(theme, glassKey, page) { CssBackgroundDrawable(bg.css, host.dp, snap, bg.fallbackColor) }
+                        }
+                        scrollBg == null -> {
+                            clearScrollTarget()
+                            val target = fixedBg ?: bg.css
+                            setFixedPicture(CssBackgroundDrawable(target, host.dp, snap, bg.fallbackColor))
+                            glass.follow(theme, glassKey, page) { CssBackgroundDrawable(target, host.dp, snap, bg.fallbackColor) }
+                        }
+                        fixedBg == null -> {
+                            val d = CssBackgroundDrawable(scrollBg, host.dp, snap, bg.fallbackColor)
+                            setScrollDrawable(scrollTarget, d, glassKey, bg.fallbackColor, { CssBackgroundDrawable(scrollBg, host.dp, snap, bg.fallbackColor) })
+                        }
+                        else -> {
+                            // Scrolling top layers over fixed bottom layers: hardware backdrop + scrolling content, zero per-scroll matrix.
+                            setFixedPicture(CssBackgroundDrawable(fixedBg, host.dp, snap, bg.fallbackColor))
+                            val scrollDrawable = CssBackgroundDrawable(scrollBg, host.dp, snap, 0)
+                            setScrollDrawable(
+                                scrollTarget,
+                                scrollDrawable,
+                                glassKey,
+                                bg.fallbackColor,
+                                { CssBackgroundDrawable(bg.css, host.dp, snap, bg.fallbackColor) },
+                                keepBackdrop = true,
+                            )
+                        }
+                    }
+                }
+
+                val imageLayers = bg.css.layers.filterIsInstance<CssBackground.Image>()
+                if (imageLayers.isEmpty()) {
+                    clearShown()
+                    paintLayers(emptyMap())
+                    return
+                }
+
+                val ctx = host.cardContext(theme, viewIndex = -1)
+                if (ctx == null) {
+                    clearShown()
+                    paintLayers(emptyMap())
+                    return
+                }
+
+                val cacheGen = VitroImageCache.generation
+                val prev = if (shownLayerCacheGen == cacheGen) LinkedHashMap(shownLayerDecoded) else emptyMap()
+                clearShown()
+                shownLayerCacheGen = cacheGen
+                val ready = LinkedHashMap<String, MediaSourceResolver.DecodedBitmap>()
+                val missing = ArrayList<Pair<ViewImageBackground, VitroImageCache.BackdropKey>>()
+                val seenUrls = HashSet<String>()
+                val decodeDim = targetDecodeDim()
+
+                for (layer in imageLayers) {
+                    val style = layer.style
+                    if (!seenUrls.add(style.image)) continue
+                    val key = VitroImageCache.BackdropKey(ctx.haBase, style.image, decodeDim)
+                    val eid = MediaSourceResolver.imageEntityId(style.image)
+                    val entityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
+                    val entityStamp = entityUrl?.hashCode()
+                    val cached = prev[style.image]?.takeIf { !it.bitmap.isRecycled && eid == null }
+                        ?: VitroImageCache.getBackdrop(key, entityStamp)
+                    if (cached != null) {
+                        ready[style.image] = cached
+                        shownLayerDecoded[style.image] = cached
+                        if (eid != null) watchLayerEntity(ctx, eid, entityUrl, style, key, gen, ready, ::paintLayers)
+                    } else {
+                        missing += style to key
+                    }
+                }
+
+                // Paint gradients + cached layers immediately so there is no blank flash while remaining pictures decode.
+                paintLayers(ready)
+                for ((style, key) in missing) {
+                    loadLayerImage(ctx, style, key, gen, ready, ::paintLayers)
+                }
             }
             is ThemeBackground.ImageUrl -> {
                 val style = bg.style
@@ -344,11 +457,98 @@ internal class ViewBackdropController(private val host: VitroView) {
         activeScrollTarget = null
     }
 
+    private fun watchLayerEntity(
+        ctx: VitroCardContext,
+        eid: String,
+        initialEntityUrl: String?,
+        style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        gen: Int,
+        ready: MutableMap<String, MediaSourceResolver.DecodedBitmap>,
+        repaint: (Map<String, MediaSourceResolver.DecodedBitmap>) -> Unit,
+    ) {
+        var lastUrl = initialEntityUrl
+        layerWatchers += ctx.store.subscribe(eid) { s ->
+            ctx.main.post {
+                if (gen != generation) return@post
+                val nextUrl = MediaSourceResolver.imageEntityUrl(eid, s)
+                if (nextUrl != null && nextUrl != lastUrl) {
+                    lastUrl = nextUrl
+                    VitroImageCache.removeBackdrop(key)
+                    fetchLayerImage(ctx, style, key, nextUrl.hashCode(), gen, ready, repaint) {}
+                }
+            }
+        }
+    }
+
+    private fun fetchLayerImage(
+        ctx: VitroCardContext,
+        style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        expectedStamp: Int?,
+        gen: Int,
+        ready: MutableMap<String, MediaSourceResolver.DecodedBitmap>,
+        repaint: (Map<String, MediaSourceResolver.DecodedBitmap>) -> Unit,
+        onLoaded: () -> Unit,
+    ) {
+        if (gen != generation) return
+        val cacheGen = VitroImageCache.generation
+        val trimEpoch = VitroImageCache.trimEpoch
+        MediaSourceResolver.loadDirect(ctx, style.image, maxDim = key.maxDim, fullColor = true) { decoded ->
+            if (gen != generation || decoded == null) return@loadDirect
+            val eid = MediaSourceResolver.imageEntityId(style.image)
+            if (eid != null && MediaSourceResolver.imageEntityUrl(eid, ctx.store[eid])?.hashCode() != expectedStamp) return@loadDirect
+            VitroImageCache.putBackdrop(key, decoded, expectedStamp, cacheGen, trimEpoch)
+            shownLayerCacheGen = cacheGen
+            shownLayerDecoded[style.image] = decoded
+            ready[style.image] = decoded
+            onLoaded()
+            repaint(ready)
+        }
+    }
+
+    private fun loadLayerImage(
+        ctx: VitroCardContext,
+        style: ViewImageBackground,
+        key: VitroImageCache.BackdropKey,
+        gen: Int,
+        ready: MutableMap<String, MediaSourceResolver.DecodedBitmap>,
+        repaint: (Map<String, MediaSourceResolver.DecodedBitmap>) -> Unit,
+    ) {
+        val eid = MediaSourceResolver.imageEntityId(style.image)
+        val initialEntityUrl = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it]) }
+        var loaded = false
+        var connStop: (() -> Unit)? = null
+        val onLoaded = {
+            loaded = true
+            connStop?.invoke()
+            connStop = null
+        }
+        if (eid != null) watchLayerEntity(ctx, eid, initialEntityUrl, style, key, gen, ready, repaint)
+        if (!DataImages.isDataUri(style.image.trim())) {
+            val stop = ctx.watchConnection { connected ->
+                ctx.main.post {
+                    if (gen != generation || !connected || loaded) return@post
+                    if (eid == null && MediaSourceResolver.isMediaSource(style.image)) {
+                        MediaSourceResolver.invalidate(ctx, style.image)
+                    }
+                    val stamp = eid?.let { MediaSourceResolver.imageEntityUrl(it, ctx.store[it])?.hashCode() }
+                    fetchLayerImage(ctx, style, key, stamp, gen, ready, repaint, onLoaded)
+                }
+            }
+            connStop = stop
+            layerWatchers += stop
+        }
+        fetchLayerImage(ctx, style, key, initialEntityUrl?.hashCode(), gen, ready, repaint, onLoaded)
+    }
+
     private fun dropWatchers() {
         entityUnsub?.invoke()
         entityUnsub = null
         connUnsub?.invoke()
         connUnsub = null
+        for (stop in layerWatchers) stop()
+        layerWatchers.clear()
     }
 
     companion object {
