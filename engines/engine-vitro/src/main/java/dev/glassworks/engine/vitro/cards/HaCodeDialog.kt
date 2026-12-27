@@ -30,6 +30,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.TypingField
+import dev.glassworks.engine.drawsBehindKeyboard
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.A11yRole
@@ -143,8 +144,7 @@ internal object HaCodeDialog {
             dialog.setOnDismissListener { content.forgetCode(); unwatch() }
             dialog.setOnCancelListener { settle(null) }
             dialog.window?.let { w ->
-                val drawsBehindKeyboard = w.keepPanelFullscreen(ctx.context)
-                if (drawsBehindKeyboard && !content.numeric) content.avoidKeyboard()
+                if (w.drawsBehindKeyboard(ctx.context) && !content.numeric) content.avoidKeyboard()
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
@@ -154,7 +154,7 @@ internal object HaCodeDialog {
                         else WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN,
                 )
             }
-            dialog.show()
+            dialog.showPanelDialog(ctx.context)
             shown = WeakReference(dialog)
             shownView = WeakReference(content)
             OpenWindows.add(OpenWindows.Window(ctx.context, dialog = dialog) { settle(null) })

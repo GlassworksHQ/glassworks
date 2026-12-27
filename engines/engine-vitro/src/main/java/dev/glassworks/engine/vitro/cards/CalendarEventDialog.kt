@@ -41,12 +41,11 @@ internal class CalendarEventDialog(private val ctx: VitroCardContext, private va
             val v = Details(ctx.forDialog(), event, color, onClose = ::close)
             d.setContentView(v)
             d.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            d.show()
+            d.showPanelDialog(ctx.context)
             v.playEnter()
             dialog = d
             view = v

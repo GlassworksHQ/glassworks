@@ -7,7 +7,7 @@ package dev.glassworks.assist
 import dev.glassworks.assist.VoiceTexts.assistText
 import android.app.Activity
 import android.app.AlertDialog
-import dev.glassworks.platform.Platform
+import dev.glassworks.engine.showForPanel
 
 /** HA's web default opens Assist with the microphone idle. A tap starts the pane's normal voice UI. */
 internal class AssistPrompt {
@@ -41,7 +41,7 @@ internal class AssistPrompt {
             .setNeutralButton(assistText("assist.dialog.type")) { source, _ -> if (source === dialog) typeInstead() }
             .setNegativeButton(android.R.string.cancel, null)
             .setOnDismissListener { if (dialog === it) dialog = null }
-            .show().apply { window?.let(Platform::guardAutofill) }
+            .showForPanel(activity)
         return true
     }
 }

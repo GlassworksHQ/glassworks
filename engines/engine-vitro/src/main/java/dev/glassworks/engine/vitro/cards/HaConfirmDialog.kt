@@ -249,12 +249,11 @@ internal object HaConfirmDialog {
             dialog.setCancelable(false)
             dialog.setCanceledOnTouchOutside(false)
             dialog.window?.let { w ->
-                w.keepPanelFullscreen(ctx.context)
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                 w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             }
-            dialog.show()
+            dialog.showPanelDialog(ctx.context)
             view.playEnter()
             shown = java.lang.ref.WeakReference(dialog)
             shownView = java.lang.ref.WeakReference(view)
