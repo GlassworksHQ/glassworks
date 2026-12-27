@@ -540,7 +540,7 @@ class HorizonCardTest {
         }
     }
 
-    @Test fun updatesSkyAndTimesWhenHaLocationChangesAndFallsBackWhenInvalid() {
+    @Test fun updatesSkyAndTimesWhenHaLocationChangesAndKeepsLastGoodOnEmptyConfig() {
         RuntimeEnvironment.setQualifiers("+240dpi")
         VitroClock.freeze(1_782_059_400_000L)
         HaLocale.set(FrontendLocale(language = "en", timeFormat = "24", timeZone = "server"), notify = false)
@@ -568,7 +568,18 @@ class HorizonCardTest {
             val beforeBitmap = drawIntoBitmap(card.graphView)
             assertEquals(1, watchers.size)
 
-            // Updating HA location (southern hemisphere, different longitude/timezone) via watchConfig redraws sky & times.
+            // Momentarily empty config (e.g. during reconnect) keeps the native card and last good sky/times.
+            loc = JSONObject()
+            watchers.toList().forEach { it(loc) }
+            ShadowLooper.idleMainLooper()
+            val duringEmpty = collect(view)
+            assertTrue("native HorizonCardView stays mounted on empty config", duringEmpty.any { it is HorizonCardView })
+            assertFalse("empty config during reconnect does not swap to island", duringEmpty.any { it is WebIslandCardView })
+            assertEquals("last good times kept on empty config", beforeTimes, textsOf(card))
+            assertTrue("timer stays active on empty config", card.timerPending)
+            assertEquals("config watcher stays registered", 1, watchers.size)
+
+            // New HA location (southern hemisphere, different longitude/timezone) via watchConfig redraws sky & times.
             loc = config(-33.87, 151.21, 58.0, "Australia/Sydney")
             watchers.toList().forEach { it(loc) }
             ShadowLooper.idleMainLooper()
@@ -584,16 +595,6 @@ class HorizonCardTest {
             layoutAt(card, 486)
             val stockholmTimes = textsOf(card)
             assertNotEquals("times update on tick after location change", sydneyTimes, stockholmTimes)
-
-            // Invalid location falls back to WebIslandCardView, stops timer, and unregisters config watcher.
-            loc = JSONObject()
-            watchers.toList().forEach { it(loc) }
-            ShadowLooper.idleMainLooper()
-            val afterViews = collect(view)
-            assertFalse("native HorizonCardView removed after invalid location", afterViews.any { it is HorizonCardView })
-            assertTrue("WebIslandCardView takes its place after invalid location", afterViews.any { it is WebIslandCardView })
-            assertFalse("timer cancelled on fallback", card.timerPending)
-            assertEquals("config watcher removed on fallback", 0, watchers.size)
 
             beforeBitmap.recycle()
             sydneyBitmap.recycle()

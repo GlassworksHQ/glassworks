@@ -40,10 +40,7 @@ internal object HorizonCardSpec : CardSpec(
             ctx.theme.cardMod.customProperties.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") } ||
             ctx.cardVars.keys.any { it.startsWith("--hc-") || it.startsWith("hc-") }
         if (sky == null || themeOverrides) island()
-        else {
-            val build = this
-            OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String) { build.island() })
-        }
+        else OwnHeightSlot.of(ctx, card, HorizonCardView(ctx, sky, card.raw.opt("language") as? String))
     },
     masonry = MasonrySize.Static { 6 },
     gridMinimums = { HaGridSize(6, null) },
@@ -53,7 +50,6 @@ internal class HorizonCardView(
     ctx: VitroCardContext,
     private var sky: HorizonSky,
     language: String?,
-    private val makeIsland: (() -> View)? = null,
 ) : CardSurface(ctx), ExactHeight {
     private val locale = HaLocale.current.let { it.copy(language = language ?: it.language) }
     private val em = ctx.scaledSp(ctx.pageSize(PageSize.M)) * ctx.dp
@@ -65,7 +61,6 @@ internal class HorizonCardView(
     private var formattedDay: SolarDay? = null
     private var formattedZoneKey: String? = null
     private var attached = false
-    private var fellBack = false
     private var configWatch: (() -> Unit)? = null
     internal var timerPending = false
         private set
@@ -83,7 +78,7 @@ internal class HorizonCardView(
         observe("sun.sun") { if (onScreen()) update() }
     }
 
-    private fun onScreen(): Boolean = attached && !paused && !fellBack && isShown && windowVisibility == VISIBLE && failure == null
+    private fun onScreen(): Boolean = attached && !paused && isShown && windowVisibility == VISIBLE && failure == null
 
     /** Upstream I18N.ts:73-88: for `language`/`system`, 12-hour only when the formatted string contains ASCII AM/PM. */
     private fun use12h(): Boolean = when (locale.timeFormat) {
@@ -108,43 +103,22 @@ internal class HorizonCardView(
         configWatch = null
     }
 
-    private fun fallbackToIsland() {
-        if (fellBack) return
-        fellBack = true
-        stopTimer(releaseCache = true)
-        unwatchLocation()
-        val slot: View = (parent as? OwnHeightSlot) ?: this
-        val host = slot.parent as? ViewGroup
-        val idx = host?.indexOfChild(slot) ?: -1
-        if (makeIsland != null && host != null && idx >= 0) {
-            val lp = slot.layoutParams
-            val replacement = makeIsland.invoke()
-            host.removeViewAt(idx)
-            if (lp != null) host.addView(replacement, idx, lp) else host.addView(replacement, idx)
-        } else {
-            fail("update", IllegalStateException("Home Assistant location is not configured"))
-        }
-    }
-
     internal fun update(): Boolean {
-        if (fellBack || failure != null) return false
-        val current = HorizonSky.from(ctx.haConfig())
-        if (current == null) {
-            fallbackToIsland()
-            return false
-        }
-        if (!current.sameLocation(sky)) {
-            val flipped = current.flip != sky.flip
-            sky = current
-            track = null
-            formattedDay = null
-            formattedZoneKey = null
-            if (flipped) {
-                header.flip = current.flip
-                footer.flip = current.flip
-                graphView.setFlip(current.flip)
-                header.requestLayout()
-                footer.requestLayout()
+        if (failure != null) return false
+        HorizonSky.from(ctx.haConfig())?.let { current ->
+            if (!current.sameLocation(sky)) {
+                val flipped = current.flip != sky.flip
+                sky = current
+                track = null
+                formattedDay = null
+                formattedZoneKey = null
+                if (flipped) {
+                    header.flip = current.flip
+                    footer.flip = current.flip
+                    graphView.setFlip(current.flip)
+                    header.requestLayout()
+                    footer.requestLayout()
+                }
             }
         }
         val now = ctx.now()
@@ -186,7 +160,6 @@ internal class HorizonCardView(
         }
         watchLocation()
         update()
-        if (fellBack || failure != null) return
         timerPending = true
         ctx.main.postDelayed(tick, 20_000)
     }
