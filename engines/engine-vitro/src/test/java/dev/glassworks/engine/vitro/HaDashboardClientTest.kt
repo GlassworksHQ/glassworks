@@ -3209,13 +3209,23 @@ class HaDashboardClientTest {
         awaitCondition("a single Electricity view") { listener.configs.any { it.first == "energy" } }
         assertEquals("electricity", listener.configs.last().second.views.single().path)
         assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
+        val grid = server.energyPrefs
         server.energyPrefs = null
         c.fetchDashboard("energy")
         awaitCondition("a refusal hands the whole panel to HA") { listener.failedConfigs.any { it.first == "energy" } }
         assertEquals(1, listener.configs.count { it.first == "energy" })
+        val refused = listener.failedConfigs.size
+        val previous = server.commands("energy/get_prefs").size
+        server.energyPrefs = grid
+        server.holdTypes += "energy/get_prefs"
+        c.fetchDashboard("energy")
+        awaitCondition("a fresh Energy read") { server.commands("energy/get_prefs").size > previous }
         server.otherPanels = emptyMap()
         server.pushPanelsUpdated()
         awaitCondition("the panel is no longer listed") { c.panels()?.components?.containsKey("energy") == false }
+        server.release("energy/get_prefs")
+        awaitCondition("access changed during the read") { listener.failedConfigs.size > refused }
+        assertEquals(1, listener.configs.count { it.first == "energy" })
         val reads = server.commands("energy/get_prefs").size
         val failed = listener.failedConfigs.size
         c.fetchDashboard("energy")

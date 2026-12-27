@@ -2437,8 +2437,47 @@ class VitroFallbackReturnTest {
         after(1_000)
         assertFallback(page, fb.fallbackPage())
         fb.fallbackOpen().host.onLocationChange("$base/home/overview")
+        // HA replaced its root with Home. Taking that redirect back would put the root into Vitro's history.
         awaitMain("the default dashboard") { host.locations.last() == "$base/home/overview" }
-        assertNative(page, fb.fallbackPage())
+        assertFallback(page, fb.fallbackPage())
+        assertEquals(0, overviewRequests())
+    }
+
+    @Test fun energyEditOpensTheElectricitySettingsAndBackReturnsToTheSameView() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy/electricity?historyBack=1&backPath=/home"
+        val page = readyPage(fb, url)
+        val view = vitroView(page)
+        view.hideHeader = false
+        view.header.invokeAction(dev.glassworks.engine.vitro.ui.HeaderAction.EDIT)
+        awaitMain("the Energy editor") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        assertEquals("$base/config/energy/electricity?historyBack=1", fp.loads.single())
+        assertFallback(page, fp)
+        page.goBack()
+        awaitMain("Electricity again") { host.locations.last() == url && view.visibility == View.VISIBLE }
+        assertNative(page, fp)
+        assertEquals("electricity", view.dashboard!!.views.single().path)
+    }
+
+    @Test fun aRefusedEnergyReloadLeavesNoNativeViewToReturnTo() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val fb = RecordingEngine()
+        val url = "$base/energy/electricity?historyBack=1&backPath=/home"
+        val page = readyPage(fb, url)
+        assertEquals("electricity", vitroView(page).dashboard!!.views.single().path)
+        server.energyPrefs = null
+        page.reload()
+        awaitMain("HA takes over the refused read") { fb.opens.isNotEmpty() && fb.fallbackPage().loads.isNotEmpty() }
+        val fp = fb.fallbackPage()
+        fb.fallbackOpen().host.onLocationChange(url)
+        after(1_000)
+        assertFallback(page, fp)
+        assertEquals(listOf(url), fp.loads.toList())
+        assertTrue(server.commands("lovelace/config").none { it.opt("url_path") == "energy" })
     }
 
     @Test fun energySetupAndItsFirstTabRedirectStayInHomeAssistant() {

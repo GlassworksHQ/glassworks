@@ -16,9 +16,8 @@ import org.json.JSONObject
  * Without `historyBack` the header holds the sidebar's menu button, which Vitro doesn't draw: that page stays HA's
  * ([webOnly]).
  *
- * Vitro draws the view as a subview, whose toolbar is the panel's header ([dev.glassworks.engine.vitro.ui.subviewBackRow]
- * draws it with the header's padding, by [dev.glassworks.engine.vitro.ui.VitroView.drawnDashboard]), and whose Back goes
- * the way `goBack()` does.
+ * The single-view panels use a subview toolbar. Energy uses the normal dashboard header with a
+ * Back arrow and retains the selected tab and search string in its URL.
  */
 object StrategyPanels {
     /** Panels that draw one subview and have no view path in their URL. */
@@ -47,8 +46,7 @@ object StrategyPanels {
     fun unlisted(urlPath: String?, panels: Map<String, String>?): Boolean = urlPath in ALL && panels?.get(urlPath) != urlPath
 
     /**
-     * True when [url] opens one of the panels without `historyBack`: its header then holds the sidebar's menu button, not
-     * a back arrow, and the page is HA's to draw. With it, Vitro draws the panel.
+     * Leave sidebar visits and older releases of Energy in HA, on both entry and return.
      */
     fun webOnly(url: String, haConfig: JSONObject? = null): Boolean {
         val panel = LovelaceParser.parseRoute(url).first

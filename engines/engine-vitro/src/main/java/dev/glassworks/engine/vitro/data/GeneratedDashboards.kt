@@ -525,9 +525,9 @@ internal class GeneratedDashboards(
     private fun readPanel(panel: String, mine: Int, done: (JSONObject?, String?) -> Unit) {
         if (!panelListed(panel, mine, panels(), done)) return
         val reg = registries ?: return done(null, null)
-        val energy = panel == EnergyPanel.PANEL
-        if (energy && !EnergyPanelRead.available(haConfig())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
-        val commands = if (energy) EnergyPanelRead.commands() else linkedMapOf(
+        val isEnergy = panel == EnergyPanel.PANEL
+        if (isEnergy && !EnergyPanelRead.available(haConfig())) return done(null, HaDashboardClient.CONFIG_NOT_FOUND)
+        val commands = if (isEnergy) EnergyPanelRead.commands() else linkedMapOf(
             "states" to JSONObject().put("type", "get_states"),
             "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
             "floors" to JSONObject().put("type", HassRegistries.Kind.FLOORS.command),
@@ -545,7 +545,7 @@ internal class GeneratedDashboards(
                 if (!panelListed(panel, mine, panelsNow, done)) return@settle
                 val core = haConfig()
                 lock.locked { if (epoch == mine) homeRead = readNow(core, panelsNow) }
-                if (energy) return@settle EnergyPanelRead.finish(core, all, done)
+                if (isEnergy) return@settle EnergyPanelRead.finish(core, all, done)
                 fun ok(r: JSONObject?) = r?.optBoolean("success", false) == true
                 fun noFloors(r: JSONObject?) = r === all["floors"] && r?.optJSONObject("error")?.optString("code") == "unknown_command"
                 fun list(a: JSONArray?) = (0 until (a?.length() ?: 0)).mapNotNull { a!!.optJSONObject(it) }
