@@ -215,7 +215,7 @@ class MoreInfoPresentersTest {
             "media_player", "script", "scene", "vacuum", "update",
             // Since: the timer's and the automation's dialogs (MoreInfoTimerPresenter, MoreInfoAutomationPresenter),
             // with HA's History button.
-            "timer", "automation", "weather", "humidifier",
+            "timer", "automation", "weather", "humidifier", "water_heater",
         )
         val OLD_NATIVE = setOf(
             "light", "switch", "input_boolean", "siren", "fan", "camera", "climate", "cover",
@@ -227,7 +227,7 @@ class MoreInfoPresentersTest {
         val OLD_HA_DIALOGS = setOf(
             // Since: an automation's dialog is the sheet's (MoreInfoAutomationPresenter).
             "calendar", "configurator", "conversation", "counter", "date", "datetime", "group", "image", "input_datetime",
-            "lawn_mower", "person", "remote", "sun", "time", "timer_list", "valve", "water_heater",
+            "lawn_mower", "person", "remote", "sun", "time", "timer_list", "valve",
         )
         val OLD_HA_ROW = setOf("input_text", "text")
         val OLD_SETS = OLD_CONTROL + OLD_CONTENT + OLD_HISTORY_TOGGLE + OLD_NATIVE + "update"
@@ -243,7 +243,7 @@ class MoreInfoPresentersTest {
             domain == "cover" -> MoreInfoPadding.CONTENT
             domain == "timer" || domain == "automation" || domain == "weather" -> MoreInfoPadding.CONTENT
             // Since #1906: more-info-climate, ported, sits in HA's `.content` (MoreInfoClimatePresenter).
-            domain == "climate" || domain == "humidifier" -> MoreInfoPadding.CONTENT
+            domain == "climate" || domain == "humidifier" || domain == "water_heater" -> MoreInfoPadding.CONTENT
             // Since #1908: more-info-light, ported, sits in HA's `.content` (MoreInfoLightPresenter).
             domain == "light" -> MoreInfoPadding.CONTENT
             domain in setOf("switch", "input_boolean", "siren", "media_player") -> MoreInfoPadding.CONTENT
@@ -292,6 +292,7 @@ class MoreInfoPresentersTest {
                 // Since #1908: more-info-fan is the sheet's, menus and all (MoreInfoFanPresenter).
                 "fan" -> null
                 "humidifier" -> if (features and 1.inv() != 0) "humidifier's dialog" else null
+                "water_heater" -> if (features and 15.inv() != 0) "water_heater's dialog" else null
                 in OLD_NATIVE -> null
                 // Since #1907: cleaning by area is the sheet's own child view, so a vacuum never hands off.
                 "vacuum" -> null

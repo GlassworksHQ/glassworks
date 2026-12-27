@@ -1,0 +1,206 @@
+{
+ "case": "more-info-water-heater-read-only",
+ "frame": "tablet",
+ "source": "fakeha",
+ "pngSha256": "8e3c7e999c4f252b6c9dd20796b5024b1d90f8e93d2d7af5a56cba604fe66fee",
+ "captureEnv": 5,
+ "textRev": 5,
+ "haVersion": "2026.12.2",
+ "now": 1794499680000,
+ "stable": true,
+ "viewport": {
+  "width": 1280,
+  "height": 800,
+  "density": 2,
+  "touch": true
+ },
+ "clip": {
+  "x": 342,
+  "y": 32,
+  "width": 596,
+  "height": 561
+ },
+ "docSize": {
+  "width": 1280,
+  "height": 800
+ },
+ "slots": [
+  {
+   "x": 350,
+   "y": 40,
+   "w": 580,
+   "h": 544.8,
+   "type": "ha-more-info-dialog",
+   "mode": "dialog",
+   "toggleButtons": []
+  }
+ ],
+ "texts": [
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Water heater",
+   "x": 60,
+   "y": 22,
+   "w": 114.56,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Current temperature",
+   "x": 223.55,
+   "y": 92,
+   "w": 132.89,
+   "h": 16,
+   "size": 14,
+   "weight": 400,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "47 °C",
+   "x": 265.81,
+   "y": 112.8,
+   "w": 48.38,
+   "h": 24,
+   "size": 20,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  },
+  {
+   "slot": 0,
+   "clipped": false,
+   "text": "Gas",
+   "x": 275.94,
+   "y": 310.2,
+   "w": 28.11,
+   "h": 19,
+   "size": 16,
+   "weight": 500,
+   "color": "rgb(20, 20, 20)",
+   "transform": "none"
+  }
+ ],
+ "states": {
+  "water_heater.tank": {
+   "s": "gas",
+   "a": {
+    "friendly_name": "Water heater",
+    "min_temp": 35,
+    "max_temp": 70,
+    "current_temperature": 47,
+    "supported_features": 8
+   },
+   "lc": 1794496980,
+   "lu": 1794496980
+  }
+ },
+ "templates": {},
+ "display": {
+  "entities": [],
+  "devices": [],
+  "requested": {
+   "domains": [
+    "water_heater"
+   ],
+   "platforms": []
+  },
+  "icons": {
+   "entity_component": {
+    "water_heater": {
+     "_": {
+      "default": "mdi:water-boiler",
+      "state": {
+       "off": "mdi:water-boiler-off"
+      },
+      "state_attributes": {
+       "operation_mode": {
+        "default": "mdi:circle-medium",
+        "state": {
+         "eco": "mdi:leaf",
+         "electric": "mdi:lightning-bolt",
+         "gas": "mdi:fire-circle",
+         "heat_pump": "mdi:heat-wave",
+         "high_demand": "mdi:finance",
+         "off": "mdi:power",
+         "performance": "mdi:rocket-launch"
+        }
+       }
+      }
+     }
+    }
+   },
+   "entity": {}
+  },
+  "translations": {
+   "entity_component": {
+    "component.water_heater.entity_component._.state.eco": "Eco",
+    "component.water_heater.entity_component._.state.electric": "Electric",
+    "component.water_heater.entity_component._.state.gas": "Gas",
+    "component.water_heater.entity_component._.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state.off": "Off",
+    "component.water_heater.entity_component._.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.away_mode.name": "Away mode",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.away_mode.state.on": "On",
+    "component.water_heater.entity_component._.state_attributes.current_operation.name": "Current operation",
+    "component.water_heater.entity_component._.state_attributes.current_temperature.name": "Current temperature",
+    "component.water_heater.entity_component._.state_attributes.max_temp.name": "Max target temperature",
+    "component.water_heater.entity_component._.state_attributes.min_temp.name": "Min target temperature",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.name": "Operation mode",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.eco": "Eco",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.electric": "Electric",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.gas": "Gas",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.heat_pump": "Heat pump",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.high_demand": "High demand",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.off": "Off",
+    "component.water_heater.entity_component._.state_attributes.operation_mode.state.performance": "Performance",
+    "component.water_heater.entity_component._.state_attributes.target_temp_high.name": "Upper target temperature",
+    "component.water_heater.entity_component._.state_attributes.target_temp_low.name": "Lower target temperature"
+   },
+   "entity": {}
+  }
+ },
+ "user": {
+  "is_admin": false
+ },
+ "ws": [
+  {
+   "request": {
+    "type": "subscribe_events",
+    "event_type": "repairs_issue_registry_updated"
+   },
+   "events": [],
+   "result": null
+  },
+  {
+   "request": {
+    "type": "repairs/list_issues"
+   },
+   "events": [],
+   "result": {
+    "issues": []
+   }
+  },
+  {
+   "request": {
+    "type": "config/entity_registry/get",
+    "entity_id": "water_heater.tank"
+   },
+   "events": [],
+   "error": {
+    "code": "not_found",
+    "message": "Entity not found"
+   }
+  }
+ ]
+}

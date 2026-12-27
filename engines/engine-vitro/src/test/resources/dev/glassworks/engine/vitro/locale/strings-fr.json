@@ -195,6 +195,7 @@
  "ui.card.water_heater.currently": "Actuellement",
  "ui.card.water_heater.mode": "Mode",
  "ui.card.water_heater.target": "Cible",
+ "ui.card.water_heater.target_temperature": "Température cible",
  "ui.card.weather.attributes.air_pressure": "Pression atmosphérique",
  "ui.card.weather.attributes.dew_point": "Point de rosée",
  "ui.card.weather.attributes.humidity": "Humidité",

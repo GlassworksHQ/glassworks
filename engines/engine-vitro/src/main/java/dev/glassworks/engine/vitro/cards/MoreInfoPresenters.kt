@@ -14,6 +14,7 @@ internal object MoreInfoPresenters {
         MoreInfoLightPresenter,
         MoreInfoTogglePresenter,
         MoreInfoHumidifierPresenter,
+        MoreInfoWaterHeaterPresenter,
         MoreInfoFanPresenter,
         MoreInfoCameraPresenter,
         MoreInfoClimatePresenter,

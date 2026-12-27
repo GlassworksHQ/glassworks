@@ -299,6 +299,11 @@ class MoreInfoCoverageRatchetTest {
                 "START" to FeatureBranch(8192) { available },
                 "CLEAN_AREA" to FeatureBranch(16384) { available },
             ),
+            "water_heater" to mapOf(
+                "TARGET_TEMPERATURE" to FeatureBranch(1) { available && present("temperature") },
+                "OPERATION_MODE" to FeatureBranch(2) { truthy("operation_list") },
+                "AWAY_MODE" to FeatureBranch(4) { true },
+            ),
             "weather" to listOf("FORECAST_DAILY" to 1, "FORECAST_HOURLY" to 2, "FORECAST_TWICE_DAILY" to 4)
                 .associate { (n, bit) -> n to FeatureBranch(bit) { available } },
         )

@@ -210,6 +210,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
 
     /**
      * ha-state-control-humidifier-humidity.ts:54–104 (October), 62–130 (November and December).
+     * ha-state-control-water_heater-temperature.ts:64–116 (October), 65–136 (November and December).
      * DialSteps owns the one-second debounce. From November, keep the sent value as well, until the
      * latest call fails or HA reports a state after it succeeds. A missing target is never writable.
      */
@@ -219,6 +220,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         private val limits: (EntityState) -> ClosedFloatingPointRange<Double>,
         private val attribute: String,
         service: String,
+        private val sliderLabel: String? = null,
         private val read: (EntityState) -> Number?,
     ) {
         private val guarded = HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())
@@ -269,7 +271,7 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             if (!guarded && s !== reported) dial.followReport(target)
             reported = s
             dial.sliderDescription = if (guarded && target != null) { number ->
-                HaDisplay.attributeName(s, attribute) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
+                (sliderLabel ?: HaDisplay.attributeName(s, attribute)) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
             } else null
             return latest ?: target
         }
@@ -403,7 +405,9 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                     FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                 isClickable = true
                 applyHaRipple(this, 999f, ctx.theme.dark)
-                if (humidityKeys) {
+                if (!humidityKeys) {
+                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.temperature_up" else "ui.components.climate-control.temperature_down")
+                } else {
                     contentDescription = if (HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())) {
                         HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
                     } else {

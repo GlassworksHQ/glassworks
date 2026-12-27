@@ -702,6 +702,13 @@ internal class ThermostatDialView(
         }
 
         val tgt = shownTarget ?: target
+        // more-info-water_heater has a read-only full ring while active with no writable target.
+        if (waterHeater && !showCurrentInDial && tgt == null && isActive) {
+            modeColor(mode)?.let { color ->
+                halfArc(canvas, min, max, color)
+                if (cur != null && cur in min..max) onArcMarker(canvas, cur)
+            }
+        }
         if (tgt != null && !unavailable) {
             val color = modeColor(mode)
             if (isActive && color != null) {

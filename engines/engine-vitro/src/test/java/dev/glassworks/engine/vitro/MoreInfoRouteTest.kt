@@ -36,7 +36,7 @@ class MoreInfoRouteTest {
 
     @Test
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
-        listOf("person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
+        listOf("person.alex", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
             "calendar.home", "group.all", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
@@ -57,6 +57,17 @@ class MoreInfoRouteTest {
         web(id, "min_humidity" to 40, "max_humidity" to 20)
         web(id, "target_humidity_step" to 0)
         web(id, "custom_ui_more_info" to "custom-humidity")
+    }
+
+    @Test
+    fun waterHeaterAcceptsItsFourBitsAndHandsOffUnknownControls() {
+        val id = "water_heater.tank"
+        native(id)
+        native(id, "supported_features" to 15, "operation_list" to listOf("eco", "off"))
+        web(id, "supported_features" to 16)
+        web(id, "supported_features" to 2, "operation_list" to listOf(1, "gas"))
+        web(id, "supported_features" to 4, "away_mode" to "vacation")
+        web(id, "custom_ui_more_info" to "custom-tank")
     }
 
     @Test
