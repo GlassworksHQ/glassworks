@@ -93,6 +93,7 @@ class SetupOverlay(
     private val panesStep: PanesStep = PanesStep(setupPanes),
     /** The shards setup offers (Glassworks.setupShards): each one added has its tile on the stack too. */
     private val shards: ShardsInSetup? = null,
+    warmLamp: SetupLamp? = null,
 ) : FrameLayout(context) {
 
     private val haName = frame.friendlyName()
@@ -201,9 +202,14 @@ class SetupOverlay(
      */
     val settingUp: Boolean get() = isShowing && (needsHomeAssistant || model?.step != SetupFlow.WIFI)
 
-    /** True while visible (including the Done fade-out). */
+    internal var onLeaving: (() -> Unit)? = null
+
+    /** Put the next screen underneath before either the fade or a direct removal. */
     var isShowing = false
-        private set
+        private set(value) {
+            if (field && !value) onLeaving?.invoke()
+            field = value
+        }
 
     var model: Model? = null
         private set
@@ -247,7 +253,7 @@ class SetupOverlay(
 
     // ---- the pieces
 
-    private val lamp = SetupLamp(context)
+    private val lamp = warmLamp ?: SetupLamp(context)
     private val stage = SetupStage(context)
 
     /** What a hotspot or Bluetooth setup says over its heading: how long it stays open. */
@@ -541,6 +547,7 @@ class SetupOverlay(
 
     /** Shows (or updates) the screen for [m]. */
     fun render(m: Model) {
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         cancelFinish()
         val before = model
         val shownBefore = shown()
@@ -953,15 +960,44 @@ class SetupOverlay(
     private var shardTiles = 0
 
     /** The app started again for setup's end: the stack is there with all it has, in the [light] it had, and then opens. */
-    fun resume(m: Model, light: SetupLight, addedShards: Int = 0) {
+    fun resume(m: Model, light: SetupLight, addedShards: Int = 0, name: String? = null) {
+        opens = name
         shardTiles = addedShards
         SetupLight.now = light
         lamp.lamp(light)
         stage.turnTo(light)
         homeSeen = true
+        // The heading was already announced in the previous window.
+        cardTitle.accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_NONE
         finish(m, holdMs = 0) {}
         fading?.cancel()
         see(1f)
+    }
+
+    /** Only this overlay's settled Done scene, never the window or the page under it. */
+    internal fun lastPlate(): ByteArray? {
+        if (!screenOn || !isShown || shown() != SetupFlow.DONE || moment != null || unfolding || width <= 0 || height <= 0) return null
+        words.forget()
+        words.settle()
+        return OpeningPlate.encode(width, height, ::draw)
+    }
+
+    internal val waitingForLamp get() = screenOn && isShowing && lamp.preparing
+
+    /** The ready signal can come while Vitro's first cards still need layout. Take their picture
+     * after that frame, without waiting a whole polling interval. */
+    internal fun dashboardReady() {
+        if (!isShowing || model?.step != SetupFlow.DONE || unfolding || page() != PageState.READY) return
+        removeCallbacks(opener)
+        if (!moves()) return unfold()
+        viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                viewTreeObserver.removeOnPreDrawListener(this)
+                post(opener)
+                return true
+            }
+        })
+        invalidate()
     }
 
     private fun opening(m: Model, holdMs: Long) {
@@ -993,7 +1029,7 @@ class SetupOverlay(
     private fun unfold() {
         if (unfolding) return
         val preview = model?.preview == true
-        fun over() { gone(); if (preview) onClosePreview?.invoke() }
+        fun over() { dev.glassworks.OpeningTime.mark("dashboard"); gone(); if (preview) onClosePreview?.invoke() }
         if (!moves()) { if (preview) onClosePreview?.invoke() else hide(); return }
         unfolding = true
         val run = ++unfoldings
@@ -1004,10 +1040,12 @@ class SetupOverlay(
             if (!asked) return
             asked = false
             if (!unfolding || run != unfoldings) return // called off, or called off and started again
+            dev.glassworks.OpeningTime.mark(if (b == null) "noPicture" else "picture")
             stage.unfold(b, each = { lamp.show(it) }, done = { if (unfolding) over() })
         }
         late = { go(null) }
         postDelayed(pictureLate, PICTURE_MS)
+        dev.glassworks.OpeningTime.mark("capture")
         takePicture(::go)
     }
 
@@ -1270,7 +1308,8 @@ class SetupOverlay(
     // ---- what the stack does at this step
 
     /** The dashboard that was picked last, by its name. */
-    private var opens: String? = null
+    internal var opens: String? = null
+        private set
 
     /** What the last draw has the stack hold up, and how it's going: it looks for something ([seeks]), it went wrong ([trouble]), the light goes low ([low]). */
     private var held: SetupStage.Held? = null
