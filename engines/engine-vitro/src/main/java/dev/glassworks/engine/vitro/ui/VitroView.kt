@@ -784,6 +784,7 @@ class VitroView(
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
+        updateCamerasCovered()
         return true
     }
 
@@ -913,9 +914,9 @@ class VitroView(
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
+            moreInfo = sheet
             blockDashboardFocus(true)
             sheet.show(entityId, details)
-            moreInfo = sheet
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {
             dev.glassworks.engine.vitro.VitroFailures.report("build", dev.glassworks.engine.vitro.cards.MoreInfoGuardFrame.TYPE, e)

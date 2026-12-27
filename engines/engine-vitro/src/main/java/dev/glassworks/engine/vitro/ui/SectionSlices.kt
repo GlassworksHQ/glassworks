@@ -33,6 +33,7 @@ internal class SectionSlices(
     val queueAt: IntArray,
     val pinned: BooleanArray,
     val autoHeightPx: (Int) -> Int,
+    val earlyCamera: BooleanArray = BooleanArray(later.size) { !later[it] },
 )
 
 /**
@@ -163,6 +164,7 @@ internal fun VitroView.sectionSlices(
         val plan = planned[i]
         val band = IntArray(n)
         val later = BooleanArray(n)
+        val earlyCamera = BooleanArray(n)
         // Hidden now: queued after every card that has a place.
         val queueAt = IntArray(n) { Int.MAX_VALUE }
         if (plan == null) {
@@ -201,6 +203,7 @@ internal fun VitroView.sectionSlices(
                 val ownTop = plan.firstRow[k].takeIf { it >= 0 }?.let { sectionTop[i] + plan.rowTops[it] }
                 val cutInside = bandBottoms[b] > cut + viewportPx && ownTop != null && ownTop >= cut
                 later[k] = (bandTops[b] >= cut || cutInside) && !live[b]
+                earlyCamera[k] = (ownTop ?: bandTops[b]) < cut
                 queueAt[k] = bandTops[b]
             }
         }
@@ -211,7 +214,7 @@ internal fun VitroView.sectionSlices(
             val next = (k + 1 until n).firstOrNull { !pinned[i][it] } ?: continue
             joinsNext[k] = later[next] && band[next] == band[k]
         }
-        SectionSlices(plan != null, later, joinsNext, queueAt, pinned[i]) { k -> autoHeight(i, k) }
+        SectionSlices(plan != null, later, joinsNext, queueAt, pinned[i], { k -> autoHeight(i, k) }, earlyCamera)
     }
 }
 

@@ -1,0 +1,617 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.app.Dialog
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import dev.glassworks.engine.vitro.camera.CameraKnowledge
+import dev.glassworks.engine.vitro.camera.CameraPlayers
+import dev.glassworks.engine.vitro.camera.CameraStream
+import dev.glassworks.engine.vitro.camera.CameraStreamFactory
+import dev.glassworks.engine.vitro.camera.CameraStreamKind
+import dev.glassworks.engine.vitro.camera.CameraStreamKind.HLS
+import dev.glassworks.engine.vitro.camera.CameraStreamKind.WEB_RTC
+import dev.glassworks.engine.vitro.camera.CameraVideoBudget
+import dev.glassworks.engine.vitro.cards.AreaCardView
+import dev.glassworks.engine.vitro.cards.LiveCameraFeed
+import dev.glassworks.engine.vitro.cards.PictureCardView
+import dev.glassworks.engine.vitro.cards.PictureElementsCardView
+import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.LovelaceResource
+import dev.glassworks.engine.vitro.model.LovelaceResourceList
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.OpenWindows
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroView
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import org.robolectric.util.ReflectionHelpers
+import java.util.concurrent.TimeUnit
+
+/**
+ * End-to-end view-level tests for PR 2 (#4861):
+ * - Off-screen camera cards open no stream after first layout, prefetch their snapshot, and wake in the wake band.
+ * - On-screen-at-open cameras still start early during view build (0 ms delay vs main).
+ * - Prepared unshown views (#4802 C) open no stream while hidden.
+ * - Sheets, modal dialogs, and Assist over the dashboard pause `!foreground` camera drawing and resume on close.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h640dp-mdpi")
+class CameraOffScreenAndOverlayTest {
+    @get:Rule val noFrontendFetch = NoHaFrontendFetch()
+
+    private class RecordingStream(ctx: android.content.Context, val entityId: String, val kind: CameraStreamKind) : CameraStream {
+        override val view: View = View(ctx)
+        override var listener: CameraStream.Listener? = null
+        override val closeWhenHidden: Boolean get() = kind == WEB_RTC
+        val calls = ArrayList<String>()
+        var closed = false
+        override fun start() { calls += "start" }
+        override fun setActive(active: Boolean) { calls += "active $active" }
+        override fun setRendering(rendering: Boolean) { calls += "rendering $rendering" }
+        override fun close() { closed = true; calls += "close" }
+    }
+
+    private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().visible().get() }
+    private val made = ArrayList<RecordingStream>()
+    private var caps = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc").put("hls"))
+
+    private fun storeWith(vararg cams: String) = EntityStore().apply {
+        for (id in cams) {
+            putLocal(EntityState(id, "streaming", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/$id?token=t")))
+        }
+        putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp")))
+        for (i in 0 until 16) putLocal(EntityState("sensor.s$i", "10", mapOf("friendly_name" to "Sensor $i")))
+    }
+
+    private fun players(): CameraPlayers {
+        val f = object : CameraStreamFactory {
+            override fun create(entityId: String, kind: CameraStreamKind): CameraStream =
+                RecordingStream(activity, entityId, kind).also { made += it }
+        }
+        return CameraPlayers(CameraStreamKind.values().associateWith { f })
+    }
+
+    private fun cardCtx(store: EntityStore, kinds: () -> JSONObject = { caps }) = VitroCardContext(
+        context = activity,
+        haBase = FakeHaServer.BASE,
+        store = store,
+        theme = ThemeResolver.resolve(ThemeCatalog(), true),
+        resources = emptyList(),
+        accessToken = { FakeHaServer.TOKEN },
+        callService = { _, _, _, _ -> },
+        callWs = { msg, done ->
+            if (msg.optString("type") == "camera/capabilities") done(true, kinds(), null) else done(false, null, null)
+        },
+        navigate = {},
+        openMoreInfo = {},
+        fetchHistory = { _, _, _ -> },
+        subscribeTemplate = { _, _ -> {} },
+        cameraPlayers = players(),
+    )
+
+    private fun showWindow(v: View) {
+        ReflectionHelpers.callInstanceMethod<Unit>(
+            v, "dispatchWindowVisibilityChanged",
+            ReflectionHelpers.ClassParameter.from(Int::class.javaPrimitiveType, View.VISIBLE),
+        )
+    }
+
+    private fun scrolled() = ReflectionHelpers.callInstanceMethod<Unit>(
+        activity.window.decorView.viewTreeObserver, "dispatchOnScrollChanged",
+    )
+
+    @Before
+    fun setUp() {
+        LiveCameraFeed.stopAllForTests()
+        CameraVideoBudget.reset()
+        made.clear()
+        caps = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc").put("hls"))
+    }
+
+    @After
+    fun tearDown() {
+        LiveCameraFeed.stopAllForTests()
+        CameraVideoBudget.reset()
+        HaDisplay.reset()
+    }
+
+    @Test
+    fun offScreenCameraOpensNoStreamAtOpenPrefetchesSnapshotAndWakesOnScroll() {
+        val store = storeWith("camera.below")
+        val ctx = cardCtx(store)
+        val scroll = ScrollView(activity)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(View(activity), LinearLayout.LayoutParams(360, 1100))
+        val cam = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.below","camera_view":"live","aspect_ratio":"16:9"}""")))
+        val askedSnapshots = ArrayList<String>()
+        cam.feedForTests!!.snapshotsForTests = { askedSnapshots += it }
+        col.addView(cam, LinearLayout.LayoutParams(360, 200))
+        scroll.addView(col)
+        activity.setContentView(scroll, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("no stream opened for off-screen camera at open", made.isEmpty())
+        assertEquals("snapshot prefetched while off screen", listOf("/api/camera_proxy/camera.below?token=t"), askedSnapshots)
+
+        // Scrolling closer within the 1-screen wake band (away drops from ~460 to ~360 <= 640) wakes the stream.
+        scroll.scrollTo(0, 100)
+        scrolled()
+        ShadowLooper.idleMainLooper()
+        assertEquals("stream opened once scrolled into wake band", 1, made.count { !it.closed && it.kind == WEB_RTC })
+    }
+
+    @Test
+    fun onScreenCameraStartsEarlyDuringBuildWhileBelowFoldCameraDoesNot() {
+        val store = storeWith("camera.top", "camera.bottom")
+        val ctx = cardCtx(store)
+        // Warm capabilities in CameraKnowledge (as on subsequent visits / warm opens).
+        CameraKnowledge.of(store).ask("camera.top", { cb -> cb(true, caps) }) { _, _ -> }
+        CameraKnowledge.of(store).ask("camera.bottom", { cb -> cb(true, caps) }) { _, _ -> }
+        ShadowLooper.idleMainLooper()
+
+        val cards = JSONArray()
+        cards.put(JSONObject().put("type", "picture-entity").put("entity", "camera.top").put("camera_view", "live").put("aspect_ratio", "16:9"))
+        for (i in 0 until 16) cards.put(JSONObject().put("type", "tile").put("entity", "sensor.s$i"))
+        cards.put(JSONObject().put("type", "picture-entity").put("entity", "camera.bottom").put("camera_view", "live").put("aspect_ratio", "16:9"))
+
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        // Build before attaching (as LiveCameraFeedTest.aViewBuildStartsOnlyTheCamerasItShows): verifies startEarly()
+        // fires during build for the on-screen camera and skips the below-fold camera.
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        assertEquals("only on-screen camera starts early at build", listOf("camera.top"), made.filter { !it.closed }.map { it.entityId })
+        // Attach and lay out in a visible window: top camera keeps playing; below-fold camera still opens no stream.
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertEquals("after first layout, only the on-screen camera has a stream", listOf("camera.top"), made.filter { !it.closed }.map { it.entityId })
+    }
+
+    @Test
+    fun preparedUnshownViewOpensNoStreamUntilShown() {
+        val store = storeWith("camera.prepared")
+        val ctx = cardCtx(store)
+        val hiddenContainer = FrameLayout(activity).apply { visibility = View.GONE }
+        val cam = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.prepared","camera_view":"live","aspect_ratio":"16:9"}""")))
+        hiddenContainer.addView(cam, FrameLayout.LayoutParams(360, 200))
+        activity.setContentView(hiddenContainer, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("prepared unshown view must open no stream", made.isEmpty())
+
+        hiddenContainer.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+        assertEquals("once shown on screen, camera starts", 1, made.count { !it.closed && it.kind == WEB_RTC })
+    }
+
+    @Test
+    fun moreInfoSheetAssistAndModalDialogPauseDashboardCameraDrawingAndResumeOnClose() {
+        val store = storeWith("camera.top")
+        val ctx = cardCtx(store)
+        val cards = JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", "camera.top").put("camera_view", "live").put("aspect_ratio", "16:9"))
+            .put(JSONObject().put("type", "tile").put("entity", "light.lamp"))
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        OpenWindows.page(vv)
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        val camStream = made.single { it.entityId == "camera.top" && !it.closed }
+        camStream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper()
+
+        // 1. MoreInfoSheet pauses drawing behind it and resumes on close.
+        vv.openMoreInfo("light.lamp")
+        ShadowLooper.idleMainLooper()
+        assertEquals("MoreInfoSheet stops dashboard camera drawing", "rendering false", camStream.calls.last())
+        assertFalse("stream stays alive behind sheet", camStream.closed)
+        vv.closeMoreInfo()
+        ShadowLooper.idleMainLooper()
+        assertEquals("closing MoreInfoSheet resumes drawing", "rendering true", camStream.calls.last())
+
+        // 2. Assist dialog over dashboard pauses and resumes drawing.
+        vv.cover.assistCovering = true
+        assertEquals("Assist stops dashboard camera drawing", "rendering false", camStream.calls.last())
+        vv.cover.assistCovering = false
+        assertEquals("closing Assist resumes drawing", "rendering true", camStream.calls.last())
+
+        // 3. Modal OpenWindows dialog pauses and resumes drawing on a real dialog.dismiss() (both after attach and same-frame).
+        val dialog = Dialog(activity).apply { setContentView(View(activity)); show() }
+        OpenWindows.add(OpenWindows.Window(activity, dialog = dialog) {})
+        ShadowLooper.idleMainLooper()
+        assertEquals("modal dialog stops dashboard camera drawing", "rendering false", camStream.calls.last())
+        dialog.dismiss()
+        ShadowLooper.idleMainLooper()
+        assertEquals("real dialog.dismiss() resumes drawing", "rendering true", camStream.calls.last())
+
+        val instant = Dialog(activity).apply { setContentView(View(activity)); show() }
+        OpenWindows.add(OpenWindows.Window(activity, dialog = instant) {})
+        assertEquals("same-frame dialog stops drawing", "rendering false", camStream.calls.last())
+        instant.dismiss()
+        ShadowLooper.idleMainLooper()
+        assertEquals("same-frame dialog.dismiss() resumes drawing", "rendering true", camStream.calls.last())
+    }
+
+    @Test
+    fun bubblePopUpCameraStartsImmediatelyPausesDashboardBehindItAndPausesUnderMoreInfo() {
+        val store = storeWith("camera.dash", "camera.popup")
+        val ctx = cardCtx(store)
+        val popUp = JSONObject("""{"type":"custom:bubble-card","card_type":"pop-up","hash":"#cams","name":"Cameras","cards":[{"type":"picture-entity","entity":"camera.popup","camera_view":"live","aspect_ratio":"16:9"}]}""")
+        val cards = JSONArray()
+            .put(JSONObject().put("type", "picture-entity").put("entity", "camera.dash").put("camera_view", "live").put("aspect_ratio", "16:9"))
+            .put(JSONObject().put("type", "tile").put("entity", "light.lamp"))
+            .put(popUp)
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+            resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+        }
+        OpenWindows.page(vv)
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        val dashStream = made.single { it.entityId == "camera.dash" && !it.closed }
+        dashStream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper()
+
+        // Open Bubble pop-up: its own camera opens within 50 ms (while sliding in), dashboard camera pauses behind it.
+        vv.popUps.follow(vv.dashboard!!.views[0], "https://homeassistant.local/lovelace/home#cams")
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper(50, TimeUnit.MILLISECONDS)
+        val popupStream = made.firstOrNull { it.entityId == "camera.popup" && !it.closed }
+        assertNotNull("pop-up camera opens immediately during slide-in", popupStream)
+        assertFalse("pop-up camera is not paused by its own pop-up", "rendering false" in popupStream!!.calls)
+        assertEquals("dashboard camera pauses behind pop-up", "rendering false", dashStream.calls.last())
+
+        // After slide animation completes (300 ms), pop-up camera remains open and drawing.
+        popupStream.listener!!.onFirstFrame(50)
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertFalse("pop-up camera stays open after slide completes", popupStream.closed)
+        assertFalse("pop-up camera keeps drawing after slide completes", popupStream.calls.last() == "rendering false")
+
+        // Opening More Info over the pop-up pauses the pop-up camera too; closing it resumes only the pop-up camera.
+        vv.openMoreInfo("light.lamp")
+        ShadowLooper.idleMainLooper()
+        assertEquals("More Info over pop-up pauses pop-up camera", "rendering false", popupStream.calls.last())
+        vv.closeMoreInfo()
+        ShadowLooper.idleMainLooper()
+        assertEquals("closing More Info resumes pop-up camera", "rendering true", popupStream.calls.last())
+        assertEquals("dashboard camera stays paused behind open pop-up", "rendering false", dashStream.calls.last())
+
+        // Closing the pop-up resumes the dashboard camera.
+        vv.popUps.close()
+        ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS)
+        assertEquals("closing pop-up resumes dashboard camera", "rendering true", dashStream.calls.last())
+    }
+
+    @Test
+    fun tallPopUpFirstOpenWithUnknownCapabilitiesDoesNotStreamBelowFoldCameras() {
+        val camIds = (0 until 6).map { "camera.pop$it" }
+        val store = storeWith(*camIds.toTypedArray())
+        val ctx = cardCtx(store)
+        val popCards = JSONArray()
+        for (id in camIds) {
+            popCards.put(JSONObject().put("type", "picture-entity").put("entity", id).put("camera_view", "live").put("aspect_ratio", "16:9"))
+        }
+        val popUp = JSONObject()
+            .put("type", "custom:bubble-card").put("card_type", "pop-up").put("hash", "#tall").put("name", "All Cameras")
+            .put("cards", popCards)
+        val cards = JSONArray()
+            .put(JSONObject().put("type", "tile").put("entity", "light.lamp"))
+            .put(popUp)
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+            resourcesList = LovelaceResourceList(listOf(LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")), bubbleModules = false)
+        }
+        OpenWindows.page(vv)
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        // First open with unknown capabilities: slide completes and 1.5 s pass; below-the-fold cameras must not stay streaming.
+        vv.popUps.follow(vv.dashboard!!.views[0], "https://homeassistant.local/lovelace/home#tall")
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper(1500, TimeUnit.MILLISECONDS)
+
+        val openEntities = made.filter { !it.closed }.map { it.entityId }.toSet()
+        assertTrue("top pop-up camera streams on first open (open=$openEntities)", "camera.pop0" in openEntities)
+        assertFalse("bottom pop-up camera (below fold) must not stream on first open (open=$openEntities)", "camera.pop5" in openEntities)
+        assertFalse("camera.pop4 below fold must not stream on first open (open=$openEntities)", "camera.pop4" in openEntities)
+        assertTrue("video slots stay below the 4-slot cap (inUse=${CameraVideoBudget.inUse})", CameraVideoBudget.inUse < 4)
+    }
+
+    @Test
+    fun mjpegStreamPausesFrameUpdatesBehindOverlayAndResumesOnClose() {
+        var onFrame: ((android.graphics.Bitmap) -> Unit)? = null
+        val stream = dev.glassworks.engine.vitro.camera.MjpegCameraStream(
+            activity, "http://192.0.2.1/api/camera_proxy_stream/camera.m", { "tok" },
+        ) { _, _, f, _ ->
+            onFrame = f
+            object : dev.glassworks.engine.vitro.camera.MjpegCameraStream.Player {
+                override fun start() {}
+                override fun stop() {}
+            }
+        }
+        var first = 0
+        var rendered = 0
+        stream.listener = object : CameraStream.Listener {
+            override fun onFirstFrame(sinceStartMs: Long) { first++ }
+            override fun onFrameRendered() { rendered++ }
+            override fun onError(reason: String) {}
+            override fun onEnded() {}
+        }
+        stream.start()
+        val img = stream.view as android.widget.ImageView
+        val bmp1 = android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888)
+        val bmp2 = android.graphics.Bitmap.createBitmap(8, 6, android.graphics.Bitmap.Config.ARGB_8888)
+        val bmp3 = android.graphics.Bitmap.createBitmap(10, 10, android.graphics.Bitmap.Config.ARGB_8888)
+        // First frame lands even if covered; later frames while covered are held, not drawn, until uncovered.
+        stream.setRendering(false)
+        onFrame!!.invoke(bmp1)
+        assertEquals(1, first)
+        assertEquals(bmp1, (img.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        onFrame!!.invoke(bmp2)
+        assertEquals("covered MJPEG skips drawing later frames", 0, rendered)
+        assertEquals("covered MJPEG keeps previous bitmap on screen", bmp1, (img.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        // Uncovering immediately draws the latest skipped frame (still-stream cameras may not send another for hours).
+        stream.setRendering(true)
+        assertEquals("uncovering immediately draws latest skipped frame", bmp2, (img.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        assertEquals(8, stream.videoWidth)
+        assertEquals(6, stream.videoHeight)
+        assertEquals("uncovering reports the drawn frame", 1, rendered)
+        onFrame!!.invoke(bmp3)
+        assertEquals("subsequent MJPEG frame draws normally", bmp3, (img.drawable as android.graphics.drawable.BitmapDrawable).bitmap)
+        assertEquals(2, rendered)
+        stream.close()
+    }
+
+    @Test
+    fun earlyStartedCameraPushedOffScreenReleasesSlotStopsHlsRenderingAndKeepsSnapshot() {
+        for (kind in listOf(WEB_RTC, HLS)) {
+            setUp()
+            caps = JSONObject().put("frontend_stream_types", JSONArray().put(if (kind == HLS) "hls" else "web_rtc"))
+            val store = storeWith("camera.pushed")
+            val ctx = cardCtx(store)
+            CameraKnowledge.of(store).ask("camera.pushed", { cb -> cb(true, caps) }) { _, _ -> }
+            ShadowLooper.idleMainLooper()
+
+            val scroll = ScrollView(activity)
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(View(activity), LinearLayout.LayoutParams(360, 1100))
+            val cam = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.pushed","camera_view":"live","aspect_ratio":"16:9"}""")))
+            val asked = ArrayList<String>()
+            cam.feedForTests!!.snapshotsForTests = { asked += it }
+            cam.startEarly()
+            assertEquals("$kind early start opens stream synchronously", 1, made.count { it.kind == kind })
+            val stream = made.single { it.kind == kind }
+            assertFalse("$kind stream is active before layout", stream.closed)
+            asked.clear()
+
+            // First layout places the card off screen: stream rests immediately, releases slot, stops HLS rendering, and re-requests snapshot.
+            col.addView(cam, LinearLayout.LayoutParams(360, 200))
+            scroll.addView(col)
+            activity.setContentView(scroll, ViewGroup.LayoutParams(360, 640))
+            showWindow(activity.window.decorView)
+            val beforeLayout = asked.size
+            ShadowLooper.idleMainLooper()
+
+            assertEquals("$kind slot released after early rest", 0, CameraVideoBudget.inUse)
+            if (kind == WEB_RTC) assertTrue("WebRTC closed after early rest", stream.closed)
+            else {
+                assertFalse("HLS paused, not closed, after early rest", stream.closed)
+                assertTrue("HLS stops rendering after early rest", "rendering false" in stream.calls)
+            }
+            assertEquals("$kind snapshot re-requested after early rest", listOf("/api/camera_proxy/camera.pushed?token=t"), asked.drop(beforeLayout))
+
+            // Scrolling into the wake band while still off screen wakes HLS without drawing off screen.
+            if (kind == HLS) {
+                scroll.scrollTo(0, 100)
+                scrolled()
+                ShadowLooper.idleMainLooper()
+                assertFalse("HLS must not draw while woken off screen", stream.calls.last() == "rendering true")
+            }
+        }
+    }
+
+    @Test
+    fun lateEntityPictureIsPrefetchedWhileOffScreenForPictureCardAndImageElement() {
+        val store = EntityStore().apply {
+            putLocal(EntityState("camera.late_card", "streaming", mapOf("supported_features" to 2)))
+            putLocal(EntityState("camera.late_el", "streaming", mapOf("supported_features" to 2)))
+        }
+        val ctx = cardCtx(store)
+        val scroll = ScrollView(activity)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(View(activity), LinearLayout.LayoutParams(360, 1100))
+        val picCard = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.late_card","camera_view":"live","aspect_ratio":"16:9"}""")))
+        val picEls = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type":"picture-elements","image":"/local/bg.png","elements":[{"type":"image","camera_image":"camera.late_el","camera_view":"live","style":{"top":"50%","left":"50%","width":"100%"}}]}"""
+        )))
+        fun findImageEl(v: View): PictureImageElement? {
+            if (v is PictureImageElement) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) findImageEl(v.getChildAt(i))?.let { return it }
+            return null
+        }
+        val imgEl = findImageEl(picEls)!!
+        val cardAsked = ArrayList<String>()
+        val elAsked = ArrayList<String>()
+        picCard.feedForTests!!.snapshotsForTests = { cardAsked += it }
+        imgEl.feedForTests!!.snapshotsForTests = { elAsked += it }
+        col.addView(picCard, LinearLayout.LayoutParams(360, 200))
+        col.addView(picEls, LinearLayout.LayoutParams(360, 200))
+        scroll.addView(col)
+        activity.setContentView(scroll, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        assertTrue("no streams opened off screen", made.isEmpty())
+        assertTrue("no snapshot before entity_picture arrives (card)", cardAsked.isEmpty())
+        assertTrue("no snapshot before entity_picture arrives (element)", elAsked.isEmpty())
+
+        store.putLocal(EntityState("camera.late_card", "streaming", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/camera.late_card?token=late1")))
+        store.putLocal(EntityState("camera.late_el", "streaming", mapOf("supported_features" to 2, "entity_picture" to "/api/camera_proxy/camera.late_el?token=late2")))
+        ShadowLooper.idleMainLooper()
+
+        assertEquals("late entity_picture prefetched on PictureCardView", listOf("/api/camera_proxy/camera.late_card?token=late1"), cardAsked)
+        assertEquals("late entity_picture prefetched on PictureImageElement", listOf("/api/camera_proxy/camera.late_el?token=late2"), elAsked)
+        assertTrue("still no streams opened while off screen", made.isEmpty())
+    }
+
+    @Test
+    fun pictureImageElementAndAreaCameraPauseUnderOverlayAndWhenAttachedCovered() {
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"living","name":"Living"}]"""))
+        HaDisplay.applyRegistry(JSONObject("""{"entities":[{"ei":"camera.area","ai":"living"}]}"""))
+        val store = storeWith("camera.el", "camera.area")
+        val ctx = cardCtx(store)
+        val cards = JSONArray()
+            .put(JSONObject("""{"type":"picture-elements","image":"/local/bg.png","elements":[{"type":"image","camera_image":"camera.el","camera_view":"live","style":{"top":"50%","left":"50%","width":"100%"}}]}"""))
+            .put(JSONObject("""{"type":"area","area":"living","show_camera":true,"camera_view":"live"}"""))
+            .put(JSONObject().put("type", "tile").put("entity", "light.lamp"))
+        val vv = VitroView(activity, store, 0xFF000000.toInt()).apply {
+            holdFirstBuildForStatesMs = 0
+            useTestSession(ctx.session)
+        }
+        OpenWindows.page(vv)
+        activity.setContentView(vv, ViewGroup.LayoutParams(360, 640))
+        vv.setDashboard(LovelaceParser.parseDashboard(JSONObject().put("views", JSONArray().put(
+            JSONObject().put("path", "home").put("cards", cards)
+        ))), null)
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+
+        val elStream = made.single { it.entityId == "camera.el" && !it.closed }
+        val areaStream = made.single { it.entityId == "camera.area" && !it.closed }
+        elStream.listener!!.onFirstFrame(50)
+        areaStream.listener!!.onFirstFrame(50)
+
+        vv.openMoreInfo("light.lamp")
+        ShadowLooper.idleMainLooper()
+        assertEquals("PictureImageElement pauses behind sheet", "rendering false", elStream.calls.last())
+        assertEquals("AreaCamera pauses behind sheet", "rendering false", areaStream.calls.last())
+
+        // Attaching a new PictureImageElement while an overlay is already open pauses its drawing immediately.
+        val lateEl = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject(
+            """{"type":"picture-elements","image":"/local/bg.png","elements":[{"type":"image","camera_image":"camera.el","camera_view":"live","style":{"top":"50%","left":"50%","width":"100%"}}]}"""
+        )))
+        vv.addView(lateEl, 0, FrameLayout.LayoutParams(360, 200))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        val lateStream = made.last { it.entityId == "camera.el" && !it.closed }
+        assertTrue("newly attached camera while overlay open gets rendering false", "rendering false" in lateStream.calls)
+
+        vv.closeMoreInfo()
+        ShadowLooper.idleMainLooper()
+        assertEquals("PictureImageElement resumes on close", "rendering true", elStream.calls.last())
+        assertEquals("AreaCamera resumes on close", "rendering true", areaStream.calls.last())
+    }
+
+    @Test
+    fun offScreenDetachAndReconnectRefreshesCapabilities() {
+        val store = storeWith("camera.reconn")
+        var currentCaps = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc").put("hls"))
+        val ctx = cardCtx(store) { currentCaps }
+        val scroll = ScrollView(activity)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(View(activity), LinearLayout.LayoutParams(360, 1100))
+        val cam = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.reconn","camera_view":"live","aspect_ratio":"16:9"}""")))
+        col.addView(cam, LinearLayout.LayoutParams(360, 200))
+        scroll.addView(col)
+        activity.setContentView(scroll, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertTrue("off screen: no stream", made.isEmpty())
+
+        // Detach card, reconnect with server now offering HLS only, reattach off screen, then scroll into wake band.
+        col.removeView(cam)
+        ShadowLooper.idleMainLooper()
+        currentCaps = JSONObject().put("frontend_stream_types", JSONArray().put("hls"))
+        LiveCameraFeed.connectionRestored(store)
+        ShadowLooper.idleMainLooper()
+
+        col.addView(cam, LinearLayout.LayoutParams(360, 200))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertTrue("still off screen after reattach", made.isEmpty())
+
+        scroll.scrollTo(0, 100)
+        scrolled()
+        ShadowLooper.idleMainLooper()
+        assertEquals("wakes with refreshed HLS-only capability, never stale WebRTC", listOf(HLS), made.filter { !it.closed }.map { it.kind })
+    }
+
+    @Test
+    fun returningToViewWithOffScreenCameraNeverBrieflyOpensStream() {
+        val store = storeWith("camera.ret")
+        val ctx = cardCtx(store)
+        val scroll = ScrollView(activity)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val cam = PictureCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"picture-entity","entity":"camera.ret","camera_view":"live","aspect_ratio":"16:9"}""")))
+        col.addView(cam, LinearLayout.LayoutParams(360, 200))
+        col.addView(View(activity), LinearLayout.LayoutParams(360, 1400))
+        scroll.addView(col)
+        activity.setContentView(scroll, ViewGroup.LayoutParams(360, 640))
+        showWindow(activity.window.decorView)
+        ShadowLooper.idleMainLooper()
+        assertEquals("starts on screen", 1, made.size)
+        made.single().listener!!.onFirstFrame(50)
+
+        // Scroll camera off screen (< 30 s, so not yet resting), then hide the view (switches tab), then return.
+        scroll.scrollTo(0, 900)
+        scrolled()
+        ShadowLooper.idleMainLooper()
+        scroll.visibility = View.GONE
+        ShadowLooper.idleMainLooper()
+        val openedBeforeReturn = made.size
+
+        scroll.visibility = View.VISIBLE
+        ShadowLooper.idleMainLooper()
+        assertEquals("returning to view while camera is off screen opens no stream", openedBeforeReturn, made.size)
+    }
+}
