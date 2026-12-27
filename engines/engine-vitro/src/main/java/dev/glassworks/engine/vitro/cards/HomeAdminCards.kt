@@ -17,6 +17,7 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.bindHoldAction
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
+import dev.glassworks.engine.vitro.ui.whileShown
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -131,7 +132,11 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
     private fun askHa() {
         if (!admin) return stopAsking()
         if (asking != null || !isAttachedToWindow) return
-        asking = when (kind) {
+        asking = listOf(ctx.whileShown.hold(::startAsking))
+    }
+
+    private fun startAsking(): () -> Unit {
+        val stops = when (kind) {
             Kind.REPAIRS -> {
                 fetchRepairs()
                 listOf(
@@ -164,6 +169,7 @@ class AdminCountCardView(ctx: VitroCardContext, private val config: CardConfig, 
                 )
             }
         }
+        return { stops.forEach { runCatching { it() } } }
     }
 
     override fun onAttachedToWindow() {

@@ -7,6 +7,22 @@ package dev.glassworks.engine.vitro.ui
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.ui.LayerPool.CardLayerBudget
+
+/**
+ * What an in-progress or paused build of a cached view still owes before the view is whole: its remaining cards
+ * ([steps]), the shared [layers] budget, the missing entities guessed during the build ([guessedStates]), and slice
+ * counters. Kept in [ViewCache.unfinished] so opening a partially built view finishes its remaining cards.
+ */
+internal class UnfinishedBuild(
+    val viewCfg: ViewConfig,
+    val steps: ArrayDeque<CardStep>,
+    val layers: CardLayerBudget,
+    val guessedStates: MutableSet<String>,
+    var slices: Int = 0,
+    var longestMs: Long = 0L,
+)
 
 /**
  * A [VitroView]'s keep-alive cache of built views: itself, the built trees by view index, in the order they were last
@@ -120,6 +136,18 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     /** Each cached tree's hidden state as its cards last heard it ([updateCardsHidden]); a new tree's are shown. */
     val cardsHidden = java.util.WeakHashMap<View, Boolean>()
 
+    /** Cached views built off-screen that have not been shown yet: kept outside [MAX_CACHED_VIEWS] so they never evict visited views. */
+    val preparedViews = HashSet<Int>()
+
+    /** Estimated memory footprint (bytes) of each unshown prepared view in [preparedViews]. */
+    val preparedBytes = HashMap<Int, Long>()
+
+    /** View-level [CardGate] holding `ctx.whileShown` subscriptions on each unshown prepared view until its first show. */
+    val viewGates = HashMap<Int, CardGate>()
+
+    /** Cached views whose deferred cards are not all built yet, by view index. */
+    val unfinished = HashMap<Int, UnfinishedBuild>()
+
     /** [tree], view [index]'s cached tree, is shown again: it's now the view shown last ([nextToEvict] keeps it longest). */
     fun shownAgain(index: Int, tree: View) {
         VitroThreads.assertMain("ViewCache.shownAgain")
@@ -128,10 +156,15 @@ internal class ViewCache private constructor(private val trees: LinkedHashMap<In
     }
 
     /**
-     * The view to drop next to keep at most [MAX_CACHED_VIEWS] built: the one shown longest ago that is neither [keep] nor
-     * the [home] view ([KeptViews.home]), or null when the cache is within it (or holds nothing else).
+     * The visited view to drop next to keep at most [MAX_CACHED_VIEWS] visited views built: the one shown longest ago
+     * that is not [keep], [home] ([KeptViews.home]), [current], or an unshown prepared view ([preparedViews]), or null
+     * when visited views are within the cap.
      */
-    fun nextToEvict(keep: Int, home: Int? = null): Int? = if (size > MAX_CACHED_VIEWS) keys.firstOrNull { it != keep && it != home } else null
+    fun nextToEvict(keep: Int, home: Int? = null, current: Int = -1): Int? {
+        val visited = keys.count { it !in preparedViews }
+        if (visited <= MAX_CACHED_VIEWS) return null
+        return keys.firstOrNull { it != keep && it != home && it != current && it !in preparedViews }
+    }
 
     companion object {
         /** How many built views stay alive at most ([nextToEvict]). */

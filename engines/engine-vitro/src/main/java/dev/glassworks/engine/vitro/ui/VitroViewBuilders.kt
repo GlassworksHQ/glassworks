@@ -572,26 +572,26 @@ internal fun VitroView.buildSection(
             continue
         }
         val later = steps != null && slices != null && slices.later[k]
+        val deferAll = steps != null && slices != null && scheduler.sliceAll
         // A card hidden by its conditions is hidden built or not: only a card shown now may turn out hidden by itself.
-        if (!later || forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))) {
+        if (!later && !deferAll || (!deferAll && (forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))))) {
             val v = slotCard(k)
             grid.addView(v)
             if (v.visibility != GONE) oneShows = true
-            forcedRow = later && slices!!.joinsNext[k]
+            forcedRow = later && slices.joinsNext[k]
             continue
         }
-        // Below the first screen: a placeholder holds the slot the card is planned to take until its chunk, shown or
-        // hidden by the card's conditions.
+        // Below the first screen (or every card during a sliced off-screen build): a placeholder holds the slot until its chunk.
         val lp = slotParams(HaGridSize.of(card, stateForBuild(card)))
         val slot = View(context).apply {
             layoutParams = lp
-            if (lp.fixedHeight == null) minimumHeight = slices!!.autoHeightPx(k)
+            if (lp.fixedHeight == null) minimumHeight = slices.autoHeightPx(k)
         }
         val held = wrapVisibility(card, slot, ctx)
         grid.addView(held)
         // Shown now, and it can't hide itself: the section shows.
         if (held.visibility != GONE && !mayHideItself(card)) oneShows = true
-        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
+        steps += slices.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
             val at = grid.indexOfChild(held)
             if (at < 0) {
                 // Its section is gone from the tree: the card never shows, and lets go of what it opened.
@@ -606,7 +606,7 @@ internal fun VitroView.buildSection(
             grid.addView(v, at)
             // It hid itself as it was built: the section and the view's columns check again.
             if (v.visibility != was) grid.childVisibilityChanged()
-        }, joinsNext = slices.joinsNext[k])
+        }, joinsNext = if (later) slices.joinsNext[k] else false, firstScreen = !later)
     }
     return grid
 }
@@ -700,9 +700,8 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         val column = columns[placement[k]]
         val top = tops[placement[k]]
         if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
-        // A live camera below the first screen is made and attached now all the same, in its place: its stream
-        // starts with the view, as in a build in one go.
-        if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
+        val onFirst = top < firstScreenDp || playsLiveVideo(card)
+        if (deferred == null || (!scheduler.sliceAll && onFirst)) {
             column.addView(make(configIndex, card), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
@@ -711,7 +710,7 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))
-            })
+            }, firstScreen = onFirst)
         }
     }
     return row
@@ -726,15 +725,18 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val main = cardColumn(ctx)
     val split = widthDp >= 760
     val side = if (split) cardColumn(ctx) else main
+    val deferred = scheduler.pendingSteps?.takeIf { scheduler.sliceAll }
+    val viewIndex = scheduler.buildingIndex
     for ((cardIndex, card) in cards.withIndex()) {
         if (pinIfFixed(card, ctx)) continue
-        val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
-        val column = if (inSidebar) side else main
-        val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
-        clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
-        cacheCardAsLayer(v, card, ctx)
-        startCamerasEarly(v)
-        column.addView(v, cardMarginParams(ctx))
+        val column = if (card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar") side else main
+        fun make(): View = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx).also { v ->
+            clarity?.cardBuilt(viewIndex, cardIndex, card, v); cacheCardAsLayer(v, card, ctx); startCamerasEarly(v)
+        }
+        if (deferred == null) { column.addView(make(), cardMarginParams(ctx)); continue }
+        val slot = View(context).apply { visibility = GONE }
+        column.addView(slot, cardMarginParams(ctx))
+        deferred += CardStep(card, ::make, { v -> val at = column.indexOfChild(slot); column.removeViewAt(at); column.addView(v, at, cardMarginParams(ctx)) }, firstScreen = true)
     }
     if (!split) {
         return SidebarStackLayout(context).apply {

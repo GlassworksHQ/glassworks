@@ -76,6 +76,7 @@ internal class KeptViews(private val owner: VitroView) {
         val runningLow = level in ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW until ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
         if (!runningLow && level < ComponentCallbacks2.TRIM_MEMORY_MODERATE) return
         low = true
+        owner.idlePreparer.onLowMemory()
         owner.backdropController.glass.lowMemory()
         look()
     }
@@ -83,6 +84,7 @@ internal class KeptViews(private val owner: VitroView) {
     /** The page is gone for good: nothing waits for it, and nothing starts to. */
     fun stop() {
         stopped = true
+        owner.idlePreparer.stop()
         owner.mainHandler.removeCallbacks(look)
         owner.mainHandler.removeCallbacks(takeApart)
         apart.clear()
@@ -106,6 +108,8 @@ internal class KeptViews(private val owner: VitroView) {
     /** Built view [index] goes: where it's scrolled and the text that wasn't sent wait for it to be built again. */
     fun remember(index: Int) {
         val cache = owner.viewCache
+        // An unshown prepared view has no user scroll or typed text to save.
+        if (index in cache.preparedViews) return
         val key = owner.dashboard?.views?.getOrNull(index)?.let(cache::viewKey) ?: return
         scrollOf(cache[index])?.scrollY?.takeIf { it > 0 }?.let { cache.droppedScrolls[key] = it }
         // Of a view still being built, nobody can tell yet how many cards are alike ([drafts]).
@@ -159,7 +163,9 @@ internal class KeptViews(private val owner: VitroView) {
     private fun look() {
         owner.mainHandler.removeCallbacks(look)
         if (stopped) return
-        val next = owner.viewCache.keys.filter { it != current && it != home() }.map { it to dueIn(it) }.minByOrNull { it.second }
+        val next = owner.viewCache.keys.filter { it != current && it != home() }
+            .map { it to dueIn(it) }
+            .minWithOrNull(compareBy<Pair<Int, Long>> { it.second }.thenBy { it.first !in owner.viewCache.preparedViews })
         if (next == null || next.second > 0) low = false
         if (next == null || next.second == Long.MAX_VALUE) return
         when {
@@ -180,6 +186,7 @@ internal class KeptViews(private val owner: VitroView) {
     /** In how many ms view [index] may go; [Long.MAX_VALUE]: not by itself. */
     private fun dueIn(index: Int): Long {
         val tree = owner.viewCache[index] ?: return Long.MAX_VALUE
+        if (index in owner.viewCache.preparedViews) return if (low) 0 else Long.MAX_VALUE
         if (low) return 0
         if (index == visited) return Long.MAX_VALUE
         if (holds(tree) || owner.viewCache.overlayFrames[index]?.let(::holds) == true) return Long.MAX_VALUE

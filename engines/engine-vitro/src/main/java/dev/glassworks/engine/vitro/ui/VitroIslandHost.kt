@@ -198,7 +198,12 @@ internal fun VitroView.dropView(index: Int, keepIslands: Boolean) {
 internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> {
     // A view still adding its cards adds none once it's dropped.
     if (scheduler.building?.index == index) scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuild(index)
     viewCache.staleViews -= index
+    viewCache.preparedViews -= index
+    viewCache.preparedBytes.remove(index)
+    viewCache.viewGates.remove(index)
+    viewCache.unfinished.remove(index)
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
@@ -211,8 +216,14 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
+    idlePreparer.stop()
     scheduler.cancelBuild(dropPartial = false)
+    scheduler.forgetStateRebuilds()
     viewCache.staleViews.clear()
+    viewCache.preparedViews.clear()
+    viewCache.preparedBytes.clear()
+    viewCache.viewGates.clear()
+    viewCache.unfinished.clear()
     viewCache.values.forEach { retireIslands(it, keepIslands) }
     viewCache.overlayFrames.values.forEach { retireIslands(it, keepIslands) }
     val dropped = viewCache.values + viewCache.overlayFrames.values

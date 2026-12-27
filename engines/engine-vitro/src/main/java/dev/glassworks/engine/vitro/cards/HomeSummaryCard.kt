@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -116,14 +117,24 @@ class HomeSummaryCardView(ctx: VitroCardContext, private val config: CardConfig)
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        followEnergy()
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (isAttachedToWindow) followEnergy()
+    }
+
+    private fun followEnergy() {
         // A failed card is HA's error card: it reads nothing. Only the energy summary reads the collection, so a home
-        // without one asks Home Assistant for no energy data.
-        if (summary != "energy" || failure != null || energySubscription != null) return
+        // without one asks Home Assistant for no energy data. Hidden views (including prepared ones) wait until shown.
+        if (summary != "energy" || failure != null || !isShown) return stopEnergy()
+        if (energySubscription != null) return
         // HA's controller subscribes once it has `hass.config`: the day's bounds are in its zone. The watcher comes first,
         // then the check, so a config that lands in between still starts it ([startEnergy] starts once).
         if (configWatch == null) {
             configWatch = ctx.session.watchConfig { config ->
-                ctx.main.post { if (isAttachedToWindow && config.has("time_zone")) startEnergy() }
+                ctx.main.post { if (isAttachedToWindow && isShown && config.has("time_zone")) startEnergy() }
             }
         }
         if (ctx.haConfig().has("time_zone")) startEnergy()

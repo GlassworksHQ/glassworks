@@ -116,6 +116,7 @@ class VitroView(
     internal val viewCache = ViewCache()
     internal val keptViews = KeptViews(this)
     internal val typedFields = TypedFields(this)
+    internal val idlePreparer = IdleViewPreparer(this)
     private val androidTheme = AndroidTheme(this) { updateTheme(themeCatalog) }
 
     /**
@@ -560,6 +561,7 @@ class VitroView(
      * rebuilt with the new server's resources before the new dashboard arrives.
      */
     fun resetForServer() {
+        idlePreparer.reset()
         sidebar.reset()
         scheduler.forgetWaits()
         islands.forgetVerdicts()
@@ -737,11 +739,13 @@ class VitroView(
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
         session?.stateDraws?.acted()
+        idlePreparer.onUserActivity()
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) Attention.touched()
+        idlePreparer.onTouch(ev)
         session?.stateDraws?.touched(ev.actionMasked != MotionEvent.ACTION_UP && ev.actionMasked != MotionEvent.ACTION_CANCEL)
         popUps.onTouch(ev)
         dev.glassworks.engine.vitro.cards.MiniGraphTouch.onTouch(ev)
@@ -749,7 +753,7 @@ class VitroView(
     }
 
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
-        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) bottomCover.movedByHand()
+        if (ev.actionMasked == MotionEvent.ACTION_SCROLL) { bottomCover.movedByHand(); idlePreparer.onUserActivity() }
         return super.dispatchGenericMotionEvent(ev)
     }
 
@@ -990,12 +994,6 @@ class VitroView(
     internal fun headerBackground(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int =
         theme.headerSurface()
 
-    /**
-     * Entities a build chose a card's class or size for without their state (it hadn't arrived yet).
-     * Internal so VitroViewRouting.kt can reach it; VitroView owns it.
-     */
-    internal val guessedStates = HashSet<String>()
-
     /** How long a view's first build waits for its first states ([BuildScheduler.holdFirstBuildForStatesMs]). The engine sets it. */
     var holdFirstBuildForStatesMs: Long
         get() = scheduler.holdFirstBuildForStatesMs
@@ -1015,7 +1013,8 @@ class VitroView(
      * ([SlicedBuild]). The page counts it ready then.
      */
     val currentViewBuilt: Boolean
-        get() = scheduler.resourceHold == null && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
+        get() = scheduler.resourceHold == null && viewCache[currentViewIndex] != null &&
+            scheduler.building?.index != currentViewIndex && currentViewIndex !in viewCache.unfinished
 
     /**
      * True when the view on screen has a tree on screen, its cards all added or still being added ([SlicedBuild]):
@@ -1043,6 +1042,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            idlePreparer.onScreenStateChanged()
         }
 
     /**
@@ -1057,6 +1057,7 @@ class VitroView(
             updateIslandsShown()
             updateCardsHidden()
             followPeriodicChecks()
+            idlePreparer.onScreenStateChanged()
         }
 
     /** Whether the panel's screensaver hides the dashboard, whose native cards then wait too. */
@@ -1136,11 +1137,12 @@ class VitroView(
         // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.
         val sectionsView = container as? SectionsViewLayout
         val cull = if (ScrollPath.cull) ViewportCull(scroll).also { scroll.cull = it } else null
+        scroll.setOnScrollChangeListener { _, _, _, _, _ ->
+            cull?.onScrolled()
+            sectionsView?.updateStickyFooter()
+            if (scroll === currentScroll()) idlePreparer.onUserActivity()
+        }
         if (cull != null || sectionsView?.footer != null) {
-            scroll.setOnScrollChangeListener { _, _, _, _, _ ->
-                cull?.onScrolled()
-                sectionsView?.updateStickyFooter()
-            }
             scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
                 cull?.onLayout()
                 sectionsView?.updateStickyFooter()
@@ -1200,9 +1202,11 @@ class VitroView(
         // the loads this view was waiting for, with no notice): build again, taking the loader back.
         val retired = fontsFor?.let { !WebFonts.isConfiguredFor(it.first, it.second) } == true
         if (fontsStale || retired) rebuildForFonts()
+        idlePreparer.onScreenStateChanged()
     }
 
     override fun onDetachedFromWindow() {
+        idlePreparer.stop()
         backdropController.releaseForDetach()
         scheduler.routeLog.invalidate(replan = false)
         surfaceRecovery.detach()

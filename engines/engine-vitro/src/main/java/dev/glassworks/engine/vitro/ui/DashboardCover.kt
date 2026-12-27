@@ -31,6 +31,7 @@ internal class DashboardCover(private val owner: VitroView) {
         this.dark = dark
         onHidden(covered || dark)
         OpenWindows.follow(owner)
+        owner.idlePreparer.onScreenStateChanged()
     }
 
     /** The native cards wait now. */
@@ -47,6 +48,7 @@ internal class DashboardCover(private val owner: VitroView) {
             owner.updateCardsHidden()
             owner.followPeriodicChecks()
         }
+        owner.idlePreparer.onScreenStateChanged()
     }
 }
 

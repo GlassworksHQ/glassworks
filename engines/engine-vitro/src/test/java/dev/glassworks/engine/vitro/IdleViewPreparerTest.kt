@@ -1,0 +1,781 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.content.ComponentCallbacks2
+import android.graphics.Color
+import android.os.SystemClock
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.island.VitroIslandServer
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.theme.ThemeCatalog
+import dev.glassworks.engine.vitro.ui.IdleViewPreparer
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.VitroMetrics
+import dev.glassworks.engine.vitro.ui.VitroSession
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildView
+import dev.glassworks.engine.vitro.ui.resolveViewTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [30], application = Application::class)
+class IdleViewPreparerTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+
+    private fun makeVitro(
+        store: EntityStore,
+        pageUrl: () -> String? = { "${FakeHaServer.BASE}/lovelace/home" },
+        userId: () -> String? = { "alice" },
+        haUser: () -> JSONObject = { JSONObject().put("id", "alice").put("name", "Alice").put("is_admin", true) },
+        memory: () -> IdleViewPreparer.MemorySnapshot = {
+            IdleViewPreparer.MemorySnapshot(
+                availMem = 2_048L shl 20,
+                threshold = 256L shl 20,
+                totalMem = 4_096L shl 20,
+                lowMemory = false,
+            )
+        },
+        fetchHistory: (List<String>, Int, (Map<String, List<HistoryPoint>>) -> Unit) -> Unit = { _, _, done -> done(emptyMap()) },
+        callWs: (JSONObject, (Boolean, Any?, JSONObject?) -> Unit) -> Unit = { _, done -> done(false, null, null) },
+        subscribeWs: (JSONObject, (JSONObject) -> Unit, (JSONObject?) -> Unit) -> () -> Unit = { _, _, _ -> {} },
+        islandServer: VitroIslandServer? = null,
+        openIslandPage: ((String) -> Page?)? = null,
+    ): VitroView {
+        val vv = VitroView(activity, store, Color.BLACK)
+        vv.currentUserId = userId
+        vv.haOrigin = { FakeHaServer.BASE }
+        vv.resourcesList = emptyList()
+        vv.idlePreparer.memoryInfo = memory
+        vv.session = VitroSession(
+            haBase = FakeHaServer.BASE,
+            store = store,
+            accessToken = { FakeHaServer.TOKEN },
+            knownUserId = userId,
+            haUser = haUser,
+            pageUrl = pageUrl,
+            callService = { _, _, _, _ -> },
+            callWs = callWs,
+            navigate = { path -> vv.navigateToView(path.substringAfterLast('/')) },
+            openMoreInfo = {},
+            fetchHistory = fetchHistory,
+            subscribeTemplate = { _, _ -> {} },
+            subscribeWs = subscribeWs,
+            islandServer = islandServer,
+            openIslandPage = openIslandPage,
+        )
+        activity.setContentView(vv, FrameLayout.LayoutParams(1024, 600))
+        vv.measure(
+            View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
+        )
+        vv.layout(0, 0, 1024, 600)
+        return vv
+    }
+
+    private fun navButton(name: String, path: String): JSONObject =
+        JSONObject()
+            .put("type", "button")
+            .put("name", name)
+            .put("tap_action", JSONObject().put("action", "navigate").put("navigation_path", path))
+
+    private fun markdownCard(title: String): JSONObject =
+        JSONObject().put("type", "markdown").put("title", title).put("content", "Body for $title")
+
+    private fun masonryView(path: String, title: String, cards: List<JSONObject>, extra: JSONObject.() -> Unit = {}): JSONObject {
+        val arr = JSONArray()
+        cards.forEach { arr.put(it) }
+        return JSONObject().put("path", path).put("title", title).put("type", "masonry").put("cards", arr).apply(extra)
+    }
+
+    private fun dashboard(views: List<JSONObject>) = LovelaceParser.parseDashboard(
+        JSONObject().put("views", JSONArray().apply { views.forEach { put(it) } }),
+    )
+
+    private fun collectTexts(v: View, out: MutableList<String> = ArrayList()): List<String> {
+        if (v is TextView && v.text != null) out += v.text.toString()
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) collectTexts(v.getChildAt(i), out)
+        }
+        return out
+    }
+
+    private fun findFirstEditText(v: View): EditText? {
+        if (v is EditText) return v
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) findFirstEditText(v.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    private fun findScrollView(v: View): ScrollView? {
+        if (v is ScrollView) return v
+        if (v is ViewGroup) {
+            for (i in 0 until v.childCount) findScrollView(v.getChildAt(i))?.let { return it }
+        }
+        return null
+    }
+
+    private fun idleMs(ms: Long) {
+        ShadowLooper.idleMainLooper(ms, TimeUnit.MILLISECONDS)
+    }
+
+    // ---- 1. Idle timing, immediate pause on input, resume & promotion ----
+
+    @Test fun waitsTwoSecondsBeforePreparingAndDoesNotAffectCurrentView() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val metrics = ArrayList<VitroMetrics>()
+        val selected = ArrayList<String>()
+        val themes = ArrayList<String>()
+        vv.onMetrics = { metrics += it }
+        vv.onViewSelected = { selected += (it.path ?: it.title) }
+        vv.onThemeResolved = { themes += it.name }
+
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Rooms", "/lovelace/rooms"))),
+                masonryView("rooms", "Rooms", listOf(markdownCard("Kitchen"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(50)
+        assertEquals(1, metrics.size)
+        assertEquals(listOf("home"), selected)
+        assertEquals(1, themes.size)
+        val initialFont = VitroFonts.family
+        assertNull(vv.viewCache[1])
+
+        // Still nothing before IDLE_DELAY_MS (2,000 ms).
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS - 100)
+        assertNull(vv.viewCache[1])
+
+        // Once 2 s elapses, view 1 is prepared and pre-laid-out off-screen without touching history/selection/metrics/font/theme.
+        idleMs(200)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertEquals(View.GONE, vv.viewCache[1]?.visibility)
+        assertTrue("Prepared view must be pre-measured/laid out while GONE", (vv.viewCache[1]?.width ?: 0) > 0)
+        assertEquals(0, vv.currentViewIndex)
+        assertTrue(vv.viewBackStack.isEmpty())
+        assertEquals(1, metrics.size)
+        assertEquals(listOf("home"), selected)
+        assertEquals(1, themes.size)
+        assertEquals(initialFont, VitroFonts.family)
+
+        // Opening the prepared view shows it immediately and fires metrics/selection once.
+        vv.navigateToView("rooms")
+        idleMs(50)
+        assertEquals(1, vv.currentViewIndex)
+        assertFalse(1 in vv.viewCache.preparedViews)
+        assertEquals(View.VISIBLE, vv.viewCache[1]?.visibility)
+        assertEquals(2, metrics.size)
+        assertTrue(metrics.last().cacheHit)
+        assertEquals(listOf("home", "rooms"), selected)
+        assertEquals(listOf(0), vv.viewBackStack.toList())
+    }
+
+    @Test fun touchAndScrollPauseOffscreenSlicesImmediatelyAndResumeAfterIdle() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 5L; clock }
+        val pendingSlices = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pendingSlices.addLast(task)
+            val cancel = { pendingSlices.remove(task); Unit }
+            cancel
+        }
+
+        val cards = (1..20).map { markdownCard("Item $it") }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Heavy", "/lovelace/heavy"))),
+                masonryView("heavy", "Heavy", cards),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+
+        // After 2 s idle, view 1 begins slicing off-screen and leaves remaining steps in unfinished.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertTrue(1 in vv.viewCache.unfinished)
+        assertNotNull(vv.scheduler.building)
+        val stepsBeforeTouch = vv.viewCache.unfinished[1]!!.steps.size
+        assertTrue("Expected unfinished steps during sliced prep", stepsBeforeTouch > 0)
+
+        // Finger down immediately pauses off-screen slicing and cancels pending slice callbacks.
+        val down = MotionEvent.obtain(100L, 100L, MotionEvent.ACTION_DOWN, 50f, 50f, 0)
+        vv.dispatchTouchEvent(down)
+        down.recycle()
+        assertNull("Off-screen build must pause immediately on ACTION_DOWN", vv.scheduler.building)
+        assertTrue("Pending slice callback must be cancelled on touch", pendingSlices.isEmpty())
+        assertEquals(stepsBeforeTouch, vv.viewCache.unfinished[1]!!.steps.size)
+
+        // While finger is down, advancing time does NOT resume preparation.
+        idleMs(5_000)
+        assertNull(vv.scheduler.building)
+        assertEquals(stepsBeforeTouch, vv.viewCache.unfinished[1]!!.steps.size)
+
+        // Finger up schedules a fresh 2 s idle countdown.
+        val up = MotionEvent.obtain(100L, 200L, MotionEvent.ACTION_UP, 50f, 50f, 0)
+        vv.dispatchTouchEvent(up)
+        up.recycle()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS - 200)
+        assertNull(vv.scheduler.building)
+
+        // Scroll activity resets the countdown again.
+        vv.idlePreparer.onUserActivity()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS - 200)
+        assertNull(vv.scheduler.building)
+
+        // Once 2 s passes cleanly, the SAME unfinished view resumes and finishes all remaining cards.
+        val sameRoot = vv.viewCache[1]
+        idleMs(300)
+        assertNotNull(vv.scheduler.building)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        assertSame(sameRoot, vv.viewCache[1])
+        assertNull(vv.viewCache.unfinished[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertTrue(collectTexts(vv.viewCache[1]!!).contains("Item 20"))
+    }
+
+    // ---- 2. Candidate ordering (links by frequency -> reading order -> neighbor tabs -> others) ----
+
+    @Test fun preparesLinkedViewsByOpenFrequencyThenReadingOrderThenNeighborsThenOthers() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val dash = dashboard(
+            listOf(
+                masonryView(
+                    "home",
+                    "Home",
+                    listOf(
+                        navButton("Sub B", "/lovelace/sub-b"),
+                        navButton("Sub A", "/lovelace/sub-a"),
+                    ),
+                ),
+                masonryView("tab1", "Tab 1", listOf(markdownCard("Tab 1"))),
+                masonryView("tab2", "Tab 2", listOf(markdownCard("Tab 2"))),
+                masonryView("sub-a", "Sub A", listOf(markdownCard("Sub A"))) { put("subview", true) },
+                masonryView("sub-b", "Sub B", listOf(markdownCard("Sub B"))) { put("subview", true) },
+                masonryView("sub-c", "Sub C", listOf(markdownCard("Sub C"))) { put("subview", true) },
+            ),
+        )
+        vv.setDashboard(dash, null)
+
+        // Fresh start (all open counts 0): linked reading order (4, 3), then neighbor tabs (1, 2), then unlinked subview (5).
+        assertEquals(listOf(4, 3, 1, 2, 5), vv.idlePreparer.rankedCandidates(dash).map { it.index })
+
+        // Open Sub A (index 3) twice -> Sub A outranks Sub B on Home.
+        vv.idlePreparer.onNavigate(3, inPlace = false)
+        vv.idlePreparer.onNavigate(3, inPlace = false)
+        assertEquals(listOf(3, 4, 1, 2, 5), vv.idlePreparer.rankedCandidates(dash).map { it.index })
+    }
+
+    // ---- 3. Memory budget, RAM tiers, low-memory priority & cooldown ----
+
+    @Test fun respectsMemoryHeadroomAndDeviceRamCaps() {
+        val store = EntityStore()
+        var snap = IdleViewPreparer.MemorySnapshot(
+            availMem = 2_048L shl 20,
+            threshold = 256L shl 20,
+            totalMem = 4_096L shl 20,
+            lowMemory = false,
+        )
+        val vv = makeVitro(store, memory = { snap })
+        val views = (0..6).map { i -> masonryView("v$i", "View $i", listOf(markdownCard("Card $i"))) }
+        vv.setDashboard(dashboard(views), null)
+
+        // High RAM (4 GB): cap 4 views / 90 MB.
+        val hi = vv.idlePreparer.currentBudget()
+        assertEquals(IdleViewPreparer.DEFAULT_MAX_VIEWS, hi.maxViews)
+        assertEquals(IdleViewPreparer.DEFAULT_CAP_BYTES, hi.maxBytes)
+
+        // 1 GB class (Aqara S1 Plus): cap 2 views / 32 MB.
+        snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
+        val lo = vv.idlePreparer.currentBudget()
+        assertEquals(IdleViewPreparer.LOW_RAM_MAX_VIEWS, lo.maxViews)
+        assertEquals(IdleViewPreparer.LOW_RAM_CAP_BYTES, lo.maxBytes)
+
+        // 2 GB class: cap 3 views / 64 MB.
+        snap = IdleViewPreparer.MemorySnapshot(800L shl 20, 128L shl 20, 2_048L shl 20, lowMemory = false)
+        val mid = vv.idlePreparer.currentBudget()
+        assertEquals(IdleViewPreparer.MID_RAM_MAX_VIEWS, mid.maxViews)
+        assertEquals(IdleViewPreparer.MID_RAM_CAP_BYTES, mid.maxBytes)
+
+        // Tight headroom: quarter < MIN_VIEW_BYTES -> 0 views.
+        snap = IdleViewPreparer.MemorySnapshot(72L shl 20, 64L shl 20, 2_048L shl 20, lowMemory = false)
+        assertEquals(0, vv.idlePreparer.currentBudget().maxViews)
+
+        // lowMemory flag -> 0 views.
+        snap = IdleViewPreparer.MemorySnapshot(1_024L shl 20, 64L shl 20, 4_096L shl 20, lowMemory = true)
+        assertEquals(0, vv.idlePreparer.currentBudget().maxViews)
+
+        // Verify low-RAM panel prepares at most 2 views after idle.
+        snap = IdleViewPreparer.MemorySnapshot(512L shl 20, 64L shl 20, 1_024L shl 20, lowMemory = false)
+        vv.idlePreparer.onViewFinished(0)
+        idleMs(5_000)
+        assertEquals(2, vv.viewCache.preparedViews.size)
+    }
+
+    @Test fun lowMemoryDropsPreparedViewsFirstAndEnforcesCooldown() {
+        val store = EntityStore()
+        var nowMs = 1_000L
+        val vv = makeVitro(store)
+        vv.idlePreparer.clock = { nowMs }
+        val views = (0..4).map { i -> masonryView("v$i", "View $i", listOf(markdownCard("Card $i"))) }
+        vv.setDashboard(dashboard(views), null)
+
+        // Visit view 1 so view 1 is visited, then return to view 0.
+        vv.navigateToView("v1")
+        vv.navigateToView("v0")
+        idleMs(5_000)
+        assertTrue(2 in vv.viewCache.preparedViews)
+        assertTrue(1 in vv.viewCache && 1 !in vv.viewCache.preparedViews)
+
+        // Low memory triggers cooldown and drops prepared views before visited ones.
+        vv.mainHandler.post {
+            @Suppress("DEPRECATION")
+            vv.keptViews.lowMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        }
+        repeat(5) { ShadowLooper.idleMainLooper() }
+        assertTrue("Prepared views must be dropped under low memory", vv.viewCache.preparedViews.isEmpty())
+        assertEquals(0, vv.idlePreparer.currentBudget().maxViews)
+
+        // Within 30-minute cooldown, idle does not prepare anything.
+        nowMs += IdleViewPreparer.LOW_MEMORY_COOLDOWN_MS - 1_000L
+        vv.idlePreparer.onViewFinished(0)
+        idleMs(5_000)
+        assertTrue(vv.viewCache.preparedViews.isEmpty())
+
+        // After 30 minutes, preparation resumes.
+        nowMs += 2_000L
+        vv.idlePreparer.onViewFinished(0)
+        idleMs(5_000)
+        assertTrue(vv.viewCache.preparedViews.isNotEmpty())
+    }
+
+    @Test fun evictsUnlinkedPreparedViewNeverVisitedToPrepareDirectLink() {
+        val store = EntityStore()
+        // Cap at 1 prepared view via headroom (quarter = 6 MiB, fits 1 view of >= 4 MiB).
+        val vv = makeVitro(
+            store,
+            memory = { IdleViewPreparer.MemorySnapshot(88L shl 20, 64L shl 20, 4_096L shl 20, lowMemory = false) },
+        )
+        val dash = dashboard(
+            listOf(
+                masonryView("v0", "V0", listOf(markdownCard("V0"))),
+                masonryView("v1", "V1", listOf(markdownCard("V1"))),
+                masonryView("v2", "V2", listOf(navButton("Go V4", "/lovelace/v4"))),
+                masonryView("v3", "V3", listOf(markdownCard("V3"))),
+                masonryView("v4", "V4", listOf(markdownCard("V4"))) { put("subview", true) },
+            ),
+        )
+        vv.setDashboard(dash, null)
+        // On v0, idle prepares neighbor tab v1 (filling the 1-view prepared cap).
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertEquals(setOf(1), vv.viewCache.preparedViews)
+
+        // Navigate to v2 (which directly links to subview v4). v0 is visited; v1 is still an unshown prepared view (tier 1).
+        vv.navigateToView("v2")
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertTrue("Direct link v4 (tier 0) must be prepared", 4 in vv.viewCache.preparedViews)
+        assertFalse("Lower-priority prepared v1 (tier 1) must be evicted for tier-0 link", 1 in vv.viewCache)
+        assertTrue("Visited v0 must never be evicted for a prepared view", 0 in vv.viewCache && 0 !in vv.viewCache.preparedViews)
+    }
+
+    // ---- 4. Screen/cover/sheet gating & exclusions ----
+
+    @Test fun doesNotPrepareWhenScreenOffCoveredFallbackOrSheetOpen() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sub", "/lovelace/sub"))),
+                masonryView("sub", "Sub", listOf(markdownCard("Sub"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+
+        // Screen off / activity behind.
+        vv.activityShown = false
+        idleMs(5_000)
+        assertNull(vv.viewCache[1])
+
+        // Screensaver covering dashboard.
+        vv.activityShown = true
+        vv.cover.set(true)
+        idleMs(5_000)
+        assertNull(vv.viewCache[1])
+
+        // Fallback shown (dashboardShown = false).
+        vv.cover.set(false)
+        vv.dashboardShown = false
+        idleMs(5_000)
+        assertNull(vv.viewCache[1])
+
+        // Back on screen -> prepares after 2 s.
+        vv.dashboardShown = true
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 200)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+    }
+
+    @Test fun excludesHiddenViewsWebCardsFallbackHashesQueriesOtherDashboardsAndMissingStates() {
+        val store = EntityStore()
+        store.putLocal(EntityState("light.ready", "on", emptyMap()))
+        val vv = makeVitro(store)
+        vv.holdFirstBuildForStatesMs = 5_000L
+        vv.onWebView = { _, _ -> }
+
+        val dash = dashboard(
+            listOf(
+                masonryView(
+                    "home",
+                    "Home",
+                    listOf(
+                        navButton("OtherDash", "/other-dash/home"),
+                        navButton("Query", "/lovelace/good?tab=1"),
+                        navButton("Hidden", "/lovelace/hidden"),
+                        navButton("Web", "/lovelace/web"),
+                        navButton("Iframe", "/lovelace/frame"),
+                        navButton("Missing", "/lovelace/missing"),
+                        navButton("Fallback", "/lovelace/fallback"),
+                        navButton("Good", "/lovelace/good"),
+                    ),
+                ),
+                masonryView("hidden", "Hidden", listOf(markdownCard("Secret"))) {
+                    put("visible", JSONArray().put(JSONObject().put("user", "bob")))
+                },
+                masonryView("web", "Web", listOf(JSONObject().put("type", "custom:unknown-widget"))),
+                masonryView("frame", "Frame", listOf(JSONObject().put("type", "iframe").put("url", "https://example.com"))),
+                masonryView("missing", "Missing", listOf(JSONObject().put("type", "tile").put("entity", "light.not_arrived"))),
+                masonryView("fallback", "Fallback", listOf(navButton("StrayPopUp", "#living"))),
+                masonryView("good", "Good", listOf(JSONObject().put("type", "tile").put("entity", "light.ready"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(5_000)
+
+        assertNull("Hidden view must not be prepared", vv.viewCache[1])
+        assertNull("Web-card view must not be prepared", vv.viewCache[2])
+        assertNull("Iframe view must not be prepared", vv.viewCache[3])
+        assertNull("View waiting for missing states must not be prepared", vv.viewCache[4])
+        assertNull("Frontend-fallback view must not be prepared", vv.viewCache[5])
+        assertNotNull("Eligible native view must be prepared", vv.viewCache[6])
+        assertTrue(6 in vv.viewCache.preparedViews)
+    }
+
+    // ---- 5. Hidden-card fetch & subscription holds ----
+
+    @Test fun preparedViewHoldsMiniGraphHistoryAndAdminAndAlarmSubscriptionsUntilShown() {
+        val store = EntityStore()
+        store.putLocal(EntityState("sensor.temp", "21.5", emptyMap()))
+        store.putLocal(EntityState("alarm_control_panel.home", "disarmed", mapOf("code_format" to "number")))
+        val historyCalls = ArrayList<List<String>>()
+        val wsCalls = ArrayList<String>()
+        val wsSubs = ArrayList<String>()
+
+        val vv = makeVitro(
+            store,
+            fetchHistory = { ids, _, done -> historyCalls += ids; done(emptyMap()) },
+            callWs = { msg, done -> wsCalls += msg.optString("type"); done(false, null, null) },
+            subscribeWs = { msg, _, _ -> wsSubs += msg.optString("type"); {} },
+        )
+
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Data", "/lovelace/data"))),
+                masonryView(
+                    "data",
+                    "Data",
+                    listOf(
+                        JSONObject().put("type", "custom:mini-graph-card").put("entities", JSONArray().put("sensor.temp")),
+                        JSONObject().put("type", "updates"),
+                        JSONObject().put("type", "repairs"),
+                        JSONObject().put("type", "alarm-panel").put("entity", "alarm_control_panel.home"),
+                    ),
+                ),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+
+        // View 1 is prepared off-screen, yet ZERO history fetches or WS calls/subscriptions ran while hidden!
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertTrue("Expected 0 history fetches while hidden, got $historyCalls", historyCalls.isEmpty())
+        assertTrue("Expected 0 WS calls while hidden, got $wsCalls", wsCalls.isEmpty())
+        assertTrue("Expected 0 WS subscriptions while hidden, got $wsSubs", wsSubs.isEmpty())
+
+        // Opening the prepared view opens its view gate and triggers all held fetches/subscriptions!
+        vv.navigateToView("data")
+        idleMs(200)
+        assertTrue("Mini-graph must fetch history on first show", historyCalls.any { "sensor.temp" in it })
+        assertTrue("Admin repairs must fetch on first show", "repairs/list_issues" in wsCalls)
+        assertTrue("Admin updates must subscribe on first show", "render_template" in wsSubs)
+        assertTrue("Alarm panel must query default code on first show", "config/entity_registry/get" in wsCalls)
+    }
+
+    // ---- 6. Zero CPU / callbacks at rest (1 hour) ----
+
+    @Test fun zeroWorkAtRestForOneHourAfterAllEligibleViewsPrepared() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sub", "/lovelace/sub"))),
+                masonryView("sub", "Sub", listOf(markdownCard("Sub"))),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertFalse("No idle timer should remain scheduled once done", vv.idlePreparer.isScheduled)
+        assertNull(vv.scheduler.building)
+
+        val ticksBefore = vv.idlePreparer.ticksRun
+        val chunksBefore = vv.scheduler.chunksRun
+        idleMs(60 * 60_000L)
+        assertEquals("Zero idle ticks during 1 hour at rest", ticksBefore, vv.idlePreparer.ticksRun)
+        assertEquals("Zero build slices during 1 hour at rest", chunksBefore, vv.scheduler.chunksRun)
+        assertNotNull("Prepared view stays ready after 1 hour at rest", vv.viewCache[1])
+    }
+
+    // ---- 7. Astra's 5 off-screen build invariants ----
+
+    @Test fun unfinishedOffscreenBuildFinishesLowerCardsWhenOpened() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 5L; clock }
+        val pendingSlices = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pendingSlices.addLast(task)
+            val cancel = { pendingSlices.remove(task); Unit }
+            cancel
+        }
+
+        val cards = (1..20).map { markdownCard("Card $it") }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Long", "/lovelace/long"))),
+                masonryView("long", "Long", cards),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+
+        // Start off-screen preparation, pause after 1 slice while lower cards remain in ViewCache.unfinished.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.unfinished)
+        val builtRoot = vv.viewCache[1]!!
+
+        // Open the partially prepared view: it promotes first screen and finishes all 20 cards.
+        vv.navigateToView("long")
+        while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
+        idleMs(50)
+        assertSame(builtRoot, vv.viewCache[1])
+        assertNull(vv.viewCache.unfinished[1])
+        val texts = collectTexts(builtRoot)
+        assertTrue("First card must be present", texts.contains("Card 1"))
+        assertTrue("Last lower card must be built after promotion", texts.contains("Card 20"))
+    }
+
+    @Test fun trimViewCacheNeverEvictsVisitedOrVisibleViewsForPreparedView() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        val views = (0..5).map { i -> masonryView("v$i", "View $i", listOf(markdownCard("Card $i"))) }
+        vv.setDashboard(dashboard(views), null)
+
+        // Visit 3 views (filling MAX_CACHED_VIEWS = 3).
+        vv.navigateToView("v1")
+        vv.navigateToView("v2")
+        assertEquals(setOf(0, 1, 2), vv.viewCache.keys.toSet())
+
+        // Idle prepares v3, v4, v5 — none of the 3 visited views (0, 1, 2) may be evicted!
+        idleMs(5_000)
+        assertTrue(0 in vv.viewCache)
+        assertTrue(1 in vv.viewCache)
+        assertTrue(2 in vv.viewCache)
+        assertTrue(3 in vv.viewCache.preparedViews)
+        assertTrue(4 in vv.viewCache.preparedViews)
+    }
+
+    @Test fun preparedViewRestoresDroppedScrollAndDraftsOnShowNotWhileHidden() {
+        val store = EntityStore()
+        store.putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 1)))
+        val vv = makeVitro(store)
+        val cards = listOf(
+            JSONObject().put("type", "todo-list").put("entity", "todo.shopping"),
+        ) + (1..20).map { markdownCard("Row $it") }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(markdownCard("Home"))),
+                masonryView("form", "Form", cards),
+            ),
+        )
+        vv.setDashboard(dash, null)
+
+        // Visit form, type draft and scroll, leave, then drop it via KeptViews.
+        vv.navigateToView("form")
+        idleMs(100)
+        val formRoot = vv.viewCache[1]!!
+        findFirstEditText(formRoot)!!.setText("unsent note")
+        val scroll = findScrollView(formRoot)!!
+        scroll.scrollTo(0, 320)
+        val expectedScroll = scroll.scrollY
+        assertTrue("Expected non-zero scroll before drop", expectedScroll > 0)
+        vv.navigateToView("home")
+        vv.keptViews.drop(1)
+        idleMs(100)
+        assertNull(vv.viewCache[1])
+        assertEquals(expectedScroll, vv.viewCache.droppedScrolls["form"])
+        assertTrue(vv.viewCache.droppedDrafts["form"]?.values?.contains("unsent note") == true)
+
+        // Wait for idle prep + > 5 s hidden: dropped scroll and drafts must NOT be consumed while hidden!
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 6_000L)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertEquals(expectedScroll, vv.viewCache.droppedScrolls["form"])
+        assertTrue(vv.viewCache.droppedDrafts["form"]?.values?.contains("unsent note") == true)
+
+        // Now open the prepared view: draft restores immediately on show and droppedScrolls is consumed!
+        vv.navigateToView("form")
+        idleMs(100)
+        val newRoot = vv.viewCache[1]!!
+        assertEquals("unsent note", findFirstEditText(newRoot)!!.text.toString())
+        assertNull(vv.viewCache.droppedScrolls["form"])
+        assertNull(vv.viewCache.droppedDrafts["form"])
+    }
+
+    @Test fun offscreenBuildGuessedStatesDoNotInterfereWithVisibleView() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        fun sectionsView(path: String, title: String, card: JSONObject): JSONObject =
+            JSONObject().put("path", path).put("title", title).put("type", "sections")
+                .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", JSONArray().put(card))))
+        val dash = dashboard(
+            listOf(
+                sectionsView("home", "Home", JSONObject().put("type", "tile").put("entity", "light.home_only")),
+                sectionsView("sub", "Sub", JSONObject().put("type", "tile").put("entity", "light.sub_only")),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 500)
+        assertNotNull(vv.viewCache[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+
+        val homeRootBefore = vv.viewCache[0]
+        val subRootBefore = vv.viewCache[1]
+
+        // When home's guessed entity lands, home rebuilds cleanly (its state rebuild wasn't wiped by sub's build).
+        store.putLocal(EntityState("light.home_only", "on", emptyMap()))
+        idleMs(100)
+        assertTrue("Home view must rebuild when its own guessed entity lands", vv.viewCache[0] !== homeRootBefore)
+
+        // When sub's guessed entity lands, sub rebuilds too (its per-build guessedStates registered when finished).
+        store.putLocal(EntityState("light.sub_only", "on", emptyMap()))
+        idleMs(100)
+        assertTrue("Sub view must rebuild when its own guessed entity lands", vv.viewCache[1] !== subRootBefore)
+    }
+
+    @Test fun offscreenIframeStaysPausedAndPooledIslandsClose() {
+        val store = EntityStore()
+        val server = VitroIslandServer(haBase = { FakeHaServer.BASE }, accessToken = { FakeHaServer.TOKEN })
+        server.ensureStarted()
+        val activePages = ArrayList<Pair<String, Boolean>>()
+        val closedPages = ArrayList<String>()
+        var pageSeq = 0
+        try {
+            val vv = makeVitro(
+                store,
+                islandServer = server,
+                openIslandPage = { url ->
+                    val id = "page-${++pageSeq}"
+                    object : Page {
+                        override val view: View = View(activity)
+                        override fun load(url: String) {}
+                        override fun reload() {}
+                        override fun goBack() {}
+                        override fun restart() {}
+                        override fun post(message: JSONObject) {}
+                        override fun setActive(active: Boolean) { activePages += id to active }
+                        override fun close() { closedPages += id }
+                    }
+                },
+            )
+            val dash = dashboard(
+                listOf(
+                    masonryView("home", "Home", listOf(markdownCard("Home"))),
+                    masonryView("frame", "Frame", listOf(JSONObject().put("type", "iframe").put("url", "https://example.com"))),
+                ),
+            )
+            vv.setDashboard(dash, null)
+            idleMs(50)
+
+            // Directly invoke buildView off-screen on the iframe view (as shared off-screen build infrastructure):
+            val theme = vv.resolveViewTheme(dash.views[1])
+            val built = vv.buildView(1, dash.views[1], theme)
+            assertNotNull(built)
+            assertTrue(1 in vv.viewCache.preparedViews)
+            assertEquals("Off-screen iframe must be paused (setActive(false))", false, activePages.last().second)
+
+            // Rebuilding off-screen without the iframe closes the pooled page immediately.
+            val noIframe = masonryView("frame", "Frame", listOf(markdownCard("Plain")))
+            val replacedDash = dashboard(
+                listOf(
+                    masonryView("home", "Home", listOf(markdownCard("Home"))),
+                    noIframe,
+                ),
+            )
+            vv.buildView(1, replacedDash.views[1], vv.resolveViewTheme(replacedDash.views[1]))
+            assertEquals("Pooled island page must close after off-screen rebuild", listOf("page-1"), closedPages)
+
+            // Rebuild with iframe off-screen again and open it: it becomes active on first show.
+            vv.buildView(1, dash.views[1], theme)
+            assertEquals(false, activePages.last().second)
+            vv.navigateToView("frame")
+            idleMs(50)
+            assertEquals("Shown iframe must become active (setActive(true))", true, activePages.last().second)
+        } finally {
+            server.stop()
+        }
+    }
+
+    private fun assertSame(expected: Any?, actual: Any?) {
+        assertTrue("Expected same instance", expected === actual)
+    }
+}

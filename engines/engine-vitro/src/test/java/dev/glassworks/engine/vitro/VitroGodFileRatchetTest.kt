@@ -299,7 +299,6 @@ class VitroGodFileRatchetTest {
             "viewBackStack" to "the views Back returns to; VitroViewRouting.kt and VitroViewBuilders.kt push and pop it",
             "periodicChecks" to "the cards' `time` and `user` visibility re-checks; VitroPeriodicChecks.kt adds them",
             "checkBoundaries" to "the off-minute seconds of those checks; VitroPeriodicChecks.kt adds them",
-            "guessedStates" to "entities a build guessed without their state; VitroViewRouting.kt reads them",
         )
     }
 }
