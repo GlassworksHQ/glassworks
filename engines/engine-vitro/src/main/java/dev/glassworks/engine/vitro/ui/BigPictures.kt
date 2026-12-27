@@ -31,7 +31,14 @@ internal class BigPictures(private val limit: Long) {
      * [stuck]: there was no memory for its small copy, so it gives no way to another ([keep]). [dim]: has it give up its full color, null for one
      * that can't, and not before [dimAfter].
      */
-    private class Hold(val bitmap: Bitmap, val stuck: Boolean = false, val dim: (() -> Unit)? = null, val dimAfter: Long = 0, val letGo: () -> Unit) {
+    private class Hold(
+        val bitmap: Bitmap,
+        val stuck: Boolean = false,
+        val dim: (() -> Unit)? = null,
+        val dimAfter: Long = 0,
+        val key: String? = null,
+        val letGo: () -> Unit,
+    ) {
         /** Count the saving in admission decisions only. The original still counts in [used]. */
         var dimming = false
 
@@ -41,8 +48,12 @@ internal class BigPictures(private val limit: Long) {
         val bytes: Long get() = if (going) 0 else bitmap.allocationByteCount.toLong() / if (dimming) 2 else 1
     }
 
+    private class Reservation(val key: String?, val bytes: Long)
+
     private val holds = LinkedHashMap<SizedPicture, Hold>()
     private val waiting = LinkedHashSet<SizedPicture>()
+    /** In-flight full-color (ARGB_8888) byte reservations, deduplicated by picture key so shared URLs count once. */
+    private val reserved = LinkedHashMap<SizedPicture, Reservation>()
     private val main = Handler(Looper.getMainLooper())
     private val retry = Runnable { soon() }
 
@@ -111,8 +122,10 @@ internal class BigPictures(private val limit: Long) {
      * if that isn't enough, others sent back to a small copy ([letGo]) if they're farther off.
      * False: it's the farthest itself, or everything's on screen and there's no room.
      */
-    fun hold(owner: SizedPicture, bitmap: Bitmap, dim: (() -> Unit)? = null, letGo: () -> Unit): Boolean {
+    fun hold(owner: SizedPicture, bitmap: Bitmap, dim: (() -> Unit)? = null, key: String? = null, letGo: () -> Unit): Boolean {
         VitroThreads.assertMain("BigPictures.hold")
+        reserved.remove(owner)
+        reserved.keys.removeAll { !it.view.isAttachedToWindow }
         holds.keys.removeAll { !it.view.isAttachedToWindow && it !== owner }
         waiting.removeAll { !it.view.isAttachedToWindow }
         dull.removeAll { it !in holds }
@@ -125,7 +138,7 @@ internal class BigPictures(private val limit: Long) {
         }
         holds.remove(owner)
         dull -= owner
-        holds[owner] = Hold(bitmap, dim = dim, letGo = letGo)
+        holds[owner] = Hold(bitmap, dim = dim, key = key, letGo = letGo)
         // Evicting another card won't free a copy already on its way out.
         while (total(holds.values) > limit) {
             if (dimOne()) continue
@@ -186,7 +199,7 @@ internal class BigPictures(private val limit: Long) {
         // One whose box isn't known now waits for the next time.
         for (owner in near) {
             val copy = holds.getValue(owner).bitmap
-            if (!roomFor(copy)) continue
+            if (!roomFor(owner, copy)) continue
             reading = owner
             if (owner.readAgain { full -> brightened(owner, copy, full) }) return
             reading = null
@@ -195,7 +208,7 @@ internal class BigPictures(private val limit: Long) {
     }
 
     /** Whether [copy], in 16 bits, may give way to one in full color: that takes as much again. */
-    private fun roomFor(copy: Bitmap) = used + cost(copy.allocationByteCount.toLong()) <= limit
+    private fun roomFor(owner: SizedPicture, copy: Bitmap) = used + reservedCost(owner) + cost(copy.allocationByteCount.toLong()) <= limit
 
     /** [full] is there for [owner], null when it didn't come: it goes to all that show [copy] at once, as they share one picture, not two for a while. */
     private fun brightened(owner: SizedPicture, copy: Bitmap, full: Bitmap?) {
@@ -237,11 +250,52 @@ internal class BigPictures(private val limit: Long) {
         for (owner in leaving.keys) holds.remove(owner)?.letGo?.invoke()
     }
 
-    /** Whether [owner] may decode a sharp picture of [fullBytes] in full color (ARGB_8888) without forcing others to dim or shrink. */
-    fun wantsFull(owner: SizedPicture, fullBytes: Long): Boolean {
-        if (tight || releasing) return false
-        val other = holds.filter { (it, _) -> it !== owner && it.view.isAttachedToWindow }.values
-        return total(other) + cost(fullBytes) <= limit
+    private fun reservedCost(excluding: SizedPicture? = null, heldKeys: Set<String> = emptySet(), extraKey: String? = null, extraBytes: Long = 0L): Long {
+        reserved.keys.removeAll { !it.view.isAttachedToWindow }
+        var anonymous = 0L
+        val byKey = HashMap<String, Long>()
+        fun add(key: String?, bytes: Long) {
+            if (bytes <= 0L) return
+            if (key != null && key in heldKeys) return
+            if (key == null) anonymous += bytes else byKey[key] = maxOf(byKey[key] ?: 0L, bytes)
+        }
+        for ((owner, res) in reserved) if (owner !== excluding) add(res.key, res.bytes)
+        add(extraKey, extraBytes)
+        return cost(anonymous) + byKey.values.sumOf(::cost)
+    }
+
+    /** Read-only check: whether [fullBytes] fits in full color alongside currently held and in-flight reserved pictures. */
+    fun canTakeFull(owner: SizedPicture, key: String?, fullBytes: Long): Boolean {
+        if (tight || releasing || !owner.view.isAttachedToWindow) return false
+        val away = owner.away()
+        val sizes = HashMap<Bitmap, Long>()
+        val heldKeys = HashSet<String>()
+        for ((it, hold) in holds) {
+            if (it === owner || !it.view.isAttachedToWindow) continue
+            // A visible picture may dim an off-screen dimmable one (same priority as hold()); prefetch leaves all full.
+            val bytes = if (away == 0 && !hold.stuck && it.away() > 0 && hold.canDim) hold.bytes / 2 else hold.bytes
+            sizes[hold.bitmap] = maxOf(sizes[hold.bitmap] ?: 0L, bytes)
+            if (hold.bitmap.config == Bitmap.Config.ARGB_8888 && !hold.dimming && bytes == hold.bytes && hold.key != null) {
+                heldKeys += hold.key
+            }
+        }
+        return sizes.values.sumOf(::cost) + reservedCost(owner, heldKeys, key, fullBytes) <= limit
+    }
+
+    /** Whether [owner] already has an in-flight full-color reservation. */
+    fun isReserved(owner: SizedPicture): Boolean = owner in reserved
+
+    /** Reserves [fullBytes] for an in-flight full-color load of [owner]; false when held + reserved pictures leave no room. */
+    fun reserveFull(owner: SizedPicture, key: String?, fullBytes: Long): Boolean {
+        reserved.remove(owner)
+        if (!canTakeFull(owner, key, fullBytes)) return false
+        reserved[owner] = Reservation(key, fullBytes)
+        return true
+    }
+
+    /** Releases any pending full-color reservation for [owner] (delivery, failure, or cancellation). */
+    fun releaseFull(owner: SizedPicture) {
+        if (reserved.remove(owner) != null && waiting.isNotEmpty()) soon()
     }
 
     /**
@@ -265,11 +319,12 @@ internal class BigPictures(private val limit: Long) {
 
     fun drop(owner: SizedPicture) {
         val had = holds.remove(owner)
+        val hadReserved = reserved.remove(owner) != null
         waiting -= owner
         dull -= owner
         if (reading === owner) reading = null
         listen()
-        if (had != null && waiting.isNotEmpty()) soon() else rest()
+        if ((had != null || hadReserved) && waiting.isNotEmpty()) soon() else rest()
     }
 
     /** [owner] shows a small copy until it's near. */
@@ -295,6 +350,7 @@ internal class BigPictures(private val limit: Long) {
         if (look != null || anyone() == null) return
         look = Runnable {
             look = null
+            reserved.keys.removeAll { !it.view.isAttachedToWindow }
             holds.keys.removeAll { !it.view.isAttachedToWindow }
             waiting.removeAll { !it.view.isAttachedToWindow }
             dull.removeAll { it !in holds }

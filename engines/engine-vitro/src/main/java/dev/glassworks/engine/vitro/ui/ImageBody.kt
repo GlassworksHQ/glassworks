@@ -411,10 +411,10 @@ internal object ImageBody {
         val stored = if (fitting == null) smoothly(bounds, opts, if (part != null) 1 else maxDim, decode) else null
         val upright = stored?.let { turned.apply(it) }
         val few = bounds.outWidth.toLong() * bounds.outHeight <= FEW_PX
-        val shown = fitting ?: if (few) upright else read.finish(upright)
-        if (fitting == null && read.still && read.full && !few && shown != null && shown.hasAlpha() && bounds.outMimeType == "image/png") {
-            PictureColors.lookThrough(shown)
+        if (fitting == null && read.still && !few && upright != null && upright.hasAlpha() && bounds.outMimeType == "image/png") {
+            PictureColors.lookThrough(upright)
         }
+        val shown = fitting ?: if (few) upright else read.finish(upright)
         val swapped = if (fitting != null) turned.quarter else turned.swappedSides(stored, upright)
         val (width, height) = if (swapped) bounds.outHeight to bounds.outWidth else bounds.outWidth to bounds.outHeight
         if (naturalSizeOut != null && naturalSizeOut.size >= 2) {

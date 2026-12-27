@@ -88,6 +88,9 @@ internal class SizedPicture(
     /** Still shown while the small copy is made. A quick return cancels the swap without another decode. */
     private var shrinking: Bitmap? = null
 
+    /** Generation token for the active full-color reservation so an older callback can't clear a newer one. */
+    private var reserving = 0
+
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
     fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
         val ask = ++asked
@@ -136,21 +139,35 @@ internal class SizedPicture(
         view.removeOnAttachStateChangeListener(this)
     }
 
-    private fun wantsFull(at: PictureBox): Boolean {
-        val fullBytes = svg?.let { ratio ->
-            val (w, h) = at.drawn(ratio) ?: return false
-            4L * w * h
-        } ?: natural?.let { (w, h) ->
-            val long = at.longSide(w, h).toLong()
-            if (long <= 0L) return false
-            4L * long * long * min(w, h) / max(w, h)
-        } ?: run {
-            val estW = min(at.width, at.most).coerceAtLeast(1).toLong()
-            val estH = if (at.height > 0) min(at.height, at.most).coerceAtLeast(1).toLong() else max(1L, estW * 9 / 16)
-            val estPx = if (at.maxPixels > 0) min(estW * estH, at.maxPixels.toLong()) else estW * estH
-            4L * estPx
-        }
-        return pictures.wantsFull(this, fullBytes)
+    private fun fullBytes(at: PictureBox): Long? = svg?.let { ratio ->
+        val (w, h) = at.drawn(ratio) ?: return null
+        4L * w * h
+    } ?: natural?.let { (w, h) ->
+        val long = max(at.longSide(w, h), usualLong()).coerceAtMost(max(w, h)).toLong()
+        if (long <= 0L) return null
+        4L * long * long * min(w, h) / max(w, h)
+    } ?: run {
+        val estW = min(at.width, at.most).coerceAtLeast(1).toLong()
+        val estH = if (at.height > 0) min(at.height, at.most).coerceAtLeast(1).toLong() else max(1L, estW * 9 / 16)
+        val estPx = if (at.maxPixels > 0) min(estW * estH, at.maxPixels.toLong()) else estW * estH
+        4L * estPx
+    }
+
+    private fun fullKey(at: PictureBox?): String? = if (url != null && at != null) "$url|$public|$at" else null
+
+    private fun canTakeFull(at: PictureBox): Boolean = fullBytes(at)?.let { pictures.canTakeFull(this, fullKey(at), it) } == true
+
+    private fun reserveFull(at: PictureBox): Int =
+        if (fullBytes(at)?.let { pictures.reserveFull(this, fullKey(at), it) } == true) ++reserving else 0
+
+    private fun releaseFull(token: Int) {
+        if (token != 0 && token == reserving) pictures.releaseFull(this)
+    }
+
+    private fun wantsColor(): Boolean {
+        if (!pale || dull || shrinking != null || pictures.isReserved(this)) return false
+        val (w, h) = natural ?: return false
+        return !isCamera(url ?: return false) && w.toLong() * h > ImageBody.FEW_PX
     }
 
     private fun usualLong(bitmap: Bitmap? = null): Int {
@@ -173,13 +190,13 @@ internal class SizedPicture(
 
     private fun begin(ask: Int) {
         val url = url ?: return
-        val at = if ((near() || (!view.isAttachedToWindow && view.isLaidOut)) && !isCamera(url)) box() else null
-        val full = when {
-            at != null -> wantsFull(at)
-            !view.isAttachedToWindow && !isCamera(url) -> pictures.wantsFull(this, 4L * VitroCardContext.MAX_IMAGE_DIM * VitroCardContext.MAX_IMAGE_DIM)
-            else -> false
+        val at = if (near() && !isCamera(url)) box() else null
+        val token = if (at != null) reserveFull(at) else 0
+        val full = token != 0
+        ctx.loadImage(url, view, public = public, fullColor = full, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
+            if (ask == asked) releaseFull(token)
+            got(ask, it, full)
         }
-        ctx.loadImage(url, view, public = public, fullColor = full, box = at, refused = { if (ask == asked && shown == 0) refused() }) { got(ask, it, full) }
     }
 
     private fun got(ask: Int, bitmap: Bitmap?, fullRequested: Boolean) {
@@ -196,7 +213,6 @@ internal class SizedPicture(
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
         val big = isBig(bitmap, fullRequested)
-        pale = !fullRequested && bitmap.config == Bitmap.Config.RGB_565
         if (!view.isAttachedToWindow) {
             plan = VitroImageCache.isPlan(bitmap)
             put(bitmap, big)
@@ -217,12 +233,13 @@ internal class SizedPicture(
             ctx.main.removeCallbacks(retryPlan)
             retryFor = null
         }
-        if (wants()) whenDue()
+        if (wants()) whenDue() else if (wantsColor()) pictures.await(this)
     }
 
     private fun planSize(at: PictureBox?) = if (plan) natural?.let { PlanPng.size(at, it.first, it.second) } else null
 
-    private fun hold(bitmap: Bitmap): Boolean = pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null) { small(bitmap) }
+    private fun hold(bitmap: Bitmap): Boolean =
+        pictures.hold(this, bitmap, dim = if (PictureColors.canDim(bitmap)) ({ dim(bitmap) }) else null, key = fullKey(box())) { small(bitmap) }
 
     /** Shows a copy of [bitmap] in 16 bits, once that's made: there's no room for its full color. */
     private fun dim(bitmap: Bitmap) {
@@ -239,9 +256,14 @@ internal class SizedPicture(
                     natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
                     val stillBig = isBig(copy, fullRequested = false)
                     held = copy.takeIf { stillBig }
-                    dull = true
+                    dull = stillBig
                     put(copy, stillBig)
-                    if (stillBig) pictures.dimmed(this, copy) { small(copy) } else pictures.drop(this)
+                    if (stillBig) {
+                        pictures.dimmed(this, copy) { small(copy) }
+                    } else {
+                        pictures.drop(this)
+                        if (wantsColor()) pictures.await(this)
+                    }
                 } else if (due) {
                     pictures.keep(this, bitmap, dim = { dim(bitmap) }) { small(bitmap) }
                 }
@@ -281,6 +303,7 @@ internal class SizedPicture(
         shown = max(bitmap.width, bitmap.height)
         size = bitmap.width to bitmap.height
         least = if (bitmap.config == Bitmap.Config.ARGB_8888 && bitmap.hasAlpha()) 4 else 2
+        pale = !dull && bitmap.config == Bitmap.Config.RGB_565
         show?.invoke(bitmap)
         SharpPictures.shows(this, bitmap.takeIf { big })
     }
@@ -292,13 +315,15 @@ internal class SizedPicture(
     fun due(): Boolean {
         if (!near() || !wants()) return false
         shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
+        val at = box() ?: return false
         svg?.let { ratio ->
-            val (w, h) = box()?.drawn(ratio) ?: return false
+            val (w, h) = at.drawn(ratio) ?: return false
             return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, least.toLong() * w * h)
         }
         val (w, h) = natural ?: return false
-        if (plan && PlanPng.size(box(), w, h) != null) return !pictures.tight
-        val long = (box() ?: return false).longSide(w, h).toLong()
+        if (plan && PlanPng.size(at, w, h) != null) return !pictures.tight
+        if (!wantsSize(at)) return canTakeFull(at)
+        val long = at.longSide(w, h).toLong()
         return pictures.fits(this, long * long * min(w, h) / max(w, h) * least * 101 / 100)
     }
 
@@ -348,11 +373,12 @@ internal class SizedPicture(
                 else shrink(bitmap, max(1, (bitmap.width * scale).toInt()), max(1, (bitmap.height * scale).toInt()))
             }.getOrNull()
             postCopy(bitmap) {
-                // Unless another picture, or this one sharp again, came first.
+                // Record natural size before caching so concurrent readers see it immediately.
                 if (copy != null && ratio != null) VitroImageCache.recordDrawn(copy, ratio)
+                if (copy != null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy, w, h, plan) }
                 if (copy != null && key != null && !pale) VitroImageCache.putBitmap(key, copy, generation, trim)
                 if (stillSmall(ask, turn)) {
-                    natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(copy ?: bitmap, w, h, plan) }
+                    if (copy == null) natural?.let { (w, h) -> VitroImageCache.recordNaturalSize(bitmap, w, h, plan) }
                     if (copy != null) dull = false
                     put(copy ?: bitmap, copy == null)
                     if (copy == null) {
@@ -384,29 +410,32 @@ internal class SizedPicture(
         return turn == step
     }
 
-    /** Whether its box needs a sharper copy than the one shown. */
-    private fun wants(): Boolean {
+    /** Whether [at] needs more pixels than the bitmap currently shown. */
+    private fun wantsSize(at: PictureBox): Boolean {
         val (w, h) = natural ?: return false
-        if (shown == 0 || isCamera(url ?: return false)) return false
         svg?.let { ratio ->
-            val target = box()?.drawn(ratio) ?: return false
+            val target = at.drawn(ratio) ?: return false
             // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
             return if (shrinking != null) target == size else target != size && target != tried
         }
-        val at = box() ?: return false
         if (plan) {
             if (resizing) return false
             PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
         }
         val want = if (at.maxPixels > 0) {
-            val bpp = if (least == 4 || wantsFull(at)) 4 else 2
-            ImageBody.decodedLongSide(w, h, VitroCardContext.MAX_IMAGE_DIM, at, bpp)
+            ImageBody.decodedLongSide(w, h, VitroCardContext.MAX_IMAGE_DIM, at, 4)
         } else {
             at.longSide(w, h)
         }
         val usual = usualLong()
-        if (shrinking == null && pale && !dull && w.toLong() * h > ImageBody.FEW_PX && wantsFull(at)) return true
         return want > if (shrinking != null) usual else shown + 2
+    }
+
+    /** Whether its box needs a sharper or full-color copy than the one shown. */
+    private fun wants(): Boolean {
+        if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
+        val at = box() ?: return false
+        return wantsSize(at) || (wantsColor() && canTakeFull(at))
     }
 
     /** Reads it at its size now, what's shown staying until it's there. */
@@ -423,12 +452,19 @@ internal class SizedPicture(
             } else pictures.await(this)
             return
         }
+        val needsSize = wantsSize(at)
+        val token = reserveFull(at)
+        val full = token != 0
+        if (!needsSize && !full) {
+            pictures.await(this)
+            return
+        }
         val ask = asked
         val target = svg?.let(at::drawn) ?: planSize(at)
         tried = target
-        val full = wantsFull(at)
         ctx.loadImage(url, view, public = public, fullColor = full, box = at) { sharper ->
             if (ask != asked) return@loadImage
+            releaseFull(token)
             if (plan && (resizing || at != box())) {
                 if (sharper != null && !sharper.isRecycled && isBig(sharper, full)) {
                     SharpPictures.unused(sharper, view)

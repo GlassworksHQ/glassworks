@@ -474,7 +474,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         bitmap = null
         art.bitmap = null
         thumb.bitmap = null
-        sizedArt?.let { SharpPictures.shows(it, null); it.clear() }
+        sizedArt?.let { SharpPictures.shows(it, null); if (dropUrl) it.clear() }
     }
 
     private fun loadArt(url: String?) {

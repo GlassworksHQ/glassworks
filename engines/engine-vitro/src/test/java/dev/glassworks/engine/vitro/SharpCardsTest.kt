@@ -42,6 +42,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.SharpPictures
+import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -817,5 +818,242 @@ class SharpCardsTest {
         assertNotNull(paint.shader)
         pic.bitmap = null
         assertNull("paint.shader must clear when bitmap cleared", paint.shader)
+    }
+
+    @Test
+    fun firstLayoutReservesFullColorBudgetAcrossConcurrentLoads() {
+        val wide = photoJpeg(1920, 1080)
+        // ImagePool.LARGE = 2 workers run concurrently while all 4 cards call begin() synchronously on first layout.
+        val started = CountDownLatch(2)
+        val release = CountDownLatch(1)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            for (i in 0 until 4) {
+                createContext("/local/conc$i.jpg") { ex ->
+                    started.countDown()
+                    release.await(10, TimeUnit.SECONDS)
+                    ex.responseHeaders.add("Content-Type", "image/jpeg")
+                    ex.sendResponseHeaders(200, wide.size.toLong())
+                    ex.responseBody.use { it.write(wide) }
+                }
+            }
+            start()
+        }
+        server = srv
+        // 8 MiB budget (1 GB panel): each 704x396 full-color picture costs 2.13 MiB, so at most 3 fit in full color.
+        val budget = 8L * 1024 * 1024
+        val ctx = makeCtx(srv.address.port, budget = budget)
+        val origDimmer = SizedPicture.dimmer
+        var dims = 0
+        SizedPicture.dimmer = { bmp -> dims++; origDimmer(bmp) }
+        try {
+            val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            val headers = List(4) { i ->
+                PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/conc$i.jpg"}""")).also {
+                    col.addView(it, LinearLayout.LayoutParams(700, 150))
+                }
+            }
+            attach(col, 700, 800)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertTrue("concurrent loads started", started.await(5, TimeUnit.SECONDS))
+            release.countDown()
+            drainMain { headers.all { it.shownBitmapForTests?.width == 704 } && !ctx.session.bigPictures(activity).releasing }
+
+            assertEquals("in-flight reservation avoids decoding 4th in full color only to dim it", 0, dims)
+            assertEquals("3 stay full color ARGB_8888", 3, headers.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
+            assertEquals("4th decodes directly in 16-bit RGB_565", 1, headers.count { it.shownBitmapForTests?.config == Bitmap.Config.RGB_565 })
+            assertTrue("budget respected (${ctx.session.bigPictures(activity).used})", ctx.session.bigPictures(activity).used <= budget)
+        } finally {
+            SizedPicture.dimmer = origDimmer
+        }
+    }
+
+    @Test
+    fun usualSizeCoversRecoverFullColorAfterScrollAndBudgetReliefAndSettle() {
+        // 640x640 opaque gradient PNGs: usual size IS 640x640 (1.56 MiB ARGB_8888 -> 3.12 MiB cost -> at most 2 fit in 8 MiB).
+        val pngs = List(5) { idx ->
+            val bmp = Bitmap.createBitmap(640, 640, Bitmap.Config.ARGB_8888)
+            val px = IntArray(640 * 640) { i ->
+                val x = i % 640
+                Color.rgb((10 + idx * 12 + x / 10).coerceAtMost(255), (20 + x / 8).coerceAtMost(255), (40 + x / 5).coerceAtMost(255))
+            }
+            bmp.setPixels(px, 0, 640, 0, 0, 640, 640)
+            ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        }
+        val fetches = IntArray(pngs.size)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            for (i in pngs.indices) {
+                createContext("/local/u$i.png") { ex ->
+                    synchronized(fetches) { fetches[i]++ }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val budget = 8L * 1024 * 1024
+        val ctx = makeCtx(srv.address.port, budget = budget)
+        val col = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val slots = List(5) { FrameLayout(activity) }
+        val views = List(5) { i ->
+            PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/u$i.png"}""")).also {
+                slots[i].addView(it, FrameLayout.LayoutParams(640, 640))
+                col.addView(slots[i], LinearLayout.LayoutParams(640, 640))
+            }
+        }
+        val scroll = android.widget.ScrollView(activity).apply { addView(col) }
+        activity.setContentView(scroll)
+        scroll.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 640, 800)
+        }
+        val pictures = ctx.session.bigPictures(activity)
+        drainMain { views.all { it.shownBitmapForTests != null } && !pictures.releasing }
+        // Let any initial BigPictures.soon() settle before checking for steady-state oscillation.
+        shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+        drainMain { !pictures.releasing }
+        assertEquals("first 2 fit in full color", 2, views.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
+        assertTrue("budget respected", pictures.used <= budget)
+
+        // Settled page over budget must not upgrade and dim in circles.
+        val beforeFetches = synchronized(fetches) { fetches.toList() }
+        repeat(10) {
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            shadowOf(Looper.getMainLooper()).idleFor(300, TimeUnit.MILLISECONDS)
+        }
+        val afterFetches = synchronized(fetches) { fetches.toList() }
+        assertEquals("settled over-budget covers must not loop decodes", beforeFetches, afterFetches)
+
+        // Scroll card 0 far off screen (> 1.5 screens = 1200 px) so small() drops it to 16-bit, then scroll back.
+        scroll.scrollTo(0, 3 * 640)
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        val endAway = System.currentTimeMillis() + 10_000
+        while ((views[0].shownBitmapForTests?.config != Bitmap.Config.RGB_565 || pictures.releasing) && System.currentTimeMillis() < endAway) {
+            shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("scrolled-away usual-size cover drops to 16-bit", Bitmap.Config.RGB_565, views[0].shownBitmapForTests?.config)
+
+        // Scroll back to top: card 0 must recover full color ARGB_8888 once back on screen.
+        scroll.scrollTo(0, 0)
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        val endBack = System.currentTimeMillis() + 10_000
+        while ((views[0].shownBitmapForTests?.config != Bitmap.Config.ARGB_8888 || pictures.releasing) && System.currentTimeMillis() < endBack) {
+            shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("usual-size cover recovers full color on scroll back", Bitmap.Config.ARGB_8888, views[0].shownBitmapForTests?.config)
+
+        // Removing the first 2 full-color cards frees budget so card 2 (which loaded 16-bit while full) upgrades to ARGB_8888.
+        col.removeView(slots[0])
+        col.removeView(slots[1])
+        val endFree = System.currentTimeMillis() + 10_000
+        while (views[2].shownBitmapForTests?.config != Bitmap.Config.ARGB_8888 && System.currentTimeMillis() < endFree) {
+            shadowOf(Looper.getMainLooper()).idleFor(40, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("cover loaded 16-bit while budget full upgrades once room opens", Bitmap.Config.ARGB_8888, views[2].shownBitmapForTests?.config)
+    }
+
+    @Test
+    fun miniMediaPlayerRetriesArtAfterTransientFailure() {
+        val wide1 = photoJpeg(1920, 1080, 0xFF183058.toInt(), 0xFF88C0F0.toInt())
+        val wide2 = photoJpeg(1920, 1080, 0xFF482028.toInt(), 0xFFE09878.toInt())
+        val flakyUp = java.util.concurrent.atomic.AtomicBoolean(false)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/mmp-ok.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, wide1.size.toLong())
+                ex.responseBody.use { it.write(wide1) }
+            }
+            createContext("/local/mmp-flaky.jpg") { ex ->
+                if (!flakyUp.get()) {
+                    // Close without headers on all retries while down (answered = false -> PicturesAgain retries).
+                    ex.close()
+                } else {
+                    ex.responseHeaders.add("Content-Type", "image/jpeg")
+                    ex.sendResponseHeaders(200, wide2.size.toLong())
+                    ex.responseBody.use { it.write(wide2) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val store = EntityStore().apply {
+            putLocal(EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/mmp-ok.jpg", "media_title" to "Track 1")))
+        }
+        var onConn: ((Boolean) -> Unit)? = null
+        var connected = true
+        var epoch = 1L
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${srv.address.port}",
+            store = store,
+            accessToken = { "tok" },
+            callService = { _, _, _, _ -> },
+            callWs = { _, done -> done(false, null, null) },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+            haConnectionEpoch = { epoch },
+            haConnected = { connected },
+            watchConnection = { cb -> onConn = cb; {} },
+        ).apply { big = BigPictures(16L * 1024 * 1024) }
+        val ctx = testContext(activity, store, session = session)
+        val card = MiniMediaPlayerCardView(
+            ctx,
+            LovelaceParser.parseCard(JSONObject("""{"type":"custom:mini-media-player","entity":"media_player.lr","artwork":"full-cover"}""")),
+        )
+        attach(card, 1280)
+        drainMain { (card.shownArt?.width ?: 0) >= 1280 }
+        val bmp1 = card.shownArt!!
+
+        // Switch to flaky track while server drops connection: old art clears & SharpPictures releases it, retry stays armed.
+        store.putLocal(EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/mmp-flaky.jpg", "media_title" to "Track 2")))
+        drainMain { card.shownArt == null }
+        assertNull("transient failure clears previous art", card.shownArt)
+        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
+        assertFalse("old sharp entry released on failure", sharpMap.values.any { it === bmp1 })
+
+        // Reconnect triggers PicturesAgain retry: card receives the new sharp art without needing a track change.
+        flakyUp.set(true)
+        connected = false
+        onConn?.invoke(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        connected = true
+        epoch++
+        onConn?.invoke(true)
+        drainMain { (card.shownArt?.width ?: 0) >= 1280 }
+        assertNotNull("retry after transient failure delivers art", card.shownArt)
+        assertEquals(1280, card.shownArt!!.width)
+    }
+
+    @Test
+    fun unattachedPreLayoutLoadDoesNotOwnOrRecycleSharedLruBitmap() {
+        val cover = photoJpeg(600, 600)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/shared-lru.jpg") { ex ->
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, cover.size.toLong())
+                ex.responseBody.use { it.write(cover) }
+            }
+            start()
+        }
+        server = srv
+        val ctx = makeCtx(srv.address.port)
+        var mediaControlBmp: Bitmap? = null
+        ctx.loadImage("/local/shared-lru.jpg", fullColor = true) { mediaControlBmp = it }
+        drainMain { mediaControlBmp != null }
+        val shared = mediaControlBmp!!
+        assertEquals(Bitmap.Config.ARGB_8888, shared.config)
+
+        // Unattached, unlaid-out view (box == null) must NOT request fullColor into the shared LRU key or track it in SharpPictures.
+        val unattached = PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/shared-lru.jpg"}"""))
+        drainMain { unattached.shownBitmapForTests != null }
+        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
+        assertFalse("shared LRU bitmap must never be owned by SharpPictures", sharpMap.values.any { it === shared })
+        assertFalse("shared LRU bitmap must stay unrecycled", shared.isRecycled)
     }
 }

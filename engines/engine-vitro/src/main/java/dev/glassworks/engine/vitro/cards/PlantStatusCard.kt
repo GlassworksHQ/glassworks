@@ -4,9 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.drawable.BitmapDrawable
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -31,6 +29,7 @@ import dev.glassworks.engine.vitro.ui.GeckoWrap
 import dev.glassworks.engine.vitro.ui.HaErrorSeverity
 import dev.glassworks.engine.vitro.ui.errorCardContent
 import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -209,13 +208,7 @@ class PlantStatusCardView(ctx: VitroCardContext, private val config: CardConfig)
                 }
             }
             // A new picture view per build: the last one stays in the band that was just dropped.
-            val picture = object : ImageView(ctx.context) {
-                init { scaleType = ScaleType.CENTER_CROP }
-                override fun onDraw(canvas: Canvas) {
-                    if ((drawable as? BitmapDrawable)?.bitmap?.isRecycled == true) return
-                    super.onDraw(canvas)
-                }
-            }
+            val picture = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
             band.addView(picture, LayoutParams(MATCH_PARENT, MATCH_PARENT))
             band.addView(strip, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM))
             banner.addView(band, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
