@@ -1391,7 +1391,10 @@ class VitroEngine(
 
         /** Periodic check saw SignedOut while connected (#4789): clear everything and hand off to sign-in. */
         private fun signedOut(base: String) {
-            if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) return
+            if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) {
+                follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null
+                return
+            }
             clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
         }
 
@@ -1467,7 +1470,6 @@ class VitroEngine(
          */
         private fun openInFallback(rawUrl: String, why: ViewDrawing, viewIndex: Int = -1, title: String? = null, decision: WebFallback.Decision? = null) {
             val url = linkState.takeFallbackUrl(rawUrl).also { if (it != rawUrl) currentUrl = it }
-            if (FrontendUrls.isAuthorizePage(url, currentOrigin ?: OAuth.origin(url))) { follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null }
             recorder.frontend(url, newDocument = true)
             Log.i(logTag, fallbackLog(url, decision, logParityScreens))
             fallbackLocation = url
