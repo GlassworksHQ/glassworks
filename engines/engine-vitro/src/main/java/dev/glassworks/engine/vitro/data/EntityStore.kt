@@ -326,12 +326,14 @@ class EntityStore {
 
     operator fun get(entityId: String): EntityState? = states[entityId]
 
-    /** The state HA last delivered for [entityId], whatever is shown in front of it ([putLocal]); null if none. */
     internal fun delivered(entityId: String): EntityState? = delivered[entityId]
     internal fun deliveredVersion(entityId: String): Long = deliveredVersions[entityId] ?: 0L
-    /** Notifies [listener] on equal snapshots that [subscribe] elides for [entityId], without redrawing cards. */
-    internal fun subscribeEqualSnapshot(entityId: String, listener: (EntityState?) -> Unit): () -> Unit =
-        equalSnapshotListeners.getOrPut(entityId) { CopyOnWriteArrayList() }.let { l -> l += listener; { l -= listener } }
+    internal fun stateWithVersion(entityId: String): Pair<EntityState?, Long> = orderLock.locked { states[entityId] to (deliveredVersions[entityId] ?: 0L) }
+    /** Notifies [listener] on equal snapshots elided by [subscribe], without redrawing cards. */
+    internal fun subscribeEqualSnapshot(entityId: String, listener: (EntityState?) -> Unit): () -> Unit = synchronized(equalSnapshotListeners) {
+        (equalSnapshotListeners[entityId] ?: CopyOnWriteArrayList<(EntityState?) -> Unit>().also { equalSnapshotListeners[entityId] = it })
+            .let { l -> l += listener; { synchronized(equalSnapshotListeners) { l -= listener; if (l.isEmpty() && equalSnapshotListeners[entityId] === l) equalSnapshotListeners.remove(entityId) } } }
+    }
 
     private fun invalidateOrder() { cachedOrder = null; orderVersion++ }
 
@@ -347,7 +349,7 @@ class EntityStore {
     /** Forgets [id], shown and delivered, as HA removed it. Returns the shown state it had. */
     private fun removeDelivered(id: String): EntityState? = orderLock.locked {
         delivered.remove(id)
-        deliveredVersions[id] = ++deliveredSeq
+        deliveredVersions.remove(id)
         states.remove(id)?.also { arrival.remove(id); invalidateOrder() }
     }
 

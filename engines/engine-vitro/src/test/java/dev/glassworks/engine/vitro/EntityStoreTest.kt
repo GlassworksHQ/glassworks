@@ -536,6 +536,18 @@ class EntityStoreTest {
         assertTrue(store.deliveredVersion(lamp) > v3)
         assertEquals(beforeSnap, cardCalls)
         assertEquals(1, pendingCalls)
+        // Unsubscribing drops the empty listener list, and removing/forgetting retains no version entries.
+        val eqMap = EntityStore::class.java.getDeclaredField("equalSnapshotListeners").apply { isAccessible = true }.get(store) as Map<*, *>
+        val verMap = EntityStore::class.java.getDeclaredField("deliveredVersions").apply { isAccessible = true }.get(store) as Map<*, *>
+        assertTrue("empty listener list must be removed", eqMap.isEmpty())
+        val (curState, curVer) = store.stateWithVersion(lamp)
+        assertSame(store[lamp], curState)
+        assertEquals(store.deliveredVersion(lamp), curVer)
+        store.forget(setOf("sensor.never_delivered"))
+        assertFalse("local forget must not create a version entry", "sensor.never_delivered" in verMap)
+        store.applyCompressedEvent(event("""{"r": ["light.lounge_lamp"]}"""))
+        assertEquals(0L, store.deliveredVersion(lamp))
+        assertTrue("removed entity must not retain a version entry", verMap.isEmpty())
     }
 
     // ---- Selective dispatch ----

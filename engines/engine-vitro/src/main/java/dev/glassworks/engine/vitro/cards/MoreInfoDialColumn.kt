@@ -87,8 +87,8 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     }
 
     /** Clears pending menu picks once Home Assistant has delivered a newer state than when they were made. */
-    private fun syncPicks(): Boolean {
-        if (pending.isEmpty() || ctx.store.deliveredVersion(entityId) == pickedVersion) return false
+    private fun syncPicks(version: Long = ctx.store.deliveredVersion(entityId)): Boolean {
+        if (pending.isEmpty() || version == pickedVersion) return false
         clearPicks()
         return true
     }
@@ -172,8 +172,9 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     ) {
         menu.onPick = choose@{ value ->
             if (released) return@choose
-            val s = ctx.store[entityId] ?: return@choose
-            val fresh = syncPicks()
+            val (s, version) = ctx.store.stateWithVersion(entityId)
+            if (s == null) return@choose
+            val fresh = syncPicks(version)
             if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) {
                 if (fresh) bind(s)
                 return@choose
@@ -181,10 +182,10 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
             val data = JSONObject().put("entity_id", entityId)
             val service = command(value, data)
             val request = Pick(menu, value)
-            pickedVersion = ctx.store.deliveredVersion(entityId)
+            pickedVersion = version
             if (unsubEqual == null) {
-                unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) { st ->
-                    ctx.main.post { if (!released) bind(st) }
+                unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) {
+                    ctx.main.post { if (!released) bind(ctx.store[entityId]) }
                 }
             }
             pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }

@@ -669,6 +669,8 @@ class MoreInfoClimateTest {
                 }
             },
         )
+        val accepted = java.util.concurrent.atomic.AtomicInteger(0)
+        val refused = java.util.concurrent.atomic.AtomicInteger(0)
         try {
             client.start(null)
             server.awaitReconnect("initial connect") { connected.get() == 1 }
@@ -679,7 +681,12 @@ class MoreInfoClimateTest {
                 haConfig = { server.haConfig },
                 accessToken = { FakeHaServer.TOKEN },
                 callService = { d, s, data, target -> client.callService(d, s, data, target) },
-                callServiceThen = { d, s, data, target, done -> client.callService(d, s, data, target, done) },
+                callServiceThen = { d, s, data, target, done ->
+                    client.callService(d, s, data, target) { ok ->
+                        if (ok) accepted.incrementAndGet() else refused.incrementAndGet()
+                        done(ok)
+                    }
+                },
             )
             val cardContext = testContext(activity, theme = ThemeResolver.resolve(ThemeCatalog(), true), session = session)
             sheet = MoreInfoSheet(cardContext) {}
@@ -692,21 +699,29 @@ class MoreInfoClimateTest {
             fun reconnectBeforeSnapshot(nextCount: Int) {
                 server.holdEntitySnapshot = true
                 server.dropConnection()
-                server.awaitReconnect("reconnect #$nextCount") { connected.get() >= nextCount && server.sockets.size >= nextCount && server.lastId("subscribe_entities") != null }
+                server.awaitReconnect("reconnect #$nextCount", tick = { ShadowLooper.idleMainLooper() }) {
+                    connected.get() >= nextCount && server.sockets.size >= nextCount && server.lastId("subscribe_entities") != null
+                }
                 ShadowLooper.idleMainLooper()
             }
 
             fun pushSnapshotAndWait(payload: JSONObject) {
-                val before = liveStore.delivered(AC)
-                server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("a", payload))
-                server.awaitReconnect("snapshot applied") { liveStore.delivered(AC) !== before }
+                val snapDone = java.util.concurrent.atomic.AtomicBoolean(false)
+                val off = liveStore.subscribeSnapshot { snapDone.set(true) }
+                try {
+                    val vBefore = liveStore.deliveredVersion(AC)
+                    server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("a", payload))
+                    server.awaitReconnect("snapshot finished") { snapDone.get() && liveStore.deliveredVersion(AC) > vBefore }
+                } finally {
+                    off()
+                }
             }
 
             fun pickAutoAndAccept() {
-                val n = server.commands("call_service").size
+                val n = accepted.get()
                 mode.onPick!!("auto")
                 assertEquals("Auto", texts(mode).last())
-                server.awaitReconnect("auto accepted") { server.commands("call_service").size > n }
+                server.awaitReconnect("auto accepted", tick = { ShadowLooper.idleMainLooper() }) { accepted.get() > n }
                 ShadowLooper.idleMainLooper()
                 assertEquals("Auto", texts(mode).last())
             }
@@ -736,9 +751,10 @@ class MoreInfoClimateTest {
             pickAutoAndAccept()
             reconnectBeforeSnapshot(4)
             val beforeUndo = server.commands("call_service").size
+            val beforeUndoAccepted = accepted.get()
             mode.onPick!!("cool")
-            server.awaitReconnect("undo sent") {
-                server.commands("call_service").drop(beforeUndo).any {
+            server.awaitReconnect("undo sent and accepted", tick = { ShadowLooper.idleMainLooper() }) {
+                accepted.get() > beforeUndoAccepted && server.commands("call_service").drop(beforeUndo).any {
                     it.optString("service") == "set_hvac_mode" && it.optJSONObject("service_data")?.optString("hvac_mode") == "cool"
                 }
             }
@@ -748,24 +764,26 @@ class MoreInfoClimateTest {
             // 4. Step -> reconnect within 1 s -> sent once.
             server.holdEntitySnapshot = false
             val beforeStep = server.commands("call_service").size
+            val beforeStepAccepted = accepted.get()
             dial.nudge(1)
             ShadowLooper.idleMainLooper(400, java.util.concurrent.TimeUnit.MILLISECONDS)
             server.dropConnection()
             server.awaitReconnect("reconnect #5") { connected.get() >= 5 }
             ShadowLooper.idleMainLooper(600, java.util.concurrent.TimeUnit.MILLISECONDS)
-            server.awaitReconnect("step sent") {
-                server.commands("call_service").drop(beforeStep).any {
+            server.awaitReconnect("step sent and accepted", tick = { ShadowLooper.idleMainLooper() }) {
+                accepted.get() > beforeStepAccepted && server.commands("call_service").drop(beforeStep).any {
                     it.optString("service") == "set_temperature" && it.optJSONObject("service_data")?.optDouble("temperature") == 22.5
                 }
             }
             ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
             assertEquals(1, server.commands("call_service").drop(beforeStep).count { it.optString("service") == "set_temperature" })
             // Restore clean 22.0 state from HA.
+            val vRestore = liveStore.deliveredVersion(AC)
             server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("c", JSONObject().put(AC, JSONObject().put("+", JSONObject().put("a", JSONObject().put("temperature", 22.0))))))
-            server.awaitReconnect("back to 22") { (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble() == 22.0 }
+            server.awaitReconnect("back to 22") { liveStore.deliveredVersion(AC) > vRestore && (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble() == 22.0 }
             ShadowLooper.idleMainLooper()
 
-            // 5. Step -> reconnect with narrowed limits -> visibly dropped and not sent.
+            // 5. Step -> reconnect with narrowed limits arriving before the timer -> visibly dropped and not sent.
             val beforeNarrow = server.commands("call_service").size
             repeat(3) { dial.nudge(1) }
             assertTrue("23.5" in dial.contentDescription.toString())
@@ -777,17 +795,41 @@ class MoreInfoClimateTest {
             ShadowLooper.idleMainLooper(2000, java.util.concurrent.TimeUnit.MILLISECONDS)
             assertEquals(0, server.commands("call_service").drop(beforeNarrow).count { it.optString("service") == "set_temperature" })
 
-            // 6. Step sent before narrowed limits arrive: HA refuses out-of-range temperature, dial reverts to real value.
+            // 6. Step sent across reconnect before narrowed server limits arrive: 23.5 is sent, server refuses it, dial reverts to 22.0.
             server.initialEntities = climateJson(temp = 22.0, maxTemp = 30.0)
             server.dropConnection()
             server.awaitReconnect("wide snapshot") { (liveStore[AC]?.attributes?.get("max_temp") as? Number)?.toDouble() == 30.0 }
             ShadowLooper.idleMainLooper()
-            server.callServiceError = JSONObject().put("code", "service_validation_error").put("message", "Temperature out of range")
             repeat(3) { dial.nudge(1) }
+            assertTrue("23.5" in dial.contentDescription.toString())
+            server.initialEntities = climateJson(temp = 22.0, maxTemp = 23.0)
+            server.callServiceError = JSONObject().put("code", "service_validation_error").put("message", "Temperature out of range")
+            reconnectBeforeSnapshot(8)
+            val beforeRefusedCmd = server.commands("call_service").size
+            val beforeRefusedCount = refused.get()
             ShadowLooper.idleMainLooper(1000, java.util.concurrent.TimeUnit.MILLISECONDS)
-            server.awaitReconnect("refused revert") { (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble() == 22.0 }
+            server.awaitReconnect("23.5 sent and refused", tick = { ShadowLooper.idleMainLooper() }) {
+                refused.get() > beforeRefusedCount && server.commands("call_service").drop(beforeRefusedCmd).any {
+                    it.optString("service") == "set_temperature" && it.optJSONObject("service_data")?.optDouble("temperature") == 23.5
+                }
+            }
             ShadowLooper.idleMainLooper()
+            assertEquals(22.0, (liveStore[AC]?.attributes?.get("temperature") as? Number)?.toDouble())
             assertTrue("expected 22.0 after refusal, got ${dial.contentDescription}", "22.0" in dial.contentDescription.toString())
+            server.callServiceError = null
+            pushSnapshotAndWait(server.initialEntities)
+            ShadowLooper.idleMainLooper()
+
+            // 7. A late posted removal callback after re-add + new pick reads live store state and keeps the newer pick.
+            val beforeRemove = liveStore.deliveredVersion(AC)
+            server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("r", org.json.JSONArray().put(AC)))
+            server.awaitReconnect("removed") { liveStore[AC] == null && liveStore.deliveredVersion(AC) != beforeRemove }
+            server.pushEvent(server.lastId("subscribe_entities")!!, JSONObject().put("a", climateJson(temp = 22.0, maxTemp = 30.0)))
+            server.awaitReconnect("re-added") { liveStore[AC] != null }
+            mode.onPick!!("auto")
+            assertEquals("Auto", texts(mode).last())
+            ShadowLooper.idleMainLooper()
+            assertEquals("late removal callback must not wipe newer pick", "Auto", texts(mode).last())
         } finally {
             client.close()
             server.shutdown()
