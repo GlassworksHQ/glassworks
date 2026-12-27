@@ -4,11 +4,12 @@
 
 package dev.glassworks.auth
 
-
 import dev.glassworks.auth.SignInServer.Request
 import dev.glassworks.auth.SignInServer.Response
+import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.net.HttpClient
 import java.net.InetAddress
-import java.net.Socket
+import java.net.InetSocketAddress
 import java.net.URI
 import java.util.concurrent.FutureTask
 import org.json.JSONArray
@@ -292,15 +293,20 @@ class PanelApprovalTest {
         offer()
         server.start()
         try {
-            val body = "nonce=$nonce&action=add"
-            val reply = Socket(loopback, server.localPort).use { socket ->
-                socket.soTimeout = 5000
-                socket.getOutputStream().write(("POST ${PanelApproval.PATH} HTTP/1.1\r\nHost: $host\r\nOrigin: http://$host\r\n" +
-                    "Cookie: $cookie\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: ${body.length}\r\n\r\n$body").toByteArray())
-                socket.getInputStream().bufferedReader().readText()
+            // Keep the panel's Host and Origin while sending the form only to the local test server.
+            val client = HttpClient(HappyEyeballs({ listOf(loopback) }) { socket, _, timeout ->
+                socket.connect(InetSocketAddress(loopback, server.localPort), timeout)
+            })
+            val reply = client.request("POST", "http://$host${PanelApproval.PATH}",
+                mapOf("Origin" to "http://$host", "Cookie" to cookie, "Content-Type" to "application/x-www-form-urlencoded"),
+                "nonce=$nonce&action=add".toByteArray(), withinMs = 5_000)
+            assertEquals(303, reply.status)
+            assertFalse(reply.tooLarge)
+            val location = reply.header("Location")
+            for (part in listOfNotNull(location, reply.header("Set-Cookie"), String(reply.body))) {
+                assertFalse(part.contains(nonce) || part.contains(cookie.substringAfter('=')))
             }
-            assertTrue(reply.startsWith("HTTP/1.1 303 ") && reply.contains("Location: ${PanelApproval.PATH}\r\n"))
-            assertFalse(reply.contains(nonce) || reply.contains(cookie))
+            assertEquals(PanelApproval.PATH, location)
             runJob()
             assertTrue(html().contains("Panel added"))
         } finally {
