@@ -206,12 +206,52 @@ class SetupScreensTest {
         assertEquals("the room stays lit", 1f, lamp.lit, .01f)
     }
 
+    private fun wordsStayWhole(page: View) {
+        val labels = views(page).filterIsInstance<TextView>().filter { it.isShown && (page is SetupScene || "Glassworks" in it.text) }
+        assertTrue(labels.isNotEmpty())
+        for (label in labels) {
+            val text = label.text
+            for (line in 1 until label.lineCount) {
+                val at = label.layout.getLineStart(line)
+                if (at in 1 until text.length) assertTrue("$kind: a word broke in $text", !text[at - 1].isLetterOrDigit() || !text[at].isLetterOrDigit())
+            }
+        }
+    }
+
+    @Test @Config(sdk = [30], qualifiers = "fr-w320dp-h568dp-xhdpi")
+    fun theFrenchQuestionStaysWholeAndChoicesGetTheirPicturesBackInAWiderWindow() {
+        RuntimeEnvironment.setFontScale(2f)
+        val page = welcome("french")
+        assertTrue(views(page).filterIsInstance<TextView>().single { it.text.toString() == "Commencer" }.performClick())
+        pass(2_000)
+        val question = scene
+        assertEquals("Comment allez-vous utiliser Glassworks ?", question.title)
+        wordsStayWhole(question)
+        val pictures = views(question).filterIsInstance<ModePicture>()
+        val labels = views(question).filterIsInstance<TextView>()
+        val heading = labels.first()
+        val full = question.ui.text(27f).textSize
+        assertTrue(heading.textSize > 27 * question.ui.dp && heading.textSize < full)
+        assertEquals(2, pictures.size)
+        assertTrue(pictures.all { it.visibility == View.GONE })
+        val sizes = labels.drop(1).map { it.textSize }
+        val wide = (480 * question.ui.dp).toInt()
+        fun exact(px: Int) = View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY)
+        question.measure(exact(wide), exact(question.height))
+        question.layout(0, 0, wide, question.height)
+        assertEquals(full, heading.textSize, .01f)
+        assertTrue(pictures.all { it.visibility == View.VISIBLE })
+        assertEquals(sizes, labels.drop(1).map { it.textSize })
+        wordsStayWhole(question)
+    }
+
     private fun walk(kind: String, launch: Boolean = false) {
         val welcome = welcome(kind)
+        val large = kind.startsWith("large")
         assertEquals(SetupLight.BRAND, lamp.colors)
         assertEquals("$kind: the room stays lit", 1f, lamp.lit, .01f)
         // On Android 11 and 12 double-size text can take the whole height of the smallest phone.
-        if (kind == "large" && welcome.mark.unit * 98f < 56f * activity.resources.displayMetrics.density) {
+        if (large && welcome.mark.unit * 98f < 56f * activity.resources.displayMetrics.density) {
             assertEquals("no line without a mark", 0f, lamp.shows, .01f)
         } else assertEquals("$kind: the lamp is on at rest", 1f, lamp.shows, .01f)
         if (!stage.beside && lamp.shows > 0f) {
@@ -226,10 +266,11 @@ class SetupScreensTest {
         val bounds = Rect()
         assertTrue("$kind: Get started is in reach", start.getGlobalVisibleRect(bounds) &&
             bounds.width() == start.width && bounds.height() == start.height && start.height / activity.resources.displayMetrics.density >= 47.5f)
+        if (large) wordsStayWhole(welcome)
         save("0-welcome")
         assertTrue(start.performClick())
         look("1-choose", "How will you use Glassworks?")
-        if (kind != "large") assertEquals("$kind: light follows the plates", 1f, lamp.shows, .01f)
+        if (large) wordsStayWhole(scene) else assertEquals("$kind: light follows the plates", 1f, lamp.shows, .01f)
         FirstRun.pickPocket(app, true)
         go("FIND")
         look("2-find", "Looking for your home")
@@ -243,6 +284,10 @@ class SetupScreensTest {
         homes.remove("b")
         go("LOST")
         look("5-lost", "Where's your home?")
+        val example = views(scene).filterIsInstance<EditText>().single()
+        assertEquals(if (large) "https://ha.test" else "https://home.example.com", example.hint.toString())
+        assertTrue("$kind: the example fits the field", example.paint.measureText(example.hint.toString()) <=
+            example.width - example.compoundPaddingLeft - example.compoundPaddingRight)
         PocketSetupActivity::class.java.getDeclaredMethod("checkAddress", String::class.java).apply { isAccessible = true }.invoke(activity, "my home")
         look("6-lost-wrong", "Where's your home?")
         field("home").set(activity, SetupHome(home.url, HaDiscovery.SOURCE_MDNS, home.name, StoredAuth(home.url, "${home.url}/glassworks/", "made-up")))
@@ -364,8 +409,8 @@ class SetupScreensTest {
     @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun theSmallestPhone() = walk("small")
     @Test @Config(qualifiers = "w740dp-h360dp-land-xhdpi") fun aPhoneOnItsSide() = walk("side", launch = true)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi") fun aTablet() = walk("tablet")
-    @Test @Config(qualifiers = "w320dp-h568dp-xhdpi") fun largeText() {
+    @Test @Config(sdk = [30, 34], qualifiers = "w320dp-h568dp-xhdpi") fun largeText() {
         RuntimeEnvironment.setFontScale(2f)
-        walk("large")
+        walk(if (android.os.Build.VERSION.SDK_INT == 30) "large11" else "large")
     }
 }
