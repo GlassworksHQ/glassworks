@@ -60,7 +60,8 @@ internal class LiveColors(
         val live = values()
         val applied = view.cardTheme.cardShape
         val base = view.cardScope.theme
-        if ("var(" in css || CardShape.NAMES.any { applied[it] != (live.shape(it, base) ?: base.cardShape[it]) }) {
+        val changed = view.styleInputs?.any { (key, before) -> live[key] != before } ?: ("var(" in css)
+        if (changed || CardShape.NAMES.any { applied[it] != (live.shape(it, base) ?: base.cardShape[it]) }) {
             view.applyStyleCss(css, live)
         }
     }

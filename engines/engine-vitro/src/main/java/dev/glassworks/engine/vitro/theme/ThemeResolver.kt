@@ -858,6 +858,10 @@ object ThemeResolver {
         return missing
     }
 
+    /** Only the variables this stylesheet can read, including names inside fallbacks. */
+    internal fun styleInputs(css: String, vars: CssVariables): Map<String, String?>? =
+        if ("var(" !in css) null else VAR_NAME.findAll(css).associate { it.groupValues[1].let { key -> key to vars[key] } }
+
     /** How much a value may grow in one substitution pass. */
     private const val MAX_VAR_EXPANSION = 16 * 1024
 

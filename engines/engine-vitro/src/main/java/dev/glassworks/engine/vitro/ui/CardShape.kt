@@ -10,6 +10,7 @@ import dev.glassworks.engine.vitro.cards.MdCascade
 import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
@@ -25,6 +26,18 @@ internal object CardShape {
     const val COLOR = "ha-card-border-color"
     const val SHADOW = "ha-card-box-shadow"
     val NAMES = listOf(BACKGROUND, RADIUS, WIDTH, COLOR, SHADOW)
+
+    /** The card's declarations take priority over those passed down by live stacks. */
+    fun styled(base: ResolvedTheme, own: Map<String, String>, live: CssVariables?): ResolvedTheme {
+        if (own.isEmpty() && live == null) return base
+        val shape = buildMap {
+            for (key in NAMES) {
+                val value = own[key] ?: live?.shape(key, base) ?: continue
+                put(key, value)
+            }
+        }
+        return base.withCardShape(shape)
+    }
 
     /** What a stack that is a panel view's one card gives its cards back from the view (hui-stack-card.ts `:host([ispanel]) #root`). */
     val RESTORED = setOf(RADIUS, WIDTH, SHADOW)

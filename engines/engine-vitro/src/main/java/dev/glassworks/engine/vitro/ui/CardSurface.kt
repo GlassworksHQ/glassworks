@@ -852,6 +852,8 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** The card's own `card_mod` CSS as last applied (templates rendered), for cards that read more of it. */
     var activeCardCss: String? = null
         private set
+    internal var styleInputs: Map<String, String?>? = null
+        private set
 
     /** The surface as it was before `card_mod` first restyled it, to go back to when a template drops the rule. */
     private var baseBackground: android.graphics.drawable.Drawable? = null
@@ -861,9 +863,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     private var restyled = false
 
     /** Parses one rendered `card_mod` CSS string and restyles the surface from it. */
-    fun applyStyleCss(css: String) = applyStyleCss(css, null)
-
-    internal fun applyStyleCss(css: String, live: CssVariables?) {
+    internal fun applyStyleCss(css: String, live: CssVariables? = null) {
         // An enclosing template can change a variable while this card's CSS stays the same.
         val untouched = activeCardCss != null && !sharedSinceStyled && background === styledBackground
         if (live == null && untouched && css == activeCardCss) return
@@ -871,16 +871,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val previous = activeCardMod
         activeCardMod = mod
         activeCardCss = css
+        styleInputs = live?.let { ThemeResolver.styleInputs(css, it) }
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)
-        val shape = if (live == null && mod.declarations.isEmpty()) emptyMap() else buildMap {
-            val own = mod.declarations
-            for (key in CardShape.NAMES) {
-                val value = own[key] ?: live?.shape(key, ctx.theme) ?: continue
-                put(key, value)
-            }
-        }
-        val theme = ctx.theme.withCardShape(shape)
+        val theme = CardShape.styled(ctx.theme, mod.declarations, live)
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
         val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
@@ -888,8 +882,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (theme !== cardTheme) requestLayout()
         NestedOutline.restyled(this)
         cardTheme = theme
-        val restyle = mod.backgroundGradient != null || mod.backgroundLayers != null || mod.backgroundColor != null ||
-            mod.borderColor != null || mod.borderWidthDp != null || mod.borderRadiusDp != null || mod.borderRadiusCss != null || mod.borderSides != null || shaped
+        val restyle = shaped || mod.stylesSurface()
         if (restyle && !seamless && !restyled) {
             baseBackground = background
             baseClip = outlineClip
