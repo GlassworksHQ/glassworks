@@ -10,6 +10,7 @@ import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.GroupSpeakersDialog
 import dev.glassworks.engine.vitro.cards.HaLogbook
@@ -173,9 +174,26 @@ class DialogDensityTest {
             val rows = view.rows.values.toList()
             assertEquals(4, rows.size)
             // The speaker list starts 92 CSS pixels below the top, plus one header divider.
+            // Compute each row's CSS height independently from font metrics (never from fractionalHeight()).
             val divider = CardSurface.borderPx(1f, dp)
-            val heights = rows.map { it.fractionalHeight() }
-            var y = (view.height - 168f * dp - divider - heights.sum()) / 2 + 84f * dp + divider
+            fun expectedLine(tv: TextView, hasArrow: Boolean): Float {
+                val fm = tv.paint.fontMetrics
+                val (own, ownAbove) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, tv.textSize)
+                if (!hasArrow) return own
+                val up = kotlin.math.ceil(1069f * tv.textSize / 1000f - 1f / 64f)
+                val down = kotlin.math.ceil(293f * tv.textSize / 1000f - 1f / 64f)
+                return maxOf(ownAbove, up) + maxOf(own - ownAbove, down)
+            }
+            val heights = rows.mapIndexed { index, row ->
+                val nameH = expectedLine(row.name, hasArrow = false) * row.name.lineCount
+                val placeH = if (index < 3) expectedLine(row.place, hasArrow = index in 1..2) else 0f
+                maxOf(nameH + placeH, 24f * dp) + 16f * dp
+            }
+            val exactPanel = 168f * dp + divider + heights.sum()
+            val panelTop = (view.height - exactPanel) / 2f
+            assertEquals("Speaker panel top $dp × $scale", Math.round(panelTop), view.panel.top)
+            assertEquals("Speaker panel height $dp × $scale", Math.round(panelTop + exactPanel) - Math.round(panelTop), view.panel.height)
+            var y = panelTop + 84f * dp + divider
             for ((index, row) in rows.withIndex()) {
                 assertEquals(index < 3, row.place.visibility == View.VISIBLE)
                 val switch = row.switch
@@ -190,8 +208,13 @@ class DialogDensityTest {
                 fits(row.name, view.panel)
                 if (index < 3) fits(row.place, view.panel)
             }
+            if (dp == 1.5f && scale == 1f) {
+                // GeckoView 1.5x dialog-speakers-dark: 4 rows, exact panel height 557 px.
+                assertEquals(557, view.panel.height)
+            }
             if (dp == 2.4f && scale == 1f) {
-                // API 29 GeckoView dialog-speakers-dark. Top and bottom of each switch track from the dialog top.
+                // API 29 GeckoView 2.4x dialog-speakers-dark: exact panel height 886 px and switch tracks from dialog top.
+                assertEquals(886, view.panel.height)
                 assertEquals(listOf(238, 366, 495, 607), rows.map { GeckoSnap.topIn(it.switch, view.panel) })
                 assertEquals(listOf(296, 424, 552, 665), rows.map { GeckoSnap.topIn(it.switch, view.panel) + it.switch.height })
             }
@@ -263,6 +286,87 @@ class DialogDensityTest {
             // GeckoView 1.5x narrow/dialog-logbook-chain-light: exact height 711.60 px pinned at 1920 -> top 1208, height 712.
             assertEquals(1208, view.panel.top)
             assertEquals(712, view.panel.height)
+        } finally {
+            view.stop()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h1800dp-213dpi")
+    fun speakerPanelSnapsBothEdgesAt213Dpi() {
+        val store = EntityStore()
+        val id = "media_player.den"
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(
+            JSONObject().put("ei", id).put("pl", "sonos").put("en", "Den"),
+        )))
+        store.putLocal(EntityState(id, "idle", mapOf("supported_features" to MediaControlCardView.GROUPING)))
+        val view = GroupSpeakersDialog.Speakers(testContext(activity, store, theme = testTheme()), id, {})
+        try {
+            val w = (1080 * dp).roundToInt()
+            val h = 2396
+            repeat(2) {
+                view.requestLayout()
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, h)
+            }
+            // 213 dpi (1.33125x): exact height 208 * 1.33125 + 1 = 277.90 px in 2396 -> top 1059, bottom 1337, height 278.
+            assertEquals(1059, view.panel.top)
+            assertEquals(278, view.panel.height)
+        } finally {
+            view.release()
+        }
+    }
+
+    @Test @Config(qualifiers = "w1080dp-h1800dp-240dpi")
+    fun speakerNameWithFallbackGlyphMatchesHaLineHeight() {
+        val store = EntityStore()
+        val id = "media_player.bath"
+        HaDisplay.applyAreas(JSONArray("""[{"area_id":"k","name":"Kitchen"}]"""))
+        HaDisplay.applyRegistry(JSONObject().put("entities", JSONArray().put(
+            JSONObject().put("ei", id).put("pl", "sonos").put("en", "Bathroom ▸ Move").put("ai", "k"),
+        )))
+        store.putLocal(EntityState(id, "idle", mapOf("supported_features" to MediaControlCardView.GROUPING)))
+        val view = GroupSpeakersDialog.Speakers(testContext(activity, store, theme = testTheme()), id, {})
+        try {
+            place(view)
+            val row = view.rows.getValue(id)
+            assertEquals("Bathroom ▸ Move", row.name.text.toString())
+            assertEquals("Kitchen", row.place.text.toString())
+            // At 1.5x, ▸ comes from a taller fallback font (30 px in HA, vs 28 px for Inter alone).
+            assertEquals(30, row.name.height)
+            assertEquals(28, row.place.height)
+            fits(row.name, view.panel)
+            fits(row.place, view.panel)
+        } finally {
+            view.release()
+        }
+    }
+
+    @Test @Config(qualifiers = "w720dp-h1280dp-240dpi")
+    fun narrowActivitySheetKeepsWrappedHeightAfterResizingWideAndBack() {
+        val ctx = testContext(activity, theme = testTheme())
+        val entry = LogbookEntry("light.ceiling", null, null, "on", 1_794_499_680.5)
+        val view = LogbookDetailView(ctx, entry, { HaLogbook.Users.NONE }, {}, {}, {}, { null })
+        try {
+            val longSecondary = "Action used: light.turn_on from the hallway motion sensor near the front door after sunset"
+            view.show(LogbookDetailWords.Facts("Ceiling", "Lounge", entry.entityId, "Off", "On", null), true,
+                listOf(LogbookDetailWords.Step("Hall motion", longSecondary, "Detected", entry.whenSec, entry.entityId)), false, false)
+            val narrowW = (360 * dp).roundToInt()
+            val wideW = (720 * dp).roundToInt()
+            val h = (1280 * dp).roundToInt()
+            fun measureAndLayout(w: Int) {
+                view.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                view.layout(0, 0, w, h)
+            }
+            measureAndLayout(narrowW)
+            val narrowHeight = view.panel.height
+            val narrowTop = view.panel.top
+            measureAndLayout(wideW)
+            val wideHeight = view.panel.height
+            assertTrue("long step should wrap at 360 dp ($narrowHeight) and flatten at 720 dp ($wideHeight)", narrowHeight > wideHeight)
+            // Back to 360 dp without requestLayout(): must not reuse 720 dp's exactHeight from the measure cache.
+            measureAndLayout(narrowW)
+            assertEquals(narrowHeight, view.panel.height)
+            assertEquals(narrowTop, view.panel.top)
         } finally {
             view.stop()
         }
