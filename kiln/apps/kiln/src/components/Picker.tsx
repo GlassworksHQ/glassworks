@@ -212,7 +212,15 @@ function ClarityBlock({ frameId, clarity, vitro = false }: { frameId: string; cl
   );
 }
 
-function DevicePill({ f, isGenericBase }: { f: FrameDesign; isGenericBase: boolean }) {
+function DevicePill({
+  f,
+  isGenericBase,
+  onWarm,
+}: {
+  f: FrameDesign;
+  isGenericBase: boolean;
+  onWarm: (id: string) => void;
+}) {
   const t = useKilnT();
   const id = useId();
   const installable = ships(f.status) && !!kilnRoute(f);
@@ -232,6 +240,8 @@ function DevicePill({ f, isGenericBase }: { f: FrameDesign; isGenericBase: boole
         className={p.pillBtn}
         aria-label={`${accessibleName}${stage}${installable ? '' : t('picker.notInstallable')}`}
         aria-describedby={id}
+        onPointerEnter={() => onWarm(f.id)}
+        onFocus={() => onWarm(f.id)}
       >
         <span>{pillLabel}</span>
         {f.status !== 'stable' && <small className={p.stageTag} aria-hidden="true">{STAGE_TEXT[f.status]}</small>}
@@ -254,10 +264,25 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
   const [picked, setPicked] = useState<string>();
   const [query, setQuery] = useState('');
   const [showNeed, setShowNeed] = useState(false);
+  const [apkOpen, setApkOpen] = useState(false);
+  const apkPopId = useId();
   const catalogRef = useRef<HTMLDivElement | null>(null);
   const searchRef = useRef<HTMLInputElement | null>(null);
   const needBtnRef = useRef<HTMLButtonElement | null>(null);
+  const apkBtnRef = useRef<HTMLButtonElement | null>(null);
+  const apkPopRef = useRef<HTMLDivElement | null>(null);
+  const warmedRef = useRef<Set<string>>(new Set());
   const wasNeedOpenRef = useRef(false);
+
+  const warmRender = (id: string) => {
+    if (typeof window === 'undefined' || typeof Image === 'undefined') return;
+    const src = RENDERS[id];
+    if (!src || warmedRef.current.has(src)) return;
+    warmedRef.current.add(src);
+    const img = new Image();
+    img.src = src;
+    if (typeof img.decode === 'function') void img.decode().catch(() => {});
+  };
 
   const installable = useMemo(() => frames.filter((f) => ships(f.status) && kilnRoute(f)), [frames]);
   const soon = useMemo(() => frames.filter((f) => !installable.includes(f)), [frames, installable]);
@@ -268,16 +293,19 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
     if (old && OLD_LINKS_FRAME) router.replace(OLD_LINKS_FRAME + ROUTES[old]);
   }, [router]);
 
-  // Gently warm device render cache after mount so morph screen wake-ups are instant.
+  // Pre-decode device renders shortly after mount so morph wake-ups never block a frame on image decode.
   useEffect(() => {
     if (typeof window === 'undefined' || typeof Image === 'undefined') return;
     const urls = [...new Set(Object.values(RENDERS))];
     const timer = window.setTimeout(() => {
       for (const src of urls) {
+        if (warmedRef.current.has(src)) continue;
+        warmedRef.current.add(src);
         const img = new Image();
         img.src = src;
+        if (typeof img.decode === 'function') void img.decode().catch(() => {});
       }
-    }, 400);
+    }, 250);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -296,11 +324,39 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
 
   // Clear compact details view whenever leaving compact mode or losing selection so the list/search never disappear.
   const needOpen = compact && showNeed && Boolean(design);
+  const showInlineApk = Boolean(APP_INSTALLER?.onDevice) && (compact || Boolean(data?.onDevice));
   useEffect(() => {
     if ((!compact || !design) && showNeed) {
       setShowNeed(false);
     }
   }, [compact, design, showNeed]);
+
+  // Close the quiet desktop APK popover when inline APK takes over, on Escape (returning focus), or on outside click.
+  useEffect(() => {
+    if (showInlineApk && apkOpen) setApkOpen(false);
+  }, [showInlineApk, apkOpen]);
+
+  useEffect(() => {
+    if (!apkOpen) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'escape') return;
+      e.preventDefault();
+      setApkOpen(false);
+      apkBtnRef.current?.focus();
+    };
+    const onPointer = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (!apkBtnRef.current?.contains(target) && !apkPopRef.current?.contains(target)) {
+        setApkOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onPointer);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onPointer);
+    };
+  }, [apkOpen]);
 
   // Keep focus predictable when closing phone details or resizing out of compact mode.
   useEffect(() => {
@@ -425,6 +481,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                         key={f.id}
                         f={f}
                         isGenericBase={f.kind === 'device' && !f.display}
+                        onWarm={warmRender}
                       />
                     ))}
                   </div>
@@ -464,7 +521,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                     <div key={row.brand} className={p.brandRow} role="group" aria-label={row.brand}>
                       <span className={p.brandName} aria-hidden="true">{row.brand}</span>
                       <div className={p.models}>
-                        {row.items.map((f) => <DevicePill key={f.id} f={f} isGenericBase={false} />)}
+                        {row.items.map((f) => <DevicePill key={f.id} f={f} isGenericBase={false} onWarm={warmRender} />)}
                       </div>
                     </div>
                   ))}
@@ -473,7 +530,7 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
             )}
           </div>
 
-          {APP_INSTALLER?.onDevice && (
+          {showInlineApk && APP_INSTALLER?.onDevice && (
             <div className={p.apkBar}>
               <ApkDownload
                 lines={APP_INSTALLER.onDevice.lines}
@@ -563,6 +620,35 @@ export function Picker({ frames = FRAMES }: { frames?: readonly FrameDesign[] })
                     <Link className={p.quietLink} href={`${frame}${ROUTES.undo}`}>
                       {t('usb.find.undo')}
                     </Link>
+                  )}
+                </>
+              )}
+              {!showInlineApk && APP_INSTALLER?.onDevice && (
+                <>
+                  <button
+                    ref={apkBtnRef}
+                    type="button"
+                    className={p.quietLink}
+                    aria-expanded={apkOpen}
+                    aria-controls={apkPopId}
+                    onClick={() => setApkOpen((v) => !v)}
+                  >
+                    {t('apk.download')}
+                  </button>
+                  {apkOpen && (
+                    <div
+                      ref={apkPopRef}
+                      id={apkPopId}
+                      className={p.apkPopover}
+                      role="region"
+                      aria-label={t('apk.android')}
+                    >
+                      <ApkDownload
+                        lines={APP_INSTALLER.onDevice.lines}
+                        primary={false}
+                        detectHref={`${APP_INSTALLER.route}/${APP_INSTALLER.onDevice.route}`}
+                      />
+                    </div>
                   )}
                 </>
               )}

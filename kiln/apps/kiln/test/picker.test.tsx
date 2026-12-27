@@ -212,17 +212,41 @@ describe('the Uplight picker: brand rows, morphing stage and phone layout', () =
     expect(soonRadios[0]!.getAttribute('aria-label')).toContain('not installable from Kiln yet');
   });
 
-  it('mounts the APK selector, download, and detection link on desktop and on browsers without WebUSB without a second ember button', () => {
+  it('keeps Android APK behind a quiet link on desktop for non-Android panels, opens on demand, closes on Escape, and shows inline for Android/tablets and without WebUSB', () => {
     const origUsb = Object.getOwnPropertyDescriptor(navigator, 'usb');
     try {
       render(<Picker />);
+      // Closed by default for S1 Plus: no heavy card or release selector mounted yet.
+      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      const trigger = screen.getByRole('button', { name: 'Download APK' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
+
+      // Opening mounts selector, download/check button, and detection link without a second ember button.
+      fireEvent.click(trigger);
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
       expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);
 
+      // Escape closes the popover and returns focus to the trigger.
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('combobox', { name: 'Android APK build' })).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+
+      // Selecting a tablet or Any tablet or phone shows the inline APK control directly.
+      fireEvent.click(screen.getByRole('radio', { name: 'Google Pixel Tablet' }));
+      expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Download APK', expanded: false })).toBeNull();
+
+      // Still works identically without WebUSB.
       cleanup();
       Object.defineProperty(navigator, 'usb', { configurable: true, value: undefined });
       render(<Picker />);
+      const noUsbTrigger = screen.getByRole('button', { name: 'Download APK' });
+      expect(noUsbTrigger.getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(noUsbTrigger);
       expect(screen.getByRole('combobox', { name: 'Android APK build' })).toBeTruthy();
       expect(screen.getByRole('link', { name: 'Check this device →' }).getAttribute('href')).toBe('/android/tablet');
       expect(document.querySelectorAll('.btn.ember')).toHaveLength(1);

@@ -68,6 +68,7 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
   const newImgRef = useRef<HTMLImageElement | null>(null);
   const btnRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const rafRef = useRef<number>(0);
+  const lastSlitRef = useRef<number>(-1);
   const imgStateRef = useRef<Map<string, 'ready' | 'failed'>>(new Map());
   const targetPoseRef = useRef(targetPose);
   targetPoseRef.current = targetPose;
@@ -128,11 +129,16 @@ export function DeviceMorphStage({ design, compact = false, label }: DeviceMorph
 
     const lamp = lampRef.current;
     if (lamp) {
-      lamp.style.setProperty('--sl', `${f.slitWidth}px`);
-      lamp.style.setProperty('--h', String(Math.min(1.18, 1 + f.lampBoost)));
-      const baseGw = compact ? 560 : 940;
-      const gw = Math.round(baseGw + (f.width - (compact ? 160 : 220)) * 0.6);
-      lamp.style.setProperty('--gw', `${gw}px`);
+      // Scale glow smoothly via GPU-composited --h (transform: scale) instead of mutating --gw width each frame,
+      // avoiding per-frame CPU re-rasterization of the multi-stop Uplight gradient under 4x CPU throttle.
+      const slit = Math.round(f.slitWidth * 2) / 2;
+      if (slit !== lastSlitRef.current) {
+        lamp.style.setProperty('--sl', `${slit}px`);
+        lastSlitRef.current = slit;
+      }
+      const refW = compact ? 204 : 300;
+      const widthFactor = Math.max(0.78, Math.min(1.06, 0.76 + (f.width / refW) * 0.24));
+      lamp.style.setProperty('--h', String(Math.round(Math.min(1.18, widthFactor + f.lampBoost) * 1000) / 1000));
     }
 
     f.buttons.forEach((b, i) => {

@@ -459,8 +459,8 @@
   bottom: 0;
   z-index: 3;
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(0, 0.92fr);
-  column-gap: clamp(32px, 4.8vw, 68px);
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 0.82fr);
+  column-gap: clamp(24px, 4vw, 60px);
   row-gap: 4px;
   margin: 0 calc(clamp(20px, 3.2vw, 36px) * -1);
   padding: 20px clamp(20px, 3.2vw, 36px) 14px;
@@ -469,11 +469,71 @@
 
 .footLeft {
   grid-column: 1;
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 22px;
+  gap: 4px 18px;
   min-height: 48px;
+}
+
+.apkPopover {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 10px);
+  z-index: 12;
+  width: min(460px, calc(100vw - 48px));
+  border-radius: 18px;
+  background: var(--bg-2);
+  box-shadow: 0 18px 44px color-mix(in srgb, var(--night) 45%, transparent);
+}
+
+.apkPopover > :global(div) {
+  padding: 12px 14px;
+  gap: 8px 12px;
+  border-radius: 18px;
+  background: var(--glass);
+  border-color: var(--edge);
+}
+
+.apkPopover :global(strong) {
+  font-size: 14px;
+  width: auto;
+}
+
+.apkPopover :global(a.link) {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--track);
+  text-underline-offset: 3px;
+}
+
+.apkPopover :global(a.link):hover {
+  color: var(--fg);
+}
+
+.apkPopover :global(select) {
+  min-height: 38px;
+  padding: 6px 10px;
+  font-size: 13.5px;
+  border-radius: 10px;
+}
+
+.apkPopover :global(.btn) {
+  min-height: 38px;
+  min-width: 0;
+  padding: 6px 14px;
+  font-size: 13.5px;
+}
+
+@media (max-width: 1080px) and (min-width: 861px) {
+  .footLeft {
+    gap: 4px 12px;
+  }
+
+  .footLeft .quietLink {
+    font-size: 13.5px;
+  }
 }
 
 .footRight {
