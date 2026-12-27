@@ -47,7 +47,7 @@ class SectionsColumnEdgesTest {
             return null
         }
         for (dpi in densities) {
-            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            RuntimeEnvironment.setQualifiers("w1200dp-h720dp-land-${dpi}dpi")
             val controller = Robolectric.buildActivity(Activity::class.java).setup()
             val activity = controller.get()
             for (docked in listOf(false, true)) {
@@ -59,8 +59,12 @@ class SectionsColumnEdgesTest {
                 ShadowLooper.idleMainLooper()
                 val w = (1200 * dpi / 160.0).roundToInt()
                 val h = (720 * dpi / 160.0).roundToInt()
-                page.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
-                page.layout(0, 0, w, h)
+                // The first layout posts a rebuild when the initial Android viewport differs.
+                repeat(2) {
+                    page.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.EXACTLY))
+                    page.layout(0, 0, w, h)
+                    ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
+                }
                 // Three 320 px columns plus four 32 px gaps fit in 1200, but not in 944.
                 assertEquals("$dpi dpi docked=$docked", if (docked) 2 else 3, requireNotNull(frame(page)).columnCount)
             }
