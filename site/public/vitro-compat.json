@@ -8153,7 +8153,8 @@
       "anyCardExcept": [
         "custom:mod-card",
         "custom:swipe-card",
-        "custom:weather-card"
+        "custom:weather-card",
+        "custom:horizon-card"
       ],
       "haActions": {
         "navigation_path": "handleAction's switch reads it for `navigate` only (src/panels/lovelace/common/handle-action.ts:108-211)",
