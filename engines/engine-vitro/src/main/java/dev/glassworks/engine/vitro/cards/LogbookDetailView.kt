@@ -73,6 +73,7 @@ internal class LogbookDetailView(
     private var fade: ValueAnimator? = null
     internal val panel = CappedColumn(ctx)
     private val content = FractionalColumn(ctx.context)
+    private val chainRows = ArrayList<LinearLayout>()
     private val drag = if (wide) null else SheetDrag(this, panel, ctx.dp, onClose)
     private var ago: TextView? = null
 
@@ -136,6 +137,7 @@ internal class LogbookDetailView(
         if (now == drawn) return
         drawn = now
         content.removeAllViews()
+        chainRows.clear()
         content.list(factList(facts, settled))
         if (warn) content.addView(HaAlert(ctx, "warning").apply { bind(HaText.ui("ui.components.logbook.retrieval_error")) }, below())
         if (steps == null && !waiting) return
@@ -261,8 +263,37 @@ internal class LogbookDetailView(
                 }
             }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = ctx.px(12f) })
         }
+        chainRows.add(row)
         val holder = if (first) row else LogbookCaret(ctx, theme.dividerColor).apply { addView(row, LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
         row(row, minHeight = 56f, padBlock = 8f, holder)
+    }
+
+    /** A frame, a row and the two text columns all have fractional edges. Snap each baseline
+     * just once, from the start of the panel, including when a trace or a date wraps. */
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (chainRows.isEmpty()) return
+        val dp = ctx.dp
+        val chain = content.getChildAt(content.childCount - 1) as FractionalColumn
+        val header = headerChromeView.height + (68f * dp - ctx.span(0f, 68f))
+        val headingMargins = 20f * dp - ctx.span(0f, 20f)
+        var top = header + content.exactHeight - content.paddingBottom - chain.exactHeight + headingMargins + line
+        for (row in chainRows) {
+            val height = rowHeight(row, 56f, 8f)
+            for (i in 0 until row.childCount) {
+                val labels = row.getChildAt(i) as? FractionalColumn ?: continue
+                var y = top + (height - labels.exactHeight) / 2
+                val base = GeckoSnap.topIn(labels, panel)
+                for (j in 0 until labels.childCount) {
+                    val label = labels.getChildAt(j) as TextView
+                    val lineAu = GeckoSnap.lineAu(label.paint, dp)
+                    val above = GeckoSnap.baselineInLine(label.paint, lineAu, dp)
+                    label.baselineAt(GeckoSnap.snap(GeckoSnap.au(y, dp) + above, dp) - base)
+                    y += lineAu * label.lineCount.toFloat() / GeckoSnap.perPx(dp)
+                }
+            }
+            top += height
+        }
     }
 
     /** `.chain-node`: a round (a run's square, 8 px at the corners) in its color at 15 %, the 18 px icon in it; a person's is their badge. */

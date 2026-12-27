@@ -44,10 +44,12 @@ internal interface GroupedRows {
     /** [row], padded [padBlock] above and below what's tallest in it, and at least [minHeight]. [holder] is what stands in the list for it. */
     fun FractionalColumn.row(row: LinearLayout, minHeight: Float, padBlock: Float, holder: View = row) {
         addView(holder, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        exactHeight(holder) {
-            val tallest = (0 until row.childCount).maxOf { i -> row.getChildAt(i).let { (it as? FractionalColumn)?.exactHeight ?: it.measuredHeight.toFloat() } }
-            max(minHeight * ctx.dp, 2 * padBlock * ctx.dp + tallest)
-        }
+        exactHeight(holder) { rowHeight(row, minHeight, padBlock) }
+    }
+
+    fun rowHeight(row: LinearLayout, minHeight: Float, padBlock: Float): Float {
+        val tallest = (0 until row.childCount).maxOf { i -> row.getChildAt(i).let { (it as? FractionalColumn)?.exactHeight ?: it.measuredHeight.toFloat() } }
+        return max(minHeight * ctx.dp, 2 * padBlock * ctx.dp + tallest)
     }
 
     fun text(size: Float, color: Int, weight: Int, words: String, cut: Boolean = false, end: Boolean = false, view: GeckoCutText = GeckoCutText(ctx.context)): TextView = cssText(ctx, size, color, weight, exactEllipsis = cut, view = view).apply {
