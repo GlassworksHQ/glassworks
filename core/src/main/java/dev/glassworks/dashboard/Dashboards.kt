@@ -33,6 +33,11 @@ object Dashboards {
         listeners.forEach { runCatching { it(list) } }
     }
 
+    /** Notifies listeners only if [list] is still the active [latest] instance (guards deferred delivery after clear). */
+    internal fun notifyIfCurrent(list: List<Dashboard>) {
+        if (latest === list) notify(list)
+    }
+
     /** Clears the in-memory list (e.g. on sign-out so a new account fetches its own). */
     fun clear() {
         latest = null
