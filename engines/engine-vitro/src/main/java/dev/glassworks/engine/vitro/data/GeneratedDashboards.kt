@@ -313,13 +313,20 @@ internal class GeneratedDashboards(
     fun configChanged() {
         // The same config, panels and strings the panel was generated with (the first answers on a connection, a
         // `panels_updated` that changed nothing for this user) aren't a change: HA's panel doesn't generate again then.
-        val now = readNow(haConfig(), panels())
+        val config = haConfig()
+        val now = readNow(config, panels())
         // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
         // it waited for the panels: their answer runs it, the same panels or not.
         val run = lock.locked {
             val waited = awaitingPanels && panelsKnown()
             if (waited) awaitingPanels = false
-            waited || homeRead != null && now != homeRead
+            // Starting and recovery need no overview inputs. Don't queue them behind an unfinished read.
+            if (livePath == HomeDashboardStrategy.PANEL && HomeOverviewRead.statusOnly(config) && (running || now != homeRead)) {
+                energy?.cancel()
+                running = false
+                again = false
+                true
+            } else waited || homeRead != null && now != homeRead
         }
         if (run) onConfigChange?.invoke()
     }
@@ -455,21 +462,24 @@ internal class GeneratedDashboards(
      * yet, [done] gets the read's error code, and the panel goes to HA's frontend (Vitro's again on the next connection).
      */
     private fun readHome(mine: Int, raw: JSONObject, read: HomeEnergy, done: (JSONObject?, String?) -> Unit) {
-        fun overview(config: JSONObject) = registries != null && config.optString("state") == "RUNNING" &&
-            !config.optBoolean("recovery_mode", false)
         val initial = haConfig()
-        val early = if (overview(initial)) HomeOverviewRead.overviewCommands() else emptyMap()
+        if (HomeOverviewRead.statusOnly(initial)) {
+            val now = readNow(initial, panels())
+            lock.locked {
+                if (epoch != mine || !read.active) return
+                homeRead = now
+            }
+            followAlerts(mine, null)
+            val makeDashboard = HomeOverviewRead.dashboardFactory(raw, initial, null, emptyMap())
+            return done(makeDashboard(), null)
+        }
+        val early = if (registries != null && initial.optString("state") == "RUNNING") HomeOverviewRead.overviewCommands() else emptyMap()
         if (early.isNotEmpty()) read.start(transport, initial)
-        val commands = linkedMapOf(
-            "home" to JSONObject().put("type", "frontend/get_system_data").put("key", "home"),
-            "security" to JSONObject().put("type", "frontend/get_system_data").put("key", "security"),
-            // `hass.areas` in the registry's order (the feed's keyed copy is only the trigger).
-            "areas" to JSONObject().put("type", HassRegistries.Kind.AREAS.command),
-        )
-        commands.putAll(early)
+        val commands = HomeOverviewRead.commands(early)
         val results = HashMap<String, JSONObject?>()
         val left = java.util.concurrent.atomic.AtomicInteger(commands.size)
         val settle = settle@{ key: String, res: JSONObject? ->
+            if (!read.active) return@settle
             synchronized(results) { results[key] = if (key in early) res else res?.takeIf { it.optBoolean("success", false) } }
             if (key == "areas") res?.takeIf { it.optBoolean("success", false) }?.optJSONArray("result")?.let { lastAreas = it }
             if (key == "security") {
@@ -486,25 +496,16 @@ internal class GeneratedDashboards(
             if (left.decrementAndGet() == 0) {
                 val config = haConfig()
                 val panelsNow = panels()
-                lock.locked { if (epoch == mine) homeRead = readNow(config, panelsNow) }
+                lock.locked {
+                    if (epoch != mine || !read.active) return@settle
+                    homeRead = readNow(config, panelsNow)
+                }
                 val areas = lastAreas
                 if (areas == null) return@settle done(null, results["areaError"]?.optString("code") ?: "unknown_error")
-                val strategy = HomeDashboardStrategy.config(
-                    results["home"]?.optJSONObject("result")?.optJSONObject("value"),
-                    results["security"]?.optJSONObject("result")?.optJSONObject("value") ?: results["securityFallback"],
-                ).getJSONObject("strategy")
-                // The panel's own config ([raw]) names only the strategy: the system data's options are added here.
-                raw.optJSONObject("strategy")?.let { own -> own.keys().forEach { k -> if (!strategy.has(k)) strategy.put(k, own.get(k)) } }
-                val inputs = HomeDashboardStrategy.Inputs(
-                    running = config.optString("state", "RUNNING") != "NOT_RUNNING",
-                    recoveryMode = config.optBoolean("recovery_mode", false),
-                    areas = HomeDashboardStrategy.areasOf(areas),
-                    localize = { HaText.ui(it) },
-                )
                 // Its overview generated as HA's `hui-root` generates it ([HomeOverviewRead]).
                 val known = HomeOverviewRead.Known(registries, areas, config, panelsNow?.keys.orEmpty(), currentUser().optBoolean("is_admin", false))
-                val prefs = if (inputs.running && !inputs.recoveryMode && known.registries != null) read.start(transport, config) else null
-                HomeOverviewRead.expand(transport, { HomeDashboardStrategy.generate(strategy, inputs) }, known,
+                val prefs = if (!HomeOverviewRead.statusOnly(config) && known.registries != null) read.start(transport, config) else null
+                HomeOverviewRead.expand(transport, HomeOverviewRead.dashboardFactory(raw, config, areas, results), known,
                     results.filterKeys { it in early }, prefs) { d, alerts ->
                     if (read.active) {
                         followAlerts(mine, alerts)
