@@ -320,11 +320,6 @@ class Reader {
       const row = this.peek();
       if (!row || row.indent !== indent || !(row.text === "-" || row.text.startsWith("- "))) break;
       let rest = row.text.slice(1).trimStart();
-      if (rest === "") {
-        this.p++;
-        out.push(this.block(indent + 1));
-        continue;
-      }
       let anchor: string | null = null;
       const am = rest.match(/^&(\S+)\s*/);
       if (am) {
@@ -910,7 +905,6 @@ function hasNestedQuantifier(pattern: string): boolean {
   let depth = 0;
   let inCharClass = false;
   const isRepeatAt = (idx: number): boolean => {
-    if (idx >= pattern.length) return false;
     const c = pattern[idx];
     return c === "*" || c === "+" || c === "{";
   };
@@ -1047,7 +1041,6 @@ function knownNavigation(path: string): boolean {
   const panel = segments[0] ?? "";
   const sub = segments[1];
   if (panel === "config" && sub === "areas" && segments[2] === "area" && segments[3]) return true;
-  if (panel === "config" && sub === "devices" && segments[2] === "device" && segments[3]) return true;
   if (panel === "config" && sub !== undefined && CONFIG_ROUTES.has(sub)) return true;
   return sub !== undefined && sub.startsWith("areas-");
 }
@@ -1100,7 +1093,6 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const list = isObj(sections.forecast_list) ? sections.forecast_list : null;
       if (list && "gradient" in list) {
         const g = list.gradient;
-        // Each channel a number ("." and "1.2.3" aren't), as ClockWeatherCardModel.rgb reads it.
         // The card's own check (`mu`, `/^rgba?\s*\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i`) reads three numbers and
         // nothing after them (no closing paren needed); a channel is a number as ClockWeatherCardModel.rgb reads it
         // (Kotlin's toDoubleOrNull: "1.", ".5", "12.5", never "." or "1.2.3").
@@ -1868,7 +1860,6 @@ const MEDIA_CONDITION = /^\(\s*(?:(?:min|max)-(?:width|height)\s*:\s*\d+(?:\.\d+
  * list of conditions joined with `and`, after `screen` or `all` or on their own. One it can't read never applies its rules.
  */
 function readsMediaQuery(query: string): boolean {
-  if (query === "") return true;
   return query.split(",").every((one) => {
     const parts = one.trim().split(/\s+and\s+/i);
     const conditions = parts.length > 1 && /^(?:screen|all)$/i.test(parts[0]) ? parts.slice(1) : parts;
@@ -2440,7 +2431,6 @@ function validRadialPosition(pos: string): boolean {
 
 function validLinearGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const first = args[0].toLowerCase();
   const hasDir =
     /^(-?[\d.]+)(deg|turn|rad)$/.test(first) ||
@@ -2450,7 +2440,6 @@ function validLinearGradient(body: string): boolean {
 
 function validRadialGradient(body: string): boolean {
   const args = splitTopLevel(body, ",").map((x) => x.trim());
-  if (!args.length) return false;
   const head = args[0].toLowerCase();
   const firstTok = splitTopLevel(head, " ")[0]?.trim() ?? "";
   const isShape = !isGradientColor(head) && !isGradientColor(firstTok);
