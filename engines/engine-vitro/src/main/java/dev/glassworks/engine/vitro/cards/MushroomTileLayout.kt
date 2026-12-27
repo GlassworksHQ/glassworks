@@ -132,10 +132,10 @@ internal fun TileCardView.buildMushroomTemplate() {
         shape = GradientDrawable.OVAL
         setColor(ctx.theme.primaryColor)
     }
-    // `badge_text`: ha-tile-badge's `<span>` instead of the icon, 0.8rem (of HA's 14 px root) bold on a 16 px line, in the badge's
-    // white (`--tile-badge-icon-color`).
+    // `badge_text`: ha-tile-badge's `<span>` instead of the icon, 0.8rem (of HA's 14 px root, unchanged by
+    // `--ha-font-size-m`) bold on a 16 px line, in the badge's white (`--tile-badge-icon-color`).
     val badgeText = TextView(ctx.context).apply {
-        val size = ctx.scaledSp(0.8f * dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX)
+        val size = 0.8f * dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX
         textSize = size
         setTextColor(Color.WHITE)
         cssTypeface = VitroFonts.typeface(ctx.context, 700, size)
@@ -144,24 +144,55 @@ internal fun TileCardView.buildMushroomTemplate() {
         maxLines = 1
         visibility = GONE
     }
-    val badge = FrameLayout(ctx.context).apply {
+    val badge = object : FrameLayout(ctx.context) {
+        // Let badgeText keep its natural height under large system fontScale instead of clamping to 16 dp.
+        override fun measureChildWithMargins(
+            child: android.view.View,
+            parentWidthMeasureSpec: Int,
+            widthUsed: Int,
+            parentHeightMeasureSpec: Int,
+            heightUsed: Int,
+        ) {
+            super.measureChildWithMargins(
+                child,
+                parentWidthMeasureSpec,
+                widthUsed,
+                if (child === badgeText) MeasureSpec.UNSPECIFIED else parentHeightMeasureSpec,
+                heightUsed,
+            )
+        }
+    }.apply {
         background = badgeOvalBg
         visibility = GONE
         clipChildren = false
+        clipToPadding = false
         addView(badgeIcon, LayoutParams(ctx.px(12f), ctx.px(12f), Gravity.CENTER))
-        addView(badgeText, LayoutParams(WRAP_CONTENT, ctx.px(16f), Gravity.CENTER))
+        addView(badgeText, LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
     }
     val dp = ctx.dp
     val avatarFrame = object : MirrorFrameLayout(ctx.context) {
+        private var aboveSize = Float.NaN
+        private var aboveFace: android.graphics.Typeface? = null
+        private var aboveAu = 0
+
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
             super.onLayout(changed, l, t, r, b)
-            if (badgeText.visibility != VISIBLE) return
-            // Gecko snaps the badge and its baseline separately. Truncating the 3 px inset before
-            // centering the 16 px line puts the digits two device pixels too high at 4/3 zoom.
-            val inset = GeckoSnap.au(3f * dp, dp)
-            val above = GeckoSnap.baselineInLine(badgeText.paint, GeckoSnap.au(16f * dp, dp), dp, badgeText.typeface)
-            badge.offsetTopAndBottom(GeckoSnap.snap(inset, dp) - badge.top)
-            badgeText.baselineAt(GeckoSnap.snap(inset + above, dp) - badge.top)
+            if (badge.visibility != VISIBLE) return
+            // Gecko snaps ha-tile-badge's 3 CSS px (180 au) inset and its 16 CSS px (960 au) text line
+            // baseline separately. Both icon and text badges share the snapped top; exact card-origin
+            // snapping follows in #4746 once tile vertical geometry lives in one shared function.
+            val insetAu = 180
+            badge.offsetTopAndBottom(GeckoSnap.snap(insetAu, dp) - badge.top)
+            if (badgeText.visibility == VISIBLE) {
+                val size = badgeText.textSize
+                val face = badgeText.typeface
+                if (size != aboveSize || face !== aboveFace) {
+                    aboveSize = size
+                    aboveFace = face
+                    aboveAu = GeckoSnap.baselineInLine(badgeText.paint, 960, dp, face)
+                }
+                badgeText.baselineAt(GeckoSnap.snap(insetAu + aboveAu, dp) - badge.top)
+            }
         }
     }.apply {
         clipChildren = false
