@@ -18,11 +18,11 @@ import kotlin.math.roundToInt
 
 /**
  * What All panels asks of one panel beyond its settings: how it's doing, a picture of its screen, to show which one it is,
- * its settings as a backup file, and the actions its own Overview has. [ManageApi] checks the sign-in first, with this
- * panel's own Home Assistant: administrators only.
+ * its settings as a backup file, and safe operational actions (reloading, restarting, updating, rebooting, and opening or
+ * closing network setup). [ManageApi] checks the sign-in first, with this panel's own Home Assistant: administrators only.
  *
- * Anything that needs someone at the panel stays off this list (a reboot, a reset, setup over the network): those ask for
- * the code the panel shows, on its own Manage page.
+ * Destructive or credential-bearing actions (factory reset, untrusted shard installs, Network ADB, Wi-Fi credentials) stay
+ * Manage-UI-only and off this API.
  */
 class ManageFleet(
     private val host: ManageHost,
@@ -81,8 +81,17 @@ class ManageFleet(
         o.put("panes", JSONArray(s.panes.filter { it.state.kind == PaneState.Kind.PROBLEM }.map { JSONObject().put("id", it.id).put("title", it.title).put("detail", it.state.detail) }))
         o.put("screen", host.screen != null).put("backup", true)
         host.update()?.let { u -> o.put("update", JSONObject().put("version", u.version ?: "").put("installing", u.installing).put("tap", u.tap)) }
+        host.frameUpdate()?.let { u -> o.put("frameUpdate", JSONObject().put("version", u.version ?: "").put("installing", u.installing)) }
         o.put("shards", JSONArray(offered(s).map(::shard)))
-        return o.put("actions", JSONArray(ACTIONS.filter { it != INSTALL || host.actions.canInstallUpdate }))
+        return o.put("actions", JSONArray(ACTIONS.filter(::actionAvailable)))
+    }
+
+    private fun actionAvailable(name: String): Boolean = when (name) {
+        INSTALL -> host.actions.canInstallUpdate
+        INSTALL_FRAME -> host.actions.canInstallFrameUpdate
+        REBOOT -> host.actions.canReboot
+        OPEN_SETUP, CLOSE_SETUP -> host.actions.canControlSetup
+        else -> true
     }
 
     // ------------------------------------------------------------------ the screen
@@ -128,11 +137,19 @@ class ManageFleet(
     }
 
     private fun action(name: String, who: String): Answer {
-        val run = OverviewAction.entries.firstOrNull { it.key == name }?.run ?: PanelActions::installUpdate.takeIf { name == INSTALL }
-            ?: return problem(404, manageText("manage.error.notFound"))
-        val why = run(host.actions)
-        log(if (why == null) "$who ran $name" else "$who couldn't run $name: $why")
-        return if (why == null) Answer(200, JSONObject().put("ok", true)) else problem(409, why)
+        val run: (PanelActions) -> String? = OverviewAction.entries.firstOrNull { it.key == name }?.run ?: when (name) {
+            INSTALL -> PanelActions::installUpdate
+            INSTALL_FRAME -> PanelActions::installFrameUpdate
+            REBOOT -> PanelActions::reboot
+            OPEN_SETUP -> PanelActions::openSetup.takeIf { host.actions.canControlSetup }
+            CLOSE_SETUP -> PanelActions::closeSetup.takeIf { host.actions.canControlSetup }
+            else -> null
+        } ?: return problem(404, manageText("manage.error.notFound"))
+        return when (val why = run(host.actions)) {
+            null -> { log("$who ran $name"); Answer(200, JSONObject().put("ok", true)) }
+            pending -> { log("$who ran $name (still starting)"); Answer(202, JSONObject().put("pending", true)) }
+            else -> { log("$who couldn't run $name: $why"); problem(409, why) }
+        }
     }
 
     // ------------------------------------------------------------------ official shards
@@ -186,9 +203,16 @@ class ManageFleet(
         /** Says that the screen is dark now: the picture is what it shows once it wakes. */
         const val ASLEEP = "X-Glassworks-Asleep"
 
-        /** Installs the update the panel found; the others are [OverviewAction]'s. */
+        /** Operational actions beyond [OverviewAction]: app/frame updates, reboot, and network setup control. */
         const val INSTALL = "install"
-        private val ACTIONS = OverviewAction.entries.map { it.key } + INSTALL
+        const val INSTALL_FRAME = "install-frame"
+        const val REBOOT = "reboot"
+        const val OPEN_SETUP = "open-setup"
+        const val CLOSE_SETUP = "close-setup"
+        private val ACTIONS = OverviewAction.entries.map { it.key } + listOf(INSTALL, INSTALL_FRAME, REBOOT, OPEN_SETUP, CLOSE_SETUP)
+
+        /** Sentinel returned while an asynchronous action is still starting (answers `202 {"pending": true}`). */
+        const val PENDING = "\u0000pending"
 
         private const val LOST_MS = 60_000L
     }

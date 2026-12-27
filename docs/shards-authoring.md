@@ -458,10 +458,10 @@ both.
 ## Install
 
 Owners install a shard on the panel's **Manage page**, signed in with a Home Assistant administrator: they upload the
-`.gwp` or paste an `https://` link to it. The panel checks the package, then shows the install screen with what the
-shard uses, who published it and their key's fingerprint. Installing takes the 6-digit code the panel shows for that
-package. A shard installs turned off; the Shards page, on Manage and in the panel's settings, turns it on (the app
-restarts to load it).
+`.gwp` or paste an `https://` link to it. The panel re-checks their administrator status with Home Assistant, verifies
+the package, and shows the install screen with what the shard uses, who published it, and their key's fingerprint.
+Confirming **Install** on that screen installs the shard turned off; the Shards page, on Manage and in the panel's
+settings, turns it on (the app restarts to load it).
 
 **Updates come from your link.** A shard installed from a link checks it when Manage opens, at most once an hour, with
 `If-None-Match` and `If-Modified-Since`, so serve your `.gwp` with an `ETag` or `Last-Modified` and keep the same URL

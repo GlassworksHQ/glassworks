@@ -87,6 +87,17 @@ class ManagePages(private val zone: TimeZone = TimeZone.getDefault(), private va
         return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
     }
 
+    /** A confirmation dialog over [behindHtml] (as for Reboot for a Home Assistant administrator). [danger]: its action has a rose dot. */
+    fun confirmDialog(name: String, title: String, text: String, action: String, actionLabel: String, cancel: String,
+                      hidden: Map<String, String>, danger: Boolean, behindHtml: String = ""): String {
+        val body = SHEET.fill(
+            "confirm", "behind_html" to behindHtml, "to" to action, "title" to title, "text" to text,
+            "fields_html" to hidden.entries.joinToString("") { (k, v) -> SHEET.fill("field", "name" to k, "value" to v) },
+            "back" to cancel, "cancel" to manageText("manage.cancel"), "danger" to if (danger) " danger" else "", "action" to actionLabel,
+        )
+        return PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, body).inPanelLanguage()
+    }
+
     /** The code sign-in's second step, while a PIN is set ([ManagePin]): over nothing, as its first. */
     fun pinDialog(name: String, hidden: Map<String, String>, problem: String?, homeMoved: Boolean = false): String =
         PageShell.document(name, LIGHTS + MANAGE_CSS + LAMP_CSS + DIALOG_CSS, ManagePin.dialog(hidden, problem, homeMoved)).inPanelLanguage()
@@ -151,9 +162,10 @@ ${foot(viewer)}"""
 
     /** The Overview ([ManageOverview]). [update]: what the update service knows, or null. [screen]: whether [v] may see the panel's. */
     internal fun overview(s: PanelStatus, v: Viewer, actions: PanelActions, notice: String?, update: PanelUpdate? = null,
-                          screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN): String {
+                          screen: ManageOverview.Screen = ManageOverview.Screen.DRAWN, problem: String? = null): String {
         val (more, first) = OverviewAction.entries.partition { it == OverviewAction.UPDATE }
-        val main = ManageOverview(s, update, screen, v.csrf).html(
+        val err = problem?.let { SHEET.fill("problem", "text" to it) }.orEmpty()
+        val main = err + ManageOverview(s, update, screen, v.csrf).html(
             chip = if (s.legacy) LEGACY_CHIP else "",
             buttons = first.joinToString("") { action(v, "/action/${it.key}", it.label) },
             more = (if (actions.canReboot) action(v, "/action/reboot", manageText("manage.overview.reboot"), "") else "") +
@@ -507,8 +519,8 @@ ${foot(viewer)}"""
 
     /**
      * The Wi-Fi sheet's fields: the networks nearby in a `<select>` (the page has no scripts), a name typed instead,
-     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and the
-     * panel's code as the code dialog asks for it.
+     * which wins when given, the password, always empty, a line that says it crosses the network unencrypted, and, when
+     * [Dialog.Wifi.code] is set (offline panel-code sessions), the panel's code as the code dialog asks for it.
      */
     private fun wifi(item: SettingsItem.Wifi, d: Dialog.Wifi, sheet: (String, String, String, String, String?) -> String): String {
         val near = runCatching { item.nearby() }.getOrDefault(emptyList())

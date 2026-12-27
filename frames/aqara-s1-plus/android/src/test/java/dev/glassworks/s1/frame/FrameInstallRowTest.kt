@@ -33,9 +33,9 @@ import org.robolectric.shadows.ShadowSystemProperties
 
 /**
  * #139: on an S1 whose loader stamps its frame version, the Device page has a Frame update row with Install, the same
- * install as Home Assistant's card; the Manage page draws the same row and runs the same install, after its question
- * and the code the panel shows (it restarts the panel, as Reboot does). A panel without the loader and the Mirror keep
- * the version row alone.
+ * install as Home Assistant's card; the Manage page draws the same row and runs the same install after its question
+ * (re-verifying HA admin status without a panel code, or asking offline code sessions for the panel code). A panel
+ * without the loader and the Mirror keep the version row alone.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
@@ -69,7 +69,7 @@ class FrameInstallRowTest {
         assertEquals("right under Frame version", listOf("Frame version", "Frame update"), titles.takeLast(2))
         val a = install(s)!!
         assertEquals("Install", a.label)
-        assertTrue("from the Manage page only with the panel's code: it restarts the panel", a.needsCode)
+        assertTrue("needsCode gates offline code sessions and triggers HA admin re-verification", a.needsCode)
         assertNotNull("it asks first", a.confirm)
         assertEquals("Checking", a.detail())
         var said: String? = "unset"
@@ -109,15 +109,78 @@ class FrameInstallRowTest {
             for (t in listOf("Frame version", "Frame update", "Install")) assertTrue("$t on the Manage page", page.contains(t))
             val question = b.post("/settings", form())
             assertTrue("the panel's question first", question.text().contains("Install the frame update?"))
-            val asked = b.post("/settings", form(mapOf("answer" to question.answer()!!)))
-            assertTrue("then the code", asked.text().contains("Enter the code shown on the panel"))
-            val ran = b.post("/settings", form(mapOf("answer" to asked.answer()!!, "code" to f.shown.last()!!.code)))
+            assertTrue("no panel code shown for HA admin", f.shown.isEmpty())
+            val ran = b.post("/settings", form(mapOf("answer" to question.answer()!!)))
             // Robolectric has no loader record: the install refuses, and says so on both surfaces.
             assertTrue(ran.text(), ran.text().contains(esc(FrameInstaller.NO_LOADER.ha.substringBefore("."))))
+            assertTrue("still no panel code shown for HA admin", f.shown.isEmpty())
             val row = items.filterIsInstance<SettingsItem.Action>().single()
             assertEquals("the panel's row says the same", "Not installed: ${FrameInstaller.NO_LOADER}", row.detail())
             assertEquals("Home Assistant's card too", "Not installed: ${FrameInstaller.NO_LOADER}", updates.frame!!.view().releaseSummary)
+
+            // Offline code sessions still see the panel code prompt after Confirm.
+            val offline = f.Browser(remote = "192.0.2.78").also { c ->
+                c.get("/")
+                c.post("/manage/code", mapOf("next" to "/"))
+                c.post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+                f.now += 31_000
+            }
+            fun codeForm(extra: Map<String, String> = emptyMap()) =
+                mapOf("csrf" to offline.csrf(), "section" to section.id, "key" to key, "value" to SettingsItem.Action.RUN) + extra
+            val codeQuestion = offline.post("/settings", codeForm())
+            val asked = offline.post("/settings", codeForm(mapOf("answer" to codeQuestion.answer()!!)))
+            assertTrue("offline code session still asks for the panel code", asked.text().contains("Enter the code shown on the panel"))
         } finally {
+            updates.stop()
+        }
+    }
+
+    /** Real AppManage actions reflect frame-update availability, refuse when busy, and control network setup. */
+    @Test fun appManageActionsWireFrameUpdateAndSetupControl() {
+        stamp()
+        val prefs = dev.glassworks.KioskPrefs(app).apply { haSeen = true }
+        val runtime = KioskApp.runtime(AqaraS1Plus(), AppBuild("1.0.0", 10000, debug = false))
+        val updates = UpdateManager(app, runtime, channel = { UpdateChannel.STABLE }, onChange = {})
+        runtime.updates = updates
+        val tokens = dev.glassworks.auth.HaTokenClient(object : dev.glassworks.auth.HttpPoster {
+            override fun postForm(url: String, body: String) = 0 to ""
+            override fun get(url: String, maxBytes: Int) = 0 to ""
+        })
+        val manage = dev.glassworks.s1.manage.S1Manage(app, runtime, dev.glassworks.auth.SignInServer(0, { null }, tokens, { _, _ -> }), tokens, prefs)
+        try {
+            assertFalse("no offer checked yet", manage.actions.canInstallFrameUpdate)
+            val tag = "frames/aqara-s1-plus/v1.0.1"
+            val zip = "frame-bundle-aqara-s1-plus-1.0.1.zip"
+            val base = "https://github.com/GlassworksHQ/glassworks/releases/download"
+            fun asset(n: String) = dev.glassworks.update.ReleaseAsset(n, "$base/$tag/$n", 1000)
+            updates.frame!!.onChecked(dev.glassworks.update.FrameOffer.newest(listOf(
+                dev.glassworks.update.GithubRelease(tag, "", "", "", false, false, listOf(asset(zip), asset("$zip.sha256"))),
+            ), "aqara-s1-plus"))
+            assertTrue("bundled newer offer is installable", manage.actions.canInstallFrameUpdate)
+            val err = manage.actions.installFrameUpdate()
+            // Robolectric has no loader record, so UpdateManager.installFrame refuses cleanly instead of faking success.
+            assertNotNull("real refusal propagates synchronously", err)
+            assertTrue(err!!, err.contains(FrameInstaller.NO_LOADER.ha.substringBefore(".")))
+
+            // While an app update is running, canInstallFrameUpdate reports false.
+            val appTag = "v1.0.2"
+            updates.model.onChecked(dev.glassworks.update.UpdateOffer(dev.glassworks.update.AppVersion(1, 0, 2), appTag, "", "",
+                dev.glassworks.update.ReleaseAsset("s1.apk", "$base/$appTag/s1.apk", 1000),
+                dev.glassworks.update.ReleaseAsset("s1.apk.sha256", "$base/$appTag/s1.apk.sha256", 64)))
+            val appAttempt = updates.model.beginInstall(0)!!
+            assertFalse("unavailable while app update is busy", manage.actions.canInstallFrameUpdate)
+            updates.model.onFailed(appAttempt, "test")
+            assertTrue("available again once idle", manage.actions.canInstallFrameUpdate)
+
+            // Network setup open/close actions toggle lanPairingOpen.
+            assertTrue(manage.actions.canControlSetup)
+            assertFalse(prefs.lanPairingOpen)
+            assertEquals(null, manage.actions.openSetup())
+            assertTrue(prefs.lanPairingOpen)
+            assertEquals(null, manage.actions.closeSetup())
+            assertFalse(prefs.lanPairingOpen)
+        } finally {
+            manage.stop()
             updates.stop()
         }
     }
