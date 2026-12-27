@@ -488,8 +488,14 @@ class ParityHarnessSelfTest {
             assertEquals(file.name, panel.route, ParityRoute.of(panel, root)?.first)
         }
         val id = "energy-panel-grid-wide"
-        val case = ParityCase.parse(id, JSONObject(java.io.File(root, "corpus/$id.json").readText()))
+        val raw = JSONObject(java.io.File(root, "corpus/$id.json").readText())
+        val case = ParityCase.parse(id, raw)
         assertEquals(ParityRoute.NATIVE, ParityRoute.of(case, root)?.first)
+        for (release in listOf("2026.10", "2026.11", "2026.12")) {
+            val expected = if (release == "2026.12") ParityRoute.NATIVE else ParityRoute.FRONTEND
+            val pinned = ParityCase.parse(id, raw.put("ha", release))
+            assertEquals(release, expected, ParityRoute.of(pinned, root)?.first)
+        }
         assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(panel = "/energy"), root)?.first)
         assertEquals(ParityRoute.FRONTEND, ParityRoute.of(case.copy(frontendFixture = JSONObject()), root)?.first)
     }

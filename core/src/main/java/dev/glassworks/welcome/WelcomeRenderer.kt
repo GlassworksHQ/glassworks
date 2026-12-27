@@ -4,6 +4,7 @@
 
 package dev.glassworks.welcome
 
+import android.opengl.EGL14
 import android.opengl.GLES30
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -146,9 +147,19 @@ class WelcomeRenderer {
         checked("$level-$width-$height")
     } catch (e: IllegalStateException) { problem = e.message; false }
 
+    private val size = IntArray(2)
+
     /** Draws [m] into the [target] framebuffer, 0 the surface's own. [grain] changes the dither from frame to frame. */
-    fun draw(m: WelcomeShow, grain: Int, target: Int = 0) {
-        val set = set ?: return
+    fun draw(m: WelcomeShow, grain: Int, target: Int = 0): Boolean {
+        val set = set ?: return false
+        // TextureView can restore a full-size buffer on wake even when the view's size never changed.
+        // Only the last pass goes there. Its viewport must fill the actual buffer, even for half-size glass.
+        if (target == 0) {
+            val display = EGL14.eglGetCurrentDisplay()
+            val surface = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW)
+            if (!EGL14.eglQuerySurface(display, surface, EGL14.EGL_WIDTH, size, 0) ||
+                !EGL14.eglQuerySurface(display, surface, EGL14.EGL_HEIGHT, size, 1) || size[0] <= 0 || size[1] <= 0) return false
+        }
         val w = m.layout.width; val h = m.layout.height
         set.scene.into()
         GLES30.glClearColor(0f, 0f, 0f, 0f)
@@ -191,7 +202,7 @@ class WelcomeRenderer {
         val bursting = m.flare > 0.004f || m.flash > 0.004f || (0..3).any { m.rings[it * 4 + 3] > 0.004f || m.rings[it * 4 + 2] > 0.05f }
         val p = if (bursting) burst else calm
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, target)
-        GLES30.glViewport(0, 0, set.width, set.height)
+        if (target == 0) GLES30.glViewport(0, 0, size[0], size[1]) else GLES30.glViewport(0, 0, set.width, set.height)
         GLES30.glUseProgram(p.id)
         texture(0, set.scene); texture(1, set.glow)
         GLES30.glUniform1i(p["T"], 0); GLES30.glUniform1i(p["G"], 1)
@@ -209,6 +220,7 @@ class WelcomeRenderer {
         }
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         GLES30.glBindVertexArray(0)
+        return true
     }
 
     private fun texture(unit: Int, s: Sheet) { GLES30.glActiveTexture(GLES30.GL_TEXTURE0 + unit); GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, s.texture) }
@@ -225,12 +237,13 @@ class WelcomeRenderer {
      * What [m] costs, in milliseconds: drawn [times] times out of sight, until the chip is done with it. The first one,
      * which also gets the driver ready, isn't counted.
      */
-    fun cost(m: WelcomeShow, times: Int = 3): Float {
+    fun cost(m: WelcomeShow, times: Int = 3, active: () -> Boolean = { true }): Float {
         val set = set ?: return Float.MAX_VALUE
         val out = Sheet(set.width, set.height)
         try {
             var sum = 0L
             for (i in 0..times) {
+                if (!active()) return Float.MAX_VALUE
                 val from = System.nanoTime()
                 draw(m, i, out.frame)
                 finish(out.frame)

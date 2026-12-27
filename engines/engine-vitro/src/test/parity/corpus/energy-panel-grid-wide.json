@@ -6,8 +6,14 @@
  ],
  "route": "native",
  "panel": "/energy?historyBack=1&backPath=/home",
+ "transition": {
+  "states": {
+   "sensor.hall_temperature": {"state": "21", "last_changed": 0, "attributes": {"unit_of_measurement": "°C"}}
+  }
+ },
  "fixture": {
   "states": {
+   "sensor.hall_temperature": {"state": "20", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}},
    "sensor.grid_import": {
     "state": "1212.67",
     "last_changed": 0,

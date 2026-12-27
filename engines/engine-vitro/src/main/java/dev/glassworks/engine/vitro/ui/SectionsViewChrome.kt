@@ -100,10 +100,10 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
         onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
     val footer = buildViewFooter(view, ctx)
-    // ha-panel-energy sets --ha-view-sections-column-max-width to 100%.
-    val maxWidth = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) widthDp.toFloat()
-        else dim("ha-view-sections-column-max-width", 500f)
-    val built = SectionsViewLayout(context, px(colGap), px(rowGap), maxWidth * dp, content, header, sidebar, tabbed, footer).apply {
+    // HA's Energy panel sets the maximum to 100% of the space available at each measure.
+    val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
+        else dim("ha-view-sections-column-max-width", 500f) * dp
+    val built = SectionsViewLayout(context, px(colGap), px(rowGap), maxPx, content, header, sidebar, tabbed, footer).apply {
         singleColumn = maxColumns <= 1
         // `.content` and `hui-view-sidebar`'s `padding-bottom: calc(var(--ha-space-14) + var(--ha-space-3))`: room for the pill.
         tabsPadPx = px(56f + 12f)
@@ -459,7 +459,7 @@ internal class SectionsViewLayout(
     context: Context,
     private val colGap: Int,
     private val rowGap: Int,
-    private val columnMaxPx: Float,
+    private val columnMaxPx: Float?,
     val content: View,
     val header: View?,
     val sidebar: View?,
@@ -630,7 +630,7 @@ internal class SectionsViewLayout(
         val unspecified = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
         val cols = columnCount.coerceAtLeast(1)
         val avail = (width - 2 * colGap).coerceAtLeast(0)
-        innerWidth = min(avail, (cols * columnMaxPx + (cols - 1) * colGap).roundToInt())
+        innerWidth = columnMaxPx?.let { min(avail, (cols * it + (cols - 1) * colGap).roundToInt()) } ?: avail
         // hui-sections-view's auto margins share the spare width. Gecko snaps a half pixel to the right.
         innerLeft = colGap + (avail - innerWidth + 1) / 2
         contentLeft = innerLeft

@@ -171,6 +171,17 @@ class ButtonCardPictureTest {
         assertEquals(listOf("none", "red", "red", "none"), around.at(13 to 7, 206 to 7, 13 to 112, 206 to 112))
     }
 
+    /** An `inset` shadow lies over the picture, in the border or without one; an em is the card's 16.8 px, or its own font size. */
+    @Test
+    fun anInsetShadowLiesOverThePicture() {
+        val picture = listOf("background" to quarters, "background-size" to "100% 100%", "border-radius" to "0")
+        fun row(vararg more: Pair<String, String>) = shot(card(picture + more)).at(2 to 25, 8 to 25, 18 to 25)
+        assertEquals(listOf("blue", "red", "red"), row("border" to "none", "box-shadow" to "inset 0 0 0 5px blue"))
+        assertEquals(listOf("green", "blue", "red"), row("border" to "5px solid lime", "box-shadow" to "inset 0 0 0 5px blue"))
+        assertEquals(listOf("blue", "blue", "red"), row("border" to "none", "box-shadow" to "inset 0 0 0 1em blue"))
+        assertEquals(listOf("blue", "red", "red"), row("border" to "none", "font-size" to "5px", "box-shadow" to "inset 0 0 0 1em blue"))
+    }
+
     private fun shot(v: View): Bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888).also { v.draw(Canvas(it)) }
 
     /** The pixels at [at], as names. */

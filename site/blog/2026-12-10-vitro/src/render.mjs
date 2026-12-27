@@ -5,8 +5,8 @@
  *   performance-comparison.html → ../performance-comparison.webp (1200×700)
  *   architecture.html           → ../architecture.webp           (1200×680)
  *
- * What it touches: reads the two .html files, writes the two .webp files in the post folder, and
- * nothing else. It starts a headless Chromium through Playwright; the pages make no network
+ * Each selected diagram reads one HTML file and writes its WebP to the post folder.
+ * The script starts a headless Chromium through Playwright. The pages make no network
  * requests. The WebP is encoded by that same Chromium (canvas.toDataURL), so no image tools are
  * needed.
  *

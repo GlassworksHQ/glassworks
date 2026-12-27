@@ -2411,6 +2411,20 @@ class VitroFallbackReturnTest {
         assertTrue(fb.opens.isEmpty())
     }
 
+    @Test
+    @Config(qualifiers = "w400dp-h800dp-mdpi")
+    fun energyFillsTheSameColumnAsTheWindowGrowsAndShrinks() {
+        gridMeter()
+        server.otherPanels = summaryPanels
+        val page = readyPage(RecordingEngine(), "$base/energy?historyBack=1")
+        val frame = all(vitroView(page)).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().single()
+        for (width in listOf(400, 600, 360)) {
+            frame.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            assertEquals("the same column at $width dp with an 8 dp gap on each side", width - 16, frame.content.measuredWidth)
+        }
+    }
+
     @Test fun coldEnergyKeepsTheConnectingScreenUntilConfigArrives() {
         gridMeter()
         server.otherPanels = summaryPanels
