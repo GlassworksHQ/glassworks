@@ -746,37 +746,52 @@ rm -rf "$T"
 # Shutdown uses the real handler and loader, with synthetic mountinfo and no privileged operations.
 fresh
 write_frame_conf
-mkdir -p "$T/root-owned/run" "$T/bundle/services" "$T/proc/42"
+mkdir -p "$T/root-owned/run" "$T/bundle/services" "$T/proc/self/ns" "$T/proc/1/ns"
 echo "$T/bundle 1.0.0" > "$T/root-owned/run/active"
-echo magiskd > "$T/proc/42/comm"
-mock pidof 'if [ "$1" = magiskd ] && [ -e "$T/daemon" ]; then echo 42; else exit 1; fi'
+echo "100.50 0.00" > "$T/proc/uptime"
+mkproc() {
+  mkdir -p "$T/proc/$1"
+  printf '%s\n' "$2" > "$T/proc/$1/comm"
+  printf 'Name:\t%s\nPPid:\t%s\nUid:\t%s\t%s\t%s\t%s\n' "$2" "$3" "$4" "$4" "$4" "$4" > "$T/proc/$1/status"
+  printf '%s\n' "$5" > "$T/proc/$1/exe.target"
+}
+mock pidof 'if [ "$1" = magiskd ] && [ -s "$T/pids" ]; then cat "$T/pids"; else exit 1; fi'
 mock stat 'if [ "$2" = %u ]; then echo 0; else echo 5:27; fi'
-mock readlink 'case "$1" in */exe) echo /sbin/magisk64 ;; *) echo mnt ;; esac'
-mock umount '[ ! -f "$T/slow" ] || sleep 0.1; echo "$*" >> "$T/actions"; if [ -f "$T/hang" ]; then exec sleep 10; fi'
+mock readlink 'case "$1" in */exe) cat "$1.target" 2>/dev/null || exit 1 ;; */ns/mnt) echo "mnt:[4026531840]" ;; *) exit 1 ;; esac'
+mock umount '[ ! -f "$T/slow" ] || sleep 0.1; echo "$*" >> "$T/actions"; if [ -f "$T/fail_first" ] && [ "$2" = /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ]; then exit 1; fi; if [ -f "$T/hang" ]; then exec sleep 10; fi'
 mock bb 'cmd=$1; shift
 case "$cmd" in
-  kill) echo "$*" >> "$T/actions" ;;
+  kill)
+    echo "$*" >> "$T/actions"
+    if [ "$1" = -TERM ] && [ ! -f "$T/stay" ]; then rm -rf "$T/proc/$2"; fi ;;
+  sleep) exec sleep 0.01 ;;
   timeout)
     if [ "$4" = /system/bin/sh ]; then shift 4; exec /usr/bin/timeout --foreground -s KILL 2 "$SH" "$@"; fi
     exec /usr/bin/timeout --foreground "$@" ;;
   awk) exec awk "$@" ;;
   *) exit 1 ;;
 esac'
-sed -e "s|mi=/proc/self/mountinfo|mi=$T/mountinfo|" -e "s|/proc/\\\$pid/comm|$T/proc/\\\$pid/comm|" \
-  "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
-cat > "$T/mountinfo" <<'EOF'
-1 0 8:1 / /data rw - ext4 fake rw
-2 0 8:1 /glassworks/bundle/current/bootanimation.zip /odm/media/bootanimation.zip ro - ext4 fake ro
-3 0 8:1 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ro - ext4 fake ro
-4 0 8:1 /adb/modules/other/system/product/overlay/Other.apk /product/overlay/Other.apk ro - ext4 fake ro
-5 0 8:1 /adb/modules/glassworks_adbd_auth/system/bin/adbd /system/bin/adbd ro - ext4 fake ro
-6 0 8:1 /glassworks/dev/bootanimation.zip /data/other rw - ext4 fake rw
-7 0 8:2 /glassworks/dev/bootanimation.zip /system/media/bootanimation.zip ro - ext4 fake ro
-8 0 8:1 /glassworks/dev/bootanimation.zip /oem/media/bootanimation.zip ro - ext4 fake ro
-9 0 8:1 /other /oem/media/bootanimation.zip ro - ext4 fake ro
+sed -e "s|^proc=/proc\$|proc=$T/proc|" "$FA_DIR/glassworks_agent_lib.sh" > "$T/lib"
+# Real XL mountinfo shape: /data on 179:15, /system/bin/dpm on tmpfs 0:17 (must stay),
+# both XL overlays and bootanimation on 179:15 (must detach), plus foreign/adbd/stacked rows.
+cat > "$T/proc/self/mountinfo" <<'EOF'
+1 0 179:15 / /data rw - ext4 /dev/block/by-name/userdata rw,dirsync,discard
+2 0 179:15 /glassworks/bundle/current/bootanimation.zip /odm/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
+3 0 0:17 /glassworks/dpm /system/bin/dpm ro - tmpfs tmpfs ro
+4 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk /product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk ro - ext4 /dev/block/by-name/userdata ro
+5 0 179:15 /adb/modules/glassworks_xl_overlays/system/product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk ro - ext4 /dev/block/by-name/userdata ro
+6 0 179:15 /adb/modules/other/system/product/overlay/Other.apk /product/overlay/Other.apk ro - ext4 /dev/block/by-name/userdata ro
+7 0 179:15 /adb/modules/glassworks_adbd_auth/system/bin/adbd /system/bin/adbd ro - ext4 /dev/block/by-name/userdata ro
+8 0 179:15 /glassworks/dev/bootanimation.zip /data/other rw - ext4 /dev/block/by-name/userdata rw
+9 0 179:16 /glassworks/dev/bootanimation.zip /system/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
+10 0 179:15 /glassworks/dev/bootanimation.zip /oem/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
+11 0 179:15 /other /oem/media/bootanimation.zip ro - ext4 /dev/block/by-name/userdata ro
 EOF
 cat > "$T/bundle/services/agent.sh" <<'EOF'
+BOOT=/debug_ramdisk
 OV_MOD_ID=glassworks_xl_overlays
+OV_PART_DIR=system/product/overlay
+OV_ENTRIES="hotspot-name.apk:GlassworksHotspotName boot-strings.apk:GlassworksBootStrings"
 CONTRACT=1
 . "$T/lib"
 gw_announce_agent
@@ -803,6 +818,7 @@ cp "$FA_DIR/glassworks_loader.sh" "$T/boot/"
 shutdown_trial() {
   setp sys.powerctl "$1"
   : > "$T/actions"
+  : > "$T/kmsg"
   rm -f "$T/ready"
   GW_RUN="$T/root-owned/run" GW_ROOT="$T/root-owned/gw" GW_KMSG="$T/kmsg" GW_SH="$SH" SH="$SH" \
     GWA_MAGISK_BB="$T/bin/bb" python3 - "$2" <<'PY' || no "shutdown signal or time limit"
@@ -829,20 +845,64 @@ finally:
     p.wait()
 PY
 }
-touch "$T/daemon"
+reset_xl_procs() {
+  rm -rf "$T/proc/391" "$T/proc/3951" "$T/proc/3952" "$T/proc/4001" "$T/proc/4002" "$T/proc/4003" "$T/proc/4004"
+  # Exact XL panel rows: two root ppid=1 magiskd from /debug_ramdisk/magisk plus transient app_process64 child.
+  mkproc 391 magiskd 1 0 /debug_ramdisk/magisk
+  mkproc 3951 magiskd 1 0 /debug_ramdisk/magisk
+  mkproc 3952 main 3951 0 /system/bin/app_process64
+  # Foreign or disqualifying processes that must never be signaled.
+  mkproc 4001 magiskd 1 0 /data/local/tmp/magisk
+  mkproc 4002 magiskd 1 10050 /debug_ramdisk/magisk
+  mkproc 4003 magiskd 391 0 /debug_ramdisk/magisk
+  mkproc 4004 su 1 0 /debug_ramdisk/magisk
+}
+reset_xl_procs
+printf '391 3951\n' > "$T/pids"
 shutdown_trial "" leader
 eq "agent restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
+eq "agent restart writes no shutdown kmsg line" "$(grep -c 'glassworks_agent: shutdown' "$T/kmsg" 2>/dev/null || true)" "0"
 shutdown_trial reboot,userspace group
 eq "userspace restart leaves mounts and daemon alone" "$(cat "$T/actions")" ""
-expected=$(printf '%s\n' '-l /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' '-l /odm/media/bootanimation.zip')
+eq "userspace restart writes no shutdown kmsg line" "$(grep -c 'glassworks_agent: shutdown' "$T/kmsg" 2>/dev/null || true)" "0"
+expected_mounts=$(printf '%s\n' \
+  '-l /product/overlay/GlassworksHotspotName/GlassworksHotspotName.apk' \
+  '-l /product/overlay/GlassworksBootStrings/GlassworksBootStrings.apk' \
+  '-l /odm/media/bootanimation.zip')
 shutdown_trial reboot,adb leader
-eq "loader forwards TERM, waits, detaches only own binds deepest first" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 42' "$expected")"
-rm "$T/daemon"
+eq "XL two-magiskd fixture signals both and detaches all three owned binds deepest first" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 391' '-TERM 3951' "$expected_mounts")"
+kline=$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)
+has "XL shutdown kmsg records stopped daemons and 3 detaches" "$kline" "glassworks_agent: shutdown daemon=stopped signaled=2 skipped=0 detached=3 elapsed_ms="
+eq "shutdown kmsg contains no paths" "$(printf '%s\n' "$kline" | grep -c '/' || true)" "0"
+reset_xl_procs
+printf '391 4001 4002 4003 4004 3952\n' > "$T/pids"
 shutdown_trial shutdown group
-eq "group TERM still handles owned binds without magiskd" "$(cat "$T/actions")" "$expected"
+eq "mixed candidates signal only confirmed magiskd and skip foreign processes" "$(cat "$T/actions")" "$(printf '%s\n' '-TERM 391' "$expected_mounts")"
+has "mixed candidates kmsg records signaled and skipped counts" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=stopped signaled=1 skipped=5 detached=3 elapsed_ms="
+reset_xl_procs
+printf '4001 4002\n' > "$T/pids"
+shutdown_trial shutdown group
+eq "unconfirmed daemons are skipped without blocking mount detaches" "$(cat "$T/actions")" "$expected_mounts"
+has "unconfirmed daemons kmsg records unconfirmed and detaches" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=unconfirmed signaled=0 skipped=2 detached=3 elapsed_ms="
+: > "$T/pids"
+shutdown_trial shutdown group
+eq "group TERM still handles owned binds without magiskd" "$(cat "$T/actions")" "$expected_mounts"
+has "absent magiskd kmsg records daemon=none and detaches" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=none signaled=0 skipped=0 detached=3 elapsed_ms="
+reset_xl_procs
+printf '391\n' > "$T/pids"
+touch "$T/stay"
+shutdown_trial shutdown group
+has "lingering magiskd kmsg records daemon=signaled" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "daemon=signaled signaled=1 skipped=0 detached=3 elapsed_ms="
+rm -f "$T/stay"
+: > "$T/pids"
+touch "$T/fail_first"
+shutdown_trial shutdown group
+eq "a failing mount is skipped and the remaining owned binds still detach" "$(cat "$T/actions")" "$expected_mounts"
+has "failing mount kmsg records detached=2 and umount_err=1" "$(grep 'glassworks_agent: shutdown ' "$T/kmsg" | tail -1)" "detached=2 umount_err=1 elapsed_ms="
+rm -f "$T/fail_first"
 touch "$T/hang"
 shutdown_trial shutdown group
-eq "a hanging detach ends the attempt" "$(cat "$T/actions")" "${expected%%$'\n'*}"
+has "a hanging detach stays within the total shutdown limit" "$(cat "$T/actions")" "${expected_mounts%%$'\n'*}"
 for model in 120 gen2; do
   agent="$FA_DIR/../frames/sonoff-nspanel-pro-$model/tools/root/glassworks_agent.sh"
   sed -n '/^gw_agent_stop() {/,/^}/p' "$agent" > "$T/radio"
@@ -876,7 +936,7 @@ EOF
   fi
   touch "$T/slow"
   shutdown_trial shutdown legacy
-  eq "old mksh loader survives until both slow detaches finish" "$(cat "$T/actions")" "$expected"
+  eq "old mksh loader survives until all slow detaches finish" "$(cat "$T/actions")" "$expected_mounts"
 fi
 rm -rf "$T"
 

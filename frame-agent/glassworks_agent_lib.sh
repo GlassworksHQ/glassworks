@@ -1012,21 +1012,43 @@ loops_stop() { tz_stop; portal_stop; adb_stop; }
 gw_shutdown() {
   [ -x "$OV_MAGISK_BB" ] || return 0
   # Bound the entire operation, including process lookup and all unmounts. No retries.
-  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" <<'SHUTDOWN' 2>/dev/null
+  "$OV_MAGISK_BB" timeout -s KILL 2 /system/bin/sh -s -- "$OV_MAGISK_BB" "$OV_MOD_ID" "$OV_PART_DIR" "$OV_ENTRIES" "${OV_FLAT:-}" "${BOOT:-}" "${GW_KMSG:-/dev/kmsg}" <<'SHUTDOWN' 2>/dev/null
 bb=$1
 module=$2
 part=$3
 entries=$4
 flat=$5
+mpath=${6%/}
+kmsg=$7
+case "$mpath" in /*) ;; *) mpath="" ;; esac
 case "$(getprop sys.powerctl)" in
   reboot,userspace|reboot,userspace,*) exit 0 ;;
   reboot|reboot,*|shutdown|shutdown,*) ;;
   *) exit 0 ;;
 esac
-ns=$(readlink /proc/self/ns/mnt) && [ -n "$ns" ] && [ "$ns" = "$(readlink /proc/1/ns/mnt)" ] || exit 0
-mi=/proc/self/mountinfo
-dev=$("$bb" awk '$5=="/data" && $4=="/" {print $3}' "$mi") || exit 0
-case "$dev" in ''|*[!0-9:]*) exit 0 ;; esac
+proc=/proc
+uptime_ms() {
+  "$bb" awk '{printf "%.0f", $1*1000}' "$proc/uptime" 2>/dev/null
+}
+t0_ms=$(uptime_ms)
+case "$t0_ms" in ''|*[!0-9]*) t0_ms=0 ;; esac
+klog() {
+  now_ms=$(uptime_ms)
+  case "$now_ms" in ''|*[!0-9]*) now_ms=$t0_ms ;; esac
+  dt_ms=$((now_ms - t0_ms))
+  [ "$dt_ms" -lt 0 ] && dt_ms=0
+  echo "glassworks_agent: shutdown $1 elapsed_ms=$dt_ms" >> "$kmsg" 2>/dev/null || :
+}
+ns=$(readlink "$proc/self/ns/mnt") && [ -n "$ns" ] && [ "$ns" = "$(readlink "$proc/1/ns/mnt")" ] || {
+  klog "daemon=skipped detached=0 reason=ns"
+  exit 0
+}
+mi=$proc/self/mountinfo
+dev=$("$bb" awk '$5=="/data" && $4=="/" {print $3}' "$mi") || dev=""
+case "$dev" in ''|*[!0-9:]*)
+  klog "daemon=skipped detached=0 reason=data_dev"
+  exit 0 ;;
+esac
 
 # A bind's root in mountinfo is relative to the filesystem, not to /data. Match both ends
 # against the frame's own overlay layout. Skip stacks and anything with child mounts.
@@ -1060,24 +1082,86 @@ owned() {
     }' "$mi"
 }
 
-pid=$(pidof magiskd 2>/dev/null)
-if [ -n "$pid" ]; then
-  case "$pid" in *[!0-9]*) exit 0 ;; esac
-  [ "$pid" -gt 1 ] && [ "$(cat "/proc/$pid/comm")" = magiskd ] || exit 0
-  case "$(readlink "/proc/$pid/exe")" in */magisk|*/magisk32|*/magisk64) ;; *) exit 0 ;; esac
-  [ "$(pidof magiskd)" = "$pid" ] && "$bb" kill -TERM "$pid" || exit 0
-fi
+is_magiskd() {
+  p_=$1
+  [ -n "$mpath" ] || return 1
+  case "$p_" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$p_" -gt 1 ] && [ "$p_" != "$$" ] || return 1
+  [ "$(cat "$proc/$p_/comm" 2>/dev/null)" = magiskd ] || return 1
+  "$bb" awk '
+    $1=="PPid:" && $2=="1" && NF==2 { ppid=1 }
+    $1=="Uid:" && $2=="0" && $3=="0" && $4=="0" && $5=="0" && NF==5 { uid=1 }
+    END { exit !(ppid && uid) }
+  ' "$proc/$p_/status" 2>/dev/null || return 1
+  exe_=$(readlink "$proc/$p_/exe" 2>/dev/null) || return 1
+  [ "$exe_" = "$mpath/magisk" ] || [ "$exe_" = "$mpath/magisk64" ] || [ "$exe_" = "$mpath/magisk32" ]
+}
+
+# Check each magiskd candidate independently. An open su session can produce a second
+# magiskd with ppid 1. Skip unconfirmed processes without blocking mount detaches.
+pids=$(pidof magiskd 2>/dev/null) || pids=""
+sig_pids=""
+signaled=0
+skipped=0
+for p in $pids; do
+  case " $sig_pids " in *" $p "*) continue ;; esac
+  if is_magiskd "$p"; then
+    if "$bb" kill -TERM "$p" 2>/dev/null; then
+      sig_pids="$sig_pids $p"
+      signaled=$((signaled + 1))
+    else
+      skipped=$((skipped + 1))
+    fi
+  else
+    skipped=$((skipped + 1))
+  fi
+done
+
+detached=0
+umount_err=0
 list=$(owned | sort -rn)
-[ -n "$list" ] || exit 0
-while read -r depth src dst; do
-  # Recheck ownership just before detaching. Never unmount /data or a partition root.
-  owned | grep -Fxq "$depth $src $dst" || break
-  inode=$(stat -Lc '%d:%i' "/data$src") && [ -n "$inode" ] &&
-    [ ! -L "/data$src" ] && [ ! -L "$dst" ] && [ "$inode" = "$(stat -Lc '%d:%i' "$dst")" ] || break
-  "$bb" timeout -s KILL 1 umount -l "$dst" || break
-done <<MOUNTS
+if [ -n "$list" ]; then
+  while read -r depth src dst; do
+    # Recheck ownership just before detaching. Never unmount /data or a partition root.
+    owned | grep -Fxq "$depth $src $dst" || continue
+    inode=$(stat -Lc '%d:%i' "/data$src") && [ -n "$inode" ] &&
+      [ ! -L "/data$src" ] && [ ! -L "$dst" ] && [ "$inode" = "$(stat -Lc '%d:%i' "$dst")" ] || continue
+    if "$bb" timeout -s KILL 1 umount -l "$dst"; then
+      detached=$((detached + 1))
+    else
+      umount_err=$((umount_err + 1))
+      continue
+    fi
+  done <<MOUNTS
 $list
 MOUNTS
+fi
+
+alive=0
+if [ "$signaled" -gt 0 ]; then
+  i=0
+  while [ "$i" -lt 6 ]; do
+    alive=0
+    for p in $sig_pids; do
+      is_magiskd "$p" && alive=$((alive + 1))
+    done
+    [ "$alive" -eq 0 ] && break
+    "$bb" sleep 0.05 2>/dev/null || break
+    i=$((i + 1))
+  done
+fi
+
+if [ "$signaled" -gt 0 ] && [ "$alive" -eq 0 ]; then dstate=stopped
+elif [ "$signaled" -gt 0 ]; then dstate=signaled
+elif [ "$skipped" -gt 0 ]; then dstate=unconfirmed
+else dstate=none
+fi
+
+if [ "$umount_err" -ne 0 ]; then
+  klog "daemon=$dstate signaled=$signaled skipped=$skipped detached=$detached umount_err=$umount_err"
+else
+  klog "daemon=$dstate signaled=$signaled skipped=$skipped detached=$detached"
+fi
 SHUTDOWN
 }
 
