@@ -10,6 +10,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
@@ -198,6 +199,35 @@ class HeadingWeatherClimateInkTest {
         version = "2026.10.0"
         offRange(Color.BLUE)
         climate("thermostat", "climate.room", "Room", Color.BLUE)
+    }
+
+    @Test fun modeArcMarkerAndGlowMultiplyTheSourceAlpha() {
+        store.putLocal(EntityState("climate.active", "heat", mapOf(
+            "temperature" to 21, "current_temperature" to 19, "hvac_action" to "heating",
+            "hvac_modes" to listOf("off", "heat"), "supported_features" to 1,
+        )))
+        probe("""{"type":"thermostat","entity":"climate.active",
+            "card_mod":{"style":"ha-card { --state-climate-heat-color: #00ff0080; --clear-background-color: #ff000080; }"}}""") { root, _ ->
+            val dial = root.all<ThermostatDialView>().single()
+            dial.layout(0, 0, 320, 320)
+            val arcs = mutableListOf<Int>()
+            val markers = mutableListOf<Int>()
+            val glow = Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)
+            dial.draw(object : Canvas(Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)) {
+                override fun drawArc(oval: RectF, startAngle: Float, sweepAngle: Float, useCenter: Boolean, paint: Paint) {
+                    if ((paint.color or Color.BLACK) == Color.GREEN) arcs += paint.alpha
+                    super.drawArc(oval, startAngle, sweepAngle, useCenter, paint)
+                }
+                override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: Paint) {
+                    if ((paint.color or Color.BLACK) == Color.RED) markers += paint.alpha
+                    if (paint.shader != null) Canvas(glow).drawCircle(cx, cy, radius, paint)
+                    super.drawCircle(cx, cy, radius, paint)
+                }
+            })
+            assertEquals(listOf(64, 128), arcs)
+            assertEquals(listOf(64), markers)
+            assertEquals(19, Color.alpha(glow.getPixel(160, 160)))
+        }
     }
 
     @Test fun smallRangeTargetsKeepTheTextAlphaAsSelectionMoves() {
