@@ -35,7 +35,9 @@ public class OverlayOptions(
  * Ordinary views and all text messages sit at the top right, clear of timers, live activities and
  * notifications when space allows. Allow 344 dp of content in a 380 dp card, less on narrow screens.
  * Up to 520 dp in both dimensions the card fills the width with 12 dp margins and 14 dp inner padding.
- * Prefer a flexible width and wrapping text. Tall content scrolls. Urgent custom views use the full screen.
+ * Prefer a flexible width and wrapping text. Tall content scrolls. A wider fixed-width child
+ * in the Android view hierarchy makes the card scroll sideways. Handle overflow inside Compose
+ * yourself because the host sees only the Compose root. Urgent custom views use the full screen.
  * The panel and shard-sdk-testing implement it; later SDKs may add members, abstract ones included.
  */
 public interface OverlayHost {

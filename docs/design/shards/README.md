@@ -173,8 +173,9 @@ header. A determinate `ProgressBar` with ID `android.R.id.progress` can [set the
 Ordinary overlays and all `showText` messages sit at the top right with 16 dp margins. Cards are at most
 380 dp wide (344 dp of content). On screens up to 520 dp in both directions they span the width minus
 12 dp per side, with 14 dp of inner padding. They avoid timers and live activities and fit below the
-notification column, to its left, or behind it until it clears. Tall content scrolls and the dashboard
-beside the card stays usable.
+notification column, to its left, or behind it until it clears. Tall content scrolls vertically. Fixed-width Android
+children that exceed the available width can scroll sideways. Shards handle overflow inside Compose.
+The dashboard beside the card stays usable.
 
 Core admits six overlays per shard per rolling minute, one at a
 time. Ordinary overlays need a positive timeout, capped at five minutes. Non-urgent shard overlays wait while

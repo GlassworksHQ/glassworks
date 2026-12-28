@@ -221,6 +221,152 @@ class ShardOverlaysTest {
         assertEquals(listOf(18f, 14f, 21f), sizes())
     }
 
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun tallCardsUseTheRoomOnEitherSideOfTheTimerDock() {
+        host.show(View(app).apply { minimumHeight = 960 }, OverlayOptions(5000))
+        for ((w, h) in listOf(480 to 480, 1440 to 720)) {
+            val margin = if (w == 480) 12 else 16
+            val dock = RectF(w - 180f, 16f, w - 16f, 64f)
+            manager.keepClear(null, dock, null)
+            val card = place(w, h)
+            assertEquals(View.VISIBLE, card.visibility)
+            assertEquals(72, card.top)
+            assertEquals(h - margin, card.bottom)
+            manager.keepClear(null, RectF(w - 180f, h - 64f, w - 16f, h - 16f), null)
+            place(w, h)
+            assertEquals(View.VISIBLE, card.visibility)
+            assertEquals(margin, card.top)
+            assertEquals(h - 72, card.bottom)
+            assertTrue((card.across.parent as View).canScrollVertically(1))
+        }
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun aNestedWideRowCanScrollAndOnlyANewViewResetsBothAxes() {
+        fun wrapper() = FrameLayout(app).apply {
+            setPadding(7, 0, 9, 0)
+            addView(FrameLayout(app).apply {
+                addView(TextView(app).apply { text = "Done" }, FrameLayout.LayoutParams(80, 48, android.view.Gravity.RIGHT))
+            }, FrameLayout.LayoutParams(520, 900).apply { setMargins(3, 0, 5, 0) })
+        }
+        val options = OverlayOptions(5000)
+        val view = wrapper()
+        val handle = host.show(view, options)
+        val card = place(480, 480)
+        val down = card.across.parent as View
+        card.across.scrollTo(999, 0)
+        down.scrollTo(0, 75)
+        handle.update(view, options)
+        place(480, 480)
+        assertEquals(544 - card.across.width, card.across.scrollX)
+        assertEquals(75, down.scrollY)
+        handle.update(wrapper(), options)
+        place(480, 480)
+        assertEquals(0, card.across.scrollX)
+        assertEquals(0, down.scrollY)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "mdpi")
+    fun theShardKeepsItsOwnTypePaddingAndColorsAcrossDismissalAndTheStage() {
+        val theme = PanelShardTheme(app)
+        val title = theme.title(app, "Kitchen").apply {
+            textSize = 44f
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.1f
+            setTextColor(Color.RED)
+        }
+        val fill = GradientDrawable()
+        val button = theme.button(app, "Start", ButtonKind.PRIMARY).apply {
+            background = fill
+            setPadding(0, 0, 0, 0)
+            minimumHeight = 75
+        }
+        val view = LinearLayout(app).apply { addView(title); addView(button) }
+        fun checkCard() {
+            assertEquals(44f, title.textSize, 0f)
+            assertSame(android.graphics.Typeface.MONOSPACE, title.typeface)
+            assertEquals(0.1f, title.letterSpacing, 0f)
+            assertEquals(Color.RED, title.currentTextColor)
+            assertSame(fill, button.background)
+            assertEquals(0, button.paddingLeft)
+            assertEquals(75, button.minimumHeight)
+        }
+        val options = OverlayOptions(5000)
+        host.show(view, options).dismiss()
+        checkCard()
+        val handle = host.show(view, options)
+        checkCard()
+        handle.update(view, urgent)
+        assertEquals(44f, title.textSize, 0f)
+        assertNotSame(fill, button.background)
+        handle.update(view, options)
+        checkCard()
+        handle.update(view, urgent)
+        handle.dismiss()
+        checkCard()
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "w1440dp-h720dp-land-mdpi")
+    @Suppress("DEPRECATION")
+    fun aNewCardOrReplacementSpeaksOnceAndATickingLabelStaysQuiet() {
+        val screen = Screen()
+        val manager = screen.activity.getSystemService(android.view.accessibility.AccessibilityManager::class.java)!!
+        val accessibility = shadowOf(manager)
+        accessibility.setEnabled(true)
+        fun said() = accessibility.sentAccessibilityEvents.filter {
+            it.eventType == android.view.accessibility.AccessibilityEvent.TYPE_ANNOUNCEMENT
+        }.map { it.text.joinToString("") }
+        val options = OverlayOptions(5000)
+        val host = screen.overlays.Host("hello", "Hello") { it() }
+        fun label() = TextView(screen.activity).apply { text = "Ready" }
+        val first = label()
+        val card = host.show(first, options)
+        screen.layout()
+        val surface = (screen.shards.getChildAt(0) as FrameLayout).getChildAt(0)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, surface.accessibilityLiveRegion)
+        assertEquals(listOf("Hello, Ready"), said())
+        first.text = "4"
+        card.update(first, options)
+        screen.layout()
+        assertEquals(1, said().size)
+        card.update(label(), options)
+        screen.layout()
+        assertEquals(listOf("Hello, Ready", "Hello, Ready"), said())
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test @Config(sdk = [23, 34], qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun aNotificationMovesTheCardByTranslationUnlessMotionIsOff() {
+        val screen = Screen()
+        timedFrames()
+        val cards = screen.overlays
+        val handle = cards.Host("hello", "Hello") { it() }.showText("Title", "Body", OverlayOptions(5000))
+        screen.layout()
+        advance(300)
+        val card = (screen.shards.getChildAt(0) as FrameLayout).getChildAt(0)
+        val column = RectF(1064f, 16f, 1424f, 210f)
+        cards.keepClear(column, null, null)
+        assertEquals(218, card.top)
+        assertEquals(16f, card.y, 0.1f)
+        advance(120)
+        assertTrue(card.y in 20f..214f)
+        advance(145)
+        assertEquals(218f, card.y, 0.1f)
+        cards.keepClear(null, null, null)
+        assertEquals(218f, card.y, 0.1f)
+        advance(270)
+        assertEquals(16f, card.y, 0.1f)
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        try {
+            cards.keepClear(column, null, null)
+            assertEquals(218f, card.y, 0.1f)
+        } finally {
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
+        handle.dismiss()
+        cards.detach(screen.shards)
+    }
+
     @Test fun quietHoldsOrdinaryOverlaysWithoutWakingAndUrgentOnesStillShow() {
         quiet = true
         val other = manager.Host("call", "Call") { it() }

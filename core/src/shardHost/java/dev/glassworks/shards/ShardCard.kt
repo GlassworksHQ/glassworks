@@ -10,10 +10,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityManager
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
@@ -43,15 +45,30 @@ internal class ShardCard(
             (canScrollHorizontally(-1) || canScrollHorizontally(1)) && super.onInterceptTouchEvent(event)
 
         override fun measureChildWithMargins(child: View, width: Int, used: Int, height: Int, taken: Int) {
-            val fixed = (child as ViewGroup).getChildAt(0)?.layoutParams?.width ?: 0
+            val fixed = fixedWidth(child)
             child.measure(MeasureSpec.makeMeasureSpec(maxOf(MeasureSpec.getSize(width), fixed), MeasureSpec.EXACTLY), height)
         }
     }
+
+    /** A flexible wrapper can still contain a legacy fixed-width row. */
+    private fun fixedWidth(view: View): Int {
+        if (view.visibility == GONE) return 0
+        val params = view.layoutParams
+        var width = params.width.coerceAtLeast(0)
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val child = fixedWidth(view.getChildAt(i))
+                if (child > 0) width = maxOf(width, child + view.paddingLeft + view.paddingRight)
+            }
+        }
+        if (width > 0 && params is ViewGroup.MarginLayoutParams) width += params.leftMargin + params.rightMargin
+        return width
+    }
+
     private val down = ScrollView(context).apply { addView(across, -1, -2) }
 
     init {
         orientation = VERTICAL
-        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         background = glass
         isClickable = touch
         if (touch) {
@@ -66,6 +83,38 @@ internal class ShardCard(
         addView(down, LayoutParams(-1, -2, 1f))
     }
 
+    private var announce = false
+
+    fun contentChanged() {
+        across.scrollTo(0, 0)
+        down.scrollTo(0, 0)
+        announce = true
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        announce = true
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        if (!announce || !isShown) return
+        announce = false
+        if (context.getSystemService(AccessibilityManager::class.java)?.isEnabled != true) return
+        val words = StringBuilder(source.text)
+        fun collect(v: View) {
+            if (v.visibility != VISIBLE || v.importantForAccessibility == IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS) return
+            val label = v.contentDescription ?: (v as? TextView)?.let {
+                it.transformationMethod?.getTransformation(it.text, it) ?: it.text
+            }
+            if (!label.isNullOrBlank()) words.append(", ").append(label)
+            else if (v is ViewGroup) for (i in 0 until v.childCount) collect(v.getChildAt(i))
+        }
+        collect(down)
+        @Suppress("DEPRECATION")
+        announceForAccessibility(words)
+    }
+
     fun applyLook(look: OverlayLook) {
         glass.setColor(look.glass)
         glass.setStroke(1, OverlayLook.withAlpha(look.glassInk, 0.22f))
@@ -75,6 +124,17 @@ internal class ShardCard(
 
     override fun keepsGesture(e: MotionEvent) =
         e.y >= down.top && e.y < down.bottom && (across.canScrollHorizontally(-1) || across.canScrollHorizontally(1))
+
+    fun reposition(w: Int, h: Int, column: RectF?, dock: RectF?, live: RectF?) {
+        val fromX = x
+        val fromY = y
+        val visible = isShown
+        place(w, h, column, dock, live)
+        val lp = layoutParams as FrameLayout.LayoutParams
+        val moved = lp.leftMargin != left || lp.topMargin != top
+        layout(lp.leftMargin, lp.topMargin, lp.leftMargin + measuredWidth, lp.topMargin + measuredHeight)
+        if (moved && visible && isShown && !dragging) motion.glide(this, fromX, fromY)
+    }
 
     /** The higher layers never have to move for us. A covered card keeps its original deadline. */
     fun place(w: Int, h: Int, column: RectF?, dock: RectF?, live: RectF?) {
@@ -94,12 +154,20 @@ internal class ShardCard(
         fun tryAt(x: Int, start: Int, shrink: Boolean = false): Boolean {
             if (x < margin) return false
             var y = start
-            fun avoid(r: RectF?) {
-                if (r != null && r.right + gap > x && r.left < x + width + gap && r.top < y + measuredHeight + gap) {
-                    y = maxOf(y, ceil(r.bottom).toInt() + gap)
+            var bestTop = start
+            var room = 0
+            fun consider(end: Int) {
+                if (room < measuredHeight && end - y > room) {
+                    room = end - y
+                    bestTop = y
                 }
             }
-            // Work from the top down. Moving below the first obstacle can put the second in range.
+            fun avoid(r: RectF?) {
+                if (r == null || r.right + gap <= x || r.left >= x + width + gap) return
+                consider(minOf(h - margin, r.top.toInt() - gap))
+                y = maxOf(y, ceil(r.bottom).toInt() + gap)
+            }
+            // Prefer the first space that fits. Otherwise scroll in the largest free stretch.
             if (live != null && dock != null && live.top < dock.top) {
                 avoid(live)
                 avoid(dock)
@@ -107,13 +175,13 @@ internal class ShardCard(
                 avoid(dock)
                 avoid(live)
             }
-            val room = h - margin - y
+            consider(h - margin)
             if (room < measuredHeight) {
                 if (!shrink || room < g.px(112f)) return false
                 fit(room)
             }
             lp.leftMargin = x
-            lp.topMargin = y
+            lp.topMargin = bestTop
             return true
         }
         val right = w - margin - width

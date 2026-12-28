@@ -6,6 +6,8 @@ package dev.glassworks.shards
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.Typeface
 import android.util.TypedValue
 import android.view.View
 import android.view.ViewGroup
@@ -56,9 +58,38 @@ internal class PanelShardTheme(
     }
 
     private class Style(view: TextView, val button: ButtonKind? = null, val title: Boolean = false) {
-        var restoreType: (() -> Unit)? = null
-        val ink = view.textColors
-        val background = view.background
+        private val size = view.textSize
+        private val face = view.typeface
+        private val spacing = view.letterSpacing
+        private val height = view.minimumHeight
+        private val padding = Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        var restore: (() -> Unit)? = null
+
+        fun compact(view: TextView, sp: Float, cardFace: Typeface) {
+            val resize = view.textSize == size
+            val reface = view.typeface === face
+            val track = title && view.letterSpacing == spacing
+            val shorten = button != null && view.minimumHeight == height
+            val inset = button != null && padding.left == view.paddingLeft && padding.top == view.paddingTop &&
+                padding.right == view.paddingRight && padding.bottom == view.paddingBottom
+            restore = {
+                if (resize) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                if (reface) view.typeface = face
+                if (track) view.letterSpacing = spacing
+                if (shorten) view.minimumHeight = height
+                if (inset) view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            }
+            if (resize) view.textSize = sp
+            if (reface) view.typeface = cardFace
+            if (track) view.letterSpacing = -0.016f
+            val dp = view.resources.displayMetrics.density
+            if (shorten) view.minimumHeight = (44 * dp).toInt()
+            if (inset) {
+                val x = (14 * dp).toInt()
+                val y = (10 * dp).toInt()
+                view.setPadding(x, y, x, y)
+            }
+        }
     }
 
     companion object {
@@ -73,36 +104,12 @@ internal class PanelShardTheme(
             }
             if (view !is TextView) return
             val style = view.getTag(ROLE) as? Style ?: return
-            val size = view.textSize
-            val face = view.typeface
-            val spacing = view.letterSpacing
-            val minHeight = view.minimumHeight
-            val left = view.paddingLeft
-            val top = view.paddingTop
-            val right = view.paddingRight
-            val bottom = view.paddingBottom
-            style.restoreType = {
-                view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
-                view.typeface = face
-                view.letterSpacing = spacing
-                view.minimumHeight = minHeight
-                view.setPadding(left, top, right, bottom)
-            }
             val sp = if (style.title) 18f else 14f
-            view.textSize = sp
-            view.typeface = Inter.typeface(view.context, when {
+            style.compact(view, sp, Inter.typeface(view.context, when {
                 style.title -> 600
                 style.button != null -> Inter.MEDIUM
                 else -> Inter.REGULAR
-            }, sp)
-            if (style.title) view.letterSpacing = -0.016f
-            if (style.button != null) {
-                val dp = view.resources.displayMetrics.density
-                val x = (14 * dp).toInt()
-                val y = (10 * dp).toInt()
-                view.setPadding(x, y, x, y)
-                view.minimumHeight = (44 * dp).toInt()
-            }
+            }, sp))
         }
 
         fun onStage(view: View, look: StageLook?) {
@@ -112,16 +119,18 @@ internal class PanelShardTheme(
             }
             if (view !is TextView) return
             val style = view.getTag(ROLE) as? Style ?: return
-            style.restoreType?.invoke()
-            style.restoreType = null
-            when {
-                look == null -> {
-                    view.setTextColor(style.ink)
-                    view.background = style.background
-                }
-                style.button != null -> stageButton(view, style.button, look)
-                else -> view.setTextColor(if (style.title) look.ink else look.hint)
+            style.restore?.invoke()
+            style.restore = null
+            if (look == null) return
+            // Capture the shard’s actual colors just before the stage borrows the view.
+            val ink = view.textColors
+            val background = view.background
+            style.restore = {
+                view.setTextColor(ink)
+                if (style.button != null) view.background = background
             }
+            if (style.button != null) stageButton(view, style.button, look)
+            else view.setTextColor(if (style.title) look.ink else look.hint)
         }
 
         fun stageButton(view: TextView, kind: ButtonKind, look: StageLook) {

@@ -4,6 +4,7 @@ package dev.glassworks.shard.studio
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.fonts.Font
@@ -33,8 +34,8 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
     override val cornerRadiusPx get() = CARD_RADIUS * dp(panel)
     override val buttonHeightPx get() = button(panel, "", ButtonKind.PRIMARY).apply { measure(0, 0) }.measuredHeight
 
-    override fun title(context: Context, text: String) = label(context, text, TITLE, TEXT, 300).apply { letterSpacing = -0.02f }
-    override fun body(context: Context, text: String) = label(context, text, BODY, MUTED, 400)
+    override fun title(context: Context, text: String) = label(context, text, TITLE, TEXT, 300).apply { letterSpacing = -0.02f; setTag(ROLE, Style(this, TITLE)) }
+    override fun body(context: Context, text: String) = label(context, text, BODY, MUTED, 400).apply { setTag(ROLE, Style(this, BODY)) }
 
     override fun button(context: Context, text: String, kind: ButtonKind): TextView {
         val fill = when (kind) {
@@ -56,7 +57,16 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
             setPadding(x, y, x, y)
             isClickable = true
             isFocusable = true
+            setTag(ROLE, Style(this, BUTTON))
         }
+    }
+
+    private class Style(view: TextView, val role: Float) {
+        val size = view.textSize
+        val face = view.typeface
+        val spacing = view.letterSpacing
+        val height = view.minimumHeight
+        val padding = Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
     }
 
     /** Only resize text made by the theme, and only in the preview card. */
@@ -66,15 +76,21 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
             return
         }
         if (view !is TextView) return
-        val original = view.getTag(ROLE) as? Float ?: return
-        val sp = if (original == TITLE) 18f else 14f
-        view.textSize = sp
-        view.typeface = inter(when (original) { TITLE -> 600; BUTTON -> 500; else -> 400 }, sp)
-        if (original == BUTTON) {
-            val x = (14 * dp(view.context)).toInt()
-            val y = (10 * dp(view.context)).toInt()
-            view.setPadding(x, y, x, y)
-            view.minimumHeight = (44 * dp(view.context)).toInt()
+        val original = view.getTag(ROLE) as? Style ?: return
+        val sp = if (original.role == TITLE) 18f else 14f
+        if (view.textSize == original.size) view.textSize = sp
+        if (view.typeface === original.face) {
+            view.typeface = inter(when (original.role) { TITLE -> 600; BUTTON -> 500; else -> 400 }, sp)
+        }
+        if (original.role == TITLE && view.letterSpacing == original.spacing) view.letterSpacing = -0.016f
+        if (original.role == BUTTON) {
+            if (view.minimumHeight == original.height) view.minimumHeight = (44 * dp(view.context)).toInt()
+            val p = original.padding
+            if (p.left == view.paddingLeft && p.top == view.paddingTop && p.right == view.paddingRight && p.bottom == view.paddingBottom) {
+                val x = (14 * dp(view.context)).toInt()
+                val y = (10 * dp(view.context)).toInt()
+                view.setPadding(x, y, x, y)
+            }
         }
     }
 
@@ -88,7 +104,6 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
     }
 
     private fun label(context: Context, value: String, sp: Float, color: Int, weight: Int) = TextView(context).apply {
-        setTag(ROLE, sp)
         text = value
         textSize = sp
         typeface = inter(weight, sp)

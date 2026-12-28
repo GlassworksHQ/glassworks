@@ -118,6 +118,27 @@ class StudioTest {
         throw AssertionError("never $what: ${state()} ${log()}")
     }
 
+    @Test fun `card previews keep shard typography and custom button padding`() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val theme = StudioTheme(context)
+        val title = theme.title(context, "Kitchen").apply {
+            textSize = 44f
+            typeface = android.graphics.Typeface.MONOSPACE
+            letterSpacing = 0.1f
+        }
+        val button = theme.button(context, "Start", dev.glassworks.shard.ButtonKind.PRIMARY).apply {
+            setPadding(0, 0, 0, 0)
+            minimumHeight = 75
+        }
+        theme.onCard(title)
+        theme.onCard(button)
+        assertEquals(44f, title.textSize, 0f)
+        assertEquals(android.graphics.Typeface.MONOSPACE, title.typeface)
+        assertEquals(0.1f, title.letterSpacing, 0f)
+        assertEquals(0, button.paddingLeft)
+        assertEquals(75, button.minimumHeight)
+    }
+
     @Test fun `card previews use the panel content width at the top right`() {
         for ((width, height, expected) in listOf(Triple(1440, 720, 344), Triple(480, 480, 428), Triple(360, 640, 292))) {
             val screen = StudioScreen(PanelShape("panel", "Panel", width, height, 160), "Hello") {}

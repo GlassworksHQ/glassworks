@@ -365,8 +365,11 @@ short message. For a custom view, such as live video with Answer and Hang up but
 Ordinary views and every `showText` message appear at the top right, 16 dp from the edges. The card is
 380 dp wide with 344 dp for your view, or narrower if the screen needs it. On panels up to 520 dp in
 both directions, it leaves 12 dp on each side and 14 dp of padding inside (428 dp for your view on a
-480 dp square). Use `MATCH_PARENT` width and let text wrap. Tall content scrolls. Core sizes theme
-titles and body text to 18 and 14 sp on cards.
+480 dp square). Use `MATCH_PARENT` width and let text wrap. Core sizes default theme titles and body
+text to 18 and 14 sp on cards and keeps your custom sizes. Tall content scrolls. A wider fixed-width
+Android view, even inside a wrapper, makes the card scroll sideways. Handle overflow inside Compose
+yourself because Core sees only the Compose root. Updating with a new view starts at the top left.
+Updating the same view keeps its scroll position.
 
 The card makes room for timers and live activities. It sits below a notification, to its left if
 there’s more room there, or waits behind it until it leaves. A tap beside the card reaches the

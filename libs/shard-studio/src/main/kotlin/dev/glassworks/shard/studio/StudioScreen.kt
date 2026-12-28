@@ -13,7 +13,9 @@ import android.os.SystemClock
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.shard.Overlay
@@ -174,6 +176,16 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
         private val margin = px(if (square) 12f else 16f)
         private val close = theme.cross(activity).apply { setOnClickListener { dismiss() } }
         private val content = FrameLayout(activity)
+        private val across = object : HorizontalScrollView(activity) {
+            override fun onInterceptTouchEvent(event: MotionEvent) =
+                (canScrollHorizontally(-1) || canScrollHorizontally(1)) && super.onInterceptTouchEvent(event)
+
+            override fun measureChildWithMargins(child: View, width: Int, used: Int, height: Int, taken: Int) {
+                val size = maxOf(MeasureSpec.getSize(width), fixedWidth(child))
+                child.measure(MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY), height)
+            }
+        }.apply { addView(content, -1, -2) }
+        private val down = ScrollView(activity).apply { addView(across, -1, -2) }
         private val frame = object : FrameLayout(activity) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
                 val w = (shape.width - 2 * margin).coerceIn(1, if (square) shape.width else px(380f))
@@ -200,7 +212,7 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
                         LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = px(8f) })
                     addView(close)
                 }, -1, -2)
-                addView(ScrollView(activity).apply { addView(content, -1, -2) }, -1, -2)
+                addView(down, LinearLayout.LayoutParams(-1, -2, 1f))
             }
             frame.addView(card, -1, -2)
         }
@@ -214,6 +226,8 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             if (view.parent !== content) {
                 require(view.parent == null) { "Overlay view already attached" }
                 content.removeAllViews()
+                across.scrollTo(0, 0)
+                down.scrollTo(0, 0)
                 theme.onCard(view)
                 if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
             }
@@ -247,6 +261,21 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
             content.removeAllViews()
             main.post(options.onDismissed)
         }
+    }
+
+    /** A flexible wrapper can still contain a legacy fixed-width row. */
+    private fun fixedWidth(view: View): Int {
+        if (view.visibility == View.GONE) return 0
+        val params = view.layoutParams
+        var width = params.width.coerceAtLeast(0)
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val child = fixedWidth(view.getChildAt(i))
+                if (child > 0) width = maxOf(width, child + view.paddingLeft + view.paddingRight)
+            }
+        }
+        if (width > 0 && params is ViewGroup.MarginLayoutParams) width += params.leftMargin + params.rightMargin
+        return width
     }
 
     /** Where the owner's dashboard is on a panel: cards with nothing in them, and the path of the view. */

@@ -289,12 +289,10 @@ class ShardOverlays {
             addView(corner, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.LEFT))
         }
         // The upper pane can report its bounds during layout, after this layer was laid out.
-        // Move just the card now so the first frame already clears those bounds.
+        // Lay out at the destination once and glide there by translation.
         fun reposition() {
             if (stage != null || !frame.isLaidOut || frame.parent == null) return
-            corner.place(frame.width, frame.height, column, dock, live)
-            val lp = corner.layoutParams as FrameLayout.LayoutParams
-            corner.layout(lp.leftMargin, lp.topMargin, lp.leftMargin + corner.measuredWidth, lp.topMargin + corner.measuredHeight)
+            corner.reposition(frame.width, frame.height, column, dock, live)
         }
 
         private lateinit var options: OverlayOptions
@@ -328,6 +326,7 @@ class ShardOverlays {
                 val palette = currentPick(parent.context).palette
                 if (view.parent !== content) {
                     removeContent()
+                    corner.contentChanged()
                     // Only an explicit MATCH_PARENT height opts into the wide stage, even after a card update.
                     if (view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
                 }

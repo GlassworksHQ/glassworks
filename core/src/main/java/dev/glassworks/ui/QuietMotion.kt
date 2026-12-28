@@ -34,6 +34,13 @@ class QuietMotion(
 
     fun catches(x: Float, y: Float) = guards.any { it.contains(x.toInt(), y.toInt()) }
 
+    fun glide(view: View, x: Float, y: Float) {
+        if (!canTick() || !Motion.animatorsOn(host.context)) return
+        view.translationX = x - view.left
+        view.translationY = y - view.top
+        view.animate().translationX(0f).translationY(0f).setDuration(240).start()
+    }
+
     fun enter(view: View) {
         if (!canTick() || !Motion.animatorsOn(host.context)) return
         view.alpha = 0f
@@ -60,6 +67,7 @@ class QuietMotion(
     }
 
     fun leave(view: View, animate: Boolean = true, swipeX: Float = 0f, swipeY: Float = 0f, snapshot: Boolean = false) {
+        view.animate().cancel()
         if (!view.isShown || view.width == 0 || view.height == 0 || !canTick()) return
         val area = Rect(0, 0, view.width, view.height)
         host.offsetDescendantRectToMyCoords(view, area)
@@ -71,7 +79,6 @@ class QuietMotion(
         }
         val right = view is QuietCard && view.swiped
         if ((!animate && !right) || !Motion.animatorsOn(host.context)) return
-        view.animate().cancel()
         // A shard must be able to reuse its view as soon as dismiss returns. Keep only the visible
         // card pixels during its exit. Notification views can move straight to the overlay.
         val dx = view.translationX
@@ -145,14 +152,15 @@ fun View.dismissAction(dismiss: () -> Unit) {
 }
 
 /** Let the body scroll and dashboard controls inside a view keep their own horizontal gestures. */
-abstract class QuietCard(context: Context, private val motion: QuietMotion) : LinearLayout(context) {
+abstract class QuietCard(context: Context, protected val motion: QuietMotion) : LinearLayout(context) {
     var dismiss: (() -> Unit)? = null
     protected abstract fun keepsGesture(e: MotionEvent): Boolean
     private val slop = ViewConfiguration.get(context).scaledTouchSlop
     private var downX = 0f
     private var downY = 0f
     private var tracking = false
-    private var dragging = false
+    protected var dragging = false
+        private set
     /** A custom child accepted DOWN and owns the rest of this gesture. */
     internal fun childClaimedTouch() { tracking = false }
 
