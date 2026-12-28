@@ -28,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSettings
 
 /** "Which panel is this?" on a panel turned off on purpose, and a browser that begins to watch or control it while the name is up. */
@@ -80,6 +81,7 @@ class IdentifyThenWatchedTest {
     }
 
     @Test fun identifyRestoresTheDarkScreenAtTwelveSeconds() {
+        ShadowChoreographer.setPaused(true)
         nameOnADarkPanel()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(11_999))
         assertTrue(policy.screenOn)
