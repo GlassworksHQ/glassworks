@@ -1811,7 +1811,7 @@ class PocketModeTest {
         try {
             atHome(outside = other, wait = 0)
             awaitStill("both checks started") { true.takeIf { ha.asked.containsAll(listOf("$local/manifest.json", "$other/manifest.json")) } }
-            assertFalse("cabin.local" in GeckoShadows.secureHosts.split(","))
+            assertFalse("cabin.local" in app.glassworks.engine.started!!.secureHosts)
         } finally {
             answer.countDown()
         }
@@ -1825,7 +1825,7 @@ class PocketModeTest {
         networkSays()
         pass(3_000)
         assertEquals("no further dashboard can open here", 1, loads().size)
-        assertFalse("cabin.local" in KioskPrefs(app).engineHosts())
+        assertFalse("cabin.local" in app.glassworks.engine.started!!.secureHosts)
     }
 
     @Test fun aWinningLocalReplyCannotFollowThePhoneOffWifi() = withBothAddresses { ha ->

@@ -159,9 +159,11 @@ class HomeConnectionTest {
     }
 
     @Test fun aShortManifestBudgetAlsoBoundsTheNetworkLookup() {
+        val entered = CountDownLatch(1)
         val release = CountDownLatch(1)
         val connection = HomeConnection(app, base, on, preferred = true)
         lookup.lookup = {
+            entered.countDown()
             release.await(5, TimeUnit.SECONDS)
             arrayOf(InetAddress.getLoopbackAddress())
         }
@@ -170,6 +172,7 @@ class HomeConnectionTest {
         }
         try {
             Thread(worker, "test-lookup").apply { isDaemon = true; start() }
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
             worker.get(1, TimeUnit.SECONDS)
             assertEquals(0, lookup.boundSocketCount())
         } finally {

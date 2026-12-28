@@ -1500,6 +1500,9 @@ class VitroEngineTest {
     fun returningToACachedDashboardReportsAReconnectBehindTheBrowser() {
         val changes = mutableListOf<Boolean>()
         val page = listenToDashboard(changes)
+        val cached = requireNotNull(vitroView(page).dashboard)
+        // On return HA can confirm the configuration again, independently of the cached view.
+        server.holdTypes += "lovelace/config"
         server.refuseConnections = true
         server.dropConnection()
         awaitMain("disconnected") { changes.lastOrNull() == false }
@@ -1510,16 +1513,19 @@ class VitroEngineTest {
         server.awaitReconnect("reconnected behind the browser", tick = ::idle) { server.commands("get_config").size >= 2 }
         idle()
         assertEquals("the browser owns the page", listOf(false), changes)
-        page.load("$base/wall-test/living")
+        page.goBack()
         settleHandoff()
+        assertSame(cached, vitroView(page).dashboard)
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.GONE, fallback.pages.single().view.visibility)
         assertEquals(listOf(false, true), changes)
-        assertEquals("view", host.messages("ready").last().getString("why"))
     }
 
     @Test
     fun returningToACachedDashboardReportsALossBehindTheBrowser() {
         val changes = mutableListOf<Boolean>()
         val page = listenToDashboard(changes)
+        val cached = requireNotNull(vitroView(page).dashboard)
         page.load("$base/config/blueprint/import")
         idle()
         server.refuseConnections = true
@@ -1528,10 +1534,12 @@ class VitroEngineTest {
             server.timeline.any { "connect refused" in it }
         }
         assertTrue(changes.isEmpty())
-        page.load("$base/wall-test/living")
+        page.goBack()
         settleHandoff()
+        assertSame(cached, vitroView(page).dashboard)
+        assertEquals(View.VISIBLE, vitroView(page).visibility)
+        assertEquals(View.GONE, fallback.pages.single().view.visibility)
         assertEquals(listOf(false), changes)
-        assertEquals("view", host.messages("ready").last().getString("why"))
     }
 
     @Test
