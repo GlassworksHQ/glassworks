@@ -583,11 +583,11 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.NAME -> if (separator) raw.text("name") != null else !standalone && hasHeader && raw.optBoolean("show_name", true)
         BubbleStyles.LINE -> separator
         BubbleStyles.CONTAINER -> !standalone && !separator && !media && hasHeader
-        BubbleStyles.BUBBLE_CONTAINER -> hasHeader
+        BubbleStyles.BUBBLE_CONTAINER -> hasHeader && !hidesBubbleFrame(raw)
         BubbleStyles.BACKGROUND -> !standalone && !separator && !media && hasHeader
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
-        BubbleStyles.RANGE_FILL -> media || (!separator && !popUp && button == "slider" && entity != null && !isColorSlider)
+        BubbleStyles.RANGE_FILL -> media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
         BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
         BubbleStyles.CLOSE_BUTTON, BubbleStyles.CLOSE_ICON -> showsClose
@@ -612,7 +612,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
                     standalone -> "bubble-sub-buttons"
                     else -> "bubble-button"
                 }
-                if (!(standalone && raw.optBoolean("hide_main_background", false)) && !given(BubbleStyles.CONTAINER)) add(
+                if (has(BubbleStyles.BUBBLE_CONTAINER) && !given(BubbleStyles.CONTAINER)) add(
                     if (popUp) listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
                     else listOf(type + "-main-background-color", "bubble-main-background-color"),
                 )

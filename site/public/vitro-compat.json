@@ -5759,6 +5759,8 @@
       },
       "bubbleCardVars": {
         "keys": {
+          "--bubble-sub-buttons-main-background-color": "@bubblePaint",
+          "--bubble-sub-buttons-border-radius": "@bubblePx",
           "--bubble-main-background-color": "@bubblePaint",
           "--bubble-button-main-background-color": "@bubblePaint",
           "--bubble-secondary-background-color": "@bubblePaint",
@@ -11657,7 +11659,27 @@
             "keys": {
               "card_type": "any",
               "entity": "@bubbleEntity",
-              "sub_button": "@bubbleSubButtons",
+              "name": "any",
+              "button_type": "any",
+              "sub_button": {
+                "anyOf": [
+                  {
+                    "list": "any",
+                    "array": true
+                  },
+                  {
+                    "keys": {
+                      "main": "any",
+                      "main_layout": "any",
+                      "bottom": {
+                        "list": "@bubbleSubItem",
+                        "array": true
+                      },
+                      "bottom_layout": "@bubbleSubLayout"
+                    }
+                  }
+                ]
+              },
               "card_layout": {
                 "values": [
                   "normal",
@@ -11672,6 +11694,9 @@
               "compact_mode": "@bool",
               "space_between_buttons": "@bool",
               "hide_button_labels": "@bool",
+              "footer_full_width": "any",
+              "footer_width": "any",
+              "footer_bottom_offset": "any",
               "footer_mode": {
                 "values": [
                   false
