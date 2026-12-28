@@ -656,6 +656,13 @@ internal val CardSurface.shadowSurface: HaCardDrawable? get() = surfaceCorners?.
 /** Whether anything of the card shows past its edges: its content ([CardSurface.contentSpills]) or its shadow. */
 internal val CardSurface.paintsPastEdges: Boolean get() = contentSpills || drawsShadow
 
+/** How many px past its bounds the card's own shadow reaches, 0 when it casts none itself. */
+internal val CardSurface.shadowReachPx: Int
+    get() = maxOf(
+        if (drawsShadow) shadowSurface?.boxShadows?.reach ?: 0 else 0,
+        if (elevation > 0f) ceil(elevation * 3f).toInt() else 0,
+    )
+
 /**
  * Draws the card's content ([draw]). A shadow the card draws itself is past the outline Android would clip the whole card
  * to, so then only the content is clipped to it, where it reaches the corners ([clips]).

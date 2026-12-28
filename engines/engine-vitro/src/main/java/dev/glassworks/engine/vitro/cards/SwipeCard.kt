@@ -20,9 +20,11 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.shadowReachPx
 import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -133,6 +135,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
     init {
         slides.forEach { addView(it) }
         index = clampIndex(initial)
+        clipChildren = false // dispatchDraw clips at the pager's edges (.swiper-container), not each slide's box
         setWillNotDraw(false)
     }
 
@@ -499,10 +502,28 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         }
     }
 
-    /** Off-screen slides skip drawing so paused cards don't re-record or re-allocate cached bitmaps behind the clip. */
+    /** How many px past its bounds [v] (or a descendant) can paint via shadow or spill; [Int.MAX_VALUE] when unbounded spill. */
+    private fun paintReachPx(v: View): Int {
+        var reach = 0
+        if (v is CardSurface) {
+            if (v.contentSpills) return Int.MAX_VALUE
+            reach = max(reach, v.shadowReachPx)
+        }
+        if (v is SpillsPastEdges) return Int.MAX_VALUE
+        if (v is ViewGroup) for (k in 0 until v.childCount) {
+            reach = max(reach, paintReachPx(v.getChildAt(k)))
+            if (reach == Int.MAX_VALUE) return Int.MAX_VALUE
+        }
+        return reach
+    }
+
+    /** Off-screen slides skip drawing once their painted area (box + shadow/spill) clears `[0, width)`. */
     override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
         val i = slides.indexOf(child)
-        if (i >= 0 && slideHidden[i] && !ViewportCull.mustDraw(child)) return false
+        if (i >= 0 && slideHidden[i] && !ViewportCull.mustDraw(child)) {
+            val reach = paintReachPx(child)
+            if (reach == 0 || child.left - reach >= width || child.right + reach <= 0) return false
+        }
         return super.drawChild(canvas, child, drawingTime)
     }
 

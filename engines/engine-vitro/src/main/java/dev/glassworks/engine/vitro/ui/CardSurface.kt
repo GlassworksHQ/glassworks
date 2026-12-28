@@ -1058,6 +1058,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     /** [setViewHidden]'s own state, apart from [culled] and [hiddenByPagers]. Main thread. */
     private var hiddenByView = false
     private var hiddenByPagers: MutableSet<View>? = null
+    private var wasPaused = false
 
     internal fun setPagerHidden(pager: View, hidden: Boolean) {
         val set = hiddenByPagers
@@ -1065,44 +1066,38 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (changed) { if (set != null && set.isEmpty()) hiddenByPagers = null; applyHidden() }
     }
 
-    /**
-     * True while the card is outside the band of the view its column draws ([ViewportCull]):
-     * attached and shown as far as Android knows, but not drawn. Its live changes wait, as a hidden view's do, and
-     * catch up before it's drawn again. Main thread.
-     */
+    /** True while outside the column's draw band ([ViewportCull]): live changes wait and catch up before drawing again. */
     internal var culled = false
         private set
 
     internal fun setCulled(culled: Boolean) { if (this.culled != culled) { this.culled = culled; applyHidden() } }
 
-    /** True while live changes wait: hidden view ([setViewHidden]), scrolled off ([culled]), or off-slide ([setPagerHidden]). */
+    /** True while timers, animations and caches wait: hidden view ([setViewHidden]), scrolled off ([culled]), or off-slide ([setPagerHidden]). */
     internal val paused: Boolean get() = hiddenByView || culled || hiddenByPagers != null
 
-    /**
-     * Whether the card waits, or last waited, only for being scrolled or laid out away from the screen. That it's back then
-     * says nothing about somebody being there ([Attention]), as its dashboard or the screen coming back does.
-     */
+    /** True when the card waits only because it is scrolled or laid out off-screen, not because its view or screen hid ([Attention]). */
     protected var waitedOutOfSight = false
         private set
 
-    /**
-     * The card started waiting ([paused]) or stopped: a card with a timer of its own (a clock, a relative time, a
-     * progress bar, a pulse) stops it, and on resume brings what it shows up to date at once, before the card draws,
-     * then runs it again. Called after the card's stale renders caught up.
-     */
+    /** Called when [paused] flips: cards stop timers/animations/caches while paused and catch up on resume before drawing. */
     protected open fun onPausedChanged(paused: Boolean) {}
 
     private fun applyHidden() {
-        val hidden = paused
-        if (viewHidden == hidden) return
-        val due = synchronized(renderLock) {
-            viewHidden = hidden
-            if (hidden) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
+        // Off-slide cards still apply live content updates so SwipeCard keeps its tallest-slide height; only timers/caches pause.
+        val hold = hiddenByView || culled
+        if (viewHidden != hold) {
+            val due = synchronized(renderLock) {
+                viewHidden = hold
+                if (hold) emptyList() else subscriptions.filter { it.stale }.onEach { it.stale = false }
+            }
+            if (due.isNotEmpty()) HaMotion.settled { for (s in due) if (s.handle != null) s.catchUp?.invoke() }
         }
-        if (due.isNotEmpty()) HaMotion.settled { for (s in due) if (s.handle != null) s.catchUp?.invoke() }
-        if (!hidden) TimestampText.resume(this)
-        if (hidden) waitedOutOfSight = !hiddenByView
-        onPausedChanged(hidden)
+        val now = paused
+        if (wasPaused == now) return
+        wasPaused = now
+        if (!now) TimestampText.resume(this)
+        if (now) waitedOutOfSight = !hiddenByView
+        onPausedChanged(now)
     }
 
     /**
