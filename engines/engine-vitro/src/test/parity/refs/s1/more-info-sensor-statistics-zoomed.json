@@ -300,7 +300,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "illuminance",
     "original_icon": null
    }
   },

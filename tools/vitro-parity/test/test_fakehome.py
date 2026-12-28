@@ -570,6 +570,26 @@ class Home(unittest.TestCase):
         self.assertEqual(full["cover.a"]["options"], {"cover": {"favorite_positions": [10, 50]}})
         self.assertEqual(full["cover.b"]["options"], {})
 
+    def test_one_entry_and_several_name_their_device_classes_as_home_assistant_does(self):
+        # Core's extended_dict (`get`, `get_entries`) has them, as_partial_dict (`list`) doesn't. A vacuum's More Info asks
+        # which of its device's sensors are batteries, and then for those states alone.
+        self.case({"entities": [{"ei": "vacuum.robot", "pl": "roborock"}, {"ei": "sensor.battery", "pl": "roborock"},
+                                {"ei": "sensor.own", "pl": "roborock", "original_device_class": "power", "device_class": "energy"},
+                                {"ei": "sensor.stateless", "pl": "roborock"}],
+                   "states": {"vacuum.robot": {"state": "docked"},
+                              "sensor.battery": {"state": "87", "attributes": {"device_class": "battery"}},
+                              "sensor.own": {"state": "3", "attributes": {"device_class": "energy"}}}})
+        want = {"vacuum.robot": (None, None), "sensor.battery": (None, "battery"), "sensor.own": ("energy", "power"),
+                "sensor.stateless": (None, None)}
+        several = call({"type": "config/entity_registry/get_entries", "entity_ids": [*want, "sensor.gone"]})[0]["result"]
+        self.assertIsNone(several.pop("sensor.gone"))
+        self.assertEqual({eid: (e["device_class"], e["original_device_class"]) for eid, e in several.items()}, want)
+        for eid in want:
+            self.assertEqual(call({"type": "config/entity_registry/get", "entity_id": eid})[0]["result"], several[eid])
+        self.assertFalse(call({"type": "config/entity_registry/get", "entity_id": "sensor.gone"})[0]["success"])
+        for entry in call({"type": "config/entity_registry/list"})[0]["result"]:
+            self.assertFalse({"device_class", "original_device_class"} & entry.keys())
+
     def test_rest_history_as_mini_graph_reads_it(self):
         self.case({"states": {"sensor.t": {"state": "21.5", "last_changed": "-5m", "attributes": {"unit_of_measurement": "°C"}}},
                    "history": {"sensor.t": {"steps": [["-2d", "20.0"], ["-3h", "21.0"], ["-5m", "21.5"]]}}})
