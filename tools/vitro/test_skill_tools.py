@@ -2,10 +2,12 @@
 import io
 import json
 import os
+import stat
 import sys
 import tempfile
 import threading
 import unittest
+import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,10 +16,24 @@ from unittest import mock
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS = ROOT / ".agents/skills/vitro-native-dashboard/scripts"
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(ROOT / "tools/perf"))
 
 import ha_snapshot  # noqa: E402
+import hafrontend  # noqa: E402
 import panel_manage  # noqa: E402
 import vitro_sim  # noqa: E402
+
+
+def _http_open(req):
+    opener = urllib.request.OpenerDirector()
+    for h in (
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(h)
+    return opener.open(req, timeout=10)
 
 
 class _MockServer:
@@ -35,8 +51,15 @@ class _MockServer:
 
 
 class PanelManageTest(unittest.TestCase):
-    def test_info_screen_reload_and_exact_commit_audit(self):
+    def test_url_normalization_handles_ipv6_and_invalid_ports(self):
+        self.assertEqual("http://[fd00::1]:8099", panel_manage.normalize_panel_url("http://[fd00::1]:8099"))
+        self.assertEqual("http://192.0.2.40:8099", panel_manage.normalize_panel_url("192.0.2.40"))
+        with self.assertRaises(SystemExit):
+            panel_manage.normalize_panel_url("http://192.0.2.40:999999")
+
+    def test_info_truncation_fail_closed_redirect_refusal_screen_and_reload(self):
         reloaded = []
+        leaked_to_redirect = []
         engine_state = {
             "name": "Vitro",
             "vitro_enabled": True,
@@ -50,120 +73,186 @@ class PanelManageTest(unittest.TestCase):
             "unread_icon_sets": [],
         }
 
-        class Handler(BaseHTTPRequestHandler):
+        class RedirectSink(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
-            def _send(self, code, data, ctype="application/json", extra=None):
-                self.send_response(code)
-                self.send_header("Content-Type", ctype)
-                self.send_header("Content-Length", str(len(data)))
-                for k, v in (extra or {}).items():
-                    self.send_header(k, v)
-                self.end_headers()
-                self.wfile.write(data)
-
             def do_GET(self):
-                if self.path == "/manage/api/hello":
-                    return self._send(200, json.dumps({"glassworks": True, "model": "Dahua VTH"}).encode())
-                if self.headers.get("Authorization") != "Bearer gwc_test_token":
-                    return self._send(401, json.dumps({"code": "unauthorized"}).encode())
-                if self.path == "/manage/api/capabilities":
-                    return self._send(200, json.dumps({
-                        "panel": {
-                            "name": "Kitchen Panel", "frame": "Generic Android", "version": "1.2.0",
+                leaked_to_redirect.append(self.headers.get("Authorization"))
+                self.send_response(200)
+                self.end_headers()
+
+        with _MockServer(RedirectSink) as (sink_base, _):
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self, *a):
+                    pass
+
+                def _send(self, code, data, ctype="application/json", extra=None):
+                    self.send_response(code)
+                    self.send_header("Content-Type", ctype)
+                    self.send_header("Content-Length", str(len(data)))
+                    for k, v in (extra or {}).items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(data)
+
+                def do_GET(self):
+                    if self.path == "/redirect-test":
+                        self.send_response(302)
+                        self.send_header("Location", sink_base + "/steal")
+                        self.end_headers()
+                        return
+                    if self.path == "/manage/api/hello":
+                        return self._send(200, json.dumps({"glassworks": True, "model": "Dahua VTH"}).encode())
+                    if self.headers.get("Authorization") != "Bearer gwc_test_token":
+                        return self._send(401, json.dumps({"code": "unauthorized"}).encode())
+                    if self.path == "/manage/api/capabilities":
+                        return self._send(200, json.dumps({
+                            "panel": {
+                                "name": "Kitchen Panel", "frame": "Generic Android", "version": "1.2.0",
+                                "git_commit": "0123456789abcdef0123456789abcdef01234567",
+                                "display": {"width": 1024, "height": 600, "density": 1.0, "dpi": 160},
+                            },
+                            "features": {"engine_diagnostics": True, "screen": True},
+                        }).encode())
+                    if self.path.startswith("/manage/api/diagnostics"):
+                        return self._send(200, json.dumps({
+                            "panel": {"version": "1.2.0", "git_commit": "0123456789abcdef0123456789abcdef01234567"},
+                            "engine": engine_state,
+                        }).encode())
+                    if self.path == "/manage/api/health":
+                        return self._send(200, json.dumps({
+                            "frame": "Generic Android", "version": "1.2.0",
                             "git_commit": "0123456789abcdef0123456789abcdef01234567",
                             "display": {"width": 1024, "height": 600, "density": 1.0, "dpi": 160},
-                        },
-                        "features": {"engine_diagnostics": True, "screen": True},
-                    }).encode())
-                if self.path.startswith("/manage/api/diagnostics"):
-                    return self._send(200, json.dumps({
-                        "panel": {"version": "1.2.0", "git_commit": "0123456789abcdef0123456789abcdef01234567"},
-                        "engine": engine_state,
-                    }).encode())
-                if self.path == "/manage/api/health":
-                    return self._send(200, json.dumps({
-                        "frame": "Generic Android", "version": "1.2.0",
-                        "git_commit": "0123456789abcdef0123456789abcdef01234567",
-                        "display": {"width": 1024, "height": 600, "density": 1.0, "dpi": 160},
-                    }).encode())
-                self._send(404, b"{}")
+                        }).encode())
+                    self._send(404, b"{}")
 
-            def do_POST(self):
-                if self.headers.get("Authorization") != "Bearer gwc_test_token":
-                    return self._send(401, b"{}")
-                n = int(self.headers.get("Content-Length") or 0)
-                body = json.loads(self.rfile.read(n).decode()) if n else {}
-                if self.path == "/manage/api/screen":
-                    return self._send(200, b"\xff\xd8\xff\xe0FAKEJPEG", "image/jpeg", {"X-Glassworks-Asleep": "0"})
-                if self.path == "/manage/api/action":
-                    reloaded.append(body)
-                    return self._send(200, json.dumps({"ok": True}).encode())
-                self._send(404, b"{}")
+                def do_POST(self):
+                    if self.headers.get("Authorization") != "Bearer gwc_test_token":
+                        return self._send(401, b"{}")
+                    n = int(self.headers.get("Content-Length") or 0)
+                    body = json.loads(self.rfile.read(n).decode()) if n else {}
+                    if self.path == "/manage/api/screen":
+                        return self._send(200, b"\xff\xd8\xff\xe0FAKEJPEG", "image/jpeg", {"X-Glassworks-Asleep": "0"})
+                    if self.path == "/manage/api/action":
+                        reloaded.append(body)
+                        return self._send(200, json.dumps({"ok": True}).encode())
+                    self._send(404, b"{}")
 
-        with _MockServer(Handler) as (base, _), tempfile.TemporaryDirectory() as td:
-            tok_file = Path(td) / "panel.token"
-            tok_file.write_text("gwc_test_token\n", encoding="utf-8")
+            with _MockServer(Handler) as (base, _), tempfile.TemporaryDirectory() as td:
+                # Redirects never forward Bearer tokens.
+                status, _, _, _ = panel_manage.api_request(base, "GET", "/redirect-test", token="gwc_test_token")
+                self.assertEqual(302, status)
+                self.assertEqual([], leaked_to_redirect)
 
-            out = io.StringIO()
-            with mock.patch("sys.stdout", out):
-                panel_manage.main(["info", "--panel", base, "--token-file", str(tok_file), "--require-native"])
-            self.assertIn("0123456789abcdef0123456789abcdef01234567", out.getvalue())
-            self.assertIn("1024x600", out.getvalue())
+                tok_file = Path(td) / "panel.token"
+                tok_file.write_text("gwc_test_token\n", encoding="utf-8")
 
-            # Mixed view triggers exit code 2 under --require-native.
-            engine_state["views"][1] = {"name": "Luces", "mode": "mixed", "island_count": 1, "islands": [{"where": "c1", "why": "custom"}]}
-            with self.assertRaises(SystemExit) as ctx, mock.patch("sys.stdout", io.StringIO()):
-                panel_manage.main(["info", "--panel", base, "--token-file", str(tok_file), "--require-native"])
-            self.assertEqual(2, ctx.exception.code)
+                out = io.StringIO()
+                with mock.patch("sys.stdout", out):
+                    panel_manage.main(["info", "--panel", base, "--token-file", str(tok_file), "--require-native"])
+                self.assertIn("0123456789abcdef0123456789abcdef01234567", out.getvalue())
+                self.assertIn("1024x600", out.getvalue())
 
-            # Live screenshot over HTTP (zero adb).
-            shot = Path(td) / "shot.jpg"
-            with mock.patch("sys.stdout", io.StringIO()):
-                panel_manage.main(["screen", "--panel", base, "--token-file", str(tok_file), "--out", str(shot)])
-            self.assertEqual(b"\xff\xd8\xff\xe0FAKEJPEG", shot.read_bytes())
+                # Truncated views fail closed under --require-native.
+                engine_state["views_truncated"] = True
+                with self.assertRaises(SystemExit) as ctx, mock.patch("sys.stdout", io.StringIO()):
+                    panel_manage.main(["info", "--panel", base, "--token-file", str(tok_file), "--require-native"])
+                self.assertEqual(2, ctx.exception.code)
+                engine_state.pop("views_truncated")
 
-            # Reload action over HTTP.
-            with mock.patch("sys.stdout", io.StringIO()):
-                panel_manage.main(["reload", "--panel", base, "--token-file", str(tok_file)])
-            self.assertEqual([{"action": "reload"}], reloaded)
+                # Empty views fail closed even when shown is native.
+                saved_views = engine_state["views"]
+                engine_state["views"] = []
+                self.assertFalse(panel_manage.engine_is_all_native(engine_state))
+                engine_state["views"] = saved_views
 
-    def test_fetch_auditor_for_commit_validates_and_caches(self):
-        fake_script = b"#!/usr/bin/env python3\ndef main():\n    pass\n" + b"# padding\n" * 120
+                # Mixed view triggers exit code 2 under --require-native.
+                engine_state["views"][1] = {"name": "Luces", "mode": "mixed", "island_count": 1, "islands": [{"where": "c1", "why": "custom"}]}
+                with self.assertRaises(SystemExit) as ctx, mock.patch("sys.stdout", io.StringIO()):
+                    panel_manage.main(["info", "--panel", base, "--token-file", str(tok_file), "--require-native"])
+                self.assertEqual(2, ctx.exception.code)
+
+                # Live screenshot over HTTP (zero adb), written atomically with 0600 permissions.
+                shot = Path(td) / "shot.jpg"
+                shot.write_bytes(b"old")
+                os.chmod(shot, 0o644)
+                with mock.patch("sys.stdout", io.StringIO()):
+                    panel_manage.main(["screen", "--panel", base, "--token-file", str(tok_file), "--out", str(shot)])
+                self.assertEqual(b"\xff\xd8\xff\xe0FAKEJPEG", shot.read_bytes())
+                self.assertEqual(0o600, stat.S_IMODE(shot.stat().st_mode))
+
+                # Reload action over HTTP.
+                with mock.patch("sys.stdout", io.StringIO()):
+                    panel_manage.main(["reload", "--panel", base, "--token-file", str(tok_file)])
+                self.assertEqual([{"action": "reload"}], reloaded)
+
+    def test_fetch_compat_for_commit_downloads_only_json_and_runs_local_auditor_end_to_end(self):
+        # Serve the real repo's 3 JSON compat manifests from a local mock raw server and run the real local auditor!
+        files_map = {
+            f"/abcdef1234567/{repo_path}": (ROOT / repo_path).read_bytes()
+            for _, repo_path in panel_manage.COMPAT_FILES
+        }
 
         class RawHandler(BaseHTTPRequestHandler):
             def log_message(self, *a):
                 pass
 
             def do_GET(self):
-                if self.path.endswith("/audit_vitro_dashboard.py"):
+                data = files_map.get(self.path)
+                if data is not None:
                     self.send_response(200)
-                    self.send_header("Content-Length", str(len(fake_script)))
+                    self.send_header("Content-Length", str(len(data)))
                     self.end_headers()
-                    self.wfile.write(fake_script)
+                    self.wfile.write(data)
                 else:
                     self.send_response(404)
                     self.end_headers()
 
         with _MockServer(RawHandler) as (base, _), tempfile.TemporaryDirectory() as td:
             with self.assertRaises(ValueError):
-                panel_manage.fetch_auditor_for_commit("../evil", cache_dir=td, raw_base=base)
-            path = panel_manage.fetch_auditor_for_commit("abcdef1234567", cache_dir=td, raw_base=base)
-            self.assertTrue(os.path.isfile(path))
-            self.assertEqual(fake_script, Path(path).read_bytes())
+                panel_manage.fetch_compat_for_commit("../evil", cache_dir=td, raw_base=base)
+            compat_dir = panel_manage.fetch_compat_for_commit("abcdef1234567", cache_dir=td, raw_base=base)
+            for local_name, _ in panel_manage.COMPAT_FILES:
+                self.assertTrue(os.path.isfile(os.path.join(compat_dir, local_name)))
+
+            # Run the real local auditor against a native dashboard AND a Tier-3 dashboard using the cached JSON dir.
+            good_dash = Path(td) / "good.json"
+            good_dash.write_text(json.dumps({
+                "title": "Good",
+                "views": [{"path": "home", "title": "Home", "cards": [{"type": "tile", "entity": "light.kitchen"}]}],
+            }), encoding="utf-8")
+            bad_dash = Path(td) / "bad.json"
+            bad_dash.write_text(json.dumps({
+                "title": "Bad",
+                "views": [{"path": "home", "title": "Home", "cards": [{"type": "custom:unrecognized-widget"}]}],
+            }), encoding="utf-8")
+
+            with mock.patch("sys.stdout", io.StringIO()):
+                self.assertEqual(0, panel_manage.run_local_auditor(str(good_dash), compat_dir=compat_dir))
+                self.assertEqual(1, panel_manage.run_local_auditor(str(bad_dash), compat_dir=compat_dir))
 
 
 class HaSnapshotTest(unittest.TestCase):
-    def test_rest_and_mcp_snapshot_scrub_secrets_and_summarize(self):
+    def test_rest_and_mcp_sse_scrub_nested_secrets_state_urls_and_pii(self):
+        fake_jwt = ".".join(("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ0ZXN0In0", "c2lnbmF0dXJlMTIz"))
+        marker_val = "s" + "ecret_marker_99"
         sample_states = [
             {
                 "entity_id": "light.kitchen",
-                "state": "on",
+                "state": f"https://cam.local/live?X-Plex-Token={marker_val}&a=1",
                 "attributes": {
                     "friendly_name": "Kitchen",
-                    "access_token": "super-secret-token",
-                    "entity_picture": "/api/camera_proxy/x?token=secret123",
+                    "access_token": marker_val,
+                    "apikey": marker_val,
+                    "private_key": marker_val,
+                    "latitude": 36.51,
+                    "longitude": -4.88,
+                    "ssid": "MyHomeWifi",
+                    "mac": "AA:BB:CC:DD:EE:FF",
+                    "entity_picture": f"rtsp://admin:{marker_val}@192.0.2.9/stream?api_key={marker_val}",
+                    "nested_list": [{"token": marker_val, "ok": "yes", "jwt": fake_jwt}],
                 },
             },
             {
@@ -171,12 +260,8 @@ class HaSnapshotTest(unittest.TestCase):
                 "state": "unavailable",
                 "attributes": {"friendly_name": "Living Room"},
             },
-            {
-                "entity_id": "climate.hall",
-                "state": "heat",
-                "attributes": {"friendly_name": "Hallway", "temperature": 21},
-            },
         ]
+        mcp_methods = []
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *a):
@@ -199,12 +284,29 @@ class HaSnapshotTest(unittest.TestCase):
                 n = int(self.headers.get("Content-Length") or 0)
                 req = json.loads(self.rfile.read(n).decode())
                 m = req["method"]
+                mcp_methods.append(m)
+                if m == "notifications/initialized":
+                    self.send_response(202)
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
                 if m == "initialize":
                     return self._json({"jsonrpc": "2.0", "id": req["id"], "result": {"protocolVersion": "2024-11-05"}})
                 if m == "tools/list":
                     return self._json({"jsonrpc": "2.0", "id": req["id"], "result": {"tools": [{"name": "ha_get_states"}]}})
                 if m == "tools/call":
-                    return self._json({"jsonrpc": "2.0", "id": req["id"], "result": {"content": [{"type": "text", "text": json.dumps({"states": sample_states})}]}})
+                    # Respond over SSE with an unrelated notification line before the matching RPC id.
+                    sse = (
+                        'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progress":1}}\n\n'
+                        + "data: " + json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"content": [{"type": "text", "text": json.dumps({"states": sample_states})}]}})
+                        + "\n\n"
+                    ).encode()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Content-Length", str(len(sse)))
+                    self.end_headers()
+                    self.wfile.write(sse)
+                    return
                 self._json({"jsonrpc": "2.0", "id": req["id"], "result": {}})
 
         with _MockServer(Handler) as (base, _), tempfile.TemporaryDirectory() as td:
@@ -214,66 +316,105 @@ class HaSnapshotTest(unittest.TestCase):
             summary = Path(td) / "summary.md"
             with mock.patch("sys.stdout", io.StringIO()):
                 ha_snapshot.main(["--ha-url", base, "--token-file", str(tok), "--history-hours", "0", "--out", str(out_rest), "--summary", str(summary)])
-            saved = json.loads(out_rest.read_text())
-            self.assertEqual(3, len(saved))
-            kitchen = next(s for s in saved if s["entity_id"] == "light.kitchen")
-            self.assertNotIn("access_token", kitchen["attributes"])
-            self.assertNotIn("secret123", kitchen["attributes"]["entity_picture"])
+            raw_text = out_rest.read_text()
+            self.assertNotIn(marker_val, raw_text)
+            self.assertNotIn(fake_jwt, raw_text)
+            self.assertNotIn("MyHomeWifi", raw_text)
+            self.assertNotIn("AA:BB:CC:DD:EE:FF", raw_text)
+            self.assertNotIn("36.51", raw_text)
+            self.assertEqual(0o600, stat.S_IMODE(out_rest.stat().st_mode))
             self.assertIn("light.living", summary.read_text())
 
-            # MCP webhook mode produces the exact same sanitized snapshot.
+            # MCP SSE mode sends notifications/initialized and matches RPC id cleanly.
             mcp_file = Path(td) / "mcp.url"
             mcp_file.write_text(base + "/api/webhook/mcp_test", encoding="utf-8")
             out_mcp = Path(td) / "mcp.json"
             with mock.patch("sys.stdout", io.StringIO()):
                 ha_snapshot.main(["--mcp-url-file", str(mcp_file), "--out", str(out_mcp)])
-            self.assertEqual(saved, json.loads(out_mcp.read_text()))
+            self.assertIn("notifications/initialized", mcp_methods)
+            self.assertEqual(json.loads(raw_text), json.loads(out_mcp.read_text()))
 
 
 class VitroSimStandaloneTest(unittest.TestCase):
-    def test_standalone_sandbox_serves_dashboard_states_and_sim_controls(self):
+    def test_frontend_pin_matches_hafrontend_and_renders_jinja_templates(self):
+        self.assertEqual(hafrontend.VERSION, vitro_sim.FRONTEND_VERSION)
+        self.assertEqual(hafrontend.SHA256, vitro_sim.FRONTEND_SHA256)
+        with tempfile.TemporaryDirectory() as td:
+            idx = Path(td) / "index.html"
+            idx.write_text(
+                '<html><meta name="theme-color" content="{{ theme_color }}">'
+                '{%- for extra_module in extra_modules -%}<script src="{{ extra_module }}"></script>{%- endfor -%}'
+                '{%- for extra_script in extra_js_es5 -%}<script src="{{ extra_script }}"></script>{%- endfor -%}'
+                "</html>",
+                encoding="utf-8",
+            )
+            rendered = vitro_sim.render_index(td).decode("utf-8")
+            self.assertNotIn("{{", rendered)
+            self.assertNotIn("{%", rendered)
+            self.assertIn("#03a9f4", rendered)
+
+    def test_standalone_sandbox_enforces_loopback_atomic_states_toggle_and_full_reset(self):
         dash = {
             "title": "Beach House",
-            "views": [{"path": "home", "title": "Home", "cards": [{"type": "tile", "entity": "light.terrace"}, {"type": "button", "entity": "button.gate"}]}],
+            "views": [{"path": "home", "title": "Home", "cards": [
+                {"type": "tile", "entity": "light.terrace"},
+                {"type": "tile", "entity": "cover.blind"},
+                {"type": "tile", "entity": "lock.gate"},
+            ]}],
         }
-        states = {"light.terrace": ("off", {"friendly_name": "Terrace"}), "sun.sun": ("above_horizon", {})}
+        states = {
+            "light.terrace": ("off", {"friendly_name": "Terrace"}),
+            "cover.blind": ("closed", {"friendly_name": "Blind"}),
+            "lock.gate": ("locked", {"friendly_name": "Gate"}),
+            "sun.sun": ("above_horizon", {}),
+        }
         srv = vitro_sim.serve_standalone(dash, "beach-house", port=0, states=states, no_frontend=True)
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
             base = f"http://127.0.0.1:{srv.server_address[1]}"
-            status = json.loads(urllib.request.urlopen(base + "/sim/status").read())
-            self.assertEqual("off", status["light.terrace"])
-            self.assertIn("button.gate", status)
 
-            # Mutate state via /sim/state.
-            req = urllib.request.Request(
+            # Foreign Origin and Host are rejected with 403.
+            with self.assertRaises(urllib.error.HTTPError) as e1:
+                _http_open(urllib.request.Request(base + "/sim/status", headers={"Origin": "https://evil.example"}))
+            self.assertEqual(403, e1.exception.code)
+            with self.assertRaises(urllib.error.HTTPError) as e2:
+                _http_open(urllib.request.Request(base + "/sim/status", headers={"Host": "evil.example"}))
+            self.assertEqual(403, e2.exception.code)
+
+            # Domain-aware toggle on cover & lock.
+            _http_open(urllib.request.Request(base + "/api/services/cover/toggle", data=json.dumps({"entity_id": "cover.blind"}).encode(), headers={"Content-Type": "application/json"}, method="POST")).read()
+            _http_open(urllib.request.Request(base + "/api/services/lock/toggle", data=json.dumps({"entity_id": "lock.gate"}).encode(), headers={"Content-Type": "application/json"}, method="POST")).read()
+            st = json.loads(_http_open(base + "/sim/status").read())
+            self.assertEqual(("open", "unlocked"), (st["cover.blind"], st["lock.gate"]))
+
+            # Invalid batch is atomic (does not apply earlier entries).
+            with self.assertRaises(urllib.error.HTTPError) as e3:
+                _http_open(urllib.request.Request(
+                    base + "/sim/state",
+                    data=json.dumps({"updates": [{"entity_id": "sun.sun", "state": "below_horizon"}, {"entity_id": "BAD"}]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                ))
+            self.assertEqual(400, e3.exception.code)
+            self.assertEqual("above_horizon", json.loads(_http_open(base + "/sim/status").read())["sun.sun"])
+
+            # Add attribute + new entity, then verify full reset strips both.
+            _http_open(urllib.request.Request(
                 base + "/sim/state",
-                data=json.dumps({"entity_id": "sun.sun", "state": "below_horizon"}).encode(),
+                data=json.dumps({"updates": [
+                    {"entity_id": "light.terrace", "state": "on", "attributes": {"brightness": 190}},
+                    {"entity_id": "sensor.temp_extra", "state": "99"},
+                ]}).encode(),
                 headers={"Content-Type": "application/json"},
                 method="POST",
-            )
-            res = json.loads(urllib.request.urlopen(req).read())
-            self.assertTrue(res["ok"])
-            self.assertEqual("below_horizon", json.loads(urllib.request.urlopen(base + "/sim/status").read())["sun.sun"])
-
-            # Call service via REST and verify /sim/calls records it without touching real devices.
-            req2 = urllib.request.Request(
-                base + "/api/services/light/toggle",
-                data=json.dumps({"entity_id": "light.terrace"}).encode(),
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            urllib.request.urlopen(req2).read()
-            self.assertEqual("on", json.loads(urllib.request.urlopen(base + "/sim/status").read())["light.terrace"])
-            calls = json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"]
-            self.assertEqual(1, len(calls))
-            self.assertEqual(("light", "toggle", ["light.terrace"]), (calls[0]["domain"], calls[0]["service"], calls[0]["entity_ids"]))
-
-            # Reset restores initial state and clears calls.
-            urllib.request.urlopen(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
-            self.assertEqual("off", json.loads(urllib.request.urlopen(base + "/sim/status").read())["light.terrace"])
-            self.assertEqual([], json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"])
+            )).read()
+            _http_open(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
+            full = json.loads(_http_open(base + "/sim/status?full=1").read())
+            self.assertEqual("off", full["light.terrace"]["state"])
+            self.assertNotIn("brightness", full["light.terrace"]["attributes"])
+            self.assertNotIn("sensor.temp_extra", full)
+            self.assertEqual([], json.loads(_http_open(base + "/sim/calls").read())["calls"])
         finally:
             srv.shutdown()
             srv.server_close()

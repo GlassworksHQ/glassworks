@@ -1256,6 +1256,14 @@ class HubMemoryTest(unittest.TestCase):
 
 
 class CustomDashboardSandboxTest(unittest.TestCase):
+    @staticmethod
+    def _http_open(req):
+        opener = urllib.request.OpenerDirector()
+        for h in (urllib.request.UnknownHandler(), urllib.request.HTTPHandler(),
+                  urllib.request.HTTPDefaultErrorHandler(), urllib.request.HTTPErrorProcessor()):
+            opener.add_handler(h)
+        return opener.open(req, timeout=10)
+
     def test_custom_dashboard_states_theme_and_sim_control_endpoints(self):
         dash = {
             "title": "Beach House",
@@ -1277,38 +1285,68 @@ class CustomDashboardSandboxTest(unittest.TestCase):
         t.start()
         try:
             base = f"http://127.0.0.1:{srv.server_address[1]}"
-            cfg = json.loads(urllib.request.urlopen(base + "/api/config").read())
+            cfg = json.loads(self._http_open(base + "/api/config").read())
             self.assertEqual(("es", "Europe/Madrid", "Beach House"), (cfg["language"], cfg["time_zone"], cfg["location_name"]))
             self.assertIn("sunny", srv.hub.themes_payload()["themes"])
             self.assertIn("beach-house", srv.hub.panels_payload())
             self.assertEqual(["villa"], srv.hub.view_paths())
 
-            st = json.loads(urllib.request.urlopen(base + "/sim/status").read())
+            st = json.loads(self._http_open(base + "/sim/status").read())
             self.assertEqual("off", st["light.terrace"])
             self.assertIn("button.gate_open", st)
 
-            # Mutate state via /sim/state and call service via REST.
-            urllib.request.urlopen(urllib.request.Request(
+            # Cross-origin and non-loopback Host requests are refused when serving a real snapshot.
+            with self.assertRaises(urllib.error.HTTPError) as err_origin:
+                self._http_open(urllib.request.Request(base + "/sim/status", headers={"Origin": "https://evil.example"}))
+            self.assertEqual(403, err_origin.exception.code)
+            with self.assertRaises(urllib.error.HTTPError) as err_host:
+                self._http_open(urllib.request.Request(base + "/sim/status", headers={"Host": "evil.example"}))
+            self.assertEqual(403, err_host.exception.code)
+
+            # Invalid batch is atomic: valid first item must not apply when second item is invalid.
+            with self.assertRaises(urllib.error.HTTPError) as err_bad:
+                self._http_open(urllib.request.Request(
+                    base + "/sim/state",
+                    data=json.dumps({"updates": [
+                        {"entity_id": "sun.sun", "state": "below_horizon"},
+                        {"entity_id": "not-valid", "state": "x"},
+                    ]}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                ))
+            self.assertEqual(400, err_bad.exception.code)
+            self.assertEqual("above_horizon", json.loads(self._http_open(base + "/sim/status").read())["sun.sun"])
+
+            # Mutate state (adding attribute and a new entity) and call service via REST.
+            self._http_open(urllib.request.Request(
                 base + "/sim/state",
-                data=json.dumps({"entity_id": "sun.sun", "state": "below_horizon"}).encode(),
+                data=json.dumps({"updates": [
+                    {"entity_id": "sun.sun", "state": "below_horizon"},
+                    {"entity_id": "light.terrace", "state": "on", "attributes": {"brightness": 200}},
+                    {"entity_id": "sensor.temp_extra", "state": "42"},
+                ]}).encode(),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )).read()
-            self.assertEqual("below_horizon", json.loads(urllib.request.urlopen(base + "/sim/status").read())["sun.sun"])
+            self.assertEqual("below_horizon", json.loads(self._http_open(base + "/sim/status").read())["sun.sun"])
 
-            urllib.request.urlopen(urllib.request.Request(
+            self._http_open(urllib.request.Request(
                 base + "/api/services/button/press",
                 data=json.dumps({"entity_id": "button.gate_open"}).encode(),
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )).read()
-            calls = json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"]
+            calls = json.loads(self._http_open(base + "/sim/calls").read())["calls"]
             self.assertEqual(1, len(calls))
             self.assertEqual(("button", "press", ["button.gate_open"]), (calls[0]["domain"], calls[0]["service"], calls[0]["entity_ids"]))
 
-            urllib.request.urlopen(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
-            self.assertEqual("above_horizon", json.loads(urllib.request.urlopen(base + "/sim/status").read())["sun.sun"])
-            self.assertEqual([], json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"])
+            # Reset removes added entities, restores exact attributes (no stale brightness), and clears calls.
+            self._http_open(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
+            full = json.loads(self._http_open(base + "/sim/status?full=1").read())
+            self.assertEqual("above_horizon", full["sun.sun"]["state"])
+            self.assertNotIn("sensor.temp_extra", full)
+            self.assertNotIn("brightness", full["light.terrace"]["attributes"])
+            self.assertEqual([], json.loads(self._http_open(base + "/sim/calls").read())["calls"])
         finally:
             srv.shutdown()
             srv.server_close()

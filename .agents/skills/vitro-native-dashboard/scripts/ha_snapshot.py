@@ -6,7 +6,7 @@ Supports both:
   2. Home Assistant MCP HTTP webhook (`--mcp-url-file ...` or `--mcp-url ...`)
 
 Outputs:
-  - `--out states.json`   : sanitized entity state snapshot (`[{"entity_id", "state", "attributes"}]`) ready for `vitro_sim.py --states`
+  - `--out states.json`   : sanitized entity state snapshot (mode 0600, secrets/PII scrubbed recursively) ready for `vitro_sim.py --states`
   - `--summary summary.md`: domain inventory, controllable lighting circuits, offline/unavailable devices, and optional recent usage
 """
 import argparse
@@ -15,17 +15,34 @@ import datetime
 import json
 import os
 import re
+import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
 
-SECRET_ATTR_RE = re.compile(r"(token|password|secret|api_key|authorization|cookie)", re.IGNORECASE)
-QUERY_TOKEN_RE = re.compile(r"([?&](?:token|access_token|authSig|key)=)[^&\s]+", re.IGNORECASE)
+SECRET_ATTR_RE = re.compile(
+    r"(token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|bssid|mac|latitude|longitude|gps|pin|code)",
+    re.IGNORECASE,
+)
+QUERY_SECRET_RE = re.compile(
+    r"([?&](?:token|access_token|authSig|key|api_key|apikey|x-plex-token|password|secret|code)=)[^&\s#]+",
+    re.IGNORECASE,
+)
+URL_USERINFO_RE = re.compile(r"((?:https?|rtsps?|wss?)://)[^/\s@]+@", re.IGNORECASE)
+JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}")
 CORE_DOMAINS = (
     "light", "switch", "climate", "media_player", "cover", "fan", "lock",
     "button", "weather", "camera", "scene", "script", "person", "sun",
     "binary_sensor", "sensor", "select", "input_boolean", "input_select",
 )
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse all 3xx redirects so HA tokens / MCP webhooks are never forwarded cross-origin."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"refused redirect ({code})", headers, fp)
 
 
 def _http_opener():
@@ -34,7 +51,7 @@ def _http_opener():
         urllib.request.UnknownHandler(),
         urllib.request.HTTPHandler(),
         urllib.request.HTTPSHandler(),
-        urllib.request.HTTPRedirectHandler(),
+        _NoRedirectHandler(),
         urllib.request.HTTPDefaultErrorHandler(),
         urllib.request.HTTPErrorProcessor(),
     ):
@@ -45,23 +62,32 @@ def _http_opener():
 _OPENER = _http_opener()
 
 
-def sanitize_attributes(attrs):
-    """Drop secret-bearing attributes and scrub query tokens from URLs before saving states.json."""
-    if not isinstance(attrs, dict):
-        return {}
-    clean = {}
-    for k, v in attrs.items():
-        if SECRET_ATTR_RE.search(str(k)):
-            continue
-        if isinstance(v, str):
-            clean[k] = QUERY_TOKEN_RE.sub(r"\1REDACTED", v)
-        elif isinstance(v, (int, float, bool)) or v is None:
-            clean[k] = v
-        elif isinstance(v, list):
-            clean[k] = [QUERY_TOKEN_RE.sub(r"\1REDACTED", x) if isinstance(x, str) else x for x in v[:100]]
-        elif isinstance(v, dict):
-            clean[k] = sanitize_attributes(v)
-    return clean
+def scrub_text(text):
+    """Scrub query tokens, URL userinfo credentials, and JWTs from any string."""
+    s = QUERY_SECRET_RE.sub(r"\1REDACTED", text)
+    s = URL_USERINFO_RE.sub(r"\1REDACTED@", s)
+    s = JWT_RE.sub("REDACTED_JWT", s)
+    return s
+
+
+def sanitize_value(v, depth=0):
+    """Recursively sanitize dicts, lists, and strings to prevent nested secret or PII leaks."""
+    if depth > 8:
+        return None
+    if isinstance(v, str):
+        return scrub_text(v)
+    if isinstance(v, (int, float, bool)) or v is None:
+        return v
+    if isinstance(v, list):
+        return [sanitize_value(item, depth + 1) for item in v[:100]]
+    if isinstance(v, dict):
+        clean = {}
+        for k, val in v.items():
+            if SECRET_ATTR_RE.search(str(k)):
+                continue
+            clean[str(k)] = sanitize_value(val, depth + 1)
+        return clean
+    return str(v)
 
 
 def sanitize_states(raw_states):
@@ -69,10 +95,11 @@ def sanitize_states(raw_states):
     for item in raw_states:
         if not isinstance(item, dict) or not isinstance(item.get("entity_id"), str):
             continue
+        attrs = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
         out.append({
             "entity_id": item["entity_id"],
-            "state": str(item.get("state", "unknown")),
-            "attributes": sanitize_attributes(item.get("attributes")),
+            "state": scrub_text(str(item.get("state", "unknown"))),
+            "attributes": sanitize_value(attrs),
         })
     out.sort(key=lambda x: x["entity_id"])
     return out
@@ -104,8 +131,8 @@ def fetch_via_rest(ha_url, token, history_hours=0):
                     transitions = sum(1 for pt in series if pt.get("state") == "on")
                     if eid:
                         history_counts[eid] = transitions
-            except Exception:
-                pass
+            except (OSError, ValueError, urllib.error.HTTPError) as err:
+                print(f"Warning: could not fetch lighting history: {err}", file=sys.stderr)
     return states, history_counts
 
 
@@ -117,7 +144,7 @@ class McpClient:
         self.session_id = None
         self._id = 0
 
-    def _post(self, payload, timeout=30):
+    def _post(self, payload, expect_id=None, timeout=30):
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json, text/event-stream",
@@ -129,24 +156,46 @@ class McpClient:
             sid = resp.headers.get("Mcp-Session-Id") or resp.headers.get("mcp-session-id")
             if sid:
                 self.session_id = sid
-            raw = resp.read().decode("utf-8", "replace")
+            if expect_id is None:
+                return {}
             ctype = resp.headers.get("Content-Type", "")
             if "text/event-stream" in ctype:
-                last = None
-                for line in raw.splitlines():
-                    if line.startswith("data:"):
-                        chunk = line[5:].strip()
-                        if chunk:
-                            last = json.loads(chunk)
-                return last or {}
+                # Stream line-by-line until the matching JSON-RPC id arrives so persistent SSE streams never hang.
+                fallback = None
+                for raw_line in resp:
+                    line = raw_line.decode("utf-8", "replace").strip()
+                    if not line.startswith("data:"):
+                        continue
+                    chunk = line[5:].strip()
+                    if not chunk:
+                        continue
+                    try:
+                        msg = json.loads(chunk)
+                    except ValueError:
+                        continue
+                    fallback = msg
+                    if isinstance(msg, dict) and msg.get("id") == expect_id:
+                        return msg
+                return fallback or {}
+            raw = resp.read().decode("utf-8", "replace")
             return json.loads(raw) if raw.strip() else {}
 
     def rpc(self, method, params=None):
         self._id += 1
-        res = self._post({"jsonrpc": "2.0", "id": self._id, "method": method, "params": params or {}})
+        req_id = self._id
+        res = self._post({"jsonrpc": "2.0", "id": req_id, "method": method, "params": params or {}}, expect_id=req_id)
         if "error" in res:
             raise RuntimeError(f"MCP {method} failed: {res['error']}")
         return res.get("result", {})
+
+    def notify(self, method, params=None):
+        payload = {"jsonrpc": "2.0", "method": method}
+        if params is not None:
+            payload["params"] = params
+        try:
+            self._post(payload, expect_id=None)
+        except (OSError, urllib.error.HTTPError) as err:
+            print(f"Warning: MCP notification {method} returned error: {err}", file=sys.stderr)
 
     def initialize(self):
         self.rpc("initialize", {
@@ -154,6 +203,7 @@ class McpClient:
             "capabilities": {},
             "clientInfo": {"name": "glassworks-ha-snapshot", "version": "1.0"},
         })
+        self.notify("notifications/initialized")
 
     def list_tools(self):
         return [t.get("name") for t in self.rpc("tools/list").get("tools", []) if isinstance(t, dict)]
@@ -172,7 +222,7 @@ class McpClient:
 
 
 def _extract_mcp_states(payload):
-    """Normalize diverse HA MCP tool responses into a list of {entity_id, state, attributes} dicts."""
+    """Normalize JSON HA MCP tool responses into a list of {entity_id, state, attributes} dicts."""
     if isinstance(payload, list):
         return payload
     if not isinstance(payload, dict):
@@ -195,12 +245,7 @@ def fetch_via_mcp(mcp_url):
     tools = set(client.list_tools())
     collected = {}
 
-    # Prefer bulk state readers exposed by HA's MCP server or ha-mcp community integrations.
-    for tool_name, args in (
-        ("ha_get_states", {}),
-        ("ha_get_state", {}),
-        ("GetLiveContext", {}),
-    ):
+    for tool_name, args in (("ha_get_states", {}), ("ha_get_state", {})):
         if tool_name in tools:
             try:
                 for st in _extract_mcp_states(client.call_tool(tool_name, args)):
@@ -208,8 +253,8 @@ def fetch_via_mcp(mcp_url):
                         collected[st["entity_id"]] = st
                 if collected:
                     break
-            except Exception:
-                pass
+            except (OSError, ValueError, RuntimeError) as err:
+                print(f"Warning: MCP tool {tool_name} failed: {err}", file=sys.stderr)
 
     if not collected and "ha_search_entities" in tools:
         for domain in CORE_DOMAINS:
@@ -218,8 +263,8 @@ def fetch_via_mcp(mcp_url):
                 for st in _extract_mcp_states(res):
                     if isinstance(st, dict) and isinstance(st.get("entity_id"), str):
                         collected[st["entity_id"]] = st
-            except Exception:
-                continue
+            except (OSError, ValueError, RuntimeError) as err:
+                print(f"Warning: MCP domain {domain} search failed: {err}", file=sys.stderr)
 
     if not collected:
         raise SystemExit(
@@ -280,6 +325,23 @@ def _read_secret_file(path):
     return val
 
 
+def _atomic_write_text(dest, text, mode=0o600):
+    parent = os.path.dirname(os.path.abspath(dest))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp-", suffix=".part")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ha-url", help="Home Assistant base URL for REST mode (e.g. http://homeassistant.local:8123)")
@@ -303,20 +365,11 @@ def main(argv=None):
     else:
         raise SystemExit("Pass either --mcp-url-file / --mcp-url OR --ha-url with --token-file / HA_TOKEN")
 
-    out_dir = os.path.dirname(os.path.abspath(args.out))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    with open(args.out, "w", encoding="utf-8") as f:
-        json.dump(states, f, indent=2)
-
+    _atomic_write_text(args.out, json.dumps(states, indent=2), mode=0o600)
     summary = build_summary(states, hist)
     if args.summary:
-        s_dir = os.path.dirname(os.path.abspath(args.summary))
-        if s_dir:
-            os.makedirs(s_dir, exist_ok=True)
-        with open(args.summary, "w", encoding="utf-8") as f:
-            f.write(summary)
-    print(f"Wrote {len(states)} sanitized entities to {args.out}")
+        _atomic_write_text(args.summary, summary, mode=0o600)
+    print(f"Wrote {len(states)} sanitized entities (mode 0600) to {args.out}")
     if args.summary:
         print(f"Wrote summary to {args.summary}")
 

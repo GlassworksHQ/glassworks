@@ -3,28 +3,44 @@
 
 Replaces `adb` for Vitro dashboard design and verification:
   - `info`   : read panel model, version, exact `git_commit`, `display` pixels/density, and live Vitro `engine` report
-  - `audit`  : audit a dashboard YAML/JSON against the panel's exact `git_commit` (fetching & caching that commit's auditor)
+  - `audit`  : audit a dashboard YAML/JSON against the panel's exact `git_commit` (fetches ONLY static JSON compat data
+               files and executes the local trusted `audit_vitro_dashboard.py` — never runs downloaded code)
   - `screen` : capture a live JPEG screenshot from the panel over LAN HTTP (`POST /manage/api/screen`)
   - `reload` : reload the panel's dashboard immediately (`POST /manage/api/action`)
   - `enroll` : request owner-approved per-panel `gwc_...` client credentials (`/manage/api/clients/enroll`)
 
-Read-only unless `reload` or `enroll` is invoked. Never prints tokens or writes secrets to stdout.
+Read-only unless `reload` or `enroll` is invoked. Refuses HTTP redirects so Bearer tokens can never leak cross-origin.
 """
 import argparse
 import json
 import os
 import re
-import subprocess
+import runpy
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
-AUDITOR_CACHE = os.path.join(os.path.expanduser("~"), ".cache", "glassworks-vitro-auditors")
+COMPAT_CACHE = os.path.join(os.path.expanduser("~"), ".cache", "glassworks-vitro-compat")
 BUNDLED_AUDITOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit_vitro_dashboard.py")
 RAW_BASE = "https://raw.githubusercontent.com/GlassworksHQ/glassworks"
+
+# The three static JSON data manifests that `audit_vitro_dashboard.py` loads. Never download executable code.
+COMPAT_FILES = (
+    ("native-options.json", "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"),
+    ("ha-reads.json", "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json"),
+    ("vitro-compat.json", "site/public/vitro-compat.json"),
+)
+
+
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuse all 3xx redirects so Authorization headers are never forwarded to another origin or downgraded."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f"refused redirect ({code})", headers, fp)
 
 
 def _http_opener():
@@ -33,7 +49,7 @@ def _http_opener():
         urllib.request.UnknownHandler(),
         urllib.request.HTTPHandler(),
         urllib.request.HTTPSHandler(),
-        urllib.request.HTTPRedirectHandler(),
+        _NoRedirectHandler(),
         urllib.request.HTTPDefaultErrorHandler(),
         urllib.request.HTTPErrorProcessor(),
     ):
@@ -49,10 +65,14 @@ def normalize_panel_url(raw):
     if not u.startswith(("http://", "https://")):
         u = "http://" + u
     p = urllib.parse.urlsplit(u)
+    try:
+        port = p.port or (8099 if p.scheme == "http" else 443)
+    except ValueError as err:
+        raise SystemExit(f"invalid port in --panel URL: {raw!r} ({err})") from err
     if p.scheme not in ("http", "https") or not p.hostname:
         raise SystemExit(f"invalid --panel URL: {raw!r}")
-    port = p.port or (8099 if p.scheme == "http" else 443)
-    return f"{p.scheme}://{p.hostname}:{port}"
+    host = f"[{p.hostname}]" if ":" in p.hostname else p.hostname
+    return f"{p.scheme}://{host}:{port}"
 
 
 def read_token(args):
@@ -134,19 +154,22 @@ def fetch_panel_snapshot(base, token):
 
 
 def engine_is_all_native(engine):
-    """True when PR #4892's `engine` report confirms Vitro is active with zero islands and zero frontend fallbacks."""
+    """Fail-closed check against PR #4892's `engine` report: active Vitro, complete views list, zero islands/fallbacks."""
     if not isinstance(engine, dict):
         return False
     if not engine.get("vitro_active") or engine.get("sentinel_disabled"):
         return False
+    if engine.get("views_truncated"):
+        return False
+    views = engine.get("views")
+    if not isinstance(views, list) or not views:
+        return False
     shown = engine.get("shown")
-    views = engine.get("views") or []
-    if not shown and not views:
-        return False
-    if shown and (shown.get("mode") != "native" or shown.get("island_count", 0) > 0):
-        return False
+    if isinstance(shown, dict):
+        if shown.get("mode") != "native" or shown.get("island_count", 0) > 0 or shown.get("islands_truncated"):
+            return False
     for v in views:
-        if v.get("mode") != "native" or v.get("island_count", 0) > 0:
+        if not isinstance(v, dict) or v.get("mode") != "native" or v.get("island_count", 0) > 0 or v.get("islands_truncated"):
             return False
     return True
 
@@ -185,6 +208,8 @@ def cmd_info(args):
                 elif v.get("islands"):
                     extra = " — " + "; ".join(f"{c.get('where')}: {c.get('why')}" for c in v["islands"][:3])
                 print(f"  view {v.get('name')}: {v.get('mode')} (islands={v.get('island_count', 0)}){extra}")
+            if eng.get("views_truncated"):
+                print("  (views list was truncated)")
             if eng.get("unread_icon_sets"):
                 print(f"Unread icon sets: {', '.join(eng['unread_icon_sets'])}")
         else:
@@ -193,26 +218,75 @@ def cmd_info(args):
         raise SystemExit(2)
 
 
-def fetch_auditor_for_commit(commit, cache_dir=AUDITOR_CACHE, raw_base=RAW_BASE):
-    """Download & cache `.agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py` for an exact commit."""
+def _atomic_write_bytes(dest, data, mode=0o644):
+    parent = os.path.dirname(os.path.abspath(dest))
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".tmp-", suffix=".part")
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
+    """Download & cache ONLY the 3 static JSON compat manifests for an exact commit (never executable code)."""
     commit = commit.strip().lower()
     if not COMMIT_RE.match(commit):
         raise ValueError(f"invalid git commit SHA: {commit!r}")
-    dest = os.path.join(cache_dir, commit, "audit_vitro_dashboard.py")
-    if os.path.isfile(dest):
-        return dest
-    url = f"{raw_base}/{commit}/.agents/skills/vitro-native-dashboard/scripts/audit_vitro_dashboard.py"
-    req = urllib.request.Request(url, headers={"User-Agent": "glassworks-panel-manage"})
-    with _OPENER.open(req, timeout=20) as resp:
-        data = resp.read()
-    if b"def " not in data or len(data) < 1000:
-        raise ValueError("downloaded auditor script looks incomplete")
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    tmp = dest + ".part"
-    with open(tmp, "wb") as f:
-        f.write(data)
-    os.replace(tmp, dest)
-    return dest
+    if not raw_base.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        raise ValueError(f"unsupported raw_base URL: {raw_base!r}")
+
+    target_dir = os.path.join(cache_dir, commit)
+    if all(os.path.isfile(os.path.join(target_dir, local_name)) for local_name, _ in COMPAT_FILES):
+        return target_dir
+
+    fetched = {}
+    for local_name, repo_path in COMPAT_FILES:
+        url = f"{raw_base.rstrip('/')}/{commit}/{repo_path}"
+        req = urllib.request.Request(url, headers={"User-Agent": "glassworks-panel-manage"})
+        with _OPENER.open(req, timeout=20) as resp:
+            raw = resp.read(8 * 1024 * 1024)
+        parsed = json.loads(raw.decode("utf-8"))
+        if not isinstance(parsed, dict) or not parsed:
+            raise ValueError(f"{local_name} is not a non-empty JSON object")
+        if local_name == "vitro-compat.json" and "cardProperties" not in parsed:
+            raise ValueError("vitro-compat.json missing cardProperties")
+        fetched[local_name] = raw
+
+    os.makedirs(target_dir, exist_ok=True)
+    for local_name, raw in fetched.items():
+        _atomic_write_bytes(os.path.join(target_dir, local_name), raw, mode=0o644)
+    return target_dir
+
+
+def run_local_auditor(dashboard_path, compat_dir=None):
+    """Run the local trusted `audit_vitro_dashboard.py` in-process (zero remote code execution, zero subprocess)."""
+    old_argv = list(sys.argv)
+    old_env = os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR")
+    try:
+        sys.argv = [BUNDLED_AUDITOR, dashboard_path]
+        if compat_dir is not None:
+            os.environ["GLASSWORKS_VITRO_COMPAT_DIR"] = compat_dir
+        elif "GLASSWORKS_VITRO_COMPAT_DIR" in os.environ:
+            del os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]
+        try:
+            runpy.run_path(BUNDLED_AUDITOR, run_name="__main__")
+            return 0
+        except SystemExit as ex:
+            return int(ex.code) if isinstance(ex.code, int) else (0 if ex.code is None else 1)
+    finally:
+        sys.argv = old_argv
+        if old_env is None:
+            os.environ.pop("GLASSWORKS_VITRO_COMPAT_DIR", None)
+        else:
+            os.environ["GLASSWORKS_VITRO_COMPAT_DIR"] = old_env
 
 
 def cmd_audit(args):
@@ -223,21 +297,21 @@ def cmd_audit(args):
         snap = fetch_panel_snapshot(base, token)
         commit = (snap["panel"].get("git_commit") or "").strip().lower() or None
 
-    auditor = BUNDLED_AUDITOR
+    compat_dir = None
     if commit:
         try:
-            auditor = fetch_auditor_for_commit(commit)
-            print(f"Using Vitro auditor for panel commit {commit[:12]} ({auditor})", file=sys.stderr)
+            compat_dir = fetch_compat_for_commit(commit)
+            print(f"Auditing with Vitro compat JSON manifests from commit {commit[:12]} ({compat_dir})", file=sys.stderr)
         except Exception as err:
             print(
-                f"Warning: could not fetch auditor for commit {commit[:12]} ({err}); falling back to bundled auditor",
+                f"Warning: could not fetch compat JSON for commit {commit[:12]} ({err}); falling back to local repo manifests",
                 file=sys.stderr,
             )
     else:
-        print("Using bundled Vitro auditor (no panel git_commit provided)", file=sys.stderr)
+        print("Auditing with local Vitro compat manifests (no panel git_commit provided)", file=sys.stderr)
 
-    proc = subprocess.run([sys.executable, auditor, args.dashboard])
-    raise SystemExit(proc.returncode)
+    rc = run_local_auditor(args.dashboard, compat_dir=compat_dir)
+    raise SystemExit(rc)
 
 
 def cmd_screen(args):
@@ -252,11 +326,7 @@ def cmd_screen(args):
         except ValueError:
             detail = raw.decode("utf-8", "replace")[:200]
         raise SystemExit(f"POST /manage/api/screen failed ({status}): {detail}")
-    out_dir = os.path.dirname(os.path.abspath(args.out))
-    if out_dir:
-        os.makedirs(out_dir, exist_ok=True)
-    with open(args.out, "wb") as f:
-        f.write(raw)
+    _atomic_write_bytes(args.out, raw, mode=0o600)
     asleep = headers.get("X-Glassworks-Asleep") or headers.get("x-glassworks-asleep") or "0"
     print(f"Saved {len(raw)} bytes to {args.out} (asleep={asleep})")
 
@@ -290,10 +360,7 @@ def cmd_enroll(args):
         payload = json.loads(raw.decode("utf-8")) if raw else {}
         if status == 200 and payload.get("token"):
             out = os.path.abspath(args.token_out)
-            os.makedirs(os.path.dirname(out), exist_ok=True)
-            fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                f.write(payload["token"] + "\n")
+            _atomic_write_bytes(out, (payload["token"] + "\n").encode("utf-8"), mode=0o600)
             print(f"Enrolled! Saved scoped token (mode 0600) to {out}")
             return
         if status == 202:

@@ -9,28 +9,25 @@ without `adb`, and without an Android emulator.
 Inside a Glassworks checkout, delegates automatically to `tools/vitro/showcase_ha.py`.
 Outside a Glassworks checkout (e.g. a scratch thread with only the `vitro-native-dashboard` skill installed), runs a
 self-contained pure-Python local HA server that fetches & SHA-256-verifies the pinned `home-assistant-frontend` wheel
-into `~/.cache/glassworks-perf` once.
+into `~/.cache/glassworks-perf` (reusing `hafrontend.py`'s exact cache layout).
 
-  python3 vitro_sim.py --dashboard my-dash.yaml --states states.json --audit --port 8091
-  # Open http://127.0.0.1:8091/my-dash/<view> in a browser sized to the panel's display width x height
-  # Control simulation state:
-  #   GET  http://127.0.0.1:8091/sim/status
-  #   GET  http://127.0.0.1:8091/sim/calls
-  #   POST http://127.0.0.1:8091/sim/state   {"entity_id": "sun.sun", "state": "below_horizon"}
-  #   POST http://127.0.0.1:8091/sim/reset
+Strict loopback isolation: validates `Host` and `Origin` headers on HTTP and WebSocket requests (no wildcard CORS) so
+unrelated browser tabs cannot read real-home entity snapshots.
 """
 import argparse
 import base64
 import copy
 import datetime
 import hashlib
+import importlib.util
 import json
 import mimetypes
 import os
 import re
+import runpy
+import shutil
 import signal
 import struct
-import subprocess
 import sys
 import tempfile
 import threading
@@ -49,6 +46,37 @@ FRONTEND_CACHE = os.environ.get("GW_PERF_CACHE") or os.path.join(os.path.expandu
 HA_VERSION = "2026.10.0"
 ENTITY_ID_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$")
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _https_opener():
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPRedirectHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+_HTTPS_OPENER = _https_opener()
+
+
+def is_loopback_host(host_header):
+    if not host_header:
+        return True
+    parsed = urllib.parse.urlsplit("http://" + host_header.strip())
+    return (parsed.hostname or "").lower() in LOOPBACK_HOSTS
+
+
+def is_loopback_origin(origin_header):
+    if not origin_header:
+        return True
+    parsed = urllib.parse.urlsplit(origin_header.strip())
+    return parsed.scheme in ("http", "https") and (parsed.hostname or "").lower() in LOOPBACK_HOSTS
 
 
 def find_repo_showcase():
@@ -156,44 +184,77 @@ def _stub_entity(eid):
     return st, merged
 
 
+def render_index(front):
+    """Render HA frontend's Jinja index.html cleanly (matching tools/perf/fakeha.py:render_index)."""
+    with open(os.path.join(front, "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    html = html.replace("{{ theme_color }}", "#03a9f4")
+    html = re.sub(r"{%-? for extra_module in extra_modules -?%}.*?{%-? endfor -?%}", "", html, flags=re.S)
+    html = re.sub(r"{%-? for extra_script in extra_js_es5 -?%}.*?{%-? endfor -?%}", "", html, flags=re.S)
+    if "{{" in html or "{%" in html:
+        raise SystemExit("index.html contains unexpected template tags; update render_index for this frontend version")
+    return html.encode("utf-8")
+
+
 def ensure_frontend_root():
-    """Ensure the SHA-256-verified pinned `home-assistant-frontend` wheel is unpacked in FRONTEND_CACHE."""
-    dest = os.path.join(FRONTEND_CACHE, f"ha-frontend-{FRONTEND_VERSION}")
-    ready = os.path.join(dest, "hass_frontend", "index.html")
-    if os.path.isfile(ready):
-        return os.path.join(dest, "hass_frontend")
-    os.makedirs(FRONTEND_CACHE, exist_ok=True)
-    meta_url = f"https://pypi.org/pypi/home-assistant-frontend/{FRONTEND_VERSION}/json"
-    with urllib.request.urlopen(meta_url, timeout=30) as r:
-        meta = json.loads(r.read().decode("utf-8"))
-    whl_url = None
-    for f in meta.get("urls", []):
-        if f.get("packagetype") == "bdist_wheel" and f.get("digests", {}).get("sha256") == FRONTEND_SHA256:
-            whl_url = f["url"]
-            break
-    if not whl_url:
-        raise SystemExit(f"Could not find pinned home-assistant-frontend=={FRONTEND_VERSION} wheel matching SHA-256")
-    print(f"Downloading pinned home-assistant-frontend {FRONTEND_VERSION} (cached in {FRONTEND_CACHE})...", file=sys.stderr, flush=True)
-    with tempfile.NamedTemporaryFile(dir=FRONTEND_CACHE, suffix=".whl.part", delete=False) as tf:
-        tmp_whl = tf.name
+    """Ensure the SHA-256-verified pinned `home-assistant-frontend` wheel is unpacked in hafrontend.py's cache layout."""
+    if os.environ.get("GW_PERF_FRONTEND"):
+        return os.environ["GW_PERF_FRONTEND"]
+    out = os.path.join(FRONTEND_CACHE, f"hass_frontend-{FRONTEND_VERSION}")
+    done = os.path.join(out, ".unpacked")
+    if os.path.isfile(done) and os.path.isfile(os.path.join(out, "hass_frontend", "index.html")):
+        try:
+            with open(done, encoding="utf-8") as f:
+                if f.read().strip() == FRONTEND_SHA256:
+                    return os.path.join(out, "hass_frontend")
+        except OSError:
+            pass
+
+    os.makedirs(os.path.join(FRONTEND_CACHE, "dl"), exist_ok=True)
+    wheel = f"home_assistant_frontend-{FRONTEND_VERSION}-py3-none-any.whl"
+    whl_path = os.path.join(FRONTEND_CACHE, "dl", wheel)
+    if not os.path.isfile(whl_path) or _file_sha256(whl_path) != FRONTEND_SHA256:
+        url = "https://files.pythonhosted.org/packages/py3/h/home-assistant-frontend/" + wheel
+        print(f"Downloading pinned home-assistant-frontend {FRONTEND_VERSION} into {FRONTEND_CACHE}...", file=sys.stderr, flush=True)
+        fd, tmp_whl = tempfile.mkstemp(dir=os.path.join(FRONTEND_CACHE, "dl"), prefix=".whl-", suffix=".part")
         h = hashlib.sha256()
-        with urllib.request.urlopen(whl_url, timeout=300) as r:
-            for chunk in iter(lambda: r.read(1 << 20), b""):
-                tf.write(chunk)
-                h.update(chunk)
+        try:
+            with os.fdopen(fd, "wb") as tf, _HTTPS_OPENER.open(url, timeout=300) as r:
+                for chunk in iter(lambda: r.read(1 << 20), b""):
+                    tf.write(chunk)
+                    h.update(chunk)
+            if h.hexdigest() != FRONTEND_SHA256:
+                raise SystemExit("home-assistant-frontend SHA-256 mismatch!")
+            os.replace(tmp_whl, whl_path)
+        except BaseException:
+            if os.path.exists(tmp_whl):
+                os.unlink(tmp_whl)
+            raise
+
+    tmp_dir = tempfile.mkdtemp(dir=FRONTEND_CACHE, prefix=".unpack-")
     try:
-        if h.hexdigest() != FRONTEND_SHA256:
-            raise SystemExit("home-assistant-frontend SHA-256 mismatch!")
-        tmp_dir = dest + ".part"
-        with zipfile.ZipFile(tmp_whl) as z:
+        with zipfile.ZipFile(whl_path) as z:
             for member in z.namelist():
-                if member.startswith("hass_frontend/"):
-                    z.extract(member, tmp_dir)
-        os.replace(tmp_dir, dest)
-    finally:
-        if os.path.exists(tmp_whl):
-            os.unlink(tmp_whl)
-    return os.path.join(dest, "hass_frontend")
+                if not member.startswith("hass_frontend/") or ".." in member.split("/"):
+                    continue
+                z.extract(member, tmp_dir)
+        with open(os.path.join(tmp_dir, ".unpacked"), "w", encoding="utf-8") as f:
+            f.write(FRONTEND_SHA256 + "\n")
+        if os.path.exists(out):
+            shutil.rmtree(out, ignore_errors=True)
+        os.replace(tmp_dir, out)
+    except BaseException:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+        raise
+    return os.path.join(out, "hass_frontend")
+
+
+def _file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
 
 
 def _iso(ts):
@@ -247,7 +308,8 @@ class StandaloneHub:
             "latitude": 0.0, "longitude": 0.0, "elevation": 0, "radius": 100,
             "unit_system": {"length": "km", "accumulated_precipitation": "mm", "area": "m²", "mass": "g", "pressure": "Pa",
                             "temperature": "°C", "volume": "L", "wind_speed": "m/s"},
-            "location_name": "Vitro Sandbox", "time_zone": "UTC", "components": ["frontend", "lovelace", "light", "switch", "climate", "media_player", "lock", "cover", "button", "sun", "weather"],
+            "location_name": "Vitro Sandbox", "time_zone": "UTC",
+            "components": ["frontend", "lovelace", "light", "switch", "climate", "media_player", "lock", "cover", "button", "sun", "weather"],
             "config_dir": "/config", "allowlist_external_dirs": [], "allowlist_external_urls": [], "version": HA_VERSION,
             "config_source": "storage", "recovery_mode": False, "safe_mode": False, "state": "RUNNING",
             "external_url": None, "internal_url": None, "currency": "EUR", "country": "US", "language": "en", "debug": False,
@@ -255,13 +317,13 @@ class StandaloneHub:
         c.update({k: v for k, v in self.overrides.items() if v is not None})
         return c
 
-    def _apply(self, eid, state, attrs, now):
+    def _apply(self, eid, state, attrs, now, replace_attrs=False):
         if eid not in self.states:
             st0, a0 = _stub_entity(eid)
             self.states[eid] = {"entity_id": eid, "state": st0, "attributes": a0, "lc": now, "lu": now, "c": self._next_ctx()}
         s = self.states[eid]
         old = self.state_obj(s)
-        merged = dict(s["attributes"], **(attrs or {}))
+        merged = copy.deepcopy(attrs) if replace_attrs else dict(s["attributes"], **(attrs or {}))
         changed = state != s["state"]
         if not changed and merged == s["attributes"]:
             return None
@@ -273,24 +335,35 @@ class StandaloneHub:
             diff["lc"] = now
         return {"entity_id": eid, "diff": {"+": diff}, "old": old, "new": self.state_obj(s)}
 
-    def _broadcast(self, changes):
-        if not changes:
+    def _broadcast(self, changes, removed=()):
+        if not changes and not removed:
             return
         with self.lock:
             conns = list(self.conns)
         for conn in conns:
-            conn.notify(changes)
+            conn.notify(changes, removed)
 
     def set_states(self, updates):
+        """Validate the entire batch before mutating any state (atomic)."""
+        if not isinstance(updates, list):
+            raise ValueError("updates must be a list")
+        validated = []
+        for u in updates:
+            if not isinstance(u, dict):
+                raise ValueError("each update must be an object")
+            eid = u.get("entity_id")
+            if not isinstance(eid, str) or not ENTITY_ID_RE.match(eid):
+                raise ValueError(f"invalid entity_id: {eid!r}")
+            attrs = u.get("attributes")
+            if attrs is not None and not isinstance(attrs, dict):
+                raise ValueError(f"attributes for {eid} must be an object")
+            validated.append((eid, u.get("state"), attrs))
+
         changes = []
         now = time.time()
         with self.lock:
-            for u in updates:
-                eid = u.get("entity_id")
-                if not isinstance(eid, str) or not ENTITY_ID_RE.match(eid):
-                    raise ValueError(f"invalid entity_id: {eid!r}")
-                new_st = str(u["state"]) if u.get("state") is not None else self.states.get(eid, {}).get("state", "unknown")
-                attrs = u.get("attributes") if isinstance(u.get("attributes"), dict) else None
+            for eid, st_val, attrs in validated:
+                new_st = str(st_val) if st_val is not None else self.states.get(eid, {}).get("state", "unknown")
                 ch = self._apply(eid, new_st, attrs, now)
                 if ch:
                     changes.append(ch)
@@ -309,7 +382,12 @@ class StandaloneHub:
                 dom = eid.split(".", 1)[0]
                 st, attrs = cur["state"], {}
                 if service == "toggle":
-                    st = "off" if cur["state"] == "on" else "on"
+                    if dom == "cover":
+                        st = "closed" if cur["state"] == "open" else "open"
+                    elif dom == "lock":
+                        st = "unlocked" if cur["state"] == "locked" else "locked"
+                    else:
+                        st = "off" if cur["state"] == "on" else "on"
                 elif service == "turn_on":
                     st = "on"
                     if dom == "light" and "brightness" in (data or {}):
@@ -343,14 +421,19 @@ class StandaloneHub:
 
     def reset(self):
         changes = []
+        removed = []
         now = time.time()
         with self.lock:
             self.calls.clear()
+            extra = [eid for eid in list(self.states) if eid not in self._initial]
+            for eid in extra:
+                del self.states[eid]
+                removed.append(eid)
             for eid, orig in self._initial.items():
-                ch = self._apply(eid, orig["state"], orig["attributes"], now)
+                ch = self._apply(eid, orig["state"], orig["attributes"], now, replace_attrs=True)
                 if ch:
                     changes.append(ch)
-        self._broadcast(changes)
+        self._broadcast(changes, removed)
 
 
 def _ws_read_frame(rfile):
@@ -395,9 +478,15 @@ class _WsConn:
         with self.wlock:
             _ws_send(self.handler.wfile, obj)
 
-    def notify(self, changes):
+    def notify(self, changes, removed=()):
         for sub_id in list(self.ent_subs):
-            ev = {"c": {ch["entity_id"]: ch["diff"] for ch in changes}}
+            ev = {}
+            if changes:
+                ev["c"] = {ch["entity_id"]: ch["diff"] for ch in changes}
+            if removed:
+                ev["r"] = list(removed)
+            if not ev:
+                continue
             try:
                 self.send({"id": sub_id, "type": "event", "event": ev})
             except OSError:
@@ -410,12 +499,24 @@ class StandaloneHandler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
+    def _guard_loopback(self):
+        if not is_loopback_host(self.headers.get("Host")):
+            self._send(403, b"forbidden host", "text/plain")
+            return False
+        if not is_loopback_origin(self.headers.get("Origin")):
+            self._send(403, b"forbidden origin", "text/plain")
+            return False
+        return True
+
     def _send(self, code, body, ctype):
         self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        if origin and is_loopback_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
@@ -427,14 +528,21 @@ class StandaloneHandler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_OPTIONS(self):
+        if not self._guard_loopback():
+            return
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
+        origin = self.headers.get("Origin")
+        if origin and is_loopback_origin(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
         self.send_header("Access-Control-Allow-Headers", "authorization, content-type")
         self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
+        if not self._guard_loopback():
+            return
         url = urllib.parse.urlsplit(self.path)
         path, q = url.path, urllib.parse.parse_qs(url.query)
         hub = self.server.hub
@@ -442,12 +550,19 @@ class StandaloneHandler(BaseHTTPRequestHandler):
             return self._websocket()
         if path == "/auth/authorize":
             back = q.get("redirect_uri", [""])[0]
+            if not back or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in back):
+                return self._send(400, b"bad redirect_uri", "text/plain")
+            parsed_back = urllib.parse.urlsplit(back)
+            if parsed_back.scheme not in ("http", "https") or (parsed_back.hostname or "").lower() not in LOOPBACK_HOSTS:
+                return self._send(400, b"non-loopback redirect_uri", "text/plain")
             loc = f"{back}{'&' if '?' in back else '?'}code=vitro&state={urllib.parse.quote(q.get('state', [''])[0])}&storeToken=true"
             self.send_response(302)
             self.send_header("Location", loc)
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
+        if path == "/manifest.json":
+            return self._json({"name": "Home Assistant", "short_name": "Vitro", "start_url": f"/{hub.slug}/{hub.view_paths()[0]}", "display": "standalone"})
         if path in ("/api", "/api/"):
             return self._json({"message": "API running."})
         if path == "/api/config":
@@ -485,12 +600,15 @@ class StandaloneHandler(BaseHTTPRequestHandler):
         return self._send(200, self.server.index, "text/html; charset=utf-8")
 
     def do_POST(self):
+        if not self._guard_loopback():
+            return
         url = urllib.parse.urlsplit(self.path)
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n) if n else b""
         hub = self.server.hub
         if url.path == "/auth/token":
-            return self._json({"access_token": "vitro-sim", "refresh_token": "vitro-refresh", "token_type": "Bearer", "expires_in": 86400 * 365})
+            tok = "sim-" + hub._next_ctx()
+            return self._json({"access_token": tok, "refresh_token": tok, "token_type": "Bearer", "expires_in": 86400 * 365})
         if url.path == "/sim/state":
             try:
                 body = json.loads(raw or b"{}")
@@ -513,7 +631,9 @@ class StandaloneHandler(BaseHTTPRequestHandler):
 
     def _websocket(self):
         key = self.headers.get("Sec-WebSocket-Key", "")
-        accept = base64.b64encode(hashlib.sha1((key + WS_GUID).encode()).digest()).decode()
+        # RFC 6455 §4.2.2 requires SHA-1 for the WebSocket handshake accept key (not cryptographic auth).
+        digest = hashlib.sha1((key + WS_GUID).encode(), usedforsecurity=False).digest()  # nosemgrep
+        accept = base64.b64encode(digest).decode()
         self.send_response(101, "Switching Protocols")
         self.send_header("Upgrade", "websocket")
         self.send_header("Connection", "Upgrade")
@@ -540,6 +660,8 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                     conn.send({"id": mid, "type": "pong"})
                 elif t == "get_config":
                     conn.send({"id": mid, "type": "result", "success": True, "result": hub.config_payload()})
+                elif t == "get_services":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {}})
                 elif t == "get_states":
                     with hub.lock:
                         conn.send({"id": mid, "type": "result", "success": True, "result": [hub.state_obj(s) for s in hub.states.values()]})
@@ -549,22 +671,48 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                     with hub.lock:
                         init = {e: {"s": s["state"], "a": s["attributes"], "c": s["c"], "lc": s["lc"], "lu": s["lu"]} for e, s in hub.states.items()}
                     conn.send({"id": mid, "type": "event", "event": {"a": init}})
+                elif t == "subscribe_events":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": None})
                 elif t == "get_panels":
                     panels = {
+                        "home": {"component_name": "home", "icon": "mdi:home", "title": "home", "config": None, "url_path": "home", "require_admin": False},
                         "lovelace": {"component_name": "lovelace", "icon": None, "title": None, "config": {"mode": "storage"}, "url_path": "lovelace", "require_admin": False},
                         hub.slug: {"component_name": "lovelace", "icon": "mdi:view-dashboard", "title": hub.title, "config": {"mode": "storage"}, "url_path": hub.slug, "require_admin": False, "show_in_sidebar": True},
                     }
                     conn.send({"id": mid, "type": "result", "success": True, "result": panels})
                 elif t == "lovelace/dashboards/list":
                     conn.send({"id": mid, "type": "result", "success": True, "result": [{"id": hub.slug, "url_path": hub.slug, "title": hub.title, "mode": "storage"}]})
+                elif t == "lovelace/info":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"resource_mode": "storage"}})
                 elif t == "lovelace/config":
                     conn.send({"id": mid, "type": "result", "success": True, "result": hub.dashboard})
                 elif t == "lovelace/resources":
                     conn.send({"id": mid, "type": "result", "success": True, "result": []})
                 elif t == "auth/current_user":
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"id": "vitro-sim", "name": "Vitro Sandbox", "is_owner": True, "is_admin": True}})
+                elif t == "auth/sign_path":
+                    p = m.get("path", "")
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"path": f"{p}{'&' if '?' in p else '?'}authSig=vitro"}})
                 elif t == "frontend/get_themes":
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"default_theme": "default", "darkMode": False, "theme": "default", "themes": hub.themes}})
+                elif t in ("frontend/get_translations", "frontend/get_icons"):
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"resources": {}}})
+                elif t in ("frontend/get_user_data", "frontend/get_system_data"):
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"value": None}})
+                elif t in ("frontend/subscribe_user_data", "frontend/subscribe_system_data"):
+                    conn.send({"id": mid, "type": "result", "success": True, "result": None})
+                    conn.send({"id": mid, "type": "event", "event": {"value": None}})
+                elif t == "config/entity_registry/list_for_display":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"entity_categories": {"0": "config", "1": "diagnostic"}, "entities": []}})
+                elif t == "brands/access_token":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"token": "vitro"}})
+                elif t == "repairs/list_issues":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"issues": []}})
+                elif t == "recorder/info":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"backlog": 0, "db_in_default_location": True, "max_backlog": 40000, "migration_in_progress": False, "migration_is_live": False, "recording": True, "thread_running": True}})
+                elif t == "persistent_notification/subscribe":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": None})
+                    conn.send({"id": mid, "type": "event", "event": {"type": "current", "notifications": {}}})
                 elif t == "call_service":
                     tgt = m.get("target") or {}
                     data = dict(m.get("service_data") or {})
@@ -573,7 +721,7 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                     hub.call_service(m.get("domain", ""), m.get("service", ""), data, ids)
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"context": {"id": hub._next_ctx()}}})
                 else:
-                    conn.send({"id": mid, "type": "result", "success": True, "result": {} if t.startswith("frontend/") else []})
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {} if t.startswith(("frontend/", "config/")) else []})
         except OSError:
             pass
         finally:
@@ -583,10 +731,7 @@ class StandaloneHandler(BaseHTTPRequestHandler):
 
 def serve_standalone(dashboard_config, slug, port=8091, states=None, themes=None, local_dir=None, overrides=None, no_frontend=False):
     front = None if no_frontend else os.path.realpath(ensure_frontend_root())
-    index = b"<!doctype html><title>Vitro Sim (no frontend)</title>"
-    if front:
-        with open(os.path.join(front, "index.html"), "rb") as f:
-            index = f.read()
+    index = b"<!doctype html><title>Vitro Sim (no frontend)</title>" if front is None else render_index(front)
     srv = ThreadingHTTPServer(("127.0.0.1", port), StandaloneHandler)
     srv.daemon_threads = True
     srv.front = front
@@ -594,6 +739,31 @@ def serve_standalone(dashboard_config, slug, port=8091, states=None, themes=None
     srv.local_dir = local_dir
     srv.hub = StandaloneHub(dashboard_config, slug, states, themes, overrides)
     return srv
+
+
+def _run_auditor(dashboard_path):
+    old_argv = list(sys.argv)
+    try:
+        sys.argv = [AUDITOR, dashboard_path]
+        try:
+            runpy.run_path(AUDITOR, run_name="__main__")
+            return 0
+        except SystemExit as ex:
+            return int(ex.code) if isinstance(ex.code, int) else (0 if ex.code is None else 1)
+    finally:
+        sys.argv = old_argv
+
+
+def _delegate_to_showcase(repo_showcase, showcase_argv):
+    spec = importlib.util.spec_from_file_location("showcase_ha", repo_showcase)
+    mod = importlib.util.module_from_spec(spec)
+    old_argv = list(sys.argv)
+    try:
+        sys.argv = [repo_showcase, *showcase_argv]
+        spec.loader.exec_module(mod)
+        mod.main()
+    finally:
+        sys.argv = old_argv
 
 
 def main(argv=None):
@@ -613,22 +783,25 @@ def main(argv=None):
     args = ap.parse_args(argv)
 
     if args.audit:
-        rc = subprocess.run([sys.executable, AUDITOR, args.dashboard]).returncode
-        if rc != 0:
+        rc = _run_auditor(args.dashboard)
+        if rc == 2:
+            print("Warning: auditor reported strategy/check-on-panel (exit 2); continuing to preview", file=sys.stderr)
+        elif rc != 0:
             raise SystemExit(rc)
 
     repo_showcase = None if args.standalone else find_repo_showcase()
     if repo_showcase:
-        cmd = [sys.executable, repo_showcase, "--port", str(args.port), "--dashboard", args.dashboard]
+        showcase_argv = ["--port", str(args.port), "--dashboard", args.dashboard]
         for flag, val in (
             ("--slug", args.slug), ("--states", args.states), ("--theme", args.theme),
             ("--local-dir", args.local_dir), ("--lang", args.lang), ("--tz", args.tz), ("--location", args.location),
         ):
             if val:
-                cmd += [flag, val]
+                showcase_argv += [flag, val]
         if args.no_frontend:
-            cmd.append("--no-frontend")
-        raise SystemExit(subprocess.run(cmd).returncode)
+            showcase_argv.append("--no-frontend")
+        _delegate_to_showcase(repo_showcase, showcase_argv)
+        return
 
     dash = load_structured(args.dashboard)
     slug = args.slug or re.sub(r"[^a-z0-9_-]+", "-", os.path.splitext(os.path.basename(args.dashboard))[0].lower()).strip("-") or "dashboard"

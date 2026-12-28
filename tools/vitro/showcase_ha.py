@@ -1866,6 +1866,7 @@ class Hub:
                                         "last_changed": START, "last_updated": START, "context_id": self.context()}
         self.extra_themes = copy.deepcopy(extra_themes) if extra_themes else {}
         self.config_overrides = dict(config_overrides or {})
+        self.private_snapshot = bool(extra_states)
         self.recorded_calls = []
         self.areas = {a: list(ids) for a, ids in AREAS.items()}
         self.todos = {e: [{"uid": u, "summary": s, "status": st, "due": None, "description": None} for u, s, st in items]
@@ -1925,20 +1926,30 @@ class Hub:
         return [str(v.get("path") if isinstance(v, dict) and v.get("path") is not None else i) for i, v in enumerate(views)]
 
     def set_states(self, updates):
-        """Apply a list of {entity_id, state?, attributes?} updates in one commit and announce diffs."""
+        """Validate the full batch, then apply {entity_id, state?, attributes?} updates atomically."""
+        if not isinstance(updates, list):
+            raise ValueError("updates must be a list")
+        validated = []
+        for u in updates:
+            if not isinstance(u, dict):
+                raise ValueError("each update must be an object")
+            eid = u.get("entity_id")
+            if not isinstance(eid, str) or not _ENTITY_ID_RE.match(eid):
+                raise ValueError(f"invalid entity_id: {eid!r}")
+            attrs = u.get("attributes")
+            if attrs is not None and not isinstance(attrs, dict):
+                raise ValueError(f"attributes for {eid} must be an object")
+            validated.append((eid, u.get("state"), attrs))
+
         changes = []
         now = time.time()
         with self.lock:
-            for u in updates:
-                eid = u.get("entity_id")
-                if not isinstance(eid, str) or not _ENTITY_ID_RE.match(eid):
-                    raise ValueError(f"invalid entity_id: {eid!r}")
-                attrs = u.get("attributes") if isinstance(u.get("attributes"), dict) else None
+            for eid, st_val, attrs in validated:
                 if eid not in self.states:
                     st0, attrs0 = _stub_entity(eid)
                     self.states[eid] = {"entity_id": eid, "state": st0, "attributes": attrs0,
                                         "last_changed": now, "last_updated": now, "context_id": self.context()}
-                new_state = str(u["state"]) if "state" in u and u["state"] is not None else self.states[eid]["state"]
+                new_state = str(st_val) if st_val is not None else self.states[eid]["state"]
                 ch = self._apply(eid, new_state, attrs, now)
                 if ch:
                     changes.append(ch)
@@ -1947,18 +1958,20 @@ class Hub:
         return len(changes)
 
     def reset_sim(self):
-        """Restore initial states and clear recorded service calls, announcing diffs to subscribers."""
+        """Restore exact initial states/attributes, remove added entities, and clear recorded service calls."""
         changes = []
         now = time.time()
         with self.lock:
             self.recorded_calls.clear()
+            for eid in [k for k in list(self.states) if k not in self._initial_states]:
+                del self.states[eid]
             for eid, orig in self._initial_states.items():
                 if eid not in self.states:
                     self.states[eid] = copy.deepcopy(orig)
                     changes.append({"entity_id": eid, "diff": {"+": self.compressed(self.states[eid])},
                                     "old": None, "new": self.state_object(self.states[eid])})
                 else:
-                    ch = self._apply(eid, orig["state"], orig["attributes"], now)
+                    ch = self._apply(eid, orig["state"], orig["attributes"], now, replace_attrs=True)
                     if ch:
                         changes.append(ch)
         if changes:
@@ -1986,11 +1999,11 @@ class Hub:
 
     # -- changing the home (all under the lock; the diffs go out after)
 
-    def _apply(self, entity_id, state, attrs, now):
+    def _apply(self, entity_id, state, attrs, now, replace_attrs=False):
         s = self.states[entity_id]
         old = self.state_object(s)
         changed_state = state != s["state"]
-        merged = dict(s["attributes"], **(attrs or {}))
+        merged = copy.deepcopy(attrs) if replace_attrs else dict(s["attributes"], **(attrs or {}))
         if not changed_state and merged == s["attributes"]:
             return None
         s["state"], s["attributes"] = state, merged
@@ -2628,15 +2641,57 @@ class Handler(BaseHTTPRequestHandler):
             except (BrokenPipeError, ConnectionResetError):
                 self.close_connection = True          # the browser went away mid-file; nothing to say
 
+    _LOOPBACK = {"127.0.0.1", "localhost", "::1"}
+
+    def _is_loopback_host(self):
+        h = self.headers.get("Host")
+        if not h:
+            return True
+        return (urllib.parse.urlsplit("http://" + h.strip()).hostname or "").lower() in self._LOOPBACK
+
+    def _is_loopback_origin(self):
+        origin = self.headers.get("Origin")
+        if not origin:
+            return True
+        p = urllib.parse.urlsplit(origin.strip())
+        return p.scheme in ("http", "https") and (p.hostname or "").lower() in self._LOOPBACK
+
+    def _restrict_loopback(self, path):
+        if not (self.hub.private_snapshot or path.startswith("/sim/")):
+            return True
+        if not self._is_loopback_host():
+            self.send_bytes(403, b"forbidden host", "text/plain")
+            return False
+        if not self._is_loopback_origin():
+            self.send_bytes(403, b"forbidden origin", "text/plain")
+            return False
+        return True
+
     def send_json(self, obj, code=200):
-        self.send_bytes(code, json.dumps(obj).encode(), "application/json", extra={"Access-Control-Allow-Origin": "*"})
+        extra = {}
+        if self.hub.private_snapshot or self.path.startswith("/sim/"):
+            origin = self.headers.get("Origin")
+            if origin and self._is_loopback_origin():
+                extra = {"Access-Control-Allow-Origin": origin, "Vary": "Origin"}
+        else:
+            extra = {"Access-Control-Allow-Origin": "*"}
+        self.send_bytes(code, json.dumps(obj).encode(), "application/json", extra=extra)
 
     def do_HEAD(self):
         self.do_GET()
 
     def do_OPTIONS(self):
+        if not self._restrict_loopback(urllib.parse.urlsplit(self.path).path):
+            return
         self.send_response(204)
-        for k, v in (("Access-Control-Allow-Origin", "*"), ("Access-Control-Allow-Headers", "authorization, content-type"),
+        if self.hub.private_snapshot or self.path.startswith("/sim/"):
+            origin = self.headers.get("Origin")
+            if origin and self._is_loopback_origin():
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+        else:
+            self.send_header("Access-Control-Allow-Origin", "*")
+        for k, v in (("Access-Control-Allow-Headers", "authorization, content-type"),
                      ("Access-Control-Allow-Methods", "GET, POST, OPTIONS"), ("Content-Length", "0")):
             self.send_header(k, v)
         self.end_headers()
@@ -2644,6 +2699,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urllib.parse.urlsplit(self.path)
         path, q = url.path, urllib.parse.parse_qs(url.query)
+        if not self._restrict_loopback(path):
+            return
         if path == "/api/websocket":
             return self.websocket()
         if path == "/auth/authorize":
@@ -2725,6 +2782,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         url = urllib.parse.urlsplit(self.path)
+        if not self._restrict_loopback(url.path):
+            return
         n = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(n) if n else b""
         if url.path == "/auth/token":
