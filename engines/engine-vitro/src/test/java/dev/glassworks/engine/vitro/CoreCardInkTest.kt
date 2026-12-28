@@ -6,7 +6,12 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.View
+import dev.glassworks.engine.vitro.cards.BrightnessDialView
 import android.os.Looper
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
@@ -44,10 +49,21 @@ class CoreCardInkTest {
     private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
     private val ctx = testContext(activity, store, session = session)
 
-    private fun probe(json: String, primary: String, secondary: String? = null, icon: Boolean = false) {
+    private fun stack(json: String, check: (View, (String) -> Unit) -> Unit) {
         val stack = JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},"cards":[$json]}""")
         val root = view.buildCard(LovelaceParser.parseCard(stack), ctx, false)
         try {
+            check(root) { css ->
+                checkNotNull(answer).invoke(":host { $css }")
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+
+    private fun probe(json: String, primary: String, secondary: String? = null, icon: Boolean = false) =
+        stack(json) { root, send ->
             val texts = ParityViews.all(root).filterIsInstance<TextView>().toList()
             fun text(s: String) = texts.single { it.text.toString() == s }
             val first = text(primary)
@@ -55,16 +71,57 @@ class CoreCardInkTest {
             val image = if (icon) ParityViews.all(root).filterIsInstance<MdiIconView>().single() else null
             fun colors() = listOfNotNull(first.currentTextColor, next?.currentTextColor, image?.tintColor)
             val original = colors()
-            fun send(css: String) {
-                checkNotNull(answer).invoke(":host { $css }")
-                shadowOf(Looper.getMainLooper()).idle()
-            }
             send("--primary-text-color: red; --secondary-text-color: blue; --state-icon-color: lime;")
             assertEquals(listOfNotNull(Color.RED, next?.let { Color.BLUE }, image?.let { Color.GREEN }), colors())
             send("")
             assertEquals(original, colors())
-        } finally {
-            releaseBuildListeners(root)
+        }
+
+    @Test fun missingGlanceCellRecolorsTheOverlayBothLinesAndTheWarningIcon() {
+        store.markSnapshot(emptySet())
+        stack("""{"type":"glance","entities":["sensor.missing"]}""") { root, send ->
+            val icon = ParityViews.all(root).filterIsInstance<MdiIconView>().single()
+            val cell = icon.parent as View
+            fun colors() = listOf(icon.tintColor, (cell.background as GradientDrawable).color!!.defaultColor) +
+                ParityViews.all(cell).filterIsInstance<TextView>().map { it.currentTextColor }.toList()
+            val before = colors()
+            send("--warning-color: lime; --primary-text-color: red;")
+            val mixed = Color.rgb(224, 31, 0)
+            assertEquals(listOf(Color.GREEN, 0x1e00ff00, mixed, mixed), colors())
+            send("")
+            assertEquals(before, colors())
+        }
+    }
+
+    @Test fun unavailableLightUsesTheDisabledButtonInkOverTheHostStateColor() {
+        store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
+        stack("""{"type":"light","entity":"light.lamp","icon":"mdi:circle"}""") { root, send ->
+            val dial = ParityViews.all(root).filterIsInstance<BrightnessDialView>().single()
+            dial.layout(0, 0, 200, 200)
+            fun center(): Int {
+                val bitmap = Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888)
+                dial.draw(Canvas(bitmap))
+                return bitmap.getPixel(100, 100)
+            }
+            val before = center()
+            send("--state-unavailable-color: lime;")
+            assertEquals(before, center())
+            send("--state-unavailable-color: lime; --ha-color-on-disabled-quiet: red;")
+            assertEquals(0x7fff0000, center())
+            send("")
+            assertEquals(before, center())
+        }
+    }
+
+    @Test fun entityDeviceClassStateOutranksDomainStateAndActiveColors() {
+        store.putLocal(EntityState("binary_sensor.door", "on", mapOf("device_class" to "door")))
+        stack("""{"type":"entity","entity":"binary_sensor.door","state_color":true}""") { root, send ->
+            val icon = ParityViews.all(root).filterIsInstance<MdiIconView>().single()
+            val before = icon.tintColor
+            send("--state-binary_sensor-door-on-color: lime; --state-binary_sensor-on-color: red; --state-binary_sensor-active-color: blue;")
+            assertEquals(Color.GREEN, icon.tintColor)
+            send("")
+            assertEquals(before, icon.tintColor)
         }
     }
 
