@@ -23,6 +23,9 @@ import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HaDashboardClient
+import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.camera.CameraStreamFactories
 import dev.glassworks.engine.vitro.camera.CameraStreamKind
 import dev.glassworks.glassworksRuntime
@@ -1982,6 +1985,45 @@ class PocketModeTest {
         pass(6_000)
         assertTrue(loads().toString(), loads().none { "nas.local" in it })
         assertEquals(0, ended())
+    }
+
+    /** The retry after auth_invalid must keep the fresh token's network, including across the reader loop. */
+    @Test fun aVitroRetryCannotOpenOnTheNextWifi() = withBothAddresses {
+        atHome()
+        val tokens = java.util.concurrent.LinkedBlockingQueue<HaToken>()
+        HaToken.panel(true) { tokens += it }
+        val fresh = tokens.poll(10, java.util.concurrent.TimeUnit.SECONDS)
+        assertTrue(fresh is HaToken.Ok && fresh.connection != null)
+        on("other")
+        val first = HaToken.Ok("expired")
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
+        val requested = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        val stopped = java.util.concurrent.CountDownLatch(1)
+        val client = HaDashboardClient(
+            haBase = local,
+            tokenProvider = { force, done -> requested += force; done(if (force) requireNotNull(fresh) else first) },
+            store = EntityStore(),
+            connect = {
+                if (attempts.incrementAndGet() > 1) throw java.io.IOException("unexpected default socket")
+                object : dev.glassworks.auth.HaSocket {
+                    private var greeted = false
+                    override fun receive() = JSONObject().put("type", if (greeted) "auth_invalid" else "auth_required").toString().also { greeted = true }
+                    override fun send(text: String) {}
+                    override fun close() {}
+                }
+            },
+            listener = object : HaDashboardClient.Listener {
+                override fun onDisconnected(reason: String) { stopped.countDown() }
+            },
+        )
+        try {
+            client.start(null)
+            assertTrue(stopped.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(listOf(false, true), requested.toList())
+            assertEquals("only the initial connection", 1, attempts.get())
+        } finally {
+            client.close()
+        }
     }
 
     @Test fun aVpnWithoutARouteDoesNotOfferAButtonThatCannotOpenTheHome() {
