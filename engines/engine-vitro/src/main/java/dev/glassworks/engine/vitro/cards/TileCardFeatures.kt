@@ -305,7 +305,8 @@ private fun TileCardView.buildFeatureView(
             val sb = HaHorizontalSliderView(ctx, ctx.theme.activeColor("light"), haGeometry = true) { frac ->
                 setBrightness((1f + frac * 99f).roundToInt().coerceIn(1, 100))
             }
-            featureBinders += { s ->
+            var lastBrightness: Int? = null
+            fun bindBrightness(s: EntityState?) {
                 // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
                 // it the info row takes the whole card, centred.
                 sb.visibility = if (s != null && s.domain == "light" && lightSupportsBrightness(s)) VISIBLE else GONE
@@ -313,23 +314,27 @@ private fun TileCardView.buildFeatureView(
                 sb.setAccentColor(if (tintsFeatures) featureColor(s) else s?.lightTintColor() ?: ctx.theme.activeColor("light"))
                 sb.inactiveColor = if (s?.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
                 val on = s?.isActive == true
-                sb.showHandle = on
                 // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
                 sb.isEnabled = s?.state != "unavailable"
                 sb.contentDescription = HaText.ui("ui.card.light.brightness")
-                val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 0..255 }
+                val reported = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 0..255 }
+                if (on && reported != null) lastBrightness = reported
+                // Only a local flip from off may borrow the previous level while HA answers.
+                val bri = reported ?: lastBrightness?.takeIf { on && ctx.store.delivered(entityId)?.state == "off" }
+                val hideMissing = haHas(HaChange.SLIDER_UNKNOWN_VALUE)
+                sb.showHandle = on && (bri != null || !hideMissing)
                 val pct = bri?.let { brightnessPercent(it).toDouble() }
-                    ?: if (HaRelease.has(HaChange.SLIDER_UNKNOWN_VALUE, ctx.haConfig())) null else 1.0
+                    ?: if (hideMissing) null else 1.0
                 sb.scale = SliderScale(1.0, 100.0, 1.0, "%", pct, firstIndex = 1) { setBrightness(it.roundToInt()) }
-                when {
-                    !on -> sb.setValue(0f, active = false)
-                    bri != null -> {
-                        lastBrightness = bri
-                        sb.setValue(brightnessFraction(bri), active = true)
+                sb.setValue(bri?.let(::brightnessFraction) ?: 0f, active = bri != null || sb.showHandle)
+            }
+            featureBinders += ::bindBrightness
+            // An equal snapshot can confirm a local turn-on without delivering a normal state change.
+            renewingSubscription {
+                ctx.store.subscribeEqualSnapshot(entityId) { state ->
+                    if (state?.state == "on" && state.attributes["brightness"] == null) {
+                        ctx.main.post { bindBrightness(ctx.store[entityId]) }
                     }
-                    // An optimistic `on` before HA reports `brightness`: restore the last level, or hold
-                    // still until the real value lands, never flash to 100%.
-                    else -> sb.setValue(lastBrightness?.let { brightnessFraction(it) } ?: sb.value, active = true)
                 }
             }
             sb
