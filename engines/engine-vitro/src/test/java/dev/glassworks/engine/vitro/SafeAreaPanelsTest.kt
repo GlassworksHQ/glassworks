@@ -74,8 +74,6 @@ class SafeAreaPanelsTest {
     private fun row(p: RecorderPanelView) = bar(p).getChildAt(0)
     private fun main(p: RecorderPanelView) = p.getChildAt(1) as ViewGroup
 
-    private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
-
     @Test fun theTopAppBarSitsBelowTheTopInsetAndItsRowPastTheRightOne() {
         val p = panel(logbook = false)
         p.dispatchApplyWindowInsets(bars(0, 32, 40, 0))
