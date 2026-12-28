@@ -190,12 +190,16 @@ internal class IdleBlock(
         badges = emptyList(), sidebar = null, header = ViewHeader.NONE, footer = ViewFooter.NONE,
     )
 
-    private fun problem(view: ViewConfig): ViewProblem? = when {
-        view.strategy -> ViewProblem.GENERATED
-        CardRouter.followsAllEntities(view) -> ViewProblem.PICKS_ENTITIES
-        (CardRouter.tierCounts(view, IslandScripts.of(page.resourcesList))[CardTier.WEB_ISLAND] ?: 0) > 0 -> ViewProblem.NEEDS_WEB
-        needsFrontend(view) -> ViewProblem.NEEDS_WEB
-        else -> null
+    private fun problem(view: ViewConfig): ViewProblem? {
+        val scripts = IslandScripts.of(page.resourcesList)
+        return when {
+            view.strategy -> ViewProblem.GENERATED
+            CardRouter.followsAllEntities(view) -> ViewProblem.PICKS_ENTITIES
+            (CardRouter.tierCounts(view, scripts)[CardTier.WEB_ISLAND] ?: 0) > 0 -> ViewProblem.NEEDS_WEB
+            page.iconSetRoute(view, scripts).islands.isNotEmpty() -> ViewProblem.NEEDS_WEB
+            needsFrontend(view) -> ViewProblem.NEEDS_WEB
+            else -> null
+        }
     }
 
     /** The page keeps its answer by the config it asked about, and this one is new with each read: it would pile up (#4154). */
