@@ -53,8 +53,9 @@ object Licences {
         val page = Page(activity, T("panel.licenses.title"))
         page.rows(docs.map { it.label }, menu = true)
         page.list.setOnItemClickListener { _, _, index, _ ->
-            page.dismiss()
+            page.list.onItemClickListener = null
             showText(activity, docs[index])
+            page.dismiss()
         }
         page.open()
     }
@@ -89,6 +90,7 @@ object Licences {
         private val g = Glass(activity)
         private val narrow = activity.resources.configuration.screenWidthDp < 600
         private val title = g.heading(35f).apply {
+            ellipsize = android.text.TextUtils.TruncateAt.END
             text = name
             PaneTitle.heading(this)
             breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
@@ -106,9 +108,20 @@ object Licences {
             orientation = LinearLayout.VERTICAL
             val side = g.px(if (narrow) 20f else 36f)
             setPadding(side, side, side, 0)
-            addView(PageStage(activity, g, title, close).apply {
+            // PageStage fits a title on two lines. Leave a long document name room for more.
+            close.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
+            val room = resources.displayMetrics.widthPixels - 2 * side - close.measuredWidth - g.px(16f)
+            val head = if (title.paint.measureText(name) > 2 * room) {
+                title.textSize = 22f
+                LinearLayout(activity).apply {
+                    gravity = Gravity.CENTER_VERTICAL
+                    addView(title, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = g.px(16f) })
+                    addView(close)
+                }
+            } else PageStage(activity, g, title, close).apply {
                 shape = PageStage.Shape.of(resources.configuration.screenHeightDp.toFloat(), 0f, narrow)
-            }, LinearLayout.LayoutParams(-1, -2))
+            }
+            addView(head, LinearLayout.LayoutParams(-1, -2))
             addView(View(activity).apply { setBackgroundColor(Glass.BD) },
                 LinearLayout.LayoutParams(-1, 1).apply { topMargin = g.px(18f) })
             addView(list, LinearLayout.LayoutParams(-1, 0, 1f))

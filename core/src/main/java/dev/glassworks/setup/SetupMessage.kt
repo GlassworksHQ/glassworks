@@ -11,7 +11,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import dev.glassworks.platform.PaneTitle
 import dev.glassworks.settings.LitPage
 import dev.glassworks.theme.Themes
@@ -33,7 +32,10 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
     private val lamp = Uplight(context).apply { importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO }
     private val stack = PlateStack(context, 60f, 60f, 9f).apply {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
-        plates.forEachIndexed { i, plate -> plate.look.glassAt(1f - .24f * i) }
+        plates.forEachIndexed { i, plate ->
+            plate.look.line = 0f
+            plate.look.glassAt(1f - .24f * i)
+        }
     }
     private val art = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
@@ -108,7 +110,7 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         }
         button.minHeight = px(48)
         button.setPadding(px(22), px(10), px(22), px(10))
-        button.setOnClickListener { click() }
+        button.setOnClickListener { if (button.parent === buttons) click() }
         buttons.addView(button, row().apply { if (buttons.childCount > 0) marginStart = px(14) })
     }
 
@@ -127,7 +129,7 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
 
     fun update(progress: Float, color: Int? = null, detail: String = "") {
         level = progress
-        lamp.level(progress)
+        requestLayout()
         dot.visibility = if (color == null) GONE else VISIBLE
         if (color != null) (dot.background as android.graphics.drawable.GradientDrawable).setColor(color)
         status.text = detail
@@ -184,8 +186,8 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         val h = MeasureSpec.getSize(hSpec)
         val wide = w >= px(600) && w > h
         val scan = qr?.visibility == VISIBLE
-        val gutter = px(if (w < px(400)) 16 else 24)
-        val area = minOf(w - 2 * gutter, px(if (wide) 1200 else 520))
+        val gutter = px(if (w < px(400) || scan && !wide) 16 else 24)
+        val area = minOf(w - 2 * gutter, px(if (wide) 1200 else 520)).coerceAtLeast(1)
         val left = if (wide) area / 2 else area
         val align = if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL
         content.orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
@@ -195,8 +197,8 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
         body.gravity = align
         (viewport.layoutParams as LayoutParams).apply {
             width = area
-            topMargin = px(if (wide) 12 else 19)
-            bottomMargin = px(if (wide) 12 else 31)
+            topMargin = px(if (wide) 12 else 16)
+            bottomMargin = px(if (wide) 12 else 28)
         }
         art.layoutParams.width = left
         words.layoutParams.width = area - if (wide) left else 0
@@ -242,6 +244,7 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
             gap(title, if (compact) 7 else 10)
             gap(body, if (compact) 8 else 12)
             gap(state, if (compact) 8 else 12)
+            status.setLineSpacing(0f, if (compact) 1.08f else 1.16f)
             gap(buttons, if (compact) 12 else 22)
             title.textSize = when {
                 pass == 2 -> 21f
@@ -278,7 +281,8 @@ internal class SetupMessage(context: Context, private val qr: View? = null, mark
             minOf(if (wide) 660f else 460f, height * .9f / dp), 32f)
         val x = if (wide) viewport.left + art.width / 2f else width / 2f
         lamp.lamp(LitPage.wash(size, LampLight.GLASSWORKS, dp), x, height - 18 * dp, size.width * dp)
-        lamp.level(level)
+        // In a scrolling prompt even the last line can pass near the foot of the lamp.
+        lamp.level(if (content.height > viewport.height) minOf(level, .32f) else level)
     }
 
     private companion object {

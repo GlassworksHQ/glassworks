@@ -43,10 +43,9 @@ class ImprovOverlay(private val ctx: Context) {
     )
 
     private val wm = ctx.getSystemService(WindowManager::class.java)
-    private var root: FrameLayout? = null
+    private var root: Screen? = null
     private var attachedTo: ViewGroup? = null
-    private lateinit var icon: MarkGlyph
-    private lateinit var page: SetupMessage
+    private var model: Model? = null
 
     /** Activity to attach to when overlays aren't allowed (set by ImprovController). */
     var fallbackActivity: (() -> Activity?)? = null
@@ -56,16 +55,24 @@ class ImprovOverlay(private val ctx: Context) {
     fun show(m: Model) {
         val opening = root == null
         if (opening && !attach()) return
-        val current = page
-        icon.mark = m.mark
-        current.label.text = m.label
+        val screen = root ?: return
+        val current = screen.page
+        screen.icon.mark = m.mark
+        val last = model
+        model = m
+        if (current.label.text != m.label) current.label.text = m.label
         // A countdown tick must leave the button under the finger and TalkBack focus in place.
-        if (!opening && current.title.text == m.title && current.body.text == m.body) return
+        if (last != null && last.title == m.title && last.body == m.body && last.busy == m.busy &&
+            last.accent == m.accent && last.primary?.first == m.primary?.first && last.secondary?.first == m.secondary?.first) return
         current.title.text = m.title
         current.body.text = m.body
         current.buttons.removeAllViews()
-        m.secondary?.let { (t, a) -> current.action(t) { if (root != null && current === page) a() } }
-        m.primary?.let { (t, a) -> current.action(t, primary = m.accent != GREEN) { if (root != null && current === page) a() } }
+        m.secondary?.let { button ->
+            current.action(button.first) { if (root === screen) model?.secondary?.second?.invoke() }
+        }
+        m.primary?.let { button ->
+            current.action(button.first, primary = m.accent != GREEN) { if (root === screen) model?.primary?.second?.invoke() }
+        }
         when {
             m.busy -> current.update(.8f, AMBER)
             m.accent == GREEN -> current.update(1f, GREEN)
@@ -77,19 +84,20 @@ class ImprovOverlay(private val ctx: Context) {
     }
 
     fun flash() {
-        if (isShown) page.identify()
+        root?.page?.identify()
     }
 
     fun hide() {
         val r = root ?: return
         root = null
+        model = null
         val parent = attachedTo
         attachedTo = null
-        page.leave { runCatching { if (parent != null) parent.removeView(r) else wm.removeView(r) } }
+        r.page.leave { runCatching { if (parent != null) parent.removeView(r) else wm.removeView(r) } }
     }
 
     private fun attach(): Boolean {
-        val r = build()
+        val r = Screen(ctx)
         if (Settings.canDrawOverlays(ctx)) {
             val lp = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
@@ -118,22 +126,22 @@ class ImprovOverlay(private val ctx: Context) {
     }
 
     @Suppress("DEPRECATION")
-    private fun build(): FrameLayout {
-        val scrim = object : FrameLayout(ctx) {
-            override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
-                if (ev.actionMasked == MotionEvent.ACTION_DOWN) ctx.glassworks.screen.userActivity()
-                return super.dispatchTouchEvent(ev)
-            }
-        }
-        scrim.setBackgroundColor(BG)
-        scrim.isClickable = true // swallow touches meant for the dashboard underneath
-        scrim.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
-            View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+    private class Screen(ctx: Context) : FrameLayout(ctx) {
+        val icon = MarkGlyph(ctx)
+        val page = SetupMessage(ctx, mark = icon)
 
-        icon = MarkGlyph(ctx)
-        page = SetupMessage(ctx, mark = icon)
-        scrim.addView(page)
-        return scrim
+        init {
+            setBackgroundColor(BG)
+            isClickable = true
+            systemUiVisibility = SYSTEM_UI_FLAG_IMMERSIVE_STICKY or SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                SYSTEM_UI_FLAG_FULLSCREEN or SYSTEM_UI_FLAG_LAYOUT_STABLE
+            addView(page)
+        }
+
+        override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN) context.glassworks.screen.userActivity()
+            return super.dispatchTouchEvent(ev)
+        }
     }
 
     /** A still source mark. Busy and result colors belong only to the adjacent status dot. */

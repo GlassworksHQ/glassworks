@@ -119,7 +119,7 @@ class OwnScreenMockups {
                         val what = "$name $lang $w x $h density $dp scale $scale"
                         val scroll = views(root).filterIsInstance<ScrollView>().single()
                         val content = scroll.getChildAt(0)
-                        if (h >= 720 && (dp == 1f || scale == 1f) || dp == 1f && scale == 1f) {
+                        if ((h >= 720 && (dp == 1f || scale == 1f)) || (dp == 1f && scale == 1f)) {
                             check(content.height <= scroll.height) { "$what needs ${content.height} of ${scroll.height}" }
                         }
                         for (v in views(root).filter { it.isShown && it !== root }) {
@@ -130,6 +130,12 @@ class OwnScreenMockups {
                             if (v is TextView) {
                                 Mockup.assertFullText(v)
                                 if (v.isClickable) check(v.height >= 48 * dp)
+                                val start = v.text.indexOf(ADDRESS)
+                                if (start >= 0 && v.paint.measureText("$ADDRESS.") <= v.width) {
+                                    check(v.layout.getLineForOffset(start) == v.layout.getLineForOffset(start + ADDRESS.length - 1)) {
+                                        "$what split the address"
+                                    }
+                                }
                             }
                         }
                     }
