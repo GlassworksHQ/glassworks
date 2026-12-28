@@ -9,11 +9,13 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ScrollView
 import dev.glassworks.engine.vitro.cards.MoreInfoBody
 import dev.glassworks.engine.vitro.cards.MoreInfoMembersView
+import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -22,6 +24,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,12 +42,13 @@ class MoreInfoFirstStateTest {
     @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val main get() = shadowOf(Looper.getMainLooper())
-    private val climate = EntityState("climate.den", "heat", mapOf("supported_features" to 1, "temperature" to 21))
+    private val limits = mapOf("min_temp" to 7, "max_temp" to 35)
+    private val climate = EntityState("climate.den", "heat", limits + mapOf("supported_features" to 1, "temperature" to 21))
 
-    private inner class Dialog(version: String = "2026.12.0") {
+    private inner class Dialog(version: String = "2026.12.0", component: String = "logbook") {
         val store = EntityStore()
         private val session = testSession(store, haConfig = {
-            JSONObject().put("version", version).put("components", JSONArray().put("logbook"))
+            JSONObject().put("version", version).put("components", JSONArray().put(component))
         })
         val sheet = MoreInfoSheet(testContext(activity, session = session)) {}
         val body = ((sheet.surface as ViewGroup).getChildAt(1) as ScrollView).getChildAt(0) as MoreInfoBody
@@ -74,6 +78,7 @@ class MoreInfoFirstStateTest {
 
     private fun checkFirstState(state: EntityState, beforeFrame: Boolean = false, version: String = "2026.12.0", builds: Int = 1) {
         val late = Dialog(version)
+        assertNull("fixture must open natively", MoreInfoRoute.handOff(state.entityId, state, late.store, haConfig = { JSONObject().put("version", version) }))
         late.sheet.show(state.entityId)
         if (!beforeFrame) late.draw().recycle()
         late.store.putLocal(state)
@@ -99,12 +104,17 @@ class MoreInfoFirstStateTest {
         "humidity" to 45, "current_humidity" to 52, "supported_features" to 1, "mode" to "eco", "available_modes" to listOf("eco", "normal"),
     )))
     @Test fun waterHeater() = checkFirstState(EntityState("water_heater.tank", "eco", mapOf(
+        "min_temp" to 35, "max_temp" to 65,
         "supported_features" to 15, "temperature" to 50, "current_temperature" to 48, "operation_list" to listOf("off", "eco", "gas"),
     )))
-    @Test fun climateRange() = checkFirstState(EntityState("climate.den", "heat_cool", mapOf(
+    @Test fun climateRange() = checkFirstState(EntityState("climate.den", "heat_cool", limits + mapOf(
         "supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25,
     )))
-    @Test fun unavailableClimate() = checkFirstState(EntityState("climate.den", "unavailable", emptyMap()))
+    @Test fun unavailableClimate() = checkFirstState(EntityState("climate.den", "unavailable", limits))
+    @Test fun unavailableLight() = checkFirstState(EntityState("light.desk", "unavailable", mapOf("supported_color_modes" to listOf("rgb"))))
+    @Test fun unavailableFan() = checkFirstState(EntityState("fan.den", "unavailable", mapOf("supported_features" to 1)))
+    @Test fun unavailablePlayer() = checkFirstState(EntityState("media_player.den", "unavailable", mapOf("supported_features" to 152463)))
+    @Test fun unavailableCover() = checkFirstState(EntityState("cover.den", "unavailable", mapOf("supported_features" to 15)))
     @Test fun switchOnlyLight() = checkFirstState(EntityState("light.desk", "on", mapOf("supported_color_modes" to listOf("onoff"))))
     @Test fun colorLight() = checkFirstState(EntityState("light.desk", "on", mapOf(
         "brightness" to 125, "supported_color_modes" to listOf("rgb"), "color_mode" to "rgb", "rgb_color" to listOf(255, 120, 0),
@@ -116,6 +126,42 @@ class MoreInfoFirstStateTest {
     private val cover = EntityState("cover.den", "open", mapOf("supported_features" to 15, "current_position" to 60))
     @Test fun coverWithPosition() = checkFirstState(cover)
     @Test fun legacyCoverNeedsItsFeaturesAtMount() = checkFirstState(cover, version = "2026.11.0", builds = 2)
+
+    @Test fun changingFeaturesAfterTheFirstStateStillRebuilds() {
+        val dialog = Dialog()
+        dialog.sheet.show(cover.entityId)
+        dialog.store.putLocal(cover.copy(attributes = mapOf("supported_features" to 3)))
+        main.idle()
+        assertEquals(1, dialog.builds)
+        dialog.store.putLocal(cover)
+        main.idle()
+        assertEquals(2, dialog.builds)
+        dialog.sheet.dismiss()
+    }
+
+    @Test fun firstStateDuringHistory() = checkReturnToControls(details = false)
+    @Test fun firstStateDuringDetails() = checkReturnToControls(details = true)
+
+    private fun checkReturnToControls(details: Boolean) {
+        val dialog = Dialog(component = "history")
+        val sheet = dialog.sheet
+        sheet.show(climate.entityId, details = details)
+        if (!details) {
+            assertEquals(View.VISIBLE, sheet.historyTabButton.visibility)
+            sheet.historyTabButton.performClick()
+            assertTrue(sheet.isShowingHistory)
+        }
+        dialog.store.putLocal(climate)
+        main.idle()
+        val beforeBack = dialog.builds
+        sheet.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+        main.idle()
+        assertEquals("Back builds the controls", beforeBack + 1, dialog.builds)
+        dialog.store.putLocal(climate.copy(attributes = climate.attributes + ("temperature" to 22)))
+        main.idle()
+        assertEquals("a new target keeps those controls", beforeBack + 1, dialog.builds)
+        sheet.dismiss()
+    }
 
     @Test fun missingStateKeepsTheDialHiddenAndCloseIgnoresALateAnswer() {
         val dialog = Dialog()
