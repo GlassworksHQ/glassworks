@@ -20,12 +20,15 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.HaWeatherSvg
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.buildCard
 import dev.glassworks.engine.vitro.ui.releaseBuildListeners
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,7 +69,7 @@ class HeadingWeatherClimateInkTest {
                 styled = !styled
                 val css = if (!styled) "" else """
                     --primary-text-color: red; --secondary-text-color: blue; --disabled-color: lime;
-                    --amber-color: cyan; --state-climate-heat-color: magenta; --weather-icon-sun-color: orange;
+                    --amber-color: cyan; --red-color: yellow; --state-climate-heat-color: magenta; --weather-icon-sun-color: #ff8000;
                 """
                 checkNotNull(answer).invoke(":host { $css }")
                 shadowOf(Looper.getMainLooper()).idle()
@@ -98,6 +101,18 @@ class HeadingWeatherClimateInkTest {
         assertEquals(before, colors())
     }
 
+    @Test fun missingHeadingEntityFollowsTheErrorPalette() {
+        store.markSnapshot(emptySet())
+        probe("""{"type":"heading","heading":"Home","badges":[{"type":"entity","entity":"sensor.missing"}]}""") { root, toggle ->
+            val alert = root.all<MdiIconView>().single { it.icon == "mdi:alert-circle" }
+            val before = alert.tintColor
+            toggle()
+            assertEquals(Color.YELLOW, alert.tintColor)
+            toggle()
+            assertEquals(before, alert.tintColor)
+        }
+    }
+
     @Test fun headingButtonReadsStaticVariablesAndKeepsAnExplicitColor() {
         val raw = JSONObject("""{"type":"heading","heading":"Home",
             "badges":[{"type":"button","text":"Default"},{"type":"button","text":"Fixed","color":"#112233"}],
@@ -121,10 +136,27 @@ class HeadingWeatherClimateInkTest {
         val before = colors()
         toggle()
         assertEquals(listOf(Color.GREEN, Color.GREEN, Color.GREEN, Color.BLUE, Color.BLUE), colors())
-        assertTrue(icons.all { it.fallbackColor == Color.GREEN && it.themeVars["weather-icon-sun-color"] == "orange" })
+        fun sun(icon: WeatherIconView): Int {
+            val size = View.MeasureSpec.makeMeasureSpec(48, View.MeasureSpec.EXACTLY)
+            icon.measure(size, size)
+            icon.layout(0, 0, 48, 48)
+            val image = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888)
+            icon.draw(Canvas(image))
+            return image.getPixel(24, 24)
+        }
+        for (icon in icons) assertEquals(0xffff8000.toInt(), sun(icon))
         toggle()
         assertEquals(before, colors())
-        assertTrue(icons.none { it.themeVars["weather-icon-sun-color"] == "orange" })
+        for (icon in icons) assertEquals(0xfffdd93c.toInt(), sun(icon))
+    }
+
+    @Test fun weatherPicturesReuseRecentColorsAndReleaseOldTemplateAnswers() {
+        fun picture(n: Int) = checkNotNull(HaWeatherSvg.forCondition("sunny",
+            vars = mapOf("weather-icon-sun-color" to "#10" + n.toString(16).padStart(4, '0'))))
+        val first = picture(0)
+        assertSame(first, picture(0))
+        for (i in 1..70) picture(i)
+        assertNotSame(first, picture(0))
     }
 
     @Test fun thermostatColors() = climate("thermostat", "climate.room", "Room")
