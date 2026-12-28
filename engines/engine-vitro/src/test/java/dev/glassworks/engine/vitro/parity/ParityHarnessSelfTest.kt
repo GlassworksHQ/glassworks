@@ -778,6 +778,127 @@ class ParityHarnessSelfTest {
         }
     }
 
+    @Test
+    fun aFontJobAnEarlierTestLeftBehindDoesntHoldUpARender() {
+        // #4889: an earlier test whose WebFonts job posted its result to a dropped Robolectric looper leaves
+        // WebFonts.pending up by 1; the next parity render must still settle.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        val timeout = ParityRenderer.settleTimeoutMs
+        ParityRenderer.settleTimeoutMs = 1_500
+        count.incrementAndGet()
+        try {
+            tileRender()
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test
+    fun aFontJobStillInFlightWhenARenderStartsLandsBeforeItsFloorIsTaken() {
+        // #4889: a font job still on WebFonts' worker when the next render starts lands before that render takes its
+        // floor, rather than racing into the render's display/locale.
+        val realFetcher = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        val before = dev.glassworks.engine.vitro.fontWorkLeft()
+        val cache = java.nio.file.Files.createTempDirectory("parity-fonts-inflight").toFile()
+        dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ ->
+            Thread.sleep(300)
+            null
+        }
+        try {
+            dev.glassworks.engine.vitro.fonts.WebFonts.configure(
+                "http://192.0.2.10:8123",
+                listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/local/slow.css", "css")),
+                cache,
+            )
+            dev.glassworks.engine.vitro.fonts.WebFonts.lookup("SlowFace", 400, false)
+            val t0 = System.nanoTime()
+            tileRender()
+            assertTrue("the render waited for the in-flight font job to land", (System.nanoTime() - t0) / 1_000_000 >= 250)
+            assertEquals("no in-flight font job left after landing", before, dev.glassworks.engine.vitro.fonts.WebFonts.pending.get())
+        } finally {
+            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = realFetcher
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            dev.glassworks.engine.vitro.awaitWebFontJobs(before)
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aRenderStillFailsWhenItsOwnFontJobDoesNotFinish() {
+        // #4889: even with a leftover font count from an earlier test in place, a render's own unfinished font job
+        // still times out and reports only its own count.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        val release = java.util.concurrent.CountDownLatch(1)
+        val realFetcher = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
+        val timeout = ParityRenderer.settleTimeoutMs
+        val before = dev.glassworks.engine.vitro.fontWorkLeft()
+        ParityRenderer.settleTimeoutMs = 500
+        dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+        dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ ->
+            release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+            null
+        }
+        count.incrementAndGet()
+        try {
+            org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val root = java.nio.file.Files.createTempDirectory("parity").toFile()
+            val fontCase = ParityCase.parse(
+                "held-font",
+                JSONObject()
+                    .put("card", JSONObject().put("type", "tile").put("entity", "sensor.x"))
+                    .put("resources", org.json.JSONArray().put(JSONObject().put("type", "css").put("url", "${ParityCase.FIXTURE_PREFIX}fonts/held.css"))),
+            )
+            val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                ParityRenderer(activity, frame, root, null).render(fontCase, null)
+            }
+            val message = e.message.orEmpty()
+            assertTrue(message, "0 image, 1 font and 0 graph job(s) still pending" in message)
+            assertTrue(message, "; fonts: " in message)
+        } finally {
+            ParityRenderer.settleTimeoutMs = timeout
+            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = realFetcher
+            release.countDown()
+            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
+            dev.glassworks.engine.vitro.awaitWebFontJobs(before + 1)
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
+    @Test
+    fun aDrainThatGivesUpCountsOnlyItsOwnFontJobs() {
+        // A drain without a render first (A11yCorpusRetentionTest) ignores an earlier test's leftover font count, and
+        // still fails on a font job started after the renderer was constructed.
+        val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
+        val known = dev.glassworks.engine.vitro.fontJobsLost
+        count.incrementAndGet()
+        try {
+            val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+            val renderer = ParityRenderer(activity, frame, java.nio.file.Files.createTempDirectory("parity").toFile(), null)
+            renderer.drainPending(android.view.View(activity), 200)
+            count.incrementAndGet()
+            try {
+                val e = org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                    renderer.drainPending(android.view.View(activity), 200)
+                }
+                val message = e.message.orEmpty()
+                assertTrue(message, "0 image, 1 font and 0 graph job(s) still pending" in message)
+                assertTrue(message, "; fonts: " in message)
+            } finally {
+                count.decrementAndGet()
+            }
+        } finally {
+            count.decrementAndGet()
+            dev.glassworks.engine.vitro.fontJobsLost = known
+        }
+    }
+
     private fun tileRender(): VitroRender {
         org.robolectric.RuntimeEnvironment.setQualifiers(frame.qualifiers)
         val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
