@@ -120,6 +120,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
 
     override fun doFrame(frameTimeNanos: Long) {
         scheduled = false
+        if (!Motion.animatorsOn(context)) return sync()
         val now = SystemClock.uptimeMillis()
         if (!active || presence < 1f) {
             val delta = (now - lastFrame).coerceAtLeast(0)
@@ -163,7 +164,7 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
             letterSpacing = -0.032f
             breakStrategy = Layout.BREAK_STRATEGY_BALANCED
         }
-        private val detail = g.text(15f, look.mu).apply {
+        private val detail = g.text(18f, look.mu).apply {
             text = n.message
             gravity = Gravity.CENTER
             visibility = if (n.title.isEmpty() || n.message.isEmpty()) GONE else VISIBLE
@@ -248,7 +249,13 @@ internal class CriticalAlert(private val owner: NotificationOverlay, private val
             while (true) {
                 heading.typeface = Inter.typeface(context, 600, sp)
                 heading.textSize = sp
-                detail.textSize = if (small || sp <= 24f) 14f else 15f
+                val detailSp = when {
+                    small || sp <= 34f -> 14f
+                    sp < 48f -> 16f
+                    else -> 18f
+                }
+                detail.typeface = Inter.typeface(context, Inter.REGULAR, detailSp)
+                detail.textSize = detailSp
                 body.measure(exact(col), atMost(available))
                 if (sp <= 20f || (words.measuredHeight <= available && heading.lineCount <= 3)) break
                 sp = maxOf(20f, sp - 5f)

@@ -622,6 +622,51 @@ class NotificationOverlayTest {
 
     private val stage get() = views(overlay).filterIsInstance<OverlayStage>().single()
     private val dot get() = (Mockup.label(stage, "Critical").parent as ViewGroup).getChildAt(0)
+    private val announcement get() = views(stage).single { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
+
+    @Test fun aCriticalAlertClosesTheListAndKeepsItClosedUntilAnswered() {
+        center.handle("On the porch", "Parcel", "")
+        overlay.openList()
+        layout()
+        val listRow = shown("Do not disturb")
+        center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        assertFalse(overlay.listOpen)
+        assertFalse(listRow.isAttachedToWindow)
+        assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+        overlay.openList()
+        assertFalse(overlay.listOpen)
+        gesture(shown("Dismiss"))
+        assertEquals("Parcel", hub.state.list.single().notification.title)
+        overlay.openList()
+        assertTrue(overlay.listOpen)
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun turningOffAnimationsFinishesEntryAndStopsThePulse() {
+        center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+        layout()
+        try {
+            assertTrue(stage.content.alpha < 1f)
+            animationScale(0f)
+            pass(80)
+            assertEquals(1f, stage.content.alpha, 0f)
+            assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+            overlay.update(hub.state)
+            pass(350)
+            assertTrue(dot.alpha < 1f)
+            animationScale(0f)
+            pass(100)
+            assertEquals(1f, dot.alpha, 0f)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+        } finally { animationScale(1f) }
+    }
 
     @Test @Config(sdk = [23, 34])
     fun onlyTheDotPulsesAndItRestsInTheDark() {
@@ -665,7 +710,7 @@ class NotificationOverlayTest {
             repeat(2) {
                 center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
                 layout()
-                val words = views(stage).single { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
+                val words = announcement
                 assertEquals("Critical. Water leak. Under the sink", words.contentDescription)
                 assertEquals(1f, stage.content.alpha, 0f)
                 pass(500)

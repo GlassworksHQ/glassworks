@@ -199,6 +199,8 @@ class NotificationOverlay(
         val before = state
         state = s
         pictures.keys.retainAll(s.list.map { it.activity }.toSet())
+        // The sheet sits above the stage. Detach it before showing and announcing the alert.
+        if (listOpen && s.cards.any { it.notification.priority == Priority.CRITICAL }) return closeList()
         val onlyLive = before != s && drawnScreenOn == screenOn() && before.page == s.page && before.cards == s.cards &&
             before.doNotDisturb == s.doNotDisturb && before.list.filter { !it.isLive } == s.list.filter { !it.isLive }
         if (onlyLive) renderLive() else render()
@@ -216,6 +218,7 @@ class NotificationOverlay(
     val listOpen: Boolean get() = sheetLayer.childCount > 0
 
     fun openList() {
+        if (stage.active) return
         sheetLayer.removeAllViews()
         sheetLayer.addView(View(context).apply {
             setBackgroundColor(SCRIM)

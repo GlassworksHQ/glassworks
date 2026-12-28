@@ -35,7 +35,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
     private val listeners = ArrayList<() -> Unit>()
     private var seq = 0L
 
-    /** Whether Spark, the voice assistant's edge glow (or its orb), shows: every light here yields meanwhile. */
+    /** Every light here yields while the voice overlay is visible. */
     var sparkShowing = false
         private set
 
