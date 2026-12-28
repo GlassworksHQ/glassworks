@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
@@ -69,19 +70,30 @@ class SectionsReflowTest {
             for (cached in listOf(false, true)) {
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
                     val owner = buildDockedOwner(ctrl.get(), dash, 1280, 800, dock = "docked")
-                    if (cached) {
+                    fun visibleGrid() = all(owner).filterIsInstance<SectionsViewLayout>().single { it.isShown }
+                    val previous = if (cached) {
                         owner.renderView(1, forceRebuild = false)
                         settleDock(owner, 1280, 800)
+                        val frame = visibleGrid()
+                        val cards = all(frame).filterIsInstance<CardSurface>().toList()
+                        assertTrue(cards.isNotEmpty())
                         owner.renderView(0, forceRebuild = false)
                         settleDock(owner, 1280, 800)
-                    }
-                    fun columns() = all(owner).filterIsInstance<SectionsViewLayout>().single { it.isShown }.columnCount
-                    assertEquals(2, columns())
+                        frame to cards
+                    } else null
+                    assertEquals(2, visibleGrid().columnCount)
                     owner.sidebar.toggle()
                     owner.renderView(1, forceRebuild = false)
                     layout(owner, 1280, 800)
                     assertEquals(56, owner.sidebar.inset)
-                    assertEquals("first frame, cached=$cached", 3, columns())
+                    val shown = visibleGrid()
+                    assertEquals("first frame, cached=$cached", 3, shown.columnCount)
+                    previous?.let { (frame, cards) ->
+                        assertSame(frame, shown)
+                        val now = all(shown).filterIsInstance<CardSurface>().toList()
+                        assertEquals(cards.size, now.size)
+                        cards.forEachIndexed { i, card -> assertSame("cached card $i", card, now[i]) }
+                    }
                 }
             }
         } finally {
