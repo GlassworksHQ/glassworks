@@ -782,12 +782,14 @@ class BubbleStylesTest {
     }
 
     @Test fun inlinePopupSurfaceReachesAnInnerCardWithoutShellStyles() {
-        val inner = """{"type":"custom:bubble-card","card_type":"button","name":"Check","styles":".bubble-container { background: var(--bubble-pop-up-background-color, #ff0000) }"}"""
+        val inner = """{"type":"custom:bubble-card","card_type":"button","entity":"switch.fan","name":"Check","styles":".bubble-container { background: var(--bubble-pop-up-background-color, #ff0000) }"}"""
         val popUp = """{"type":"custom:bubble-card","card_type":"pop-up","hash":"#surface","name":"Colors","bg_color":"#006400","bg_opacity":50,"cards":[$inner]}"""
         val host = host(themes("bubble-pop-up-background-color" to "#0000ff"), popUp)
         host.popUps.follow(host.dashboard!!.views[0], "https://ha.example/lovelace/0#surface")
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
         val sheet = host.popUps.sheet!!
+        sheet.measure(View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        sheet.layout(0, 0, 800, 600)
         val card = all(sheet.scroller).filterIsInstance<BubbleCardView>().single()
         assertEquals(Color.argb(128, 0, 102, 0), fill(card.container()))
     }
