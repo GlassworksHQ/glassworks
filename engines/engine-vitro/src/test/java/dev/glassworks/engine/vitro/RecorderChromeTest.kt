@@ -160,9 +160,27 @@ class RecorderChromeTest {
         assertEquals(18f, filterBadge(ctx, 3).textSize, 0.01f)
     }
 
-    @Test fun activityTitleAlignsWithTheMenu() {
-        assertEquals(listOf(52), baselines("panel.logbook"))
+    // The default HA title uses a 56px line. Both toolbar labels use 1.25rem.
+    private fun checkRecorderBaselines(title: Int, chip: Int) {
+        val root = panel()
+        val labels = descendants(root).filterIsInstance<TextView>().toList()
+        fun check(label: TextView, baseline: Int) {
+            val bounds = Rect(0, 0, label.width, label.height)
+            root.offsetDescendantRectToMyCoords(label, bounds)
+            assertEquals(label.text.toString(), baseline, bounds.top + label.baseline)
+        }
+        check(labels.single { it.text.toString() == HaText.ui("panel.logbook") }, title)
+        check(labels.first { it.text.toString() == HaText.ui("ui.panel.logbook.sources") }, chip)
+        check(labels.single { " – " in it.text }, chip)
     }
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-213dpi")
+    fun titleAndChipsAtOneAndAThird() = checkRecorderBaselines(46, 117)
+
+    @Test fun activityTitleAlignsWithTheMenu() = checkRecorderBaselines(52, 132)
+
+    @Test @Config(qualifiers = "w1080dp-h720dp-420dpi")
+    fun titleAndChipsAtTwoAndFiveEighths() = checkRecorderBaselines(90, 229)
 
     @Test @Config(qualifiers = "w1080dp-h720dp-xhdpi")
     fun aTwoPixelRuleMovesTheAppBarContentUpOnePixel() {
