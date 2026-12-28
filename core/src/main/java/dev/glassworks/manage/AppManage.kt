@@ -296,7 +296,7 @@ open class AppManage(
                     manageText("manage.about.source") to "github.com/GlassworksHQ/glassworks",
                 ),
                 legacy = runtime.engine.lockedDown,
-                theme = prefs.overlayPick.theme,
+                theme = prefs.ownTheme,
                 aspect = app.resources.displayMetrics.let { if (it.heightPixels > 0) it.widthPixels / it.heightPixels.toFloat() else PanelStatus.WIDE },
             )
         }

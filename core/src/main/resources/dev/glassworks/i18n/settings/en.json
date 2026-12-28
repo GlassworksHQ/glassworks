@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Pick your own colors. Changing one switches to Custom, and text adjusts automatically to stay readable.",
   "settings.appearance.dark": "Custom theme, dark",
   "settings.appearance.darkName": "{name}, dark",
-  "settings.appearance.default": "Default",
   "settings.appearance.follow": "Follow Home Assistant's dark mode",
   "settings.appearance.glow": "Edge glow",
   "settings.appearance.glowHint": "Light runs along the screen's edge for voice and timers. The dashboard stays in view.",

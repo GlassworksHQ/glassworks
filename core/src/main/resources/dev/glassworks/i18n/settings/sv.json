@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Välj egna färger. Om du ändrar en byts temat till Anpassat, och texten anpassas automatiskt så att den förblir läsbar.",
   "settings.appearance.dark": "Anpassat tema, mörkt",
   "settings.appearance.darkName": "{name}, mörkt",
-  "settings.appearance.default": "Standard",
   "settings.appearance.follow": "Följ Home Assistants mörka läge",
   "settings.appearance.glow": "Kantsken",
   "settings.appearance.glowHint": "Ljus löper längs skärmens kant för röst och timrar. Instrumentpanelen syns hela tiden.",

@@ -57,7 +57,12 @@ internal class LampThemes(
             // The panel's screens are always night: the dark one's lights, whichever variant is picked.
             val dark = variants.firstOrNull { it.second.dark } ?: variants.first()
             val pale = variants.firstOrNull { !it.second.dark } ?: dark
-            Theme(name, said(dark.second), LampLight.of(dark.second.a, dark.second.b), dark.first, pale.first)
+            val light = if (dark.second.auto) {
+                LampLight.forOverlay(dev.glassworks.theme.Themes.Palette(dark.second.a, dark.second.b, dev.glassworks.theme.Themes.GLASSWORKS.dark.ground))
+            } else {
+                LampLight.of(dark.second.a, dark.second.b)
+            }
+            Theme(name, said(dark.second), light, dark.first, pale.first)
         }
         val picked = all.firstOrNull { it.first == value }?.second
         return Shown(themes, themes.indexOfFirst { value == it.darkId || value == it.lightId }, picked?.dark != false, picked?.auto == true || decided(), chosen())

@@ -36,6 +36,27 @@ class SetupLightTest {
         assertEquals("one that glows is enough", 0xFF2DD4BF.toInt(), SetupLight.of("#222", "#2dd4bf")!!.a)
     }
 
+    /** For overlays, white/gray homes become a soft neutral white lamp (not sky and violet), while setup keeps null. */
+    @Test fun overlayLampFallsBackToNeutralWhiteOnGrayHomesAndGuardsOppositeHues() {
+        val gray = dev.glassworks.theme.Themes.Palette(0xffe4e4e7.toInt(), 0xffa1a1aa.toInt(), 0xff101012.toInt())
+        assertNull("setup itself stays null", SetupLight.of("#e4e4e7", "#a1a1aa"))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(gray))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(dev.glassworks.theme.Themes.HA_NEUTRAL_DARK))
+        assertEquals(LampLight.NEUTRAL, LampLight.forOverlay(dev.glassworks.theme.Themes.HA_NEUTRAL_LIGHT))
+
+        // HA blue + orange: stays in blue family, no mud
+        val haDark = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val haLamp = LampLight.forOverlay(haDark)
+        assertEquals(1f, haLamp.gain, 0.001f)
+        assertTrue("blue stays blue", Math.abs(UplightMath.hue(haLamp.a) - UplightMath.hue(haLamp.b)) < 35f)
+
+        // Identical primary and accent (Lake House amber): deepens upper lobe
+        val lake = dev.glassworks.theme.Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
+        val lakeLamp = LampLight.forOverlay(lake)
+        assertEquals(1f, lakeLamp.gain, 0.001f)
+        assertTrue("upper lobe deepens", lakeLamp.b != lakeLamp.a)
+    }
+
     private fun hsv(c: Int) = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }
 
     /** Two colors that are far apart make no mud between them, and two that are near mix as ever. */

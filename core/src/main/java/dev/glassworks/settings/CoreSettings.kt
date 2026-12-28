@@ -606,11 +606,11 @@ class CoreSettings(
         THEME_TITLE,
         // A saved custom theme (#691's Custom themes) is one more lamp, and shows as picked when it is.
         value = { prefs.overlayPick.id },
-        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is one once the
-        // dashboard has shown its colors: one orb, light or dark as HA is.
+        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is always one
+        // too (neutral gray until the dashboard sends its colors): one lamp, light or dark as HA is.
         options = {
             val custom = custom()
-            val ha = prefs.haTheme
+            val ha = prefs.overlayHaTheme
             Themes.options(custom, ha).map { (id, _) ->
                 val pick = Themes.pick(id, custom, ha)
                 val name = themeName(pick.theme)
@@ -622,9 +622,9 @@ class CoreSettings(
             }
         },
         swatch = { id ->
-            val p = Themes.pick(id, custom(), prefs.haTheme)
+            val p = Themes.pick(id, custom(), prefs.overlayHaTheme)
             val ha = p.theme.id == Themes.HA
-            val note = when { p.theme === Themes.GLASSWORKS -> settingsText("settings.appearance.default"); ha -> HA_THEME_NOTE; else -> "" }
+            val note = if (ha) HA_THEME_NOTE else ""
             SettingsItem.Swatch(themeName(p.theme), note, p.dark, p.palette.a, p.palette.b, p.palette.ground, auto = ha)
         },
     ) { v, done ->

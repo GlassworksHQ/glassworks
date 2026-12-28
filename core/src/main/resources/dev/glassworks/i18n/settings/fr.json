@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Choisis tes couleurs. Dès que tu en changes une, le thème passe en mode Personnalisé. Le texte s’adapte automatiquement pour rester lisible.",
   "settings.appearance.dark": "Thème personnalisé, sombre",
   "settings.appearance.darkName": "{name}, sombre",
-  "settings.appearance.default": "Par défaut",
   "settings.appearance.follow": "Suivre le mode sombre de Home Assistant",
   "settings.appearance.glow": "Halo en bordure",
   "settings.appearance.glowHint": "Une lueur parcourt les bords de l’écran pour les commandes vocales et les minuteurs. Le tableau de bord reste visible.",

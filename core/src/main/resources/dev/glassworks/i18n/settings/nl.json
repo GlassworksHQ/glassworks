@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Kies je eigen kleuren. Als je er een wijzigt, schakelt het naar Aangepast, en tekst past zich automatisch aan zodat hij leesbaar blijft.",
   "settings.appearance.dark": "Aangepast thema, donker",
   "settings.appearance.darkName": "{name}, donker",
-  "settings.appearance.default": "Standaard",
   "settings.appearance.follow": "Donkere modus van Home Assistant volgen",
   "settings.appearance.glow": "Randgloed",
   "settings.appearance.glowHint": "Licht loopt langs de rand van het scherm voor spraak en timers. Het dashboard blijft in beeld.",

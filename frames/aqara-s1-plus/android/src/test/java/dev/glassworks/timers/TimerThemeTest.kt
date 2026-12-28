@@ -109,14 +109,19 @@ class TimerThemeTest {
         assertEquals(Themes.DUSK.dark, pills(t).single().look.palette)
     }
 
-    @Test fun theDefaultIsGlassworksDark() {
+    @Test fun theDefaultMatchesHomeAssistantAndUsesNeutralGrayBeforeColorsArrive() {
         val app = RuntimeEnvironment.getApplication()
         assertFalse(app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
-        assertEquals("glassworks/dark", KioskPrefs(app).overlayTheme)
+        assertEquals(Themes.HA_PICK, KioskPrefs(app).overlayTheme)
         val t = overlay()
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true)))
         t.refresh()
-        assertEquals(Themes.GLASSWORKS.dark, pills(t).single().look.palette)
+        assertEquals(Themes.HA_NEUTRAL_DARK, pills(t).single().look.palette)
+        val lake = Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
+        KioskPrefs(app).haColors = lake
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(lake, pills(t).single().look.palette)
+        assertFalse("matching HA by default never writes overlay_theme", app.getSharedPreferences("kiosk", 0).contains("overlay_theme"))
     }
 
     @Test fun glassTintsFromTheThemesGroundInsteadOfNeutralGray() {

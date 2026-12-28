@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Wybierz własne kolory. Zmiana któregoś przełącza na Własny, a tekst dopasowuje się sam, żeby był czytelny.",
   "settings.appearance.dark": "Własny motyw, ciemny",
   "settings.appearance.darkName": "{name}, ciemny",
-  "settings.appearance.default": "Domyślny",
   "settings.appearance.follow": "Tryb ciemny jak w Home Assistant",
   "settings.appearance.glow": "Poświata krawędzi",
   "settings.appearance.glowHint": "Przy głosie i minutnikach wzdłuż krawędzi ekranu biegnie światło. Dashboard pozostaje widoczny.",

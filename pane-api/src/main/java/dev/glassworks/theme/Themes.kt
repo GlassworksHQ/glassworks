@@ -58,6 +58,13 @@ object Themes {
     /** Home Assistant's theme from the palette its dashboard shows now. */
     fun ha(p: Palette) = Theme(HA, "Home Assistant", p, p)
 
+    /** Neutral gray palettes for overlays before Home Assistant has sent its colors. */
+    val HA_NEUTRAL_DARK = Palette(0xffe4e4e7.toInt(), 0xffa1a1aa.toInt(), 0xff101012.toInt())
+    val HA_NEUTRAL_LIGHT = Palette(0xff52525b.toInt(), 0xffa1a1aa.toInt(), 0xfffafafa.toInt())
+
+    /** Home Assistant's theme before the dashboard has sent its colors: neutral gray in [dark] mode, never sky and violet. */
+    fun haNeutral(dark: Boolean = true): Theme = ha(if (dark) HA_NEUTRAL_DARK else HA_NEUTRAL_LIGHT)
+
     /** The custom theme's id: its palettes are the ones someone picked ([custom], [encode]). */
     const val CUSTOM = "custom"
 

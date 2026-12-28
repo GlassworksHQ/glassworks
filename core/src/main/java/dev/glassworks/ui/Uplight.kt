@@ -42,7 +42,7 @@ import kotlin.math.sqrt
  * The two colors of a lamp: [a] at its foot, [b] as the light climbs. A theme's lights ([of]), Glassworks' sky and violet by
  * default. Everything between them and the pale core is mixed from the two. Pure.
  */
-data class LampLight(val a: Int, val b: Int) {
+data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
     /** [a] towards white: 0 is the color itself. */
     fun paleA(k: Float) = Themes.mix(a, WHITE, k)
     fun paleB(k: Float) = Themes.mix(b, WHITE, k)
@@ -54,6 +54,8 @@ data class LampLight(val a: Int, val b: Int) {
         private const val WHITE = 0xffffffff.toInt()
         private val NIGHT = Themes.GLASSWORKS.dark.ground
         val GLASSWORKS = LampLight(Themes.GLASSWORKS.dark.a, Themes.GLASSWORKS.dark.b)
+        /** Soft neutral white light for overlays on white or gray homes, and before the home has sent its colors. */
+        val NEUTRAL = LampLight(0xffd8dce4.toInt(), 0xff949aa6.toInt(), gain = 0.72f)
 
         /**
          * A picked theme's lights. The panel's own screens are always night, so a light variant gives its dark one's, and a
@@ -65,6 +67,28 @@ data class LampLight(val a: Int, val b: Int) {
         fun of(a: Int, b: Int): LampLight {
             val night = Themes.Palette(a, b, NIGHT)
             return LampLight(night.readable(night.a), night.readable(night.b))
+        }
+
+        /**
+         * An overlay's lamp for [palette]: uses the home's colors when either can glow ([SetupLight.fromColors]),
+         * guards against opposite-hue mud (blue + orange) and identical colors (deepening the climb), and turns
+         * white or gray homes into [NEUTRAL] instead of sky and violet. Setup itself keeps [SetupLight.of].
+         */
+        fun forOverlay(palette: Themes.Palette): LampLight {
+            val sl = SetupLight.fromColors(palette.a, palette.b) ?: return NEUTRAL
+            fun lit(c: Int): Int {
+                val glows = UplightMath.asLight(c) ?: return c
+                return if (glows == c) c else Themes.mix(glows, c, 0.55f)
+            }
+            val first = OverlayLook.readableOn(lit(sl.a), palette.ground, 3.0)
+            val secondRaw = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
+            val gap = abs(UplightMath.hue(first) - UplightMath.hue(secondRaw)).let { min(it, 360f - it) }
+            val second = when {
+                gap > 70f -> UplightMath.deepened(Themes.mix(first, sl.middle, 0.45f), 1.45)
+                gap < 8f && abs(((first shr 16) and 0xff) - ((secondRaw shr 16) and 0xff)) < 6 -> UplightMath.deepened(first, 1.35)
+                else -> secondRaw
+            }
+            return LampLight(first, second)
         }
     }
 }
@@ -227,8 +251,8 @@ class Uplight(context: Context) : View(context) {
     }
 
     private class SlitLook(val light: LampLight, val forWash: Boolean) {
-        val haloA = halo(light.a, if (forWash) 52 else 120)
-        val haloB = halo(light.b, if (forWash) 48 else 120)
+        val haloA = halo(light.a, ((if (forWash) 52 else 120) * light.gain).roundToInt())
+        val haloB = halo(light.b, ((if (forWash) 48 else 120) * light.gain).roundToInt())
         val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
@@ -389,7 +413,8 @@ class Uplight(context: Context) : View(context) {
 
     /** The colors for rings and rims, including while the home's colors spread across the glass. */
     val colorNow: LampLight get() = front?.let {
-        LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress))
+        LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress),
+            it.from.gain + (color.gain - it.from.gain) * it.progress)
     } ?: color
 
     private var wash: UplightMath.Wash? = null
@@ -914,7 +939,8 @@ class Uplight(context: Context) : View(context) {
                 toAlpha <= 0 -> drawBar(c, t, from, level)
                 fromAlpha <= 0 -> drawBar(c, t, to, level)
                 translucent() -> {
-                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p),
+                        from.light.gain + (to.light.gain - from.light.gain) * p)
                     val look = barLook?.takeIf { it.light == mixed } ?: BarLook(mixed).also { barLook = it }
                     drawBar(c, t, look, level)
                 }
@@ -993,7 +1019,8 @@ class Uplight(context: Context) : View(context) {
                 toAlpha <= 0 -> from
                 fromAlpha <= 0 -> to
                 else -> {
-                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p),
+                        from.light.gain + (to.light.gain - from.light.gain) * p)
                     slitLook?.takeIf { it.light == mixed && it.forWash } ?: SlitLook(mixed, forWash = true).also { slitLook = it }
                 }
             }

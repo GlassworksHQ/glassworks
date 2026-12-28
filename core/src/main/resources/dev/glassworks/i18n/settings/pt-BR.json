@@ -9,7 +9,6 @@
   "settings.appearance.customHint": "Escolha suas cores. Ao alterar uma delas, o tema muda para Personalizado e o texto se ajusta automaticamente para facilitar a leitura.",
   "settings.appearance.dark": "Tema personalizado, escuro",
   "settings.appearance.darkName": "{name}, escuro",
-  "settings.appearance.default": "Padrão",
   "settings.appearance.follow": "Seguir o modo escuro do Home Assistant",
   "settings.appearance.glow": "Brilho nas bordas",
   "settings.appearance.glowHint": "Uma luz percorre a borda da tela durante interações por voz e ao usar temporizadores. O dashboard continua visível.",
