@@ -114,6 +114,7 @@
   "explain.said.earlierApps": "Esta tentativa não gravou nada, mas os apps do seu painel foram alterados antes.",
   "explain.said.unsure": "Esta tentativa não gravou nada. O Kiln não consegue saber se uma tentativa anterior nesta aba alterou seu painel.",
   "explain.said.nothing": "Não se preocupe, nada foi gravado no seu painel.",
+  "explain.said.putBack": "Não se preocupe, o Kiln desfez a única mudança que fez, então seu painel está exatamente como estava.",
   "explain.fix.thenUndo": "{fix} Em seguida, use Desfazer com seu backup.",
   "explain.fix.undo": "Coloque o painel novamente no modo de recuperação e use Desfazer com o backup salvo neste navegador ou no arquivo ZIP.",
   "explain.fix.installed": "Desconecte o painel, reconecte-o e escolha Concluir a configuração.",

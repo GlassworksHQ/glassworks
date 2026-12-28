@@ -5,7 +5,7 @@
 // The ramdisk as a cpio "newc" archive (cpio(5), the kernel's early-userspace buffer format):
 // a map from name to entry, read leniently and written in one canonical form.
 
-export const S_IFMT = 0o170000, S_IFREG = 0o100000, S_IFDIR = 0o040000;
+export const S_IFMT = 0o170000, S_IFREG = 0o100000, S_IFDIR = 0o040000, S_IFLNK = 0o120000;
 
 export interface CpioEntry {
   /** Full st_mode: file type and permissions. */

@@ -12,20 +12,14 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
-import dev.glassworks.engine.vitro.cardActionUrl
 import dev.glassworks.engine.vitro.compat.CompatWarmup
+import dev.glassworks.engine.vitro.compat.IslandScripts
+import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.DashboardConfig
-import dev.glassworks.engine.vitro.model.HomeDashboardStrategy
-import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.model.LovelaceResource
-import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.navigationPath
 import dev.glassworks.engine.vitro.panels.nativePanel
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
-import org.json.JSONArray
-import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -66,9 +60,11 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val openVersion: Int,
         val order: List<Candidate>,
         val tierByIndex: Map<Int, Int>,
-        /** Populated lazily per view index so dashboards with many views only inspect what the budget needs. */
-        val staticEligible: HashMap<Int, Boolean> = HashMap(),
-    )
+    ) {
+        val icons = IconSets.routingSnapshot
+        /** An absent index has not been checked yet. A null route rules it out for this plan. */
+        val routes = HashMap<Int, IconSetRoute?>()
+    }
 
     /** Device memory source; tests replace it to exercise headroom and low-memory paths deterministically. */
     internal var memoryInfo: () -> MemorySnapshot = ::readMemoryInfo
@@ -351,8 +347,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     /** True when every view already evaluated as statically eligible in [plan] is built and finished (and no view remains unexamined). */
     private fun isPlanSatisfied(plan: PlanCache): Boolean =
         plan.order.all { c ->
-            val ok = plan.staticEligible[c.index] ?: return false
-            !ok || (c.index in owner.viewCache && c.index !in owner.viewCache.unfinished)
+            if (c.index !in plan.routes) return false
+            plan.routes[c.index] == null || (c.index in owner.viewCache && c.index !in owner.viewCache.unfinished)
         }
 
     private fun canScheduleNow(allowActiveOffscreen: Boolean = false): Boolean {
@@ -444,6 +440,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
     ) {
         if (!canScheduleNow()) return
         if (owner.dashboard !== cfg || planCache !== plan) return
+        if (!matches(plan, cfg)) return scheduleLater(IDLE_DELAY_MS)
         if (isTemporarilyBlocked()) {
             scheduleLater(IDLE_DELAY_MS)
             return
@@ -475,7 +472,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
             i++
             if (!hasRoom && c.tier >= worstPreparedTier) break
             if (c.index in owner.viewCache) continue
-            val wasCached = c.index in plan.staticEligible
+            val wasCached = c.index in plan.routes
             val ok = isStaticallyEligible(plan, cfg, c.index)
             if (!wasCached) evaluated = true
             val viewCfg = if (ok) cfg.views.getOrNull(c.index) else null
@@ -544,6 +541,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         pendingBuildIndex = -1
         if (!canScheduleNow()) return
         if (owner.dashboard !== cfg || planCache !== plan || target.index in owner.viewCache) return
+        if (!matches(plan, cfg)) return scheduleLater(IDLE_DELAY_MS)
         if (isTemporarilyBlocked()) {
             scheduleLater(IDLE_DELAY_MS)
             return
@@ -558,7 +556,8 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         val timing = onTiming
         val buildT0 = if (timing != null) System.nanoTime() else 0L
         if (owner.viewCache.preparedViews.isEmpty()) preparedUserId = plan.userId
-        val built = owner.buildView(target.index, viewCfg, theme, sliceAll = true) ?: return
+        val route = plan.routes[target.index] ?: return
+        val built = owner.buildView(target.index, viewCfg, theme, iconWeb = route.islands, sliceAll = true) ?: return
         if (timing != null) timing("buildView", target.index, System.nanoTime() - buildT0)
         owner.viewCache.preparedBytes[target.index] = estimateTreeBytes(target.index)
         val unfinished = owner.viewCache.unfinished[target.index]
@@ -610,6 +609,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         cache.dashboard === cfg &&
             cache.currentIndex == owner.currentViewIndex &&
             cache.resources === owner.resourcesList &&
+            cache.icons === IconSets.routingSnapshot &&
             cache.userId == owner.currentUserId() &&
             cache.dark == owner.darkMode &&
             cache.userTheme == owner.userThemeName &&
@@ -647,7 +647,7 @@ internal class IdleViewPreparer(private val owner: VitroView) {
 
         // Tier 0: direct navigate targets from the shown view (most opened first, then reading order).
         if (shown != null) {
-            val linked = linkedViewIndices(cfg, shown)
+            val linked = owner.linkedViewIndices(cfg, shown)
                 .filter { it !in seen }
                 .sortedByDescending { openCount(cfg, it) }
             for (idx in linked) {
@@ -683,77 +683,20 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         return openCounts[owner.viewCache.viewKey(view)] ?: 0
     }
 
-    private fun isStaticallyEligible(plan: PlanCache, cfg: DashboardConfig, index: Int): Boolean =
-        plan.staticEligible.getOrPut(index) { computeStaticEligible(cfg, index) }
-
-    private fun computeStaticEligible(cfg: DashboardConfig, index: Int): Boolean {
-        if (index == owner.currentViewIndex) return false
-        val viewCfg = cfg.views.getOrNull(index) ?: return false
-        if (viewCfg.type == "panel" || viewCfg.layoutCardType != null) return false
-        if (!viewCfg.visibleTo(owner.currentUserId())) return false
-        if (owner.onWebView != null && owner.fallbackDecision(viewCfg, icons = true) != null) return false
-        if (hasWebCards(viewCfg)) return false
-        return true
+    private fun isStaticallyEligible(plan: PlanCache, cfg: DashboardConfig, index: Int): Boolean {
+        if (index !in plan.routes) plan.routes[index] = eligibleRoute(cfg, index)
+        return plan.routes[index] != null
     }
 
-    private fun hasWebCards(viewCfg: ViewConfig): Boolean {
-        val verdict = owner.islands.scriptVerdict(viewCfg, owner.resourcesList)
-        return verdict.islands > 0 || owner.bubbleWebCards(viewCfg, verdict.bubbles).isNotEmpty()
-    }
-
-    private fun linkedViewIndices(cfg: DashboardConfig, shown: ViewConfig): List<Int> {
-        val rawPaths = LinkedHashSet<String>()
-        fun walk(node: Any?) {
-            when (node) {
-                is JSONObject -> {
-                    val action = node.text("action")
-                    if (action == "navigate") {
-                        node.text("navigation_path")?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
-                    } else if (node.text("type") == "area") {
-                        val tap = node.optJSONObject("tap_action")?.text("action")
-                        if (tap.isNullOrEmpty() || tap == "navigate") {
-                            node.text("navigation_path")?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
-                        }
-                    }
-                    val keys = node.keys()
-                    while (keys.hasNext()) walk(node.opt(keys.next()))
-                }
-                is JSONArray -> {
-                    for (i in 0 until node.length()) walk(node.opt(i))
-                }
-            }
-        }
-        shown.header.card?.let { walk(it.raw) }
-        shown.badges.forEach { walk(it.raw) }
-        CardRouter.viewRoots(shown).forEach { walk(it.card.raw) }
-        shown.footer.card?.let { walk(it.raw) }
-        if (shown.subview) shown.backPath?.takeIf { it.isNotBlank() }?.let { rawPaths += it }
-
-        val pageUrl = owner.session?.pageUrl?.invoke()
-        val result = LinkedHashSet<Int>()
-        for (raw in rawPaths) {
-            val resolved = navigationPath(raw, pageUrl) ?: continue
-            if ('#' in resolved || '?' in resolved) continue
-            val idx = sameDashboardViewIndex(cfg, resolved, pageUrl) ?: continue
-            result += idx
-        }
-        return result.toList()
-    }
-
-    private fun sameDashboardViewIndex(cfg: DashboardConfig, resolved: String, pageUrl: String?): Int? {
-        val origin = owner.haOrigin() ?: owner.session?.haBase ?: return null
-        val targetUrl = cardActionUrl(origin, resolved) ?: return null
-        if (!LovelaceParser.isDashboardUrl(targetUrl)) return null
-        if (HomeDashboardStrategy.webOnly(targetUrl, owner.session?.haConfig?.invoke())) return null
-        val (targetDash, targetViewPath) = LovelaceParser.parseRoute(targetUrl)
-        val currentDash = if (owner.dashboardRoot() != null) owner.drawnDashboard()
-        else pageUrl?.let { LovelaceParser.parseRoute(it).first } ?: owner.drawnDashboard()
-        if (targetDash != currentDash) return null
-        val userId = owner.currentUserId()
-        val index = cfg.viewIndex(targetViewPath, userId)
-        val viewCfg = cfg.views.getOrNull(index) ?: return null
-        if (!viewCfg.visibleTo(userId)) return null
-        return index
+    private fun eligibleRoute(cfg: DashboardConfig, index: Int): IconSetRoute? {
+        if (index == owner.currentViewIndex) return null
+        val view = cfg.views.getOrNull(index) ?: return null
+        if (view.type == "panel" || view.layoutCardType != null || !view.visibleTo(owner.currentUserId())) return null
+        val route = owner.iconSetRoute(view, IslandScripts.of(owner.resourcesList))
+        if (owner.onWebView != null && owner.fallbackDecision(view, iconRoute = route, builtIcons = route.islands) != null) return null
+        val verdict = owner.islands.scriptVerdict(view, owner.resourcesList)
+        if (verdict.islands > 0 || route.islands.isNotEmpty() || owner.bubbleWebCards(view, verdict.bubbles).isNotEmpty()) return null
+        return route
     }
 
     private fun readMemoryInfo(): MemorySnapshot {

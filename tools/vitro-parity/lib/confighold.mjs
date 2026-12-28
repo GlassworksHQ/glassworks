@@ -46,6 +46,7 @@ export function brokenHoldFailure(holds) {
 
 /** Whether HA's page went on without its texts: [dump] is the web dump. Not for a broken hook, which fails the run. */
 export function textsMissing(dump) {
+  if (dump?.missingStrategyText) return true;
   const hold = dump?.configHold;
   return !!hold && hold.timedOut === true && !hold.broken;
 }

@@ -42,7 +42,8 @@ internal class BubbleSubButtons(
         fun of(raw: JSONObject): BubbleSubButtons? {
             val given = raw.opt("sub_button")
             val sections = given as? JSONObject
-            val main = items(given as? JSONArray ?: sections?.optJSONArray("main"))
+            // cards/sub-buttons/index.js clears main (including a legacy array) before numbering and updating.
+            val main = if (raw.opt("card_type") == "sub-buttons") emptyList() else items(given as? JSONArray ?: sections?.optJSONArray("main"))
             val bottom = items(sections?.optJSONArray("bottom"))
             if (main.isEmpty() && bottom.isEmpty()) return null
             val indices = numberButtons(main, bottom)

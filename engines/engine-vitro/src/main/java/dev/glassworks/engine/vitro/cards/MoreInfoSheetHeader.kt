@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -21,8 +22,6 @@ import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.ui.Inter
@@ -263,8 +262,16 @@ internal class MoreInfoSheetHeader(
         val crumbWeight = moreInfoBreadcrumbWeight(user)
         if (crumbWeight != breadcrumbWeight) {
             breadcrumbWeight = crumbWeight
-            breadcrumbView.cssTypeface = VitroFonts.typeface(ctx.context, crumbWeight, 14f)
+            breadcrumbView.pageFont(ctx, crumbWeight)
         }
+    }
+
+    /** Re-reads web fonts for the header lines once a late web font arrives (#3493). */
+    fun refreshFonts(footer: ViewGroup, detail: LogbookDetailView?) {
+        if (footer.childCount > 0) refreshMoreInfoFontsInPlace(ctx, footer)
+        if (detail != null) refreshMoreInfoFontsInPlace(ctx, detail)
+        breadcrumbView.pageFont(ctx, breadcrumbWeight)
+        titleView.pageFont(ctx, Inter.MEDIUM)
     }
 
     private fun iconButton(icon: MdiIconView, name: String): FrameLayout = FrameLayout(ctx.context).apply {

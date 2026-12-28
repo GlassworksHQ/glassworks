@@ -354,6 +354,7 @@ class VitroView(
      * uses it, so the arrow and the host's back key walk the same history. Null on a view with no page.
      */
     var pageBack: (() -> Boolean)? = null
+    internal var hasPageBack: () -> Boolean = { false }
 
     /** The dashboard's root path on its Home Assistant (`/wall-test`, HA's `route.prefix`): [subviewBack]'s fallback. */
     var dashboardRoot: () -> String? = { null }
@@ -394,7 +395,8 @@ class VitroView(
      */
     internal fun cardContext(theme: ResolvedTheme, viewIndex: Int, viewType: String? = null): VitroCardContext? {
         val s = session ?: return null
-        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration, ::headerTheme, onFrontend = { webViewIndex == viewIndex })
+        val build = ViewBuildTag(resourcesList, viewIndex, walkGen(), serverGeneration, ::headerTheme,
+            onFrontend = { webViewIndex == viewIndex }, cardTheme = themes()::card)
         return VitroCardContext(s, CardScope(context, theme, build, viewType = viewType, sidebar = SidebarNow({ sidebar.docked }, { sidebar.dock })))
     }
 
@@ -698,7 +700,7 @@ class VitroView(
         // HA's page re-renders in place: the view stays where it was scrolled.
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
-        dropBuiltViews(keepIslands = false)
+        dropBuiltViews(keepIslands = false, rebuilding = true)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {
@@ -978,9 +980,8 @@ class VitroView(
 
     internal fun applyKiosk(config: org.json.JSONObject) {
         header.hideSidebar = config.optBoolean("hideSidebar", true)
-        sidebar.refresh()
         hideHeader = config.optBoolean("hideHeader", true)
-        header.requestLayout()
+        refreshHeader()
     }
 
     internal fun refreshHeader(selectionOnly: Boolean = false) {
@@ -988,7 +989,7 @@ class VitroView(
         header.menu.close()
         val prevVis = header.visibility
         val cfg = dashboard
-        if (cfg == null || (hideHeader && !header.hasBackArrow)) {
+        if (cfg == null || (hideHeader && !header.isEnergyPanel)) {
             if (prevVis != GONE) header.visibility = GONE
         } else {
             header.requestLayout()
@@ -996,8 +997,8 @@ class VitroView(
             header.show(cfg, currentViewIndex, headerTheme())
         }
         if (!selectionOnly || prevVis != header.visibility) contentHost.requestLayout()
-        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
-        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
+        ((viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0) as? SubviewToolbar)?.refresh()
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.refresh()
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.

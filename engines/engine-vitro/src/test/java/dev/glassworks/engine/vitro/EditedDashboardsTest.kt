@@ -30,12 +30,45 @@ class EditedDashboardsTest {
     private val reads = ArrayList<Pair<String?, (DashboardConfig?, Boolean) -> Unit>>()
     private val log = ArrayList<String>()
     private val waits = ArrayList<Pair<Long, () -> Unit>>()
+    private var panelListed = true
     private val edited = EditedDashboards(
+        listed = { panelListed },
         at = { at }, mine = { !visiting && it.startsWith(base) }, fetch = { path, done -> reads += path to done }, draws = { _, _ -> draws },
         later = { ms, again -> waits += ms to again }, whenIdle = { log += "asked" }, again = { log += "again $it" }, takeBack = { log += "back $it" },
     )
 
     private fun answer(config: DashboardConfig?, none: Boolean = false) = reads.removeAt(0).second(config, none)
+
+    @Test fun energyRetriesOnlyAFailedReadAfterTheEditorIsClosed() {
+        at = "$base/energy/gas?historyBack=1&backPath=%2Fhome"
+        edited.reconnected(failed = false)
+        edited.updated("energy")
+        assertTrue("no Lovelace config read for Energy", reads.isEmpty())
+        edited.reconnected(failed = true)
+        visiting = true
+        edited.idle()
+        assertEquals(listOf("asked"), log)
+        visiting = false
+        edited.look()
+        edited.idle()
+        assertEquals("back $at", log.last())
+    }
+
+    @Test fun aPanelLosingItsConnectionWhileWaitingForIdleNeedsFreshConfirmation() {
+        at = "$base/light"
+        edited.reconnected(failed = true)
+        panelListed = false
+        edited.idle()
+        edited.reconnected(failed = false)
+        edited.updated("light")
+        edited.idle()
+        assertEquals(listOf("asked"), log)
+        assertTrue(reads.isEmpty())
+        panelListed = true
+        edited.look()
+        edited.idle()
+        assertEquals(listOf("asked", "asked", "back $at"), log)
+    }
 
     @Test fun theConfigIsReadThenThePageIsAskedThenItGoesOnce() {
         edited.updated("one")

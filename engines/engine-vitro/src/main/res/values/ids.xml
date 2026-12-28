@@ -29,4 +29,5 @@
     <item name="vitro_island_surfaces" type="id" />
     <!-- Non-null while an IslandSurfaces curtain currently holds a SurfaceView hidden. -->
     <item name="vitro_surface_curtain" type="id" />
+    <item name="vitro_page_font" type="id" />
 </resources>

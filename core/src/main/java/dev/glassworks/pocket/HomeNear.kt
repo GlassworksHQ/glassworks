@@ -32,7 +32,7 @@ object HomeNear {
      */
     fun here(homes: List<Home>, current: Home?, net: HomeNetwork, heard: Set<String>, reach: (Home) -> String? = Home::base): Here? {
         if (!net.local) return null
-        if (current != null && (current.id in heard || HomeReach.sure(current, HomeReach.seen(current, net), HomeReach.inside(current, reach(current))))) return null
+        if (current != null && (current.id in heard || HomeReach.localAddresses(current, reach(current)).any { HomeReach.sure(current, HomeReach.seen(current, net), it) })) return null
         // By itself only where there's a way in: not at a Wi-Fi's own sign-in page, nor to a question.
         fun way(home: Home) = HomeReach.way(home, reach(home), HomeReach.seen(home, net)) as? HomeReach.Way.At
         homes.firstOrNull { it.id in heard && it.id != current?.id }?.let { return Here(it, open = way(it) != null) }
