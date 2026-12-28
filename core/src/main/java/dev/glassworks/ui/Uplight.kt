@@ -125,17 +125,19 @@ class Uplight(context: Context) : View(context) {
     private var reachIs: List<Any>? = null
 
     /** The share of its height the light in [color] keeps, for [over]. The picture is only drawn lower, not baked again. */
-    private fun reach(color: LampLight): Float {
+    private fun reach(color: LampLight, gain: Float = 1f): Float {
         val text = over
-        if (text == null || lamps.size != 1 || stacked) return 1f
-        val w = lightWidth()
-        val h = lightHeight()
-        val now = listOf(text, color, w, h)
+        if (text == null || (!stageMode && (lamps.size != 1 || stacked))) return 1f
+        val w = if (stageMode) stageWidth() else lightWidth()
+        val h = if (stageMode) stageHeight() else lightHeight()
+        val now = listOf(text, color, gain, w, h)
         if (reachIs != now) {
             reachIs = now
-            fun share(x: Float) = (x - centre(0)) / w + 0.5f
-            val dark = UplightMath(color).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
-            reach = ((foot(0) - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
+            val cx = if (stageMode) width / 2f else centre(0)
+            val fy = if (stageMode) height.toFloat() else foot(0)
+            fun share(x: Float) = (x - cx) / w + 0.5f
+            val dark = UplightMath(color, gain).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
+            reach = ((fy - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
         }
         return reach
     }
@@ -164,7 +166,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
+    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?, val gain: Float = 1f)
 
     /** The room, and what the lamp throws on it: baked together, so they change together. */
     internal class Baked(val key: Key, val room: Bitmap, val cast: Bitmap?) {
@@ -226,9 +228,9 @@ class Uplight(context: Context) : View(context) {
         if (front != null && was != (this.alpha < 1f)) invalidate()
     }
 
-    private class SlitLook(val light: LampLight, val forWash: Boolean) {
-        val haloA = halo(light.a, if (forWash) 52 else 120)
-        val haloB = halo(light.b, if (forWash) 48 else 120)
+    private class SlitLook(val light: LampLight, val forWash: Boolean, val softHalo: Boolean = false) {
+        val haloA = halo(light.a, if (forWash) 52 else if (softHalo) 86 else 120)
+        val haloB = halo(light.b, if (forWash) 48 else if (softHalo) 86 else 120)
         val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
@@ -311,9 +313,12 @@ class Uplight(context: Context) : View(context) {
 
     /** [on]: a lamp each, as it is now. */
     fun lamps(on: List<Boolean>, stacked: Boolean = false) {
-        if (wash != null) {
+        if (wash != null || stageMode) {
             release()
             wash = null
+            stageMode = false
+            stageLightMode = false
+            stageGain = 1f
             color = LampLight.GLASSWORKS
         }
         lamps.forEach { it.stop() }
@@ -321,6 +326,66 @@ class Uplight(context: Context) : View(context) {
         this.stacked = stacked
         drift.stop()
         spot = 0
+        invalidate()
+    }
+
+    /**
+     * Full-screen overlay stage mode ([OverlayStage]): one lamp centered on the bottom edge. On dark homes it reuses
+     * the baked dithered [UplightMath] bitmap and slit; on light homes ([lightMode] true) it bakes nothing and draws
+     * only a crisp 2 px accent line in [dayA]..[dayB] over [trackColor].
+     */
+    fun stage(
+        color: LampLight,
+        gain: Float = 1f,
+        lightMode: Boolean = false,
+        dayA: Int = color.a,
+        dayB: Int = color.b,
+        trackColor: Int = TRACK,
+    ) {
+        val wasStage = stageMode
+        if (!wasStage && (wash != null || lamps.isNotEmpty())) release()
+        wash = null
+        drift.stop()
+        spot = 0
+        stacked = false
+        stageMode = true
+        if (lamps.size != 1) lamps = listOf(Lamp(true))
+        if (lightMode && (light != null || sketch != null || baking != null)) release()
+        val changed = !wasStage || this.color != color || stageGain != gain || stageLightMode != lightMode ||
+            stageDayA != dayA || stageDayB != dayB || stageTrack != trackColor
+        this.color = color
+        stageGain = gain
+        stageLightMode = lightMode
+        stageDayA = dayA
+        stageDayB = dayB
+        stageTrack = trackColor
+        if (changed) invalidate()
+    }
+
+    /**
+     * Updates the stage lamp's height, glow opacity, slit opacity, lit fraction, and bar opacity without allocations.
+     * Invalidates only when a value actually changes.
+     */
+    fun stageState(
+        scaleY: Float,
+        glowAlpha: Float,
+        slitAlpha: Float = 1f,
+        slitFrac: Float = 1f,
+        barAlpha: Float = 1f,
+    ) {
+        val sy = scaleY.coerceIn(0f, 1.25f)
+        val ga = glowAlpha.coerceIn(0f, 1f)
+        val sa = slitAlpha.coerceIn(0f, 1f)
+        val sf = slitFrac.coerceIn(0f, 1f)
+        val ba = barAlpha.coerceIn(0f, 1f)
+        if (abs(sy - stageScaleY) < 1e-4f && abs(ga - stageGlowAlpha) < 1e-4f &&
+            abs(sa - stageSlitAlpha) < 1e-4f && abs(sf - stageSlitFrac) < 1e-4f &&
+            abs(ba - stageBarAlpha) < 1e-4f) return
+        stageScaleY = sy
+        stageGlowAlpha = ga
+        stageSlitAlpha = sa
+        stageSlitFrac = sf
+        stageBarAlpha = ba
         invalidate()
     }
 
@@ -343,6 +408,12 @@ class Uplight(context: Context) : View(context) {
      * [maxHeight] only limits a settings wash. Setup always covers the glass.
      */
     fun lamp(wash: UplightMath.Wash, x: Float, y: Float, slitWidth: Float, maxHeight: Float = wash.above, revealMs: Long = 0, line: Float = y) {
+        if (stageMode) {
+            release()
+            stageMode = false
+            stageLightMode = false
+            stageGain = 1f
+        }
         if (this.wash == null) {
             if (lamps.isNotEmpty()) release()
             drift.stop()
@@ -393,6 +464,19 @@ class Uplight(context: Context) : View(context) {
     } ?: color
 
     private var wash: UplightMath.Wash? = null
+    private var stageMode = false
+    private var stageLightMode = false
+    private var stageGain = 1f
+    private var stageScaleY = 1f
+    private var stageGlowAlpha = 1f
+    private var stageSlitAlpha = 1f
+    private var stageSlitFrac = 1f
+    private var stageBarAlpha = 1f
+    private var stageDayA = 0
+    private var stageDayB = 0
+    private var stageTrack = TRACK
+    private var stageDayLine: LinearGradient? = null
+    private var stageDayColors = 0 to 0
     // The dimmer and the switch fade independently. Even at its lowest level the lamp is still lit.
     private val washLevel = Lamp(true)
     private var lampX = 0f
@@ -727,6 +811,8 @@ class Uplight(context: Context) : View(context) {
     private fun cellHeight() = if (stacked) (height - cellsTop) / lamps.size.toFloat() else height.toFloat()
     private fun lightWidth() = min(cellWidth() * SPILL, cellHeight() * (if (stacked) STACKED_WIDEST else WIDEST))
     private fun lightHeight() = if (stacked) cellHeight() * STACKED_HEIGHT else min(height * HEIGHT, lightWidth() * TALLEST)
+    private fun stageWidth() = min(width * SPILL, height * WIDEST)
+    private fun stageHeight() = min(height * (if (height > width) STAGE_UPRIGHT_HEIGHT else HEIGHT), stageWidth() * TALLEST)
 
     private var prepared: Key? = null
     // A home can start baking before the brand's first light is finished. Its sketch must not replace the one on screen.
@@ -762,13 +848,13 @@ class Uplight(context: Context) : View(context) {
     }
 
     private fun key(wash: UplightMath.Wash?): Key? {
-        val fullW = wash?.width ?: lightWidth()
-        val fullH = wash?.height ?: lightHeight()
+        val fullW = wash?.width ?: if (stageMode) stageWidth() else lightWidth()
+        val fullH = wash?.height ?: if (stageMode) stageHeight() else lightHeight()
         val scale = min(1f, sqrt(MOST_PIXELS / (fullW * fullH)))
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        return Key(w, h, wash?.color ?: color, wash)
+        return Key(w, h, wash?.color ?: color, wash, if (stageMode) stageGain else 1f)
     }
 
     /** While a new picture is baking, keep the old one if it fits. Otherwise there's a [sketch] of the new one first. */
@@ -844,7 +930,7 @@ class Uplight(context: Context) : View(context) {
         val h = (key.h / part).coerceAtLeast(2)
         val even = part > 1
         return try {
-            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
+            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color, key.gain).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
         } catch (e: OutOfMemoryError) {
             Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then, or the sketch
             null
@@ -862,7 +948,9 @@ class Uplight(context: Context) : View(context) {
     // ------------------------------------------------------------------ drawing
 
     override fun onDraw(c: Canvas) {
-        if (lamps.isEmpty() || width == 0 || height == 0) return
+        if (width == 0 || height == 0) return
+        if (stageMode) { drawStage(c); return }
+        if (lamps.isEmpty()) return
         drawWarm(c)
         wash?.let { drawWash(c, it); return }
         val bmp = if (lamps.any { it.level > 0f }) light() else light
@@ -870,6 +958,63 @@ class Uplight(context: Context) : View(context) {
         if (bmp != null) lamps.forEachIndexed { i, l -> if (l.level > 0f) light(c, i, l.level, bmp, swing) }
         if (!stacked) lines(c)
         lamps.forEachIndexed { i, l -> slit(c, i, l.level) }
+    }
+
+    private fun drawStage(c: Canvas) {
+        val cx = width / 2f
+        if (!stageLightMode && stageGlowAlpha > 0f && stageScaleY > 0f) {
+            val bmp = light()
+            if (bmp != null) {
+                val w = stageWidth()
+                val h = stageHeight() * reach(bmp.key.color, bmp.key.gain) * stageScaleY
+                box.set(cx - w / 2f, height - h, cx + w / 2f, height.toFloat())
+                smooth.alpha = (stageGlowAlpha * 255f).roundToInt().coerceIn(0, 255)
+                c.drawBitmap(bmp.room, null, box, smooth)
+            }
+        }
+        if (stageSlitAlpha <= 0f) return
+        val sw = min(width * STAGE_SLIT, STAGE_SLIT_MOST_DP * dp)
+        val sh = if (stageLightMode) maxOf(2f, 2f * (dp / 1.5f)) else SLIT_DP * dp
+        val y = height - STAGE_FOOT_DP * dp - sh
+        if (stageLightMode) {
+            box.set(cx - sw / 2f, y, cx + sw / 2f, y + sh)
+            paint.shader = null
+            paint.color = stageTrack
+            paint.alpha = ((Color.alpha(stageTrack) * stageSlitAlpha).roundToInt()).coerceIn(0, 255)
+            c.drawRoundRect(box, sh / 2f, sh / 2f, paint)
+            paint.alpha = 255
+            val barAlpha = (stageSlitAlpha * stageBarAlpha * 255f).roundToInt().coerceIn(0, 255)
+            if (barAlpha > 0 && stageSlitFrac > 0f) {
+                val bw = sw * stageSlitFrac
+                box.set(cx - bw / 2f, y, cx + bw / 2f, y + sh)
+                val pair = stageDayA to stageDayB
+                if (stageDayColors != pair || stageDayLine == null) {
+                    stageDayColors = pair
+                    stageDayLine = LinearGradient(0f, 0f, 1f, 0f, stageDayA, stageDayB, Shader.TileMode.CLAMP)
+                }
+                drawSlitLine(c, stageDayLine!!, bw, sh, barAlpha, lit)
+            }
+            return
+        }
+        val soft = stageGain < 0.9f
+        val look = slitLook?.takeIf { it.light == color && !it.forWash && it.softHalo == soft }
+            ?: SlitLook(color, forWash = false, softHalo = soft).also { slitLook = it }
+        val haloAlpha = (stageSlitAlpha * stageBarAlpha * 255f).roundToInt().coerceIn(0, 255)
+        if (stageBarAlpha > 0.2f && haloAlpha > 0) {
+            glow(c, look.haloA, cx - sw * 0.14f, y + sh / 2f, sw * 0.56f, haloAlpha, halo)
+            glow(c, look.haloB, cx + sw * 0.14f, y + sh / 2f, sw * 0.56f, haloAlpha, halo)
+        }
+        box.set(cx - sw / 2f, y, cx + sw / 2f, y + sh)
+        paint.shader = null
+        paint.color = stageTrack
+        paint.alpha = ((Color.alpha(stageTrack) * stageSlitAlpha).roundToInt()).coerceIn(0, 255)
+        c.drawRoundRect(box, sh / 2f, sh / 2f, paint)
+        paint.alpha = 255
+        if (haloAlpha > 0 && stageSlitFrac > 0f) {
+            val bw = sw * stageSlitFrac
+            box.set(cx - bw / 2f, y, cx + bw / 2f, y + sh)
+            drawSlitLine(c, look.line, bw, sh, haloAlpha, lit)
+        }
     }
 
     private fun centre(i: Int) = if (stacked) width / 2f else cellWidth() * (i + 0.5f)
@@ -1122,6 +1267,10 @@ class Uplight(context: Context) : View(context) {
         private const val WIDEST = 1.83f
         private const val TALLEST = 1.25f
         private const val HEIGHT = 0.85f
+        private const val STAGE_UPRIGHT_HEIGHT = 0.62f
+        private const val STAGE_SLIT = 0.483f
+        private const val STAGE_SLIT_MOST_DP = 262f
+        private const val STAGE_FOOT_DP = 18f
         private const val STACKED_WIDEST = 2.4f
         private const val STACKED_HEIGHT = 0.96f
         /** How well text [over] a light reads, to 1: past the 4.5 it needs, which leaves room for the noise in the picture. */

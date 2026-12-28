@@ -267,6 +267,21 @@ class ManageBackupTest {
         assertEquals(60, idle)
     }
 
+    @Test fun anOldBackupContainingAssistLookIsIgnoredWithoutError() {
+        val file = JSONObject(download())
+        val arr = file.getJSONArray("settings")
+        arr.put(JSONObject().put("section", "appearance").put("key", "Assist").put("value", "orb"))
+        arr.put(JSONObject().put("section", "appearance").put("key", "assist_look").put("value", "glow"))
+        idle = 300
+        val up = upload(file.toString())
+        assertEquals("upload with removed assist_look succeeds cleanly", 303, up.status)
+        val review = page()
+        assertTrue("review renders without error", "class=\"bkr\"" in review)
+        val res = b.post(ManageBackup.RESTORE, form(review))
+        assertEquals(303, res.status)
+        assertEquals("valid settings in the same backup still restore", 120, idle)
+    }
+
     /** The page as it starts, the review and what a restore did, as HTML to render. Skipped unless asked, as PanelManageMockups. */
     @Test fun mockups() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)

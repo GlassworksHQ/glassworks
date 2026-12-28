@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.timers
 
 import android.app.Activity
@@ -15,10 +19,14 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
+import dev.glassworks.i18n.Language
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -27,36 +35,36 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowChoreographer
 import java.io.File
 import java.time.Duration
 
 /**
- * #691: the timers in the overlays' theme, rendered from the real views (TimerOverlay, RingView, TimerDoneView) at
- * the S1's 1440x720 and the Mirror's 1080x1920, light and dark. Illustrative timers only. Skipped unless asked:
+ * Timers on quiet opaque glass pills + finished timers on the shared full-screen stage across dark, light, colorful,
+ * and gray themes at 1440×720 (S1), 480×480 (square, including German), and 1080×1920 (upright, no touch).
  *   ./gradlew :kiosk:testDebugUnitTest --tests '*TimerThemeMockups*' -Ps1MockupDir=<dir>
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TimerThemeMockups {
+    @get:Rule val light = LightInPlace()
 
     private val dir = System.getProperty("s1.mockupDir")
 
     @Before fun setUp() {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
         Mockup.interFromSources()
     }
 
     @After fun tearDown() {
         TimerBoard.reset()
-        ShadowChoreographer.setPaused(false)
+        Language.reset()
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
     }
 
-    private fun idle(ms: Long = 800) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
-    private fun bakeWait() = repeat(20) { Thread.sleep(150); idle(16) }
+    private fun idle(ms: Long = 600) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     private fun layout(v: View, w: Int, h: Int) {
         v.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
@@ -65,30 +73,28 @@ class TimerThemeMockups {
 
     private fun save(name: String, v: View, w: Int, h: Int) {
         val scratch = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        repeat(3) { layout(v, w, h); v.draw(Canvas(scratch)); idle(300) }
+        repeat(3) { layout(v, w, h); v.draw(Canvas(scratch)); idle(200) }
         layout(v, w, h)
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         v.draw(Canvas(b))
         File(File(dir!!).apply { mkdirs() }, "$name.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
-    /** The timers over a stand-in dashboard, in [theme] (read when the overlay is attached, as in the app). */
-    private fun scene(
-        theme: String,
-        w: Int,
-        h: Int,
-        dark: Boolean,
-        touch: Boolean = true,
-        assistLook: String = KioskPrefs.ASSIST_GLOW,
-    ): Pair<FrameLayout, TimerOverlay> {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.overlayTheme = theme
-        prefs.assistLook = assistLook
+    private fun haPick(dark: Boolean): Themes.Pick {
+        val p = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        else Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        return Themes.Pick(Themes.ha(p), dark)
+    }
+
+    private fun scene(pick: Themes.Pick, w: Int, h: Int, touch: Boolean = true): Pair<FrameLayout, TimerOverlay> {
         val a = Robolectric.buildActivity(Activity::class.java).setup().get()
         a.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().commit()
         val root = FrameLayout(a)
-        root.addView(Dashboard(a, dark), FrameLayout.LayoutParams(-1, -1))
-        val timers = TimerOverlay(a).apply { this.touch = { touch } }
+        root.addView(Dashboard(a, pick.palette.darkGround), FrameLayout.LayoutParams(-1, -1))
+        val timers = TimerOverlay(a).apply {
+            this.touch = { touch }
+            this.theme = { pick }
+        }
         root.addView(timers, timers.layoutParams())
         a.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         layout(root, w, h)
@@ -96,104 +102,109 @@ class TimerThemeMockups {
         return root to timers
     }
 
-    /** The board: three or more timers in one card. [touch] false is the Mirror (no "Hide"). */
-    private fun boards(tag: String, w: Int, h: Int, touch: Boolean) {
-        for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false, "aurora/dark" to true, "dune/light" to false)) {
-            val (root, timers) = scene(theme, w, h, dark, touch)
+    private fun shootTheme(tag: String, name: String, pick: Themes.Pick, w: Int, h: Int, touch: Boolean, allStates: Boolean) {
+        // t-two (normal running pills)
+        var (root, timers) = scene(pick, w, h, touch)
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 444, true), Entry("r", "Rice", 1200, 892, true)))
+        timers.refresh(); idle(300)
+        save("timers-$tag-$name-two", root, w, h)
+
+        // t-ten (last 10 seconds: larger quiet pill, no amber, no edge light)
+        TimerBoard.update(listOf(Entry("e", "Eggs", 420, 6, true)))
+        timers.refresh(); idle(300)
+        save("timers-$tag-$name-ten", root, w, h)
+
+        if (allStates) {
+            // t-paused
+            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 391, false)))
+            timers.refresh(); idle(300)
+            save("timers-$tag-$name-paused", root, w, h)
+
+            // t-four (board)
             TimerBoard.update(listOf(
                 Entry("p", "Pasta", 600, 491, true), Entry("r", "Rice", 1200, 892, true),
                 Entry("o", "Oven", 2700, 1470, false), Entry("e", "Eggs", 420, 7, true),
             ))
-            timers.refresh(); idle(400)
-            save("board-$tag-${theme.replace('/', '-')}", root, w, h)
-            TimerBoard.reset()
+            timers.refresh(); idle(300)
+            save("timers-$tag-$name-four", root, w, h)
         }
-        val (root, timers) = scene("glassworks/dark", w, h, true, touch)
-        TimerBoard.update((1..7).map { Entry("t$it", listOf("Pasta", "Rice", "Oven", "Eggs", "Tea", "Bread", "Laundry")[it - 1], 300 * it, 280 * it, true) })
-        timers.refresh(); idle(400)
-        save("board-$tag-seven", root, w, h)
-        TimerBoard.reset()
-    }
 
-    /** The edge glow beam + pills, the hot last 10 s amber perimeter, and the done screen. [touch] false is the Mirror. */
-    private fun shots(tag: String, w: Int, h: Int, touch: Boolean) {
-        for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false, "aurora/dark" to true, "dune/light" to false)) {
-            val name = theme.replace('/', '-')
-            // Running beam + two pills (normal countdown, not hot)
-            var (root, timers) = scene(theme, w, h, dark, touch)
-            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 444, true), Entry("r", "Rice", 1200, 892, true)))
-            timers.refresh(); idle(400)
-            save("timers-$tag-$name-beam", root, w, h)
-            // Last 10 seconds: full-perimeter amber glow
-            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 7, true)))
-            timers.refresh(); idle(400)
-            save("timers-$tag-$name-dock", root, w, h)
-            // Done: Eggs finished, Pasta still running (Edge glow perimeter + floating caption)
-            val s = scene(theme, w, h, dark, touch); root = s.first; timers = s.second
-            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 491, true), Entry("e", "Eggs", 420, 0, true)))
+        // t-done-running (Eggs done, Pasta still running)
+        val s = scene(pick, w, h, touch); root = s.first; timers = s.second
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 271, true), Entry("e", "Eggs", 420, 0, true)))
+        TimerBoard.finished("Eggs")
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 271, true)))
+        timers.refresh(); idle(600)
+        save("timers-$tag-$name-done-running", root, w, h)
+        TimerBoard.dismissFinished(); TimerBoard.reset()
+
+        if (allStates) {
+            // t-done (only Eggs finished)
+            val s2 = scene(pick, w, h, touch); root = s2.first; timers = s2.second
+            TimerBoard.update(listOf(Entry("e", "Eggs", 420, 0, true)))
             TimerBoard.finished("Eggs")
-            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 491, true)))
-            timers.refresh(); bakeWait(); idle(1200)
+            TimerBoard.update(emptyList())
+            timers.refresh(); idle(600)
             save("timers-$tag-$name-done", root, w, h)
             TimerBoard.dismissFinished(); TimerBoard.reset()
-        }
-        // Orb mode parity check: Glassworks dark + Dusk light
-        for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false)) {
-            val name = theme.replace('/', '-')
-            val (root, timers) = scene(theme, w, h, dark, touch, assistLook = KioskPrefs.ASSIST_ORB)
-            TimerBoard.update(listOf(Entry("p", "Pasta", 600, 492, true), Entry("e", "Eggs", 420, 7, true)))
-            timers.refresh(); idle(400)
-            save("timers-$tag-$name-orb-dock", root, w, h)
-            TimerBoard.reset()
         }
     }
 
     @Test fun s1() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
-        shots("s1", 1440, 720, touch = true)
-        boards("s1", 1440, 720, touch = true)
+        shootTheme("s1", "ha-dark", haPick(dark = true), 1440, 720, touch = true, allStates = true)
+        shootTheme("s1", "ha-light", haPick(dark = false), 1440, 720, touch = true, allStates = true)
+        shootTheme("s1", "aurora-dark", Themes.pick("aurora/dark"), 1440, 720, touch = true, allStates = false)
+        shootTheme("s1", "graphite-dark", Themes.pick("graphite/dark"), 1440, 720, touch = true, allStates = false)
     }
 
-    /** The done screen on the Mirror (portrait, no touch) with long names: the texts fit, and the hint says how it ends. */
-    @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
-    @Test fun mirrorDoneLongNames() {
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun square480() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
-        for ((theme, dark) in listOf("glassworks/dark" to true, "dusk/light" to false)) {
-            val (root, timers) = scene(theme, 1080, 1920, dark, touch = false)
-            TimerBoard.update(listOf(
-                Entry("l", "Laundry in the basement washer", 2700, 0, true), Entry("p", "Pasta for the whole family", 600, 491, true),
-                Entry("r", "Rice in the big pot", 1200, 890, true), Entry("t", "Tea", 300, 200, true),
-            ))
-            TimerBoard.finished("Laundry in the basement washer")
-            TimerBoard.update(listOf(Entry("p", "Pasta for the whole family", 600, 491, true), Entry("r", "Rice in the big pot", 1200, 890, true), Entry("t", "Tea", 300, 200, true)))
-            timers.refresh(); bakeWait(); idle(1200)
-            save("done-mirror-long-${theme.replace('/', '-')}", root, 1080, 1920)
-            TimerBoard.dismissFinished(); TimerBoard.reset()
-        }
+        val haDark = haPick(dark = true)
+        val haLight = haPick(dark = false)
+        shootTheme("480", "ha-dark", haDark, 480, 480, touch = true, allStates = false)
+        shootTheme("480", "ha-light", haLight, 480, 480, touch = true, allStates = false)
+
+        // German 480×480 Timer Done + still running
+        Language.setProfile("de")
+        val (root, timers) = scene(haDark, 480, 480, touch = true)
+        TimerBoard.update(listOf(
+            Entry("w", "Waschmaschine", 2700, 0, true),
+            Entry("n", "Nudeln", 600, 271, true),
+        ))
+        TimerBoard.finished("Waschmaschine")
+        TimerBoard.update(listOf(Entry("n", "Nudeln", 600, 271, true)))
+        timers.refresh(); idle(600)
+        save("timers-480-de-ha-dark-done-running", root, 480, 480)
+        TimerBoard.dismissFinished(); TimerBoard.reset()
+        Language.reset()
     }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
     @Test fun mirror() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", dir != null)
-        shots("mirror", 1080, 1920, touch = false)
-        boards("mirror", 1080, 1920, touch = false)
+        shootTheme("mirror", "ha-dark", haPick(dark = true), 1080, 1920, touch = false, allStates = false)
+        shootTheme("mirror", "ha-light", haPick(dark = false), 1080, 1920, touch = false, allStates = false)
     }
 
-    /** A stand-in dashboard in HA's dark or light look: cards and a few tiles, so the timers' glass shows. */
     private class Dashboard(context: Context, private val dark: Boolean) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         override fun onDraw(c: Canvas) {
             val d = resources.displayMetrics.density
             c.drawColor(if (dark) Color.rgb(16, 18, 22) else Color.rgb(238, 240, 244))
             val card = if (dark) Color.rgb(27, 29, 34) else Color.WHITE
-            val cols = 3; val gap = 12f
+            val cols = if (width > height) 3 else 2
+            val gap = 12f
             val cw = (width / d - gap * (cols + 1)) / cols
-            for (i in 0 until 9) {
-                val x = gap + (i % cols) * (cw + gap); val y = gap + (i / cols) * 150f
+            for (i in 0 until 6) {
+                val x = gap + (i % cols) * (cw + gap)
+                val y = gap + (i / cols) * 140f
                 p.color = if (i == 4) (if (dark) Color.rgb(74, 61, 26) else Color.rgb(254, 243, 199)) else card
-                c.drawRoundRect(x * d, y * d, (x + cw) * d, (y + 138f) * d, 14 * d, 14 * d, p)
-                p.color = if (dark) Color.rgb(200, 204, 210) else Color.rgb(60, 64, 72); p.textSize = 14 * d
-                c.drawText("Card ${i + 1}", (x + 16) * d, (y + 30) * d, p)
+                c.drawRoundRect(x * d, y * d, (x + cw) * d, (y + 128f) * d, 14 * d, 14 * d, p)
+                p.color = if (dark) Color.rgb(200, 204, 210) else Color.rgb(60, 64, 72)
+                p.textSize = 13 * d
+                c.drawText("Card ${i + 1}", (x + 14) * d, (y + 28) * d, p)
             }
         }
     }

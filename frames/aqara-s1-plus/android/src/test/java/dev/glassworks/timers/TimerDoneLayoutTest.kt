@@ -1,63 +1,94 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.timers
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.TimerBoard
+import dev.glassworks.i18n.Language
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
-import dev.glassworks.ui.Bakery
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
 /**
- * The timer done screen on a portrait screen and one without touch (#691; the Mirror is both): its texts fit the
- * screen with the voice overlay's gutter, and where nothing can be tapped it says how it ends instead.
+ * [TimerDoneView] on the shared [dev.glassworks.ui.OverlayStage]: fits landscape (1440×720), portrait (1080×1920),
+ * 480×480 square, and German; shows a primary "Stop" button on touch screens and a self-closing hint on no-touch
+ * screens; uses zero lamp bytes when hidden or on light homes; snaps cleanly under reduced motion.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class)
+@Config(sdk = [23, 34], application = Application::class)
 class TimerDoneLayoutTest {
+    @get:Rule val light = LightInPlace()
 
-    // Paused: its frame loop runs only as the test idles past each frame (unpaused, it would never let go).
     @Before fun setUp() {
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        Mockup.interFromSources()
+        setAnimatorScale(1f)
     }
 
     @After fun tearDown() {
         TimerBoard.reset()
-        ShadowChoreographer.setPaused(false)
-        // Its orb's layers bake on the real bake thread: they mustn't land, on this test's views, in the next test.
-        Bakery.forget()
+        Language.reset()
+        setAnimatorScale(1f)
     }
 
-    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800))
+    private fun setAnimatorScale(scale: Float) {
+        Settings.Global.putFloat(
+            RuntimeEnvironment.getApplication().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            scale,
+        )
+    }
 
-    /** The done screen at [w] by [h] px, a timer with a long name just finished. */
-    private fun done(w: Int, h: Int, touch: Boolean = true, edgeGlow: Boolean = false): TimerDoneView {
+    private fun idle(ms: Long = 800) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    /** The done stage at [w] by [h] px, a timer with a long name just finished. */
+    private fun done(
+        w: Int,
+        h: Int,
+        touch: Boolean = true,
+        pick: Themes.Pick = Themes.DEFAULT,
+        finishedName: String = "Laundry in the basement washer",
+    ): TimerDoneView {
         val root = Mockup.show(FrameLayout(Mockup.activity()))
-        val v = TimerDoneView(root.context).apply { this.edgeGlow = edgeGlow; this.touch = touch }
+        val v = TimerDoneView(root.context).apply {
+            this.touch = touch
+            theme(pick)
+        }
         root.addView(v, FrameLayout.LayoutParams(-1, -1))
         TimerBoard.update(listOf(
-            TimerBoard.Entry("l", "Laundry in the basement washer", 2700, 0, true),
+            TimerBoard.Entry("l", finishedName, 2700, 0, true),
             TimerBoard.Entry("p", "Pasta for the whole family", 600, 491, true),
             TimerBoard.Entry("r", "Rice in the big pot", 1200, 890, true),
             TimerBoard.Entry("t", "Tea", 300, 200, true),
         ))
-        TimerBoard.finished("Laundry in the basement washer")
-        TimerBoard.update(TimerBoard.timers.filter { it.id != "l" }.map { TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.pausedLeft, it.active) })
+        TimerBoard.finished(finishedName)
+        TimerBoard.update(TimerBoard.timers.filter { it.id != "l" }.map {
+            TimerBoard.Entry(it.id, it.name, it.totalSeconds, it.pausedLeft, it.active)
+        })
         v.refresh()
         idle()
         Mockup.layout(root, w, h)
@@ -69,76 +100,110 @@ class TimerDoneLayoutTest {
     private fun field(v: TimerDoneView, name: String): View =
         TimerDoneView::class.java.getDeclaredField(name).apply { isAccessible = true }.get(v) as View
 
-    private fun screenX(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
+    private fun screenPos(v: View): IntArray = IntArray(2).also { v.getLocationInWindow(it) }
 
-    @Test @Config(qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun portraitFit() = timersFit(750, 1334)
+    @Test @Config(sdk = [34], qualifiers = Mockup.PORTRAIT) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun portraitFit() = Mockup.assertFits("timer-done-portrait", done(750, 1334))
 
-    @Test @Config(qualifiers = Mockup.LANDSCAPE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun landscapeFit() = timersFit(Mockup.W, Mockup.H)
+    @Test @Config(sdk = [34], qualifiers = Mockup.LANDSCAPE) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeFit() = Mockup.assertFits("timer-done-landscape", done(Mockup.W, Mockup.H))
 
-    private fun timersFit(w: Int, h: Int) {
-        Mockup.interFromSources()
-        Mockup.assertFits("timer-done", done(w, h))
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun square480FitsWithoutOverlap() {
+        val v = done(480, 480)
+        val label = field(v, "label")
+        val main = field(v, "main")
+        val sub = field(v, "sub")
+        val pill = field(v, "restPill")
+        val stop = field(v, "stopButton")
+        assertTrue("label above main", label.bottom <= main.top)
+        assertTrue("main above sub", main.bottom <= sub.top)
+        assertTrue("sub above running pill", sub.bottom <= pill.top)
+        assertTrue("running pill above stop button", pill.bottom <= stop.top)
+        assertTrue("stop button stays inside 480×480", stop.bottom <= 480)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun germanFitsAt480x480WithTouchAndNoTouch() {
+        Language.setProfile("de")
+        val v = done(480, 480, touch = true, finishedName = "Waschmaschine im Keller")
+        val stop = field(v, "stopButton") as TextView
+        assertEquals(View.VISIBLE, stop.visibility)
+        assertEquals("Stopp", stop.text.toString())
+        assertEquals("Stopp not ellipsized", 0, stop.layout!!.getEllipsisCount(0))
+        assertTrue("Stopp button inside screen", stop.bottom <= 480)
+
+        v.touch = false
+        Mockup.layout(v.parent as View, 480, 480)
+        val hint = field(v, "selfHint") as TextView
+        assertEquals(View.VISIBLE, hint.visibility)
+        assertEquals(TimerDoneView.SELF_HINT, hint.text.toString())
+        assertTrue("German self-close hint inside screen", hint.bottom <= 480)
     }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
-    @Test fun onAPortraitScreenTheTextsFitWithTheVoiceOverlaysGutter() {
+    @Test fun onAPortraitScreenTheTextsStayInsideMargins() {
         val v = done(1080, 1920)
-        val dp = v.resources.displayMetrics.density
-        val gutter = (TimerDoneView.GUTTER_DP * dp).toInt()
-        for (name in listOf("label", "main", "sub", "restRow", "column")) {
-            val t = field(v, name)
-            val left = screenX(t)[0]
-            assertTrue("$name starts inside the gutter: $left", left >= gutter - 1)
-            assertTrue("$name ends inside the gutter: ${left + t.width}", left + t.width <= 1080 - gutter + 1)
-        }
-        // The long name is set to the column: every line of it fits there.
         val main = field(v, "main") as TextView
-        val text = main.layout!!
-        for (i in 0 until text.lineCount) assertTrue("line $i: ${text.getLineWidth(i)} in ${main.width}", text.getLineWidth(i) <= main.width + 1)
-    }
-
-    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
-    @Test fun onTheS1TheColumnStays820Dp() {
-        val v = done(1440, 720)
-        val dp = v.resources.displayMetrics.density
-        assertEquals((TimerDoneView.COLUMN_DP * dp).toInt(), field(v, "column").width)
+        val pos = screenPos(main)
+        assertTrue("main left inside screen: ${pos[0]}", pos[0] >= 0)
+        assertTrue("main right inside screen: ${pos[0] + main.width}", pos[0] + main.width <= 1080)
+        val layout = main.layout!!
+        for (i in 0 until layout.lineCount) {
+            assertTrue("line $i fits width", layout.getLineWidth(i) <= main.width + 1)
+        }
     }
 
     @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
-    @Test fun withoutTouchItSaysItClosesByItselfAndTakesNoTaps() {
+    @Test fun withoutTouchItShowsSelfClosingHintAndTakesNoTaps() {
         val v = done(1080, 1920, touch = false)
-        val hint = field(v, "hint") as TextView
+        assertEquals(View.GONE, field(v, "stopButton").visibility)
+        val hint = field(v, "selfHint") as TextView
+        assertEquals(View.VISIBLE, hint.visibility)
         assertEquals(TimerDoneView.SELF_HINT, hint.text.toString())
         assertFalse(v.isClickable)
-        // And it does close by itself, a minute after the last timer finished.
+        // Closes by itself a minute after the last timer finished.
         assertTrue(TimerBoard.expire(TimerBoard.done.last().at + TimerBoard.DONE_HOLD_MS))
         v.refresh()
         assertFalse(v.showing)
+        idle()
+        assertEquals("lamp memory released on hide", 0, v.lampBytes)
     }
 
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")
-    @Test fun withTouchItSaysTapAnywhereToDismiss() {
-        val v = done(1440, 720)
-        assertEquals(TimerDoneView.TAP_HINT, (field(v, "hint") as TextView).text.toString())
+    @Test fun withTouchStopButtonAndStageTapDismiss() {
+        val v = done(1440, 720, touch = true)
+        val stop = field(v, "stopButton") as TextView
+        assertEquals(View.VISIBLE, stop.visibility)
+        assertEquals(TimerDoneView.STOP_LABEL, stop.text.toString())
+        assertEquals(View.GONE, field(v, "selfHint").visibility)
         assertTrue(v.isClickable)
+
+        stop.performClick()
+        assertFalse(v.showing)
+        assertTrue(TimerBoard.done.isEmpty())
     }
 
-    @Config(qualifiers = "w540dp-h960dp-port-xhdpi")
-    @Test fun edgeGlowCardKeepsDismissHintUntruncatedWhenManyLongTimersAreRunning() {
-        val v = done(1080, 1920, touch = true, edgeGlow = true)
-        val rest = field(v, "edgeRest") as TextView
-        val hint = field(v, "edgeHint") as TextView
-        assertEquals(View.VISIBLE, rest.visibility)
-        assertTrue("running summary present: ${rest.text}", rest.text.toString().startsWith("Still running"))
-        assertEquals(View.VISIBLE, hint.visibility)
-        assertEquals(TimerDoneView.TAP_HINT, hint.text.toString())
-        assertEquals("dismiss hint is never ellipsized", 0, hint.layout!!.getEllipsisCount(0))
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lightHomeBakesZeroLampBytes() {
+        val haLight = Themes.Pick(Themes.ha(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())), dark = false)
+        val v = done(1440, 720, pick = haLight)
+        val bmp = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
+        v.draw(Canvas(bmp))
+        assertEquals("light home bakes zero glow bitmaps", 0, v.lampBytes)
+    }
 
-        v.touch = false
-        idle()
-        assertEquals(TimerDoneView.SELF_HINT, hint.text.toString())
-        assertEquals("self-dismiss hint is never ellipsized", 0, hint.layout!!.getEllipsisCount(0))
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test fun reducedMotionSnapsImmediatelyWithZeroLooping() {
+        setAnimatorScale(0f)
+        val v = done(1440, 720)
+        val looping = TimerDoneView::class.java.getDeclaredField("looping").apply { isAccessible = true }
+        assertFalse("no choreographer loop under reduced motion", looping.getBoolean(v))
+        assertEquals(View.VISIBLE, v.visibility)
+        TimerBoard.dismissFinished()
+        v.refresh()
+        assertEquals(View.GONE, v.visibility)
+        assertEquals(0, v.lampBytes)
     }
 }

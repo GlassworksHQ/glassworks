@@ -17,7 +17,7 @@ import kotlin.math.sqrt
  * climbs, with the first leaning left and the second right as in the brand's 135° light. Computed in float and dithered,
  * like the backdrop ([dev.glassworks.setup.BackdropMath]): on this dark ground a plain gradient draws rings. Pure JVM.
  */
-class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
+class UplightMath(private val light: LampLight = LampLight.GLASSWORKS, private val gain: Float = 1f) {
     /** An ellipse centred at [cx] of the width, just under the bottom edge; radii as shares of the width and the height. */
     private class Glow(val cx: Float, val rx: Float, val ry: Float, vararg val stops: Stop)
 
@@ -25,11 +25,11 @@ class UplightMath(private val light: LampLight = LampLight.GLASSWORKS) {
 
     /** Bottom layer first. */
     private val glows = listOf(
-        Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f), Stop.rgb(0.28f, between(0.75f), 0.40f), Stop.rgb(0.54f, between(0.87f), 0.20f),
-            Stop.rgb(0.78f, light.b, 0.07f), Stop.rgb(1f, light.b, 0f)),
-        Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f), Stop.rgb(0.25f, light.a, 0.50f), Stop.rgb(0.52f, between(0.16f), 0.25f),
-            Stop.rgb(0.77f, between(0.30f), 0.08f), Stop.rgb(1f, between(0.40f), 0f)),
-        Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f),
+        Glow(0.55f, 0.45f, 0.98f, Stop.rgb(0f, between(0.65f), 0.62f * gain), Stop.rgb(0.28f, between(0.75f), 0.40f * gain), Stop.rgb(0.54f, between(0.87f), 0.20f * gain),
+            Stop.rgb(0.78f, light.b, 0.07f * gain), Stop.rgb(1f, light.b, 0f)),
+        Glow(0.46f, 0.43f, 0.66f, Stop.rgb(0f, light.a, 0.74f * gain), Stop.rgb(0.25f, light.a, 0.50f * gain), Stop.rgb(0.52f, between(0.16f), 0.25f * gain),
+            Stop.rgb(0.77f, between(0.30f), 0.08f * gain), Stop.rgb(1f, between(0.40f), 0f)),
+        Glow(0.50f, 0.26f, 0.30f, Stop.rgb(0f, light.paleA(0.92f), 0.85f * gain), Stop.rgb(0.30f, light.paleA(0.65f), 0.52f * gain), Stop.rgb(0.62f, light.paleA(0.35f), 0.20f * gain),
             Stop.rgb(1f, light.paleA(0.35f), 0f)),
     )
 

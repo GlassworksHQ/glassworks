@@ -94,16 +94,11 @@ class AppearanceTest {
         assertEquals(custom.light, prefs.overlayPick.palette)
     }
 
-    @Test fun theAssistLookIsTheOrbOrTheEdgeGlow() {
-        val c = SettingsChange.find(section(), CoreSettings.ASSIST_TITLE) as SettingsItem.Choice
-        assertEquals("the edge glow is the default", "glow", c.value())
-        assertEquals(listOf("orb" to "Orb", "glow" to "Edge glow"), c.options())
-        assertEquals(CoreSettings.ASSIST_GLOW_LINE, c.cards!!("glow"))
-        SettingsChange.change(c, "orb") {}
-        assertEquals(KioskPrefs.ASSIST_ORB, prefs.assistLook)
-        assertEquals("a picked orb is kept", "orb", app.getSharedPreferences("kiosk", 0).getString("assist_look", null))
-        app.getSharedPreferences("kiosk", 0).edit().putString("assist_look", "sparkles").commit()
-        assertEquals("anything else reads as the edge glow", KioskPrefs.ASSIST_GLOW, KioskPrefs(app).assistLook)
+    @Test fun oldSavedAssistLookPreferenceIsIgnoredWithoutError() {
+        app.getSharedPreferences("kiosk", 0).edit().putString("assist_look", "orb").commit()
+        val s = section()
+        assertEquals(null, SettingsChange.find(s, "Assist"))
+        assertEquals("glassworks/dark", KioskPrefs(app).overlayTheme)
     }
 
     @Test fun anUnknownSavedThemeReadsAsTheDefaultAndAResetClearsIt() {
@@ -134,8 +129,7 @@ class AppearanceTest {
         assertTrue(after.contains("""<button class="th on" type="submit" name="value" value="dune/light" aria-pressed="true""""))
         assertTrue("another keeps the light that's picked", after.contains("""value="aurora/light" aria-pressed="false""""))
         assertTrue(after.contains("""value="dune/light" aria-pressed="true">Light</button>"""))
-        assertTrue("the Assist look, both on its row, with the picked one's line", after.contains("""aria-pressed="false">Orb</button>""") &&
-            after.contains("""aria-pressed="true">Edge glow</button>""") && after.contains(dev.glassworks.web.PageShell.esc(CoreSettings.ASSIST_GLOW_LINE)) && !after.contains(CoreSettings.ASSIST_ORB_LINE))
+        assertFalse("the Assist look row is gone", after.contains(">Edge glow</button>") || after.contains(">Orb</button>"))
     }
 
     // ---- #691's Custom themes: six colors, a light and a dark of each, on both surfaces
@@ -273,14 +267,6 @@ class AppearanceTest {
         assertTrue(checked(lamp(o, "Home Assistant")))
     }
 
-    @Test fun theAssistLookIsPickedOnItsRow() {
-        val o = menu()
-        assertTrue(checked(word(o, "Edge glow")))
-        tap(o, word(o, "Orb"))
-        assertEquals(KioskPrefs.ASSIST_ORB, prefs.assistLook)
-        assertTrue(views(o).filterIsInstance<android.widget.TextView>().any { it.isShown && it.text.toString() == CoreSettings.ASSIST_ORB_LINE })
-    }
-
     @Test fun aChangeElsewhereReachesTheLampsWithoutMovingThePage() {
         prefs.customTheme = Themes.CUSTOM_START
         prefs.overlayTheme = "custom/dark"
@@ -347,35 +333,10 @@ class AppearanceTest {
         accent(0xff22d3ee.toInt())
         assertTrue("Custom in new colors: ${o.findFocus()}", lamp(o, "Custom").isFocused)
         // A row is another view after that, in the same place.
-        val orb = word(o, "Orb")
-        assertTrue(orb.requestFocusFromTouch())
+        val lightBtn = word(o, "Light")
+        assertTrue(lightBtn.requestFocusFromTouch())
         accent(0xffff5722.toInt())
-        assertTrue("drawn again", orb !== word(o, "Orb"))
-        assertTrue("a row's option: ${o.findFocus()}", word(o, "Orb").isFocused)
-    }
-
-    /** Assist's two looks stay on the page however long their names are, whole, and with a finger's height each. */
-    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
-    fun theAssistLookStaysOnItsRowInEveryLanguage() {
-        try {
-            for ((tag, large) in listOf("pl", "fr", "es", "pt-BR", "en").flatMap { listOf(it to false, it to true) }) {
-                dev.glassworks.i18n.Language.setProfile(tag)
-                RuntimeEnvironment.setFontScale(if (large) 2f else 1f)
-                val words = dev.glassworks.i18n.Catalog("settings")
-                val o = menu()
-                dev.glassworks.ui.Mockup.layout(o, 480, 480)
-                for (key in listOf("orb", "glow")) {
-                    val part = word(o, words("settings.appearance.$key"))
-                    val at = android.graphics.Rect(0, 0, part.width, part.height).also { o.offsetDescendantRectToMyCoords(part, it) }
-                    assertTrue("$tag: “${part.text}” at $at", at.left >= 0 && at.right <= 480 && part.height >= 48)
-                    dev.glassworks.ui.Mockup.assertFullText(part)
-                }
-                if (!large && dev.glassworks.ui.Mockup.dir != null) { o.previewScrollTo(word(o, words("settings.appearance.glow")), alignBottom = true); dev.glassworks.ui.Mockup.save("assist-look-$tag", o, 480, 480) }
-            }
-        } finally {
-            dev.glassworks.i18n.Language.reset()
-            RuntimeEnvironment.setFontScale(1f)
-        }
+        assertTrue("a row's option keeps focus: ${o.findFocus()}", word(o, "Light").isFocused)
     }
 
     // ---- #691: follow Home Assistant's dark mode

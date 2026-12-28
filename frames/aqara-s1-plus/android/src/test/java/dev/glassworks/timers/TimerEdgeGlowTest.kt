@@ -6,6 +6,9 @@ package dev.glassworks.timers
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
 import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
@@ -14,11 +17,10 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import dev.glassworks.KioskPrefs
 import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
-import dev.glassworks.ui.Bakery
+import dev.glassworks.ui.LightInPlace
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -26,6 +28,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -33,27 +36,26 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowChoreographer
 import java.time.Duration
 
-/** Direction B (Single-Edge Glow Beam) behavior: beam, paused dim, last-10s amber, Done, Spark yield, Assist look live switch, and dock bounds. */
+/**
+ * Quiet timer pills, last-10-seconds sizing (no amber, no continuous animation frames), Timer Done on the shared stage,
+ * dock bounds, Hide timers chip, dragging, and voice-deferred arrival.
+ */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+@Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TimerEdgeGlowTest {
+    @get:Rule val light = LightInPlace()
 
     @Before fun setUp() {
-        // An earlier test's bake (an orb, on a real thread every test shares) can finish during this one and lay out
-        // that test's views, which holds this one's posts back a frame per step: wait for those bakes, drop them.
-        Bakery.forget()
-        ShadowChoreographer.setPaused(true)
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         setAnimatorScale(0f)
     }
 
     @After fun tearDown() {
         TimerBoard.reset()
         setAnimatorScale(1f)
-        ShadowChoreographer.setPaused(false)
     }
 
     private fun setAnimatorScale(scale: Float) {
@@ -80,7 +82,6 @@ class TimerEdgeGlowTest {
         return t
     }
 
-    private fun edgeGlow(t: TimerOverlay): TimerEdgeGlow = t.getChildAt(5) as TimerEdgeGlow
     private fun doneView(t: TimerOverlay): TimerDoneView = t.getChildAt(4) as TimerDoneView
 
     private fun <T : View> find(v: View, type: Class<T>): List<T> {
@@ -93,101 +94,47 @@ class TimerEdgeGlowTest {
         return out
     }
 
-    @Test fun runningTimerShowsBeamAndEscalatesAtLastTenSecondsAndDone() {
+    @Test fun lastTenSecondsGrowsPillInThemeInkWithoutAmberOrEdgeGlow() {
         val t = overlay()
-        val glow = edgeGlow(t)
-        assertEquals(TimerEdgeGlow.Mode.OFF, glow.mode)
-        assertEquals(View.GONE, glow.visibility)
+        assertEquals("only 5 child layers (no TimerEdgeGlow)", 5, t.childCount)
 
-        // Running: single-edge BEAM mode.
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
         t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.BEAM, glow.mode)
-        assertEquals(View.VISIBLE, glow.visibility)
+        val pill = find(t, EdgePillView::class.java).single()
+        val normalH = pill.measuredHeight
 
-        // Last 10 seconds: escalates to full-perimeter amber HOT mode.
-        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 7, true)))
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 6, true)))
         t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.HOT, glow.mode)
+        t.rootView.measure(View.MeasureSpec.makeMeasureSpec(1440, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY))
+        t.rootView.layout(0, 0, 1440, 720)
+        assertTrue("last 10 s pill grows taller ($normalH -> ${pill.measuredHeight})", pill.measuredHeight > normalH)
 
-        // Finished: enters DONE mode, shows floating caption, and hides the running dock behind it.
-        TimerBoard.finished("Pasta")
-        TimerBoard.update(listOf(Entry("r", "Rice", 900, 700, true)))
+        // Draw and inspect the text color used for digits: must stay in theme glassInk, never amber.
+        val colors = ArrayList<Int>()
+        val bmp = Bitmap.createBitmap(pill.width.coerceAtLeast(1), pill.height.coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        pill.draw(object : Canvas(bmp) {
+            override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+                if (text.contains(":")) colors += paint.color
+                super.drawText(text, x, y, paint)
+            }
+        })
+        assertTrue("digits drawn in theme glassInk", colors.single() == pill.look.glassInk)
+    }
+
+    @Test fun finishedTimerHidesRunningDockAndRestoresAfterDismiss() {
+        val t = overlay()
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true), Entry("e", "Eggs", 420, 0, true)))
+        TimerBoard.finished("Eggs")
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
         t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.DONE, glow.mode)
-        assertTrue(doneView(t).edgeGlow)
+
         assertTrue(doneView(t).showing)
         assertEquals("dock hides while Done is on screen", View.GONE, t.getChildAt(1).visibility)
 
-        // Dismissed: returns to BEAM mode for the remaining timer.
         TimerBoard.dismissFinished()
         t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.BEAM, glow.mode)
+        assertFalse(doneView(t).showing)
         assertEquals(View.VISIBLE, t.getChildAt(1).visibility)
-
-        // No timers left: turns OFF.
-        TimerBoard.update(emptyList())
-        t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.OFF, glow.mode)
-        assertEquals(View.GONE, glow.visibility)
-    }
-
-    @Test fun pausedTimersDimTheBeamToPausedAlpha() {
-        val t = overlay()
-        val glow = edgeGlow(t)
-        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 300, false)))
-        t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.BEAM, glow.mode)
-        val beamLayer = glow.getChildAt(1)
-        assertEquals(TimerEdgeGlow.PAUSED_ALPHA, beamLayer.alpha, 0.01f)
-
-        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 300, true)))
-        t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.AMBIENT_ALPHA, beamLayer.alpha, 0.01f)
-    }
-
-    @Test fun voiceShowingYieldsEdgeLightToSparkAndRestoresAfter() {
-        val t = overlay()
-        val glow = edgeGlow(t)
-        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
-        t.refresh(); idle()
-        assertFalse(glow.yielded)
-        assertEquals(1f, glow.alpha, 0.01f)
-
-        t.voiceShowing(true); idle()
-        assertTrue(glow.yielded)
-        assertEquals(0f, glow.alpha, 0.01f)
-
-        t.voiceShowing(false); idle()
-        assertFalse(glow.yielded)
-        assertEquals(1f, glow.alpha, 0.01f)
-    }
-
-    @Test fun switchingAssistLookLiveBetweenEdgeGlowAndOrbUpdatesTimers() {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.assistLook = KioskPrefs.ASSIST_GLOW
-        val t = overlay()
-        val glow = edgeGlow(t)
-        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
-        t.refresh(); idle()
-        assertEquals(TimerEdgeGlow.Mode.BEAM, glow.mode)
-        assertEquals(1, find(t, EdgePillView::class.java).count { it.visibility == View.VISIBLE })
-        assertEquals(0, find(t, RingView::class.java).count { it.visibility == View.VISIBLE })
-
-        // Switch Appearance -> Assist to Orb: edge glow turns off, rings show, Done switches to orb stage.
-        prefs.assistLook = KioskPrefs.ASSIST_ORB
-        idle()
-        assertEquals(TimerEdgeGlow.Mode.OFF, glow.mode)
-        assertFalse(doneView(t).edgeGlow)
-        assertEquals(0, find(t, EdgePillView::class.java).count { it.visibility == View.VISIBLE })
-        assertEquals(1, find(t, RingView::class.java).count { it.visibility == View.VISIBLE })
-
-        // Switch back to Edge glow: beam and pills return.
-        prefs.assistLook = KioskPrefs.ASSIST_GLOW
-        idle()
-        assertEquals(TimerEdgeGlow.Mode.BEAM, glow.mode)
-        assertTrue(doneView(t).edgeGlow)
-        assertEquals(1, find(t, EdgePillView::class.java).count { it.visibility == View.VISIBLE })
     }
 
     @Test fun dockBoundsArePublishedWhenShownAndClearedWhenGone() {
@@ -235,51 +182,15 @@ class TimerEdgeGlowTest {
         assertEquals("and the timers alone once it is gone", alone, last)
     }
 
-    @Test fun edgeGlowLayerDrawsFirstUnderneathOtherChildren() {
+    @Test fun voiceDeferredTimerAppearsAtFullAlphaOnceVoiceCloses() {
         val t = overlay()
-        val m = TimerOverlay::class.java.getDeclaredMethod("getChildDrawingOrder", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
-            .apply { isAccessible = true }
-        fun order(pos: Int) = m.invoke(t, 6, pos) as Int
-        assertEquals("edgeGlow is drawn first (index 5)", 5, order(0))
-        assertEquals("guide next", 0, order(1))
-        assertEquals("dock next", 1, order(2))
-        assertEquals("done last", 4, order(5))
-    }
-
-    @Test fun hotModeIgnitesSmoothlyOverIgniteMsInsteadOfJumpingToPulseAlpha() {
-        setAnimatorScale(1f)
-        val t = overlay()
-        val glow = edgeGlow(t)
-        val hotLayer = glow.getChildAt(2)
-        val endsAt = SystemClock.elapsedRealtime() + 7_000L
-
-        glow.update(TimerEdgeGlow.Mode.HOT, Anchor.TOP, 0.07f, paused = false, hotEndsAt = endsAt)
-        idle(16)
-        assertTrue("first frame ramps smoothly from 0 instead of jumping to pulse floor: ${hotLayer.alpha}", hotLayer.alpha < 0.25f)
-
-        idle(700)
-        assertTrue("reaches full pulse band after IGNITE_MS: ${hotLayer.alpha}", hotLayer.alpha >= 0.78f)
-    }
-
-    @Test fun voiceDeferredTimerAppearsInBothLooksIfAssistLookSwitchesMidVoice() {
-        val prefs = KioskPrefs(RuntimeEnvironment.getApplication())
-        prefs.assistLook = KioskPrefs.ASSIST_GLOW
-        val t = overlay()
-
         t.voiceShowing(true)
         TimerBoard.update(listOf(Entry("p", "Pasta", 600, 480, true)))
         t.refresh(); idle()
-        // Switch Assist look while voice is still showing so both pill and ring were created while deferred.
-        prefs.assistLook = KioskPrefs.ASSIST_ORB
-        idle()
+        assertEquals(0f, find(t, EdgePillView::class.java).single().alpha, 0.01f)
 
         t.voiceShowing(false)
         idle(900)
-        assertEquals(1f, find(t, RingView::class.java).single().alpha, 0.01f)
-
-        // Switching back to Edge glow must reveal the pill at full alpha, never stranded at 0.
-        prefs.assistLook = KioskPrefs.ASSIST_GLOW
-        idle()
         assertEquals(1f, find(t, EdgePillView::class.java).single().alpha, 0.01f)
     }
 

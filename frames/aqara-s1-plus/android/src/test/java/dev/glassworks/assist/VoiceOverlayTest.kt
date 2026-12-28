@@ -1,0 +1,310 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.assist
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.os.Looper
+import android.provider.Settings
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.TextView
+import dev.glassworks.VoiceOverlay
+import dev.glassworks.i18n.Language
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LampLight
+import dev.glassworks.ui.LightInPlace
+import dev.glassworks.ui.Mockup
+import dev.glassworks.voice.VoiceEvent
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
+
+/**
+ * Full-screen Assist overlay on [dev.glassworks.ui.OverlayStage]: listening, live heard transcript, thinking, short &
+ * long answers, error state, follow-up questions, cancel/close, local-error filtering, announcements, no-touch panels,
+ * TalkBack live region, reduced motion, German fit at 480×480, and zero lamp memory when hidden or on light homes.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
+class VoiceOverlayTest {
+    @get:Rule val light = LightInPlace()
+
+    @Before fun setUp() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        Mockup.interFromSources()
+        setAnimatorScale(1f)
+    }
+
+    @After fun tearDown() {
+        Language.reset()
+        VoiceLevels.mic = 0f
+        VoiceLevels.ttsPlaying = false
+        setAnimatorScale(1f)
+    }
+
+    private fun setAnimatorScale(scale: Float) {
+        Settings.Global.putFloat(
+            RuntimeEnvironment.getApplication().contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            scale,
+        )
+    }
+
+    private fun idle(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+
+    private fun stage(
+        pick: Themes.Pick = Themes.DEFAULT,
+        touch: Boolean = true,
+        w: Int = 1440,
+        h: Int = 720,
+    ): Pair<FrameLayout, VoiceOverlay> {
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val root = FrameLayout(a)
+        val voice = VoiceOverlay(a).apply {
+            this.theme = { pick }
+            this.touch = { touch }
+            this.onCancel = {}
+        }
+        root.addView(voice, FrameLayout.LayoutParams(-1, -1))
+        a.setContentView(root, ViewGroup.LayoutParams(-1, -1))
+        Mockup.layout(root, w, h)
+        return root to voice
+    }
+
+    private fun field(v: VoiceOverlay, name: String): View =
+        VoiceOverlay::class.java.getDeclaredField(name).apply { isAccessible = true }.get(v) as View
+
+    private fun text(v: VoiceOverlay, name: String): String = (field(v, name) as TextView).text.toString()
+
+    @Test fun fullRunTransitionsThroughListenHeardThinkAnswerAndQuietDone() {
+        val (_, voice) = stage()
+        val shown = ArrayList<Boolean>()
+        voice.onShowingChanged = { shown += it }
+
+        var ui = VoiceUi("idle")
+        // 1. Listening (no heard text yet)
+        ui = ui.on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals(View.VISIBLE, voice.visibility)
+        assertEquals(listOf(true), shown)
+        assertEquals("Assist", text(voice, "eyebrow"))
+        assertEquals("Listening", text(voice, "main"))
+        assertEquals(View.VISIBLE, field(voice, "hint").visibility)
+        assertEquals("Tap anywhere to cancel", text(voice, "hint"))
+
+        // 2. Live heard transcript
+        ui = ui.on(VoiceEvent.Heard("turn off the kitchen lights"))
+        voice.update(ui, enabled = true)
+        idle(100)
+        assertEquals("Listening", text(voice, "eyebrow"))
+        assertEquals("Turn off the kitchen lights", text(voice, "main"))
+
+        // 3. Thinking
+        ui = ui.on(VoiceEvent.Thinking)
+        voice.update(ui, enabled = true)
+        idle(100)
+        assertEquals("Thinking", text(voice, "eyebrow"))
+        assertEquals("Turn off the kitchen lights", text(voice, "main"))
+
+        // 4. Speaking answer
+        ui = ui.on(VoiceEvent.Reply("Turned off 3 lights in the kitchen.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        idle(100)
+        assertEquals(View.GONE, field(voice, "eyebrow").visibility)
+        assertEquals("Turn off the kitchen lights", text(voice, "echo"))
+        assertEquals("Turned off 3 lights in the kitchen.", text(voice, "main"))
+        assertEquals("Tap anywhere to close", text(voice, "hint"))
+
+        // 5. Idle after speaking holds briefly, then fades out and releases lamp memory
+        ui = ui.on(VoiceEvent.Idle)
+        voice.update(ui, enabled = true)
+        idle(500)
+        assertEquals(View.VISIBLE, voice.visibility)
+        idle(2_000)
+        assertEquals(View.GONE, voice.visibility)
+        assertEquals(listOf(true, false), shown)
+        assertEquals("lamp memory released on hide", 0, voice.lampBytes)
+    }
+
+    @Test fun followUpQuestionMovesDirectlyFromSpeakingToListening() {
+        val (_, voice) = stage()
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("Set a timer"))
+            .on(VoiceEvent.Thinking).on(VoiceEvent.Reply("For how long?", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals("For how long?", text(voice, "main"))
+
+        ui = ui.on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        idle(100)
+        assertEquals(View.VISIBLE, voice.visibility)
+        assertEquals("Listening", text(voice, "main"))
+    }
+
+    @Test fun tapCancelsAndIgnoresStaleEventsUntilNextRun() {
+        val (_, voice) = stage()
+        var cancels = 0
+        voice.onCancel = { cancels++ }
+
+        val ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        idle(400)
+        voice.performClick()
+        assertEquals(1, cancels)
+        idle(500)
+        assertEquals(View.GONE, voice.visibility)
+
+        // Late thinking/speaking events from the cancelled run must not reopen the overlay.
+        voice.update(ui.on(VoiceEvent.Thinking), enabled = true)
+        assertEquals(View.GONE, voice.visibility)
+
+        // Idle clears the cancelled guard; a fresh WakeDetected opens again.
+        voice.update(ui.on(VoiceEvent.Idle), enabled = true)
+        voice.update(ui.on(VoiceEvent.Idle).on(VoiceEvent.WakeDetected), enabled = true)
+        assertEquals(View.VISIBLE, voice.visibility)
+    }
+
+    @Test fun localErrorsAreIgnoredWhenInactiveButShownDuringActiveRun() {
+        val (_, voice) = stage()
+        // Muted / local error while inactive does not pop up the stage.
+        voice.update(VoiceUi("error: Microphone is muted", errorLocal = true, seq = 1), enabled = true)
+        assertEquals(View.GONE, voice.visibility)
+
+        // Real error shows rose dot, error title, subtitle, and auto-closes after hold.
+        voice.update(VoiceUi("error: Home Assistant is not connected", errorLocal = false, seq = 2), enabled = true)
+        idle(400)
+        assertEquals(View.VISIBLE, voice.visibility)
+        assertEquals(View.VISIBLE, field(voice, "errorDot").visibility)
+        assertEquals("Can't reach Home Assistant", text(voice, "main"))
+        assertEquals(View.VISIBLE, field(voice, "errorSub").visibility)
+        idle(3_000)
+        idle(600)
+        assertEquals(View.GONE, voice.visibility)
+    }
+
+    @Test fun announcementShowsWithoutEcho() {
+        val (_, voice) = stage()
+        val ui = VoiceUi("speaking", reply = "Dinner is ready.", announcement = true, seq = 1)
+        voice.update(ui, enabled = true)
+        idle(400)
+        assertEquals(View.GONE, field(voice, "echo").visibility)
+        assertEquals("Dinner is ready.", text(voice, "main"))
+    }
+
+    @Test fun withoutTouchHintsAreHiddenAndTapsDoNothing() {
+        val (_, voice) = stage(touch = false)
+        var cancels = 0
+        voice.onCancel = { cancels++ }
+        voice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        assertEquals(View.GONE, field(voice, "hint").visibility)
+        assertFalse(voice.isClickable)
+        voice.performClick()
+        assertEquals(0, cancels)
+    }
+
+    @Test fun talkBackLiveRegionIsPoliteOnMainText() {
+        val (_, voice) = stage()
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, field(voice, "main").accessibilityLiveRegion)
+    }
+
+    @Test fun reducedMotionSnapsImmediatelyWithZeroLooping() {
+        setAnimatorScale(0f)
+        val (_, voice) = stage()
+        voice.update(VoiceUi("listening", seq = 1), enabled = true)
+        assertEquals(View.VISIBLE, voice.visibility)
+        val looping = VoiceOverlay::class.java.getDeclaredField("looping").apply { isAccessible = true }
+        assertFalse("reduced motion schedules no choreographer loop", looping.getBoolean(voice))
+        voice.update(VoiceUi("idle", seq = 2), enabled = true)
+        assertEquals(View.GONE, voice.visibility)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun lightHomeHoldsZeroLampBytesEvenWhileActive() {
+        val haLight = Themes.Pick(Themes.ha(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())), dark = false)
+        val (root, voice) = stage(pick = haLight)
+        voice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        val bmp = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bmp))
+        assertEquals("light home bakes no glow bitmap", 0, voice.lampBytes)
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun darkHomeDrawsSingleLampAndRespondsToMicLevelAndLightOverride() {
+        val (root, voice) = stage()
+        voice.lightOverride = { LampLight(0xff44eeaa.toInt(), 0xff118866.toInt()) }
+        VoiceLevels.mic = 0.45f
+        voice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        val bmp = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
+        root.draw(Canvas(bmp))
+        assertTrue("dark home bakes lamp", voice.lampBytes > 0)
+        assertEquals(LampLight(0xff44eeaa.toInt(), 0xff118866.toInt()), voice.stage.look.light.lamp)
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun germanLongReplyFitsInside480x480WithoutOverlap() {
+        Language.setProfile("de")
+        val (root, voice) = stage(w = 480, h = 480)
+        val heard = "Wie ist der Zustand im ganzen Haus?"
+        val reply = "Die Lichter im Wohnzimmer sind aus und die Haustür ist abgeschlossen. " +
+            "Der Thermostat steht auf 21 Grad, und die Waschmaschine ist in 25 Minuten fertig."
+        voice.update(VoiceUi("speaking", heard = heard, reply = reply, seq = 1), enabled = true)
+        repeat(3) { Mockup.layout(root, 480, 480); idle(200) }
+
+        val echo = field(voice, "echo") as TextView
+        val main = field(voice, "main") as TextView
+        val hint = field(voice, "hint") as TextView
+        assertEquals(View.VISIBLE, echo.visibility)
+        assertEquals(View.VISIBLE, hint.visibility)
+        assertTrue("echo above main", echo.bottom <= (main.parent as View).top)
+        assertTrue("main above hint", (main.parent as View).bottom <= hint.top)
+        val col = field(voice, "column")
+        assertTrue("all text stays inside 480×480 height", col.top >= 0 && col.bottom <= 480)
+        assertEquals("hint not ellipsized in German: ${hint.text}", 0, hint.layout!!.getEllipsisCount(0))
+    }
+
+    @Test @Config(sdk = [34]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun measuresLampBitmapMemoryAndZeroIdleFramesAt1440x720() {
+        val (darkRoot, darkVoice) = stage(pick = Themes.DEFAULT, w = 1440, h = 720)
+        assertEquals("idle dark Assist bytes", 0, darkVoice.lampBytes)
+        darkVoice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        darkRoot.draw(Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)))
+        val darkBytes = darkVoice.lampBytes
+        assertTrue("dark Assist lamp bitmap under 2 MB: $darkBytes", darkBytes in 1..2_000_000)
+
+        darkVoice.update(VoiceUi("idle", seq = 2), enabled = true)
+        idle(2_000)
+        assertEquals("released on hide", 0, darkVoice.lampBytes)
+
+        val haLight = Themes.Pick(Themes.ha(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())), dark = false)
+        val (lightRoot, lightVoice) = stage(pick = haLight, w = 1440, h = 720)
+        lightVoice.update(VoiceUi("listening", seq = 1), enabled = true)
+        idle(400)
+        lightRoot.draw(Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)))
+        assertEquals("light home lamp bytes", 0, lightVoice.lampBytes)
+        println("MEASUREMENTS: darkStageLampBytes=$darkBytes lightStageLampBytes=${lightVoice.lampBytes} idleLampBytes=${darkVoice.lampBytes}")
+    }
+}

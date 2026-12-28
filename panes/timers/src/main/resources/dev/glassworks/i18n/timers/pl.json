@@ -8,7 +8,6 @@
   "timers.done.length": "Minutnik na {length}",
   "timers.done.lengths": "Minutniki na {lengths}",
   "timers.done.still_running": "Wciąż trwa",
-  "timers.done.tap_to_dismiss": "Dotknij gdziekolwiek, aby zamknąć",
   "timers.done.closes_by_itself": "Zamknie się samo po minucie",
   "timers.running.paused": "{name} {time} wstrzymany",
   "timers.more": "+{count} więcej",
@@ -24,5 +23,6 @@
   "timers.unit.minutes": "{n} min",
   "timers.unit.seconds": "{n} s",
   "timers.list.separator": ", ",
-  "timers.running": "{name} {time}"
+  "timers.running": "{name} {time}",
+  "timers.done.stop": "Zatrzymaj"
 }

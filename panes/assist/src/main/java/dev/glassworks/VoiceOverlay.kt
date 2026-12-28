@@ -4,16 +4,9 @@
 
 package dev.glassworks
 
-import dev.glassworks.assist.VoiceTexts.assistText
-import dev.glassworks.i18n.Language
 import android.content.Context
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Outline
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.PathMeasure
+import android.content.SharedPreferences
+import android.graphics.drawable.GradientDrawable
 import android.os.SystemClock
 import android.text.Layout
 import android.text.StaticLayout
@@ -23,248 +16,259 @@ import android.util.TypedValue
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.View
-import android.view.ViewOutlineProvider
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.TextView
-import dev.glassworks.setup.Backdrop
-import dev.glassworks.ui.Bakery
-import dev.glassworks.ui.Dither
-import dev.glassworks.ui.FloatImage
-import dev.glassworks.ui.Inter
 import dev.glassworks.assist.AudioLevel
 import dev.glassworks.assist.Fader
 import dev.glassworks.assist.LevelSmoother
-import dev.glassworks.assist.MainTextFit
-import dev.glassworks.assist.OrbArt
-import dev.glassworks.assist.Prebake
-import dev.glassworks.assist.ThemedBackdrop
-import dev.glassworks.pane.PaneSwitch
-import dev.glassworks.theme.Themes
-import dev.glassworks.assist.TextFade
 import dev.glassworks.assist.VoiceLevels
-import dev.glassworks.assist.VoicePrefs
 import dev.glassworks.assist.VoiceTexts
+import dev.glassworks.assist.VoiceTexts.assistText
 import dev.glassworks.assist.VoiceUi
-import java.nio.ByteBuffer
+import dev.glassworks.i18n.Language
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LampLight
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.OverlayStage
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * Full-screen voice assistant overlay, "Ambient Stage" (voice-design SPEC, direction B): the
- * onboarding backdrop as a 90 % scrim over the dashboard, a glass orb whose glowing layers follow
- * the state and the audio level, what was heard, and the reply.
+ * Full-screen voice assistant overlay on the shared [OverlayStage]: the home's own ground rises over the dashboard,
+ * one lamp at the bottom edge follows the microphone and spoken reply (or a 2 px accent line on light homes), and
+ * what was heard and answered stand above it.
  *
- * Cheap on the A133: every soft layer is baked once into a dithered bitmap ([OrbArt]) and only
- * alpha, scale and rotation change per frame (RenderNode properties, no re-recording). A
- * Choreographer loop runs only while the overlay is on screen; idle, it is GONE. Main thread only.
+ * Cheap on slow panels (API 23 / A133): zero per-frame allocations, no orbs or edge strips, Choreographer runs only
+ * while fading or animating live voice/thinking states (and never continuously under reduced motion), and lamp
+ * bitmaps are released when hidden so idle memory is zero. Main thread only.
  */
 class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     /** Stops the current run (streaming and playback); also enables "Tap anywhere to cancel". */
     var onCancel: (() -> Unit)? = null
-        set(v) { field = v; hint.visibility = if (v != null) View.VISIBLE else View.GONE }
+        set(v) { field = v; if (active) applyTexts() }
 
-    /** The overlay started appearing (true) or going (false); TimerOverlay times its hand-off by it. */
+    /** The overlay started appearing (true) or going (false); TimerOverlay and screen policy follow it. */
     var onShowingChanged: ((Boolean) -> Unit)? = null
+
+    /** A touch screen: shows tap hints and takes taps to cancel/close. Without touch (Mirror), hides hints and ignores taps. */
+    var touch: () -> Boolean = { true }
+
+    /** The overlays' theme now: read when attached, when shown, and when settings change. */
+    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
+
+    /** Optional lamp light override (for callers supplying a neutral gray fallback or custom lamp). */
+    var lightOverride: (() -> LampLight?)? = null
 
     private enum class Phase { WAKE, LISTENING, THINKING, SPEAKING, DONE, ERROR }
 
-    private enum class Style { LABEL_LISTEN, LABEL_FAINT, LABEL_GREEN, LABEL_ROSE, QUOTE, MAIN_TEXT, MAIN_MUTED }
-
-    private data class Spec(val text: String, val style: Style)
-
     private val dp = resources.displayMetrics.density
-    private var art = OrbArt(dp)
-
-    /**
-     * The overlays' theme now (#691): read when the overlay appears and when the setting changes. The app's setting by
-     * default; a test gives its own.
-     */
-    var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
-    private var pick: Themes.Pick? = null
-    private var palette: Themes.Palette = Themes.DEFAULT.palette
-    // The texts' colours on the theme's ground: its ink, and the lights and status colours made readable on it.
-    private var tx = TX; private var mu = MU; private var fa = FA
-    private var listen = Themes.DEFAULT.palette.a; private var green = GREEN; private var rose = ROSE
-    private fun px(v: Float) = art.px(v)
+    private fun px(v: Float) = (v * dp).roundToInt()
     private val interp = PathInterpolator(0.65f, 0f, 0.35f, 1f)
     private val ease: (Float) -> Float = { interp.getInterpolation(it.coerceIn(0f, 1f)) }
 
+    private var pick: Themes.Pick? = null
+    internal var palette: Themes.Palette = Themes.DEFAULT.palette
+        private set
+
     // ---------------------------------------------------------------- views
 
-    private val scrim = Plain(context).apply { background = Backdrop() }
-    private val stage = FrameLayout(context).apply { clipChildren = false; clipToPadding = false }
-    private val glowAmber = layer(); private val glowThink = layer(); private val glowSky = layer()
-    private val glowGreen = layer(); private val glowRose = layer()
-    private val rings = Array(3) { Ring(context) }
-    private val sphere = layer()
-    private val clip = FrameLayout(context).apply {
-        outlineProvider = object : ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: Outline) = outline.setOval(0, 0, view.width, view.height)
-        }
-        clipToOutline = true // the sphere's overflow: hidden (a circle outline clips on API 29)
+    /** The shared full-screen stage (veil + bottom lamp + content container). */
+    val stage = OverlayStage(context, OverlayStage.Veil.ASSIST)
+    private val column = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_HORIZONTAL
+        clipChildren = false
+        clipToPadding = false
     }
-    private val coreAmber = layer(); private val swirl = layer(); private val coreSky = layer()
-    private val coreGreen = layer(); private val coreRose = layer(); private val shine = layer()
-    private val check = Check(context)
-    private val label = Slot(dy = 6f, durMs = 450f, maxDp = 840f)
-    private val main = Slot(dy = 8f, durMs = 500f, maxDp = 820f)
-    private val hint = TextView(context).apply {
-        styleLabel(this, fa)
-        text = assistText("assist.tap")
+    private val eyebrow = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        setSingleLine(true)
+        ellipsize = TextUtils.TruncateAt.END
+        typeface = Inter.typeface(context, Inter.MEDIUM, 11.5f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+        letterSpacing = 0.18f
+        isAllCaps = true
+        visibility = View.GONE
+    }
+    private val echo = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+        visibility = View.GONE
+    }
+    private val mainRow = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
+        clipChildren = false
+        clipToPadding = false
+    }
+    private val errorDotBg = GradientDrawable().apply { shape = GradientDrawable.OVAL }
+    private val errorDot = View(context).apply {
+        background = errorDotBg
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
+    private val main = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+    }
+    private val errorSub = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        maxLines = 2
+        ellipsize = TextUtils.TruncateAt.END
+        visibility = View.GONE
+    }
+    private val hint = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        setSingleLine(true)
+        ellipsize = TextUtils.TruncateAt.END
         visibility = View.GONE
     }
 
     // ---------------------------------------------------------------- state
 
     private var ui = VoiceUi()
-    private var phase = Phase.LISTENING
     private var errorUi = VoiceUi()
-    /** Shown (or appearing); false while hidden or fading out. */
+    private var phase = Phase.LISTENING
     private var active = false
-    private var snapTexts = false
+    private var cancelledRun = false
+    private var isLongReply = false
     private var shownAt = 0L
-    private var rippleAt = Long.MIN_VALUE / 2
-    private var doneAt = 0L
     private var lastFrame = 0L
     private var looping = false
-    private var baked = false
+    private var lastW = 0
+    private var lastH = 0
+    private var currentMainText = ""
 
-    private val vis = Fader(450f, 550f)
-    private val oListen = Fader(350f, 350f)
-    private val oThink = Fader(400f, 400f)
-    private val oSpeak = Fader(400f, 400f)
-    private val oDone = Fader(350f, 550f)
-    private val oError = Fader(350f, 550f)
-    private val faders = listOf(oListen, oThink, oSpeak, oDone, oError)
+    private val vis = Fader(260f, 320f)
     private val level = LevelSmoother()
 
     private val holdEnd = Runnable { hide() }
-    private val frame = Choreographer.FrameCallback { nanos ->
+    private val frame = Choreographer.FrameCallback {
         looping = false
-        render(nanos / 1_000_000L)
+        render(SystemClock.uptimeMillis())
     }
+
+    /** Bytes currently held by the stage's lamp bitmaps (for memory tests/measurements). */
+    val lampBytes: Int get() = stage.lampBytes
 
     init {
         clipChildren = false
         clipToPadding = false
         visibility = View.GONE
-        // Between TimerOverlay (12 dp) and SetupOverlay (20 dp); no outline, so no shadow.
         outlineProvider = null
         elevation = 16 * dp
         isFocusable = false
-        setOnClickListener { onTap() }
         isClickable = false
+        setOnClickListener { onTap() }
 
-        addView(scrim, LayoutParams(-1, -1))
-        addView(stage, LayoutParams(px(OrbArt.GLOW_DP), px(OrbArt.GLOW_DP), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-            .apply { topMargin = px(162f - OrbArt.GLOW_DP / 2) })
-        fun centred(v: View, sideDp: Float, parent: FrameLayout) =
-            parent.addView(v, LayoutParams(px(sideDp), px(sideDp), Gravity.CENTER))
-        for (g in listOf(glowAmber, glowThink, glowSky, glowGreen, glowRose)) centred(g, OrbArt.GLOW_DP, stage)
-        for (r in rings) centred(r, OrbArt.SPHERE_DP, stage)
-        centred(sphere, OrbArt.SPHERE_BACK_DP, stage)
-        centred(clip, OrbArt.SPHERE_DP - 2, stage)
-        for (c in listOf(coreAmber, coreSky, coreGreen, coreRose)) centred(c, OrbArt.CORE_DP, clip)
-        clip.addView(swirl, clip.indexOfChild(coreSky), LayoutParams(px(OrbArt.SWIRL_DP), px(OrbArt.SWIRL_DP), Gravity.CENTER))
-        centred(shine, OrbArt.SPHERE_DP - 2, clip)
-        centred(check, OrbArt.SPHERE_DP, stage)
+        addView(stage, LayoutParams(-1, -1))
+        mainRow.addView(errorDot, LinearLayout.LayoutParams(px(7f), px(7f)).apply { marginEnd = px(10f) })
+        mainRow.addView(main, LinearLayout.LayoutParams(-2, -2))
 
-        for (v in label.views) addView(v, LayoutParams(label.widthPx, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(252f) })
-        for (v in main.views) addView(v, LayoutParams(main.widthPx, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = px(282f) })
-        addView(hint, LayoutParams(-1, -2, Gravity.BOTTOM).apply { bottomMargin = px(22f) })
-        resetMotion()
+        column.addView(eyebrow, LinearLayout.LayoutParams(-1, -2))
+        column.addView(echo, LinearLayout.LayoutParams(-1, -2))
+        column.addView(mainRow, LinearLayout.LayoutParams(-1, -2))
+        column.addView(errorSub, LinearLayout.LayoutParams(-1, -2))
+        column.addView(hint, LinearLayout.LayoutParams(-1, -2))
+        stage.content.addView(column, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+
+        applyStageLook(stage.look)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        if (w > 0) { label.fit(w); main.fit(w) }
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0 && (w != lastW || h != lastH)) {
+            lastW = w
+            lastH = h
+            layoutMetrics(w, h)
+            if (active) fitMainText(currentMainText)
+        }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (active && column.height > 0) {
+            val textBottom = (column.bottom - column.paddingBottom).toFloat()
+            if (textBottom > 0f) {
+                stage.setTextOver(
+                    (column.left + column.paddingLeft).toFloat(),
+                    (column.right - column.paddingRight).toFloat(),
+                    textBottom,
+                )
+            } else {
+                stage.clearTextOver()
+            }
+        }
+    }
+
     private val languageChanged: () -> Unit = {
-        post { if (isAttachedToWindow) refreshLanguage() }
+        post { if (isAttachedToWindow && active) applyTexts() }
+    }
+
+    /** Held strongly while attached so SharedPreferences' weak listener list keeps it across GCs. */
+    private var kiosk: KioskPrefs? = null
+
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Language.addListener(languageChanged)
-        refreshLanguage()
         applyTheme()
-        // A theme picked while the overlay is hidden bakes then, so the next run shows it at once.
         kiosk = runCatching { KioskPrefs(context) }.getOrNull()?.also { it.registerListener(themeChanged) }
-        prebake.attach()
-    }
-
-    /** Lets the backdrop bake first (it is on screen at start-up); the orb isn't needed yet. */
-    private val prebake = Prebake(afterMs = 1_500) { bake() }
-
-    /** Only if Assist can run, is on and would show this orb. */
-    fun prepareWith(assist: PaneSwitch?) {
-        val prefs = assist?.let { VoicePrefs(it.file) }
-        prebake.onlyWhile(assist?.file) {
-            assist?.on == true && prefs?.overlay == true && (kiosk ?: KioskPrefs(context)).assistLook == KioskPrefs.ASSIST_ORB
-        }
-    }
-
-    /**
-     * The settings the theme listener is registered on, held while attached: the file keeps its listeners only weakly,
-     * and the settings object holds the one it registered, so a throwaway one let the listener go at the next GC.
-     */
-    private var kiosk: KioskPrefs? = null
-
-    private val themeChanged = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key in KioskPrefs.THEME_KEYS) post { applyTheme() }
-        if (key == KioskPrefs.KEY_ASSIST_LOOK) post { prebake.check() }
-    }
-
-    /**
-     * Takes the theme's colours (#691): listening in light a, speaking in light b, thinking in both, the ground as the
-     * scrim, the texts in the ground's ink. Done stays green and errors rose (status). A new theme replaces the orb only while needed.
-     */
-    private fun applyTheme() {
-        val p = theme()
-        if (pick?.id == p.id && palette == p.palette) return
-        pick = p; palette = p.palette
-        val light = !palette.darkGround
-        tx = palette.ink
-        mu = Themes.mix(tx, palette.ground, 0.35f)
-        fa = Themes.mix(tx, palette.ground, 0.58f)
-        listen = palette.readable(palette.a)
-        green = palette.readable(GREEN)
-        rose = palette.readable(ROSE)
-        art = OrbArt(dp, palette, light)
-        // Glassworks dark keeps the onboarding backdrop itself; other themes light their own ground.
-        scrim.background = if (p.id == Themes.DEFAULT.id) Backdrop() else ThemedBackdrop(palette)
-        rings[0].tint(palette.a)
-        for (i in 1..2) rings[i].tint(palette.b)
-        check.tint(tx)
-        styleLabel(hint, fa)
-        label.restyle(); main.restyle()
-        if (baked) {
-            baked = false
-            if (active) bake() else prebake.check()
-            if (!baked) orbLayers().forEach { it.setImageDrawable(null) }
-        }
     }
 
     override fun onDetachedFromWindow() {
         Language.removeListener(languageChanged)
-        prebake.detach()
         runCatching { kiosk?.unregisterListener(themeChanged) }; kiosk = null
         Choreographer.getInstance().removeFrameCallback(frame)
         looping = false
         removeCallbacks(holdEnd)
+        stage.releaseLamp()
         super.onDetachedFromWindow()
+    }
+
+    private fun applyTheme() {
+        val p = runCatching { theme() }.getOrDefault(Themes.DEFAULT)
+        val override = lightOverride?.invoke()
+        if (pick?.id == p.id && palette == p.palette && override == null) return
+        pick = p
+        palette = p.palette
+        val look = stage.applyTheme(palette, light = override)
+        applyStageLook(look)
+    }
+
+    private fun applyStageLook(look: OverlayStage.StageLook) {
+        eyebrow.setTextColor(look.mu)
+        echo.setTextColor(look.mu)
+        main.setTextColor(look.ink)
+        errorSub.setTextColor(look.mu)
+        hint.setTextColor(look.hint)
+        errorDotBg.setColor(look.rose)
+        errorDot.invalidate()
     }
 
     // ---------------------------------------------------------------- state changes
 
-    /** Applies the latest voice snapshot (the app keeps it); [enabled] is VoicePrefs.overlay. */
+    /** Applies the latest voice snapshot; [enabled] is VoicePrefs.overlay. */
     fun update(next: VoiceUi, enabled: Boolean) {
         val prev = ui
         ui = next
@@ -273,70 +277,95 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val st = next.state
         val fresh = next.seq != prev.seq
         when {
-            st == "wake" || st == "listening" || st == "thinking" || st == "speaking" -> {
-                val p = when (st) { "wake" -> Phase.WAKE; "listening" -> Phase.LISTENING; "thinking" -> Phase.THINKING; else -> Phase.SPEAKING }
-                val listening = p == Phase.WAKE || p == Phase.LISTENING
-                if (listening && (!active || (phase != Phase.WAKE && phase != Phase.LISTENING))) rippleAt = now
-                removeCallbacks(holdEnd) // a new wake during done/error cancels the hold
-                enter(p, now)
+            st == "wake" || st == "listening" -> {
+                if (fresh) cancelledRun = false
+                if (cancelledRun && !active) return
+                removeCallbacks(holdEnd) // a new wake or follow-up during done/error cancels the hold
+                enter(if (st == "wake") Phase.WAKE else Phase.LISTENING, now)
+            }
+            st == "thinking" || st == "speaking" -> {
+                if (cancelledRun && !active) return
+                removeCallbacks(holdEnd)
+                enter(if (st == "thinking") Phase.THINKING else Phase.SPEAKING, now)
             }
             st.startsWith("error") -> if (fresh) {
                 // A panel-side problem (mic, models) outside a run doesn't pop the overlay up.
                 if (next.errorLocal && !active) return
+                cancelledRun = false
                 errorUi = next
                 enter(Phase.ERROR, now)
                 hold(ERROR_HOLD_MS)
             }
             else -> if (fresh && active) when (phase) { // idle / off
-                // The reply has been spoken: a short "done" (not for announcements).
                 Phase.SPEAKING -> if (next.announcement) hide() else { enter(Phase.DONE, now); hold(DONE_HOLD_MS) }
                 Phase.DONE, Phase.ERROR -> Unit // the hold ends it
                 else -> hide() // e.g. thinking -> idle: HA ended the run without a reply
             }
         }
-        if (active) refreshTexts(now)
+        if (active) applyTexts()
     }
 
     private fun enter(p: Phase, now: Long) {
+        val entering = !active
         show(now)
-        if (p == Phase.DONE && phase != Phase.DONE) doneAt = now
         phase = p
-        oListen.set(if (p == Phase.WAKE || p == Phase.LISTENING) 1f else 0f, now)
-        oThink.set(if (p == Phase.THINKING) 1f else 0f, now)
-        oSpeak.set(if (p == Phase.SPEAKING) 1f else 0f, now)
-        oDone.set(if (p == Phase.DONE) 1f else 0f, now)
-        oError.set(if (p == Phase.ERROR) 1f else 0f, now)
-        startLoop()
+        if (entering || !animates()) render(now, schedule = animates())
+        else startLoop()
     }
 
     private fun show(now: Long) {
         if (active) return
         active = true
         onShowingChanged?.invoke(true)
-        isClickable = true
+        isClickable = isTouch()
         if (visibility != View.VISIBLE) {
-            resetMotion()
+            applyTheme()
+            level.reset()
             shownAt = now
             lastFrame = now
-            snapTexts = true
             visibility = View.VISIBLE
-            applyTheme()
-            if (!baked) bake()
+            if (animates()) {
+                vis.snap(0f)
+                stage.setPresence(0f)
+            } else {
+                vis.snap(1f)
+                stage.setPresence(1f)
+            }
         }
-        vis.set(1f, now)
-        startLoop()
+        if (animates()) {
+            vis.set(1f, now)
+            startLoop()
+        } else {
+            vis.snap(1f)
+            render(now, schedule = false)
+        }
     }
 
     private fun hide() {
         removeCallbacks(holdEnd)
         if (!active) return
         active = false
-        isClickable = false // touches go to the dashboard while it fades
+        isClickable = false
         onShowingChanged?.invoke(false)
+        if (!animates()) {
+            vis.snap(0f)
+            finishHide()
+            return
+        }
         val now = SystemClock.uptimeMillis()
         vis.set(0f, now)
-        for (f in faders) f.set(0f, now)
         startLoop()
+    }
+
+    private fun finishHide() {
+        Choreographer.getInstance().removeFrameCallback(frame)
+        looping = false
+        visibility = View.GONE
+        stage.setPresence(0f)
+        stage.clearTextOver()
+        stage.releaseLamp()
+        currentMainText = ""
+        isLongReply = false
     }
 
     private fun hold(ms: Long) {
@@ -345,53 +374,177 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     }
 
     private fun onTap() {
-        if (!active) return
-        // Listening, thinking or speaking: stop the run (HA pipeline, mic stream, playback).
-        if (phase != Phase.DONE && phase != Phase.ERROR) onCancel?.invoke()
+        if (!active || !isTouch()) return
+        if (phase != Phase.DONE && phase != Phase.ERROR) {
+            cancelledRun = true
+            onCancel?.invoke()
+        }
         hide()
     }
 
-    private fun resetMotion() {
-        vis.snap(0f)
-        for (f in faders) f.snap(0f)
-        level.reset()
-        label.clear()
-        main.clear()
-        check.progress = 0f
-        render(SystemClock.uptimeMillis(), schedule = false)
+    private fun isTouch(): Boolean = runCatching { touch() }.getOrDefault(true)
+    private fun animates(): Boolean = Motion.animatorsOn(context)
+
+    // ---------------------------------------------------------------- texts & layout
+
+    private fun isCompact(w: Int = lastW, h: Int = lastH): Boolean =
+        w > 0 && h > 0 && w / dp <= 520f && h / dp <= 520f
+
+    private fun isUpright(w: Int = lastW, h: Int = lastH): Boolean = h > w
+
+    private fun layoutMetrics(w: Int, h: Int) {
+        val compact = isCompact(w, h)
+        val upright = isUpright(w, h)
+        val sidePad = px(if (compact) 24f else if (upright) 36f else 48f)
+        val topPad = px(if (compact) 20f else 28f)
+        val bottomPad = when {
+            compact -> px(if (isLongReply) 108f else 128f)
+            upright -> (h * if (isLongReply) 0.27f else 0.30f).roundToInt().coerceIn(px(160f), px(340f))
+            else -> px(if (isLongReply) 128f else if (phase == Phase.ERROR) 142f else 150f)
+        }
+        column.setPadding(sidePad, topPad, sidePad, bottomPad)
+
+        val gap = px(if (compact) 8f else 11f)
+        (echo.layoutParams as LinearLayout.LayoutParams).topMargin = 0
+        (mainRow.layoutParams as LinearLayout.LayoutParams).topMargin = gap
+        (errorSub.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (compact) 6f else 8f)
+        (hint.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (compact) 10f else 14f)
+
+        val echoSp = if (compact) 13.5f else 16f
+        echo.setTextSize(TypedValue.COMPLEX_UNIT_SP, echoSp)
+        echo.typeface = Inter.typeface(context, Inter.REGULAR, echoSp)
+
+        val subSp = if (compact) 13.5f else 16f
+        errorSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, subSp)
+        errorSub.typeface = Inter.typeface(context, Inter.REGULAR, subSp)
+
+        val hintSp = if (compact) 11.5f else 12.5f
+        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp)
+        hint.typeface = Inter.typeface(context, Inter.REGULAR, hintSp)
+
+        val maxColW = px(if (compact) 432f else 720f)
+        val lp = column.layoutParams as LayoutParams
+        val targetW = min(w, maxColW + 2 * sidePad)
+        if (lp.width != targetW) lp.width = targetW
     }
 
-    // ---------------------------------------------------------------- texts
+    private fun applyTexts() {
+        val heardCap = ui.heard.trim().replaceFirstChar { it.uppercaseChar() }
+        val mainText: String
+        when (phase) {
+            Phase.WAKE, Phase.LISTENING -> {
+                if (heardCap.isNotEmpty()) {
+                    eyebrow.text = assistText("assist.listen")
+                    mainText = heardCap
+                } else {
+                    eyebrow.text = assistText("assist.dialog.title")
+                    mainText = assistText("assist.listen")
+                }
+                eyebrow.visibility = View.VISIBLE
+                echo.visibility = View.GONE
+                errorDot.visibility = View.GONE
+                errorSub.visibility = View.GONE
+            }
+            Phase.THINKING -> {
+                eyebrow.text = assistText("assist.thinking")
+                eyebrow.visibility = View.VISIBLE
+                echo.visibility = View.GONE
+                errorDot.visibility = View.GONE
+                errorSub.visibility = View.GONE
+                mainText = heardCap.ifEmpty { VoiceTexts.PROMPT }
+            }
+            Phase.SPEAKING, Phase.DONE -> {
+                eyebrow.visibility = View.GONE
+                errorDot.visibility = View.GONE
+                errorSub.visibility = View.GONE
+                if (!ui.announcement && heardCap.isNotEmpty()) {
+                    echo.text = heardCap
+                    echo.visibility = View.VISIBLE
+                } else {
+                    echo.visibility = View.GONE
+                }
+                mainText = if (ui.announcement && ui.reply.isBlank()) VoiceTexts.ANNOUNCEMENT else ui.reply
+            }
+            Phase.ERROR -> {
+                eyebrow.visibility = View.GONE
+                echo.visibility = View.GONE
+                errorDot.visibility = View.VISIBLE
+                errorSub.text = assistText("assist.errorHint")
+                errorSub.visibility = View.VISIBLE
+                mainText = VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal)
+            }
+        }
 
-    private fun refreshLanguage() {
-        hint.text = assistText("assist.tap")
-        if (active) refreshTexts(SystemClock.uptimeMillis())
+        val canTap = isTouch()
+        isClickable = active && canTap
+        when {
+            !canTap -> hint.visibility = View.GONE
+            phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR -> {
+                hint.text = assistText("assist.tapClose")
+                hint.visibility = View.VISIBLE
+            }
+            onCancel != null -> {
+                hint.text = assistText("assist.tap")
+                hint.visibility = View.VISIBLE
+            }
+            else -> hint.visibility = View.GONE
+        }
+
+        val wasLong = isLongReply
+        isLongReply = (phase == Phase.SPEAKING || phase == Phase.DONE) && mainText.length > 68
+        if (wasLong != isLongReply && lastW > 0 && lastH > 0) layoutMetrics(lastW, lastH)
+        currentMainText = mainText
+        fitMainText(mainText)
+        main.text = mainText
+        if (lastW > 0 && lastH > 0) {
+            layoutMetrics(lastW, lastH)
+            requestLayout()
+        }
+        if (!animates()) render(SystemClock.uptimeMillis(), schedule = false)
     }
 
-    private fun refreshTexts(now: Long) {
-        val animate = !snapTexts
-        snapTexts = false
-        label.set(labelSpec(), now, animate)
-        main.set(mainSpec(), now, animate)
-        startLoop()
-    }
+    private fun fitMainText(text: String) {
+        val compact = isCompact()
+        val sidePad = px(if (compact) 24f else if (isUpright()) 36f else 48f)
+        val dotReserve = if (phase == Phase.ERROR) px(17f) else 0
+        val maxColW = px(if (compact) 432f else 720f)
+        val availW = (min(if (lastW > 0) lastW else px(960f), maxColW + 2 * sidePad) - 2 * sidePad - dotReserve).coerceAtLeast(1)
 
-    private fun labelSpec(): Spec = when (phase) {
-        Phase.WAKE, Phase.LISTENING -> Spec(assistText("assist.listen"), Style.LABEL_LISTEN)
-        Phase.THINKING -> Spec(assistText("assist.thinking"), Style.LABEL_FAINT)
-        Phase.SPEAKING -> Spec(if (ui.announcement) "" else VoiceTexts.quote(ui.heard), Style.QUOTE)
-        Phase.DONE -> Spec(assistText("assist.done"), Style.LABEL_GREEN)
-        Phase.ERROR -> Spec(assistText("assist.error"), Style.LABEL_ROSE)
-    }
+        val steps = if (compact) {
+            if (isLongReply) listOf(20f to 5, 18f to 6, 16.5f to 6) else listOf(26f to 2, 22f to 3, 19f to 4)
+        } else {
+            if (isLongReply) listOf(25f to 4, 22f to 5, 20f to 6) else listOf(34f to 2, 28f to 3, 24f to 4)
+        }
 
-    private fun mainSpec(): Spec = when (phase) {
-        Phase.WAKE, Phase.LISTENING -> Spec(VoiceTexts.PROMPT, Style.MAIN_MUTED)
-        Phase.THINKING ->
-            if (ui.heard.isBlank()) Spec(VoiceTexts.PROMPT, Style.MAIN_MUTED) else Spec(VoiceTexts.quote(ui.heard), Style.MAIN_TEXT)
-        // A streamed response can start playing before its text arrives (TTS_START): blank until then.
-        Phase.SPEAKING, Phase.DONE ->
-            if (ui.announcement && ui.reply.isBlank()) Spec(VoiceTexts.ANNOUNCEMENT, Style.MAIN_MUTED) else Spec(ui.reply, Style.MAIN_TEXT)
-        Phase.ERROR -> Spec(VoiceTexts.friendlyError(errorUi.state, errorUi.errorLocal), Style.MAIN_MUTED)
+        val paint = TextPaint(main.paint)
+        fun sizePx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
+        fun extra(p: TextPaint, mult: Float) = p.fontMetricsInt.let { mult * p.textSize - (it.descent - it.ascent) }
+
+        val lineMult = if (isLongReply) 1.26f else 1.18f
+        var chosenSp = steps.last().first
+        var chosenLines = steps.last().second
+        for ((sp, maxLines) in steps) {
+            paint.textSize = sizePx(sp)
+            paint.typeface = Inter.typeface(context, Inter.MEDIUM, sp)
+            val lines = if (text.isEmpty()) 1 else StaticLayout.Builder.obtain(text, 0, text.length, paint, availW)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setIncludePad(false)
+                .setLineSpacing(extra(paint, lineMult), 1f)
+                .setBreakStrategy(main.breakStrategy)
+                .setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                .build().lineCount
+            if (lines <= maxLines) {
+                chosenSp = sp
+                chosenLines = maxLines
+                break
+            }
+        }
+        main.typeface = Inter.typeface(context, Inter.MEDIUM, chosenSp)
+        main.setTextSize(TypedValue.COMPLEX_UNIT_SP, chosenSp)
+        main.letterSpacing = if (chosenSp >= 28f) -0.024f else -0.018f
+        main.setLineSpacing(extra(main.paint, lineMult), 1f)
+        main.maxLines = chosenLines
+        main.ellipsize = TextUtils.TruncateAt.END
     }
 
     // ---------------------------------------------------------------- frame loop
@@ -405,301 +558,83 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     private fun render(now: Long, schedule: Boolean = true) {
         val dt = (now - lastFrame).coerceIn(0L, 100L).toFloat()
         lastFrame = now
-        val t = (now - shownAt).toDouble()
         val v = vis.update(now, ease)
-        val oL = oListen.update(now, ease)
-        val oT = oThink.update(now, ease)
-        val oS = oSpeak.update(now, ease)
-        val oD = oDone.update(now, ease)
-        val oE = oError.update(now, ease)
+        stage.setPresence(v)
 
-        val target = when (phase) {
-            Phase.LISTENING -> VoiceLevels.mic
-            Phase.SPEAKING -> if (VoiceLevels.ttsPlaying) AudioLevel.ttsPulse(t) else 0f
-            else -> 0f
+        val animated = animates()
+        val isLight = stage.look.isLight
+        val tSec = (now - shownAt) / 1000f
+        var needsNext = !vis.settled
+
+        when (phase) {
+            Phase.WAKE, Phase.LISTENING -> {
+                if (animated && active) {
+                    val raw = max(VoiceLevels.mic, AudioLevel.LISTENING_FLOOR)
+                    val smoothed = level.step(voiceCurve(raw), dt)
+                    val env = (0.18f + 0.82f * smoothed).coerceIn(0.18f, 1f)
+                    val sy = 0.54f + env * 0.30f
+                    val op = 0.78f + env * 0.22f
+                    val sf = if (isLight) 0.45f + env * 0.55f else 1f
+                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = sf, barAlpha = 1f)
+                    needsNext = true
+                } else {
+                    val sy = if (ui.heard.isNotBlank()) 0.76f else 0.72f
+                    val op = if (ui.heard.isNotBlank()) 0.98f else 0.96f
+                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = 1f, barAlpha = 1f)
+                }
+            }
+            Phase.THINKING -> {
+                if (animated && active) {
+                    val b = 0.5f + 0.5f * sin(tSec * 1.9f)
+                    val sy = 0.40f + b * 0.08f
+                    val op = 0.54f + b * 0.14f
+                    val sf = if (isLight) 0.55f + b * 0.15f else 1f
+                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 0.78f, slitFrac = sf, barAlpha = 1f)
+                    needsNext = true
+                } else {
+                    stage.setLamp(scaleY = 0.44f, glowAlpha = 0.62f, slitAlpha = 0.78f, slitFrac = if (isLight) 0.62f else 1f, barAlpha = 1f)
+                }
+            }
+            Phase.SPEAKING -> {
+                if (animated && active) {
+                    val target = if (VoiceLevels.ttsPlaying) AudioLevel.ttsPulse((now - shownAt).toDouble()) else 0.18f
+                    val env = level.step(target, dt).coerceIn(0.18f, 1f)
+                    val base = if (isLongReply) 0.46f else 0.54f
+                    val span = if (isLongReply) 0.22f else 0.30f
+                    val sy = base + env * span
+                    val op = 0.78f + env * 0.22f
+                    val sf = if (isLight) 0.45f + env * 0.55f else 1f
+                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = sf, barAlpha = 1f)
+                    needsNext = true
+                } else {
+                    val sy = if (isLongReply) 0.62f else 0.74f
+                    val op = if (isLongReply) 0.90f else 0.96f
+                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = 1f, barAlpha = 1f)
+                }
+            }
+            Phase.DONE -> {
+                stage.setLamp(scaleY = 0.44f, glowAlpha = 0.55f, slitAlpha = 0.78f, slitFrac = if (isLight) 0.62f else 1f, barAlpha = 1f)
+            }
+            Phase.ERROR -> {
+                stage.setLamp(scaleY = 0.24f, glowAlpha = 0.14f, slitAlpha = 0.65f, slitFrac = if (isLight) 0.16f else 1f, barAlpha = 0.14f)
+            }
         }
-        var l = level.step(target, dt)
-        if (phase == Phase.LISTENING && active) l = max(l, AudioLevel.LISTENING_FLOOR)
 
-        // The backdrop bitmap is opaque; drawn at 0.9 it is the 90 % scrim (SPEC §2).
-        scrim.alpha = 0.9f * v
-        val breathe = 1f + 0.025f * sin(t / 520.0).toFloat() * oT
-        val s = (0.82f + 0.18f * v) * breathe * (1f + 0.07f * l * oL)
-        stage.scaleX = s; stage.scaleY = s
-        stage.translationY = (1f - v) * 10f * dp
-
-        // Per-layer alpha × v instead of fading the whole stage, which would need an offscreen layer.
-        glowAmber.set(v * oL * (0.35f + 0.65f * l), 0.75f + 0.45f * l)
-        glowThink.set(v * oT); glowThink.rotation = ((now - shownAt) % 4000L) * 0.09f
-        glowSky.set(v * oS * (0.4f + 0.6f * l), 0.8f + 0.35f * l)
-        glowGreen.set(v * oD)
-        glowRose.set(v * oE)
-        coreAmber.set(v * oL, 0.62f + 0.5f * l)
-        swirl.set(v * oT * 0.95f); swirl.rotation = ((now - shownAt) % 1500L) * 0.24f
-        coreSky.set(v * oS, 0.72f + 0.38f * l)
-        coreGreen.set(v * oD)
-        coreRose.set(v * oE)
-        sphere.alpha = v
-        shine.alpha = v
-        check.alpha = v * oD
-        check.progress = if (phase == Phase.DONE) ease(((now - doneAt) / 500f)) else check.progress
-
-        // Wake: one amber ripple; speaking: two slow sky ripples following the voice.
-        val sinceListen = now - rippleAt
-        val wakeRipple = (phase == Phase.WAKE || phase == Phase.LISTENING) && sinceListen in 0 until 1000
-        rings[0].ripple(if (wakeRipple) sinceListen / 1000f else -1f, v * 0.6f)
-        for (i in 1..2) {
-            val p = if (oS > 0f) ((t / 1800.0 + i / 2.0) % 1.0).toFloat() else -1f
-            rings[i].ripple(p, v * 0.38f * oS * (0.35f + 0.65f * l))
-        }
-
-        label.frame(now, v)
-        main.frame(now, v)
-        hint.alpha = v * (1f - max(oD, oE)) * 0.9f
-
-        if (!active && vis.value <= 0f) {
-            visibility = View.GONE // costs nothing until the next run
-            label.clear(); main.clear()
+        if (!active && v <= 0f) {
+            finishHide()
             return
         }
-        if (schedule) startLoop()
+        if (schedule && needsNext) startLoop()
     }
 
-    // ---------------------------------------------------------------- baking
-
-    private fun orbLayers() = listOf(glowAmber, glowThink, glowSky, glowGreen, glowRose, sphere, coreAmber, swirl, coreSky, coreGreen, coreRose, shine)
-
-    private fun bake() {
-        if (baked) return
-        baked = true
-        val art = art // this theme's, even if another is picked while it bakes (that one bakes after)
-        Bakery.bake("voice orb", {
-            val d = Dither()
-            fun FloatImage.bmp(): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                .apply { copyPixelsFromBuffer(ByteBuffer.wrap(toRgbaBytes(d))) }
-            listOf(
-                art.glow(OrbArt.Tint.AMBER).bmp(), art.glow(null, thinking = true).bmp(), art.glow(OrbArt.Tint.SKY).bmp(),
-                art.glow(OrbArt.Tint.GREEN).bmp(), art.glow(OrbArt.Tint.ROSE).bmp(),
-                art.sphere().bmp(), art.core(OrbArt.Tint.AMBER).bmp(), art.swirl().bmp(), art.core(OrbArt.Tint.SKY).bmp(),
-                art.core(OrbArt.Tint.GREEN).bmp(), art.core(OrbArt.Tint.ROSE).bmp(), art.shine().bmp(),
-            )
-        }) { bitmaps ->
-            if (art === this.art) orbLayers().zip(bitmaps).forEach { (view, bmp) -> view.setImageBitmap(bmp) }
-        }
-    }
-
-    // ---------------------------------------------------------------- pieces
-
-    private fun layer() = Layer(context)
-
-    /** A baked bitmap layer; alpha applies straight to the draw (no offscreen layer). */
-    private class Layer(context: Context) : ImageView(context) {
-        init { scaleType = ScaleType.FIT_XY }
-        override fun hasOverlappingRendering() = false
-        fun set(a: Float, scale: Float = 1f) {
-            alpha = a
-            scaleX = scale; scaleY = scale
-        }
-    }
-
-    private class Plain(context: Context) : View(context) {
-        override fun hasOverlappingRendering() = false
-    }
-
-    /** A 1 dp ripple ring around the sphere: scale 1 → 1.85 while fading out. */
-    private inner class Ring(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp; color = Themes.DEFAULT.palette.a }
-        fun tint(c: Int) { paint.color = c; invalidate() }
-        override fun hasOverlappingRendering() = false
-        override fun onDraw(c: Canvas) = c.drawCircle(width / 2f, height / 2f, width / 2f - dp / 2, paint)
-
-        /** [p] 0..1 progress, or < 0 for hidden; [strength] is the alpha at p = 0. */
-        fun ripple(p: Float, strength: Float) {
-            if (p < 0f || strength <= 0f) { alpha = 0f; return }
-            val k = ease(p)
-            alpha = (1f - k) * strength
-            scaleX = 1f + 0.85f * k; scaleY = scaleX
-        }
-    }
-
-    /** The done check, drawn in along its length (SVG M40 57.5 l11 11 l22 -24 in the 112 dp box). */
-    private inner class Check(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 3 * dp; color = TX
-            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
-        }
-        fun tint(c: Int) { paint.color = c; invalidate() }
-        private val full = Path().apply {
-            val u = px(OrbArt.SPHERE_DP) / OrbArt.SPHERE_DP
-            moveTo(40f * u, 57.5f * u); rLineTo(11f * u, 11f * u); rLineTo(22f * u, -24f * u)
-        }
-        private val measure = PathMeasure(full, false)
-        private val part = Path()
-        var progress = 0f
-            set(v) { if (v != field) { field = v; invalidate() } }
-
-        override fun hasOverlappingRendering() = false
-        override fun onDraw(c: Canvas) {
-            if (progress <= 0f) return
-            // CSS dasharray 52 over a ~48 dp path: fully drawn slightly before the end.
-            val len = measure.length
-            part.reset()
-            measure.getSegment(0f, min(len, len * progress * 52f / 48.1f), part, true)
-            c.drawPath(part, paint)
-        }
-    }
-
-    /**
-     * One text slot: two stacked TextViews that cross-fade (outgoing drifts up, incoming rises), in a column [maxDp]
-     * wide, or narrower to keep a gutter on a narrow screen (the Mirror stands portrait, 540 dp).
-     */
-    private inner class Slot(private val dy: Float, private val durMs: Float, private val maxDp: Float) {
-        val views = arrayOf(make(), make())
-        var widthPx = px(maxDp)
-            private set
-        private val specs = arrayOfNulls<Spec>(2)
-        private val base = FloatArray(2)
-        private var front = 0
-        private var start = 0L
-        private var fading = false
-        private var outFrom = 1f
-        private var frontAlpha = 1f
-
-        private fun make() = TextView(context).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            includeFontPadding = false
-            hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-            alpha = 0f
-        }
-
-        fun set(spec: Spec, now: Long, animate: Boolean) {
-            if (specs[front] == spec) return
-            if (!animate) {
-                apply(front, spec)
-                fading = false
-                frontAlpha = 1f
-                views[1 - front].alpha = 0f
-                return
-            }
-            // The current text (possibly still fading in) becomes the outgoing one.
-            outFrom = if (fading) frontAlpha else 1f
-            front = 1 - front
-            apply(front, spec)
-            start = now
-            fading = true
-            frontAlpha = 0f
-        }
-
-        /** Sizes the column to a screen [screenPx] wide and fits the texts again. */
-        fun fit(screenPx: Int) {
-            val w = min(px(maxDp), screenPx - 2 * px(GUTTER_DP)).coerceAtLeast(1)
-            if (w == widthPx) return
-            widthPx = w
-            for (i in 0..1) {
-                views[i].layoutParams.width = w
-                specs[i]?.let { apply(i, it) }
-            }
-        }
-
-        /** The shown texts again, in the theme's colours now. */
-        fun restyle() { for (i in 0..1) specs[i]?.let { apply(i, it) } }
-
-        fun clear() {
-            for (i in 0..1) { specs[i] = null; views[i].text = ""; views[i].alpha = 0f }
-            fading = false
-        }
-
-        fun frame(now: Long, v: Float) {
-            val inV = views[front]; val outV = views[1 - front]
-            if (!fading) {
-                inV.alpha = v * frontAlpha
-                inV.translationY = base[front]
-                outV.alpha = 0f
-                return
-            }
-            val k = ease((now - start) / durMs)
-            val inA = TextFade.incomingAlpha(k, ease)
-            outV.alpha = v * outFrom * TextFade.outgoingAlpha(k, ease)
-            outV.translationY = base[1 - front] - dy * dp * k
-            inV.alpha = v * inA
-            inV.translationY = base[front] + dy * dp * (1f - inA)
-            frontAlpha = inA
-            if (now - start >= durMs) { fading = false; frontAlpha = 1f; outV.alpha = 0f }
-        }
-
-        private fun apply(i: Int, spec: Spec) {
-            specs[i] = spec
-            val tv = views[i]
-            base[i] = 0f
-            when (spec.style) {
-                Style.LABEL_LISTEN -> styleLabel(tv, listen)
-                Style.LABEL_FAINT -> styleLabel(tv, fa)
-                Style.LABEL_GREEN -> styleLabel(tv, green)
-                Style.LABEL_ROSE -> styleLabel(tv, rose)
-                Style.QUOTE -> {
-                    tv.isAllCaps = false
-                    tv.typeface = Inter.typeface(context, Inter.REGULAR, 17f)
-                    tv.letterSpacing = 0f
-                    tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
-                    tv.setTextColor(mu)
-                    tv.setSingleLine(true)
-                    tv.ellipsize = TextUtils.TruncateAt.END
-                    base[i] = -3f * dp
-                }
-                Style.MAIN_TEXT, Style.MAIN_MUTED -> styleMain(tv, spec.text, if (spec.style == Style.MAIN_TEXT) tx else mu, widthPx)
-            }
-            tv.text = spec.text
-        }
-    }
-
-    private fun styleLabel(tv: TextView, color: Int) {
-        tv.typeface = Inter.typeface(context, Inter.MEDIUM, 11.5f)
-        tv.letterSpacing = 0.14f
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
-        tv.setTextColor(color)
-        tv.setSingleLine(true)
-        tv.ellipsize = TextUtils.TruncateAt.END
-        // Last: setSingleLine() replaces the transformation method, which is what all-caps is.
-        tv.isAllCaps = true
-    }
-
-    /** 36 sp light, −0.02 em, line height 1.2; steps down to 30 / 26 sp to fit [width] (SPEC §2). */
-    private fun styleMain(tv: TextView, text: String, color: Int, width: Int) {
-        tv.isAllCaps = false
-        tv.letterSpacing = -0.02f
-        tv.setSingleLine(false)
-        tv.setTextColor(color)
-        val paint = TextPaint(tv.paint)
-        fun sizePx(sp: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, resources.displayMetrics)
-        fun extra(p: TextPaint) = p.fontMetricsInt.let { 1.2f * p.textSize - (it.descent - it.ascent) }
-        val fit = MainTextFit.choose(MainTextFit.lastLines(width, px(820f))) { sp ->
-            paint.textSize = sizePx(sp)
-            paint.typeface = Inter.typeface(context, Inter.LIGHT, sp)
-            StaticLayout.Builder.obtain(text, 0, text.length, paint, width)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setIncludePad(false)
-                .setLineSpacing(extra(paint), 1f)
-                .setBreakStrategy(tv.breakStrategy)
-                .setHyphenationFrequency(tv.hyphenationFrequency)
-                .build().lineCount
-        }
-        tv.typeface = Inter.typeface(context, Inter.LIGHT, fit.sizeSp)
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, fit.sizeSp)
-        tv.setLineSpacing(extra(tv.paint), 1f)
-        tv.maxLines = fit.maxLines
-        tv.ellipsize = TextUtils.TruncateAt.END
-    }
-
-    private companion object {
+    companion object {
         const val DONE_HOLD_MS = 1_000L
         const val ERROR_HOLD_MS = 2_800L
-        const val GUTTER_DP = 32f
 
-        // tablet-home-card / SetupOverlay tokens
-        val TX = Color.parseColor("#f4f4f5")
-        val MU = Color.parseColor("#a1a1aa")
-        val FA = Color.parseColor("#63636b")
-        val GREEN = Color.parseColor("#34d399")
-        val ROSE = Color.parseColor("#fb7185")
+        /** Opens up the real mic speech band (0.06..0.55) into 0..1 so the lamp answers normal speech clearly. */
+        internal fun voiceCurve(level: Float): Float {
+            val norm = ((level - AudioLevel.LISTENING_FLOOR) / (0.55f - AudioLevel.LISTENING_FLOOR)).coerceIn(0f, 1f)
+            return norm.pow(0.7f)
+        }
     }
 }

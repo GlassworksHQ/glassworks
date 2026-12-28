@@ -187,7 +187,6 @@ class CoreSettings(
         // Following Home Assistant, light or dark is its answer once it has given one.
         return LampRows(LampThemes(theme, chosen = { prefs.overlayDark }) { prefs.followHaDark && prefs.haDark != null }, listOf(
             SettingsItem.Group(THEME_TITLE, listOf(SettingsItem.Note { THEME_NOTE }, theme, followHaDark())),
-            assistLook(),
             SettingsItem.Group(CUSTOM_DARK_TITLE, listOf(SettingsItem.Note { CUSTOM_NOTE }) + customColours(dark = true)),
             SettingsItem.Group(CUSTOM_LIGHT_TITLE, customColours(dark = false)),
         ))
@@ -635,17 +634,6 @@ class CoreSettings(
         done(null)
     }
 
-    /** How a voice run shows (#691): the orb, or Spark's edge glow. Both on its row, on the panel and on the Manage page. */
-    private fun assistLook() = SettingsItem.Choice(
-        ASSIST_TITLE,
-        value = { prefs.assistLook },
-        options = { listOf(KioskPrefs.ASSIST_ORB to settingsText("settings.appearance.orb"), KioskPrefs.ASSIST_GLOW to settingsText("settings.appearance.glow")) },
-        cards = { id -> if (id == KioskPrefs.ASSIST_GLOW) ASSIST_GLOW_LINE else ASSIST_ORB_LINE },
-    ) { v, done ->
-        prefs.assistLook = v
-        done(null)
-    }
-
     /**
      * The picked theme turns light or dark with Home Assistant (#691): the variant follows the dashboard's dark mode, as
      * the kiosk extension reads it. The picker then rings the variant shown now.
@@ -724,9 +712,6 @@ class CoreSettings(
         val CUSTOM_LIGHT_A: String get() = settingsText("settings.appearance.accent")
         val CUSTOM_LIGHT_B: String get() = settingsText("settings.appearance.second")
         val CUSTOM_GROUND: String get() = settingsText("settings.appearance.background")
-        val ASSIST_TITLE: String get() = settingsText("settings.appearance.assist")
-        val ASSIST_ORB_LINE: String get() = settingsText("settings.appearance.orbHint")
-        val ASSIST_GLOW_LINE: String get() = settingsText("settings.appearance.glowHint")
         val WAKE_TITLE: String get() = settingsText("settings.screen.wake")
         val AUTO_BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.auto")
         val BRIGHTNESS_TITLE: String get() = settingsText("settings.screen.brightness")
