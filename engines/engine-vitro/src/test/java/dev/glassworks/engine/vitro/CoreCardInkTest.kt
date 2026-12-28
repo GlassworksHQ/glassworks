@@ -99,6 +99,19 @@ class CoreCardInkTest {
         }
     }
 
+    @Test fun translucentWarningHasSixPercentCoverage() {
+        store.markSnapshot(emptySet())
+        stack("""{"type":"glance","entities":["sensor.missing"]}""") { root, send ->
+            val icon = ParityViews.all(root).filterIsInstance<MdiIconView>().single()
+            val cell = icon.parent as View
+            send("--warning-color: rgba(0,255,0,0.5); --primary-text-color: red;")
+            val fill = (cell.background as GradientDrawable).color!!.defaultColor
+            assertEquals(15, Color.alpha(fill))
+            val mixed = Color.rgb(240, 15, 0)
+            assertEquals(listOf(mixed, mixed), ParityViews.all(cell).filterIsInstance<TextView>().map { it.currentTextColor }.toList())
+        }
+    }
+
     @Test fun unavailableLightUsesTheDisabledButtonInkOverTheHostStateColor() {
         store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
         stack("""{"type":"light","entity":"light.lamp","icon":"mdi:circle"}""") { root, send ->
@@ -138,6 +151,28 @@ class CoreCardInkTest {
     @Test fun light() = probe("""{"type":"light","entity":"light.lamp"}""", "Lamp")
     @Test fun date() = probe("""{"type":"date","title":"Today"}""", "Today")
     @Test fun gauge() = probe("""{"type":"gauge","entity":"sensor.level"}""", "Level")
+
+    private fun climate(mode: String, action: String, expected: Int, color: String = "state") {
+        store.putLocal(EntityState("climate.room", mode, mapOf("hvac_action" to action, "rgb_color" to listOf(100, 0, 0))))
+        stack("""{"type":"entity","entity":"climate.room","color":"$color"}""") { root, send ->
+            val icon = ParityViews.all(root).filterIsInstance<MdiIconView>().single()
+            val before = icon.tintColor
+            send("--state-climate-heat-color: lime; --state-climate-cool-color: cyan; --state-icon-color: blue; --state-inactive-color: red;")
+            assertEquals(expected, icon.tintColor)
+            if (action == "idle") {
+                send("--state-climate-off-color: yellow; --state-icon-color: blue;")
+                assertEquals(Color.YELLOW, icon.tintColor)
+            }
+            send("")
+            assertEquals(before, icon.tintColor)
+        }
+    }
+
+    @Test fun heatingBeatsAutoAndRgb() = climate("auto", "heating", Color.GREEN)
+    @Test fun coolingBeatsRangeAndRgb() = climate("heat_cool", "cooling", Color.CYAN)
+    @Test fun idleUsesOffOrTheIconDefault() = climate("auto", "idle", Color.BLUE)
+    @Test fun unmappedActionSuppressesRgbAndState() = climate("heat", "standby", Color.BLUE)
+    @Test fun explicitColorBeatsHeating() = climate("auto", "heating", Color.MAGENTA, "#ff00ff")
 
     @Test fun activeLightUsesItsOwnStateColorBeforeTheIconDefault() {
         store.putLocal(EntityState("light.lamp", "on", emptyMap()))

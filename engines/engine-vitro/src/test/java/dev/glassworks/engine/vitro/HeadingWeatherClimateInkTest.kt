@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.view.View
@@ -57,7 +58,8 @@ class HeadingWeatherClimateInkTest {
     }
     private val view = VitroView(activity, store, Color.BLACK)
     private var answer: ((String) -> Unit)? = null
-    private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
+    private var version = "2026.12.0"
+    private val session = view.useTestSession(haConfig = { JSONObject().put("version", version) }, subscribeTemplate = { _, send -> answer = send; { answer = null } })
     private val ctx = testContext(activity, store, session = session)
 
     private fun probe(json: String, check: (View, () -> Unit) -> Unit) {
@@ -172,6 +174,55 @@ class HeadingWeatherClimateInkTest {
         return bitmap.getPixel(24, 0) or Color.BLACK
     }
 
+    private fun offRange(expected: Int) {
+        store.putLocal(EntityState("climate.range", "off", mapOf(
+            "target_temp_low" to 18, "target_temp_high" to 24, "current_temperature" to 20,
+            "hvac_modes" to listOf("off", "heat_cool"), "supported_features" to 2,
+        )))
+        probe("""{"type":"thermostat","entity":"climate.range"}""") { root, toggle ->
+            val dial = root.all<ThermostatDialView>().single()
+            assertTrue(dial.isRange)
+            val before = root.outline()
+            toggle()
+            assertEquals(expected, root.outline())
+            dial.select(ClimateHandle.HIGH)
+            assertEquals(expected, root.outline())
+            toggle()
+            assertEquals(before, root.outline())
+        }
+    }
+
+    @Test fun inactiveRangeLeavesTheOutlineToTheButton() = offRange(Color.YELLOW)
+
+    @Test fun octoberButtonDeclaresItsOwnSecondaryOutline() {
+        version = "2026.10.0"
+        offRange(Color.BLUE)
+        climate("thermostat", "climate.room", "Room", Color.BLUE)
+    }
+
+    @Test fun smallRangeTargetsKeepTheTextAlphaAsSelectionMoves() {
+        store.putLocal(EntityState("climate.range", "heat_cool", mapOf(
+            "target_temp_low" to 18, "target_temp_high" to 24, "current_temperature" to 20,
+            "hvac_modes" to listOf("off", "heat_cool"), "supported_features" to 2,
+        )))
+        probe("""{"type":"thermostat","entity":"climate.range","show_current_as_primary":true,
+            "card_mod":{"style":"ha-card { color: rgba(0,255,0,0.5); }"}}""") { root, _ ->
+            val dial = root.all<ThermostatDialView>().single()
+            dial.layout(0, 0, 320, 320)
+            val targets = mutableListOf<Int>()
+            val canvas = object : Canvas(Bitmap.createBitmap(320, 320, Bitmap.Config.ARGB_8888)) {
+                override fun drawText(text: String, x: Float, y: Float, paint: Paint) {
+                    if (text.startsWith("18") || text.startsWith("24")) targets += paint.alpha
+                    super.drawText(text, x, y, paint)
+                }
+            }
+            dial.draw(canvas)
+            dial.select(ClimateHandle.HIGH)
+            dial.draw(canvas)
+            assertEquals(listOf(128, 89, 89, 128), targets)
+        }
+    }
+
     @Test fun selectedTargetOutranksTheStepperOutlineAndSurvivesColorUpdates() {
         store.putLocal(EntityState("climate.range", "heat_cool", mapOf(
             "target_temp_low" to 18, "target_temp_high" to 24, "current_temperature" to 20,
@@ -192,7 +243,7 @@ class HeadingWeatherClimateInkTest {
         }
     }
 
-    private fun climate(type: String, entity: String, name: String) = probe("""
+    private fun climate(type: String, entity: String, name: String, outline: Int = Color.YELLOW) = probe("""
         {"type":"$type","entity":"$entity"}
     """) { root, toggle ->
         val title = root.label(name)
@@ -202,7 +253,7 @@ class HeadingWeatherClimateInkTest {
         val before = colors()
         toggle()
         assertEquals(listOf(Color.RED, Color.BLUE, Color.BLUE, Color.BLUE), colors())
-        assertEquals(Color.YELLOW, root.outline())
+        assertEquals(outline, root.outline())
         toggle()
         assertEquals(before, colors())
     }
