@@ -2,7 +2,7 @@
   "ui.slider": "Suwak",
   "ui.halo.tab": "Teraz odtwarzane: {title}. Otwórz sterowanie",
   "ui.halo.controls_for": "Sterowanie: {title}",
-  "ui.halo.hide": "Ukryj do następnego utworu",
+  "ui.halo.hide": "Ukryj na razie",
   "ui.halo.pause_and_skip": "Pauzuj i przewijaj w {source}",
   "ui.halo.to_pause": "Aby wstrzymać, użyj {source}.",
   "ui.halo.to_play": "Aby odtworzyć, użyj {source}.",

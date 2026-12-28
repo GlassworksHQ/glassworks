@@ -2,7 +2,7 @@
   "ui.slider": "Controle deslizante",
   "ui.halo.tab": "Tocando agora: {title}. Abrir controles",
   "ui.halo.controls_for": "Controles para {title}",
-  "ui.halo.hide": "Ocultar até a próxima faixa",
+  "ui.halo.hide": "Ocultar por enquanto",
   "ui.halo.pause_and_skip": "Use {source} para pausar ou pular faixas",
   "ui.halo.to_pause": "Para pausar, use {source}.",
   "ui.halo.to_play": "Para reproduzir, use {source}.",

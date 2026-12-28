@@ -2,7 +2,7 @@
   "ui.slider": "Curseur",
   "ui.halo.tab": "Lecture en cours : {title}. Ouvrir les commandes",
   "ui.halo.controls_for": "Commandes de lecture de {title}",
-  "ui.halo.hide": "Masquer jusqu’au prochain morceau",
+  "ui.halo.hide": "Masquer pour le moment",
   "ui.halo.pause_and_skip": "Utilise {source} pour mettre en pause ou passer à la piste suivante",
   "ui.halo.to_pause": "Pour mettre en pause, utilise {source}.",
   "ui.halo.to_play": "Pour lancer la lecture, utilise {source}.",

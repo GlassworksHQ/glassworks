@@ -50,7 +50,8 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
         layer(false)
         halo.onRaised = { raised ->
             layer(raised)
-            if (model.shown?.playing == false) post(ticker)
+            // Video can clear model.shown before closing the card. Release the hold even then.
+            if (!raised || model.shown?.playing == false) post(ticker)
         }
         halo.theme = theme
         halo.onShown = { visibility = if (it) VISIBLE else GONE }
@@ -123,8 +124,8 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
     }
 
     fun release() {
-        removeCallbacks(ticker)
         halo.release()
+        removeCallbacks(ticker)
     }
 
     private fun content(n: MusicNow): AudioHalo.Content {

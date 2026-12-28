@@ -215,6 +215,35 @@ class MusicOverlayTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
     }
 
+    private fun coverOpenPausedCard(): MusicOverlay {
+        val o = overlay()
+        openSheet(o)
+        now = now.copy(playing = false)
+        o.refresh()
+        o.covered(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(o.halo.isOpen)
+        assertEquals(View.GONE, o.visibility)
+        return o
+    }
+
+    @Test fun aLongVideoOutlastsThePausedCardItClosed() {
+        val o = coverOpenPausedCard()
+        advance(7_000)
+        o.covered(false)
+        assertEquals(View.GONE, o.visibility)
+    }
+
+    @Test fun aShortVideoUsesUpPartOfThePausedCardsLinger() {
+        val o = coverOpenPausedCard()
+        advance(2_000)
+        o.covered(false)
+        advance(3_999)
+        assertEquals(View.VISIBLE, o.visibility)
+        advance(1)
+        assertEquals(View.GONE, o.visibility)
+    }
+
     @Test fun stoppedMusicLeavesTheMirrorAfterSixSeconds() {
         val o = overlay(Input.NONE)
         now = now.copy(playing = false)

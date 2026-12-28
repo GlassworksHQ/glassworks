@@ -91,7 +91,7 @@ When a podcast, radio stream or other audio link starts, a pill briefly shows th
 
 Tap outside the card or swipe it down to put the controls away. The tap only closes the card. It also closes after 8 seconds without a touch, or 20 seconds while paused. It waits while you're using TalkBack. **×** stops playback, just as it does in the full-screen player.
 
-To hide the controls and keep listening, swipe down on the pill or handle or use TalkBack's **Hide until the next track** action. The pill comes back when another item starts or playback resumes. On the lululemon Mirror, a larger pill appears on its own and stays while paused. There's no handle or button.
+Swipe down on the pill or use TalkBack's **Hide for now** action to shrink it to a handle. The handle stays so you can always tap it to open the card and stop playback. The pill comes back when another item starts or playback resumes. On the lululemon Mirror, a larger pill appears on its own and stays while paused. There's no handle or button.
 
 While something plays, the Music pane goes quiet, and it comes back when playback stops. Its [music card](sendspin.md#show-whats-playing), if you turned it on, hides meanwhile. When the voice assistant answers, an announcement plays or a notification chimes, the video's sound drops for a moment. The screen stays on while a video plays (at its usual night brightness), and follows its usual timeout while audio plays. If the screen is turned off while a video plays, the video pauses; audio keeps playing.
 

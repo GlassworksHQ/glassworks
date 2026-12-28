@@ -42,7 +42,7 @@ Tap the pill or the small handle it leaves behind to open the music card. What y
 
 Tap outside the card or swipe the card down to put the controls away. That tap won't press anything on the dashboard. The card closes on its own after 8 seconds, or 20 seconds while paused. It waits while you're touching it or using TalkBack.
 
-To reach a dashboard button underneath, swipe the pill or handle down, tap **×** on the card, or use TalkBack's **Hide until the next track** action. Music keeps playing. The pill returns on the next track or the next time music starts. [Vitro](vitro.md) also keeps the last row of dashboard controls in reach.
+To reach a dashboard button underneath, swipe the pill or handle down, tap **×** on the card, or use TalkBack's **Hide for now** action. Music keeps playing. The pill returns on the next track or the next time music starts. [Vitro](vitro.md) also keeps the last row of dashboard controls in reach.
 
 When you pause or stop music, the handle stays for a few seconds after the card closes. If both sources play, the card follows the one you hear. It steps aside for the Video pane, Assist and a finished timer. On a panel without touch, such as the lululemon Mirror, a larger pill appears when the track starts. It disappears six seconds after you pause or stop the music. There's no handle.
 

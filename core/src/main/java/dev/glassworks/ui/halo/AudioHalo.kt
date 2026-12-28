@@ -56,6 +56,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         val durationMs: Long = 0,
         val controls: Set<Control> = emptySet(),
         val controlledFrom: String = source,
+        /** Audio links need a way back to Stop, even on a stream that never ends. */
+        val keepHandle: Boolean = false,
     )
 
     /** What the card's buttons do. Main thread. */
@@ -336,6 +338,14 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         sync()
     }
 
+    private fun canDismissPreview(c: Content) = !c.keepHandle || showing == Kind.PILL
+
+    private fun dismissPreview(c: Content): Boolean {
+        if (!canDismissPreview(c)) return false
+        if (c.keepHandle) close() else dismiss(false)
+        return true
+    }
+
     /** A second tap where × was must not land on a dashboard switch or the next track. */
     private fun dismiss(stop: Boolean) {
         rect(Part.CLOSE)?.let {
@@ -418,10 +428,10 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             pressing = false
             cancelPress()
             if (!voided && n != null) when {
-                part == Part.RAIL -> controls?.seekTo((scrubFrac * n.durationMs).toLong())
+                part == Part.RAIL -> seekTo((scrubFrac * n.durationMs).toLong())
                 part == Part.VOLUME -> Unit
                 isOpen && outside -> close()
-                swipe && up < 0 && (up < -16 * d || speed < -500) -> if (isOpen) close() else dismiss(false)
+                swipe && up < 0 && (up < -16 * d || speed < -500) -> if (isOpen) close() else dismissPreview(n)
                 swipe && !isOpen && (up > 94 * d || speed > 500) -> open()
                 tap && part != null && (nodeAt(x, y) == part || part == Part.OPEN && nodeAt(x, y) == null) -> press(part, n)
             }
@@ -434,8 +444,8 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         when (p) {
             Part.OPEN -> open()
             Part.PLAY -> if (c.error) controls?.retry() else controls?.playPause()
-            Part.BACK -> controls?.seekBy(-SKIP_MS)
-            Part.FORWARD -> controls?.seekBy(SKIP_MS)
+            Part.BACK -> seekBy(-SKIP_MS)
+            Part.FORWARD -> seekBy(SKIP_MS)
             Part.PREVIOUS -> controls?.previous()
             Part.NEXT -> controls?.next()
             Part.CLOSE -> dismiss(true)
@@ -443,6 +453,16 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             Part.GRAB -> close()
             else -> Unit
         }
+    }
+
+    private fun seekBy(deltaMs: Long) {
+        controls?.seekBy(deltaMs)
+        panel.updateTime()
+    }
+
+    private fun seekTo(ms: Long) {
+        controls?.seekTo(ms)
+        panel.updateTime()
     }
 
     private fun setVolume(x: Float, rail: RectF) {
@@ -599,7 +619,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             } else {
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_ACCESSIBILITY_FOCUS)
             }
-            if (p == Part.OPEN) {
+            if (p == Part.OPEN && canDismissPreview(c)) {
                 info.isDismissable = true
                 info.addAction(AccessibilityNodeInfo.AccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, T("ui.halo.hide")))
             }
@@ -653,12 +673,12 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                     tick() // the idle wait starts again
                     return true
                 }
-                AccessibilityNodeInfo.ACTION_DISMISS -> p == Part.OPEN && run { dismiss(false); true }
+                AccessibilityNodeInfo.ACTION_DISMISS -> p == Part.OPEN && dismissPreview(c)
                 AccessibilityNodeInfo.ACTION_CLICK -> p != Part.RAIL && p != Part.VOLUME && run { press(p, c); true }
                 AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD -> {
                     val sign = if (action == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) 1 else -1
                     when (p) {
-                        Part.RAIL -> { controls?.seekBy(sign * SKIP_MS); true }
+                        Part.RAIL -> { seekBy(sign * SKIP_MS); true }
                         Part.VOLUME -> volume?.let { setLevel((if (it.muted) 0f else it.level) + sign * VOLUME_STEP); true } ?: false
                         else -> false
                     }
@@ -668,7 +688,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                         ?.getFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE)
                     when {
                         v == null -> false
-                        p == Part.RAIL -> { controls?.seekTo((v * 1000f).toLong().coerceIn(0L, c.durationMs)); true }
+                        p == Part.RAIL -> { seekTo((v * 1000f).toLong().coerceIn(0L, c.durationMs)); true }
                         p == Part.VOLUME -> { setLevel(v / 100f); true }
                         else -> false
                     }

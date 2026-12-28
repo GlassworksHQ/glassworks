@@ -330,6 +330,50 @@ class AudioHaloTest {
         }
     }
 
+    @Config(sdk = [34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun pausedSeeksRedrawTheTimelineImmediatelyForTouchAndTalkBack() {
+        var position = 30_000L
+        var reads = 0
+        halo.controls = object : AudioHalo.Controls {
+            override fun positionMs(): Long { reads++; return position }
+            override fun seekBy(deltaMs: Long) { position += deltaMs }
+            // Simulate a player that snaps to a seek point rather than the exact finger position.
+            override fun seekTo(ms: Long) { position = ms.coerceAtMost(30_000L) }
+        }
+        halo.update(playing.copy(playing = false))
+        open()
+        val panel = halo.getChildAt(0) as ViewGroup
+        val timeline = panel.getChildAt(0)
+        fun picture() = Bitmap.createBitmap(timeline.width, timeline.height, Bitmap.Config.ARGB_8888).also {
+            timeline.draw(Canvas(it))
+        }
+        fun touch(part: AudioHalo.Part) {
+            val hit = halo.rect(part)!!
+            down(hit.centerX(), hit.centerY())
+            root.dispatchTouchEvent(ev(MotionEvent.ACTION_UP, hit.centerX(), hit.centerY(), 30))
+        }
+        val atThirty = picture()
+        touch(AudioHalo.Part.FORWARD)
+        val atForty = picture()
+        assertFalse("skip ahead moves the paused timeline", atThirty.sameAs(atForty))
+        touch(AudioHalo.Part.BACK)
+        assertTrue(atThirty.sameAs(picture()))
+        touch(AudioHalo.Part.RAIL)
+        assertTrue("draw the player's seek point", atThirty.sameAs(picture()))
+
+        val nodes = halo.accessibilityNodeProvider!!
+        val rail = AudioHalo.Part.RAIL.ordinal
+        assertTrue(nodes.performAction(rail, AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null))
+        assertTrue(atForty.sameAs(picture()))
+        val args = android.os.Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 30f) }
+        assertTrue(nodes.performAction(rail, android.R.id.accessibilityActionSetProgress, args))
+        assertTrue(atThirty.sameAs(picture()))
+        val before = reads
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals("a paused timeline does not poll", before, reads)
+    }
+
     @Test fun skipOnlyButtonsVolumeAndGermanHintStaySeparateAtLargeType() {
         Language.setProfile("de")
         try {
@@ -423,6 +467,18 @@ class AudioHaloTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
         tap(close)
         assertEquals(1, dash.downs)
+    }
+
+    @Test fun dismissLabelDoesNotPromiseToWaitForAnotherTrack() {
+        fun label() = halo.accessibilityNodeProvider!!.createAccessibilityNodeInfo(AudioHalo.Part.OPEN.ordinal)!!
+            .actionList.single { it.id == AccessibilityNodeInfo.ACTION_DISMISS }.label.toString()
+        assertEquals("Hide for now", label())
+        Language.setProfile("de")
+        try {
+            assertEquals("Vorerst ausblenden", label())
+        } finally {
+            Language.reset()
+        }
     }
 
     @Test fun talkBackCanHideThePillOrHandleWithoutStoppingPlayback() {

@@ -165,6 +165,7 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
                 if (seekable) { add(AudioHalo.Control.SKIP); add(AudioHalo.Control.SEEK) }
             },
             controlledFrom = item.source.label,
+            keepHandle = true,
         ))
         relayer()
     }

@@ -2,7 +2,7 @@
   "ui.slider": "Schieberegler",
   "ui.halo.tab": "Wird abgespielt: {title}. Steuerung öffnen",
   "ui.halo.controls_for": "Steuerung für {title}",
-  "ui.halo.hide": "Bis zum nächsten Titel ausblenden",
+  "ui.halo.hide": "Vorerst ausblenden",
   "ui.halo.pause_and_skip": "Pausieren und Springen über {source}",
   "ui.halo.to_pause": "Zum Pausieren nutze {source}.",
   "ui.halo.to_play": "Zum Abspielen nutze {source}.",

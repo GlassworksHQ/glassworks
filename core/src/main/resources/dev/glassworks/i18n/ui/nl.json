@@ -2,7 +2,7 @@
   "ui.slider": "Schuifregelaar",
   "ui.halo.tab": "Speelt nu: {title}. Open de bediening",
   "ui.halo.controls_for": "Bediening voor {title}",
-  "ui.halo.hide": "Verberg tot het volgende nummer",
+  "ui.halo.hide": "Voorlopig verbergen",
   "ui.halo.pause_and_skip": "Pauzeren en overslaan via {source}",
   "ui.halo.to_pause": "Gebruik {source} om te pauzeren.",
   "ui.halo.to_play": "Gebruik {source} om af te spelen.",
