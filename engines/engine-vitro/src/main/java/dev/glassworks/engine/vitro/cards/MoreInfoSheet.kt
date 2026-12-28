@@ -490,7 +490,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private val fontRebuildTask = Runnable { runFontRebuild() }
 
     /** Defers font-driven rebuilds until an active finger gesture finishes (#3493). */
-    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+    override fun dispatchGuardedTouch(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 activeTouch = true
@@ -499,7 +499,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> activeTouch = false
         }
-        val handled = super.dispatchTouchEvent(ev)
+        val handled = super.dispatchGuardedTouch(ev)
         if (!activeTouch && pendingFontRebuild) {
             pendingFontRebuild = false
             scheduleFontRebuild()
