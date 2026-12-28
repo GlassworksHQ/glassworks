@@ -9,6 +9,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Whether a line that the two sides say is cut differently ([ParityGates.cutProblems]) looks different where it's cut.
@@ -44,18 +45,26 @@ internal object CutInk {
      * How many rows differ between the two sides' edges, at the line's top or its bottom, whichever has more: rows in which
      * one side has a letter's pixel and the other has none there or a column beside it. A line without a
      * box on both sides can't be looked at: every row then counts.
+     *
+     * A whole text a px or two higher or lower isn't cut, and its place has a gate of its own ([ParityGates.placeProblems]).
+     * So where the boxes are one height, the rows are also lined up by them, and the better fit counts.
      */
     fun rows(pair: ParityGates.TextPair, web: Side, vitro: Side): Int {
         val w = pair.web.box ?: return Int.MAX_VALUE
         val run = pair.vitro ?: return Int.MAX_VALUE
         val v = run.box ?: return Int.MAX_VALUE
+        val off = if (abs(w[3] - v[3]) > 1) 0 else ((v[1] - vitro.y + v[3] / 2.0) - (w[1] - web.y + w[3] / 2.0)).roundToInt()
+        return setOf(0, off).minOf { rows(pair.web, w, run, v, web, Side(vitro.px, vitro.w, vitro.h, vitro.x, vitro.y + it)) }
+    }
+
+    private fun rows(webRun: ParityGates.Run, w: IntArray, run: ParityGates.Run, v: IntArray, web: Side, vitro: Side): Int {
         // Rows and columns from here on count from the card's corner, which is how the two pictures line up.
-        val webTop = w[1] - web.y + pair.web.cutTop
+        val webTop = w[1] - web.y + webRun.cutTop
         val vitroTop = v[1] - vitro.y + run.cutTop
-        val webEnd = w[1] - web.y + w[3] - pair.web.cutBottom
+        val webEnd = w[1] - web.y + w[3] - webRun.cutBottom
         val vitroEnd = v[1] - vitro.y + v[3] - run.cutBottom
         val columns = min(w[0] - web.x, v[0] - vitro.x) until max(w[0] - web.x + w[2], v[0] - vitro.x + v[2])
-        val webLook = look(pair.web, web)
+        val webLook = look(webRun, web)
         val vitroLook = look(run, vitro)
         fun ink(s: Side, look: Look, x: Int, y: Int) = luma(s, x, y)?.let(look::isInk)
         // Off the picture there's nothing to compare with.

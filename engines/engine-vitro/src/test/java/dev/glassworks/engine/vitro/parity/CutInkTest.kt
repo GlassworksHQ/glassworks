@@ -67,6 +67,16 @@ class CutInkTest {
         assertEquals(1, problems(white(false, 0.0), white(true, 9.0), badge(115), badge(118, letters = 103..110)).size)
     }
 
+    @Test fun aWholeTextAPixelHigherIsntCut() {
+        // The badge's "%" in the full draw: its box and its letters 1 px higher in Vitro, whose line ends 5 px early.
+        val web = run(197, 19)
+        assertEquals(emptyList<String>(), problems(web, run(195, 20, cut = true, bottom = 5.0), side(201..211), side(200..210)))
+        // Higher and cut: the end of the letters is gone as well.
+        assertEquals(1, problems(web, run(195, 20, cut = true, bottom = 7.0), side(201..211), side(200..207)).size)
+        // Boxes in the same place don't move: a to-do row's title without its first two rows.
+        assertEquals(1, problems(run(100, 26), run(100, 26, cut = true, top = 6.0), side(104..120), side(106..120)).size)
+    }
+
     @Test fun darkLettersOnALightGroundCountToo() {
         fun light(rows: IntRange): CutInk.Side {
             val px = IntArray(W * H) { 0xfffafafa.toInt() }
