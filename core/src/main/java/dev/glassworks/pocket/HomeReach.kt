@@ -6,11 +6,10 @@ package dev.glassworks.pocket
 
 import android.content.Context
 import android.os.SystemClock
-import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.pocket.setup.TypedAddress
 
 /**
- * At which of a home's two addresses its Home Assistant is reached now, and where its sign-in may go.
+ * At which of a home's addresses its Home Assistant is reached now, and where its sign-in may go.
  *
  * Over plain http nothing proves who answers. So an http address is for the home's own network alone, and for that the app
  * has to be sure ([Home.sure]). That a network looks like the home's isn't enough: in many houses the router is at the
@@ -18,7 +17,7 @@ import dev.glassworks.pocket.setup.TypedAddress
  * "http://" someone typed. With none, nothing goes out.
  *
  * A home with just the one address has nowhere else to go, so there the look alone counts. That goes for every home that has
- * no address for outside it could use right now: also one whose second address is still to be checked ([HomeAddress.checked]),
+ * no address for outside it could use right now: also one whose alternatives are still to be checked ([HomeAddress.checked]),
  * or is in Tailscale's range with no VPN on ([needsVpn]). To ask at each return home would be too much. Another house with
  * the same look and a Home Assistant at the same address gets that home's token.
  */
@@ -32,39 +31,63 @@ object HomeReach {
         data object Nowhere : Way
     }
 
-    /** The address that's for the home's own network, and the one for everywhere else. A plain http one that nobody typed as such is never for outside, whatever its name looks like. */
-    fun inside(home: Home, base: String? = null): String? {
-        val url = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) } ?: return null
-        return if (url == home.base) base ?: url else url
-    }
-    fun outside(home: Home, net: HomeNetwork): String? = home.away?.takeIf { ready(home, it) && open(home, it) && (!needsVpn(home, it) || carried(it, net)) }
+    /** All verified destinations, with the .local substitution applied only to the sign-in address. */
+    private fun destinations(home: Home, base: String?): List<Way.At> =
+        home.routes.mapNotNull { route ->
+            val primary = route.url == home.base
+            if (!primary && !home.canUseAlternate(route)) return@mapNotNull null
+            val url = if (primary) base ?: route.url else route.url
+            Way.At(url, home = route.where == Where.AT_HOME || !open(route))
+        }.distinctBy { it.url }
 
-    /** [base]: [Home.base] as the app reaches it now ([Homes.reach]). [silent]: nobody answered on this connection at the inside one (true) or the outside one (false). */
-    fun way(home: Home, base: String?, net: HomeNetwork, silent: Boolean? = null): Way {
-        val inside = inside(home, base)?.let { Way.At(it, home = true) }
-        val outside = outside(home, net)?.let { Way.At(if (it == home.base) base ?: it else it, home = false) }
-        val may = inside != null && mayCarry(home, inside.url, net)
-        return when {
-            !net.any -> outside ?: inside ?: Way.Nowhere // nobody answers either way, and nothing goes out
-            net.portal && !sure(home, net, inside?.url) -> Way.Portal
-            silent == true && outside != null -> outside
-            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net, inside.url) || looks(home, net)) -> inside
-            outside != null -> outside
-            else -> Way.Nowhere
+    internal fun localAddresses(home: Home, base: String? = null) =
+        destinations(home, base).filter { it.home }.map { it.url }
+
+    fun inside(home: Home, base: String? = null) = localAddresses(home, base).firstOrNull()
+
+    /** A failed address can change the order to try, never the permission to use a different one. */
+    internal fun candidates(home: Home, base: String?, net: HomeNetwork): List<Way.At> {
+        val ready = destinations(home, base).filter { at ->
+            !needsVpn(home, at.url) || carried(at.url, net)
         }
+        // Retain the page's origin while offline. No request may leave the phone.
+        if (!net.any) return ready.sortedBy { it.home }
+        val outside = ready.any { !it.home }
+        val allowed = ready.filter { at ->
+            when {
+                net.portal && !sure(home, net, at.url) -> false
+                !at.home || secure(at.url) || carried(at.url, net) -> true
+                sure(home, net, at.url) -> true
+                home.vpnHome && net.vpn -> false
+                else -> !outside && (looks(home, net) || first(home, net))
+            }
+        }
+        // An internal HTTPS name is safe to try elsewhere, but prefer an external URL when away by default.
+        if (home.customOrder || !outside || looks(home, net)) return allowed
+        return allowed.sortedBy { it.home && secure(it.url) && !sure(home, net, it.url) }
     }
 
-    /** Whether the sign-in may go to [url] on [net]: asked each time, right before it does. */
-    fun mayCarry(home: Home, url: String, net: HomeNetwork): Boolean = when {
-        !net.any || net.portal && !sure(home, net, url) -> false // a portal at home is a router without internet
-        FrontendUrls.sameOrigin(url, home.other?.url) && home.other?.checked != true -> false
-        secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || carried(url, net) -> true
-        sure(home, net, url) -> true
-        home.vpnHome && net.vpn -> false // neither a familiar Wi-Fi nor an earlier route covers this destination
-        else -> outside(home, net) == null && (looks(home, net) || first(home, net))
+    fun way(home: Home, base: String?, net: HomeNetwork): Way =
+        candidates(home, base, net).firstOrNull() ?: unavailable(net)
+
+    private fun unavailable(net: HomeNetwork) = if (net.any && net.portal) Way.Portal else Way.Nowhere
+
+    /** Before every credential write, require membership as well as permission on this exact network. */
+    fun mayCarry(home: Home, url: String, net: HomeNetwork, base: String? = home.base): Boolean =
+        net.any && candidates(home, base, net).any { it.url == url }
+
+    /** Automatic verification can check an as-yet unverified origin. A signed link still needs permission to travel there. */
+    internal fun mayVerify(home: Home, route: HomeRoute, url: String, net: HomeNetwork): Boolean {
+        if (!net.any || net.portal && !sure(home, net, url)) return false
+        if (route.where == Where.AWAY && home.localOnly) return false
+        if (secure(url)) return true
+        if (needsVpn(home, url) && !carried(url, net)) return false
+        // An imported public HTTP address has no consent to be contacted away from home.
+        if (route.where == Where.AWAY) return open(route) || !home.byLink && sure(home, net, url)
+        // The link itself can confirm a familiar LAN. A VPN must actually carry this destination.
+        return looks(home, net) && (!net.vpn || !home.vpnHome || net.carries(TypedAddress.shown(url)))
     }
 
-    /** The VPN switch is permission for a route to this address. A name alone says nothing about where it will resolve. */
     fun sure(home: Home, net: HomeNetwork, url: String? = inside(home)): Boolean {
         if (!net.any || net.stranger) return false
         if (home.vpnHome && net.vpn) return url != null && net.carries(TypedAddress.shown(url))
@@ -87,7 +110,7 @@ object HomeReach {
         if (home.used) net.local && !net.vpn else net.local || net.vpn
 
     /** [home] would take the next network for its own ([first]). So nothing but a person may open it: not an id that anyone may announce. */
-    internal fun unseen(home: Home) = home.networks.isEmpty() && home.sure == null && !home.vpnHome && inside(home) == home.base
+    internal fun unseen(home: Home) = home.networks.isEmpty() && home.sure == null && !home.vpnHome && home.base in localAddresses(home)
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
@@ -111,7 +134,7 @@ object HomeReach {
 
     /** Another Home Assistant said that at [home]'s address [on] this network. If it can't be written, the disk is full, say, it counts all the same for as long as the app runs. */
     internal fun anotherHere(homes: Homes, home: Home, on: HomeNetwork) {
-        if (!homes.change(home.id) { anotherHere(it, on) }) synchronized(this) { unwritten += Said(home.id, inside(home), on.which) }
+        if (!homes.change(home.id) { anotherHere(it, on) }) synchronized(this) { unwritten += Said(home.id, home.base, on.which) }
     }
 
     private data class Said(val home: String, val at: String?, val which: Long)
@@ -122,29 +145,23 @@ object HomeReach {
     @Synchronized internal fun thisIsIt(home: String) { unwritten = unwritten.filterTo(mutableSetOf()) { it.home != home } }
 
     /** [net] with what was said there of [home] ([HomeNetwork.stranger]). Whatever goes by a network asks with this one. */
-    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which || Said(home.id, inside(home), net.which) in unwritten) net.copy(stranger = true) else net
+    fun seen(home: Home, net: HomeNetwork): HomeNetwork = if (home.stranger == net.which || Said(home.id, home.base, net.which) in unwritten) net.copy(stranger = true) else net
 
     /** [learnt] for a new [home] that was signed in to [on] that network, if it goes by its address at home. */
-    fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && inside(home) == home.base) learnt(home, on) else home
+    fun signedIn(home: Home, on: HomeNetwork?): Home = if (on != null && home.base != null && home.base in localAddresses(home)) learnt(home, on) else home
 
     /** [home] as one that was signed in to somewhere. If nobody can say what that network looks like, that isn't a reason to take the next one for the home's ([first]). */
     fun known(home: Home): Home = if (home.networks.isEmpty()) home.copy(networks = listOf(NO_LOOK)) else home
 
-    /** The one the home goes by, or its other one once that proved to be the same Home Assistant's ([HomeAddress.checked]). */
-    private fun ready(home: Home, url: String) = url == home.base || home.other?.checked == true
-
     private fun secure(url: String) = url.startsWith("https://")
 
-    /** [url] may be used from anywhere, one in Tailscale's range while a VPN takes it there. */
-    private fun open(home: Home, url: String) = secure(url) || typed(home, url) || tailnet(url)
+    private fun open(route: HomeRoute) = secure(route.url) || route.address.plain || tailnet(route.url)
 
-    /** [home]'s address [url] only leads there, and safely, while a VPN is on. */
-    fun needsVpn(home: Home, url: String) = !secure(url) && !typed(home, url) && tailnet(url)
+    fun needsVpn(home: Home, url: String) =
+        !secure(url) && tailnet(url) && home.routes.none { it.url == url && it.address.plain }
 
-    /** [home]'s address for outside that the app only uses at home: over plain http, and nobody typed that. */
-    fun onlyAtHome(home: Home, url: String) = !open(home, url)
+    fun onlyAtHome(home: Home, url: String) = home.routes.any { it.url == url && !open(it) }
 
-    private fun typed(home: Home, url: String) = (if (url == home.base) home.address else home.other)?.plain == true
     private fun tailnet(url: String) = HomeFacts.tailnet(TypedAddress.shown(url))
 
     /** [url] is in Tailscale's range, and the VPN that's on takes what's sent there. Another VPN may leave it to the network under it, where someone else may have that address. */
@@ -156,19 +173,53 @@ object HomeReach {
      * What the app uses for a home, from when it opened: an address that changed under a page would leave it half at the old
      * one. [settle] looks again.
      */
-    private class Using(val home: String, val way: Way)
+    private class Using(val home: String, val way: Way, val network: HomeNetwork)
 
     @Volatile private var using: Using? = null
 
-    /** Where nobody answered, on which connection, and when: a restart, or no internet. */
-    private class Silent(val home: String, val which: Long, val at: Long, val inside: Boolean) {
-        fun counts(home: Home, net: HomeNetwork) = this.home == home.id && which == net.which && SystemClock.elapsedRealtime() - at < SILENT_MS
+    /** One pass down the list on this exact network, including its VPN routes. A new network gets a fresh pass. */
+    private class Attempts(val id: String, val network: HomeNetwork, val started: Long, val tried: Set<String>) {
+        fun counts(home: Home, net: HomeNetwork) =
+            id == home.id && network == net && SystemClock.elapsedRealtime() - started < SILENT_MS
     }
 
-    @Volatile private var silent: Silent? = null
+    @Volatile private var attempts: Attempts? = null
+
+    /** A faster answer is a preference for this exact connection and address list, never a new permission. */
+    private class Choice(val home: String, val network: HomeNetwork, val order: List<Way.At>, val at: Way.At)
+
+    @Volatile private var choice: Choice? = null
+
+    internal fun options(homes: Homes, home: Home, net: HomeNetwork): List<Way.At> {
+        val ready = candidates(home, homes.reach(home), seen(home, net))
+        val tried = attempts?.takeIf { it.counts(home, net) }?.tried.orEmpty()
+        return if (tried.isEmpty()) ready else ready.filterNot { it.url in tried }
+    }
+
+    internal fun prefer(homes: Homes, home: Home, net: HomeNetwork, at: Way.At) {
+        val ready = candidates(home, homes.reach(home), seen(home, net))
+        if (at in ready) choice = Choice(home.id, net, ready, at)
+    }
+
+    /** A real dashboard ends an attempt. If that connection later drops, all addresses can compete again. */
+    @Synchronized internal fun connected(homes: Homes, home: Home, net: HomeNetwork, url: String?) {
+        val page = using?.takeIf { it.home == home.id && it.network == net } ?: return
+        val at = page.way as? Way.At ?: return
+        if (at.url != url || !net.any) return
+        attempts = null
+        prefer(homes, home, net, at)
+    }
+
+    internal fun preferred(homes: Homes, home: Home, net: HomeNetwork): Way.At? {
+        val pick = choice ?: return null
+        if (pick.home != home.id || pick.network != net) return null
+        if (pick.order != candidates(home, homes.reach(home), seen(home, net))) return null
+        return pick.at.takeUnless { attempts?.let { a -> a.counts(home, net) && it.url in a.tried } == true }
+    }
 
     /** [mayCarry] now, on the network the phone is on. */
-    internal fun allowed(context: Context, home: Home, url: String): Boolean = mayCarry(home, url, seen(home, HomeNetwork.now(context)))
+    internal fun allowed(context: Context, homes: Homes, home: Home, url: String) =
+        mayCarry(home, url, seen(home, HomeNetwork.now(context)), homes.reach(home))
 
     /**
      * The way to [home] that's in use, or the one that's right now if none is yet. Only the open home's is kept, and only while
@@ -179,20 +230,31 @@ object HomeReach {
         val was = using
         was?.takeIf { it.home == home.id && it.fits(homes, home) }?.let { return it.way }
         val open = homes.current?.id == home.id
-        return look(context, homes, home).also { way -> if (open) synchronized(this) { if (using === was) using = Using(home.id, way) } }
+        val net = HomeNetwork.now(context)
+        return look(context, homes, home, net).also { way ->
+            if (open) synchronized(this) { if (using === was) using = Using(home.id, way, net) }
+        }
     }
 
     /** An address that isn't the home's any more is nothing to go on with. */
     private fun Using.fits(homes: Homes, home: Home) = way !is Way.At || isIts(homes, home, way.url)
 
     /** Whether [url] is one of [home]'s addresses. */
-    internal fun isIts(homes: Homes, home: Home, url: String) = url == homes.reach(home) || url == home.base || url == home.other?.url
+    internal fun isIts(homes: Homes, home: Home, url: String) = destinations(home, homes.reach(home)).any { it.url == url }
 
     /** Looks where [home] is reached now, and uses that from here on. */
-    internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { way -> synchronized(this) { using = Using(home.id, way) } }
+    internal fun settle(context: Context, homes: Homes, home: Home): Way {
+        val net = HomeNetwork.now(context)
+        return look(context, homes, home, net).also { way -> synchronized(this) { using = Using(home.id, way, net) } }
+    }
 
     internal fun look(context: Context, homes: Homes, home: Home, net: HomeNetwork = HomeNetwork.now(context)): Way {
-        return way(home, homes.reach(home), seen(home, net), silent?.takeIf { it.counts(home, net) }?.inside)
+        preferred(homes, home, net)?.let { return it }
+        options(homes, home, net).firstOrNull()?.let { return it }
+        // All failed. Keep the actual last page for its countdown, even if the first reply changed the order.
+        val ready = candidates(home, homes.reach(home), seen(home, net))
+        val current = using?.takeIf { it.home == home.id && it.network == net }?.way
+        return ready.firstOrNull { it == current } ?: ready.firstOrNull() ?: unavailable(net)
     }
 
     /** The phone is on another network than when [settle] looked, and [home] is reached another way there. Never with none at all. */
@@ -202,26 +264,34 @@ object HomeReach {
     }
 
     /** The app uses an address that its sign-in may not go to any more: whatever still talks to it has to stop. With no network at all nothing goes anywhere. */
-    internal fun noLonger(context: Context, home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { at ->
-        HomeNetwork.now(context).any && !allowed(context, home, at.url)
+    internal fun noLonger(context: Context, homes: Homes, home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { at ->
+        HomeNetwork.now(context).any && !allowed(context, homes, home, at.url)
     } == true
 
     /** Whether what's in use still may be: [mayCarry] now. */
     internal fun stillGood(context: Context, homes: Homes, home: Home): Boolean =
-        (inUse(context, homes, home) as? Way.At)?.let { allowed(context, home, it.url) } == true
+        (inUse(context, homes, home) as? Way.At)?.let { allowed(context, homes, home, it.url) } == true
 
-    /**
-     * Nobody answers at the address in use. True when the other one may be used here too: that's next, for a while. When
-     * that one fails as well, both count again.
-     */
-    internal fun silent(context: Context, homes: Homes, home: Home): Boolean {
-        val at = using?.takeIf { it.home == home.id }?.way as? Way.At ?: return false
+    /** Try each eligible origin once. Keep the last page on failure so its normal retry delay still applies. */
+    @Synchronized internal fun silent(context: Context, homes: Homes, home: Home): Boolean {
+        val page = using?.takeIf { it.home == home.id } ?: return false
+        val at = page.way as? Way.At ?: return false
         val net = HomeNetwork.now(context)
         if (!net.any) return false
-        val both = silent?.takeIf { it.counts(home, net) }?.inside == !at.home
-        silent = if (both) null else Silent(home.id, net.which, SystemClock.elapsedRealtime(), at.home)
-        return !both && (look(context, homes, home) as? Way.At)?.home == !at.home
+        val ready = candidates(home, homes.reach(home), seen(home, net))
+        // A response from the old connection tells us nothing about this one.
+        if (page.network != net) {
+            retry()
+            return ready.isNotEmpty()
+        }
+        val pass = attempts?.takeIf { it.counts(home, net) }
+        val tried = pass?.tried.orEmpty() + at.url
+        attempts = Attempts(home.id, net, pass?.started ?: SystemClock.elapsedRealtime(), tried)
+        return ready.any { it.url !in tried }
     }
+
+    /** A deliberate retry, a new connection order, or the normal retry after the list ran out. */
+    internal fun retry() { attempts = null; choice = null }
 
     /** The home is at its own http address, as far as the app uses one: an address that's only good on one network. */
     internal fun atHome(home: Home): Boolean = (using?.takeIf { it.home == home.id }?.way as? Way.At)?.let { it.home && it.url.startsWith("http://") } == true
@@ -236,7 +306,7 @@ object HomeReach {
     }
 
     /** Forgets what's in use: another home opens. */
-    internal fun reset() { using = null; silent = null }
+    internal fun reset() { using = null; retry() }
 
     /** In [Home.networks]: a network that hadn't said what it looks like. None that has looks like this. */
     private const val NO_LOOK = ""

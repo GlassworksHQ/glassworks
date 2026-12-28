@@ -5,7 +5,7 @@ export {
   BackupStore, backupFile, backupId, backupZip, namedBackupZip, readBackupZip, readNamedBackupZip, sha256sums, toHex, type BackupFile, type BackupMeta, type NamedPart,
 } from './backup';
 export {
-  BackupRefused, InstallFlow, checkRestorable, fmtSize, restoreFromBackup,
+  BackupRefused, InstallFlow, LOADER_PUT_BACK, checkRestorable, fmtSize, restoreFromBackup,
   type AskKind, type Bar, type Devices, type FlowDeps, type FlowUi, type PartState, type Phase, type Progress,
 } from './flow';
 export type { BackupPlan, BootWrites, FlashStep, InstallerLink, LoaderDevice, PatchContext, Recipe, SetUpContext, StepCredits } from './recipe';

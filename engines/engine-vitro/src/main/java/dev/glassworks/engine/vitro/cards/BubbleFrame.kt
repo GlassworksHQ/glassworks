@@ -14,6 +14,7 @@ import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.ShapeDrawable
 import android.graphics.drawable.shapes.Shape
 import android.view.View
+import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssShadow
 import dev.glassworks.engine.vitro.theme.CssVariables
@@ -50,7 +51,10 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
 
         fun of(ctx: VitroCardContext, type: String): BubbleFrame = of(type, ctx.theme, ctx.cardVars)
 
-        /** [type]: `button`, `separator`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
+        fun of(card: CardConfig, theme: ResolvedTheme, outer: Map<String, String>): BubbleFrame =
+            if (hidesBubbleFrame(card.raw)) NONE else of(bubbleType(card), theme, outer)
+
+        /** [type]: `button`, `separator`, `sub-buttons`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
         fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
             val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
             fun first(vararg names: String) = names.firstNotNullOfOrNull { vars[it]?.trim()?.ifEmpty { null } }

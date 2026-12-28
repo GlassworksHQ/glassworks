@@ -4,7 +4,9 @@
 // `overflow-menu`, `sidebar`) with colour checks on `header`, `overflow-menu`, and `sidebar`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromeState, pageProbe } from '../lib/devicepage.mjs';
+import { textsMissing } from '../lib/confighold.mjs';
+import { vitroStep } from '../lib/redraw.mjs';
+import { chromeState, pageProbe, panelState } from '../lib/devicepage.mjs';
 
 class Node {
   constructor(children = []) {
@@ -250,4 +252,104 @@ test('chromeState waits for underlying dashboard cards to lay out before reporti
   card.parentNode = huiView;
   const sReady = chromeState(opts);
   assert.equal(sReady.pending, 0, 'ready once underlying dashboard card is laid out');
+});
+
+function strategyPage() {
+  const width = 720;
+  const height = 1280;
+  const backIcon = new El('ha-icon-button', { rect: { x: 12, y: 4, width: 48, height: 48 } });
+  const backBtn = new El('ha-icon-button-arrow-prev', { shadow: [backIcon], rect: backIcon._rect });
+  const barEl = new El('header', { classes: ['top-app-bar'], children: [backBtn], rect: { x: 0, y: 0, width, height: 56 } });
+  const card = new El('hui-card', { rect: { x: 16, y: 72, width: 320, height: 80 } });
+  const huiView = new El('hui-view', { children: [card], rect: { x: 0, y: 56, width, height: height - 56 } });
+  const topBar = new El('ha-top-app-bar-fixed', { shadow: [barEl], children: [huiView] });
+  const lightPanel = new El('ha-panel-light', { shadow: [topBar] });
+  const sidebar = new El('ha-sidebar', { rect: { x: -256, y: 0, width: 256, height }, props: { narrow: true, alwaysExpand: false } });
+  const drawer = new El('ha-drawer', { children: [sidebar, lightPanel], props: { open: false } });
+  const main = new El('home-assistant-main', { shadow: [drawer], props: { narrow: true, hass: { dockedSidebar: 'always_hidden' } } });
+  const ha = new El('home-assistant', {
+    shadow: [main],
+    props: {
+      __resources: { en: { 'ui.sidebar.sidebar_toggle': 'Toggle sidebar' } },
+      __inflightFragmentTranslations: new Map(),
+      hass: { language: 'en', dockedSidebar: 'always_hidden', themes: { darkMode: true } },
+    },
+  });
+  globalThis.document = new Node([ha]);
+  globalThis.document.body = new Node([]);
+  globalThis.document.documentElement = { scrollWidth: width, scrollHeight: height };
+  globalThis.document.fonts = { ready: Promise.resolve() };
+  globalThis.window = { innerWidth: width, innerHeight: height, scrollX: 0, scrollY: 0, devicePixelRatio: 1.5 };
+  globalThis.innerWidth = width;
+  globalThis.innerHeight = height;
+  const opts = { panel: '/light?historyBack=1', chrome: { sidebar: 'always_hidden' } };
+  return { ha, lightPanel, huiView, opts, width };
+}
+
+test('an empty strategy view is ready after the panel has built it (#4870)', () => {
+  const { ha, lightPanel, huiView, opts } = strategyPage();
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  huiView.children.length = 0;
+  const pending = () => {
+    const panel = panelState(opts);
+    return [panel.pending, chromeState(opts, panel).pending];
+  };
+  assert.ok(pending().every((n) => n > 0), 'no strategy result yet');
+  const view = { type: 'sections', sections: [] };
+  lightPanel._lovelace = { config: { views: [view] } };
+  assert.ok(pending().every((n) => n > 0), 'layout not mounted yet');
+  huiView.children.push(new El('hui-sections-view', { props: { hasUpdated: true } }));
+  assert.deepEqual(pending(), [0, 0], 'a finished view with no cards');
+  view.sidebar = { sections: [{ cards: [{ type: 'logbook' }] }] };
+  assert.ok(pending().every((n) => n > 0), 'still waiting for the sidebar card');
+});
+
+test('Security checks its sidebar and nested headings for missing text (#4870)', () => {
+  const { ha, lightPanel, opts } = strategyPage();
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  lightPanel.localName = 'ha-panel-security';
+  opts.panel = '/security';
+  const activity = { type: 'heading', heading: '' };
+  const alerts = { type: 'heading', heading: 'Active alerts' };
+  const sidebar = { sections: [{ cards: [activity, { type: 'vertical-stack', cards: [{ type: 'conditional', card: alerts }] }] }] };
+  lightPanel._lovelace = { config: { views: [{ sections: [], sidebar }] } };
+  assert.equal(panelState(opts).missingStrategyText, true);
+  activity.heading = 'Activity';
+  assert.equal(panelState(opts).missingStrategyText, false);
+  alerts.heading = '';
+  assert.equal(panelState(opts).missingStrategyText, true);
+});
+
+test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or back button (#4870)', async () => {
+  const { ha, lightPanel, opts, width } = strategyPage();
+  const st = chromeState(opts);
+  assert.equal(st.loaded, true);
+  assert.equal(st.pending, 0);
+  const res = await pageProbe({ ...opts, panelInfo: { el: lightPanel, pending: 0 }, chromeInfo: st });
+  const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
+  assert.deepEqual(byName.header.box, { x: 0, y: 0, w: 720, h: 56 });
+  assert.deepEqual(byName['header-toggle'].box, { x: 12, y: 4, w: 48, h: 48 });
+
+  // panelState waits while ha-panel-light still has blank lovelace-fragment headings or badges (#4870).
+  lightPanel._lovelace = { config: { views: [{ sections: [{ cards: [{ type: 'heading', heading: '' }] }] }] } };
+  assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while lovelace fragment is missing and heading is blank');
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while generated strategy config still has blank heading');
+  const step = async (redrawn) => {
+    const dump = await pageProbe({ ...opts, panelInfo: panelState(opts), chromeInfo: st });
+    const webDraw = { slots: dump.slots.length, missingStrategyText: dump.missingStrategyText };
+    return vitroStep({ cases: ['light-panel-bare-rtl'], webDraw, textsLate: textsMissing(dump), redrawn }, { ready: true, dump });
+  };
+  assert.equal(await step(), 'texts', 'redraw a blank generated heading once');
+  assert.equal(await step('texts'), 'missing-strategy-text', 'a second miss fails the case');
+  lightPanel._lovelace = {
+    config: { views: [{ sections: [{ cards: [{ type: 'heading', heading: 'Areas', badges: [{ type: 'button', text: 'On' }] }] }] }] },
+  };
+  assert.equal(panelState({ panel: '/light' }).pending, 0, 'ready once lovelace fragment and strategy text settle');
+  assert.equal(await step('texts'), 'keep', 'the translated redraw can be judged');
+  const section = lightPanel._lovelace.config.views[0].sections[0];
+  section.cards[0].badges[0].text = '';
+  assert.equal(await step(), 'texts', 'a blank button also needs a redraw');
+  section.cards = [{ type: 'tile' }];
+  assert.equal(await step(), 'keep', 'a panel with no headings needs no redraw');
 });

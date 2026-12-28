@@ -84,6 +84,7 @@ function parse(argv) {
     if (v === undefined || v.startsWith('--') || v === '') fail(`${k} needs a value`);
     o[name] = v;
   }
+  if (o['web-cache'] && CANVAS.density !== 1.5) fail(`--web-cache: the stored pictures are 1.5x, this run is ${CANVAS.density}x`);
   if (o['web-cache-mode'] && !['read', 'write', 'read-write'].includes(o['web-cache-mode'])) {
     fail(`--web-cache-mode ${o['web-cache-mode']}: read, write, or read-write`);
   }
@@ -555,7 +556,7 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
-        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const chromeOpts = current?.chrome ? { chrome: b.chromeAction === false ? { ...current.chrome, action: undefined } : current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const compareOpts = b.energyCompare && current?.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {};
@@ -563,7 +564,7 @@ async function main() {
         const navigation = current && stage === 'web' ? startView(current)?.navigation : undefined;
         const referenceBatch = stage === 'web' ? current?.id : undefined;
         probeLog.request(id, current);
-        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
+        probeWanted = { id, src: `(${probe})(${JSON.stringify({ referenceBatch, navigation, ...probeActions(b.freeze, current, b.toast || b.popup), ...(moreInfo ? { moreInfo } : {}), ...dialogOpts, ...panelOpts, ...chromeOpts, ...toastOpts, ...popUpOpts, ...compareOpts, ...regionsOpt, ...(b.frameMark ? { frameMark: true } : {}), ...(b.cardTap && current?.card_tap ? { cardTap: { ...current.card_tap, width: current.onlyWidth?.css } } : {}), ...(current?.card_zoom ? { cardZoom: true } : {}), ...(current?.marquee_ms ? { marqueeMs: current.marquee_ms } : {}), ...(b.chartsInView ? { chartsInView: true } : {}) })})` };
         return send(res, 200, { id });
       }
       if (req.method === 'GET' && u.pathname === '/probe/next') {
@@ -761,6 +762,8 @@ async function main() {
           ...(current.card_tap ? { cardTap: current.card_tap } : {}),
           // Its charts zoomed (`card_zoom`): the page's by its probe, Vitro's once they're drawn.
           ...(current.card_zoom ? { cardZoom: true } : {}),
+          // Bubble marquee held partway through its scroll (`marquee_ms`, #4025).
+          ...(current.marquee_ms ? { marqueeMs: current.marquee_ms } : {}),
           // The comparison the energy cards show, asked for once they have drawn (EnergyCompareStep), and HA's kept choices.
           ...(current.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {}),
           ...(current.storage ? { storage: current.storage } : {}),
@@ -882,7 +885,7 @@ async function main() {
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
           batch.textsLate = textsMissing(r.dump);
-          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount };
+          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount, missingStrategyText: r.dump.missingStrategyText };
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -975,6 +978,12 @@ async function main() {
           };
           if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
+          if (step === 'missing-strategy-text') {
+            const why = "Home Assistant's panel still has a blank heading or button after a redraw";
+            for (const id of batch.cases) failures[id] = { why, batch: batch.id, log: '' };
+            current = null;
+            return send(res, 200, {});
+          }
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
             Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
