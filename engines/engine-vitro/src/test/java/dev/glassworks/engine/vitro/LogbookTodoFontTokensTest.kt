@@ -206,6 +206,24 @@ class LogbookTodoFontTokensTest {
     }
 
     @Test
+    fun twentyPixelBodyLeavesSecondaryTextAndTheDialogTitleAtTheirOwnSizes() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val ctx = makeCtx(controller.get(), mapOf("ha-font-size-m" to "20px"))
+            val dp = ctx.dp
+            val rows = LogbookRows(ctx, { shortUser }, LogbookRows.Layout.LIST, showCause = true, details = LogbookDetails(ctx))
+            assertEquals(20f * dp, rows.dateView("December 28").textSize, 0.05f)
+            val list = texts(rows.row(sampleEntry, firstOfDay = true, lastOfDay = true, detail = HaLogbook.NameDetail.NONE))
+            assertTextPx(list, "Hall Light", 20f * dp)
+            val detail = texts(sampleDetail(ctx))
+            assertTextPx(detail, HaText.ui("ui.dialogs.logbook_detail.title"), 20f * dp)
+            assertTextPx(detail, "Entryway", 12f * dp)
+            val todo = texts(sampleTodo(ctx))
+            assertTextPx(todo, "Buy milk", 20f * dp)
+            assertTextPx(todo, "Whole organic", 12f * dp)
+        }
+    }
+
+    @Test
     fun fixedCauseAvatarIgnoresFontSizeMAndFollowsVitroFontScale() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val activity = controller.get()
