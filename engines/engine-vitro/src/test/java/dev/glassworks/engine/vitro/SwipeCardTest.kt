@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.shadowReachPx
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -817,6 +818,37 @@ class SwipeCardTest {
         check("loop", """{"loop":true}""", count = 3, visibleIndices = setOf(0))
         check("slidesPerView=2", """{"slidesPerView":2}""", count = 3, visibleIndices = setOf(0, 1))
         check("slidesPerView=1.5", """{"slidesPerView":1.5}""", count = 3, visibleIndices = setOf(0, 1))
+    }
+
+    @Test fun growingLiveShadowRecordsThePagerAgainWhenTheNeighborWasSkipped() {
+        val ctx = VitroCardContext(
+            context = activity, haBase = FakeHaServer.BASE, store = EntityStore(),
+            theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
+            callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
+        )
+        val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"spaceBetween":24},
+            "cards":[{"type":"markdown","content":"0"},{"type":"markdown","content":"1"}]}"""))
+        val neighbor = dev.glassworks.engine.vitro.ui.CardSurface(ctx).apply {
+            minimumHeight = 80
+            applyStyleCss("ha-card { box-shadow: 0px 0px 2px 2px red; }")
+        }
+        var first = true
+        var recordings = 0
+        val pager = SwipeCardView(ctx, cfg) {
+            if (first) View(activity).apply { first = false; minimumHeight = 80 } else neighbor
+        }
+        pager.background = object : android.graphics.drawable.ColorDrawable(Color.WHITE) {
+            override fun draw(canvas: Canvas) { recordings++; super.draw(canvas) }
+        }
+        activity.setContentView(pager, ViewGroup.LayoutParams(300, 100))
+        idle(32)
+        hardwareFrame(pager)
+        assertTrue(neighbor.paused && neighbor.shadowReachPx in 1..24)
+        val before = recordings
+        neighbor.applyStyleCss("ha-card { box-shadow: 0px 0px 24px 16px red; }")
+        assertTrue(neighbor.shadowReachPx > 24)
+        hardwareFrame(pager)
+        assertTrue("the pager must now include the neighboring shadow", recordings > before)
     }
 
     @Test
