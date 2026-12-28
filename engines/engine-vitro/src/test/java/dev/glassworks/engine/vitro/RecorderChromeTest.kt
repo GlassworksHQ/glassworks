@@ -111,7 +111,7 @@ class RecorderChromeTest {
             val title = label("panel.logbook")
             assertEquals("$vars heading", xl * 1.5f, title.textSize, 0.01f)
             assertEquals(84, title.height)
-            assertEquals("$vars heading baseline", if (xl == 25f) 54 else 52, title.baseline)
+            assertEquals("$vars heading baseline", if (xl == 25f) 54 else 52, title.top + title.baseline)
             val add = label("ui.components.target-picker.add_target")
             assertEquals("$vars add target", body * 1.5f, add.textSize, 0.01f)
             val button = add.parent as View
