@@ -107,7 +107,7 @@ class ManageShards(
                 val url = req.form["url"].orEmpty().trim()
                 when (val r = cc.add(url)) {
                     CommunityCatalogs.AddResult.Added -> {
-                        logShards("${who(s)} added custom shard catalog ${CommunityCatalogs.redactUrl(url)}")
+                        logShards("${who(s)} added custom shard catalog ${CommunityCatalogs.hostOf(url)}")
                         HttpResponse.seeOther("$SHARDS?done=catalogAdded")
                     }
                     is CommunityCatalogs.AddResult.Refused -> {

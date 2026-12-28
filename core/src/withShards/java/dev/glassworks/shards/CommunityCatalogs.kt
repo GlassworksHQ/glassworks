@@ -81,6 +81,7 @@ class CommunityCatalogs(
      * Validates, fetches, parses, and saves a new custom HTTPS catalog URL. Guarded one-at-a-time so concurrent
      * submissions cannot tie up Manage's worker threads.
      */
+    @Suppress("TooGenericExceptionCaught")
     fun add(rawUrl: String): AddResult {
         val url = ShardLinks.checked(rawUrl) ?: return AddResult.Refused(AddResult.Kind.HTTPS)
         if (url.equals(HostedCatalog.DEFAULT_URL, ignoreCase = true)) return AddResult.Refused(AddResult.Kind.DUPLICATE)
@@ -90,6 +91,7 @@ class CommunityCatalogs(
             if (current.size >= MAX_SOURCES) return AddResult.Refused(AddResult.Kind.LIMIT)
         }
         if (!adding.compareAndSet(false, true)) return AddResult.Refused(AddResult.Kind.BUSY)
+        val gen = generation.get()
         try {
             val fetched = try {
                 links.fetch(url, null, null).use { f ->
@@ -99,7 +101,10 @@ class CommunityCatalogs(
                     Triple(bytes.toString(Charsets.UTF_8), f.etag, f.lastModified)
                 }
             } catch (e: IOException) {
-                EspHomeLog.w("Custom shard catalog ${redactUrl(url)} fetch failed: ${e.message}")
+                EspHomeLog.w("Custom shard catalog ${hostOf(url)} fetch failed: ${e.javaClass.simpleName}")
+                return AddResult.Refused(AddResult.Kind.FETCH)
+            } catch (e: RuntimeException) {
+                EspHomeLog.w("Custom shard catalog ${hostOf(url)} fetch failed: ${e.javaClass.simpleName}")
                 return AddResult.Refused(AddResult.Kind.FETCH)
             }
             val parsed = try {
@@ -111,10 +116,11 @@ class CommunityCatalogs(
                     officialKey = officialKey,
                 ).community
             } catch (e: ShardIndex.Refused) {
-                EspHomeLog.w("Custom shard catalog ${redactUrl(url)} refused: ${e.message}")
+                EspHomeLog.w("Custom shard catalog ${hostOf(url)} refused: ${e.message}")
                 return AddResult.Refused(AddResult.Kind.INVALID)
             }
             synchronized(lock) {
+                if (generation.get() != gen) return AddResult.Refused(AddResult.Kind.FETCH)
                 val current = urls()
                 if (current.any { it.equals(url, ignoreCase = true) }) return AddResult.Refused(AddResult.Kind.DUPLICATE)
                 if (current.size >= MAX_SOURCES) return AddResult.Refused(AddResult.Kind.LIMIT)
@@ -137,10 +143,11 @@ class CommunityCatalogs(
         }
     }
 
-    /** Removes a custom catalog by URL (case-insensitive) or opaque [Source.id], returning the redacted URL if removed. */
+    /** Removes a custom catalog by URL (case-insensitive) or opaque [Source.id], returning the host if removed. */
     fun removeByIdOrUrl(idOrUrl: String): String? = synchronized(lock) {
         val current = urls()
         val match = current.firstOrNull { keyFor(it) == idOrUrl || it.equals(idOrUrl, ignoreCase = true) } ?: return null
+        generation.incrementAndGet()
         val remaining = current.filterNot { it.equals(match, ignoreCase = true) }
         val k = keyFor(match)
         parsedCache.remove(k)
@@ -152,7 +159,7 @@ class CommunityCatalogs(
             .remove("$k.$CHECKED")
             .remove("$k.$FAILED")
             .apply()
-        redactUrl(match)
+        hostOf(match)
     }
 
     /** Removes a custom catalog URL and its cached data (matching case-insensitively, as [add] does). */
@@ -276,11 +283,11 @@ class CommunityCatalogs(
                 }
             }
         } catch (e: ShardIndex.Refused) {
-            EspHomeLog.w("Custom shard catalog ${redactUrl(url)} refused: ${e.message}")
+            EspHomeLog.w("Custom shard catalog ${hostOf(url)} refused: ${e.message}")
         } catch (e: IOException) {
-            EspHomeLog.w("Custom shard catalog ${redactUrl(url)} refresh failed: ${e.message}")
+            EspHomeLog.w("Custom shard catalog ${hostOf(url)} refresh failed: ${e.javaClass.simpleName}")
         } catch (e: RuntimeException) {
-            EspHomeLog.w("Custom shard catalog ${redactUrl(url)} refresh failed: $e")
+            EspHomeLog.w("Custom shard catalog ${hostOf(url)} refresh failed: ${e.javaClass.simpleName}")
         } finally {
             if (!succeeded) {
                 synchronized(lock) {
@@ -307,7 +314,7 @@ class CommunityCatalogs(
                 officialKey = officialKey,
             ).community
         } catch (e: ShardIndex.Refused) {
-            EspHomeLog.w("Cached custom shard catalog ${redactUrl(url)} left out: ${e.message}")
+            EspHomeLog.w("Cached custom shard catalog ${hostOf(url)} left out: ${e.message}")
             emptyList()
         }
         synchronized(lock) {
