@@ -692,7 +692,8 @@ class DeviceParityRun {
                                         VitroDump.all(vv).filterIsInstance<dev.glassworks.engine.vitro.ui.SubviewToolbar>()
                                             .any { it.isShown && it.width > 0 && it.height > 0 }
                                 )
-                                vv != null && vv.drawnDashboard() == panelRoot && hasHeader && VitroDump.slots(vv).isNotEmpty()
+                                vv != null && vv.drawnDashboard() == panelRoot && hasHeader &&
+                                    (VitroDump.slots(vv).isNotEmpty() || VitroDump.emptyStrategyPanel(vv))
                             }
                             if (shown) break
                             SystemClock.sleep(100)

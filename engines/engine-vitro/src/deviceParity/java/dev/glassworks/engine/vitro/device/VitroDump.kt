@@ -140,7 +140,8 @@ object VitroDump {
             ?.footer?.takeIf { it.isShown && it.shown() }
             ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
 
-    private fun emptyStrategyPanel(view: VitroView): Boolean {
+    /** A generated single-view panel can finish without any cards, such as Lights in a home without lights. */
+    fun emptyStrategyPanel(view: VitroView): Boolean {
         if (view.drawnDashboard() !in StrategyPanels.SINGLE) return false
         val config = view.dashboard?.views?.getOrNull(view.currentViewIndex) ?: return false
         return config.subview && config.cards.isEmpty() && config.sections.all { it.cards.isEmpty() } &&
