@@ -43,6 +43,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
@@ -221,6 +222,44 @@ class ExactRowsGeometryTest {
     @Test @Config(qualifiers = "w1000dp-h900dp-384dpi")
     fun moreInfoActivityAt24xMatchesGeckoBaselinesForDateValueAndTime() {
         verifyMoreInfoActivityDensity()
+    }
+
+    @Test fun activityKeepsTheInlineTrackAndTheValueInsideItAcrossDensities() {
+        for (dpi in listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560)) {
+            RuntimeEnvironment.setQualifiers("+${dpi}dpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                var emit: ((JSONObject, Boolean) -> Unit)? = null
+                val c = ctx(activity) { emit = it }
+                val dp = dpi / 160f
+                assertEquals(dp, c.dp, 0.001f)
+                val logbook = MoreInfoLogbookView(c, "event.front_doorbell", false, { _, _ -> }, {})
+                activity.setContentView(logbook)
+                val events = JSONArray()
+                repeat(6) { i ->
+                    events.put(JSONObject().put("entity_id", "event.front_doorbell")
+                        .put("state", "2026-11-12T15:43:00+00:00").put("when", nowSec - (i + 1) * 60))
+                }
+                emit!!.invoke(JSONObject().put("events", events), true)
+                ShadowLooper.idleMainLooper()
+                place(logbook, Math.round(500f * dp))
+
+                // HA: 32 + 8 heading, 8 + 8 + 22.4 date, then six 40px tracks including dividers.
+                assertEquals("uncapped at $dpi", Math.round(318.4f * dp), logbook.measuredHeight)
+                val third = logbook.rows[2].first
+                assertEquals("third row at $dpi", Math.round(158.4f * dp), GeckoSnap.topIn(third, logbook))
+                assertEquals(Math.round(40f * dp), third.height)
+                val value = all(third).filterIsInstance<TextView>().first()
+                // On S1 the sheet ends 9.6 CSS px into the third row. The preceding blank leading
+                // belongs to the line box, outside the actual text run.
+                val top = GeckoSnap.topIn(value, logbook) + value.totalPaddingTop
+                assertTrue("third value at $dpi starts at $top", top >= Math.round(168f * dp))
+
+                logbook.setHeightCap(true)
+                place(logbook, Math.round(500f * dp))
+                assertEquals("capped at $dpi", Math.round(290f * dp), logbook.measuredHeight)
+            }
+        }
     }
 
     private fun verifyMoreInfoActivityDensity() {
