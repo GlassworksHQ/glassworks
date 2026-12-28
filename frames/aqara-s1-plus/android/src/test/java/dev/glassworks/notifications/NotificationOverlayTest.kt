@@ -1091,6 +1091,50 @@ class NotificationOverlayTest {
         } finally { animationScale(1f) }
     }
 
+    @Test @Config(sdk = [23, 34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun dismissedPillsKeepMovingAlongTheSwipeAndGuardTheOldSpotEvenWithMotionOff() {
+        // Step through the fade instead of letting Robolectric finish it at the first idle.
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        fun swipe(tag: String, dx: Float, dy: Float, animate: Boolean) {
+            animationScale(if (animate) 1f else 0f)
+            live(tag, tag)
+            pass(300)
+            val pill = badge(tag)!!
+            val b = bounds(pill)
+            fun send(action: Int, x: Float, y: Float) {
+                val e = MotionEvent.obtain(0, 10, action, b.exactCenterX() + x, b.exactCenterY() + y, 0)
+                overlay.dispatchTouchEvent(e)
+                e.recycle()
+            }
+            send(MotionEvent.ACTION_DOWN, 0f, 0f)
+            send(MotionEvent.ACTION_MOVE, dx, dy)
+            if (animate) {
+                assertEquals(dx, pill.translationX, .1f)
+                assertEquals(dy, pill.translationY, .1f)
+            }
+            send(MotionEvent.ACTION_UP, dx, dy)
+            assertTrue(hub.state.live.isEmpty())
+            if (animate) {
+                repeat(6) { pass(16) }
+                val moved = pill.translationX * dx + pill.translationY * dy
+                assertTrue("the pill keeps moving: $tag at ${pill.translationX}, ${pill.translationY}, alpha ${pill.alpha}", moved > dx * dx + dy * dy)
+                assertTrue("the pill fades as it moves: ${pill.alpha}", pill.alpha in 0.01f..0.99f)
+            } else assertFalse(pill.isAttachedToWindow)
+            assertTrue(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+            pass(200)
+            assertFalse(pill.isAttachedToWindow)
+            assertFalse(tap(overlay, b.exactCenterX(), b.exactCenterY()))
+        }
+        try {
+            swipe("washer", -150f, 0f, true)
+            swipe("dryer", 150f, 0f, true)
+            swipe("car", 0f, -55f, true)
+            swipe("oven", 150f, 0f, false)
+        } finally { animationScale(1f) }
+    }
+
     @Test
     fun aSwipeSidewaysOrUpHidesABadgeAndAShortOneSpringsBack() {
         live("Washer", "washer")

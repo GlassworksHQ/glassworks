@@ -62,7 +62,9 @@ import dev.glassworks.setup.SetupPane
 import dev.glassworks.setup.WifiSetupStatus
 import dev.glassworks.setup.WifiStep
 import dev.glassworks.ui.LightInPlace
+import dev.glassworks.ui.GlassPill
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.OverlayLook
 import dev.glassworks.ui.OverlayStage
 import java.io.ByteArrayOutputStream
 import org.junit.Rule
@@ -447,6 +449,41 @@ class NotificationsMockups {
         check(updated.activity in pictures)
         o.closeList()
         check(pictures.isEmpty())
+    }
+
+    @Test fun quietProgressGrowsFromTheLeftWhileTimersShrinkToTheCenter() {
+        val pill = GlassPill(1f)
+        val look = OverlayLook(Themes.DEFAULT.palette)
+        fun draw(from: GlassPill.Fill) = Bitmap.createBitmap(128, 52, Bitmap.Config.ARGB_8888).apply {
+            pill.bar(Canvas(this), 128f, 52f, look, .4f, from)
+        }
+        val live = draw(GlassPill.Fill.LEFT)
+        val timer = draw(GlassPill.Fill.CENTER)
+        for (x in 0 until 128) {
+            fun filled(b: Bitmap) = Color.alpha(b.getPixel(x, 45)) > 128
+            check(filled(live) == (x in 14 until 54)) { "live at $x" }
+            check(filled(timer) == (x in 44 until 84)) { "timer at $x" }
+        }
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun quietButtonsDrawAllTheInkAtDensityOne() {
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), NotificationsHub(), null, now = { now }))
+        val labels = listOf("Open the gate", "Snooze 10 min", "Verwerfen")
+        val door = entry("Door", "Someone is here", actions = labels)
+        o.update(NotificationsHub.State(cards = listOf(door), list = listOf(door)))
+        Mockup.layout(o, 480, 480)
+        for (label in labels) {
+            val button = Mockup.label(o, label)
+            fun draw() = Bitmap.createBitmap(button.width, button.height, Bitmap.Config.ARGB_8888).apply {
+                button.draw(Canvas(this))
+            }
+            val normal = draw()
+            // Keep the button and caption centered in exactly the same place, but widen the text clip.
+            button.setPadding(0, button.paddingTop, 0, button.paddingBottom)
+            Mockup.layout(button, normal.width, normal.height)
+            check(normal.sameAs(draw())) { "$label loses ink at the text clip" }
+        }
     }
 
     @Test fun quietContrast() {

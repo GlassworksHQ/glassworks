@@ -332,7 +332,12 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                 if (entity != null) o.onMoreInfo?.invoke(entity) else expand(e)
                 true
             }
-            setOnTouchListener(Swipe(this) { current(e)?.let { o.hub.dismiss(it.id) } })
+            setOnTouchListener(Swipe(this) { dx, dy ->
+                current(e)?.let {
+                    o.motion.leave(this, swipeX = dx, swipeY = dy)
+                    o.hub.dismiss(it.id)
+                }
+            })
         }
     }
 
@@ -519,7 +524,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
             box.set(0.5f, 0.5f, w - 0.5f, h - 0.5f)
             c.drawRoundRect(box, radius, radius, fill)
             c.drawRoundRect(box, radius, radius, stroke)
-            if (progress != null) pill.bar(c, w, h, look, progress)
+            if (progress != null) pill.bar(c, w, h, look, progress, GlassPill.Fill.LEFT)
         }
 
         override fun getOutline(outline: Outline) = outline.setRoundRect(bounds, radius)
@@ -549,7 +554,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
 
     /** The expanded card: a swipe sideways or up collapses it, except up over a text that can still scroll that way. */
     private inner class ExpandedCard(context: Context) : LinearLayout(context) {
-        private val swipe = Swipe(this, ::collapse)
+        private val swipe = Swipe(this) { _, _ -> collapse() }
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
@@ -575,7 +580,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
      * A touch on [view]: a drag sideways or up past [SWIPE_DP] runs [onSwipe]. Up, half the way to the screen's edge is enough: a badge is nearer to it than [SWIPE_DP]. One that
      * doesn't move is a click, or a long click when held.
      */
-    private inner class Swipe(private val view: View, private val onSwipe: () -> Unit) : OnTouchListener {
+    private inner class Swipe(private val view: View, private val onSwipe: (Float, Float) -> Unit) : OnTouchListener {
         private val slop = ViewConfiguration.get(view.context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
@@ -622,7 +627,7 @@ internal class LiveActivities(private val o: NotificationOverlay) : FrameLayout(
                     val up = e.actionMasked == MotionEvent.ACTION_UP
                     val far = abs(dx) > SWIPE_DP * dp || (-dy > abs(dx) && -dy > minOf(SWIPE_DP * dp, downY / 2))
                     when {
-                        press == Press.DRAG && up && far -> onSwipe()
+                        press == Press.DRAG && up && far -> onSwipe(dx, dy)
                         press == Press.DRAG -> o.motion.settle(v)
                         press == Press.DOWN && up -> v.performClick()
                     }

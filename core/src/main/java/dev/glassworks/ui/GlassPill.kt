@@ -63,8 +63,13 @@ class GlassPill(private val dp: Float) {
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var barLook: OverlayLook? = null
 
-    /** Centered progress shared by a running timer and a live activity. Only a change of theme needs a new shader. */
-    fun bar(c: Canvas, w: Float, h: Float, look: OverlayLook, fraction: Float, hot: Boolean = false, paused: Boolean = false) {
+    enum class Fill { CENTER, LEFT }
+
+    /** A timer runs down toward the center. A live activity fills from the left, like its open card. */
+    fun bar(
+        c: Canvas, w: Float, h: Float, look: OverlayLook, fraction: Float, from: Fill,
+        hot: Boolean = false, paused: Boolean = false,
+    ) {
         val inset = (if (hot) 16f else 14f) * dp
         val barH = 2.5f * dp
         val top = h - (if (hot) 7f else 5.5f) * dp - barH
@@ -74,7 +79,7 @@ class GlassPill(private val dp: Float) {
         c.drawRoundRect(bar, barH / 2, barH / 2, fill)
         if (fraction <= 0f) return
         val fillW = max(trackW * fraction, barH)
-        val left = inset + (trackW - fillW) / 2f
+        val left = if (from == Fill.CENTER) inset + (trackW - fillW) / 2f else inset
         bar.set(left, top, left + fillW, top + barH)
         if (look !== barLook) {
             barLook = look

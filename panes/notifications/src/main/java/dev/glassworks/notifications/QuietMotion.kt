@@ -53,7 +53,7 @@ internal class QuietMotion(private val host: NotificationOverlay, private val ch
         }
     }
 
-    fun leave(view: View, animate: Boolean = true) {
+    fun leave(view: View, animate: Boolean = true, swipeX: Float = 0f, swipeY: Float = 0f) {
         if (!view.isShown || view.width == 0 || !host.canTick()) return
         val area = Rect(0, 0, view.width, view.height)
         host.offsetDescendantRectToMyCoords(view, area)
@@ -76,8 +76,14 @@ internal class QuietMotion(private val host: NotificationOverlay, private val ch
         view.translationX = dx
         view.translationY = dy
         val exit = view.animate().alpha(0f).setDuration(180)
-        if (right) exit.translationX(maxOf(dx, (host.width - area.left).toFloat()))
-        else exit.translationY(-host.px(6f).toFloat())
+        when {
+            right -> exit.translationX(maxOf(dx, (host.width - area.left).toFloat()))
+            // A pill can be in the middle of the panel. Fade over one more pill, along the swipe.
+            -swipeY > abs(swipeX) -> exit.translationY(dy - view.height)
+            swipeX > 0 -> exit.translationX(dx + view.width)
+            swipeX < 0 -> exit.translationX(dx - view.width)
+            else -> exit.translationY(-host.px(6f).toFloat())
+        }
         exit.withEndAction {
             host.overlay.remove(view)
             leaving.remove(view)

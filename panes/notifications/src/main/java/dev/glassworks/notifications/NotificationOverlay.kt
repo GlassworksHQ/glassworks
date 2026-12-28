@@ -27,6 +27,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
+import android.text.Layout
 import android.text.TextUtils
 import android.util.Log
 import android.view.Gravity
@@ -1226,14 +1227,17 @@ class NotificationOverlay(
         text = label
         gravity = Gravity.CENTER
         minimumHeight = px(44f)
-        minimumWidth = px(78f)
+        val side = px(18f)
+        // TextView clips at the padding. Leave two physical pixels for glyphs that extend
+        // beyond the rounded advance, without changing the button's width or text center.
+        minWidth = maxOf(px(78f), ceil(Layout.getDesiredWidth(label, paint)).toInt() + 2 * side)
         isClickable = true
         background = GradientDrawable().apply {
             cornerRadius = 999f
             setColor(if (white) g.colors.primary else g.colors.s2)
             if (!white) setStroke(1, look.edge)
         }
-        setPadding(px(18f), px(8f), px(18f), px(8f))
+        setPadding(side - 2, px(8f), side - 2, px(8f))
     }
 
     /**

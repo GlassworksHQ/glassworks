@@ -169,7 +169,7 @@ class EdgePillView(context: Context) : View(context) {
         val nfm = namePaint.fontMetrics
         c.drawText(label, nameLeft, contentCenterY - (nfm.ascent + nfm.descent) / 2f, namePaint)
 
-        pill.bar(c, w, h, l, frac, hot, paused)
+        pill.bar(c, w, h, l, frac, GlassPill.Fill.CENTER, hot, paused)
     }
 
     private fun digitsSizeSp(hot: Boolean, paused: Boolean, timeText: String): Float = when {
