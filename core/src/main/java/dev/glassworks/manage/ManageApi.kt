@@ -582,6 +582,7 @@ class ManageApi(
                     .put("preview", true)
                     .put("idempotency", true)
                     .put("diagnostics", true)
+                    .put("engine_diagnostics", true)
                     .put("shard_diagnostics", true)
                     .put("client_enrollment", true)
                     .put("screen", hasScreen)
@@ -640,6 +641,8 @@ class ManageApi(
             .put("panes", JSONArray(status.panes.map(::paneJson)))
             .put("shards", JSONArray(shardList))
             .put("logs", JSONArray(logEntries))
+
+        host.engineDiagnostics()?.let { out.put("engine", engineDiagnosticJson(it)) }
 
         if (req.query["include_report"] == "1" || req.query["include_report"] == "true") {
             val raw = Redact.text(host.diagnostics(), keepAdbKeys = false)
@@ -752,6 +755,53 @@ class ManageApi(
                     .put("fields", fields),
             )
         }
+    }
+
+    private fun engineDiagnosticJson(ed: EngineDiagnostic): JSONObject {
+        fun safe(text: String) = Redact.text(text, keepAdbKeys = false)
+        fun viewJson(v: dev.glassworks.engine.ViewDrawing): JSONObject {
+            val mode = when {
+                v.frontend != null -> "frontend"
+                v.islands.isEmpty() -> "native"
+                else -> "mixed"
+            }
+            val islandsCapped = v.islands.size > MAX_ENGINE_ISLANDS
+            val islandsArr = JSONArray(
+                v.islands.take(MAX_ENGINE_ISLANDS).map { c ->
+                    JSONObject()
+                        .put("where", safe(c.where))
+                        .put("why", safe(c.why))
+                },
+            )
+            return JSONObject()
+                .put("name", safe(v.name))
+                .put("mode", mode)
+                .put("island_count", v.islands.size)
+                .put("islands", islandsArr)
+                .apply {
+                    v.frontend?.let { put("fallback_reason", safe(it)) }
+                    if (islandsCapped) put("islands_truncated", true)
+                }
+        }
+
+        val drawing = ed.drawing.takeIf { ed.vitroActive }
+        val allViews = drawing?.views.orEmpty()
+        val viewsCapped = allViews.size > MAX_ENGINE_VIEWS
+        val allIconSets = drawing?.unreadIconSets.orEmpty()
+        val iconSetsCapped = allIconSets.size > MAX_ENGINE_ICON_SETS
+
+        return JSONObject()
+            .put("name", safe(ed.name))
+            .put("vitro_enabled", ed.vitroEnabled)
+            .put("vitro_active", drawing != null)
+            .put("sentinel_disabled", ed.sentinelDisabled)
+            .put("views", JSONArray(allViews.take(MAX_ENGINE_VIEWS).map(::viewJson)))
+            .put("unread_icon_sets", JSONArray(allIconSets.take(MAX_ENGINE_ICON_SETS).map(::safe)))
+            .apply {
+                drawing?.shown?.let { put("shown", viewJson(it)) }
+                if (viewsCapped) put("views_truncated", true)
+                if (iconSetsCapped) put("unread_icon_sets_truncated", true)
+            }
     }
 
     // ------------------------------------------------------------------ preview & apply settings
@@ -1127,6 +1177,9 @@ class ManageApi(
         private const val DEFAULT_DIAGNOSTIC_LOGS = 50
         private const val MAX_LOG_LIMIT = 200
         private const val MAX_REPORT_CHARS = 64 * 1024
+        private const val MAX_ENGINE_VIEWS = 64
+        private const val MAX_ENGINE_ISLANDS = 32
+        private const val MAX_ENGINE_ICON_SETS = 32
         private const val ENROLL_PER_WINDOW = 6
         private const val ENROLL_WINDOW_MS = 60_000L
         private const val DIRECT_ENROLL_PER_WINDOW = 10
