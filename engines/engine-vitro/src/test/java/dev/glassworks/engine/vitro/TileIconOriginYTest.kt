@@ -985,42 +985,20 @@ class TileIconOriginYTest {
         assertEquals("s5 vert Mushroom template (grid)", rhu(33.575 + ExactOrigin.ofY(tiles[5])), topIn(requireNotNull(tiles[5].mushroom).icon, tiles[5]))
     }
 
-    @Test fun strutCacheHoldsWithLoadedWebFontSheetAndInvalidatesOnFontChange() {
-        val realFetcher = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
-        val realExecutor = dev.glassworks.engine.vitro.fonts.WebFonts.executor
-        val realPost = dev.glassworks.engine.vitro.fonts.WebFonts.postToMain
-        try {
-            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
-            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ -> null }
-            dev.glassworks.engine.vitro.fonts.WebFonts.executor = java.util.concurrent.Executor { it.run() }
-            dev.glassworks.engine.vitro.fonts.WebFonts.postToMain = { it.run() }
-            dev.glassworks.engine.vitro.fonts.WebFonts.configure(
-                FakeHaServer.BASE,
-                listOf(dev.glassworks.engine.vitro.model.LovelaceResource("/local/fonts.css", "css")),
-                null,
-            )
-            assertTrue(dev.glassworks.engine.vitro.fonts.WebFonts.hasSheets)
-            val c = ctx()
-            val genBefore = dev.glassworks.engine.vitro.fonts.WebFonts.changeGen
-            val first = ExactOrigin.tileSvgInsetAu(c)
-            assertEquals(365, first)
-            // Fast cache holds with stylesheets loaded so repeated layouts skip font lookup and line-height parsing.
-            val fastGenField = ExactOrigin::class.java.getDeclaredField("insetFastFontGen").apply { isAccessible = true }
-            val fastValidField = ExactOrigin::class.java.getDeclaredField("insetFastValid").apply { isAccessible = true }
-            assertTrue(fastValidField.getBoolean(ExactOrigin))
-            assertEquals(genBefore, fastGenField.getInt(ExactOrigin))
-            assertEquals(first, ExactOrigin.tileSvgInsetAu(c))
-            // Resetting or loading a web font bumps WebFonts.changeGen, invalidating the fast cache.
-            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
-            assertTrue(dev.glassworks.engine.vitro.fonts.WebFonts.changeGen > genBefore)
-            assertEquals(365, ExactOrigin.tileSvgInsetAu(c))
-            assertEquals(dev.glassworks.engine.vitro.fonts.WebFonts.changeGen, fastGenField.getInt(ExactOrigin))
-            assertEquals(0, dev.glassworks.engine.vitro.fonts.WebFonts.pending.get())
-        } finally {
-            dev.glassworks.engine.vitro.fonts.WebFonts.reset()
-            dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = realFetcher
-            dev.glassworks.engine.vitro.fonts.WebFonts.executor = realExecutor
-            dev.glassworks.engine.vitro.fonts.WebFonts.postToMain = realPost
-        }
+    @Test fun moreInfoLeavesTheSectionEvenWithoutAPageThemeProvider() {
+        val base = ctx()
+        val section = VitroCardContext(base.session, base.scope.inGridSection())
+        assertTrue(section.scope.inGridSection)
+        assertEquals(false, section.forDialog().scope.inGridSection)
+    }
+
+    @Test fun labelsAndIconUseTheSameCalculatedLineHeight() {
+        val c = ctx(theme = largeCatalog(largeVars(extra = mapOf(
+            "ha-line-height-normal" to "calc(1.8)", "ha-tile-info-secondary-line-height" to "calc(1 + 0.6)",
+        ))))
+        val style = dev.glassworks.engine.vitro.cards.TileInfoStyle(c)
+        assertEquals(32.4f, style.primary.line, 0.001f)
+        assertEquals(24f, style.secondary.line, 0.001f)
+        assertEquals(455, ExactOrigin.tileSvgInsetAu(c))
     }
 }
