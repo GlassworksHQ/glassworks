@@ -26,6 +26,8 @@ internal class BubbleSubButtons(
 
     /** [fill]: `fill_width`, which a button along the bottom has unless it says otherwise. [index]: 1-based class index (`.bubble-sub-button-N`, `changes.js`). */
     class Button(val raw: JSONObject, val fill: Boolean, val index: Int = 0) {
+        val inlineSlider = raw.opt("sub_button_type") == "slider" && raw.optBoolean("always_visible")
+
         /** Its own `width`: px, or a share of its group along the bottom ([Lane.FILL]). */
         val width: Float? = if (fill) null else number("width")
         val height: Float = number("custom_height") ?: 36f

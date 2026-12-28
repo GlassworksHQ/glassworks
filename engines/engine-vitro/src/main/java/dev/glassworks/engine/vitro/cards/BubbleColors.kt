@@ -260,6 +260,17 @@ internal class BubbleColors private constructor(
         return SubLook(if (menu) paint("bubble-select-arrow-background-color") ?: plainBackground() else on, tone(on))
     }
 
+    /** components/slider/changes.js compares the two surfaces before painting the inline fill. */
+    fun subSliderFill(s: EntityState?, raw: JSONObject, behind: Int?, lightHost: Boolean): Pair<Int, Float> {
+        val light = s?.domain == "light" && !raw.optBoolean("use_accent_color")
+        if (s == null || !isStateOn(s)) return if (lightHost) (paint("bubble-light-color") ?: rgb(225, 225, 210)) to 0.7f else accent(false) to 1f
+        val color = surface(s, raw, raw, ownEntity = true, behind)
+        // .is-light .bubble-range-fill follows the parent. The more specific sub-slider light rule wins over it.
+        return color to if (lightHost && !light) 0.7f else 1f
+    }
+
+    fun subSliderBackground(): Int = paint("bubble-sub-slider-background-color") ?: plainBackground()
+
     private fun plainBackground(): Int =
         paint("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color") ?: ctx.theme.plainCardColor
 

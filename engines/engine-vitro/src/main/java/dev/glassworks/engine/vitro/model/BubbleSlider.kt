@@ -88,6 +88,23 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
         val low = min(s)
         val high = max(s).let { if (it <= low) low + (if (domain == "climate") 1 else 100) else it }
         val v = stepped(low + clamp(percentage) / 100 * (high - low), step(s).takeIf { it > 0 } ?: 1.0).coerceIn(low, high)
+        return formatted(s, v)
+    }
+
+    /** components/slider/helpers.js: formatDisplayValueFromEntity reads the actual value without clamping or stepping. */
+    fun actual(s: EntityState, on: Boolean): Pair<BigDecimal, String>? {
+        val v = when (domain) {
+            "climate" -> if (on) s.number("temperature") else return null
+            "light" -> s.number("brightness")?.let { it * 100 / 255 }
+            "media_player" -> return volume(s)
+            "cover" -> s.number(position)
+            "fan" -> if (on) s.number("percentage") else null
+            else -> leading(s.state)
+        }
+        return formatted(s, v?.takeIf { it.isFinite() } ?: 0.0)
+    }
+
+    private fun formatted(s: EntityState, v: Double): Pair<BigDecimal, String> {
         val unit = when (domain) {
             "climate" -> if (celsius) "°C" else "°F"
             "light", "media_player", "cover", "fan" -> "%"

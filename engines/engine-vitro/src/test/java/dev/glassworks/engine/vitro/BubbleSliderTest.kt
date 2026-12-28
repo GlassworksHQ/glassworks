@@ -99,7 +99,7 @@ class BubbleSliderTest {
     private var scrolls = false
     private lateinit var scroller: ScrollView
 
-    private fun show(more: String = "", entity: String = "light.lamp"): BubbleSliderFrame {
+    private fun show(more: String = "", entity: String = "light.lamp", inline: Boolean = false): BubbleSliderFrame {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> did += "$d.$s ${data?.apply { remove("entity_id") }}" },
@@ -117,7 +117,8 @@ class BubbleSliderTest {
         ShadowLooper.idleMainLooper()
         lay()
         did.clear()
-        return ParityViews.all(page).filterIsInstance<BubbleSliderFrame>().single()
+        val sliders = ParityViews.all(page).filterIsInstance<BubbleSliderFrame>()
+        return if (inline) sliders.single { it.parent is BubbleSubButtonView } else sliders.single()
     }
 
     private fun lay() {
@@ -138,6 +139,66 @@ class BubbleSliderTest {
         for (i in 1..5) { pass(16); send(MotionEvent.ACTION_MOVE, from + (to - from) * i / 5) }
         send(MotionEvent.ACTION_UP, to)
         pass(20)
+    }
+
+    private fun inline(extra: String = "") = show(""", "sub_button":{"main":[{"entity":"input_number.target",
+        "sub_button_type":"slider", "always_visible":true, "width":160, "min_value":10, "max_value":50, "step":5$extra}]}""", inline = true)
+
+    @Test fun inlineSliderKeepsTheActualValueUntilTheFingerMovesAndNeverMovesTheHost() {
+        val sub = inline()
+        assertEquals("13", sub.number.text)
+        assertEquals(160, sub.width)
+        sub.slide(45f, 119f)
+        assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+        assertEquals("40", sub.number.text)
+        did.clear()
+        sub.send(MotionEvent.ACTION_DOWN, 50f)
+        sub.send(MotionEvent.ACTION_UP, 50f)
+        pass(500)
+        assertTrue(did.toString(), did.isEmpty())
+    }
+
+    @Test fun inlineSliderYieldsToScrollingAndCancellationAndHonorsReadOnly() {
+        val sub = inline()
+        sub.send(MotionEvent.ACTION_DOWN, 55f, 25f)
+        for (y in listOf(17f, 3f, -30f, -75f)) { pass(16); sub.send(MotionEvent.ACTION_MOVE, 54f, y) }
+        assertTrue("the page scrolls: ${scroller.scrollY}", scroller.scrollY > 20)
+        sub.send(MotionEvent.ACTION_UP, 54f, -75f)
+        pass(500)
+        assertTrue(did.toString(), did.isEmpty())
+        val fresh = inline()
+        fresh.send(MotionEvent.ACTION_DOWN, 25f)
+        fresh.send(MotionEvent.ACTION_MOVE, 98f)
+        fresh.send(MotionEvent.ACTION_CANCEL, 98f)
+        pass(500)
+        assertEquals("13", fresh.number.text)
+        assertTrue(did.toString(), did.isEmpty())
+        inline(""", "read_only_slider":true""").slide(30f, 140f)
+        assertTrue(did.toString(), did.isEmpty())
+    }
+
+    @Test fun inlineSliderHidingDuringADragCancelsItEvenWithATapToSlideParent() {
+        val sub = show(""", "tap_to_slide":true, "sub_button":[{"entity":"input_number.target",
+            "sub_button_type":"slider", "always_visible":true, "width":160,
+            "visibility":[{"condition":"state","entity":"light.lamp","state":"on"}]}]""", inline = true)
+        sub.send(MotionEvent.ACTION_DOWN, 30f)
+        sub.send(MotionEvent.ACTION_MOVE, 80f)
+        assertTrue(sub.dragging)
+        store.putLocal(EntityState("light.lamp", "off", emptyMap()))
+        pass(20)
+        assertEquals(View.GONE, (sub.parent as View).visibility)
+        assertFalse(sub.dragging)
+        sub.send(MotionEvent.ACTION_UP, 100f)
+        pass(500)
+        assertTrue(did.toString(), did.isEmpty())
+    }
+
+    @Test fun inlineTapToSlideUsesTheSubButtonDirectionAndLimits() {
+        val sub = inline(""", "tap_to_slide":true, "slider_fill_orientation":"right" """)
+        sub.send(MotionEvent.ACTION_DOWN, 120f)
+        sub.send(MotionEvent.ACTION_UP, 120f)
+        pass(500)
+        assertEquals(listOf("""input_number.set_value {"value":20}"""), did)
     }
 
     @Test fun aSidewaysSlideSendsWhereItEndsAndATapStillToggles() {

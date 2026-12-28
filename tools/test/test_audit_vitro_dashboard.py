@@ -438,7 +438,7 @@ class AuditVitroDashboardTest(unittest.TestCase):
 
     def test_standalone_bottom_buttons_and_fixed_footers(self):
         path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
-        cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#4975:")]
+        cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith(("#4975:", "#3544:"))]
 
         def audit(value):
             return run_audit({"views": [{"path": "home", "cards": [value]}]})[1]

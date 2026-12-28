@@ -32,11 +32,13 @@ internal class BubbleSubLayout(
     private fun shown(groups: List<BubbleSubButtons.Group>) = groups.filter { shown(it).isNotEmpty() }
 
     /** `.rows-2 .bubble-sub-button { height: 20px }`, whatever its own height. */
-    private val BubbleSubButtons.Button.tall: Float get() = if (grid == BubbleSubButtons.Grid.TWO_ROWS) SHORT else height
+    private val BubbleSubButtons.Button.tall: Float get() = if (!inlineSlider && grid == BubbleSubButtons.Grid.TWO_ROWS) SHORT else height
 
     /** A button's width before its group has any to give or take: its own `width`, else its content's, 36 px at least. */
     private fun basis(b: BubbleSubButtons.Button, group: Float?, share: Int): Float {
         val w = b.width ?: return maxOf(MIN, natural(b)!!)
+        // ensureSliderForSubButton sets the wrapper width directly, without taking out any gaps.
+        if (b.inlineSlider) return if (group == null) w else w / 100f * group
         // `applyWidthStyles`: a share of the group, less its part of the gaps between the buttons with a width.
         return if (group == null) maxOf(MIN, w) else maxOf(MIN, w / 100f * group - if (share > 0) (share - 1) * GAP / share else 0f)
     }
@@ -161,7 +163,7 @@ internal class BubbleSubLayout(
     /** [g]'s buttons in its box. [percent]: a `width` is a share of it. */
     private fun put(g: BubbleSubButtons.Group, x: Float, y: Float, w: Float, h: Float, percent: Boolean) {
         val of = shown(g)
-        val share = of.count { it.width != null }
+        val share = of.count { it.width != null && !it.inlineSlider }
         val own = { b: BubbleSubButtons.Button -> basis(b, if (percent) w else null, if (g.column) 0 else share) }
         if (g.column) {
             var at = y
@@ -172,7 +174,13 @@ internal class BubbleSubLayout(
             }
             return
         }
-        val widths = flex(w, of.map { if (it.fill) Item(0f, grow = true, shrink = true, min = MIN) else Item(own(it), grow = false, shrink = it.width == null, min = MIN) })
+        val widths = flex(w, of.map {
+            val min = if (it.inlineSlider) 0f else MIN
+            // A flex basis of zero still leaves the plain button's two 8 px paddings. The slider wrapper has none.
+            val padding = if (it.inlineSlider) 0f else 2 * PADDING
+            if (it.fill) Item(padding, grow = true, shrink = true, min = min)
+            else Item(own(it), grow = false, shrink = it.width == null && !it.inlineSlider, min = min)
+        })
         val (first, between) = spread(g.justify, w - widths.sum() - GAP * (widths.size - 1), of.size)
         var at = x + first
         of.forEachIndexed { i, b ->
@@ -194,6 +202,7 @@ internal class BubbleSubLayout(
     internal class Item(val basis: Float, val grow: Boolean, val shrink: Boolean, val min: Float)
 
     companion object {
+        const val PADDING = 8f
         const val GAP = 8f
         private const val EDGE = 8f
         private const val MIN = 36f

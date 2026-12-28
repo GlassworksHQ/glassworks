@@ -53,15 +53,20 @@ internal class BubbleSliderFrame(
     private val radius: Float, private val entity: String,
     /** What TalkBack calls it: the card's name. */
     private val label: () -> CharSequence?,
-    /** Its number always shows (a media player's volume), not only while a finger is on it. */
-    private val steady: Boolean = false,
+    role: Role = Role.CARD,
     private val look: BubbleLook = BubbleLook.NONE,
 ) : FrameLayout(ctx.context), DragControl {
+    enum class Role { CARD, VOLUME, INLINE }
+    private val steady = role != Role.CARD
+    private val inlineSub = role == Role.INLINE
+    val withInfo = inlineSub && slider.color == null && raw.optBoolean("show_button_info")
+    /** The inline name and icon yield to the value for a hold-to-slide drag. */
+    var onInfoFocus: ((Boolean) -> Unit)? = null
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
-    internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f) {
+    internal val number = BubbleSliderNumber(ctx, if (steady) 12f else 14f, if (inlineSub) 12f else 20f) {
         val rtl = pageRtl(this)
-        when (raw.text("slider_value_position")) {
+        when (if (withInfo) "inline-end" else raw.text("slider_value_position")) {
             "center" -> BubbleSliderNumber.Side.CENTER
             "left" -> BubbleSliderNumber.Side.LEFT
             "right" -> BubbleSliderNumber.Side.RIGHT
@@ -81,7 +86,8 @@ internal class BubbleSliderFrame(
         addView(track, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         if (steady) {
             addView(number.apply { alpha = 0.8f }, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            number.shown = raw.text("slider_value_position") != "hidden"
+            number.shown = slider.color == null && (withInfo || raw.text("slider_value_position") != "hidden")
+            if (slider.color != null) addView(cursor, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
     }
 
@@ -102,19 +108,19 @@ internal class BubbleSliderFrame(
     internal var percentage = 0.0
         private set
 
-    fun render(s: EntityState?) {
+    fun render(s: EntityState?, behind: Int? = null, lightHost: Boolean = false) {
         val same = shown && s === state
         val wasOn = on
         state = s
         on = s != null && palette.isStateOn(s)
-        val base = palette.sliderFill(s, raw)
+        val base = if (inlineSub) palette.subSliderFill(s, raw, behind, lightHost) else palette.sliderFill(s, raw)
         val fillLook = if (slider.color != null) base else {
             // `.slider-use-*-color` sets `background-color: ... !important` while on; `.is-light .bubble-range-fill` is
             // two classes (color and opacity). On a color slider `.is-color-slider .bubble-range-fill` is two classes
             // with `!important` and beats any 1-class rule.
             val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
             val color = look.background(BubbleStyles.RANGE_FILL, inline = on || isLight) ?: base.first
-            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = isLight) ?: base.second
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = isLight || lightHost) ?: base.second
             color to opacity
         }
         track.tint(fillLook)
@@ -178,10 +184,10 @@ internal class BubbleSliderFrame(
     private var startAt = 0f
     private val hold = guardedRunnable("slide") { if (pressed && !dragging) start(downX, downY) }
 
-    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = follow(ev) || super.onInterceptTouchEvent(ev)
+    override fun onInterceptTouchEvent(ev: MotionEvent): Boolean = inlineSub || follow(ev) || super.onInterceptTouchEvent(ev)
 
     @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || super.onTouchEvent(event)
+    override fun onTouchEvent(event: MotionEvent): Boolean = follow(event) || pressed || moved || inlineSub || super.onTouchEvent(event)
 
     override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
 
@@ -246,7 +252,7 @@ internal class BubbleSliderFrame(
     internal var holdsAt: (Float, Float) -> Boolean = { _, _ -> false }
 
     /** `syncSliderValuePosition`: none on a color's gradient. */
-    private val showsNumber = (steady || !taps) && slider.color == null && raw.text("slider_value_position") != "hidden"
+    private val showsNumber = (steady || !taps) && slider.color == null && (withInfo || raw.text("slider_value_position") != "hidden")
 
     private fun start(x: Float, y: Float) {
         removeCallbacks(hold)
@@ -258,7 +264,9 @@ internal class BubbleSliderFrame(
         // `calculateInitialCoordinate`: a relative slide goes on from where the fill is.
         downX = x; downY = y
         startAt = if (vertical) track.at / 100 * height.toFloat() else track.at / 100 * width.toFloat()
+        if (inlineSub) number.alpha = 1f
         if (taps) return
+        onInfoFocus?.invoke(true)
         val s = state
         if (s != null && s.domain == "climate" && !on) show(0.0) else slideTo(x, y)
         number.shown = showsNumber
@@ -301,7 +309,15 @@ internal class BubbleSliderFrame(
     }
 
     /** A number that always shows says what the entity has (`formatDisplayValueFromEntity`), past the slider's ends too. */
-    private fun numberAtRest() { if (steady) number.text = state?.let { numberText(slider.volume(it)) }.orEmpty() }
+    private fun numberAtRest() {
+        if (!steady) return
+        val s = state
+        number.text = when {
+            !inlineSub -> s?.let { numberText(slider.volume(it)) }.orEmpty()
+            s == null -> dev.glassworks.engine.vitro.data.HaText.ui("state.default.unavailable")
+            else -> slider.actual(s, on)?.let(::numberText) ?: "0%"
+        }
+    }
 
     /** What the last slide asked for isn't coming: back to what the entity has, unless a finger or a key is moving it on. */
     fun giveUp() {
@@ -313,12 +329,14 @@ internal class BubbleSliderFrame(
     private fun end() {
         dragging = false
         parent?.requestDisallowInterceptTouchEvent(false)
+        if (inlineSub) number.alpha = 0.8f
+        if (!taps) onInfoFocus?.invoke(false)
         if (!steady) number.shown = false
         content?.animate()?.alpha(1f)?.setDuration(FADE_MS)?.start()
     }
 
     /** The press is over or someone else's: back to what the entity has, nothing sent. */
-    private fun cancel() {
+    fun cancel() {
         removeCallbacks(hold)
         pressed = false
         if (!dragging) return
