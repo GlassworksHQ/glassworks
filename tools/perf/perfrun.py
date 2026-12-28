@@ -1498,7 +1498,7 @@ def cmd_coldstart(dev, a):
         if lost:
             entry["content_gone"] = dict(gone, after_s=round(now0 - st["opened_at"], 1),
                                          after=st.get("last_line") or "usable")
-            entry["lost_lines"] = page_lines.close(cur[1])
+            entry["lost_lines"] = page_lines.close(cur[1]) + entry.get("lost_measure", 0)
             if slot in fallback:
                 entry["error"] = P.content_gone_why(gone)
             if st["sf_reads"]:
@@ -1567,6 +1567,15 @@ def cmd_coldstart(dev, a):
         elif t == "step":
             if pl.get("stage") == "scroll":
                 entry["swipes"].append(pl)   # it never scrolled, so no window to read
+            else:
+                # A single-line `measure` dropped in logcat leaves `measure_mono` unset when the updates
+                # `step` arrives. Keep the step (don't drop it silently) and count the lost measure line
+                # so the report names it and marks the run provisional.
+                entry["step"] = pl
+                entry["missing_measure"] = True
+                entry["lost_measure"] = entry.get("lost_measure", 0) + 1
+                page_lines.bad += 1
+                res["bad_page_lines"] = page_lines.bad
         elif t in ("input-ready", "swipe-ready") and (t == "swipe-ready" or a.taps):
             cmd, n = gesture(pl, size, max_taps=tap_cap(a.taps))
             if cmd and t == "swipe-ready":
@@ -1607,7 +1616,7 @@ def cmd_coldstart(dev, a):
                     entry["settle"] = pl["settle"]     # #410: HA done with its dialogs (detail, untimed)
             # Anything of this page's that didn't arrive whole is lost: a line cut into parts that
             # never all came, and a swipe answered with no scroll step back.
-            entry["lost_lines"] = page_lines.close(pl.get("nonce"))
+            entry["lost_lines"] = page_lines.close(pl.get("nonce")) + entry.get("lost_measure", 0)
             entry["lost_scroll_steps"] = max(0, entry.get("swipes_asked", 0) - len(entry["swipes"]))
             res["bad_page_lines"] = page_lines.bad
             print(f"  {tier} {t}", file=sys.stderr)
@@ -1692,7 +1701,7 @@ def cmd_coldstart(dev, a):
                 view = st["current"][0]
                 entry["timed_out_s"] = round(C.now() - st["opened_at"], 1)
                 entry["timed_out_after"] = late[0]      # the last thing it said (or "usable": never was)
-                entry["lost_lines"] = page_lines.close(st["current"][1])
+                entry["lost_lines"] = page_lines.close(st["current"][1]) + entry.get("lost_measure", 0)
                 res.setdefault("timed_out", []).append(view)
                 st["live"], st["current"], st["view_open"] = False, None, False   # its gestures stop (send checks the page)
                 if st["opened"] == len(slots):

@@ -1436,6 +1436,34 @@ class LongLines(unittest.TestCase):
         g = report.build(tmp)["grade"]
         self.assertIn("4 swipe(s) answered with no scroll step back", g["provisional_reasons"])
 
+    def test_updates_step_without_measure_is_kept_counted_and_named(self):
+        """NSPanel #4861 R2 heavy: single-line `measure` dropped in logcat while `step` arrived whole.
+        perfrun keeps the step, counts the lost measure line, and report names it instead of dropping
+        `step` with bad_page_lines=0 or misreporting a pre-live-check page."""
+        tmp = tempfile.mkdtemp()
+        p, c = refstart(tmp, FAKE_DROP_UPDATES_MEASURE="heavy")
+        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        self.assertEqual(c["missing_steps"], [])
+        self.assertEqual(c["bad_page_lines"], 1)
+        heavy = c["tiers"]["heavy"]
+        self.assertNotIn("measure", heavy)
+        self.assertIn("step", heavy)
+        self.assertEqual(len(heavy["step"]["changes"]), 48)
+        self.assertTrue(heavy["missing_measure"])
+        self.assertEqual(heavy["lost_lines"], 1)
+        for other in ("light", "typical-nocam", "typical"):
+            self.assertEqual(c["tiers"][other]["lost_lines"], 0)
+            self.assertNotIn("missing_measure", c["tiers"][other])
+        with open(os.path.join(tmp, "device.json"), "w") as f:
+            json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
+        rep = report.build(tmp)
+        self.assertIn("1 page line(s) didn't parse or never arrived whole (cut off in logcat?)",
+                      rep["grade"]["provisional_reasons"])
+        ht = rep["graded"]["reference"]["tiers"]["heavy"]
+        self.assertIsNotNone(ht["scroll"])
+        self.assertEqual(ht["updates_errors"], ["the page's updates measure line never arrived (lost in logcat)"])
+        self.assertIn("the page's updates measure line never arrived (lost in logcat)", report.markdown(rep))
+
     def test_page_lines_joins_parts_and_counts_what_doesnt_parse(self):
         pl = perfrun.P.PageLines()
         self.assertEqual(pl.feed('x GWPERF {"t":"done"}'), {"t": "done"})

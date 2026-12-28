@@ -667,6 +667,8 @@ def tier_run(tier, entry, presents_ms):
     out["state_ticks"] = state_ticks(step)
     if no_step:
         why = "the page's updates step never arrived"
+    elif entry.get("missing_measure"):
+        why = "the page's updates measure line never arrived (lost in logcat)"
     if why:
         out.update(updates=None, latency=None, updates_run=None, updates_error=why)
     out["camera_run"] = camera_run(entry.get("camera"), tier)

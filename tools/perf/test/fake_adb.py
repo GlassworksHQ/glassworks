@@ -768,8 +768,9 @@ def refdash(nonce, url):
     # start from: stamped when printed, a fake 100 ms late on a busy machine had no frame in the window.
     m0, t0 = now(), clk() - origin
     paint(m0, m0 + 0.5)      # each change on screen within a frame or two
-    gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
-        "animations": 0, "animations_expected": 0}, at=m0)
+    if os.environ.get("FAKE_DROP_UPDATES_MEASURE") not in ("1", tier):
+        gw({"t": "measure", "stage": "updates", "n": 1, "moving": 12, "offscreen": 0, "targets": 10, "update_every_ms": 200,
+            "animations": 0, "animations_expected": 0}, at=m0)
     C.sleep(0.5)
     # As long as the real page's (smoke7's were cut at 1023 bytes; this one is about 1.8 KB, so it is
     # split): a change every 10 ms over the 500 ms window, and 31 rAF times.
