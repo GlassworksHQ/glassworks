@@ -542,7 +542,7 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         val i = slides.indexOf(child)
         if (i >= 0 && slideHidden[i] && !ViewportCull.mustDraw(child)) {
             val reach = paintReachPx(child)
-            if (reach == 0 || child.left - reach >= width || child.right + reach <= 0) return false
+            if (reach == 0 || child.left - width >= reach || child.right <= -reach) return false
         }
         return super.drawChild(canvas, child, drawingTime)
     }
