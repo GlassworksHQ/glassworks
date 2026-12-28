@@ -3090,7 +3090,8 @@ export function chromeState(opts, panelInfo) {
     const trigger = hui && hui.shadowRoot && hui.shadowRoot.querySelector('#dashboardmenu');
     dropdownEl = trigger && typeof trigger.closest === 'function' ? trigger.closest('ha-dropdown') : null;
     menuEl = dropdownEl && dropdownEl.shadowRoot && (dropdownEl.shadowRoot.querySelector('#menu') || dropdownEl.shadowRoot.querySelector('[part="menu"]'));
-    if (dropdownEl && dropdownEl.open && shown(menuEl)) {
+    // ha-dropdown.showMenu selects its trigger after the menu opens. Wait for the button's background too.
+    if (dropdownEl && dropdownEl.open && shown(menuEl) && trigger.hasAttribute('selected')) {
       menuOpen = true;
     } else {
       pending++;
