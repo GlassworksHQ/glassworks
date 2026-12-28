@@ -40,7 +40,7 @@ private val T = Catalog("provisioning")
  *
  * Runs only for a limited window ([WINDOW_MS]):
  *  - automatically when the panel has had no network [BOOT_GRACE_MS] after KioskService started
- *    (boot), unless `improv_auto` is off;
+ *    (boot), unless `improv_auto` is off or a test's dashboard is up (ScreenPolicy.testDashboard, #5003);
  *  - on demand: `--ez improv true` (ImprovActivity / KioskService intent) or the ESPHome button.
  * Starts in AUTHORIZATION_REQUIRED; tapping "Allow" on the on-screen card (or, optionally, a
  * proximity approach) authorizes for 2 minutes. On a screen that takes no tap it starts authorized for 5 minutes
@@ -268,6 +268,10 @@ object ImprovController {
 
     fun start(why: String, isAuto: Boolean, quietly: Boolean = false) {
         if (!initialized) return
+        if (isAuto && app.glassworks.screen.testDashboard != null) {
+            Log.i(TAG, "a test's dashboard is up: Improv doesn't start by itself ($why)")
+            return
+        }
         val now = SystemClock.elapsedRealtime()
         val selfAuth = ImprovSelfAuth.atStart(input, hasNetwork())
         if (active) {

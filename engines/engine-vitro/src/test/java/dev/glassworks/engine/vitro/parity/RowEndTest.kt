@@ -49,4 +49,42 @@ class RowEndTest {
     @Test fun aCardWithNothingElseToWeighIsUnmeasured() {
         assertEquals(true, DeviceParityReportTest.weightUnmeasured(leftOut = 0, measured = 0, unjudged = 1))
     }
+
+    @Test fun cutAmountsDifferingByTwoPxOrShowingWholeFailTheCard() {
+        // #4675: Vitro shows a cut line whole, or cuts it 2 px higher/lower than Home Assistant.
+        fun cutRun(cut: Boolean, top: Double = 0.0, bottom: Double = 0.0) =
+            Run("7", "7", 1, intArrayOf(0, 0, 20, 26), 14.0, 400, cut = cut, cutTop = top, cutBottom = bottom)
+        val haCut = cutRun(cut = true, top = 6.0)
+        // Vitro shows the line whole (0 px cut): fails.
+        val whole = ParityGates.cutProblems(listOf(ParityGates.TextPair(haCut, cutRun(cut = false), emptyList())))
+        assertEquals(1, whole.size)
+        assertEquals("cut differently: “7” is cut at its top by 6.0 px on the web, 0.0 px in Vitro", whole.single())
+        // Vitro cuts it 2 px elsewhere (8.0 vs 6.0): fails.
+        val off2 = ParityGates.cutProblems(listOf(ParityGates.TextPair(haCut, cutRun(cut = true, top = 8.0), emptyList())))
+        assertEquals(1, off2.size)
+        assertEquals("cut differently: “7” is cut at its top by 6.0 px on the web, 8.0 px in Vitro", off2.single())
+        // Vitro cuts it within < 2 px (7.5 vs 6.0): passes.
+        assertEquals(emptyList<String>(), ParityGates.cutProblems(listOf(ParityGates.TextPair(haCut, cutRun(cut = true, top = 7.5), emptyList()))))
+        // Vitro cuts a line HA shows whole: fails.
+        val vitroOnly = ParityGates.cutProblems(listOf(ParityGates.TextPair(cutRun(cut = false), cutRun(cut = true, bottom = 5.0), emptyList())))
+        assertEquals(1, vitroOnly.size)
+        assertEquals("cut differently: “7” is cut at its bottom by 0.0 px on the web, 5.0 px in Vitro", vitroOnly.single())
+    }
+
+    @Test fun deviceTextRunsScalesWebCutAmountsDropsOffScreenTextsAndCoversViewFooter() {
+        // #4675 + #4767: web cut amounts scale by dpr, Vitro's stay in device px; off-screen texts drop; view-footer trims straddling runs.
+        val webDump = JSONObject("""{"dpr": 1.5, "texts": [
+            {"slot": 0, "text": "7", "visible": "7", "box": {"x": 10, "y": 10, "w": 20, "h": 20}, "cut": true, "cutTop": 4.0},
+            {"slot": 0, "text": "Off", "visible": "Off", "box": {"x": 10, "y": 2500, "w": 40, "h": 20}},
+            {"slot": 0, "text": "Grid export", "visible": "Grid export", "box": {"x": 100, "y": 2270, "w": 150, "h": 20}}
+        ]}""")
+        val footer = listOf(ParityGates.ChromeRegion("view-footer", intArrayOf(210, 2260, 1200, 120)))
+        val toPx: (JSONObject) -> IntArray = { b -> intArrayOf(b.getInt("x"), b.getInt("y"), b.getInt("w"), b.getInt("h")) }
+        val runs = DeviceTextRuns.read(webDump, 0, footer, screenHeight = 2400, toPx = toPx)
+        assertEquals(listOf("7", "Grid export"), runs.map { it.visible })
+        assertEquals(6.0, runs[0].cutTop, 1e-6)
+        assertEquals(listOf(100, 2270, 110, 20), runs[1].weighBox!!.toList())
+        val vitroDump = JSONObject("""{"px": true, "texts": [{"slot": 0, "text": "7", "visible": "7", "cut": true, "cutTop": 6}]}""")
+        assertEquals(6.0, DeviceTextRuns.read(vitroDump, 0, emptyList()) { null }.single().cutTop, 1e-6)
+    }
 }

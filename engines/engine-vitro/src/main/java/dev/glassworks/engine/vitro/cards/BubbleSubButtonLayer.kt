@@ -373,6 +373,7 @@ internal class BubbleSubButtonView(
         val held = if (fits || natural * (1f - room / (natural + arrowRoom)) <= 0.5f) natural else line.overflowWidth() / ctx.dp
         arrowWidth = if (fits) arrowRoom else arrowRoom * room / (held + arrowRoom)
         textWidth = if (fits) minOf(natural, room) else room - arrowWidth
+        line.refits = arrowRoom > 0f && held != natural
         // Rounded up, so that a text that fits isn't cut for the part of a px it is wider than the view. One that scrolls ends
         // where its box does, each edge on its device px.
         val at = box.x + textX
