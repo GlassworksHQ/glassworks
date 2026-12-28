@@ -18,7 +18,6 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.net.InetAddress
-import java.net.ServerSocket
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -181,8 +180,9 @@ class HomeConnectionTest {
     }
 
     @Test fun fourSilentTlsPeersLeaveAWorkerForTheNextAddress() {
-        ServerSocket(0, 8, InetAddress.getLoopbackAddress()).use { silent ->
-            // Connections succeed but nobody speaks TLS. The fifth address has a real loopback server.
+        val tls = SSLContext.getDefault().serverSocketFactory
+        tls.createServerSocket(0, 8, InetAddress.getLoopbackAddress()).use { silent ->
+            // Leave the first four TLS handshakes waiting. Only the fifth address answers.
             val stalled = (1..4).map { HomeReach.Way.At("https://home$it.example:${silent.localPort}", home = false) }
             val last = HomeReach.Way.At(base, home = true)
             val answered = CountDownLatch(1)
