@@ -333,7 +333,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private var routed = false
     private var controlShape: MoreInfoControlShape? = null
-    private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
+    private var builtStateless = false
+    private var canBindFirstState = false
 
     /**
      * The first state and newly reported features can change the route even while the entity is unavailable.
@@ -350,7 +351,15 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             if (rebuild) {
                 routed = !s.isUnavailable
                 showHistoryButton(id)
-                buildBody()
+                if (!builtStateless || !canBindFirstState) {
+                    buildBody()
+                    return
+                }
+                // An off-dashboard entity's first state can arrive during the entrance. Keep the mounted controls
+                // and record the shape they will bind, so the next ordinary update doesn't rebuild them either.
+                builtStateless = false
+                controlShape = shape
+                updater?.invoke(s)
                 return
             }
         }
@@ -607,7 +616,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, presenter.mount(host, id, s)) { members = it })
+            val mounted = presenter.mount(host, id, s)
+            canBindFirstState = mounted is LateStateBinding
+            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
         }
         binding = bound
         releasers += {
