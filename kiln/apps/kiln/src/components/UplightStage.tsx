@@ -201,7 +201,7 @@ function panelAspect(design?: FrameDesign): 'wide' | 'square' | 'portrait' {
   return 'wide';
 }
 
-export function PanelStage({ frameId, awake = false, screen, subtitle, lamp, aside = 'none', asideLabel }: {
+export function PanelStage({ frameId, awake = false, screen, subtitle, caption, lamp, aside = 'none', asideLabel }: {
   frameId: string;
   /** True on Done / Choice: shows the dashboard render; lamp color stays controlled by `lamp`. */
   awake?: boolean;
@@ -209,6 +209,8 @@ export function PanelStage({ frameId, awake = false, screen, subtitle, lamp, asi
   screen?: 'awake' | 'welcome' | 'dark';
   /** Optional status line on the panel's welcome screen (e.g. "Connected to Home Net"). */
   subtitle?: string;
+  /** Optional short cue below the lit line when the real panel is showing its welcome screen. */
+  caption?: string;
   lamp?: LampSpec;
   /** Optional floating backup/original plate beside the panel (e.g. image choice). */
   aside?: 'kept' | 'missing' | 'none';
@@ -222,7 +224,10 @@ export function PanelStage({ frameId, awake = false, screen, subtitle, lamp, asi
   const mode = screen ?? (awake ? 'awake' : 'welcome');
 
   return (
-    <UplightStageFrame lamp={lamp ?? { height: 1, cool: mode === 'awake' }}>
+    <UplightStageFrame
+      lamp={lamp ?? { height: 1, cool: mode === 'awake' }}
+      below={caption ? <p className={s.panelCaption}>{caption}</p> : undefined}
+    >
       <div className={s.panelArea} aria-hidden="true">
         {aside !== 'none' && (
           <div className={`${s.aside} ${aside === 'missing' ? s.miss : ''}`}>

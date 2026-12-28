@@ -32,7 +32,7 @@ const blocked = async () => {
   expect(screen.getByText(/can’t talk to USB devices/)).toBeTruthy();
   // nothing to start: no button, and no way round it to the other flow
   expect(embers()).toEqual([]);
-  expect(screen.queryByText(/Install just the app over USB|Install Glassworks over fastboot/)).toBeNull();
+  expect(screen.queryByText(/Install the app only|Install Glassworks over fastboot/)).toBeNull();
 };
 
 describe('a browser without WebUSB', () => {

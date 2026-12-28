@@ -294,7 +294,7 @@ describe('the panel\'s setup page', () => {
     panel.channelDead = true;
     const lan = new LanSession(panel);
     await lan.start();
-    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'start', error: expect.stringMatching(/Couldn't connect to the panel right now/) });
+    expect(lan.state.view).toMatchObject({ at: 'lost', again: 'start', error: expect.stringMatching(/Couldn't connect to your panel right now/) });
     expect(panel.calls).not.toContain('POST /setup/done');
     expect(panel.closedChannels).toBe(5); // every try's socket, once its first request failed
     panel.channelDead = false;
@@ -348,7 +348,7 @@ describe('the panel\'s setup page', () => {
       await lan.start();
       panel.doneAnswer = answer;
       await lan.finish();
-      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/didn't finish closing this browser's pairing session/) });
+      expect(lan.state.view).toMatchObject({ at: 'lost', again: 'done', error: expect.stringMatching(/didn't finish disconnecting this browser/) });
       panel.doneAnswer = undefined;
       await lan.retry();
       expect(lan.state.view).toEqual({ at: 'done' });

@@ -152,7 +152,7 @@ describe('WrongFrameDialog', () => {
         onDismiss={onDismiss}
       />,
     );
-    expect(screen.getByText(/You selected Aqara S1 Plus, but Kiln detected SONOFF NSPanel Pro 120/)).toBeTruthy();
+    expect(screen.getByText(/You picked Aqara S1 Plus, but Kiln found SONOFF NSPanel Pro 120/)).toBeTruthy();
     const link = screen.getByRole('link', { name: 'Switch to SONOFF NSPanel Pro 120' });
     expect(link.getAttribute('href')).toBe('/sonoff-nspanel-pro-120/set-up');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));

@@ -105,6 +105,18 @@ class Catalog(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "no 'requires'"):
             self.check(e)
 
+    def test_panel_text_and_official_count_caps_are_enforced(self):
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
+            self.check(ENTRY | {"name": "A" * 81})
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
+            self.check(ENTRY | {"name": "\U0001f3b5" * 41})  # 41 code points = 82 UTF-16 units
+        with self.assertRaisesRegex(ValueError, "at most 300 UTF-16 code units"):
+            self.check(ENTRY | {"description": "D" * 301})
+        with Repo() as repo:
+            too_many = [ENTRY | {"id": f"s{i}"} for i in range(c.MAX_OFFICIAL + 1)]
+            with self.assertRaisesRegex(ValueError, f"at most {c.MAX_OFFICIAL} official shards"):
+                c.check_catalog({"format": 1, "shards": too_many}, repo.root, c.official_keys(repo.root))
+
     def test_an_entry_that_disagrees_with_its_gradle_build_fails(self):
         for change in ({"version": "0.3.0"}, {"publisher": "Someone"}, {"uses": ["network"], "requires": []}):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "build.gradle.kts"):

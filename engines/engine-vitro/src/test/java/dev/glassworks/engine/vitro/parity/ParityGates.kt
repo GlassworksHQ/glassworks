@@ -628,7 +628,9 @@ object ParityGates {
     /** A run's ink on both sides and how far Vitro's [top] and [bottom] are from the web's, device px from each slot's top. */
     private class InkRows(val web: Profile, val vitro: Profile, val top: Int, val bottom: Int) {
         // Only excuse a cutoff crossing on plain paper. Every missing web stroke must still
-        // be closer to its original strength than to blank at the same place in the slot.
+        // hold more than half its local ink summed over neighboring pixels at the same place
+        // in the slot, so a stroke split across two subpixels (16+16 vs 6+32+6, #4883) passes
+        // while a cut row or shifted stroke still fails.
         fun hasBottomInk(lefts: Pair<Int, Int>?): Boolean {
             val w = web.plain ?: return false
             val v = vitro.plain ?: return false
@@ -640,8 +642,11 @@ object ParityGates {
                 for (x in 0 until w.width) {
                     val i = wy * w.width + x
                     if (!w.on[i]) continue
-                    val near = max(0, x + dx - 1)..min(v.width - 1, x + dx + 1)
-                    if (near.none { 2 * v.strength(vy * v.width + it) > w.strength(i) }) return false
+                    val wNear = max(0, x - 1)..min(w.width - 1, x + 1)
+                    val vNear = max(0, x + dx - 1)..min(v.width - 1, x + dx + 1)
+                    val wSum = wNear.sumOf { w.strength(wy * w.width + it) }
+                    val vSum = vNear.sumOf { v.strength(vy * v.width + it) }
+                    if (2 * vSum <= wSum) return false
                 }
             }
             return true
