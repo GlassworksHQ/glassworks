@@ -139,7 +139,6 @@ class HaloMockups {
     ): Scene {
         val app = RuntimeEnvironment.getApplication()
         KioskPrefs(app).overlayTheme = pick
-        KioskPrefs(app).assistLook = KioskPrefs.ASSIST_GLOW
         app.getSharedPreferences(AudioHalo.PREFS, Context.MODE_PRIVATE).edit().clear().putBoolean(AudioHalo.KEY_HINTED, hinted).commit()
         app.getSharedPreferences("timers", Context.MODE_PRIVATE).edit().clear().commit()
         val a: Activity = Robolectric.buildActivity(Activity::class.java).setup().get()

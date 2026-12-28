@@ -171,6 +171,10 @@ class OAuthTest {
         val code = TokenResult.parse(400, """{"error":"invalid_request","error_description":"Invalid code"}""") as TokenResult.Error
         assertTrue(code.isInvalidCode)
         assertFalse(code.isRevoked)
+        assertTrue(code.isDenied)
+        val clientId = TokenResult.parse(400, """{"error":"invalid_request","error_description":"Invalid client_id"}""") as TokenResult.Error
+        assertFalse(clientId.isRevoked)
+        assertTrue(clientId.isDenied)
         val revoked = TokenResult.parse(400, """{"error":"invalid_grant"}""") as TokenResult.Error
         assertTrue(revoked.isRevoked)
         assertFalse(revoked.isDenied)

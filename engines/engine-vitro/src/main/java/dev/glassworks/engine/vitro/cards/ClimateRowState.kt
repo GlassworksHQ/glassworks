@@ -50,8 +50,10 @@ internal object ClimateRowState {
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val target = line(ctx.theme.primaryTextColor)
-        val current = line(ctx.theme.secondaryTextColor)
+        val target = line(ctx.cardInk)
+        val current = line(ctx.secondaryInk)
+        ctx.onColors(target) { target.setTextColor(ctx.cardInk) }
+        ctx.onColors(current) { current.setTextColor(ctx.secondaryInk) }
         val bold = VitroFonts.typeface(ctx.context, ctx.pageWeight(PageWeight.BOLD), 14f)
         // `.unit { direction: ltr }`.
         fun unit(text: String) = if (pageRtl(target)) "\u2066$text\u2069" else text

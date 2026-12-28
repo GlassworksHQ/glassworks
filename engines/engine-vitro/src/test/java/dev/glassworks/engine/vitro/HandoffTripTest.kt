@@ -43,6 +43,8 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class HandoffTripTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private val base = FakeHaServer.BASE
     private val living = "$base/wall-test/living"
     private var configured = living

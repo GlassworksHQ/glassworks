@@ -244,4 +244,46 @@ class IslandCompositeTest {
         assertFalse(partial(px, islands = listOf(intArrayOf(-600, 20, 486, 240))))
         assertFalse(partial(px, islands = listOf(intArrayOf(40, stackH + 30, 486, 240))))
     }
+
+    /**
+     * #4840: a vertical-stack slot holding a drawn native tile above a blank web island (#111111, not pure black).
+     * Checking the whole slot saw the tile's pixels and called the slot drawn; checking each island's own rect sees
+     * that the island itself is still one flat fill.
+     */
+    @Test
+    fun aDrawnNativeSiblingDoesNotHideABlankIsland() {
+        val vSlot = intArrayOf(40, 20, 486, 260)
+        val nativeTile = intArrayOf(40, 20, 486, 84)
+        val island = intArrayOf(40, 112, 486, 168)
+        val px = stackShot(nativeTile to card, island to pageGrey)
+        // Text ink inside the native tile makes the whole slot non-flat.
+        for (y in 44..60) for (x in 80..260) px[y * stackW + x] = light
+        assertFalse("whole slot looks drawn because of the native sibling",
+            IslandComposite.slotFlat(stackW, stackH, vSlot, emptyList(), inset = 12, pixels = crop(px)))
+        assertTrue("island's own rect is still one flat fill",
+            IslandComposite.slotFlat(stackW, stackH, vSlot, listOf(island), inset = 12, pixels = crop(px)))
+        // Once the island draws pixels of its own, it is no longer flat.
+        for (y in 150..180) for (x in 80..260) px[y * stackW + x] = light
+        assertFalse(IslandComposite.slotFlat(stackW, stackH, vSlot, listOf(island), inset = 12, pixels = crop(px)))
+    }
+
+    @Test
+    fun slotFlatChecksEachIslandAndFallsBackToSlotOnlyWhenAbsent() {
+        val px = stackShot(left to card, right to pageGrey)
+        for (y in 80..120) for (x in 80..220) px[y * stackW + x] = light
+        assertTrue("one flat island of two is still flat",
+            IslandComposite.slotFlat(stackW, stackH, slot, listOf(left, right), inset = 12, pixels = crop(px)))
+        // Both islands drawn: neither is flat.
+        for (y in 80..120) for (x in 600..740) px[y * stackW + x] = light
+        assertFalse(IslandComposite.slotFlat(stackW, stackH, slot, listOf(left, right), inset = 12, pixels = crop(px)))
+        // Without islandRects, falls back to the slot rect.
+        assertFalse("drawn slot without islandRects",
+            IslandComposite.slotFlat(stackW, stackH, slot, emptyList(), inset = 12, pixels = crop(px)))
+        val flatSlotPx = stackShot(slot to pageGrey)
+        assertTrue("flat slot without islandRects",
+            IslandComposite.slotFlat(stackW, stackH, slot, emptyList(), inset = 12, pixels = crop(flatSlotPx)))
+        // Wholly off-screen island (a swipe-card's next page) or sliver thinner than 2 * inset is not looked at.
+        assertFalse(IslandComposite.slotFlat(stackW, stackH, slot, listOf(left, right, intArrayOf(stackW + 40, 20, 486, 240)), inset = 12, pixels = crop(px)))
+        assertFalse(IslandComposite.slotFlat(stackW, stackH, slot, listOf(left, right, intArrayOf(40, 20, 486, 20)), inset = 12, pixels = crop(px)))
+    }
 }
