@@ -136,7 +136,8 @@ private class StateBox(private val ctx: VitroCardContext) : ViewGroup(ctx.contex
     // The left of the box in a right-to-left page ([pageRtl]), which Android's END doesn't know.
     private val end = if (rtlByHand(this)) Gravity.LEFT else Gravity.END
     private val start = if (rtlByHand(this)) Gravity.RIGHT else Gravity.START
-    private val line = EntityRowControls.text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+    private val line = EntityRowControls.text(ctx, 14f, ctx.cardInk).apply {
+        ctx.onColors(this) { setTextColor(ctx.cardInk) }
         gravity = end
         // `.state` takes the page's paragraph: "C° 21.5" in a right-to-left page.
         if (this is GeckoCutText) pageParagraph = true else transformationMethod = PageParagraph

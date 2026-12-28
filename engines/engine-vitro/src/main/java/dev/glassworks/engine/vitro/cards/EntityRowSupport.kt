@@ -21,7 +21,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.EntityRowConfig
 import dev.glassworks.engine.vitro.theme.CssLength
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.GeckoUnderlineText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.rtlByHand
@@ -578,23 +577,18 @@ internal object EntityRowSupport {
      *   first without header), `margin-bottom: 8px`.
      */
     fun buildSectionRow(ctx: VitroCardContext, label: String?, isFirstWithoutHeader: Boolean): View {
-        val dividerColor = ThemeResolver.parseColor(
-            ctx.theme.vars["entities-divider-color"]?.let { ThemeResolver.resolveValue(it, ctx.theme.vars, 0) },
-        ) ?: ctx.theme.dividerColor
         val labelColor = ctx.componentInk("section-header-text-color") ?: ctx.primaryInk
 
-        return SectionRowView(ctx, label, isFirstWithoutHeader, dividerColor, labelColor)
+        return SectionRowView(ctx, label, isFirstWithoutHeader, labelColor)
     }
 
     private class SectionRowView(
         private val ctx: VitroCardContext,
         label: String?,
         private val firstWithoutHeader: Boolean,
-        dividerColor: Int,
         labelColor: Int,
     ) : LinearLayout(ctx.context), FractionalHeight {
-        private val divider = View(ctx.context).apply {
-            setBackgroundColor(dividerColor)
+        private val divider = ctx.rowDivider().apply {
             visibility = if (firstWithoutHeader) GONE else VISIBLE
         }
         private val labelView: TextView? = label?.takeIf { it.isNotEmpty() }?.let { text ->

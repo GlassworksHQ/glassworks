@@ -42,6 +42,7 @@ internal class EntityTogglePair(private val ctx: VitroCardContext, private val e
 
     init {
         orientation = HORIZONTAL
+        ctx.onColors(this) { repaint() }
         for (half in listOf(off, on)) addView(half, LayoutParams(ctx.px(40f), ctx.px(40f)))
     }
 
@@ -115,7 +116,12 @@ internal class EntityTogglePair(private val ctx: VitroCardContext, private val e
         fun bind(active: Boolean, s: EntityState, label: String) {
             isEnabled = s.state != "unavailable"
             contentDescription = label
-            icon.setIcon(image, if (!isEnabled) LightCardView.disabledButtonColor(ctx.theme) else if (active) ctx.theme.primaryColor else ctx.theme.primaryTextColor)
+            val color = when {
+                !isEnabled -> ctx.disabledRowIcon()
+                active -> ctx.componentInk("ha-icon-button-active-color") ?: ctx.colorOverride("primary-color") ?: ctx.theme.primaryColor
+                else -> ctx.componentInk("ha-icon-button-inactive-color") ?: ctx.primaryInk
+            }
+            icon.setIcon(image, color)
         }
     }
 

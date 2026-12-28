@@ -65,6 +65,9 @@ enum class HaChange(val year: Int, val month: Int) {
     /** More Info's dial labels and PendingValueSync for target changes. */
     MORE_INFO_DIAL_SYNC(2026, 11),
 
+    /** ha-assist-chip's label variable moves from the Material name to Home Assistant's own. */
+    ASSIST_CHIP_LABEL_COLOR(2026, 11),
+
     /** An entity's picture in a `state-badge` has the theme's picture corners (12 px), not a circle's. */
     STATE_BADGE_PICTURE_CORNERS(2026, 11),
 
