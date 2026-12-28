@@ -326,8 +326,8 @@
   // keeps its text once it's sent), until that view is gone or the page moves on.
   if (port && window === window.top) {
     const IDLE_CHECK_MS = 500;
-    // HA's dashboards, all the ones Vitro draws. Only the first two have a hui-root, the others a view alone.
-    const PANELS = ["lovelace", "home", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
+    // HA's dashboards, all the ones Vitro draws. Only the first three have a hui-root, the others a view alone.
+    const PANELS = ["lovelace", "home", "energy", "light", "climate", "security", "maintenance"].map((p) => "ha-panel-" + p).join(", ");
     const dialogs = new Set();
     const seen = new Set();
     const typed = new Set();
@@ -384,6 +384,21 @@
       }
       return dialogs.size > 0 || !!window.wrappedJSObject.history?.state?.dialog;
     };
+    const energyBusy = (panel, root) => {
+      // The setup wizard is the only view. HA can build it before it replaces the address.
+      if (location.pathname.split("/")[2] === "setup" ||
+          panel.wrappedJSObject?._lovelace?.config?.views?.[0]?.path === "setup") return true;
+      const view = root?.querySelector("hui-view");
+      if (!view) return true;
+      // ha-date-range-picker mounts its own sheet or popover only while open, outside the dialog manager.
+      return cardsIn(view, []).some((card) => {
+        const date = card.firstElementChild;
+        if (date?.localName !== "hui-energy-date-selection-card") return false;
+        const period = sr(date)?.querySelector("hui-energy-period-selector");
+        const picker = sr(period)?.querySelector("ha-date-range-picker");
+        return sr(picker)?.querySelector("ha-bottom-sheet") || sr(picker)?.querySelector("wa-popover");
+      });
+    };
     const somethingOpen = () => {
       const ha = sr(document.querySelector("home-assistant"));
       if (!ha || dialogOpen(ha) || new URLSearchParams(location.search).has("edit")) return true;
@@ -391,7 +406,12 @@
       const shown = sr(panel);
       if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
       const root = sr(shown.querySelector("hui-root"));
+      // ha-panel-energy renders a plain alert instead of hui-root if loading preferences fails.
+      if (!root && panel.localName === "ha-panel-energy") {
+        return !shown.querySelector('ha-alert[alert-type="error"]') || typing() || unsent();
+      }
       if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
+      if (panel.localName === "ha-panel-energy" && energyBusy(panel, root)) return true;
       return typing() || unsent();
     };
     const answer = () => {
@@ -797,11 +817,19 @@
     return null;
   }
 
+  // Pocket can change addresses when HA loses its socket. Reuse the theme check and send
+  // only state changes from the dashboard itself, with no new timer or network request.
+  let sentConnection;
   function reportTheme() {
     const theme = { type: "haTheme" };
     try {
       const ha = document.querySelector("home-assistant");
       const hass = ha && ha.wrappedJSObject && ha.wrappedJSObject.hass;
+      if (port && cfg.watchConnection && window === window.top && typeof hass?.connected === "boolean" &&
+          hass.connected !== sentConnection) {
+        port.postMessage({ type: "dashboardConnection", connected: hass.connected });
+        sentConnection = hass.connected;
+      }
       if (hass && hass.themes && typeof hass.themes.darkMode === "boolean") theme.dark = hass.themes.darkMode;
       if (hass) {
         const css = getComputedStyle(document.documentElement);

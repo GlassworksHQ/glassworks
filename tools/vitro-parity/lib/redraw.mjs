@@ -124,7 +124,8 @@ export function emptiedNote(id, { cases, again }, drawn = false) {
  * - `blank`: draw it once more ([redrawReason]), before anything else, since a blank capture shows nothing to split by;
  * - `texts`: HA's page went on without its texts: draw it once more, before any split by what it shows;
  * - `count`: the two sides' counts of a view taken early differ: draw it once more with the full wait;
- * - `untexted`: and again on that second draw: its cards are reported as not judged, never compared;
+ * - `missing-strategy-text`: a generated panel still has an empty heading or button on the second draw. Fail the case.
+ * - `untexted`: a dashboard's config hold timed out again on that second draw: its cards are reported as not judged, never compared;
  * - `overflow`: its cards ran past the screen on the web side: split in halves;
  * - `unframed`: Vitro drew no frame after its layout, with more than one card, while the shard's redraws for that
  *   aren't spent ([unframedSpent]): split in halves;
@@ -137,7 +138,7 @@ export function emptiedNote(id, { cases, again }, drawn = false) {
 export function vitroStep(batch, r, { unframedSpent = false } = {}) {
   const why = redrawReason(batch, r);
   if (why === 'blank' || why === 'texts' || why === 'count') return why;
-  if (batch.textsLate) return 'untexted';
+  if (batch.textsLate) return batch.webDraw?.missingStrategyText ? 'missing-strategy-text' : 'untexted';
   if (batch.overflow) return 'overflow';
   const many = batch.cases.length > 1;
   if (r.ready && r.framed === false && many && !unframedSpent) return 'unframed';

@@ -9,6 +9,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -25,8 +26,13 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaCheckbox
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.testing.RepoFiles
+import dev.glassworks.ui.Inter
+import java.io.File
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -104,6 +110,52 @@ class TodoRowGeometryTest {
         list.layout(0, 0, list.measuredWidth, list.measuredHeight)
     }
 
+    @Test fun taskDescriptionsLeaveTheWholeSummaryVisible() {
+        // Both entries are active. The check mark belongs to their Markdown.
+        val items = listOf(null, "2030-01-15").flatMapIndexed { i, due ->
+            listOf(
+                TodoItem("open$i", "Open task", false, due = due, description = "- [ ] Filters"),
+                TodoItem("done$i", "Done task", false, due = due, description = "- [x] Bulbs"),
+            )
+        }
+        val metrics = activity.resources.displayMetrics
+        val original = metrics.density
+        val flags = activity.applicationInfo.flags
+        activity.applicationInfo.flags = flags or android.content.pm.ApplicationInfo.FLAG_SUPPORTS_RTL
+        try {
+            val scales = listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560).map { it / 160f } + 1.33f
+            for (dp in scales) {
+                metrics.density = dp
+                for (version in listOf("2026.10.0", "2026.11.0", "2026.12.0")) {
+                    val list = card(true, version = version)
+                    list.setItemsForTest(items)
+                    for (dir in listOf(View.LAYOUT_DIRECTION_LTR, View.LAYOUT_DIRECTION_RTL)) {
+                        list.layoutDirection = dir
+                        relayout(list, Math.round(324 * dp))
+                        val rows = descendants(list).filterIsInstance<TodoItemRow>().toList()
+                        assertEquals(items.size, rows.size)
+                        rows.forEachIndexed { i, row ->
+                            assertEquals(dir, row.layoutDirection)
+                            assertWholeSummary(row, "$version $dp $dir ${items[i].uid}")
+                        }
+                    }
+                }
+            }
+        } finally {
+            activity.applicationInfo.flags = flags
+            metrics.density = original
+        }
+    }
+
+    private fun assertWholeSummary(row: TodoItemRow, tag: String) {
+        // Compare the label drawn on its own with the same pixels through the column's clip.
+        val label = row.summary
+        val box = Rect(0, 0, label.width, label.height)
+        row.offsetDescendantRectToMyCoords(label, box)
+        val drawn = Bitmap.createBitmap(bitmap(row), box.left, box.top, box.width(), box.height())
+        assertTrue("Clipped summary at $tag", bitmap(label).sameAs(drawn))
+    }
+
     private fun assertScaledRows(scale: Float) {
         val list = card(true, scale = scale)
         relayout(list)
@@ -118,6 +170,24 @@ class TodoRowGeometryTest {
         assertEquals(30f, (top(row.summary) - top(row)).toFloat(), 1f)
         assertEquals(30f, (top(row) + row.height - top(due) - due.height).toFloat(), 1f)
         assertEquals(68.46f * scale, (top(row) - 13).toFloat(), 1f)
+    }
+
+    @Test fun opticalSizesFollowTheRenderedSummaryDateAndSectionTitle() {
+        val family = VitroFonts.family
+        val load = Inter.load
+        try {
+            Inter.load = { File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes() }
+            VitroFonts.family = "Inter"
+            val list = card(true, scale = 1.5f)
+            val row = descendants(list).filterIsInstance<TodoItemRow>().first()
+            val title = descendants(list).filterIsInstance<TodoHeaderRow>().first().getChildAt(0) as TextView
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 21f), row.summary.typeface)
+            assertSame(Inter.typeface(activity, Inter.REGULAR, 18f), requireNotNull(row.due).typeface)
+            assertSame(Inter.typeface(activity, Inter.MEDIUM, 21f), title.typeface)
+        } finally {
+            VitroFonts.family = family
+            Inter.load = load
+        }
     }
 
     @Test fun oneAndAHalfSizeDatesIncreaseTheRowPitch() = assertScaledRows(1.5f)

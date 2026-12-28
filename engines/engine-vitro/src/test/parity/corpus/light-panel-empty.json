@@ -1,0 +1,19 @@
+{
+ "title": "Lights panel with no lights (#4870)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "narrow"
+ ],
+ "route": "native",
+ "panel": "/light",
+ "chrome": {
+  "sidebar": "always_hidden"
+ },
+ "fixture": {
+  "panels": [
+   "light"
+  ],
+  "states": {}
+ }
+}

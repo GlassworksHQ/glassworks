@@ -60,6 +60,7 @@ internal class MediaChoices(private val host: MoreInfoHost, private val id: Stri
             setPadding(ctx.px(24f), 0, ctx.px(24f), ctx.px(24f))
         }
         val filter = TypingField(ctx.context).apply {
+            pageFont(ctx, dev.glassworks.ui.Inter.REGULAR)
             hint = HaText.ui("ui.common.search")
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)

@@ -26,6 +26,7 @@ import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.mirrorChildren
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -35,7 +36,7 @@ import kotlin.math.roundToInt
 /**
  * One of Bubble's text lines (`.bubble-name`, `.bubble-state`) on its 18 px line. A text wider than its box scrolls as
  * Bubble's marquee (`text-scrolling.js`): the text, a 30% "|" (8 px before, 6 px after), the text again and another
- * separator, moving left by half its width every `width / 16` seconds, faded over 8 px at both edges. With
+ * separator, moving left by half its width in the time [settle] gives it, faded over 8 px at both edges. With
  * `scrolling_effect: false` it wraps onto two lines and ends with an ellipsis instead (`text-scrolling.js`'s
  * `applyNonScrollingLayout`: `white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; text-overflow:
  * ellipsis`), laid out as GeckoView does ([GeckoWrapText]): the lines break at spaces, and the "…" goes after the second
@@ -70,8 +71,15 @@ internal class BubbleTextLine(
     private val sepPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var startedAt = -1L
 
-    /** The marquee held at its start ([holdStill]): no frame moves it, and none is asked for. */
+    // The marquee as Bubble keeps it (`scrollState`), brought up to date by [settle].
+    private var animated = false
+    private var durationMs = 0L
+    private var boxCss = Float.NaN
+    private var dirty = true
+
+    /** The marquee held at [heldMs] into its scroll loop ([holdStill] / [holdStillAt]): no frame moves it. */
     private var held = false
+    private var heldMs = 0L
 
     init {
         includeFontPadding = false
@@ -108,17 +116,56 @@ internal class BubbleTextLine(
         val lines = lineCount
         // Each line of text on a line box of its own, and set with it at once: without, it's another height for a moment,
         // and every second of a timer lays the page out. An empty line has no box at all (a flex item with no content).
-        if (value.isEmpty()) { this.text = value; startedAt = -1L } else geckoLineBox(ctx, this, cssSize, lineHeight / cssSize, value)
+        if (value.isEmpty()) this.text = value else geckoLineBox(ctx, this, cssSize, lineHeight / cssSize, value)
         updateVisibility()
         // Its lines are broken as it's measured: one that stays on a single line has none to break.
         if (!scrolling && (lines > 1 || breaks())) requestLayout()
         invalidate()
     }
 
+    /**
+     * Bubble's `flush` (`text-scrolling.js`, v3.4.3), which runs before a frame when the text or the box's width (by 0.01
+     * CSS px) changed. A line that stands still is measured by its text; one that scrolls by half its span, the text and
+     * a separator, so it goes on scrolling in a box its text alone would fit. The loop takes that width at 16 CSS px a
+     * second, at least 1 s, to 2 decimals. The first loop is timed by the text alone but also moves the separator, so a
+     * name scrolls 8 to 18% faster until its text or width changes. Bubble then only writes `animation-duration`: the
+     * animation's clock runs on, and the text jumps to where the new loop has it by then. A box that changes its width as
+     * the line starts to scroll ([refits]) has it timed again a frame later, so its first loop is the second's already.
+     */
+    private fun settle() {
+        measureTexts()
+        if (width <= 0) return
+        val box = (width - paddingLeft - paddingRight) / ctx.dp
+        if (!dirty && abs(box - boxCss) < 0.01f) return
+        dirty = false
+        boxCss = box
+        val half = (contentPx + sepWidth) / ctx.dp
+        val content = if (animated) half else contentPx / ctx.dp
+        if (content <= box + 0.5f) { stop(); return }
+        if (!animated) startedAt = -1L
+        animated = true
+        durationMs = (max(1f, (if (refits) half else content) / 16f) * 100f).roundToInt() * 10L
+    }
+
+    /** Whether its box gets another width once it scrolls: a sub-button's, which shares the room with an arrow. */
+    var refits = false
+        set(v) { if (field != v) { field = v; dirty = true } }
+
+    /** Back to a plain line: one that overflows again starts over. */
+    private fun stop() {
+        animated = false
+        startedAt = -1L
+    }
+
+    /** The separator with its margins, px: 8 CSS px before it, 6 after. */
+    private val sepWidth: Float get() = sepPx + 14f * ctx.dp
+
     private fun breaks(): Boolean { measureTexts(); return max(widthPx, contentPx) > width - paddingLeft - paddingRight }
 
     private fun updateVisibility() {
-        visibility = if (shown && wholeText.isNotEmpty()) VISIBLE else GONE
+        val shows = shown && wholeText.isNotEmpty()
+        visibility = if (shows) VISIBLE else GONE
+        if (!shows) { stop(); dirty = true }
     }
 
     /** Its text's width on one line as GeckoView measures it, px (its `max-content` width). */
@@ -132,7 +179,7 @@ internal class BubbleTextLine(
     /** The same of what it holds where it doesn't fit: twice the text and its separator as it scrolls, in the scroll port's frame ([portShift]). */
     fun overflowWidth(): Float {
         measureTexts()
-        return if (scrolling) 2 * (contentPx + sepPx + 14f * ctx.dp - portShift) else contentPx
+        return if (scrolling) 2 * (contentPx + sepWidth - portShift) else contentPx
     }
 
     /** How far down its line box the baseline is, px, before GeckoView snaps it to the screen. */
@@ -152,6 +199,7 @@ internal class BubbleTextLine(
             sepPx = geckoWidth(SEP)
             contentPx = naturalWidth()
             widthOf = t; widthSize = p.textSize; widthFace = p.typeface
+            dirty = true
         }
     }
 
@@ -162,11 +210,11 @@ internal class BubbleTextLine(
     private var sepPx = 0f
     private var contentPx = 0f
 
-    /** `content > available + 0.5`: the text is wider than its box, by GeckoView's own width of it (Android's can be a px more). */
+    /** Whether it scrolls: wider than its box ([settle]) by GeckoView's own width of it (Android's can be a px more). */
     private fun overflows(): Boolean {
         if (!scrolling) return false
-        measureTexts()
-        return contentPx > (width - paddingLeft - paddingRight) + 0.5f * ctx.dp
+        settle()
+        return animated
     }
 
     /**
@@ -236,7 +284,6 @@ internal class BubbleTextLine(
     override fun onDraw(canvas: Canvas) {
         // A new text in a line that scrolls scrolls on (`writeText`); one that fits ends it.
         if (!overflows()) {
-            startedAt = -1L
             super.onDraw(canvas)
             return
         }
@@ -247,12 +294,10 @@ internal class BubbleTextLine(
         sepPaint.alpha = (0.3f * p.alpha).roundToInt()
         val textWidth = widthPx // measured when overflows() just read it
         val sepAdvance = sepPx
-        val sepWidth = 8f * ctx.dp + sepAdvance + 6f * ctx.dp
         val half = textWidth + sepWidth
         val now = android.os.SystemClock.uptimeMillis()
         if (startedAt < 0) startedAt = now
-        val durationMs = max(1.0, (half / ctx.dp) / 16.0) * 1000.0
-        val shift = if (held) 0f else -(((now - startedAt) % durationMs.toLong()) / durationMs * half).toFloat()
+        val shift = shiftAt(if (held) heldMs else now - startedAt, half)
         drawnShift = shift
         val w = width.toFloat()
         val h = height.toFloat()
@@ -319,13 +364,42 @@ internal class BubbleTextLine(
         if (scrolling && isAttachedToWindow) onScreen.follow()
     }
 
+    /** How far left the marquee is [ms] after its start, px, with [half] of its span a loop. */
+    private fun shiftAt(ms: Long, half: Float): Float = -((ms % durationMs).toDouble() / durationMs * half).toFloat()
+
+    /** One text segment drawn by a mid-scroll marquee, for the device parity dump (#4025). */
+    internal class MidScrollPiece(val text: String, val originX: Float, val baseline: Float, val paint: android.text.TextPaint)
+
+    /** The copies and separators as drawn when held mid-scroll (`heldMs > 0`), or null at offset 0 / non-overflowing. */
+    internal fun midScrollPieces(): List<MidScrollPiece>? {
+        if (!held || heldMs <= 0L || !overflows()) return null
+        val t = text?.toString().orEmpty()
+        if (t.isEmpty()) return null
+        val textPaint = android.text.TextPaint(paint).apply { color = currentTextColor }
+        val sep = android.text.TextPaint(textPaint).apply { alpha = (0.3f * alpha).roundToInt() }
+        val base = getBaseline().toFloat()
+        var x = shiftAt(heldMs, widthPx + sepWidth) - portShift
+        val out = ArrayList<MidScrollPiece>(4)
+        repeat(2) {
+            out += MidScrollPiece(t, x, base, textPaint)
+            x += widthPx + 8f * ctx.dp
+            out += MidScrollPiece(SEP, x, base, sep)
+            x += sepPx + 6f * ctx.dp
+        }
+        return out
+    }
+
     /**
      * Bubble's marquee is an endless CSS animation (`bubble-scroll`) on the line's span: cancelled, as the device
-     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge.
+     * parity run's web probe cancels it, the span stands at its start, the text from the box's left edge. With
+     * [holdStillAt] (`ms > 0`, #4025), both sides hold the animation at the same offset into its loop.
      */
-    override fun holdStill() {
-        if (held) return
+    override fun holdStill() = holdStillAt(0L)
+
+    override fun holdStillAt(ms: Long) {
+        if (held && heldMs == ms) return
         held = true
+        heldMs = ms
         invalidate()
     }
 }

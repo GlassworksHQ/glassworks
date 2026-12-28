@@ -369,6 +369,31 @@ class BubbleMenuTest {
         assertEquals("it holds, CSS px", 153.8f, line.overflowWidth() / 1.5f, 0.3f)
         assertEquals("starts", 96, x(v) + v.width - x(line))
         assertEquals("ends", 34, x(v) + v.width - x(line) - line.width)
+        // #4025: held at 0 leaves midScrollPieces null; held at 3500 ms shifts by 3.5 s * 16 px/s = 56 CSS px (84 dev px)
+        // and exposes copy 1, separator "|", copy 2, and separator "|" with the 8 + "|" + 6 CSS px gap.
+        line.holdStill()
+        assertEquals(null, line.midScrollPieces())
+        line.holdStillAt(3_500L)
+        val pieces = line.midScrollPieces()!!
+        assertEquals(listOf("Quiet_night", "|", "Quiet_night", "|"), pieces.map { it.text })
+        val gap = pieces[2].originX - (pieces[0].originX + line.paint.measureText("Quiet_night"))
+        assertEquals("8 + | + 6 CSS px gap", (14f * 1.5f + line.paint.measureText("|")), gap, 1.5f)
+        // Its box changed as the text began to scroll, so Bubble timed it again, with the separator.
+        assertEquals("shifted left by 56 CSS px at 16 px/s", -56f * 1.5f - 0.5f, pieces[0].originX, 1.0f)
+    }
+
+    /** Without an arrow the text's box keeps its width, and the first loop is timed by the text alone, as a card's name is. */
+    @Test fun aNarrowButtonWithoutAnArrowScrollsAtTheFirstLoopsSpeed() {
+        put("sensor.mode", "Quiet_night")
+        activity.resources.displayMetrics.density = 1.5f
+        activity.resources.displayMetrics.scaledDensity = 1.5f
+        val v = show("""[{"entity": "sensor.mode", "show_state": true, "show_icon": false, "width": 60}]""")
+        val line = ParityViews.all(v.sub()).filterIsInstance<BubbleTextLine>().single()
+        line.holdStillAt(1_000L)
+        val half = line.overflowWidth() / 2 + 0.5f
+        val loop = line.naturalWidth() / 1.5f / 16f
+        assertEquals(-half / loop - 0.5f, line.midScrollPieces()!![0].originX, 0.5f)
+        assertTrue("faster than 16 CSS px a second", line.midScrollPieces()!![0].originX < -16f * 1.5f * 1.2f)
     }
 
     /** `.is-select.background-on`, and an entity's picture beside an arrow (tools/icon.js). */

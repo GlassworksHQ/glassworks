@@ -24,8 +24,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -168,15 +166,13 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        extLabel(ctx, size, color, weight, cut).apply {
-            if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-        }
+        if (modern) cssLabel(ctx, size, color, weight, cut) else extLabel(ctx, size, color, weight, cut)
 
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
         if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         todoSpacing(modern, size)
         cssWrap()
@@ -350,9 +346,10 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     fun clamp(row: View): Boolean {
         val d = built[row]?.description ?: return false
         var changed = d.clamp()
-        // The last block's margin, for a row that [TodoItemRow] doesn't place line by line.
+        // TodoItemRow centers the block including its last margin. Measure the column with
+        // that same margin or its top edge clips the summary above a Markdown list.
         val last = d.visible.lastOrNull()
-        if (!modern) d.views.forEachIndexed { i, v ->
+        d.views.forEachIndexed { i, v ->
             val lp = v.layoutParams as LinearLayout.LayoutParams
             val under = if (i == last) ctx.px(d.bottomCss) else 0
             if (lp.bottomMargin != under) { lp.bottomMargin = under; v.layoutParams = lp; changed = true }

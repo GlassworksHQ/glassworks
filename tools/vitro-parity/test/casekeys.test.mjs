@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { aliasTransitions, batchKey, batchManifest, planBatches, screenExtras, skipReason } from '../lib/batches.mjs';
-import { beforeAsTransition, caseStorage, checkCaseKeys, energyCompare, NOT_DRAWN, screenCompare } from '../lib/casekeys.mjs';
+import { beforeAsTransition, caseStorage, checkCaseKeys, energyCompare, marqueeMs, NOT_DRAWN, screenCompare } from '../lib/casekeys.mjs';
 import { devicePlan, loadCases } from '../lib/corpus.mjs';
 import { energyComparePending } from '../lib/devicepage.mjs';
 import { webScreenKey } from '../lib/webcache.mjs';
@@ -106,6 +106,22 @@ test('a case with `before` is drawn in those states first, then changes to its f
   for (const id of loadCases(corpus).filter((x) => x.before && !skipReason(x)).map((x) => x.id)) {
     assert.ok(screens.filter((s) => s.cases.includes(id)).every((s) => s.transition), id);
   }
+});
+
+test('a mid-scroll marquee case carries marquee_ms into its batch, manifest and web cache key (#4025)', () => {
+  const plain = { id: 'a', card: { type: 'custom:bubble-card', card_type: 'button' }, fixture: {} };
+  const mid = { ...plain, id: 'b', marquee_ms: 3500 };
+  assert.equal(marqueeMs(plain), null);
+  assert.equal(marqueeMs(mid), 3500);
+  assert.throws(() => marqueeMs({ ...plain, marquee_ms: 0 }), /positive integer/);
+  assert.throws(() => marqueeMs({ ...plain, marquee_ms: -100 }), /positive integer/);
+  assert.throws(() => marqueeMs({ ...plain, marquee_ms: 3500, more_info: 'light.a' }), /plain card case/);
+  assert.notEqual(batchKey(plain), batchKey(mid));
+  assert.deepEqual(screenExtras(mid), { marquee_ms: 3500 });
+  const plan = (c) => planBatches([c], { heightOf: () => 100 })[0];
+  const key = (c) => webScreenKey({ batch: { ...plan(c), cases: ['x'] }, casesById: new Map([['x', c]]), home: {}, globalHash: 'g' });
+  assert.notEqual(key(plain), key(mid));
+  assert.equal(batchManifest(plan(mid), [mid]).marquee_ms, 3500);
 });
 
 test('DeviceParityRun reads every step the screens hand it', () => {

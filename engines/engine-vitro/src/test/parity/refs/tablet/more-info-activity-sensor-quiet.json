@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "b364a0f211c1b45289a3ab120ac2ddf29a7471549a92a3f1888b6dca181df477",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -284,7 +285,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "enum",
     "original_icon": null
    }
   },

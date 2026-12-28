@@ -42,7 +42,10 @@ class OfflineBootLockTest {
         KioskPrefs(app).run { urlSetting = "http://homeassistant.local:8123/lovelace/0"; haSeen = true }
     }
 
-    @After fun tearDown() { service?.destroy() }
+    @After fun tearDown() {
+        service?.destroy()
+        app.glassworks.screen.testHold(app, 0)
+    }
 
     /** What opened by itself in the first five minutes. */
     private fun opened(pin: String?): List<String> {
@@ -57,6 +60,27 @@ class OfflineBootLockTest {
     }
 
     @Test fun withoutAPinBothOpen() = assertEquals(listOf("Bluetooth", "hotspot"), opened(pin = null))
+
+    /** #5003: what opens by itself covers a test's dashboard, which isn't this panel's Home Assistant. */
+    @Test fun aTestDashboardKeepsBluetoothSetupFromOpeningByItself() {
+        holdTestDashboard()
+        assertEquals("not by itself", false, "Bluetooth" in opened(pin = null))
+    }
+
+    @Test fun overATestDashboardBluetoothSetupStillOpensWhenAskedFor() {
+        holdTestDashboard()
+        service = Robolectric.buildService(KioskService::class.java).create()
+        ImprovController.startOnDemand("intent")
+        assertEquals(true, ImprovController.active)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(35))
+        assertEquals("and goes on past the 30 s", true, ImprovController.active)
+    }
+
+    private fun holdTestDashboard() = app.glassworks.screen.run {
+        testHold(app, 1_800)
+        setTestDashboard(app, "http://127.0.0.1:8089/clarity-ref/start")
+        assertEquals("http://127.0.0.1:8089/clarity-ref/start", testDashboard)
+    }
 
     @Test fun behindThePinNeitherDoes() = assertEquals(emptyList<String>(), opened(pin = "2580"))
 }
