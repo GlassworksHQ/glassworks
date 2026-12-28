@@ -5,15 +5,25 @@
 package dev.glassworks.shards
 
 import android.app.Application
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
+import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.i18n.Language
+import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.testing.FreshFrames
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.OverlayStage
 import org.junit.After
 import org.junit.Assert.*
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,6 +35,7 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class ShardOverlaysTest {
+    @get:Rule val frames = FreshFrames()
     private val app get() = RuntimeEnvironment.getApplication()
     private val layer = FrameLayout(app)
     private var quiet = false
@@ -209,6 +220,13 @@ class ShardOverlaysTest {
             root.layout(0, 0, 1440, 720)
         }
 
+        fun touch(x: Float, y: Float, action: Int) {
+            val t = SystemClock.uptimeMillis()
+            val event = MotionEvent.obtain(t, t, action, x, y, 0)
+            root.dispatchTouchEvent(event)
+            event.recycle()
+        }
+
         /** A tap at the middle of [v], as the screen would deliver it: to the root, which picks the topmost child. */
         fun tap(v: View) {
             layout()
@@ -216,14 +234,127 @@ class ShardOverlaysTest {
             val rootAt = IntArray(2).also(root::getLocationInWindow)
             val x = (at[0] - rootAt[0] + v.width / 2).toFloat()
             val y = (at[1] - rootAt[1] + v.height / 2).toFloat()
-            val t = android.os.SystemClock.uptimeMillis()
-            for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
-                val e = android.view.MotionEvent.obtain(t, t, action, x, y, 0)
-                root.dispatchTouchEvent(e)
-                e.recycle()
-            }
+            touch(x, y, MotionEvent.ACTION_DOWN)
+            touch(x, y, MotionEvent.ACTION_UP)
             // A view's click runs posted after the touch's up.
             loop.idle()
+        }
+    }
+
+    private fun stage(root: View): OverlayStage? = when (root) {
+        is OverlayStage -> root
+        is ViewGroup -> (0 until root.childCount).firstNotNullOfOrNull { stage(root.getChildAt(it)) }
+        else -> null
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun releasedIntercomGetsTheWholeStageWithItsOriginalAnswerAndDecline() {
+        val screen = Screen()
+        val ctx = screen.activity
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        val theme = PanelShardTheme(ctx)
+        var answered = 0
+        // Intercom 1.1.0 supplies a vertical LinearLayout without layout params and two filled SDK buttons.
+        val answer = theme.button(ctx, "Answer", ButtonKind.POSITIVE).apply { setOnClickListener { answered++ } }
+        val decline = theme.button(ctx, "Decline", ButtonKind.NEGATIVE)
+        val old = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(theme.title(ctx, "Someone's calling"))
+            addView(theme.body(ctx, "Kitchen"))
+            addView(LinearLayout(ctx).apply {
+                addView(answer, LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f))
+                addView(decline, LinearLayout.LayoutParams(0, theme.buttonHeightPx, 1f))
+            }, -1, -2)
+        }
+        val overlay = call.show(old, OverlayOptions(urgent = true, wakeScreen = true, ownDismiss = true))
+        screen.layout()
+        val stage = checkNotNull(stage(screen.root))
+        assertEquals(OverlayStage.Veil.FULL, stage.veilKind)
+        assertEquals(1440, stage.width)
+        assertEquals(720, stage.height)
+        assertTrue(old.width <= 520 * ctx.resources.displayMetrics.density)
+        val at = IntArray(2).also(screen.shards::getLocationInWindow)
+        assertTrue(screen.overlays.cardAt(at[0] + 1f, at[1] + 1f))
+        assertTrue(screen.overlays.cardAt(at[0] + 1439f, at[1] + 719f))
+        assertTrue(screen.overlays.urgentShowing("other"))
+        assertFalse(screen.overlays.urgentShowing("intercom"))
+        var dashboardTouches = 0
+        screen.root.setOnTouchListener { _, _ -> dashboardTouches++; true }
+        screen.touch(2f, 2f, MotionEvent.ACTION_DOWN)
+        screen.touch(2f, 2f, MotionEvent.ACTION_UP)
+        assertEquals(0, dashboardTouches)
+        screen.tap(answer)
+        assertEquals(1, answered)
+        assertTrue(screen.overlays.back())
+        assertFalse(overlay.isShowing)
+        assertFalse(screen.overlays.urgentShowing())
+        assertEquals(0, stage.lampBytes)
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun aPressOnTheLastCallCannotReachTheNextCallOrTheDashboard() {
+        val screen = Screen()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        var dashboard = 0
+        screen.root.setOnTouchListener { _, _ -> dashboard++; true }
+        val options = OverlayOptions(urgent = true, ownDismiss = true)
+        val first = View(screen.activity).apply { minimumHeight = 200; isClickable = true }
+        val overlay = call.show(first, options)
+        screen.layout()
+        screen.touch(720f, 360f, MotionEvent.ACTION_DOWN)
+        var presses = 0
+        val next = View(screen.activity).apply {
+            minimumHeight = 200
+            setOnClickListener { presses++; overlay.dismiss() }
+        }
+        overlay.update(next, options)
+        screen.layout()
+        screen.touch(720f, 360f, MotionEvent.ACTION_UP)
+        loop.idle()
+        assertEquals(0, presses)
+        screen.tap(next)
+        assertEquals(1, presses)
+        fun tap() {
+            screen.layout()
+            screen.touch(720f, 360f, MotionEvent.ACTION_DOWN)
+            screen.touch(720f, 360f, MotionEvent.ACTION_UP)
+        }
+        tap()
+        assertEquals(0, dashboard)
+        loop.idleFor(300, TimeUnit.MILLISECONDS)
+        tap()
+        assertTrue(dashboard > 0)
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun onlyUrgentCustomViewsUseStageColorsAndTheSameViewCanGoBackToGlass() {
+        val theme = PanelShardTheme(app)
+        val view = LinearLayout(app)
+        val title = theme.title(app, "Kitchen")
+        val body = theme.body(app, "Someone's calling")
+        val buttons = ButtonKind.entries.associateWith { theme.button(app, it.name, it) }
+        view.addView(title)
+        view.addView(body)
+        buttons.values.forEach(view::addView)
+        val plain = OverlayOptions(5000)
+        val overlay = host.showText("Title", "Body", urgent)
+        assertNull(stage(layer))
+        for (ground in listOf(0xff647888.toInt(), 0xff767676.toInt(), Color.BLACK, Color.WHITE)) {
+            manager.theme = { Themes.Pick(Themes.ha(Themes.Palette(Color.CYAN, Color.YELLOW, ground)), Themes.luminance(ground) < 0.18) }
+            overlay.update(view, urgent)
+            val look = checkNotNull(stage(layer)).look
+            assertEquals(ground, look.ground)
+            assertEquals(look.ink, title.currentTextColor)
+            assertEquals(look.hint, body.currentTextColor)
+            for ((kind, button) in buttons) {
+                val fill = (button.background as GradientDrawable).color!!.defaultColor
+                assertTrue(kind.name, Themes.contrast(button.currentTextColor, fill) >= 4.5)
+                if (kind == ButtonKind.POSITIVE) assertEquals(if (look.isLight) 0xff15803d.toInt() else 0xff34d399.toInt(), fill)
+            }
+            overlay.update(view, plain)
+            assertNull(stage(layer))
+            assertEquals(theme.textPrimary, title.currentTextColor)
+            assertEquals(theme.textSecondary, body.currentTextColor)
         }
     }
 

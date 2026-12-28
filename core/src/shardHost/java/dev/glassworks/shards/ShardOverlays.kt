@@ -7,24 +7,31 @@ package dev.glassworks.shards
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.OverlayStage
 
 private val panelText = Catalog("panel")
 
@@ -42,6 +49,11 @@ class ShardOverlays {
     /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
     var theme: (() -> Themes.Pick)? = null
     private val active = mutableMapOf<String, Entry>()
+    private var closing: View? = null
+    private val endClose = Runnable {
+        closing?.let { layer?.removeView(it) }
+        closing = null
+    }
     private val admissions = mutableMapOf<String, ArrayDeque<Long>>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -75,6 +87,7 @@ class ShardOverlays {
         val parent = layer ?: return false
         if (parent.childCount == 0) return false
         val top = parent.getChildAt(parent.childCount - 1)
+        if (top === closing) return true
         val entry = active.values.firstOrNull { it.frame === top } ?: return false
         entry.dismiss()
         return true
@@ -87,7 +100,7 @@ class ShardOverlays {
     fun urgentShowing(): Boolean = active.values.any { it.isShowing && it.urgent }
 
     /** Whether a shard's card shows at ([x], [y]) in the window: a touch there is the card's, not the dashboard's (#3919). */
-    fun cardAt(x: Float, y: Float): Boolean = active.values.any { it.isShowing && it.covers(x, y) }
+    fun cardAt(x: Float, y: Float): Boolean = closing != null || active.values.any { it.isShowing && it.covers(x, y) }
 
     fun languageChanged() {
         active.values.forEach { it.close.text = panelText("panel.close") }
@@ -97,6 +110,8 @@ class ShardOverlays {
         if (layer !== parent) return
         kiosk?.unregisterListener(themeChanged)
         kiosk = null
+        main.removeCallbacks(endClose)
+        endClose.run()
         layer = null
         quiet = { false }
         wake = {}
@@ -169,7 +184,14 @@ class ShardOverlays {
             private set
         var textTitle: TextView? = null
         var textBody: TextView? = null
-        private val content = FrameLayout(parent.context)
+        private val content = object : FrameLayout(parent.context) {
+            override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                // A shard built for the old card gets its usual column on the stage. A MATCH_PARENT view can
+                // use the whole stage, e.g. for video alongside the controls.
+                if (stage == null || getChildAt(0)?.layoutParams?.height == -1) return super.onMeasure(widthSpec, heightSpec)
+                super.onMeasure(MeasureSpec.makeMeasureSpec(minOf(MeasureSpec.getSize(widthSpec), g.px(520f)), MeasureSpec.EXACTLY), heightSpec)
+            }
+        }
         private val card = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL
             background = g.surface(PanelShardTheme.CARD_RADIUS_DP, initial.glass, initial.edge)
@@ -197,8 +219,24 @@ class ShardOverlays {
             textTitle?.setTextColor(look.glassInk)
             textBody?.setTextColor(look.colors.mu)
         }
+        private var stage: OverlayStage? = null
+        private var lastUp = -1L
         val frame = object : FrameLayout(parent.context) {
+            override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+                if (stage != null && event.actionMasked == MotionEvent.ACTION_UP) lastUp = event.eventTime
+                return super.dispatchTouchEvent(event)
+            }
+
+            override fun onTouchEvent(event: MotionEvent) = stage != null || super.onTouchEvent(event)
+
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+                if (stage != null) {
+                    super.onMeasure(
+                        MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthSpec), MeasureSpec.EXACTLY),
+                        MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(heightSpec), MeasureSpec.EXACTLY),
+                    )
+                    return
+                }
                 val w = (MeasureSpec.getSize(widthSpec) - g.px(32f)).coerceIn(1, g.px(560f))
                 val h = (MeasureSpec.getSize(heightSpec) - g.px(32f)).coerceAtLeast(1)
                 super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
@@ -225,11 +263,42 @@ class ShardOverlays {
             check(Looper.myLooper() == main.looper)
             if (active[host.id] !== this) return
             if (view.parent != null && view.parent !== content) throw IllegalArgumentException("Overlay view already attached")
-            if (view.parent !== content) {
-                content.removeAllViews()
-                content.addView(view)
-                applyLook(OverlayLook(currentPick(parent.context).palette))
+            val full = options.urgent && !textOnly
+            if (view.parent !== content || full != (stage != null)) {
+                val palette = currentPick(parent.context).palette
+                if (view.parent !== content) {
+                    removeContent()
+                    if (full && view.layoutParams == null) content.addView(view, -1, -2) else content.addView(view)
+                }
+                if (full) {
+                    val screen = stage ?: openStage()
+                    val look = screen.applyTheme(palette)
+                    // At the very top FULL still admits 10% of the dashboard. Close that gap on marginal
+                    // custom grounds where even that much black or white could wash out small type.
+                    val behind = if (Themes.luminance(look.ink) > 0.5) Color.WHITE else Color.BLACK
+                    val worst = Themes.mix(look.ground, behind, 0.1f)
+                    screen.setBackgroundColor(if (Themes.contrast(look.hint, worst) < 4.5) look.ground else Color.TRANSPARENT)
+                    PanelShardTheme.onStage(view, look)
+                    PanelShardTheme.stageButton(close, ButtonKind.QUIET, look)
+                    headerLabel.setTextColor(look.hint)
+                    card.setPadding(g.px(16f), g.px(12f), g.px(16f), g.px(44f))
+                    card.background = null
+                    card.isClickable = false
+                    card.gravity = Gravity.CENTER_HORIZONTAL
+                } else {
+                    if (stage != null) {
+                        PanelShardTheme.onStage(view, null)
+                        closeStage()
+                        headerLabel.gravity = Gravity.START
+                        card.isClickable = true
+                        card.gravity = Gravity.START
+                        card.setPadding(g.px(20f), g.px(12f), g.px(20f), g.px(20f))
+                        frame.addView(card, -1, -2)
+                    }
+                    applyLook(OverlayLook(palette))
+                }
             }
+            if (full) headerLabel.gravity = if (options.ownDismiss) Gravity.CENTER else Gravity.START
             this.textOnly = textOnly
             this.options = options
             close.visibility = if (!textOnly && options.ownDismiss) View.GONE else View.VISIBLE
@@ -237,6 +306,54 @@ class ShardOverlays {
                 deadline = minOf(deadline, SystemClock.elapsedRealtime() + minOf(it, MAX_TIMEOUT))
             }
             refresh()
+        }
+
+        private fun removeContent() {
+            if (stage != null) content.getChildAt(0)?.let {
+                it.cancelPendingInputEvents()
+                PanelShardTheme.onStage(it, null)
+            }
+            content.removeAllViews()
+        }
+
+        private fun openStage(): OverlayStage {
+            frame.removeView(card)
+            val screen = OverlayStage(parent.context, OverlayStage.Veil.FULL)
+            stage = screen
+            screen.content.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+            screen.content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                val bottom = textBottom(card, card.top)
+                screen.setTextOver(0f, screen.width.toFloat(), bottom.toFloat())
+                // Follow the overlay's determinate progress, if it has one (the call's volume).
+                val progress = card.findViewById<View>(android.R.id.progress) as? ProgressBar
+                if (progress != null && !progress.isIndeterminate && progress.max > 0) {
+                    val level = progress.progress.toFloat() / progress.max
+                    screen.setLamp(0.34f + 0.36f * level, 0.5f + 0.36f * level, slitFrac = if (screen.look.isLight) maxOf(0.15f, level) else 1f)
+                } else screen.setLamp(0.88f, 1f)
+            }
+            frame.addView(screen, -1, -1)
+            return screen
+        }
+
+        /** Only the unbacked words need protection from the lamp. The buttons have opaque fills. */
+        private fun textBottom(v: View, y: Int): Int {
+            if (v.visibility != View.VISIBLE) return 0
+            if (v is TextView && v.background == null) return y + v.height
+            var bottom = 0
+            if (v is ViewGroup) for (i in 0 until v.childCount) {
+                val child = v.getChildAt(i)
+                bottom = maxOf(bottom, textBottom(child, y + child.top))
+            }
+            return bottom
+        }
+
+        private fun closeStage() {
+            val screen = stage ?: return
+            screen.content.animate().cancel()
+            screen.releaseLamp()
+            screen.content.removeView(card)
+            frame.removeView(screen)
+            stage = null
         }
 
         // Waiting spends the original timeout too. Never wake for an expired or suppressed overlay.
@@ -247,7 +364,15 @@ class ShardOverlays {
             if (!options.urgent && quiet()) {
                 parent.removeView(frame)
             } else {
-                if (!isShowing) parent.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                if (!isShowing) {
+                    parent.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                    stage?.let { screen ->
+                        if (frame.isAttachedToWindow && Motion.animatorsOn(parent.context)) {
+                            screen.content.translationY = g.px(14f).toFloat()
+                            screen.content.animate().translationY(0f).setDuration(260).start()
+                        }
+                    }
+                }
                 if (options.wakeScreen && !woke) {
                     woke = true
                     wake()
@@ -265,8 +390,21 @@ class ShardOverlays {
             if (active[host.id] !== this) return
             active.remove(host.id)
             main.removeCallbacks(tick)
+            // Remove the live shard (including its decoder) immediately. Eat a double tap even with motion off.
+            if (layer === parent && stage != null && frame.isAttachedToWindow &&
+                lastUp >= 0 && SystemClock.uptimeMillis() - lastUp in 0..CLOSE_MS) {
+                main.removeCallbacks(endClose)
+                endClose.run()
+                closing = View(parent.context).apply {
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                    isClickable = true
+                    this@Entry.parent.addView(this, -1, -1)
+                }
+                main.postDelayed(endClose, CLOSE_MS)
+            }
             parent.removeView(frame)
-            content.removeAllViews()
+            removeContent()
+            closeStage()
             main.post { host.dismissed(options.onDismissed) }
         }
     }
@@ -278,6 +416,7 @@ class ShardOverlays {
     }
 
     companion object {
+        private const val CLOSE_MS = 180L
         private const val MINUTE = 60_000L
         private const val MAX_TIMEOUT = 5 * MINUTE
         private const val MAX_SHOWS = 6
