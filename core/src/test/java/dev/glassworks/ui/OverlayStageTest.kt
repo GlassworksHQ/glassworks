@@ -96,6 +96,16 @@ class OverlayStageTest {
         assertTrue(Themes.contrast(customB, customLight.ground) >= 3.0)
     }
 
+    @Test fun wordsReadOnEveryGrayGround() {
+        for (g in 0..255) {
+            val ground = (0xff shl 24) or (g shl 16) or (g shl 8) or g
+            val look = OverlayStage.StageLook(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), ground))
+            for ((name, c) in listOf("ink" to look.ink, "muted" to look.mu, "hint" to look.hint)) {
+                assertTrue("$name on gray $g: ${Themes.contrast(c, ground)}", Themes.contrast(c, ground) >= 4.5)
+            }
+        }
+    }
+
     @Test fun identicalAccentColorsStayInOneWarmFamily() {
         val warm = Themes.Palette(0xfff59e0b.toInt(), 0xfff59e0b.toInt(), 0xff14110e.toInt())
         val derived = LampLight.forOverlay(warm)
@@ -126,10 +136,14 @@ class OverlayStageTest {
         stage.draw(Canvas(bmp))
 
         assertEquals("light home bakes zero glow bitmaps", 0, stage.lampBytes)
-        // Native graphics rasterizes pixels on API 26+; verify the 2 px accent line is drawn at bottom center.
+        // Native graphics rasterizes pixels on API 26+. The 2 px line ends 18 dp above the foot; without it only the tint is there.
         if (android.os.Build.VERSION.SDK_INT >= 26) {
-            val linePx = bmp.getPixel(240, 239)
-            assertTrue("2 px accent line visible on light ground", Color.blue(linePx) > Color.red(linePx))
+            val y = 240 - 18 - 1
+            val linePx = bmp.getPixel(240, y)
+            stage.setLamp(scaleY = 0.88f, glowAlpha = 1f, slitAlpha = 0f, slitFrac = 1f, barAlpha = 1f)
+            stage.draw(Canvas(bmp))
+            val tintPx = bmp.getPixel(240, y)
+            assertTrue("accent line stands out from the tint", Themes.contrast(linePx, tintPx) >= 2.5)
         }
     }
 

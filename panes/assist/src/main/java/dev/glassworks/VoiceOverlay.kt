@@ -155,6 +155,9 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     private var phase = Phase.LISTENING
     private var active = false
     private var cancelledRun = false
+
+    /** The cancelled run has ended (idle came): an announcement from now on is a new one. */
+    private var cancelledRunEnded = false
     private var isLongReply = false
     private var shownAt = 0L
     private var lastFrame = 0L
@@ -318,6 +321,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                 enter(if (st == "wake") Phase.WAKE else Phase.LISTENING, now)
             }
             st == "thinking" || st == "speaking" -> {
+                // Home Assistant can announce something with no wake or listening before it.
+                if (fresh && cancelledRunEnded && next.announcement) cancelledRun = false
                 if (cancelledRun && !active) return
                 removeCallbacks(holdEnd)
                 enter(if (st == "thinking") Phase.THINKING else Phase.SPEAKING, now)
@@ -330,10 +335,13 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
                 enter(Phase.ERROR, now)
                 hold(ERROR_HOLD_MS)
             }
-            else -> if (fresh && active) when (phase) { // idle / off
-                Phase.SPEAKING -> if (next.announcement) hide() else { enter(Phase.DONE, now); hold(DONE_HOLD_MS) }
-                Phase.DONE, Phase.ERROR -> Unit // the hold ends it
-                else -> hide() // e.g. thinking -> idle: HA ended the run without a reply
+            else -> if (fresh) { // idle / off
+                cancelledRunEnded = true
+                if (active) when (phase) {
+                    Phase.SPEAKING -> if (next.announcement) hide() else { enter(Phase.DONE, now); hold(DONE_HOLD_MS) }
+                    Phase.DONE, Phase.ERROR -> Unit // the hold ends it
+                    else -> hide() // e.g. thinking -> idle: HA ended the run without a reply
+                }
             }
         }
         if (active) applyTexts()
@@ -441,6 +449,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         if (!active || !isTouch()) return
         if (phase != Phase.DONE && phase != Phase.ERROR) {
             cancelledRun = true
+            cancelledRunEnded = false
             onCancel?.invoke()
         }
         hide()

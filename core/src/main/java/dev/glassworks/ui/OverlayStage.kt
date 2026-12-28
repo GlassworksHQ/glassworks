@@ -6,7 +6,6 @@ package dev.glassworks.ui
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
@@ -216,7 +215,6 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
             set(v) { field = v; dirty = true; invalidate() }
 
         private val groundPaint = Paint()
-        private val tintPaint = Paint()
         private var dirty = true
 
         override fun hasOverlappingRendering() = false
@@ -246,33 +244,31 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
                         Shader.TileMode.CLAMP,
                     )
                 }
-                tintPaint.shader = null
             } else {
-                // Light home: rising theme ground plus a subtle 4-6% bottom accent tint, zero glow.
+                // Light home: the rising theme ground with a 4-6% accent tint at the foot, zero glow. One gradient for both:
+                // on the S1, a second full-screen one on top made every frame of the fade wait for the graphics chip.
+                val a = l.dayLineA
+                val b = l.dayLineB
                 groundPaint.shader = when (kind) {
                     Veil.ASSIST -> LinearGradient(
                         0f, 0f, 0f, h,
-                        intArrayOf(OverlayLook.withAlpha(g, 0.44f), OverlayLook.withAlpha(g, 0.86f), OverlayLook.withAlpha(g, 0.99f), opaque, opaque),
-                        floatArrayOf(0f, 0.27f, 0.44f, 0.56f, 1f),
+                        intArrayOf(
+                            OverlayLook.withAlpha(g, 0.44f), OverlayLook.withAlpha(g, 0.86f), OverlayLook.withAlpha(g, 0.99f),
+                            Themes.mix(opaque, b, 0.0134f), Themes.mix(opaque, b, 0.0314f), Themes.mix(opaque, a, 0.0549f),
+                        ),
+                        floatArrayOf(0f, 0.27f, 0.44f, 0.56f, 0.72f, 1f),
                         Shader.TileMode.CLAMP,
                     )
                     Veil.FULL -> LinearGradient(
                         0f, 0f, 0f, h,
-                        intArrayOf(OverlayLook.withAlpha(g, 0.90f), OverlayLook.withAlpha(g, 0.985f), opaque, opaque),
-                        floatArrayOf(0f, 0.26f, 0.48f, 1f),
+                        intArrayOf(
+                            OverlayLook.withAlpha(g, 0.90f), OverlayLook.withAlpha(g, 0.985f), OverlayLook.withAlpha(g, 0.9905f),
+                            Themes.mix(opaque, b, 0.0137f), Themes.mix(opaque, b, 0.0314f), Themes.mix(opaque, a, 0.0549f),
+                        ),
+                        floatArrayOf(0f, 0.26f, 0.34f, 0.48f, 0.66f, 1f),
                         Shader.TileMode.CLAMP,
                     )
                 }
-                val tintA = OverlayLook.withAlpha(l.dayLineA, 0.055f)
-                val tintB = OverlayLook.withAlpha(l.dayLineB, 0.032f)
-                val midStop = if (kind == Veil.FULL) 0.34f else 0.28f
-                val endStop = if (kind == Veil.FULL) 0.66f else 0.56f
-                tintPaint.shader = LinearGradient(
-                    0f, h, 0f, 0f,
-                    intArrayOf(tintA, tintB, Color.TRANSPARENT),
-                    floatArrayOf(0f, midStop, endStop),
-                    Shader.TileMode.CLAMP,
-                )
             }
         }
 
@@ -282,7 +278,6 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
             if (w <= 0f || h <= 0f) return
             if (dirty) rebuild(h)
             if (groundPaint.shader != null) c.drawRect(0f, 0f, w, h, groundPaint)
-            if (tintPaint.shader != null) c.drawRect(0f, 0f, w, h, tintPaint)
         }
     }
 

@@ -302,6 +302,15 @@ class TimerDoneLayoutTest {
         assertEquals(View.GONE, v.visibility)
         finish(t0 + 3_000L)
         assertTrue("the same timer is heard again next time: $heard", heard.any { "Pasta" in it && "seen=true" in it })
+
+        // The same again while the last one is still fading out.
+        heard.clear()
+        TimerBoard.dismissFinished()
+        v.refresh(now = t0 + 4_000L)
+        idle(60)
+        assertEquals("still fading out", View.VISIBLE, v.visibility)
+        finish(t0 + 4_060L)
+        assertTrue("heard when it opens during the fade: $heard", heard.any { "Pasta" in it && "seen=true" in it })
     }
 
     @Config(qualifiers = "w960dp-h480dp-land-hdpi")

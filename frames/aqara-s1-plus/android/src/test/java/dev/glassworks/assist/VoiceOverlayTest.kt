@@ -180,10 +180,44 @@ class VoiceOverlayTest {
         voice.update(ui.on(VoiceEvent.Thinking), enabled = true)
         assertEquals(View.GONE, voice.visibility)
 
-        // Idle clears the cancelled guard; a fresh WakeDetected opens again.
+        // Idle ends the run; a fresh WakeDetected opens again.
         voice.update(ui.on(VoiceEvent.Idle), enabled = true)
         voice.update(ui.on(VoiceEvent.Idle).on(VoiceEvent.WakeDetected), enabled = true)
         assertEquals(View.VISIBLE, voice.visibility)
+    }
+
+    @Test fun anAnnouncementAfterACancelledRunShows() {
+        val (_, voice) = stage()
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        fun send(e: VoiceEvent) { ui = ui.on(e); voice.update(ui, enabled = true) }
+        voice.update(ui, enabled = true)
+        idle(400)
+        repeat(2) { // first a question is cancelled, then an announcement
+            voice.performClick()
+            idle(500)
+            assertEquals(View.GONE, voice.visibility)
+            send(VoiceEvent.Idle)
+            send(VoiceEvent.Reply("Dinner is ready.", announcement = true))
+            assertEquals("not before it's spoken", View.GONE, voice.visibility)
+            send(VoiceEvent.Speaking)
+            idle(400)
+            assertEquals(View.VISIBLE, voice.visibility)
+            assertEquals("Dinner is ready.", text(voice, "main"))
+        }
+    }
+
+    @Test fun aLateAnswerOfACancelledRunStaysClosed() {
+        val (_, voice) = stage()
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        fun send(e: VoiceEvent) { ui = ui.on(e); voice.update(ui, enabled = true) }
+        voice.update(ui, enabled = true)
+        idle(400)
+        voice.performClick()
+        idle(500)
+        for (e in listOf(VoiceEvent.Idle, VoiceEvent.Thinking, VoiceEvent.Reply("Too late.", announcement = false), VoiceEvent.Speaking)) {
+            send(e)
+            assertEquals("$e", View.GONE, voice.visibility)
+        }
     }
 
     @Test fun localErrorsAreIgnoredWhenInactiveButShownDuringActiveRun() {

@@ -270,13 +270,15 @@ class ManageBackupTest {
     @Test fun anOldBackupContainingAssistLookIsIgnoredWithoutError() {
         val file = JSONObject(download())
         val arr = file.getJSONArray("settings")
-        arr.put(JSONObject().put("section", "appearance").put("key", "Assist").put("value", "orb"))
-        arr.put(JSONObject().put("section", "appearance").put("key", "assist_look").put("value", "glow"))
+        arr.put(JSONObject().put("section", "appearance").put("key", "Assist").put("kind", "choice").put("value", "orb"))
+        arr.put(JSONObject().put("section", "appearance").put("key", "assist_look").put("kind", "text").put("value", "glow"))
         idle = 300
         val up = upload(file.toString())
         assertEquals("upload with removed assist_look succeeds cleanly", 303, up.status)
         val review = page()
         assertTrue("review renders without error", "class=\"bkr\"" in review)
+        assertTrue("both are listed", "Assist" in review && "assist_look" in review)
+        assertEquals("both as settings this panel doesn't have", 2, review.split("have this setting now").size - 1)
         val res = b.post(ManageBackup.RESTORE, form(review))
         assertEquals(303, res.status)
         assertEquals("valid settings in the same backup still restore", 120, idle)

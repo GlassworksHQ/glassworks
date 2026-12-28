@@ -304,6 +304,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     private fun show() {
         if (active) return
         active = true
+        forgetAnnounced() // also while the last one is still fading out
         isClickable = touch
         val now = SystemClock.uptimeMillis()
         if (visibility != View.VISIBLE) {
@@ -342,7 +343,11 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stage.releaseLamp()
         visibility = View.GONE
         lastTexts = null
-        // Cleared too, or the same words next time would be no change, and so not said.
+        forgetAnnounced()
+    }
+
+    /** Without this, the same words next time would be no change, and so not said. */
+    private fun forgetAnnounced() {
         lastAnnounced = ""
         main.contentDescription = null
         contentDescription = null
