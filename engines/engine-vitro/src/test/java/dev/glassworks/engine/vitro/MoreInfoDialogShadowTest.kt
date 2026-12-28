@@ -611,7 +611,7 @@ class MoreInfoDialogShadowTest {
             val vitro = VitroView(zoomedCtx, store, Color.WHITE).apply { useTestSession() }
             (activity.window.decorView as ViewGroup).addView(vitro, ViewGroup.LayoutParams(960, 600))
             val cfg = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[{"type":"tile","entity":"light.desk"}]}]}"""))
-            vitro.setDashboard(cfg)
+            vitro.setDashboard(cfg, initialViewPath = null)
             vitro.measure(
                 View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY),
@@ -640,48 +640,51 @@ class MoreInfoDialogShadowTest {
 
     /** Optionally writes before/after open-dialog PNGs (light & dark) when -PvitroMockupDir=<dir> is set. */
     @Test
+    @Config(sdk = [34], qualifiers = "w960dp-h640dp-hdpi")
     fun openDialogBeforeAfterSnapshots() {
         val dir = System.getProperty("vitro.mockupDir")?.takeIf { it.isNotBlank() }?.let(::File) ?: return
         dir.mkdirs()
+        val wideActivity = Robolectric.buildActivity(Activity::class.java).setup().get()
         val store = EntityStore().apply {
             putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk Lamp", "brightness" to 180, "supported_color_modes" to listOf("color_temp", "rgb"))))
         }
-        val zoomed = dashboardContext(activity, EngineSettings(emptyList(), zoom = 1.5f, remoteDebugging = false))
-        try {
-            for (dark in listOf(false, true)) {
-                val theme = ThemeResolver.resolve(ThemeCatalog(), dark)
-                val ctx = testContext(zoomed, store, theme = theme)
-                val sheet = MoreInfoSheet(ctx) {}
-                sheet.show("light.desk")
-                sheet.measure(
-                    View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.EXACTLY),
-                )
-                sheet.layout(0, 0, 960, 640)
-                sheet.surface.alpha = 1f
-                sheet.surface.scaleX = 1f
-                sheet.surface.scaleY = 1f
-                val bg = if (dark) 0xFF1C1C1C.toInt() else 0xFFF2F2F2.toInt()
-                val label = if (dark) "dark" else "light"
+        val w = 1440
+        val h = 960
+        for (dark in listOf(false, true)) {
+            val theme = ThemeResolver.resolve(ThemeCatalog(), dark)
+            val ctx = testContext(wideActivity, store, theme = theme)
+            val sheet = MoreInfoSheet(ctx) {}
+            (wideActivity.window.decorView as ViewGroup).addView(sheet)
+            sheet.show("light.desk")
+            sheet.measure(
+                View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY),
+            )
+            sheet.layout(0, 0, w, h)
+            ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+            sheet.surface.alpha = 1f
+            sheet.surface.scaleX = 1f
+            sheet.surface.scaleY = 1f
+            sheet.surface.translationY = 0f
+            val bg = if (dark) 0xFF282828.toInt() else 0xFFF5F5F5.toInt()
+            val label = if (dark) "dark" else "light"
 
-                // After (cached BoxShadows DialogShadow)
-                val after = Bitmap.createBitmap(960, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
-                sheet.draw(Canvas(after))
-                FileOutputStream(File(dir, "after-$label.png")).use { after.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            // After (cached BoxShadows DialogShadow)
+            val after = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
+            sheet.draw(Canvas(after))
+            FileOutputStream(File(dir, "after-$label.png")).use { after.compress(Bitmap.CompressFormat.PNG, 100, it) }
 
-                // Before (legacy in-place DialogShadow + dialog surface/scrim)
-                val before = Bitmap.createBitmap(960, 640, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
-                val c = Canvas(before)
-                sheet.background?.let { it.setBounds(0, 0, 960, 640); it.draw(c) }
-                drawLegacy(c, sheet.surface, dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, medium = false)
-                c.save()
-                c.translate(sheet.surface.left.toFloat(), sheet.surface.top.toFloat())
-                sheet.surface.draw(c)
-                c.restore()
-                FileOutputStream(File(dir, "before-$label.png")).use { before.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            }
-        } finally {
-            dashboardContext(activity, EngineSettings(emptyList(), zoom = 0f, remoteDebugging = false))
+            // Before (legacy in-place DialogShadow + dialog surface/scrim)
+            val before = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(bg) }
+            val c = Canvas(before)
+            sheet.background?.let { it.setBounds(0, 0, w, h); it.draw(c) }
+            drawLegacy(c, sheet.surface, dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, medium = false)
+            c.save()
+            c.translate(sheet.surface.left.toFloat(), sheet.surface.top.toFloat())
+            sheet.surface.draw(c)
+            c.restore()
+            FileOutputStream(File(dir, "before-$label.png")).use { before.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            (wideActivity.window.decorView as ViewGroup).removeView(sheet)
         }
     }
 
