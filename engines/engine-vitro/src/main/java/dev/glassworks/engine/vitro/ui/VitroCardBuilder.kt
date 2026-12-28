@@ -263,8 +263,6 @@ internal fun VitroView.makeCard(
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
     val stackMod = cardModAround(card, themedCtx.theme, themedCtx.styleVars(), ignoreStackCardMod)
-    // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
-    val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
     val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
     val waits = CardCorners.waits(style)
@@ -273,6 +271,8 @@ internal fun VitroView.makeCard(
     val staticMod = if (template == null) stackMod else {
         ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars(), themedCtx.theme, css = null)
     }
+    // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
+    val fontCtx = staticMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
     // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
     val set = if (parentCtx.cardLayout == PANEL_LAYOUT && staticMod.declarations.isNotEmpty()) staticMod.declarations - CardShape.RESTORED else staticMod.declarations
     val settledCss = if (template == null) style else null
@@ -283,7 +283,8 @@ internal fun VitroView.makeCard(
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
-    val ctx = if (!wrapper && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val setsColor = staticMod.textColor != null || staticMod.textColorInherits
+    val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
@@ -299,12 +300,15 @@ internal fun VitroView.makeCard(
             it.scope.corners.inherit(fontCtx.scope, scope)
         }
     }
+    if (wrapper || setsColor) {
+        val liveMod = themedCtx.scope.colors?.let { live ->
+            ThemeResolver.cardStyleForLayout(card.raw, live.current(), themedCtx.theme, settledCss)
+        } ?: staticMod
+        ctx.scope.setSurfaceInk(liveMod)
+    }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
     // Unlike a plain stack, these wrappers put an ha-card between the view and the child.
     val insideCard = if (wrapper) {
-        ctx.scope.surfaceColor = themedCtx.scope.colors?.let { live ->
-            ThemeResolver.cardStyleForLayout(card.raw, live.current(), themedCtx.theme, settledCss).textColor
-        } ?: staticMod.textColor
         val child = ctx.scope.withTheme(ctx.theme)
         child.hostInk = { ctx.scope.surfaceColor ?: ctx.primaryInk }
         VitroCardContext(ctx.session, child)

@@ -636,10 +636,12 @@ class CardTextColorsTest {
         assertEquals("button-card before answer", 0xff445566.toInt(), button.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("tile before answer", 0xff445566.toInt(), tile.titleView.currentTextColor)
         assertEquals("not in child cardVars", null, tile.cardScope.cardVars["brand"])
-        // Live template answers update cards that follow LiveColors (tile, entities, etc.); button-card live vars stay with Core's button-card work.
+        // Live template answers update cards that follow LiveColors, including button-card (#4834).
         answer("condition", "ha-card { --brand: cyan; }")
+        assertEquals("button-card after answer", Color.CYAN, button.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("tile after answer", Color.CYAN, tile.titleView.currentTextColor)
         answer("condition", "")
+        assertEquals("button-card after empty answer", 0xff445566.toInt(), button.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("tile after empty answer", 0xff445566.toInt(), tile.titleView.currentTextColor)
 
         val stack = card("""{"type":"vertical-stack",
@@ -652,8 +654,10 @@ class CardTextColorsTest {
         assertEquals("stack button before answer", 0xff445566.toInt(), stackButton.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("stack tile before answer", 0xff445566.toInt(), stackTile.titleView.currentTextColor)
         answer("stack_flag", ":host { --brand: cyan; }")
+        assertEquals("stack button after answer", Color.CYAN, stackButton.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("stack tile after answer", Color.CYAN, stackTile.titleView.currentTextColor)
         answer("stack_flag", "")
+        assertEquals("stack button after empty answer", 0xff445566.toInt(), stackButton.all<CardSurface>().single().activeCardMod.backgroundColor)
         assertEquals("stack tile after empty answer", 0xff445566.toInt(), stackTile.titleView.currentTextColor)
 
         // Class-matched theme card-mod-card declarations still apply before the card's own Jinja template answers.
@@ -794,5 +798,190 @@ class CardTextColorsTest {
              "card_mod":{"style":"ha-card { --amber-color: oklch(0.7 0.1 150); }"},
              "entities":[{"entity":"switch.a","color":"amber"}]}]}]}""")).views.single()
         assertEquals("same card without invalid row falls back", "entities", view.fallbackDecision(validView)?.cardType)
+    }
+
+    @Test fun anUnansweredCardModTemplateDoesNotLeakConditionalFontFamily() {
+        val defaultFamily = dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(activity)
+        val templatedTile = card("""{"type":"tile","entity":"light.desk",
+            "card_mod":{"style":"ha-card { {% if font_flag %} font-family: monospace; {% endif %} }"}}""")
+        assertEquals("unanswered tile keeps default font-family", defaultFamily,
+            dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(templatedTile.context))
+
+        val templatedStack = card("""{"type":"vertical-stack",
+            "card_mod":{"style":":host { {% if stack_font %} font-family: monospace; {% endif %} }"},
+            "cards":[{"type":"tile","entity":"light.desk"}]}""")
+        val stackChild = templatedStack.all<TileCardView>().single()
+        assertEquals("unanswered stack does not leak font-family to child", defaultFamily,
+            dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(stackChild.context))
+
+        val staticTile = card("""{"type":"tile","entity":"light.desk",
+            "card_mod":{"style":"ha-card { font-family: monospace; }"}}""")
+        assertEquals("static card_mod font-family still applies", "monospace",
+            dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(staticTile.context))
+
+        // Class-matched theme card-mod-card font-family still applies while the card's own Jinja template is unanswered.
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"SerifCard":{
+            "card-mod-theme":"SerifCard","card-mod-card":":host(.type-tile) ha-card { font-family: serif; }","modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("SerifCard", false)
+        val themedCard = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"tile","entity":"light.desk",
+            "card_mod":{"style":"ha-card { {% if theme_font %} font-family: monospace; {% endif %} }"}}""")),
+            ctx.withTheme(view.headerTheme()), false)
+        assertEquals("theme card-mod-card font-family applies before template answers", "serif",
+            dev.glassworks.engine.vitro.ui.VitroFonts.familyOf(themedCard.context))
+    }
+
+    @Test fun cardModTextColorColorsEntityRowsAndPictureLabels() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Profile":{
+            "primary-text-color":"#7a2e0b","secondary-text-color":"#555555","primary-color":"#1166aa",
+            "modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Profile", false)
+        val profile = ctx.withTheme(view.headerTheme())
+        val profileInk = 0xff7a2e0b.toInt()
+
+        // Entities card: ha-card { color: red } colors inheriting row names/values and special rows,
+        // while explicit CSS rules (.card-header, .secondary, section label, weblink) and sibling cards keep theirs.
+        val entitiesStack = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack","cards":[
+            {"type":"entities","title":"Room","card_mod":{"style":"ha-card { color: red; }"},"entities":[
+                "light.desk",
+                {"entity":"sensor.a","secondary_info":"entity-id"},
+                {"type":"text","name":"Note","text":"Ready"},
+                {"type":"button","name":"Trigger","action_name":"Run"},
+                {"type":"weblink","name":"Docs","url":"https://example.org"},
+                {"type":"section","label":"More"}]},
+            {"type":"entities","entities":["light.desk"]}]}""")), profile, false)
+        val rows = entitiesStack.all<EntityRowView>()
+        assertEquals(2, rows.size)
+        entitiesStack.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        entitiesStack.layout(0, 0, 440, entitiesStack.measuredHeight)
+        assertEquals("flat row inherits ha-card color", Color.RED, rows[0].drawnTexts().first().paint.color)
+        assertEquals("sibling card does not inherit ha-card color", profileInk, rows[1].drawnTexts().first().paint.color)
+        assertEquals("full row name inherits ha-card color", Color.RED, entitiesStack.text("Reading"))
+        assertEquals("full row state inherits ha-card color", Color.RED, entitiesStack.text("12"))
+        assertEquals("secondary info keeps --secondary-text-color", 0xff555555.toInt(), entitiesStack.text("sensor.a"))
+        assertEquals("text row name inherits ha-card color", Color.RED, entitiesStack.text("Note"))
+        assertEquals("text row value inherits ha-card color", Color.RED, entitiesStack.text("Ready"))
+        assertEquals("button row name inherits ha-card color", Color.RED, entitiesStack.text("Trigger"))
+        assertEquals("weblink keeps --primary-color", 0xff1166aa.toInt(), entitiesStack.text("Docs"))
+        assertEquals("card title keeps --primary-text-color", profileInk, entitiesStack.text("Room"))
+        assertEquals("section label keeps --primary-text-color", profileInk, entitiesStack.text("More"))
+
+        // Picture-elements: state-label and icon inherit ha-card color; explicit color wins; invalid substituted color inherits.
+        val pic = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements",
+            "camera_image":"camera.floor_plan",
+            "card_mod":{"style":"ha-card { color: red; --bad: banana; }"},
+            "elements":[
+                {"type":"state-label","entity":"switch.a","style":{}},
+                {"type":"state-label","entity":"switch.a","style":{"color":"blue"}},
+                {"type":"state-label","entity":"switch.a","style":{"color":"var(--bad)"}},
+                {"type":"state-label","entity":"switch.a","style":{"font-family":"monospace"}},
+                {"type":"icon","icon":"mdi:lamp","style":{}},
+                {"type":"icon","icon":"mdi:lamp","style":{"color":"lime"}}]}""")), profile, false)
+        assertEquals("picture state-label colors", listOf(Color.RED, Color.BLUE, Color.RED, Color.RED),
+            pic.all<StateLabelView>().map { it.label.currentTextColor })
+        assertEquals("picture icon colors", listOf(Color.RED, Color.GREEN),
+            pic.all<MdiIconView>().map { it.tintColor })
+
+        // Templated ha-card { color } updates both entities rows and picture-elements state-labels live.
+        val live = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack","cards":[
+            {"type":"entities","card_mod":{"style":"ha-card { {% if live_e %} color: red; {% endif %} }"},"entities":["light.desk"]},
+            {"type":"picture-elements","camera_image":"camera.floor_plan",
+             "card_mod":{"style":"ha-card { {% if live_p %} color: red; {% endif %} }"},
+             "elements":[
+                 {"type":"state-label","entity":"switch.a","style":{}},
+                 {"type":"state-label","entity":"switch.a","style":{"font-family":"monospace"}},
+                 {"type":"state-label","entity":"switch.a","style":{"color":"blue"}}]}]}""")), profile, false)
+        val liveRow = live.all<EntityRowView>().single()
+        val liveLabels = live.all<StateLabelView>()
+        live.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        live.layout(0, 0, 440, live.measuredHeight)
+        assertEquals("templated entities before answer", profileInk, liveRow.drawnTexts().first().paint.color)
+        assertEquals("templated picture before answer", listOf(profileInk, profileInk, Color.BLUE), liveLabels.map { it.label.currentTextColor })
+        answer("live_e", "ha-card { color: red; }")
+        answer("live_p", "ha-card { color: red; }")
+        assertEquals("templated entities after answer", Color.RED, liveRow.drawnTexts().first().paint.color)
+        assertEquals("templated picture after answer", listOf(Color.RED, Color.RED, Color.BLUE), liveLabels.map { it.label.currentTextColor })
+        answer("live_e", "")
+        answer("live_p", "")
+        assertEquals("templated entities after withdrawal", profileInk, liveRow.drawnTexts().first().paint.color)
+        assertEquals("templated picture after withdrawal", listOf(profileInk, profileInk, Color.BLUE), liveLabels.map { it.label.currentTextColor })
+
+        // Invalid color after variable substitution on ha-card inherits the parent's computed color, not the card's --primary-text-color.
+        val invalidInWrapper = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"custom:mod-card",
+            "card_mod":{"style":"ha-card { color: cyan; }"},
+            "card":{"type":"entities",
+                "card_mod":{"style":"ha-card { --primary-text-color: lime; --bad: banana; color: var(--bad); }"},
+                "entities":["light.desk"]}}""")), profile, false)
+        val wrappedRow = invalidInWrapper.all<EntityRowView>().single()
+        invalidInWrapper.measure(View.MeasureSpec.makeMeasureSpec(440, View.MeasureSpec.EXACTLY), 0)
+        invalidInWrapper.layout(0, 0, 440, invalidInWrapper.measuredHeight)
+        assertEquals("invalid substituted ha-card color inherits wrapper color", Color.CYAN, wrappedRow.drawnTexts().first().paint.color)
+
+        val invalidStandalone = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"picture-elements",
+            "camera_image":"camera.floor_plan",
+            "card_mod":{"style":"ha-card { --primary-text-color: lime; --bad: banana; color: var(--bad); }"},
+            "elements":[{"type":"state-label","entity":"switch.a","style":{}}]}""")), profile, false)
+        assertEquals("invalid substituted ha-card color inherits page color", profileInk,
+            invalidStandalone.all<StateLabelView>().single().label.currentTextColor)
+    }
+
+    @Test fun buttonCardFollowsLiveStackTemplateWithoutPilingUpStateStyles() {
+        val root = card("""{"type":"vertical-stack",
+            "card_mod":{"style":":host { --brand: {{ btn_shade }}; }"},
+            "cards":[{"type":"custom:button-card","entity":"light.desk",
+                "card_mod":{"style":"ha-card { border-width: 2px; border-color: var(--brand, blue); }"},
+                "styles":{"card":[{"background":"var(--brand, #445566)"}]},
+                "state":[
+                    {"value":"on","styles":{"card":[{"background":"var(--brand, #112233)"},{"border-radius":"20px"}]}},
+                    {"value":"off","styles":{"card":[{"background":"#222222"}]}}]}]}""")
+        activity.setContentView(root)
+        val surface = root.all<CustomButtonCardView>().single().all<CardSurface>().single()
+
+        assertEquals("before answer uses state fallback background", 0xff112233.toInt(), surface.activeCardMod.backgroundColor)
+        assertEquals("before answer uses state border-radius", 20f, surface.activeCardMod.borderRadiusDp)
+        assertEquals("before answer uses card_mod border fallback", Color.BLUE, surface.activeCardMod.borderColor)
+
+        answer("btn_shade", ":host { --brand: cyan; }")
+        assertEquals("after stack answer updates styles.card background", Color.CYAN, surface.activeCardMod.backgroundColor)
+        assertEquals("after stack answer keeps state border-radius", 20f, surface.activeCardMod.borderRadiusDp)
+        assertEquals("after stack answer updates card_mod border-color", Color.CYAN, surface.activeCardMod.borderColor)
+
+        answer("btn_shade", ":host { --brand: lime; }")
+        assertEquals("second stack answer updates styles.card", Color.GREEN, surface.activeCardMod.backgroundColor)
+        assertEquals("second stack answer updates card_mod border", Color.GREEN, surface.activeCardMod.borderColor)
+
+        // Flip entity state: 'on' state's border-radius: 20px must NOT have leaked into cardModCss.
+        store.putLocal(EntityState("light.desk", "off", mapOf("friendly_name" to "Desk lamp")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("off state background applies", 0xff222222.toInt(), surface.activeCardMod.backgroundColor)
+        assertEquals("on state border-radius cleared when off", null, surface.activeCardMod.borderRadiusDp)
+        assertEquals("card_mod border-color preserved when off", Color.GREEN, surface.activeCardMod.borderColor)
+
+        answer("btn_shade", ":host { --brand: red; }")
+        assertEquals("stack update while off updates card_mod border", Color.RED, surface.activeCardMod.borderColor)
+        assertEquals("stack update while off keeps off background", 0xff222222.toInt(), surface.activeCardMod.backgroundColor)
+        assertEquals("stack update while off keeps border-radius cleared", null, surface.activeCardMod.borderRadiusDp)
+
+        store.putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk lamp")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("back on picks up latest stack color", Color.RED, surface.activeCardMod.backgroundColor)
+        assertEquals("back on restores state border-radius", 20f, surface.activeCardMod.borderRadiusDp)
+
+        answer("btn_shade", "")
+        assertEquals("withdrawal restores state fallback background", 0xff112233.toInt(), surface.activeCardMod.backgroundColor)
+        assertEquals("withdrawal restores card_mod border fallback", Color.BLUE, surface.activeCardMod.borderColor)
+
+        // Live mask (var(--missing) -> initial) hides a theme variable in button-card styles.card.
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Branded":{"brand":"#226633","modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Branded", false)
+        val maskedRoot = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack",
+            "card_mod":{"style":":host { {{ btn_mask }} }"},
+            "cards":[{"type":"custom:button-card","entity":"light.desk",
+                "styles":{"card":[{"background":"var(--brand, #445566)"}]}}]}""")), ctx.withTheme(view.headerTheme()), false)
+        val maskedSurface = maskedRoot.all<CustomButtonCardView>().single().all<CardSurface>().single()
+        assertEquals("starts with theme brand", 0xff226633.toInt(), maskedSurface.activeCardMod.backgroundColor)
+        answer("btn_mask", ":host { --brand: var(--missing); }")
+        assertEquals("live mask falls back past theme brand", 0xff445566.toInt(), maskedSurface.activeCardMod.backgroundColor)
+        answer("btn_mask", "")
+        assertEquals("withdrawal restores theme brand", 0xff226633.toInt(), maskedSurface.activeCardMod.backgroundColor)
     }
 }

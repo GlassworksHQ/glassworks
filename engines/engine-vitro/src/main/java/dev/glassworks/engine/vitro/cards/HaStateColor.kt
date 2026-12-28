@@ -162,7 +162,7 @@ internal object HaStateColor {
     fun rawCssColor(ctx: VitroCardContext, value: String?): Int? {
         val v = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         if (v.startsWith("var(", ignoreCase = true)) {
-            val scope = CssVariables.page(ctx.styleVars(), ctx.theme)
+            val scope = CssVariables.page(ctx.scope.colors?.current() ?: ctx.styleVars(), ctx.theme)
             val resolved = ThemeResolver.resolveValue(v, scope, 0)
             if (resolved.isNotEmpty() && !resolved.startsWith("var(", ignoreCase = true)) {
                 CssColors.parse(resolved)?.let { return it }
