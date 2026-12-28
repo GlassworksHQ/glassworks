@@ -232,12 +232,17 @@ class IdleViewPreparerTest {
         vv.setDashboard(dash, null)
         while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
 
-        // After 2 s idle, view 1 begins slicing off-screen and leaves remaining steps in unfinished.
+        // After 2 s idle + frame-paced plan/scan/build/first-slice steps, view 1 is mid-slice with steps left.
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && (vv.viewCache[1] == null || vv.scheduler.building == null)) {
+            pendingSlices.removeFirst().run()
+        }
         assertNotNull(vv.viewCache[1])
         assertTrue(1 in vv.viewCache.preparedViews)
         assertTrue(1 in vv.viewCache.unfinished)
         assertNotNull(vv.scheduler.building)
+        // Run one card slice so we're mid-build with remaining steps.
+        if (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
         val stepsBeforeTouch = vv.viewCache.unfinished[1]!!.steps.size
         assertTrue("Expected unfinished steps during sliced prep", stepsBeforeTouch > 0)
 
@@ -867,8 +872,9 @@ class IdleViewPreparerTest {
         vv.setDashboard(dash, null)
         while (pendingSlices.isNotEmpty()) pendingSlices.removeFirst().run()
 
-        // Start off-screen build of view 1.
+        // Start off-screen build of view 1 (advance frame-paced plan/scan/build steps).
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && vv.scheduler.building == null) pendingSlices.removeFirst().run()
         assertNotNull(vv.scheduler.building)
 
         // 1. Screen off DURING build pauses immediately; turning back on resumes after 2 s.
@@ -983,6 +989,7 @@ class IdleViewPreparerTest {
 
         // Start off-screen build so some firstScreen steps remain unfinished.
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && vv.viewCache[1] == null) pendingSlices.removeFirst().run()
         assertTrue(vv.viewCache.unfinished[1]?.steps?.any { it.firstScreen } == true)
 
         // Put screensaver up, then open view 1 (promoting remaining first-screen cards while covered).
@@ -1015,10 +1022,10 @@ class IdleViewPreparerTest {
             val cancel = { pendingSlices.remove(task); Unit }
             cancel
         }
-        val secCards = JSONArray().apply { (1..16).forEach { put(markdownCard("Sec $it")) } }
+        val secCards = JSONArray().apply { for (i in 1..16) put(markdownCard("Sec $i")) }
         val sectionsView = JSONObject().put("path", "sec").put("title", "Sections").put("type", "sections")
             .put("sections", JSONArray().put(JSONObject().put("type", "grid").put("cards", secCards)))
-        val sideCards = JSONArray().apply { (1..16).forEach { put(markdownCard("Side $it")) } }
+        val sideCards = JSONArray().apply { for (i in 1..16) put(markdownCard("Side $i")) }
         val sidebarView = JSONObject().put("path", "side").put("title", "Sidebar").put("type", "sidebar")
             .put("cards", sideCards)
 
@@ -1034,6 +1041,7 @@ class IdleViewPreparerTest {
 
         // Pause sections view halfway, then open it -> finishes all 16 cards.
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && vv.viewCache[1] == null) pendingSlices.removeFirst().run()
         assertTrue(1 in vv.viewCache.unfinished)
         val secRoot = vv.viewCache[1]!!
         vv.navigateToView("sec")
@@ -1045,6 +1053,7 @@ class IdleViewPreparerTest {
         // Return home, pause sidebar view halfway, then open it -> finishes all 16 cards.
         vv.navigateToView("home")
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && vv.viewCache[2] == null) pendingSlices.removeFirst().run()
         assertTrue(2 in vv.viewCache.unfinished)
         val sideRoot = vv.viewCache[2]!!
         vv.navigateToView("side")
@@ -1119,6 +1128,187 @@ class IdleViewPreparerTest {
         idleMs(100)
         val freshTexts = collectTexts(vv.viewCache[1]!!).filter { it.isNotBlank() }
         assertEquals(freshTexts, preparedTexts)
+    }
+
+    @Test fun separatesPlanBuildPrepSlicesPreLayoutAndFinalizationAcrossFrames() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 10L; clock }
+        val pending = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pending.addLast(task)
+            val cancel = { pending.remove(task); Unit }
+            cancel
+        }
+        val frameEvents = ArrayList<MutableList<String>>()
+        var currentFrame = ArrayList<String>()
+        vv.idlePreparer.onTiming = { phase, _, _ -> currentFrame += phase }
+
+        val sec1 = JSONObject().put("type", "grid").put("cards", JSONArray().apply { for (i in 1..4) put(markdownCard("S1-$i")) })
+        val sec2 = JSONObject().put("type", "grid").put("cards", JSONArray().apply { for (i in 1..4) put(markdownCard("S2-$i")) })
+        val sectionsView = JSONObject().put("path", "sec").put("title", "Sections").put("type", "sections")
+            .put("sections", JSONArray().put(sec1).put(sec2))
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sec", "/lovelace/sec"))),
+                sectionsView,
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        // Frame 0: cold plan ONLY (does not buildView yet).
+        currentFrame = ArrayList()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        frameEvents += currentFrame
+        assertEquals(listOf("plan"), currentFrame)
+        assertNull("Cold plan frame must not buildView in the same frame", vv.viewCache[1])
+        assertEquals(1, pending.size)
+
+        // Frame 1: scanNextCandidate ONLY (does not buildView yet).
+        currentFrame = ArrayList()
+        pending.removeFirst().run()
+        frameEvents += currentFrame
+        assertEquals(listOf("plan"), currentFrame)
+        assertNull("Candidate scan frame must yield before buildView", vv.viewCache[1])
+        assertEquals(1, pending.size)
+
+        // Frame 2: buildView ONLY (lightweight section shells, prepSteps queued, no slice yet).
+        currentFrame = ArrayList()
+        pending.removeFirst().run()
+        frameEvents += currentFrame
+        assertEquals(listOf("buildView"), currentFrame)
+        assertNotNull(vv.viewCache[1])
+        assertTrue("Sections buildView must queue prepSteps", vv.viewCache.unfinished[1]!!.prepSteps.isNotEmpty())
+        assertTrue("Sections buildView must defer card steps until prep completes", vv.viewCache.unfinished[1]!!.steps.isEmpty())
+
+        // Run 1 prep step, then pause mid-prepSteps on touch and verify resume.
+        currentFrame = ArrayList()
+        pending.removeFirst().run()
+        frameEvents += currentFrame
+        assertTrue("First slice after sections buildView must be prepSlice", "prepSlice" in currentFrame)
+        assertTrue(vv.viewCache.unfinished[1]!!.prepSteps.isNotEmpty())
+
+        val down = MotionEvent.obtain(100L, 100L, MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        vv.dispatchTouchEvent(down)
+        down.recycle()
+        assertNull(vv.scheduler.building)
+        assertTrue(pending.isEmpty())
+        val up = MotionEvent.obtain(100L, 150L, MotionEvent.ACTION_UP, 10f, 10f, 0)
+        vv.dispatchTouchEvent(up)
+        up.recycle()
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        assertNotNull(vv.scheduler.building)
+
+        // Pump remaining frames and assert NO frame ever combines a card slice with preLayout.
+        var safety = 0
+        while (pending.isNotEmpty() && safety++ < 200) {
+            currentFrame = ArrayList()
+            pending.removeFirst().run()
+            frameEvents += currentFrame
+        }
+        assertNull(vv.viewCache.unfinished[1])
+        assertTrue(1 in vv.viewCache.preparedViews)
+        assertTrue(collectTexts(vv.viewCache[1]!!).contains("S2-4"))
+        assertTrue("Expected at least one dedicated preLayout frame", frameEvents.any { "preLayout" in it })
+        for (ev in frameEvents) {
+            assertFalse("Card slice and preLayout must never share a frame: $ev", "slice" in ev && "preLayout" in ev)
+            assertFalse("buildView and slice must never share a frame: $ev", "buildView" in ev && "slice" in ev)
+        }
+    }
+
+    @Test fun openingSectionsViewMidPrepStepsFinishesPrepPinnedCardsAndFirstScreen() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 10L; clock }
+        val pending = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pending.addLast(task)
+            val cancel = { pending.remove(task); Unit }
+            cancel
+        }
+        val pinnedCard = markdownCard("Pinned Badge").put(
+            "card_mod",
+            JSONObject().put("style", ":host { position: fixed; bottom: 16px; right: 16px; }"),
+        )
+        val sec1 = JSONObject().put("type", "grid").put("cards", JSONArray().put(markdownCard("First Card")))
+        val sec2 = JSONObject().put("type", "grid").put("cards", JSONArray().put(pinnedCard).put(markdownCard("Second Card")))
+        val sectionsView = JSONObject().put("path", "sec").put("title", "Sections").put("type", "sections")
+            .put("sections", JSONArray().put(sec1).put(sec2))
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sec", "/lovelace/sec"))),
+                sectionsView,
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        // Advance only through buildView so prepSteps are still completely unrun.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pending.isNotEmpty() && vv.viewCache[1] == null) pending.removeFirst().run()
+        val secRoot = vv.viewCache[1]!!
+        assertTrue("prepSteps must still be pending right after buildView", vv.viewCache.unfinished[1]!!.prepSteps.isNotEmpty())
+        assertNull("Pinned overlay frame does not exist before section 2 prep runs", vv.viewCache.overlayFrames[1])
+
+        // Open view 1 immediately: promoteFirstScreen drains prepSteps, attaches pinned card, and builds cards.
+        vv.navigateToView("sec")
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+        assertSame(secRoot, vv.viewCache[1])
+        assertNull(vv.viewCache.unfinished[1])
+        assertTrue(collectTexts(secRoot).contains("First Card"))
+        assertTrue(collectTexts(secRoot).contains("Second Card"))
+        val overlay = vv.viewCache.overlayFrames[1]
+        assertNotNull("Pinned card discovered during promoted prepSteps must be attached to overlay", overlay)
+        assertEquals(View.VISIBLE, overlay!!.visibility)
+        assertTrue(collectTexts(overlay).contains("Pinned Badge"))
+    }
+
+    @Test fun openingPreparedViewWhileNeedsFinalLayoutPendingFinishesCleanly() {
+        val store = EntityStore()
+        val vv = makeVitro(store)
+        var clock = 0L
+        vv.scheduler.sliceClock = { clock += 10L; clock }
+        val pending = ArrayDeque<Runnable>()
+        vv.scheduler.postSlice = { task, _ ->
+            pending.addLast(task)
+            val cancel = { pending.remove(task); Unit }
+            cancel
+        }
+        val dash = dashboard(
+            listOf(
+                masonryView("home", "Home", listOf(navButton("Sub", "/lovelace/sub"))),
+                masonryView("sub", "Sub", (1..3).map { markdownCard("Card $it") }),
+            ),
+        )
+        vv.setDashboard(dash, null)
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+
+        // Pump frames until all card steps are done and ONLY the finalization frame (needsFinalLayout) remains.
+        idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        var safety = 0
+        while (pending.isNotEmpty() && vv.viewCache.unfinished[1]?.needsFinalLayout != true && safety++ < 50) {
+            pending.removeFirst().run()
+        }
+        val unfinished = vv.viewCache.unfinished[1]
+        assertNotNull("Expected unfinished entry waiting on finalization frame", unfinished)
+        assertTrue(unfinished!!.needsFinalLayout)
+        assertTrue(unfinished.steps.isEmpty())
+
+        // Open the view before its finalization frame runs: showView must finish it synchronously and cleanly.
+        val metrics = ArrayList<VitroMetrics>()
+        vv.onMetrics = { metrics += it }
+        val subRoot = vv.viewCache[1]!!
+        vv.navigateToView("sub")
+        assertSame(subRoot, vv.viewCache[1])
+        assertNull(vv.viewCache.unfinished[1])
+        assertFalse(unfinished.needsFinalLayout)
+        assertFalse(1 in vv.viewCache.preparedViews)
+        assertEquals(View.VISIBLE, subRoot.visibility)
+        assertEquals(1, metrics.size)
+        assertTrue(collectTexts(subRoot).contains("Card 3"))
     }
 
     private fun assertSame(expected: Any?, actual: Any?) {

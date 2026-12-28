@@ -349,6 +349,9 @@ internal fun VitroView.buildSectionsLayout(
     fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
     fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
     var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
+    if (scheduler.pendingSteps != null && scheduler.sliceSections && scheduler.sliceAll && scheduler.pendingPrep != null && view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)) {
+        return buildSectionsLayoutSliced(view, ctx, colGap, rowGap, cols, ::totalFor, ::columnsFor, onColumns, extraSteps)
+    }
     val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
@@ -452,6 +455,7 @@ internal fun VitroView.buildSection(
     outerVisibility: List<VisibilityCondition> = emptyList(),
     alwaysShows: Boolean = false,
     drawBackground: Boolean = true,
+    existingGrid: HaGridLayout? = null,
 ): HaGridLayout {
     // What hides the section from outside it (the sidebar's own `visibility`) hides it as its own conditions do.
     val sectionVisibility = outerVisibility + section.visibility
@@ -462,7 +466,7 @@ internal fun VitroView.buildSection(
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = existingGrid ?: HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.

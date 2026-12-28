@@ -18,7 +18,6 @@ import android.widget.FrameLayout.LayoutParams
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import dev.glassworks.engine.CardInBrowser
-import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.CompatChecker
 import dev.glassworks.engine.vitro.compat.IslandScripts
@@ -205,6 +204,8 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
     scheduler.pendingPinned = pinned
     val deferred = ArrayList<CardStep>()
     scheduler.pendingSteps = deferred
+    val prep = ArrayDeque<() -> Unit>()
+    scheduler.pendingPrep = prep
     val guessed = HashSet<String>()
     scheduler.pendingGuessed = guessed
     scheduler.sliceAll = sliceAll
@@ -226,6 +227,7 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
         if (split != null) split.firstPassNs += split.now() - passFrom
         scheduler.pendingPinned = null
         scheduler.pendingSteps = null
+        scheduler.pendingPrep = null
         scheduler.pendingGuessed = null
         scheduler.sliceAll = false
         scheduler.buildingIndex = -1
@@ -241,20 +243,9 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
         forEachCard(built) { it.setViewHidden(true) }
     }
     contentHost.addView(built, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-    if (pinned.isNotEmpty()) {
-        val frame = PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }
-        pinned.forEach { (v, lp) -> frame.addView(v, lp) }
-        layers.roots += frame
-        viewCache.overlayFrames[index] = frame
-        if (!foreground) {
-            frame.visibility = GONE
-            viewCache.cardsHidden[frame] = true
-            forEachCard(frame) { it.setViewHidden(true) }
-        }
-        overlayLayer.addView(frame, LayoutParams(MATCH_PARENT, MATCH_PARENT))
-    }
-    val unfinished = if (deferred.isNotEmpty()) {
-        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed).also { viewCache.unfinished[index] = it }
+    attachPinnedCards(index, built, pinned, layers, foreground)
+    val unfinished = if (deferred.isNotEmpty() || prep.isNotEmpty()) {
+        UnfinishedBuild(viewCfg, ArrayDeque(deferred), layers, guessed, prep).also { viewCache.unfinished[index] = it }
     } else null
     if (foreground) {
         trimViewCache(keep = index)
@@ -266,6 +257,34 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
         }
     }
     return BuiltView(built, deferred, layers, clockAtStart, guessed)
+}
+
+/** Attaches [pinned] cards for view [index] to its [PinnedFrame] in [overlayLayer], creating the frame on first pin. */
+internal fun VitroView.attachPinnedCards(
+    index: Int,
+    built: View,
+    pinned: List<Pair<View, FrameLayout.LayoutParams>>,
+    layers: CardLayerBudget,
+    foreground: Boolean,
+) {
+    if (pinned.isEmpty()) return
+    val hiddenRoot = !foreground || viewCache.cardsHidden[built] == true
+    val frame = viewCache.overlayFrames[index] ?: PinnedFrame(context, { bottomCover.area }) { footerLiftedIn(built) }.also { f ->
+        layers.roots += f
+        viewCache.overlayFrames[index] = f
+        if (!foreground) {
+            f.visibility = GONE
+            viewCache.cardsHidden[f] = true
+        } else if (hiddenRoot) {
+            viewCache.cardsHidden[f] = true
+        }
+        overlayLayer.addView(f, LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+    val hide = hiddenRoot || viewCache.cardsHidden[frame] == true
+    pinned.forEach { (v, lp) ->
+        frame.addView(v, lp)
+        if (hide) forEachCard(v) { it.setViewHidden(true) }
+    }
 }
 
 /**
@@ -317,11 +336,12 @@ internal fun VitroView.showView(
         return
     }
     val clockAtPromote = built?.clockAtStart ?: scheduler.sliceClock()
-    if (wasPrepared && unfinished.steps.any { it.firstScreen }) {
+    if (wasPrepared && (unfinished.prepSteps.isNotEmpty() || unfinished.steps.any { it.firstScreen })) {
         promoteFirstScreen(index, viewRoot, unfinished)
         if (viewCache[index] !== viewRoot) return
     }
     if (unfinished.steps.isEmpty()) {
+        unfinished.needsFinalLayout = false
         viewCache.unfinished.remove(index)
         finishBuild(
             index, viewCfg, t0, cached = false, slices = unfinished.slices.coerceAtLeast(1),
@@ -343,8 +363,44 @@ internal fun VitroView.showView(
     )
 }
 
-/** Builds and places any remaining first-screen cards of a promoted off-screen build before its first frame. */
+/** Finishes any remaining section-prep steps and first-screen cards of a promoted off-screen build before its first frame. */
 private fun VitroView.promoteFirstScreen(index: Int, viewRoot: View, unfinished: UnfinishedBuild) {
+    if (unfinished.prepSteps.isNotEmpty()) {
+        val prepPinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+        val prepStepsOut = ArrayList<CardStep>()
+        scheduler.buildingIndex = index
+        layerPool.buildingLayers = unfinished.layers
+        scheduler.pendingGuessed = unfinished.guessedStates
+        scheduler.pendingPinned = prepPinned
+        scheduler.pendingSteps = prepStepsOut
+        scheduler.sliceAll = true
+        val split = buildSplit
+        val prepFrom = split?.now() ?: 0L
+        android.os.Trace.beginSection("Vitro promote prep")
+        try {
+            while (unfinished.prepSteps.isNotEmpty() && viewCache[index] === viewRoot) {
+                unfinished.prepSteps.removeFirst().invoke()
+            }
+        } finally {
+            android.os.Trace.endSection()
+            if (split != null) split.firstPassNs += split.now() - prepFrom
+            scheduler.buildingIndex = -1
+            layerPool.buildingLayers = null
+            scheduler.pendingGuessed = null
+            scheduler.pendingPinned = null
+            scheduler.pendingSteps = null
+            scheduler.sliceAll = false
+        }
+        if (viewCache[index] !== viewRoot) {
+            prepPinned.forEach { (v, _) ->
+                releaseBuildListeners(v)
+                releaseIslandsIn(v)
+            }
+            return
+        }
+        attachPinnedCards(index, viewRoot, prepPinned, unfinished.layers, foreground = true)
+        if (prepStepsOut.isNotEmpty()) unfinished.steps.addAll(prepStepsOut)
+    }
     val made = ArrayList<Pair<CardStep, View>>()
     scheduler.buildingIndex = index
     layerPool.buildingLayers = unfinished.layers
@@ -593,35 +649,10 @@ internal fun VitroView.clearOverlay() {
 internal fun VitroView.applyBackdrop(theme: ResolvedTheme, viewRoot: View? = null) =
     backdropController.apply(theme, viewRoot)
 
-internal fun VitroView.buildViewTreeImpl(view: ViewConfig, ctx: VitroCardContext): View {
-    if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
-
+internal fun VitroView.wrapViewInScroller(view: ViewConfig, ctx: VitroCardContext, layoutCard: String?, container: View): View {
     val scroll = ViewportCull.Scroller(context).apply {
         isFillViewport = true
         isVerticalScrollBarEnabled = false
-    }
-    val widthDp = viewport.widthDp
-
-    val layoutCard = view.layoutCardType
-    val container: View = when {
-        view.isSectionsLayout -> buildSectionsView(view, ctx)
-        view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp).also { rebuildWhenOther(it, scheduler.buildingIndex) { viewport.widthDp >= 760 } }
-        // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
-        layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
-            // A pinned card (card-mod `position: fixed`) goes to the overlay. Its host stays in the layout as an
-            // empty slot, as in HA: a grid cell, or a place (and its card size) in the column placement.
-            // A hidden card's slot goes with it.
-            if (pinIfFixed(child, ctx)) {
-                wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx)
-            } else {
-                wrapVisibility(child, buildCard(child, ctx, false), ctx).also { v ->
-                    // Clarity sees each card by its index in the view's config (a layout-break builds nothing).
-                    clarity?.cardBuilt(scheduler.buildingIndex, view.cards.indexOfFirst { it === child }, child, v)
-                    startCamerasEarly(v)
-                }
-            }
-        })
-        else -> buildMasonryLayout(view.cards, ctx, widthDp)
     }
     // Columns and grid sections draw only the cards near the viewport: the render thread walks only those ([ViewportCull]).
     // The scroller holds its culling, and nothing else does: a view dropped or rebuilt takes it along.

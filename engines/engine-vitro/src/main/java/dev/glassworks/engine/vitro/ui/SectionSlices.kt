@@ -280,3 +280,90 @@ private const val SECTION_TITLE_DP = 20f
 
 /** `dense_section_placement`, as hui-sections-view reads it (`Boolean(…)`). */
 internal val ViewConfig.denseSections: Boolean get() = truthy(raw.opt("dense_section_placement"))
+
+/**
+ * Off-screen sliced variant of [buildSectionsLayout]: creates the outer [HaGridLayout] and empty section shells at
+ * once so `buildView` stays under a few milliseconds, then queues [sectionSlices], one [buildSection] per section, and
+ * final column/hidden-section settlement as [BuildScheduler.pendingPrep] steps that run across separate frames before
+ * card slicing begins.
+ */
+internal fun VitroView.buildSectionsLayoutSliced(
+    view: ViewConfig,
+    ctx: VitroCardContext,
+    colGap: Float,
+    rowGap: Float,
+    initialCols: Int,
+    totalFor: (Long) -> Int,
+    columnsFor: (Long) -> Int,
+    onColumns: (Int) -> Unit,
+    extraSteps: List<Pair<Int, CardStep>>,
+): HaGridLayout {
+    val vars = ctx.theme.vars
+    fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
+    val secRowGap = px(dim("ha-section-grid-row-gap", 8f))
+    val secColGap = px(dim("ha-section-grid-column-gap", 8f))
+    val sectionSpacePx = px(dim("ha-space-2", 8f))
+    var cols = initialCols
+    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
+    val sectionViews = ArrayList<HaGridLayout>(view.sections.size)
+    for (sec in view.sections) {
+        val span = sec.columnSpan.coerceIn(1, cols)
+        val inner = HaGridLayout(context, 12 * span, secColGap, secRowGap, stretch = true).apply { cullsChildren = true }
+        sectionViews += inner
+        grid.addView(inner, HaGridLayout.LayoutParams(span))
+    }
+    fun applyColumns() {
+        val hidden = BooleanArray(view.sections.size) { i -> sectionViews[i].visibility == View.GONE }
+        val shownSpan = view.sections.indices.sumOf { i -> if (hidden[i]) 0L else view.sections[i].columnSpan.toLong() }
+        onColumns(totalFor(shownSpan))
+        val next = columnsFor(shownSpan)
+        if (next != cols) {
+            cols = next
+            grid.columns = next
+            view.sections.forEachIndexed { i, sec ->
+                val span = sec.columnSpan.coerceIn(1, next)
+                sectionViews[i].columns = 12 * span
+                sectionViews[i].layoutParams = HaGridLayout.LayoutParams(span)
+            }
+        }
+        val aligned = sectionsNeedingBackgroundAlignment(view.sections, hidden, cols)
+        view.sections.forEachIndexed { i, sec ->
+            if (sec.background == null) {
+                val padY = if (i in aligned) sectionSpacePx else 0
+                val inner = sectionViews[i]
+                if (inner.paddingTop != padY || inner.paddingBottom != padY) inner.setPadding(0, padY, 0, padY)
+            }
+        }
+    }
+    grid.onChildVisibilityChanged = { applyColumns() }
+    val prep = scheduler.pendingPrep!!
+    val steps = ArrayList<Pair<Int, CardStep>>()
+    var slices: List<SectionSlices>? = null
+    prep += {
+        slices = sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap)
+    }
+    var cardOffset = 0
+    for ((i, sec) in view.sections.withIndex()) {
+        val offset = cardOffset
+        cardOffset += sec.cards.size
+        val inner = sectionViews[i]
+        prep += {
+            val span = sec.columnSpan.coerceIn(1, cols)
+            inner.columns = 12 * span
+            buildSection(sec, ctx, span, offset, slices?.get(i), steps, existingGrid = inner)
+            var recheck: ((Boolean) -> Unit)? = null
+            wrapConditions(
+                sec.visibility, inner, ctx,
+                contentShown = { !sectionContentHidden(sec, inner) },
+                onRecheck = { recheck = it },
+            )
+            inner.onChildVisibilityChanged = { snap -> recheck?.invoke(snap) }
+        }
+    }
+    prep += {
+        applyColumns()
+        slices?.let { settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, it, steps) }
+        scheduler.pendingSteps?.addAll((steps + extraSteps).sortedBy { it.first }.map { it.second })
+    }
+    return grid
+}

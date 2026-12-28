@@ -20,6 +20,7 @@ import android.widget.TextView
 import dev.glassworks.engine.vitro.VitroFailures
 import dev.glassworks.engine.vitro.cards.LiveCameraFeed
 import dev.glassworks.engine.vitro.cards.CardSpecs
+import dev.glassworks.engine.vitro.cards.LayoutCardView
 import dev.glassworks.engine.vitro.cards.MoreInfoRoute
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
@@ -1112,7 +1113,32 @@ class VitroView(
     }
 
     /** Internal so VitroViewRouting.kt can reach it; VitroView owns it. */
-    internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View = buildViewTreeImpl(view, ctx)
+    internal fun buildViewTree(view: ViewConfig, ctx: VitroCardContext): View {
+        if (view.type == "panel" && view.cards.isNotEmpty()) return buildPanelView(view, ctx)
+        val widthDp = viewport.widthDp
+        val layoutCard = view.layoutCardType
+        val container: View = when {
+            view.isSectionsLayout -> buildSectionsView(view, ctx)
+            view.type == "sidebar" -> buildSidebarLayout(view.cards, ctx, widthDp).also { rebuildWhenOther(it, scheduler.buildingIndex) { viewport.widthDp >= 760 } }
+            // layout-card as the view's own layout: the same layouts as the card, with the view's `layout:`.
+            layoutCard != null -> LayoutCardView(ctx, layoutViewCard(view), { child ->
+                // A pinned card (card-mod `position: fixed`) goes to the overlay. Its host stays in the layout as an
+                // empty slot, as in HA: a grid cell, or a place (and its card size) in the column placement.
+                // A hidden card's slot goes with it.
+                if (pinIfFixed(child, ctx)) {
+                    wrapVisibility(child, LayoutCardView.PinnedSlot(context), ctx)
+                } else {
+                    wrapVisibility(child, buildCard(child, ctx, false), ctx).also { v ->
+                        // Clarity sees each card by its index in the view's config (a layout-break builds nothing).
+                        clarity?.cardBuilt(scheduler.buildingIndex, view.cards.indexOfFirst { it === child }, child, v)
+                        startCamerasEarly(v)
+                    }
+                }
+            })
+            else -> buildMasonryLayout(view.cards, ctx, widthDp)
+        }
+        return wrapViewInScroller(view, ctx, layoutCard, container)
+    }
 
     /** The cards' hardware layers and their budget ([LayerPool]). Main thread. */
     internal val layerPool = LayerPool(context)

@@ -20,8 +20,11 @@ internal class UnfinishedBuild(
     val steps: ArrayDeque<CardStep>,
     val layers: CardLayerBudget,
     val guessedStates: MutableSet<String>,
+    val prepSteps: ArrayDeque<() -> Unit> = ArrayDeque(),
     var slices: Int = 0,
     var longestMs: Long = 0L,
+    var placedSinceLayout: Int = 0,
+    var needsFinalLayout: Boolean = false,
 )
 
 /**

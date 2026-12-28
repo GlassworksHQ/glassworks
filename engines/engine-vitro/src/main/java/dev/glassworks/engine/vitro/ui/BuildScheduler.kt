@@ -346,6 +346,9 @@ internal class BuildScheduler(private val view: VitroView) {
      */
     var pendingSteps: MutableList<CardStep>? = null
 
+    /** Structural prep steps (e.g. off-screen section shells) queued to run across frames before [pendingSteps]. */
+    var pendingPrep: ArrayDeque<() -> Unit>? = null
+
     /**
      * A sections view leaves the cards below its first screen for later chunks ([sectionSlices]). False: it builds
      * every card in its first pass, as before (tests compare the two).
@@ -478,12 +481,18 @@ internal class BuildScheduler(private val view: VitroView) {
     }
 
     /** Continues an off-screen build of [index] in small [OFFSCREEN_SLICE_BUDGET_MS] slices, one per frame. */
-    fun startOffscreenSliced(index: Int, viewCfg: ViewConfig, unfinished: UnfinishedBuild, firstSliceFrom: Long? = null) {
+    fun startOffscreenSliced(
+        index: Int,
+        viewCfg: ViewConfig,
+        unfinished: UnfinishedBuild,
+        firstSliceFrom: Long? = null,
+        deferFirstSlice: Boolean = false,
+    ) {
         VitroThreads.assertMain("BuildScheduler.startOffscreenSliced")
         frameWorkStartedAt = -1L
         val b = SlicedBuild(this, index, viewCfg, 0L, unfinished, foreground = false)
         building = b
-        runSlice(b, start = firstSliceFrom)
+        if (deferFirstSlice) b.schedule() else runSlice(b, start = firstSliceFrom)
     }
 
     /** Stops scheduling [building] without discarding its [UnfinishedBuild] steps (when promoting to foreground). */
@@ -524,6 +533,7 @@ internal class BuildScheduler(private val view: VitroView) {
         val b = building ?: return
         building = null
         b.unschedule()
+        b.unfinished.prepSteps.clear()
         b.steps.clear()
         if (dropPartial) view.dropView(b.index, keepIslands = false) else view.viewCache.unfinished.remove(b.index)
     }
@@ -542,6 +552,7 @@ internal class BuildScheduler(private val view: VitroView) {
             view.idlePreparer.onOffscreenPaused()
             return
         }
+        if (!b.foreground && runOffscreenPhase(b)) return
         val budgetMs = when {
             !b.foreground -> OFFSCREEN_SLICE_BUDGET_MS
             start == null -> restBudget(b)
@@ -630,36 +641,115 @@ internal class BuildScheduler(private val view: VitroView) {
             for (card in added) view.islandsIn(card).forEach { it.setShown(shown && view.visibleWithin(it as View, root)) }
             if (b.foreground) view.typedFields.putBack(b.index)
         }
-        if (b.steps.isEmpty()) {
-            building = null
-            view.viewCache.unfinished.remove(b.index)
-            if (b.foreground) {
+        if (b.foreground) {
+            if (b.steps.isEmpty()) {
+                building = null
+                view.viewCache.unfinished.remove(b.index)
                 view.finishBuild(
                     b.index, b.viewCfg, b.startedAt, cached = false, slices = b.slices, longestSliceMs = b.longestMs,
                     guessed = b.unfinished.guessedStates, firstShow = true,
                 )
             } else {
-                rebuildWhenStatesLand(b.index, b.unfinished.guessedStates.toSet())
-                view.closePooledIslands()
-                view.updateIslandsShown()
-                view.updateCardsHidden()
-                if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
-                view.idlePreparer.onPreparedFinished(b.index)
-                if (offscreenTiming != null) offscreenTiming("sliceTotal", b.index, System.nanoTime() - sliceStartNs)
+                b.schedule()
             }
         } else {
-            if (!b.foreground) {
-                if (offscreenTiming != null) offscreenTiming("slice", b.index, System.nanoTime() - sliceStartNs)
-                view.idlePreparer.onPreparedSlice(b.index)
-                if (offscreenTiming != null) offscreenTiming("sliceTotal", b.index, System.nanoTime() - sliceStartNs)
+            b.unfinished.placedSinceLayout += made.size
+            if (b.steps.isEmpty()) b.unfinished.needsFinalLayout = true
+            if (offscreenTiming != null) {
+                val dt = System.nanoTime() - sliceStartNs
+                offscreenTiming("slice", b.index, dt)
+                offscreenTiming("sliceTotal", b.index, dt)
             }
             b.schedule()
         }
     }
 
+    /**
+     * Handles the non-card-build phases of an off-screen build, each on its own frame so structural prep, incremental
+     * pre-layout, and finalization never stack onto a card-build slice. Returns true when this frame was consumed.
+     */
+    private fun runOffscreenPhase(b: SlicedBuild): Boolean {
+        val timing = view.idlePreparer.onTiming
+        if (b.unfinished.prepSteps.isNotEmpty()) {
+            chunksRun++
+            b.slices++
+            b.localSlices++
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            val began = sliceClock()
+            val prepPinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
+            val prepStepsOut = ArrayList<CardStep>()
+            buildingIndex = b.index
+            view.layerPool.buildingLayers = b.layers
+            pendingGuessed = b.unfinished.guessedStates
+            pendingPinned = prepPinned
+            pendingSteps = prepStepsOut
+            sliceAll = true
+            try {
+                var ran = 0
+                while (building === b && b.unfinished.prepSteps.isNotEmpty()) {
+                    if (ran > 0 && sliceClock() - began > OFFSCREEN_SLICE_BUDGET_MS) break
+                    b.unfinished.prepSteps.removeFirst().invoke()
+                    ran++
+                }
+            } finally {
+                buildingIndex = -1
+                view.layerPool.buildingLayers = null
+                pendingGuessed = null
+                pendingPinned = null
+                pendingSteps = null
+                sliceAll = false
+            }
+            if (building !== b) {
+                prepPinned.forEach { (v, _) ->
+                    releaseBuildListeners(v)
+                    releaseIslandsIn(v)
+                }
+                return true
+            }
+            view.viewCache[b.index]?.let { root -> view.attachPinnedCards(b.index, root, prepPinned, b.layers, foreground = false) }
+            if (prepStepsOut.isNotEmpty()) b.steps.addAll(prepStepsOut)
+            b.longestMs = maxOf(b.longestMs, sliceClock() - began)
+            if (b.unfinished.prepSteps.isEmpty() && b.steps.isEmpty()) b.unfinished.needsFinalLayout = true
+            if (timing != null) {
+                val dt = System.nanoTime() - t0
+                timing("prepSlice", b.index, dt)
+                timing("sliceTotal", b.index, dt)
+            }
+            b.schedule()
+            return true
+        }
+        if (b.steps.isNotEmpty() && b.unfinished.placedSinceLayout >= PRELAYOUT_EVERY_CARDS) {
+            chunksRun++
+            b.unfinished.placedSinceLayout = 0
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            view.idlePreparer.onPreparedSlice(b.index)
+            if (timing != null) timing("sliceTotal", b.index, System.nanoTime() - t0)
+            if (building === b) b.schedule()
+            return true
+        }
+        if (b.steps.isEmpty()) {
+            chunksRun++
+            b.unfinished.needsFinalLayout = false
+            building = null
+            view.viewCache.unfinished.remove(b.index)
+            val t0 = if (timing != null) System.nanoTime() else 0L
+            rebuildWhenStatesLand(b.index, b.unfinished.guessedStates.toSet())
+            view.closePooledIslands()
+            view.updateIslandsShown()
+            view.updateCardsHidden()
+            view.idlePreparer.onPreparedFinished(b.index)
+            if (timing != null) timing("sliceTotal", b.index, System.nanoTime() - t0)
+            return true
+        }
+        return false
+    }
+
     companion object {
         /** Budget for an off-screen idle-prepare slice: small enough to leave room for an incoming scroll frame. */
         const val OFFSCREEN_SLICE_BUDGET_MS = 6L
+
+        /** Cards placed off-screen before scheduling a dedicated incremental [IdleViewPreparer.onPreparedSlice] frame. */
+        const val PRELAYOUT_EVERY_CARDS = 4
         /**
          * How long a masonry build goes on past its first screen before that screen is drawn ([SlicedBuild]): HA's
          * `_createColumns` waits for the next render once more than 16 ms went by since its slice began
