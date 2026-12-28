@@ -84,7 +84,6 @@ class MicroFrontendTest {
             }
         }
         val msg = "$what: $differing values differ from the reference (max diff $maxDiff; first $first)"
-        if (allowed == 0) assertEquals(msg, 0, differing)
         assertTrue(msg, differing <= allowed && maxDiff <= maxAllowedDiff)
     }
 

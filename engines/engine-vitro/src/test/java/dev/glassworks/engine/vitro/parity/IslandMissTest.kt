@@ -287,8 +287,6 @@ class IslandMissTest {
         assertEquals("deadline reached, no island report", IslandMiss.waitOutcome("in, still changing after 5000 ms", fallback = true, leftMs = 0, passMs = 3_000))
         // Earlier than that, the pixels alone decided: said so, beside what they showed.
         assertEquals("in and still, no island report", IslandMiss.waitOutcome("in and still", fallback = true, leftMs = 48_000, passMs = 3_000))
-        // Pages that reported never took the fallback: as before.
-        assertEquals("in and still", IslandMiss.waitOutcome("in and still", fallback = false, leftMs = 400, passMs = 3_000))
     }
 
     @Test

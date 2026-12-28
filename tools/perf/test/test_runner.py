@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -50,7 +51,7 @@ class FakeHA:
     def __enter__(self):
         self.srv = fakeha.serve(0)
         self.url = f"http://127.0.0.1:{self.srv.server_address[1]}"
-        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+        threading.Thread(target=self.srv.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         return self
 
     def __exit__(self, *exc):
@@ -70,16 +71,22 @@ def tearDownModule():
     HA.__exit__()
 
 
+def fake_adb(tmp):
+    # Thousands of short-lived commands. Import the fake to reuse its bytecode and skip site packages.
+    adb = os.path.join(tmp, "adb")
+    with open(adb, "w") as f:
+        f.write(f'#!/bin/sh\nPYTHONPATH={shlex.quote(HERE)} exec {shlex.quote(sys.executable)} -S -m fake_adb "$@"\n')
+    os.chmod(adb, 0o755)
+    return adb
+
+
 class Runner(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp()
         state = os.path.join(cls.tmp, "state")
         os.makedirs(state)
-        adb = os.path.join(cls.tmp, "adb")
-        with open(adb, "w") as f:
-            f.write(f'#!/bin/sh\nexec "{sys.executable}" "{os.path.join(HERE, "fake_adb.py")}" "$@"\n')
-        os.chmod(adb, 0o755)
+        adb = fake_adb(cls.tmp)
         env = dict(os.environ, ADB=adb, FAKE_ADB_STATE=state, GW_PERF_IDLE_SETTLE="0", GW_PERF_IDLE_WINDOW="2",
                    GW_PERF_COLD_SETTLE="0", GW_PERF_RUN_GAP="0", GW_PERF_BETWEEN_QUIET="0.5", GW_PERF_FRONTEND=STUB_FRONTEND,
                    GW_PERF_SWITCH_SETTLE="0", FAKE_HA_URL=f"http://127.0.0.1:{port(89)}", GW_PERF_CAMERA=STUB_CAMERA,
@@ -700,10 +707,7 @@ class ProfileCompile(unittest.TestCase):
 def fake_env(tmp, **extra):
     state = os.path.join(tmp, "state")
     os.makedirs(state, exist_ok=True)
-    adb = os.path.join(tmp, "adb")
-    with open(adb, "w") as f:
-        f.write(f'#!/bin/sh\nexec "{sys.executable}" "{os.path.join(HERE, "fake_adb.py")}" "$@"\n')
-    os.chmod(adb, 0o755)
+    adb = fake_adb(tmp)
     extra.setdefault("FAKE_HA_URL", HA.url if HA else "")
     env = dict(os.environ, ADB=adb, FAKE_ADB_STATE=state, GW_PERF_IDLE_SETTLE="0", GW_PERF_IDLE_WINDOW="1",
                GW_PERF_FRONTEND=STUB_FRONTEND, GW_PERF_CAMERA=STUB_CAMERA, GW_PERF_SWITCH_SETTLE="0", GW_PERF_PANES_SAVE_S="0",
@@ -938,19 +942,6 @@ class DeviceOwner(unittest.TestCase):
         restore = self.commands(tmp).rsplit("am force-stop", 1)[1]
         self.assertIn("pidof sh.edm.s1kiosk", restore)
         self.assertIn("am start -n sh.edm.s1kiosk/.MainActivity --ez restart true", restore)
-
-    def test_a_force_stop_that_works_is_unchanged(self):
-        """The S1, the tablet, the Mirror: the force-stop works, and nothing of the fallback runs or shows."""
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-2000:])
-        self.assertEqual(c["launch"], "am-start")
-        for k in ("stop_via", "force_stop_ignored"):
-            self.assertNotIn(k, c)
-        log = self.commands(tmp)
-        self.assertNotIn("--ez restart true", log)
-        self.assertNotIn("pidof", log)
-        self.assertNotIn("Android ignored", p.stderr)
 
 
 def refstart(tmp, run=1, taps=0, **env_extra):
@@ -1223,24 +1214,6 @@ class SurfaceFlingerHistory(unittest.TestCase):
             json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
         return report.build(tmp)["graded"]["reference"]["per_run"][0]
 
-    def test_the_s1_reads_once_after_each_window_and_never_inside_one(self):
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        # Every read is Device.sf()'s: a --list, then --latency of the fake S1's one layer. A read during a window
-        # (SfReads) or at the poll rhythm is a --latency alone, so --latency would outnumber --list. (Counted, not
-        # paired: the frame log's thread and a window's read can list at the same time and interleave.)
-        with open(os.path.join(tmp, "state", "commands.log")) as f:
-            sf = [l for l in f.read().splitlines() if "dumpsys SurfaceFlinger" in l]
-        lists, reads = sum("--list" in l for l in sf), sum("--latency" in l for l in sf)
-        self.assertGreater(reads, 0)
-        self.assertLessEqual(reads, lists)
-        self.assertGreaterEqual(reads, lists - 1)        # the frame log's thread may stop between its two calls
-        for t, e in c["tiers"].items():
-            for sw in e["swipes"]:
-                self.assertEqual(list(sw["sf"]), ["period_ms", "window_ms", "oldest_ms", "presents_ms"], t)  # no "reads"
-        self.assertTrue(all(r["sf_valid"] for r in self.build(tmp)["tiers"].values()))
-
     def test_one_read_window_record_is_the_old_one(self):
         """The S1 path's record, from SfReads with no polling, is what one read gave (test_report's one_read_record)."""
         import test_report
@@ -1383,15 +1356,6 @@ class SurfaceFlingerCheckInRunSh(unittest.TestCase):
 class LongLines(unittest.TestCase):
     """The S1 keeps 1023 bytes of a page's console line (smoke7, 2026-11-12). Pages split longer
     lines into parts (stats.js consoleLines) and the runner joins them (perflib.PageLines)."""
-
-    def test_a_run_with_real_sized_lines_completes(self):
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        self.assertIsNone(c["error"])
-        self.assertEqual((c["missing_steps"], c["bad_page_lines"]), ([], 0))
-        for t, e in c["tiers"].items():
-            self.assertEqual(len(e["step"]["changes"]), 48, t)            # about 1.8 KB, joined from parts
 
     def test_smoke7_unsplit_lines_are_cut_and_said_not_a_failed_run(self):
         """The page lines as d60ec95 logged them: the updates steps are cut at 1023 bytes. The run
@@ -1603,16 +1567,6 @@ class Restart(unittest.TestCase):
         with open(os.path.join(tmp, "device.json"), "w") as f:
             json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
         return report.build(tmp)
-
-    def test_restart_ends_at_the_usable_reference_dashboard(self):
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        self.assertEqual(c["restart_page"]["usable"]["first_screen_cards"], 13)
-        run = self.build(tmp)["graded"]["reference"]["per_run"][0]
-        self.assertIsNone(run["start_error"])
-        # Usable comes after the engine is ready: the restart now includes loading HA's frontend.
-        self.assertGreater(run["start_ms"], run["engine_ready_ms"])
 
     def test_the_views_wait_for_the_restart_page_not_its_load_event(self):
         """HA's load event comes seconds before the start view is usable (on the S1, 10 s restarts).
@@ -1904,28 +1858,6 @@ class Cameras(unittest.TestCase):
             json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
         return report.build(tmp)
 
-    def test_streams_that_play(self):
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        self.assertEqual(c["tiers"]["heavy"]["camera"]["expected"], 4)
-        self.assertNotIn("camera", c["tiers"]["light"])
-        tiers = self.build(tmp)["graded"]["reference"]["tiers"]
-        self.assertEqual((tiers["typical"]["camera_level"], tiers["heavy"]["camera_level"]), ("good", "good"))
-        self.assertIsNone(tiers["light"]["camera_level"])
-        # Heavy's camera line is longer than a logcat line: it went out in parts and came back whole.
-        with open(os.path.join(HERE, "page-lines.json")) as f:
-            line_max = json.load(f)["max_line_bytes"]
-        heavy = c["tiers"]["heavy"]["camera"]
-        self.assertGreater(len(json.dumps({k: v for k, v in heavy.items() if k != "mono"}, separators=(",", ":"))), line_max)
-        self.assertEqual((heavy["fetches"]["streams"], len(heavy["streams"])), (4, 4))
-        self.assertEqual(tiers["heavy"]["camera_runs"][0]["fetches"]["segment"]["n"], 20)
-        # Protocol 6: the graded streams play over WebRTC, which the S1 decodes in software (#202's
-        # step 0): no hardware decoder in logcat. The HLS copies' decoders: FullRun.
-        self.assertEqual({r["path"] for r in tiers["heavy"]["camera_runs"]}, {"web_rtc"})
-        self.assertEqual(c.get("media") or {}, {})
-        self.assertIsNone(tiers["heavy"]["camera_runs"][0]["media"])
-
     def test_a_stream_that_never_plays_fails_the_task(self):
         tmp = tempfile.mkdtemp()
         p, c = refstart(tmp, FAKE_NO_VIDEO="heavy")
@@ -1942,20 +1874,6 @@ class MoreInfoDialogs(unittest.TestCase):
     measured: the panel didn't show it), and a slow history graph slows it, on its own view only."""
 
     build = Cameras.build
-
-    def test_every_view_opens_its_dialogs(self):
-        tmp = tempfile.mkdtemp()
-        p, c = refstart(tmp)
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        for t in ("light", "typical-nocam", "typical", "heavy"):
-            ds = c["tiers"][t]["dialogs"]
-            self.assertEqual([d["kind"] for d in ds], ["light", "climate", "sensor"], t)
-            self.assertTrue(all(d["stage"] == t and d["nonce"] == c["tiers"][t]["nonce"] for d in ds), t)
-        rep = self.build(tmp)
-        tiers = rep["graded"]["reference"]["tiers"]
-        for t in ("light", "typical-nocam", "typical", "heavy"):
-            self.assertEqual((tiers[t]["dialog_level"], tiers[t]["dialog_settled_ms"]["median"]), ("premium", 320.0), t)
-        self.assertNotIn("light.dialog", rep["grade"]["missing"])
 
     def test_a_dialog_that_never_opens_fails_the_task(self):
         tmp = tempfile.mkdtemp()
@@ -2101,6 +2019,90 @@ class ForeignPage(unittest.TestCase):
         self.assertEqual(c["error"], "the kiosk loaded another page while a reference dashboard was measured")
 
 
+class ReferenceRun(unittest.TestCase):
+    """One unmodified S1 run. Each check reads the same recording, command log and report."""
+
+    @classmethod
+    def setUpClass(cls):
+        with tempfile.TemporaryDirectory() as tmp:
+            proc, cls.run_data = refstart(tmp)
+            if proc.returncode:
+                raise AssertionError(proc.stderr[-2000:])
+            cls.stderr = proc.stderr
+            with open(os.path.join(tmp, "state", "commands.log")) as f:
+                cls.commands = f.read()
+            with open(os.path.join(tmp, "device.json"), "w") as f:
+                json.dump({"frame": "f", "mem_total_kb": 1, "display": {"density": "240"}, "app": {"package": "sh.edm.s1kiosk"}}, f)
+            cls.report = report.build(tmp)
+
+    def test_a_force_stop_that_works_is_unchanged(self):
+        """The S1, the tablet, the Mirror: the force-stop works, and nothing of the fallback runs or shows."""
+        self.assertEqual(self.run_data["launch"], "am-start")
+        for k in ("stop_via", "force_stop_ignored"):
+            self.assertNotIn(k, self.run_data)
+        log = self.commands
+        self.assertNotIn("--ez restart true", log)
+        self.assertNotIn("pidof", log)
+        self.assertNotIn("Android ignored", self.stderr)
+
+    def test_the_s1_reads_once_after_each_window_and_never_inside_one(self):
+        # Every read is Device.sf()'s: a --list, then --latency of the fake S1's one layer. A read during a window
+        # (SfReads) or at the poll rhythm is a --latency alone, so --latency would outnumber --list. (Counted, not
+        # paired: the frame log's thread and a window's read can list at the same time and interleave.)
+        sf = [l for l in self.commands.splitlines() if "dumpsys SurfaceFlinger" in l]
+        lists, reads = sum("--list" in l for l in sf), sum("--latency" in l for l in sf)
+        self.assertGreater(reads, 0)
+        self.assertLessEqual(reads, lists)
+        self.assertGreaterEqual(reads, lists - 1)        # the frame log's thread may stop between its two calls
+        for t, e in self.run_data["tiers"].items():
+            for sw in e["swipes"]:
+                self.assertEqual(list(sw["sf"]), ["period_ms", "window_ms", "oldest_ms", "presents_ms"], t)  # no "reads"
+        self.assertTrue(all(r["sf_valid"] for r in self.report["graded"]["reference"]["per_run"][0]["tiers"].values()))
+
+    def test_a_run_with_real_sized_lines_completes(self):
+        self.assertIsNone(self.run_data["error"])
+        self.assertEqual((self.run_data["missing_steps"], self.run_data["bad_page_lines"]), ([], 0))
+        for t, e in self.run_data["tiers"].items():
+            self.assertEqual(len(e["step"]["changes"]), 48, t)            # about 1.8 KB, joined from parts
+
+    def test_restart_ends_at_the_usable_reference_dashboard(self):
+        self.assertEqual(self.run_data["restart_page"]["usable"]["first_screen_cards"], 13)
+        run = self.report["graded"]["reference"]["per_run"][0]
+        self.assertIsNone(run["start_error"])
+        # Usable comes after the engine is ready: the restart now includes loading HA's frontend.
+        self.assertGreater(run["start_ms"], run["engine_ready_ms"])
+
+    def test_streams_that_play(self):
+        self.assertEqual(self.run_data["tiers"]["heavy"]["camera"]["expected"], 4)
+        self.assertNotIn("camera", self.run_data["tiers"]["light"])
+        tiers = self.report["graded"]["reference"]["tiers"]
+        self.assertEqual((tiers["typical"]["camera_level"], tiers["heavy"]["camera_level"]), ("good", "good"))
+        self.assertIsNone(tiers["light"]["camera_level"])
+        # Heavy's camera line is longer than a logcat line: it went out in parts and came back whole.
+        with open(os.path.join(HERE, "page-lines.json")) as f:
+            line_max = json.load(f)["max_line_bytes"]
+        heavy = self.run_data["tiers"]["heavy"]["camera"]
+        self.assertGreater(len(json.dumps({k: v for k, v in heavy.items() if k != "mono"}, separators=(",", ":"))), line_max)
+        self.assertEqual((heavy["fetches"]["streams"], len(heavy["streams"])), (4, 4))
+        self.assertEqual(tiers["heavy"]["camera_runs"][0]["fetches"]["segment"]["n"], 20)
+        # Protocol 6: the graded streams play over WebRTC, which the S1 decodes in software (#202's
+        # step 0): no hardware decoder in logcat. The HLS copies' decoders: FullRun.
+        self.assertEqual({r["path"] for r in tiers["heavy"]["camera_runs"]}, {"web_rtc"})
+        self.assertEqual(self.run_data.get("media") or {}, {})
+        self.assertIsNone(tiers["heavy"]["camera_runs"][0]["media"])
+
+    def test_every_view_opens_its_dialogs(self):
+        for t in ("light", "typical-nocam", "typical", "heavy"):
+            ds = self.run_data["tiers"][t]["dialogs"]
+            self.assertEqual([d["kind"] for d in ds], ["light", "climate", "sensor"], t)
+            self.assertTrue(all(d["stage"] == t and d["nonce"] == self.run_data["tiers"][t]["nonce"] for d in ds), t)
+        rep = self.report
+        tiers = rep["graded"]["reference"]["tiers"]
+        for t in ("light", "typical-nocam", "typical", "heavy"):
+            self.assertEqual((tiers[t]["dialog_level"], tiers[t]["dialog_settled_ms"]["median"]), ("premium", 320.0), t)
+        self.assertNotIn("light.dialog", rep["grade"]["missing"])
+
+
 class PageGone(unittest.TestCase):
     """The lululemon Mirror (2026-11-23): the low-memory killer closed typical's browser page mid-view, the app loaded
     the kiosk's start view again, and every graded run failed as a whole for "another page". Now the app's own line
@@ -2221,13 +2223,6 @@ class PageGone(unittest.TestCase):
         self.assertEqual(c["tiers"]["typical"]["content_gone"]["low_memory"], True)
         self.assertTrue(c["tiers"]["heavy"].get("done"))
 
-    def test_the_last_lost_view_ends_before_the_kernels_log_is_read_too(self):
-        """CodeRabbit on #781: the same when the page goes on the run's last view, where nothing is left to open."""
-        p, c, log = self.run_short(90, FAKE_PAGE_GONE="heavy", FAKE_LMK="kernel")
-        self.assertEqual(p.returncode, 0, p.stderr[-1500:])
-        self.assertIn("dmesg: the page back got no command", log)
-        self.assertEqual(c["tiers"]["heavy"]["content_gone"]["low_memory"], True)
-
     def test_a_lost_done_line_after_the_page_came_back_doesnt_stall_the_run(self):
         """CodeRabbit on #781: the start view came back usable and its done line was lost in logcat. As for the run's
         own restart, the usable line ends the wait after RESTART_DONE_WAIT_S, and the rest of the views open."""
@@ -2259,6 +2254,7 @@ class PageGone(unittest.TestCase):
         """Run 1's last view is heavy: nothing is left to open, so the run ends there, graded."""
         p, c, log = self.run_short(90, FAKE_PAGE_GONE="heavy", FAKE_LMK="kernel")
         self.assertEqual(p.returncode, 0, p.stderr[-1500:])
+        self.assertIn("dmesg: the page back got no command", log)
         self.assertIsNone(c["error"])
         self.assertEqual(c["tiers"]["heavy"]["content_gone"]["low_memory"], True)
         self.assertNotIn("recoveries", c)
