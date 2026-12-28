@@ -451,11 +451,10 @@ class HandoffTripTest {
         uncovered("its data can't be read")
         fail(false)
         if (open != url) { frontend.onLocationChange(open); idle() }
-        val before = server.connectUrls.size
+        val before = server.commands("get_panels").size
         server.dropConnection()
-        server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
-        // What the reconnect asks for, answered in real time.
-        repeat(20) { Thread.sleep(20); after(50) }
+        server.awaitReconnect("asked for panels again", tick = { after(50) }) { server.commands("get_panels").size > before }
+        idle()
         return doc
     }
 
@@ -464,7 +463,7 @@ class HandoffTripTest {
 
     @Test fun homeComesBackOnTheNextConnectionAfterItsReadFailed() {
         val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
-        assertTrue("the page is asked", "whenIdle" in doc.asked)
+        awaitCondition("the page is asked", tick = { after(50) }) { "whenIdle" in doc.asked }
         doc.says("frontendIdle")
         vitroHasIt("Home")
     }
@@ -500,7 +499,7 @@ class HandoffTripTest {
             val url = "$base/$panel?historyBack=1"
             val doc = failedThenReconnected(url) { server.failStates = it }
             doc.says("ready")
-            repeat(20) { Thread.sleep(20); after(50) }
+            awaitCondition("$panel listed again", tick = { after(50) }) { "whenIdle" in doc.asked }
             uncovered("$panel: the page hasn't said nothing is open")
             doc.says("frontendIdle")
             vitroHasIt(panel)
@@ -508,16 +507,57 @@ class HandoffTripTest {
         }
     }
 
-    @Test fun anUnlistedPanelStaysHomeAssistants() {
-        // `/light` unlisted in HA's panels is HA's own page to draw, whatever failed before.
-        server.otherPanels = emptyMap()
+    @Test fun anUnlistedPanelStaysHomeAssistants() = checkUnlistedLight()
+
+    private fun listLight() {
+        server.otherPanels = mapOf("light" to "light")
         server.pushPanelsUpdated()
-        val doc = failedThenReconnected("$base/light?historyBack=1", open = "$base/light") { server.failStates = it }
+        awaitCondition("Light listed", tick = { after(50) }) { native.sidebar.panels().any { it.path == "light" } }
+    }
+
+    @Test fun aPanelListedOnTheOldConnectionWaitsForTheNewList() {
+        listLight()
+        checkUnlistedLight()
+    }
+
+    @Test fun aLostThenRefusedListKeepsThePageUntilLightIsConfirmedAgain() {
+        listLight()
+        val doc = failedThenReconnected("$base/light") {
+            server.failStates = it
+            server.holdPanels = !it
+        }
+        server.failPanels = true
+        server.dropConnection()
+        awaitCondition("list refused", tick = { after(50) }) { native.sidebar.panels().isEmpty() }
+        doc.says("frontendIdle")
+        uncovered("the list never arrived")
+        assertFalse("no idle request", "whenIdle" in doc.asked)
+        assertEquals(1, fp.loads.size)
+        server.releasePanels()
+        server.failPanels = false
+        server.dropConnection()
+        cameBack(doc)
+    }
+
+    private fun checkUnlistedLight() {
+        val doc = failedThenReconnected("$base/light?historyBack=1", open = "$base/light") { failing ->
+            server.failStates = failing
+            if (!failing) {
+                server.holdPanels = true
+                server.missingDashboards -= "light"
+                server.otherPanels = mapOf("climate" to "climate")
+            }
+        }
         doc.says("ready")
         doc.says("frontendIdle")
-        repeat(20) { Thread.sleep(20); after(50) }
-        uncovered("no arrow")
+        uncovered("waiting for the new panel list")
+        server.releasePanels()
+        awaitCondition("new list without Light", tick = { after(50) }) { native.sidebar.panels().any { it.path == "climate" } }
+        doc.says("frontendIdle")
+        uncovered("Light unlisted")
         assertEquals(1, fp.loads.size)
+        assertFalse("no idle request", "whenIdle" in doc.asked)
+        assertFalse("no config for Light", server.commands("lovelace/config").any { it.optString("url_path") == "light" })
     }
 
     @Test fun anAdminSecurityPanelStaysHomeAssistantsAcrossReconnect() {
