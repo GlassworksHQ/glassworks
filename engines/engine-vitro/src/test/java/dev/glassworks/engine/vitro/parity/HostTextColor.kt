@@ -114,6 +114,8 @@ object HostTextColor {
         render: VitroRender,
         overlays: List<View>,
     ): Entry? {
+        // A test's hand-made reference, with no picture to read. A case's own always has its clip: its crops fail without.
+        if (!ref.json.has("clip")) return null
         val t0 = System.nanoTime()
         try {
             if (needle.count { !it.isWhitespace() } < MIN_CHARS) { stats.short.incrementAndGet(); return null }

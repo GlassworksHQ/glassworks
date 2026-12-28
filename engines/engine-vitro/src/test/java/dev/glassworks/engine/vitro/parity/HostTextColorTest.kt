@@ -10,15 +10,24 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
  * Per-text drawn color gate on the host harness (#3608): catches small texts in the wrong color (#4539, #4408)
@@ -154,6 +163,28 @@ class HostTextColorTest {
         // Flat Vitro box over a different background (> 16 off): skipped as differing background.
         val vitroOtherBg = Bitmap.createBitmap(120, 40, Bitmap.Config.ARGB_8888).apply { Canvas(this).drawColor(Color.rgb(80, 80, 80)) }
         assertNull(HostTextColor.check(listOf(entry("Desk lamp", "rgb(225, 225, 225)", Color.rgb(80, 80, 80))), ha, vitroOtherBg, emptyList(), 1.5f))
+    }
+
+    /** A reference with no clip has no picture (a test's own): no colors to read. A broken clip, or a case without one, still fails. */
+    @Test
+    fun onlyAReferenceWithoutAClipIsLeftOut() {
+        val slot = FrameLayout(RuntimeEnvironment.getApplication())
+        slot.addView(TextView(slot.context).apply { text = "Kitchen"; textSize = 14f; setPadding(0, 0, 0, 0) }, FrameLayout.LayoutParams(100, 20))
+        slot.measure(View.MeasureSpec.makeMeasureSpec(240, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(100, View.MeasureSpec.EXACTLY))
+        slot.layout(0, 0, 240, 100)
+        val case = ParityCase.parse("clip", JSONObject("""{"card":{"type":"tile"}}"""))
+        val bitmap = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        val render = VitroRender(bitmap, 1f, listOf(CssRect(0.0, 0.0, 240.0, 100.0)), listOf(slot), slot, emptyList(), emptyList(), emptyList())
+        fun ref(clip: String?) = ParityReference(File("none.png"), JSONObject()
+            .put("slots", JSONArray().put(JSONObject("""{"x":0,"y":0,"w":240,"h":100}""")))
+            .put("texts", JSONArray().put(JSONObject("""{"slot":0,"text":"Kitchen","size":14,"clipped":false,"x":0,"y":0,"w":60,"h":20}""")))
+            .apply { clip?.let { put("clip", JSONObject(it)) } })
+        fun entries(clip: String?) = ParityCompare.measureStructure(case, ref(clip), render).textColorEntries
+        assertEquals(listOf("Kitchen"), entries("""{"x":0,"y":0,"w":240,"h":100}""").map { it.text })
+        assertEquals(emptyList<HostTextColor.Entry>(), entries(null))
+        assertThrows(IllegalArgumentException::class.java) { entries("""{"x":0}""") }
+        assertThrows(JSONException::class.java) { ParityCompare.measureColors(case, ParityFrame.load().first(), ref(null), render, emptyList()) }
+        bitmap.recycle()
     }
 
     @Test
