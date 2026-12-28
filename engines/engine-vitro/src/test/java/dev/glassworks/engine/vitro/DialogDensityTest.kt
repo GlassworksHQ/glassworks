@@ -104,9 +104,9 @@ class DialogDensityTest {
     }
 
     private fun activityDetails(scale: Float, titlePx: Int? = null) {
-        val theme = testTheme().copy(fontScale = scale)
-        val ctx = testContext(activity, theme = if (titlePx == null) theme else
-            theme.copy(vars = theme.vars + ("ha-font-size-xl" to "${titlePx}px")))
+        val base = testTheme().copy(fontScale = scale)
+        val theme = if (titlePx == null) base else base.copy(vars = base.vars + ("ha-font-size-xl" to "${titlePx}px"))
+        val ctx = testContext(activity, theme = theme)
         val entry = LogbookEntry("light.ceiling", null, null, "on", 1_794_499_680.5)
         val view = LogbookDetailView(ctx, entry, { HaLogbook.Users.NONE }, {}, {}, {}, { null })
         try {
