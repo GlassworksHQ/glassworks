@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssLength
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.splitCss
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import java.util.Locale
@@ -622,7 +623,7 @@ object MdCascade {
             val winners = LinkedHashMap(parent.custom)
             for (d in decls) if (d.name.startsWith("--")) winners[d.name.substring(2)] = d.value
             s.custom = winners.mapValues { (name, value) ->
-                if (value == null || "var(" !in value) value
+                if (value == null || !CssVarCalls.contains(value)) value
                 else resolveVars(value, winners, ctx.themeVars, visiting = listOf(name))
             }
         }
@@ -972,8 +973,6 @@ object MdCascade {
 
     private val BORDER_STYLES = setOf("none", "hidden", "solid", "dashed", "dotted", "double", "groove", "ridge", "inset", "outset")
 
-    private val VAR = Regex("""var\(\s*--([\w-]+)\s*(?:,\s*)?""")
-
     /**
      * Substitutes `var(--name, fallback)` from [custom], then [themeVars], then HA's defaults. Null when a
      * variable is missing and has no fallback: the declaration is then invalid, as in the browser.
@@ -988,30 +987,30 @@ object MdCascade {
         /** Every property found in a cycle so far: all of them are invalid (CSS Variables 1, §2.3). */
         cycle: MutableSet<String> = HashSet(),
     ): String? {
-        if ("var(" !in value) return value
+        if (!CssVarCalls.contains(value)) return value
         if (depth > 8) return null
-        val sb = StringBuilder()
+        val sb = StringBuilder(value.length)
         var i = 0
         while (i < value.length) {
-            val m = VAR.find(value, i)
-            if (m == null) { sb.append(value, i, value.length); break }
-            sb.append(value, i, m.range.first)
-            // Find the closing parenthesis of this var( … ).
-            var depthP = 1
-            var j = m.range.last + 1
-            val fbStart = j
-            while (j < value.length && depthP > 0) {
-                if (value[j] == '(') depthP++ else if (value[j] == ')') depthP--
-                if (depthP > 0) j++
+            val at = CssVarCalls.indexOf(value, i)
+            if (at < 0) { sb.append(value, i, value.length); break }
+            sb.append(value, i, at)
+            val close = CssVarCalls.findClose(value, at + 4)
+            val end = if (close >= 0) close else value.length
+            val comma = CssVarCalls.findComma(value, at + 4, end)
+            val name = CssVarCalls.customPropertyName(value, at + 4, if (comma < 0) end else comma)
+            if (name == null) {
+                val next = if (close >= 0) close + 1 else value.length
+                sb.append(value, at, next)
+                i = next
+                continue
             }
-            val hasComma = value.substring(m.range.first, m.range.last + 1).contains(',')
-            val fallback = if (hasComma) value.substring(fbStart, j.coerceAtMost(value.length)).trim() else null
-            val name = m.groupValues[1]
+            val fallback = if (comma >= 0) value.substring(comma + 1, end).trim() else null
             // In a cycle, the property is invalid: so is this value, whatever fallback it has here; the reference
             // outside the cycle takes its own fallback.
-            val at = visiting.indexOf(name)
-            if (at >= 0) {
-                cycle += visiting.subList(at, visiting.size)
+            val atVisit = visiting.indexOf(name)
+            if (atVisit >= 0) {
+                cycle += visiting.subList(atVisit, visiting.size)
                 return null
             }
             // Root variables compute before a card can override their dependencies. An explicit
@@ -1027,7 +1026,7 @@ object MdCascade {
                 ?: fallback?.let { resolveVars(it, custom, themeVars, depth + 1, visiting, cycle) }
                 ?: return null
             sb.append(sub)
-            i = j + 1
+            i = if (close >= 0) close + 1 else value.length
         }
         return sb.toString().trim()
     }

@@ -55,8 +55,8 @@
       "body": "Sluit hem via micro-USB aan op deze computer terwijl Glassworks draait."
     },
     "drivers": {
-      "win": "Probeer de Mirror eerst te vinden: klik op Verbinden en zoek naar Android. Verschijnt hij niet (of gaat hij niet open), geef USB-ID 18d1:d00d dan eenmalig het WinUSB-stuurprogramma met Zadig. Koppel de kabel daarna los en sluit hem weer aan.",
-      "linux": "Probeer de Mirror eerst te vinden: klik op Verbinden en zoek naar Android. Verschijnt hij niet (of gaat hij niet open), voeg dan eenmalig een udev-regel toe voor USB-ID 18d1:d00d. Koppel de kabel daarna los en sluit hem weer aan."
+      "win": "Als Android niet verschijnt of niet opent, gebruik dan Zadig om eenmalig het WinUSB-stuurprogramma toe te wijzen aan USB-ID 18d1:d00d, haal de Mirror los en sluit hem weer aan.",
+      "linux": "Als Android niet verschijnt of niet opent, voeg dan eenmalig een udev-regel toe voor USB-ID 18d1:d00d, haal de Mirror los en sluit hem weer aan."
     },
     "words": {
       "firstStart.note": "Het scherm blijft zwart tot alles klaar is. Dat is normaal.",
@@ -81,16 +81,16 @@
       "adb.firstStart": "De eerste start duurt een paar minuten en het scherm blijft zwart tot alles klaar is. Klik nu op Verbinden: Kiln wacht en gaat vanzelf verder.",
       "done.noTouch": "De Mirror heeft geen touchscreen: verberg de andere launcher opnieuw, of sluit een USB-muis aan om Glassworks en dan Altijd te kiezen.",
       "done.noHomeFix": "Installeer via USB een build van Glassworks voor Android 6.",
-      "error.noFill": "Mislukte het schrijven op een sparse chunk, probeer dan hieronder de compatibele schrijfmodus. Die verstuurt ongeveer 200 MB meer en omzeilt zo problemen met oudere bootloaders.",
+      "error.noFill": "Als het schrijven halverwege stopte, probeer dan de compatibiliteitsmodus hieronder — die verstuurt ongeveer 200 MB extra om oudere bootloaders te omzeilen.",
       "keep.steps": "Sluit de micro-USB-kabel van de Mirror aan op deze computer terwijl Glassworks draait.",
       "community.ifVendor": "Draait de Mirror nog de software van lululemon, dan kan die originele software daarna niet worden teruggezet.",
       "app.pick.release": "Kiln installeert de nieuwste release van Glassworks via USB en stelt die in als het enige startscherm van de Mirror.",
       "app.pick.local": "Kies de legacy-build van Glassworks voor Android. Kiln stelt die in als het enige startscherm van de Mirror.",
-      "app.connectHelp": "Sluit de Mirror aan op deze computer, klik op Verbinden en selecteer hem in de lijst. Kies daarna met een USB-muis **Toestaan** op de Mirror.",
+      "app.connectHelp": "Sluit de Mirror aan op deze computer, klik op Verbinden en kies hem in de lijst. Kies daarna **Toestaan** op de Mirror met een USB-muis.",
       "app.toImage": "Draait de Mirror nog de software van lululemon?",
       "fastboot.notLetIn": "De Mirror stond deze browser niet toe om te verbinden. Misschien draait hij nog de software van lululemon, of is Glassworks vanuit een andere browser geïnstalleerd. Zet hem in fastbootmodus met de stappen hierboven.",
       "inPlace.stage.lede": "Kiln houdt het systeem van lululemon en verandert alleen de delen die Glassworks nodig heeft. Voordat daar iets aan verandert, sla je een herstelpunt op om naar terug te gaan.",
-      "inPlace.receive.lede": "De Mirror herstart in een kleine installatiehulp. Android optimaliseert bij deze start zijn apps, dus het duurt 5–7 minuten voordat zijn wifi verschijnt, en het scherm kan zwart blijven. Laat hem aangesloten, met de achterkant er nog af.",
+      "inPlace.receive.lede": "De Mirror start opnieuw op in een kleine installatiehelper. Android zet bij deze eerste start zijn apps klaar, dus het duurt 5–7 minuten voordat zijn wifi verschijnt en het scherm kan donker blijven. Laat hem aangesloten met de achterklep nog los.",
       "inPlace.receive.waiting": "Wachten tot de Mirror zijn installatiehulp start",
       "inPlace.receive.lan": "Kopiëren via je lokale netwerk",
       "inPlace.receive.ble": "Kopiëren via Bluetooth. Dit duurt ongeveer vijf minuten, dus houd deze computer in de buurt van de Mirror.",
@@ -119,7 +119,7 @@
       },
       "unknown": {
         "word": "Niet bevestigd",
-        "line": "Kiln kon dit niet teruglezen. Kijk op de Mirror bij Instellingen → Apparaat voor de status."
+        "line": "Kiln kon dit niet automatisch controleren — kijk onder Instellingen → Apparaat op de Mirror."
       }
     },
     "appRows": {

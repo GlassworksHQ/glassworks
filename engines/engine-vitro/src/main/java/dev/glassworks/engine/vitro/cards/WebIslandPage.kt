@@ -151,7 +151,9 @@ internal object WebIslandPage {
             when {
                 inlineJs != null -> "<script type=\"module\">\n${inlineJs.replace(SCRIPT_END, "<\\\\/$1")}\n</script>"
                 r.type == "css" -> """<link rel="stylesheet" href=${htmlAttr(src)}>"""
-                r.type == "module" -> """<script type="module" src=${htmlAttr(src)}></script>"""
+                // `async` matches HA's `load_resource.ts` (`script.async = true`) and `import(...)` on `/`:
+                // a slow or failing module must never block other modules or the island bridge module.
+                r.type == "module" -> """<script type="module" async src=${htmlAttr(src)}></script>"""
                 else -> """<script src=${htmlAttr(src)}></script>"""
             }
         }
@@ -189,6 +191,7 @@ internal object WebIslandPage {
                     "layout" to (if (grid != null) "'grid'" else "null"),
                     "slotFixed" to (grid?.heightCss != null).toString(),
                     "fillViewport" to fillViewport.toString(),
+                    "hasCardMod" to IslandScripts.of(ctx.resources).cardMod.toString(),
                     "cardModStyle" to (cardModFallback(ctx, config)?.let { JSONObject.quote(it) } ?: "null"),
                     "slotId" to JSONObject.quote(slotId),
                     "overflowJs" to ISLAND_OVERFLOW_JS,

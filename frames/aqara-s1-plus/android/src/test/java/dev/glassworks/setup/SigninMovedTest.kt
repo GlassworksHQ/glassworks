@@ -54,7 +54,7 @@ class SigninMovedTest {
     @Test fun signInSaysHomeAssistantMovedWithItsPhoneCode() {
         for (input in listOf(Input.TOUCH, Input.NONE)) {
             val t = texts(screen(input, signinMoved = true))
-            assertTrue("$input: $t", "Please sign in again" in t)
+            assertTrue("$input: $t", "Sign in again" in t)
             assertTrue("$input: $t", moved in t)
         }
     }

@@ -60,8 +60,8 @@
       "body": "Schließe ihn über Micro-USB an diesen Computer an. Glassworks muss dabei laufen."
     },
     "drivers": {
-      "win": "Klicke zuerst auf „Verbinden“ und suche nach Android. Fehlt der Eintrag oder lässt er sich nicht öffnen, weise der USB-ID 18d1:d00d einmalig mit Zadig den WinUSB-Treiber zu. Zieh dann das Kabel ab und steck es wieder ein.",
-      "linux": "Klicke zuerst auf „Verbinden“ und suche nach Android. Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für die USB-ID 18d1:d00d hinzu. Zieh dann das Kabel ab und steck es wieder ein."
+      "win": "Wenn Android nicht auftaucht oder sich nicht öffnen lässt, weise der USB-ID 18d1:d00d mit Zadig einmalig den WinUSB-Treiber zu, zieh dann den Mirror ab und steck ihn wieder ein.",
+      "linux": "Wenn Android nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für die USB-ID 18d1:d00d hinzu, zieh dann den Mirror ab und steck ihn wieder ein."
     },
     "words": {
       "firstStart.note": "Der Bildschirm bleibt schwarz, bis alles bereit ist. Das ist normal.",
@@ -86,16 +86,16 @@
       "adb.firstStart": "Der erste Start dauert ein paar Minuten, und der Bildschirm bleibt schwarz, bis alles bereit ist. Klicke jetzt auf „Verbinden“: Kiln wartet und macht von selbst weiter.",
       "done.noTouch": "Da der Mirror keinen Touchscreen hat, blende den anderen Launcher erneut aus oder schließe eine USB-Maus an, um Glassworks und dann „Immer“ zu wählen.",
       "done.noHomeFix": "Installiere über USB einen Build von Glassworks für Android 6.",
-      "error.noFill": "Ist das Schreiben bei einem Sparse-Chunk fehlgeschlagen, versuch unten den kompatiblen Schreibmodus. Er überträgt etwa 200 MB mehr und umgeht so Probleme älterer Bootloader.",
+      "error.noFill": "Falls das Schreiben mittendrin abgebrochen ist, probier den Kompatibilitätsmodus unten — er überträgt rund 200 MB mehr, um ältere Bootloader zu umgehen.",
       "keep.steps": "Schließe das Micro-USB-Kabel des Mirrors an diesen Computer an, während Glassworks läuft.",
       "community.ifVendor": "Läuft auf dem Mirror noch die Software von lululemon, lässt sich diese Originalsoftware danach nicht wiederherstellen.",
       "app.pick.release": "Kiln installiert das neueste Glassworks-Release über USB und legt es als einzigen Startbildschirm des Mirrors fest.",
       "app.pick.local": "Wähle den Legacy-Build von Glassworks für Android. Kiln legt ihn als einzigen Startbildschirm des Mirrors fest.",
-      "app.connectHelp": "Schließe den Mirror an diesen Computer an, klicke auf „Verbinden“ und wähle ihn in der Liste aus. Wähle dann mit einer USB-Maus auf dem Mirror **Zulassen**.",
+      "app.connectHelp": "Steck den Mirror an diesen Computer, klicke auf Verbinden und wähle ihn in der Liste. Wähle dann mit einer USB-Maus **Zulassen** auf dem Mirror.",
       "app.toImage": "Läuft auf dem Mirror noch die Software von lululemon?",
       "fastboot.notLetIn": "Der Mirror hat diesem Browser keine Verbindung erlaubt. Vielleicht läuft noch die Software von lululemon, oder Glassworks wurde aus einem anderen Browser installiert. Versetze ihn mit den Schritten oben in den Fastboot-Modus.",
       "inPlace.stage.lede": "Kiln behält das System von lululemon und ändert nur die Teile, die Glassworks braucht. Bevor sich daran etwas ändert, speicherst du einen Wiederherstellungspunkt, zu dem du zurückkehren kannst.",
-      "inPlace.receive.lede": "Der Mirror startet in einen kleinen Einrichtungshelfer neu. Android optimiert bei diesem Start seine Apps, deshalb dauert es 5–7 Minuten, bis sein WLAN erscheint, und der Bildschirm bleibt vielleicht schwarz. Lass ihn angeschlossen und die Rückwand weiter ab.",
+      "inPlace.receive.lede": "Der Mirror startet in einen kleinen Einrichtungshelfer neu. Android richtet beim ersten Start seine Apps ein, daher dauert es 5–7 Minuten, bis sein WLAN auftaucht, und der Bildschirm kann dunkel bleiben. Lass ihn eingesteckt und die Rückwand ab.",
       "inPlace.receive.waiting": "Warten, bis der Mirror seinen Einrichtungshelfer startet",
       "inPlace.receive.lan": "Kopieren über dein lokales Netzwerk",
       "inPlace.receive.ble": "Kopieren über Bluetooth. Das dauert etwa fünf Minuten, also lass diesen Computer in der Nähe des Mirrors.",
@@ -124,7 +124,7 @@
       },
       "unknown": {
         "word": "Nicht bestätigt",
-        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Mirror unter Einstellungen → Gerät."
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf dem Mirror unter Einstellungen → Gerät."
       }
     },
     "appRows": {

@@ -106,4 +106,19 @@ class ManageClientsTest {
         now += ApiIdempotency.TTL_MS + 1
         assertTrue(j2.lookup("client:abc", "req-1", fp1) is ApiIdempotency.Result.Miss)
     }
+
+    @Test fun loopbackAddressCheckAcceptsOnlyNumericLoopbackLiterals() {
+        assertTrue(ManageApi.isLoopbackAddress("127.0.0.1"))
+        assertTrue(ManageApi.isLoopbackAddress("127.0.1.1"))
+        assertTrue(ManageApi.isLoopbackAddress("::1"))
+        assertTrue(ManageApi.isLoopbackAddress("[::1]"))
+        assertTrue(ManageApi.isLoopbackAddress("0:0:0:0:0:0:0:1"))
+        assertFalse(ManageApi.isLoopbackAddress(null))
+        assertFalse(ManageApi.isLoopbackAddress(""))
+        assertFalse(ManageApi.isLoopbackAddress("localhost"))
+        assertFalse(ManageApi.isLoopbackAddress("abc:def"))
+        assertFalse(ManageApi.isLoopbackAddress("192.0.2.77"))
+        assertFalse(ManageApi.isLoopbackAddress("198.51.100.5"))
+        assertFalse(ManageApi.isLoopbackAddress("fd00::1"))
+    }
 }

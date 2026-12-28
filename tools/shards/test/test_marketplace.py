@@ -167,6 +167,13 @@ class PullRequests(unittest.TestCase):
         self.assertIn('only <id>.json', problems['x'])
         self.assertIn('not valid JSON', problems['broken'])
 
+    def test_combined_catalog_cap_matches_panel_limit(self):
+        (self.root / 'shards/catalog.json').write_text(
+            json.dumps({'shards': [{'id': f'o{i}', 'name': f'Official {i}'} for i in range(m.MAX_TOTAL)]}),
+        )
+        problems = m.run(self.root)[0]
+        self.assertIn('exceeds panel limit', problems['_catalog'])
+
 
 if __name__ == '__main__':
     unittest.main()

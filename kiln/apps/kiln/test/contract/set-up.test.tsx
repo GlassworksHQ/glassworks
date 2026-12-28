@@ -252,7 +252,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     Date.now = () => (t += 5000); // the minute passes in a few reads
     try { await s.homeAssistant(); } finally { Date.now = now; }
     expect(ends.done).toBe(false);
-    expect((ends.error as Error).message).toBe('Glassworks took longer than expected to restart. Click Try again to reconnect.');
+    expect((ends.error as Error).message).toBe('Glassworks is taking longer than usual to restart. Click Try again to reconnect.');
   });
 
   it('the Panes step: the app\'s cards, and Continue answers them with panes.set (issue 621)', async () => {
@@ -301,7 +301,7 @@ describe.each(ENGINE)('set-up on %s', (id) => {
     ];
     const text = screens.map((x) => { const r = render(x); const t = r.container.textContent ?? ''; r.unmount(); return t; }).join('\n');
     // an offer or an instruction to act on the panel itself, not a status that names it
-    const onPanel = /(do it|sign in|set up Wi-Fi) on the panel/;
+    const onPanel = /(do it|sign in|set up Wi-Fi) on the panel/i;
     if (touchOf(id)) expect(text).toMatch(onPanel);
     else expect(text).not.toMatch(onPanel);
   });
