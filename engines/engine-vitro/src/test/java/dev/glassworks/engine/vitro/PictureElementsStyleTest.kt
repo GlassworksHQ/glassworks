@@ -497,6 +497,21 @@ class PictureElementsStyleTest {
         assertNull("sized service-button ElementBox has no duplicate contentDescription", btnBox.contentDescription)
     }
 
+    private fun checkHalfOpacity(element: View) {
+        val floor = element.parent as ViewGroup
+        val image = android.graphics.Bitmap.createBitmap(floor.width, floor.height, android.graphics.Bitmap.Config.ARGB_8888)
+        val x = element.left + element.width / 2
+        val y = element.top + element.height / 2
+        fun draw(color: Int): Int {
+            element.foreground = android.graphics.drawable.ColorDrawable(color)
+            image.eraseColor(Color.BLACK)
+            floor.draw(android.graphics.Canvas(image))
+            return Color.red(image.getPixel(x, y))
+        }
+        assertEquals("group opacity is applied once", 128f, (draw(Color.WHITE) - draw(Color.BLACK)).toFloat(), 1f)
+        image.recycle()
+    }
+
     @Test
     fun translucentOversizedStateIconRecordsNewTint() {
         store.putLocal(EntityState("light.a", "off", emptyMap()))
@@ -504,7 +519,7 @@ class PictureElementsStyleTest {
         val icon = all(card).filterIsInstance<MdiIconView>().single()
         val halo = icon.parent as View
         assertTrue(icon.width > halo.width)
-        assertEquals(.5f, halo.alpha, .001f)
+        checkHalfOpacity(halo)
         var drawn: Int? = null
         icon.foreground = object : android.graphics.drawable.ColorDrawable() {
             override fun draw(canvas: android.graphics.Canvas) {
@@ -527,7 +542,7 @@ class PictureElementsStyleTest {
         val card = card("""{"type":"state-badge","entity":"sensor.t","name":null,"style":{"left":"50%","top":"50%","opacity":0.5}}""")
         val badge = all(card).filterIsInstance<PictureStateBadge>().single()
         assertTrue(badge.visualBottomPx > badge.height)
-        assertEquals(.5f, badge.alpha, .001f)
+        checkHalfOpacity(badge)
         var drawn: String? = null
         badge.foreground = object : android.graphics.drawable.ColorDrawable() {
             override fun draw(canvas: android.graphics.Canvas) {
