@@ -869,6 +869,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (live == null && untouched && css == activeCardCss) return
         val mod = ThemeResolver.parseCardMod(css, live ?: ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
+        val oldReach = hiddenByPagers?.let { shadowReachPx }
         activeCardMod = mod
         ctx.scope.setSurfaceInk(mod)
         activeCardCss = css
@@ -930,6 +931,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         if (borderless) dropBorder()
         // A templated style re-renders here: when it stops setting `box-shadow`, the theme's shadow comes back.
         updateShadow(theme, mod)
+        if (oldReach != null && shadowReachPx > oldReach) hiddenByPagers?.forEach { it.invalidate() }
         sharedSinceStyled = false
         styledBackground = background
         onCardModApplied(mod)

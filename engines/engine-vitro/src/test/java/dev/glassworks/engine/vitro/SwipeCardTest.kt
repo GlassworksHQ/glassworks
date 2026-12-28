@@ -843,6 +843,7 @@ class SwipeCardTest {
         activity.setContentView(pager, ViewGroup.LayoutParams(300, 100))
         idle(32)
         hardwareFrame(pager)
+        assertTrue("initial pager recording", recordings > 0)
         assertTrue(neighbor.paused && neighbor.shadowReachPx in 1..24)
         val before = recordings
         neighbor.applyStyleCss("ha-card { box-shadow: 0px 0px 24px 16px red; }")
