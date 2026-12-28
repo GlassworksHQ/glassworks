@@ -347,8 +347,10 @@ class BubbleCardView internal constructor(
         val border = look.border(containerSelectors, frame.border)
         val slider = if (buttonType == "slider" && eid != null) BubbleSlider(raw, eid, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C") else null
         val sliderFrame = slider?.let {
-            val innerCorner = (corner - (border?.widthPx(ctx.dp) ?: 0)).coerceAtLeast(0f)
-            BubbleSliderFrame(ctx, raw, it, palette, innerCorner, eid.orEmpty(), label = { cardLabel?.invoke() }, look = look)
+            // The .bubble-range-slider clips to its own radius (cards/button/styles.css:1), and
+            // .bubble-container clips again at the padding box. The two boxes share bounds.
+            val trackCorner = maxOf(radius, corner - (border?.widthPx(ctx.dp) ?: 0))
+            BubbleSliderFrame(ctx, raw, it, palette, trackCorner, eid.orEmpty(), label = { cardLabel?.invoke() }, look = look)
         }
         val container = sliderFrame ?: FrameLayout(ctx.context)
         val player = if (isMedia && eid != null) BubbleMediaPlayer(ctx, raw, eid, palette, large, pinned, showIcon, rowHeightVar ?: 56f, look) else null
