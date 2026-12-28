@@ -1,0 +1,84 @@
+{
+  "panel_health": {
+    "description": "Read compact panel health, status tiles, problem panes, software updates, offered official shards, and allowed actions.",
+    "params": {}
+  },
+  "panel_capabilities": {
+    "description": "Inspect panel metadata, caller authentication scopes, supported features, API operation matrix, panes, and installed or offered shards.",
+    "params": {}
+  },
+  "panel_diagnostics": {
+    "description": "Read redacted panel diagnostics including tiles, panes, recent logs, and structured shard diagnostics (pass shard='intercom' to inspect SIP registration and video pipeline).",
+    "params": {
+      "shard": "Optional shard id filter (for example 'intercom').",
+      "log_limit": "Maximum number of recent log entries to include (0 to 200).",
+      "log_level": "Minimum log severity filter: info, warning, or error.",
+      "log_source": "Optional log source filter (for example 'App', 'Manage', or 'Home Assistant').",
+      "log_q": "Optional case-insensitive substring search in log messages.",
+      "include_report": "Include the bounded redacted text diagnostics report when true."
+    }
+  },
+  "panel_logs": {
+    "description": "Read bounded, redacted panel log entries with optional severity, source, search query, and timestamp filters.",
+    "params": {
+      "level": "Minimum log severity: info, warning, or error.",
+      "source": "Optional log source filter.",
+      "q": "Optional case-insensitive substring filter.",
+      "limit": "Maximum entries to return (1 to 200).",
+      "since_ms": "Optional inclusive UTC epoch millisecond lower bound."
+    }
+  },
+  "panel_settings": {
+    "description": "List panel settings sections and items with current values, allowed options, and writability metadata. Never exposes passwords or PINs.",
+    "params": {
+      "section": "Optional section id filter (for example 'screen' or 'radio').",
+      "key": "Optional setting copy key or path filter."
+    }
+  },
+  "preview_setting_change": {
+    "description": "Validate and preview a setting change without mutating panel state. Reports current vs proposed values, restart impact, confirmation requirements, and local-only blocks.",
+    "params": {
+      "section": "Settings section id (for example 'screen').",
+      "key": "Stable setting key from panel_settings.",
+      "value": "Proposed setting value as a string (for example '60', 'on', 'off').",
+      "path": "Optional localized setting path when key is not supplied."
+    }
+  },
+  "apply_setting_change": {
+    "description": "Apply an allowed panel setting change with an Idempotency-Key. Pass an explicit idempotency_key for safe deduplication across retries. Surfaces confirmation_required or panel_step_required without auto-confirming; never modifies per-panel settings, relays, Wi-Fi, or credentials.",
+    "params": {
+      "section": "Settings section id (for example 'screen').",
+      "key": "Stable setting key from panel_settings.",
+      "value": "New setting value as a string.",
+      "idempotency_key": "Caller-supplied Idempotency-Key for safe retries across disconnects or restarts. If omitted, a fresh key is generated for this call.",
+      "answer": "Optional one-shot confirmation token returned by preview_setting_change or a prior confirmation_required error, only after explicit owner approval.",
+      "path": "Optional localized setting path when key is not supplied."
+    }
+  },
+  "run_panel_action": {
+    "description": "Run an allowed panel action such as reloading the dashboard, restarting the Glassworks app, rebooting when supported, or checking/installing app or frame updates. Never factory-resets the device or opens setup mode.",
+    "params": {
+      "action": "Action name to execute (for example 'reload', 'restart', 'reboot', 'update', 'install', or 'install-frame')."
+    }
+  },
+  "identify_panel": {
+    "description": "Briefly display the panel name on its screen so the owner can identify which physical panel it is.",
+    "params": {
+      "name": "Optional label to display on screen instead of the default panel name."
+    }
+  },
+  "install_official_shard": {
+    "description": "Install or update an official Glassworks catalog shard using the exact offer title and uses string reported by panel_health. Never installs third-party packages or removes shards.",
+    "params": {
+      "id": "Official shard id from the catalog.",
+      "offer": "Exact offer title (including version) returned by panel_health.",
+      "uses": "Exact uses string returned by panel_health."
+    }
+  },
+  "capture_screen": {
+    "description": "Capture a JPEG snapshot of the panel's current dashboard screen. Refuses private setup, settings, or QR screens.",
+    "params": {
+      "size": "Snapshot resolution: 'small' (default) or 'full'."
+    }
+  }
+}

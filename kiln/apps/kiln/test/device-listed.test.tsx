@@ -44,7 +44,7 @@ describe('the name in the browser\'s list', () => {
   it('the fastboot screen asks for the Mirror by it', async () => {
     await fastbootScreen(mirrorEntry);
     // the heads-up before the browser's list: the line to pick, as the list shows it
-    expect(document.querySelector('.ask')!.textContent).toContain('Pick Android, which is the Mirror, then click Connect.');
+    expect(document.querySelector('.ask')!.textContent).toContain('Pick Android (the Mirror), then click Connect.');
     expect(document.querySelector('.ask-row')!.textContent).toContain('Android');
   });
 

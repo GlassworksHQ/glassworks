@@ -1220,20 +1220,111 @@ class VitroEngineTest {
     }
 
     @Test
-    fun aDashboardOnAnotherOriginThatRefusesNoTokenHandsOffOnce() {
-        // A real Home Assistant refuses a connection with no token: the page hands off once, and never tries again.
+    fun aTestDashboardThatRefusesNoTokenGetsNoLoginPageAndNoSecondTry() {
+        // A real Home Assistant refuses a connection with no token. The test's isn't the panel's to sign in to.
+        refusesNoToken(openPage(dashboardOnAnotherOrigin()))
+    }
+
+    /** Set to a new address and not signed in there yet: no token goes to the old one, a test's dashboard there or not. */
+    @Test
+    fun aTestDashboardOnTheHomeAssistantThePanelMovedAwayFromGetsNoLoginPage() {
+        test = "$base/wall-test/living"
+        refusesNoToken(panel(saved = "$elsewhere/lovelace/0", signedIn = base))
+    }
+
+    private fun refusesNoToken(page: Page) {
         server.acceptedTokens = emptySet()
-        val page = openPage(dashboardOnAnotherOrigin())
         page.load("$base/wall-test/living")
-        awaitMain("sign-in handoff: ${server.describe()}") { host.locations.contains("$base/auth/authorize") }
+        awaitMain("refused: ${server.describe()}") { server.commands("auth").isNotEmpty() }
         // Past the hand-off's first retry wait (VitroSignIn): none comes for a Home Assistant that isn't the panel's.
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroSignIn.FIRST_RETRY_MS * 2))
-        Thread.sleep(200)
-        idle()
+        repeat(2) {
+            Thread.sleep(200)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(VitroSignIn.FIRST_RETRY_MS))
+        }
         assertEquals("one connection: ${server.describe()}", 1, server.connectUrls.size)
         assertEquals(listOf(""), server.commands("auth").map { it.optString("access_token") })
-        assertEquals(1, host.locations.count { it == "$base/auth/authorize" })
+        assertFalse("no login page: ${host.locations}", host.locations.any { it?.endsWith("/auth/authorize") == true })
         assertTrue(host.messages("ready").isEmpty())
+    }
+
+    // ---- who gets the panel's token while a test holds the screen (#4895)
+
+    private var test: String? = null
+
+    /** A panel with [saved] as its dashboard, signed in at [signedIn] or nowhere; the test hold's dashboard is [test]. */
+    private fun panel(saved: String?, signedIn: String?): Page {
+        settings = settings.copy(dashboard = saved)
+        server.acceptedTokens = setOf("", FakeHaServer.TOKEN)
+        return openPage(VitroEngine(
+            fallback = fallback,
+            settings = { settings },
+            enabled = { true },
+            tokenProvider = { _, done -> done(if (signedIn != null) HaToken.Ok(FakeHaServer.TOKEN) else HaToken.SignedOut("not signed in")) },
+            socketFactory = server::connect,
+            testDashboard = { test },
+            signedInBase = { signedIn },
+        ).also { engines += it })
+    }
+
+    /** [url] loads, or goes to the login page: the tokens that were sent for it. */
+    private fun Page.tokensFor(url: String): List<String> {
+        val (ready, sent, login) = Triple(host.messages("ready").size, server.commands("auth").size, "${url.removeSuffix("/wall-test/living")}/auth/authorize")
+        load(url)
+        awaitMain("ready or at the login page: ${host.locations}, ${server.describe()}") { host.messages("ready").size > ready || login in host.locations }
+        assertFalse("no login page: ${host.locations}", login in host.locations)
+        return server.commands("auth").drop(sent).map { it.optString("access_token") }
+    }
+
+    private val elsewhere = "http://192.0.2.20:8123"
+
+    @Test
+    fun aTestDashboardOnASignedOutPanelWithNoAddressLoadsWithoutAToken() {
+        test = "$base/wall-test/living"
+        for (blank in listOf(null, "")) assertEquals("saved: $blank", listOf(""), panel(saved = blank, signedIn = null).tokensFor(test!!))
+    }
+
+    @Test
+    fun aTestDashboardOnAPanelSignedInElsewhereWithNoAddressGetsNoToken() {
+        test = "$base/wall-test/living"
+        assertEquals(listOf(""), panel(saved = null, signedIn = elsewhere).tokensFor(test!!))
+    }
+
+    /** The legacy build has the test's dashboard as the panel's own while it lasts ([EngineSettings.dashboard]). */
+    @Test
+    fun aTestDashboardThatReadsAsTheSavedOneGetsNoTokenOnASignedOutPanel() {
+        test = "$base/wall-test/living"
+        assertEquals(listOf(""), panel(saved = test, signedIn = null).tokensFor(test!!))
+    }
+
+    @Test
+    fun aTestDashboardOnTheHomeAssistantThePanelIsSignedInToGetsItsToken() {
+        test = "$base/wall-test/living"
+        for (saved in listOf(null, "$base/lovelace/0")) assertEquals("saved: $saved", listOf(FakeHaServer.TOKEN), panel(saved, signedIn = base).tokensFor(test!!))
+    }
+
+    @Test
+    fun aDashboardOnAPanelWithNoAddressGetsTheTokenWithoutATest() {
+        assertEquals(listOf(FakeHaServer.TOKEN), panel(saved = null, signedIn = base).tokensFor("$base/wall-test/living"))
+    }
+
+    @Test
+    fun afterTheTestThePanelsOwnDashboardHasItsSignInAgain() {
+        test = "$elsewhere/wall-test/living"
+        val page = panel(saved = "$base/wall-test/living", signedIn = base)
+        assertEquals("the test's", listOf(""), page.tokensFor(test!!))
+        test = null
+        assertEquals("the panel's own", listOf(FakeHaServer.TOKEN), page.tokensFor("$base/wall-test/living"))
+    }
+
+    /** Signed out and with no address, the panel asks for a sign-in again once the test is over. */
+    @Test
+    fun afterTheTestASignedOutPanelGoesToItsLoginPageAgain() {
+        test = "$base/wall-test/living"
+        val page = panel(saved = null, signedIn = null)
+        assertEquals(listOf(""), page.tokensFor(test!!))
+        test = null
+        page.load("$elsewhere/wall-test/living")
+        awaitMain("its login page: ${host.locations}") { "$elsewhere/auth/authorize" in host.locations }
     }
 
     /**
@@ -1964,7 +2055,7 @@ class VitroEngineTest {
         // Normal resources keep their kind.
         assertTrue(html.contains("rel=\"stylesheet\" href="))
         assertTrue(html.contains("island.css"))
-        assertTrue(html.contains("<script type=\"module\" src="))
+        assertTrue(html.contains("<script type=\"module\" async src="))
         assertTrue(html.contains("acme-card.js"))
         assertTrue(html.contains("<script src="))
         assertTrue(html.contains("legacy.js"))
@@ -1978,7 +2069,7 @@ class VitroEngineTest {
             LovelaceResource("/local/a.css?v=1&b=\"x\"", "css"),
         )
         val html = WebIslandCardView.buildIslandHtml(cardContext(resources = resources), islandCard())
-        assertTrue(html.contains("<script type=\"module\" src=\"/local/custom-card.js\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"/local/custom-card.js\"></script>"))
         assertTrue(html.contains("<script src=\"/local/legacy.js\"></script>"))
         assertTrue(html.contains("href=\"/local/a.css?v=1&amp;b=&quot;x&quot;\""))
         assertFalse(html.contains("\\/local\\/"))
@@ -2004,8 +2095,8 @@ class VitroEngineTest {
         assertTrue(html.contains("<meta name=\"referrer\" content=\"same-origin\">"))
         assertTrue(html.contains("const VITRO_BASE = \"$cap\";"))
         // Card resources on Home Assistant: under the capability.
-        assertTrue(html.contains("<script type=\"module\" src=\"$cap/local/custom-card.js\"></script>"))
-        assertTrue(html.contains("<script type=\"module\" src=\"$cap/hacsfiles/acme/acme-card.js?hacstag=1\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"$cap/local/custom-card.js\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"$cap/hacsfiles/acme/acme-card.js?hacstag=1\"></script>"))
         assertTrue(html.contains("<script src=\"$cap/local/legacy.js\"></script>"))
         assertTrue(html.contains("<link rel=\"stylesheet\" href=\"$cap/local/island.css\">"))
         // On another site: as written (the capability never goes there).
@@ -2032,7 +2123,7 @@ class VitroEngineTest {
         // Without a server (tests, the page before it starts): the paths as they were.
         val plain = WebIslandCardView.buildIslandHtml(cardContext(resources = resources), islandCard())
         assertTrue(plain.contains("const VITRO_BASE = \"\";"))
-        assertTrue(plain.contains("<script type=\"module\" src=\"/local/custom-card.js\"></script>"))
+        assertTrue(plain.contains("<script type=\"module\" async src=\"/local/custom-card.js\"></script>"))
     }
 
     @Test

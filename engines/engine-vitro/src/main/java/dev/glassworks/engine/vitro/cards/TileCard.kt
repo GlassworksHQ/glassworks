@@ -261,8 +261,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         // The icon over the lines stands in the middle of the card, the lost px over and under it.
         if (verticalInfo && kotlin.math.abs(grownPx) > 1) mushroomColumn?.offsetTopAndBottom(grownPx / 2)
         if (!verticalInfo) tileContainer?.let {
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
-            dev.glassworks.engine.vitro.ui.ExactOrigin.alignTileText(this, cardTheme.cardBorderWidthDp, 10f, titleView, stateView)
+            val delta = dev.glassworks.engine.vitro.ui.ExactOrigin.alignTile(this, it, cardTheme.cardBorderWidthDp, 10f)
+            val over = containerMarginPx
+            val near = kotlin.math.floor(over + 0.5f).toInt()
+            val far = -kotlin.math.floor(-over + 0.5f).toInt()
+            val base = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
+            (titleView.parent as TileLabelColumn).startOffsetPx = dev.glassworks.engine.vitro.ui.ExactOrigin.of(this) + base - delta
         }
         layOutFromOriginY()
         spillIcon()
@@ -357,10 +361,8 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
             tileContainer?.let { column ->
                 // Keep the whole text run at the CSS start edge. The feature track snaps to the
                 // view, but the handle inside it snaps independently from the original edges.
-                if (!verticalInfo) {
-                    val start = if (dev.glassworks.engine.vitro.ui.pageRtl(this)) far - over else over - near
-                    (titleView.parent as TileLabelColumn).startOffsetPx = start
-                    if (minContentPx > 0 && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) giveLinesExactRoom(MeasureSpec.getSize(widthMeasureSpec))
+                if (!verticalInfo && minContentPx > 0 && MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.EXACTLY) {
+                    giveLinesExactRoom(MeasureSpec.getSize(widthMeasureSpec))
                 }
                 for (i in 1 until column.childCount) {
                     val slider = column.getChildAt(i) as? HaHorizontalSliderView ?: continue

@@ -3,7 +3,7 @@
 // style Vitro doesn't draw goes to a web island; the rest is drawn natively. Dashboard templates
 // (`button_card_templates`) are merged first, as button-card merges them.
 import manifest from "../../public/vitro-compat.json";
-import { stripCssComments } from "./vitroCss";
+import { hasCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
 
 type Obj = Record<string, unknown>;
@@ -145,7 +145,7 @@ function problem(part: string, name: string, value: string): string | null {
   const allowed = STYLE_PROPS[part];
   if (!allowed) return `the \`${part}\` style part`;
   if (!allowed.includes(n)) return `\`${n}\``;
-  if (v.includes("var(")) return null;
+  if (hasCssVar(value)) return null;
   const bad = (() => {
     switch (n) {
       case "border":

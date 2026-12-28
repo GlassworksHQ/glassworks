@@ -29,6 +29,7 @@ import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.theme.CardModUnset
 import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.DragControl
@@ -153,6 +154,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         if (eid != null) surface.follow(eid) { s -> render(s) } else render(null)
         // card_mod on ha-card, under the card's own inline styles.
         surface.applyCardMod(config)
+        ctx.onColors(surface) { render(lastRender) }
     }
 
     /** CSS px to device px, rounded (the browser lays out in fractions; truncating loses a pixel per box). */
@@ -191,7 +193,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         for (d in cardDecls.values) if (d.name.startsWith("--")) cardVars[d.name.removePrefix("--")] = ThemeResolver.resolveValue(d.value, vars, 0)
 
         val color = mainColor(s, configState, cardVars)
-        val colorInt = resolveColor(color, cardVars) ?: ctx.theme.primaryTextColor
+        val colorInt = resolveColor(color, cardVars) ?: ctx.primaryInk
         var fontColor: Int? = null
         val cardCss = StringBuilder()
         // The theme's ha-card variables a card overrides (`--ha-card-background: transparent`).
@@ -212,13 +214,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             "border-color", "border-radius", "box-shadow", "opacity")
         // button-card sets these on `ha-card` itself (`styleMap`): one whose variable the page doesn't have is `unset` there too (#4293).
         val asWritten = cardDecls.values.joinToString(";") { it.value }
-        val page = if ("var(" !in asWritten) cardVars else {
-            val base = CssVariables.page(cardVars, ctx.theme)
-            if (ctx.cardVars.isEmpty() || ctx.cardVars.values.none { it.equals("initial", true) }) base else {
-                val masked = ctx.cardVars.filter { (k, v) -> v.equals("initial", true) && k !in cardVars }
-                if (masked.isEmpty()) base else CssVariables(base, masked)
-            }
-        }
+        val page = if (!CssVarCalls.contains(asWritten)) cardVars else buttonCardPageVars(ctx, cardVars)
         for (d in cardDecls.values) {
             val n = d.name.lowercase(Locale.ROOT)
             if (n !in surfaceProps) continue
@@ -248,7 +244,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         // Typography the card's texts inherit.
         val cardStyle = TextStyle(
-            color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.theme.primaryTextColor,
+            color = cardDecls["color"]?.let { resolveColor(it.value, cardVars) } ?: fontColor ?: ctx.cardInk,
             sizePx = cardDecls["font-size"]?.let { fontSize(it.value, BASE_FONT_PX, cardVars) } ?: BASE_FONT_PX,
             weight = cardDecls["font-weight"]?.let { weight(it.value, 400) } ?: 400,
             italic = cardDecls["font-style"]?.value?.trim() == "italic" || cardDecls["font-style"]?.value?.trim() == "oblique",
@@ -602,7 +598,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private fun vars(s: EntityState?): Map<String, String> {
         val out = LinkedHashMap<String, String>(ButtonCardColors.HA_GLOBALS)
         out.putAll(ctx.theme.vars)
-        for ((k, v) in ctx.cardVars) if (v.equals("initial", true)) out.remove(k) else out[k] = v
+        applyButtonCardVars(ctx, out)
         // button-card's `:host { --state-inactive-color: var(--state-icon-color) }`.
         out["state-inactive-color"] = out["state-icon-color"] ?: "#44739e"
         if (s != null && s.domain == "light") {
@@ -842,6 +838,16 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         fun load(url: String, done: (Bitmap?) -> Unit) = ctx.loadImage(url, this, done = done)
 
+        private fun combinedCss(): String = listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n")
+
+        private fun liveVars(): CssVariables? = ctx.scope.colors?.let { if (ctx.scope.ownColors) it.surrounding() else it.current() }
+
+        override fun withOwnCss(style: String?): String? {
+            val prev = cardModCss
+            cardModCss = style.orEmpty()
+            return if (style == null && prev.isEmpty()) null else combinedCss()
+        }
+
         fun setOwnCss(css: String) {
             if (css == ownCss && rendered && applying) return
             ownCss = css
@@ -856,7 +862,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             applying = true
             picture.takeOff()
             try {
-                blinks.beside(this) { applyStyleCss(listOf(cardModCss, ownCss).filter { it.isNotBlank() }.joinToString("\n")) }
+                blinks.beside(this) { applyStyleCss(combinedCss(), liveVars()) }
             } finally {
                 applying = false
             }
@@ -867,7 +873,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
 
         override fun onCardModApplied(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
             if (applying) return
-            cardModCss = activeCardCss.orEmpty()
             applyBoth()
         }
 

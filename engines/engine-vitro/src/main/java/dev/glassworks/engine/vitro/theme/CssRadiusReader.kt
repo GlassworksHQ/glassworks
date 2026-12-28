@@ -33,7 +33,7 @@ internal class CssRadiusReader(value: String, private val em: Float) {
     /** Its one to four values, each in px or `%`; null when it's invalid. */
     fun read(): List<CssLength.Value>? {
         // A name nothing sets: the property is as if it weren't there.
-        if ("var(" in css) return onlyTheBrowser()
+        if (CssVarCalls.contains(css)) return onlyTheBrowser()
         val out = values()
         // No theme nests its functions this deep.
         return if (tooDeep) onlyTheBrowser() else out

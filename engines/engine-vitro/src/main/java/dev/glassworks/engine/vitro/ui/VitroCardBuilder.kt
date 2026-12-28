@@ -255,6 +255,9 @@ internal fun VitroView.makeCard(
         // the font in force outside the card.
         val family = VitroFonts.declaredFamily(overrideTheme) ?: VitroFonts.familyOf(parentCtx.context)
         VitroCardContext(parentCtx.session, parentCtx.scope.withCardTheme(overrideTheme).withFontFamily(family))
+    } else if (parentCtx.scope.surface.isSet) {
+        // A child card has its own ha-card and never inherits its parent card's SurfaceInk.
+        VitroCardContext(parentCtx.session, parentCtx.scope.forChild(parentCtx.cardVars, parentCtx.cardLayout))
     } else {
         parentCtx
     }
@@ -263,43 +266,53 @@ internal fun VitroView.makeCard(
     val outerVars = themedCtx.cardVars
     // With nothing inherited, the theme's own map: the same scope, and the parse is shared with the card's surface.
     val stackMod = cardModAround(card, themedCtx.theme, themedCtx.styleVars(), ignoreStackCardMod)
-    // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
-    val fontCtx = stackMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
-    // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
-    val set = if (parentCtx.cardLayout == PANEL_LAYOUT && stackMod.declarations.isNotEmpty()) stackMod.declarations - CardShape.RESTORED else stackMod.declarations
     // Corners a template still has to say aren't set yet ([takeCorners]), and the card's own answers need a scope of its own.
     val style = ThemeResolver.cardModStyleString(card.raw.optJSONObject("card_mod"))
     val waits = CardCorners.waits(style)
     val template = style?.takeIf { ("{{" in it || "{%" in it) && cardModReaches(card, ignoreStackCardMod) }
+    // An unanswered Jinja style hasn't run in Home Assistant yet: only the theme's card-mod-card declarations apply before it answers.
+    val staticMod = if (template == null) stackMod else {
+        ThemeResolver.cardStyleForLayout(card.raw, themedCtx.styleVars(), themedCtx.theme, css = null)
+    }
+    // `font-family` on the card: every text inside it, the cards it stacks included, inherits it (as from ha-card).
+    val fontCtx = staticMod.fontFamily?.let(themedCtx::withFontFamily) ?: themedCtx
+    // A stack that is a panel view's one card gives its cards the view's shape back, whatever it sets itself.
+    val set = if (parentCtx.cardLayout == PANEL_LAYOUT && staticMod.declarations.isNotEmpty()) staticMod.declarations - CardShape.RESTORED else staticMod.declarations
+    val settledCss = if (template == null) style else null
     val own = if (CardCorners.NAMES.none { it in set }) set else {
-        set - (CardCorners.NAMES - CardShape.settled(set, CardCorners.NAMES) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) }.keys)
+        set - (CardCorners.NAMES - CardShape.settled(set, CardCorners.NAMES) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), settledCss) }.keys)
     }
     val scope = if (own.isEmpty()) outerVars else outerVars + own
     // The card's own scope: the custom properties in force for it and its `layout`, fixed for as long as the card
     // lives (a getter that reads them after the build sees what the build did). Shared when nothing changes.
     val wrapper = card.type == "custom:stack-in-card" || card.type == "custom:vertical-stack-in-card" || card.type == "custom:mod-card"
-    val ctx = if (!wrapper && template == null && !waits && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
+    val hasHaCard = card.type != "vertical-stack" && card.type != "horizontal-stack" && card.type != "grid"
+    val setsColor = hasHaCard && (staticMod.textColor != null || staticMod.textColorInherits)
+    val ctx = if (!wrapper && !setsColor && template == null && !waits && !fontCtx.scope.ownColors && fontCtx.scope.cardVars === scope && fontCtx.scope.cardLayout == layout) {
         fontCtx
     } else {
         val child = fontCtx.scope.forChild(scope, layout).let { if (layout == "grid" && EntitiesScroll.fixedRows(card)) it.inFixedSlot() else it }
-        val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars()) })
+        val theme = child.theme.withCardShape(CardShape.settled(own) { ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), settledCss) })
         VitroCardContext(fontCtx.session, if (theme === child.theme) child else child.withTheme(theme)).also {
             val inherited = fontCtx.scope.colors
             if (template != null || inherited != null && own.isNotEmpty()) {
                 val parent = inherited ?: outerVars.takeIf { vars -> vars.isNotEmpty() }?.let { vars -> LiveColors(null, vars, fontCtx.theme) }
-                it.scope.colors = LiveColors(parent, if (template == null) stackMod.rawCustomProperties else emptyMap(), fontCtx.theme)
+                it.scope.colors = LiveColors(parent, staticMod.rawCustomProperties, fontCtx.theme)
+                it.scope.ownColors = true
             }
             it.scope.corners.templated = waits
             it.scope.corners.inherit(fontCtx.scope, scope)
         }
     }
+    if (wrapper || setsColor) {
+        val liveMod = themedCtx.scope.colors?.let { live ->
+            ThemeResolver.cardStyleForLayout(card.raw, live.current(), themedCtx.theme, settledCss)
+        } ?: staticMod
+        ctx.scope.setSurfaceInk(liveMod)
+    }
     // Children built later (a refresh, a filter that changes) are built in this card's scope.
     // Unlike a plain stack, these wrappers put an ha-card between the view and the child.
     val insideCard = if (wrapper) {
-        ctx.scope.surfaceColor = if (template == null) stackMod.textColor else {
-            ThemeResolver.cardStyle(card.raw, themedCtx.styleVars(), null)
-                ?.let { ThemeResolver.parseCardMod(it, themedCtx.styleVars(), themedCtx.theme).textColor }
-        }
         val child = ctx.scope.withTheme(ctx.theme)
         child.hostInk = { ctx.scope.surfaceColor ?: ctx.primaryInk }
         VitroCardContext(ctx.session, child)
@@ -314,7 +327,7 @@ internal fun VitroView.makeCard(
     buildFrames.set(inside)
     val built = try {
         buildCardWithVars(card, ctx, fillViewport, childBuilder, stackMod, islandGrid).also { view ->
-            if (template != null && (card.type == "vertical-stack" || card.type == "horizontal-stack" || card.type == "grid")) {
+            if (template != null && ctx.scope.colors?.subscribed == false && view is android.view.ViewGroup) {
                 ctx.followStack(view, card, template)
             }
         }

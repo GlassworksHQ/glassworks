@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.assist
 
 import android.app.Application
@@ -27,14 +31,16 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** #4655: what a pane shows is prepared ahead only while the pane, and the look that shows it, are on, and at once when they're turned on. */
+/**
+ * Only the critical alert's orb prebakes at startup (while Notifications are on). Assist and finished timers use the
+ * shared [dev.glassworks.ui.OverlayStage] lamp, which bakes on demand and holds zero bytes while idle.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23, 34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class PrebakeTest {
     private val app = RuntimeEnvironment.getApplication()
     private val kiosk = KioskPrefs(app)
     private val file: SharedPreferences = app.getSharedPreferences("pane", Context.MODE_PRIVATE)
-    private val assist = AssistDefinition(file).switch
     private val root = Mockup.show(FrameLayout(Mockup.activity()))
 
     @After fun tearDown() = Bakery.forget()
@@ -47,103 +53,13 @@ class PrebakeTest {
 
     private fun set(key: String, on: Boolean) = file.edit().putBoolean(key, on).apply().also { idle(1) }
 
-    private fun voice(on: Boolean = true, overlay: Boolean = true, look: String = KioskPrefs.ASSIST_ORB): VoiceOverlay {
-        file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, on).putBoolean("voice_overlay", overlay).apply()
-        kiosk.assistLook = look
-        return shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }.also { idle(5_000) }
-    }
-
-    @Test fun theVoiceOrbOnlyWhereARunWouldShowIt() {
-        assertTrue("voice on, with the orb", baked(voice()))
-        assertFalse("voice off", baked(voice(on = false)))
-        assertFalse("its overlay off", baked(voice(overlay = false)))
-        assertFalse("the edge glow, the look a new panel has", baked(voice(look = KioskPrefs.ASSIST_GLOW)))
-    }
-
-    @Test fun turningItOnPreparesTheVoiceOrbAtOnce() {
-        val off = voice(on = false)
-        set(VoicePrefs.KEY_ENABLED, true)
-        assertTrue("voice on", baked(off))
-        root.removeAllViews()
-        val hidden = voice(overlay = false)
-        set("voice_overlay", true)
-        assertTrue("its overlay on", baked(hidden))
-        root.removeAllViews()
-        val glow = voice(look = KioskPrefs.ASSIST_GLOW)
-        kiosk.assistLook = KioskPrefs.ASSIST_ORB
-        idle(1)
-        assertTrue("the orb picked", baked(glow))
-    }
-
-    /** Unprepared or not, a run draws its orb: as before, on demand. */
-    @Test fun aRunStillBakesWhatWasntPrepared() {
-        val v = voice(on = false)
-        v.update(VoiceUi("idle").on(dev.glassworks.voice.VoiceEvent.WakeDetected), enabled = true)
-        assertTrue(baked(v))
-    }
-
-    @Test fun aSwitchDuringTheStartWaitsForItsTurn() {
-        file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, false).apply()
-        kiosk.assistLook = KioskPrefs.ASSIST_ORB
-        val v = shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }
-        idle(500)
-        set(VoicePrefs.KEY_ENABLED, true)
-        assertFalse("the backdrop goes first", baked(v))
-        idle(1_500)
-        assertTrue(baked(v))
-        val gone = shown(VoiceOverlay(root.context)).apply { prepareWith(assist) }
-        root.removeView(gone)
+    @Test fun assistAndTimersHoldZeroLampBytesWhileIdle() {
+        val voice = shown(VoiceOverlay(root.context))
+        val timers = shown(TimerOverlay(root.context))
+        val done = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<TimerDoneView>().single()
         idle(5_000)
-        assertFalse("none for one that's gone", baked(gone))
-    }
-
-    @Test fun theTimersOrbOnlyWithVoiceAndTheOrbLook() {
-        fun timers(on: Boolean, look: String): TimerDoneView {
-            root.removeAllViews()
-            file.edit().clear().putBoolean(VoicePrefs.KEY_ENABLED, on).apply()
-            kiosk.assistLook = look
-            val o = shown(TimerOverlay(root.context)).apply { prepareWith(assist) }
-            idle(5_000)
-            return (0 until o.childCount).map(o::getChildAt).filterIsInstance<TimerDoneView>().single()
-        }
-        assertTrue(baked(timers(true, KioskPrefs.ASSIST_ORB)))
-        assertFalse("the edge glow", baked(timers(true, KioskPrefs.ASSIST_GLOW)))
-        val off = timers(false, KioskPrefs.ASSIST_ORB)
-        assertFalse("Assist sets every timer: none without voice", baked(off))
-        set(VoicePrefs.KEY_ENABLED, true)
-        assertTrue("voice on", baked(off))
-        val glow = timers(true, KioskPrefs.ASSIST_GLOW)
-        kiosk.assistLook = KioskPrefs.ASSIST_ORB
-        idle(1)
-        assertTrue("the orb picked", baked(glow))
-    }
-
-    @Test fun aThemeChangeDoesNotPrepareOrbsForVoiceOnceOff() {
-        kiosk.overlayTheme = "aurora/dark"
-        val v = voice()
-        val o = shown(TimerOverlay(root.context)).apply { prepareWith(assist) }
-        val done = (0 until o.childCount).map(o::getChildAt).filterIsInstance<TimerDoneView>().single()
-        idle(5_000)
-        assertTrue(baked(v) && baked(done))
-        set(VoicePrefs.KEY_ENABLED, false)
-        kiosk.overlayTheme = "dusk/light"
-        idle(1)
-        assertEquals(listOf(false, false), listOf(baked(v), baked(done)))
-        set(VoicePrefs.KEY_ENABLED, true)
-        assertTrue(baked(v) && baked(done))
-    }
-
-    @Test fun aThemeChangeAfterPickingGlowLeavesTheVoiceOrbForLater() {
-        kiosk.overlayTheme = "aurora/dark"
-        val v = voice()
-        assertTrue(baked(v))
-        kiosk.assistLook = KioskPrefs.ASSIST_GLOW
-        kiosk.overlayTheme = "dusk/light"
-        idle(1)
-        assertFalse(baked(v))
-        kiosk.assistLook = KioskPrefs.ASSIST_ORB
-        idle(1)
-        assertTrue(baked(v))
+        assertEquals("Assist holds zero lamp bytes at startup", 0, voice.lampBytes)
+        assertEquals("TimerDone holds zero lamp bytes at startup", 0, done.lampBytes)
     }
 
     @Test fun aThemeChangeAfterTurningOffNotificationsLeavesTheOrbForAnAlert() {

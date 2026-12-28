@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.animation.ValueAnimator
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -261,8 +262,8 @@ internal class HaSwitchView(
     private fun castShadows(): List<Cast> {
         val r = thumbCss / 2f
         val css = ctx.cssVar(SHADOW)
-        val own = css?.takeUnless { "var(" in it }?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor, em = Float.NaN) }
-        if (own == null && css != null && "var(" !in css) UnreadCss.note(SHADOW, css)
+        val own = css?.takeUnless(CssVarCalls::contains)?.let { BoxShadows.parse(it, ctx.theme.primaryTextColor, em = Float.NaN) }
+        if (own == null && css != null && !CssVarCalls.contains(css)) UnreadCss.note(SHADOW, css)
         if (own != null) return own.asReversed().map { Cast(it.dx, it.dy, (r + it.spread).coerceAtLeast(0f), it.blur / 2f, it.color, Color.alpha(it.color) / 255f, ctx.dp) }
         return (if (ctx.theme.dark) SHADOW_DARK else SHADOW_LIGHT).map { (blur, alpha) -> Cast(0f, 1f, r, blur / 2f, Color.BLACK, alpha, ctx.dp) }
     }

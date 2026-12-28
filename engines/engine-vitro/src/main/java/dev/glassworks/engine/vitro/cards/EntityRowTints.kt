@@ -50,15 +50,15 @@ internal fun VitroCardContext.followRowField(value: TextView, arrow: MdiIconView
 }
 
 internal inline fun VitroCardContext.followRow(row: EntityRowView, paint: TextPaint, crossinline tint: () -> Int) = onColors(row) {
-    paint.color = primaryInk
+    paint.color = cardInk
     row.recolor(paint.color, tint())
 }
 
 internal inline fun VitroCardContext.followRow(
     row: View, name: TextView, value: TextView?, secondary: TextView?, icon: MdiIconView, crossinline tint: () -> Int,
 ) = onColors(row) {
-    name.setTextColor(primaryInk)
-    if ((value as? GeckoUnderlineText)?.underlineAll != true) value?.setTextColor(primaryInk)
+    name.setTextColor(cardInk)
+    if ((value as? GeckoUnderlineText)?.underlineAll != true) value?.setTextColor(cardInk)
     secondary?.setTextColor(secondaryInk)
     icon.tintColor = tint()
 }

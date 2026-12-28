@@ -144,6 +144,12 @@ interface Page {
      */
     fun restart()
 
+    /** The panel signed out of Home Assistant: drop the live session, views, overlays and back history at once. */
+    fun onSignedOut() {}
+
+    /** The panel's sign-in changed (e.g. replaced via Manage): if this page holds an older sign-in, drop it at once. */
+    fun onSignInChanged() {}
+
     /** Sends [message] to every connected [PagePort]. A port that fails is skipped. */
     fun post(message: JSONObject)
 

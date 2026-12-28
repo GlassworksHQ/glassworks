@@ -17,6 +17,7 @@ at-rules, border images and animations only. The site checker and panel report c
 import argparse
 import json
 import math
+import os
 import re
 import string
 import sys
@@ -112,6 +113,7 @@ NATIVE_HACS_TYPES = {
     "custom:bubble-card",
     "custom:mini-graph-card",
     "custom:clock-weather-card",
+    "custom:horizon-card",
     "custom:modern-circular-gauge",
     "custom:bar-card",
     "custom:mushroom-media-player-card",
@@ -136,12 +138,18 @@ NATIVE_HACS_TYPES = {
 }
 
 # What each native card draws exactly as HA does: the engine's declaration, which NativeOptions.kt documents.
-NATIVE_OPTIONS_FILE = (Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json")
+_COMPAT_DIR = Path(os.environ["GLASSWORKS_VITRO_COMPAT_DIR"]) if os.environ.get("GLASSWORKS_VITRO_COMPAT_DIR") else None
+NATIVE_OPTIONS_FILE = (
+    (_COMPAT_DIR / "native-options.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"
+)
 NATIVE_OPTIONS = json.loads(NATIVE_OPTIONS_FILE.read_text(encoding="utf-8"))
 # What HA's code reads from each built-in card's config and a view's: a key HA never reads passes, as HA ignores it.
-HA_READS = json.loads((Path(__file__).resolve().parents[4]
-                       / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json").read_text(encoding="utf-8"))
+HA_READS_FILE = (
+    (_COMPAT_DIR / "ha-reads.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/ha-reads.json"
+)
+HA_READS = json.loads(HA_READS_FILE.read_text(encoding="utf-8"))
 
 # Values a reason may name: a key, a type, an enum value. Never a path, a URL or an entity id.
 SAFE = re.compile(r"^[A-Za-z0-9_:+\-]{1,48}$")
@@ -1843,7 +1851,11 @@ def css_parts(css: str, delimiters: str = "{};"):
 
 # The site tests verify this manifest against VitroSupport.kt. A mod-card draws side
 # borders, has no Markdown cascade and only takes card fonts if listed in fontSizeTypes.
-COMPAT = json.loads((Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json").read_text(encoding="utf-8"))
+COMPAT_FILE = (
+    (_COMPAT_DIR / "vitro-compat.json") if _COMPAT_DIR
+    else Path(__file__).resolve().parents[4] / "site/public/vitro-compat.json"
+)
+COMPAT = json.loads(COMPAT_FILE.read_text(encoding="utf-8"))
 MOD_PROPERTIES = set(COMPAT["cardProperties"]) | set(COMPAT["cardSideBorderProperties"])
 if "custom:mod-card" in COMPAT["fontSizeTypes"]:
     MOD_PROPERTIES.update(COMPAT["cardFontProperties"])
@@ -2237,7 +2249,8 @@ def unsupported_sheet(css, card_type: str, own: bool, classes=frozenset(), has_f
                     return True
             elif (prop == "animation" and value != "none" or prop == "border-image" or unread_side_border(prop, value)
                   or prop.startswith(("border-image-", "animation-"))
-                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)):
+                  or (prop == "font-weight" and own and card_type == "custom:mushroom-template-card" and has_features)
+                  or (card_type == "custom:horizon-card" and prop.startswith("--hc-"))):
                 return True
     return mod and unsupported_mod_placement(placement)
 

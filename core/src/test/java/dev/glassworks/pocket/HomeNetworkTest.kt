@@ -7,6 +7,7 @@ package dev.glassworks.pocket
 import android.app.Application
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.NetworkInfo
 import java.net.InetAddress
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -19,7 +20,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowNetworkInfo
 
 /** What the app takes for a network, and by what it knows one again. */
 @RunWith(RobolectricTestRunner::class)
@@ -74,10 +77,40 @@ class HomeNetworkTest {
         assertFalse(via(all, tail.copy(through = false)).carries("100.64.0.1"))
         assertTrue(via(tail.copy(through = false), HomeNetwork.Route("100.64.0.0", 16)).carries("100.64.0.1"))
         assertFalse("a name", via(all).carries("harbour.example"))
+        assertFalse("ambiguous literal", via(all).carries("192.0.2.010"))
+        assertFalse("conflicting routes", via(all, all.copy(through = false)).carries("192.0.2.10"))
         assertFalse("off", via(all).copy(vpn = false).carries("100.64.0.1"))
     }
 
     private val app = RuntimeEnvironment.getApplication()
+
+    @Suppress("DEPRECATION")
+    @Test fun neitherOfTwoWifisUnderTheVpnIdentifiesTheHouse() {
+        val cm = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        val wifi = ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, NetworkInfo.State.CONNECTED)
+        fun add(id: Int, vpn: Boolean = false): android.net.Network {
+            val network = ShadowNetwork.newInstance(id)
+            cm.addNetwork(network, wifi)
+            cm.setNetworkCapabilities(network, ShadowNetworkCapabilities.newInstance().also {
+                shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                if (vpn) shadowOf(it).addTransportType(NetworkCapabilities.TRANSPORT_VPN)
+            })
+            return network
+        }
+        val active = add(1, vpn = true)
+        cm.setActiveNetworkInfo(wifi)
+        add(3)
+        val one = HomeNetwork.now(app)
+        assertTrue(one.vpn && one.local)
+        assertEquals(active, one.active)
+        add(4)
+        val both = HomeNetwork.now(app)
+        assertTrue(both.vpn)
+        assertEquals(one.active, both.active)
+        assertFalse(both.local)
+        assertNull(both.look)
+        assertNotEquals(one.which, both.which)
+    }
 
     /** What Android says of the network that's in use. */
     private fun on(vararg transports: Int, portal: Boolean = false): HomeNetwork {

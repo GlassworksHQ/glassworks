@@ -28,20 +28,11 @@ data class Stretch(val side: Side?, val from: Float = 0f, val to: Float = 1f) {
 }
 
 /**
- * How much a light matters (the edge-light rules, rule 1), most first. Spark isn't here: it keeps its own overlay, and
- * [EdgeLights] yields every light to it while it shows.
+ * How much a light matters (the edge-light rules, rule 1), most first. Assist and finished timers keep their own
+ * full-screen stage, and [EdgeLights] yields every edge light while either shows.
  */
 enum class Rank {
-    /** Timer done: the whole perimeter until it's dismissed. */
-    TIMER_DONE,
-
-    /** A timer's last 10 s. */
-    TIMER_HOT,
-
-    /** A timer counting down, running or paused. */
-    TIMER,
-
-    /** The audio halo. */
+    /** The audio halo (music or video). */
     HALO,
 }
 

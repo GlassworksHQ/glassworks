@@ -405,4 +405,58 @@ class ClarityCamerasTest {
         assertEquals(3, w.getInt("found"))
         assertTrue(cams.allPlaying(VIEW, names, WEB_RTC, 1000.0))
     }
+
+    @Test
+    fun allActiveSinceRequiresAnOpenStreamWithAFrameAtOrAfterSince() {
+        val names = listOf("camera.clarity_cam_0", "camera.clarity_cam_1")
+        val a = open(names[0], WEB_RTC, 1100.0)
+        val b = open(names[1], WEB_RTC, 1100.0)
+        play(a, 1500.0, 5000.0)
+        play(b, 1500.0, 5000.0)
+        // Camera 1 rested and closed before repositioning at 20 s; camera 0 stayed open with rendering off.
+        t = 12_000.0
+        b.close()
+        t = 20_000.0
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Camera 0 draws a fresh frame once back on screen, but camera 1 has only reopened with no frame yet.
+        val b2 = open(names[1], WEB_RTC, 20_100.0)
+        t = 20_150.0
+        inner(a).listener!!.onFrameRendered()
+        assertFalse(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+        // Once camera 1's woken stream renders its first frame, both are active since 20 s.
+        t = 20_600.0
+        inner(b2).listener!!.onFirstFrame(500)
+        assertTrue(cams.allActiveSince(VIEW, names, WEB_RTC, 1000.0, 20_000.0))
+    }
+
+    @Test
+    fun deferredCameraGradesFirstFrameFromWakeScrollAndReportsFromNavSeparately() {
+        val names = listOf("camera.clarity_cam_0", "camera.clarity_cam_1", "camera.clarity_cam_2")
+        // Cam 0 opened at nav; Cam 1 woken by positionLive at 10_000; Cam 2 woken by cameraWindow scroll at 22_000.
+        val c0 = open(names[0], WEB_RTC, 1100.0)
+        play(c0, 1500.0, 35_000.0)
+        val c1 = open(names[1], WEB_RTC, 10_050.0)
+        play(c1, 10_400.0, 35_000.0)
+        val c2 = open(names[2], WEB_RTC, 22_050.0)
+        play(c2, 22_450.0, 35_000.0)
+
+        val w = cams.window(
+            VIEW, names, 3, WEB_RTC, nav = 1000.0, t0 = 23_000.0, t1 = 33_000.0, fps = 15.0,
+            deferred = setOf(names[1], names[2]), scrollAts = listOf(10_000.0, 22_000.0),
+        )
+        val s0 = stream(w, 0)
+        val s1 = stream(w, 1)
+        val s2 = stream(w, 2)
+        assertEquals(500.0, s0.getDouble("first_frame_ms"), 0.01)
+        assertFalse(s0.optBoolean("deferred", false))
+        assertFalse(s0.has("first_frame_from_nav_ms"))
+
+        assertEquals(400.0, s1.getDouble("first_frame_ms"), 0.01)
+        assertTrue(s1.getBoolean("deferred"))
+        assertEquals(9_400.0, s1.getDouble("first_frame_from_nav_ms"), 0.01)
+
+        assertEquals(450.0, s2.getDouble("first_frame_ms"), 0.01)
+        assertTrue(s2.getBoolean("deferred"))
+        assertEquals(21_450.0, s2.getDouble("first_frame_from_nav_ms"), 0.01)
+    }
 }

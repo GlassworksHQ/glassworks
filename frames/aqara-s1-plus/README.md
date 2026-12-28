@@ -100,7 +100,7 @@ Glassworks replaces the software layer while leaving your hardware untouched. Th
 | 📡 **Local Zigbee/Thread radio** | Use the built-in Silicon Labs radio as a Zigbee coordinator (ZHA or Zigbee2MQTT), a Thread border router, or a mesh repeater ([Radio guide](docs/radio-guide.md)). |
 | 🔄 **One-click HA updates** | New Glassworks versions appear under *Settings → Updates* in Home Assistant and install hands-free, including radio helper updates ([Updates](#updates)). |
 | 🔌 **Wall base relays** | Direct local UART driver for the mains relay base without Aqara's daemon, verified on a physical wall base—relays, buttons, and live power and energy readings ([Wall bases](research/bases.md)). If Home Assistant stops answering, the relays fill the screen by themselves, one large card each: tap a card to switch it. Name them under Settings → Wall base, or from Home Assistant with the *Base relay N name* entities (off until you enable them); the names stay on the panel, so they're there during an outage too. |
-| 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack. |
+| 🔒 **No Aqara cloud** | Disables Aqara's launcher, apps, updater, and cloud daemon reversibly. Normal operation stays local; the panel only contacts GitHub (to download wake-word models on first use, check for Glassworks updates, or fetch the optional Silicon Labs Zigbee stack) and `glassworks.dev` (to refresh the static shard catalog when checking updates or opening Shards). |
 | ✨ **Custom boot branding** | Displays the Glassworks splash and animated glass-tile boot sequence ([Boot branding](../../branding/glass-tile/README.md)). |
 
 <p align="center">
@@ -257,7 +257,7 @@ New Glassworks releases appear automatically in Home Assistant under **Settings 
 - **Backups always come first:** Nothing is written until Kiln or the CLI saves a verified backup of your panel's partitions (as a `.zip` with `SHA256SUMS`). Keep the backup from your **first** install—it is the only copy of your original Aqara software.
 - **Verified writes and hardware checks:** Every flashed partition is read back and compared byte for byte. Kiln also checks the SoC ID and partition layout before writing anything and stops if it sees unfamiliar hardware.
 - **Minimal footprint:** Only `boot`, `vbmeta` flags, and the boot splash are modified. Android's `system` and `vendor` partitions are untouched, and Aqara's stock apps are disabled reversibly rather than deleted.
-- **Built-in undo:** Open **Undo an install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
+- **Built-in undo:** Open **Undo install** in Kiln (or run `fel-install.sh --undo <backup-dir>` / `install.sh --undo`). Choose **Keep your settings** to bring back Aqara's apps while preserving Wi-Fi, or **Reset to Aqara factory settings** to restore the original partitions and have the panel factory-reset itself.
 - **Hard to brick:** FEL recovery mode lives in the A133 chip's read-only mask ROM and cannot be erased. As long as you have your original backup, you can always recover the panel.
 
 > [!WARNING]
@@ -276,7 +276,7 @@ No. You only remove the back cover once to press a small button on the board whi
 <details>
 <summary><b>Can I go back to Aqara's stock software?</b></summary>
 
-Yes. Use **Undo an install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from your first backup, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
+Yes. Use **Undo install** in Kiln (or `fel-install.sh --undo`) to restore `boot`, `vbmeta`, and the boot splash from your first backup, then run a factory reset on the panel. See [Undo in docs/install.md](docs/install.md#undo).
 </details>
 
 <details>
@@ -294,7 +294,7 @@ Not through Aqara's hub software, which Glassworks disables. Instead, you can ru
 <details>
 <summary><b>Does the panel still contact Aqara's cloud?</b></summary>
 
-No. Glassworks stops Aqara's cloud daemon shortly after boot and disables Aqara's apps and updater. The panel only contacts GitHub to download wake word models on first use and to check for Glassworks updates roughly once a day (plus Silicon Labs' GitHub once if you opt into the Zigbee2MQTT stack). Everything else stays strictly on your local network.
+No. Glassworks stops Aqara's cloud daemon shortly after boot and disables Aqara's apps and updater. The panel only contacts GitHub (to download wake word models on first use and check for Glassworks updates roughly once a day, plus Silicon Labs' GitHub once if you opt into the Zigbee2MQTT stack) and `glassworks.dev` (to refresh the static shard catalog when checking updates or opening Shards). Everything else stays strictly on your local network.
 </details>
 
 <details>

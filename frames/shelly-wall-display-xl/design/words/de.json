@@ -27,12 +27,12 @@
     "photoAlt": "Nahaufnahme der Wipptaste oben rechts am Rahmen des Shelly Wall Display XL. Die weiße LED leuchtet am oberen Druckpunkt (Taste 1).",
     "asks": {
       "fastboot": {
-        "title": "Ein Klick zum Fortfahren",
-        "body": "Das Panel ist mit dem temporären Installationsprogramm von Kiln neu gestartet."
+        "title": "Ein kurzer Klick zum Weitermachen",
+        "body": "Dein Panel ist bereit für den nächsten Schritt im temporären Installationsprogramm von Kiln."
       },
       "adb": {
-        "title": "Ein letzter Klick",
-        "body": "Das Panel startet die neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig hochgefahren ist."
+        "title": "Ein letzter Klick, dann sind wir drin",
+        "body": "Dein Panel startet seine neue Software. Lass den Bildschirm kurz in Ruhe, bis es fertig gestartet ist."
       },
       "connect": {
         "title": "Mit dem Panel verbinden",
@@ -57,9 +57,9 @@
       "**Lass nach etwa 2 Sekunden los.** Der Bildschirm bleibt schwarz. Das ist normal."
     ],
     "drivers": {
-      "win": "Klicke zuerst auf „Verbinden“ und suche nach Rockchip Loader (2207:350a). Fehlt der Eintrag oder lässt er sich nicht öffnen, weise dem Gerät einmalig mit Zadig den WinUSB-Treiber zu. Zieh dann das Kabel ab und steck es wieder ein.",
+      "win": "Wenn Rockchip Loader (2207:350a) nicht auftaucht oder sich nicht öffnen lässt, weise ihm mit Zadig einmalig den WinUSB-Treiber zu, zieh dann dein Panel ab und steck es wieder ein.",
       "winHelp": "Sobald der Bildschirm im Wiederherstellungsmodus schwarz bleibt, öffne Zadig (zadig.akeo.ie), aktiviere Options → List All Devices, wähle die USB ID 2207 350A, wähle WinUSB und klicke auf Install Driver (oder Replace Driver). Zieh dann das Kabel ab und steck es wieder ein.",
-      "linux": "Klicke zuerst auf „Verbinden“ und suche nach Rockchip Loader (2207:350a). Fehlt der Eintrag oder lässt er sich nicht öffnen, füge einmalig eine udev-Regel für 2207:350a hinzu. Zieh dann das Kabel ab und steck es wieder ein."
+      "linux": "Wenn Rockchip Loader (2207:350a) nicht auftaucht oder sich nicht öffnen lässt, füge einmalig eine udev-Regel für 2207:350a hinzu, zieh dann dein Panel ab und steck es wieder ein."
     },
     "undo": {
       "factory": {
@@ -73,7 +73,7 @@
         "restored": "Dein Panel startet mit der Originalsoftware und dem Launcher von Shelly neu. WLAN und Einstellungen bleiben erhalten. Um später neu anzufangen, setze es in den Einstellungen von Shelly auf die Werkseinstellungen zurück."
       },
       "giveBack": {
-        "lede": "Lass das Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und aktiviert den Launcher von Shelly wieder, bevor es dein Backup wiederherstellt.",
+        "lede": "Lass dein Panel eingeschaltet und angeschlossen. Kiln entfernt Glassworks und schaltet den Shelly-Launcher wieder ein, bevor dein Backup wiederhergestellt wird.",
         "giving": "Glassworks wird entfernt",
         "back": "Glassworks ist entfernt und der Launcher von Shelly ist wieder aktiv",
         "stillOn": "Der Launcher von Shelly ist wieder aktiv, aber Glassworks läuft noch"
@@ -86,19 +86,19 @@
       },
       "missing": {
         "word": "Jedes Mal tippen",
-        "line": "Jedes Update fragt nach einem Tippen auf dem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
+        "line": "Jedes Update fragt nach einem Tippen auf deinem Panel. Starte Kiln jederzeit erneut, um automatische Updates einzuschalten."
       },
       "unknown": {
         "word": "Nicht bestätigt",
-        "line": "Kiln konnte das nicht zurücklesen. Den Status findest du auf dem Panel unter Einstellungen → Gerät."
+        "line": "Kiln konnte das nicht automatisch prüfen — schau auf deinem Panel unter Einstellungen → Gerät."
       }
     }
   },
   "picker": {
     "needs": [
-      "Ein USB-C-auf-USB-A-Datenkabel (USB-C-auf-USB-C-Kabel können einen Spannungseinbruch am Panel verursachen), am besten über einen USB-Hub mit eigenem Netzteil (5 V / 3 A)",
+      "Ein USB-C-auf-USB-A-Datenkabel (USB-C-auf-USB-C-Kabel können dem Panel den Strom kappen), idealerweise über einen aktiven 5-V-/3-A-USB-Hub",
       "Nichts zu öffnen: Die obere Rahmentaste startet das Installationsprogramm"
     ],
-    "wayBack": "Kiln sichert das Panel vor dem ersten Schreibvorgang. Mit „Rückgängig machen“ stellst du die Originalsoftware wieder her."
+    "wayBack": "Kiln sichert dein Panel, bevor etwas geschrieben wird, und mit „Rückgängig“ stellst du die Originalsoftware wieder her."
   }
 }

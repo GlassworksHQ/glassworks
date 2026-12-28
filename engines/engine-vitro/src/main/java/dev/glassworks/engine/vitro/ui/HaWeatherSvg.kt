@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.ui
 
 import dev.glassworks.engine.vitro.cards.MdSvg
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 
 /**
  * HA's own weather pictures (`getWeatherStateSVG` in the frontend's `data/weather.ts`, Apache-2.0): the coloured sun,
@@ -44,7 +45,7 @@ object HaWeatherSvg {
     /** The picture for [condition] (null when HA has none), in the theme's weather colours ([vars], no `--`). */
     fun forCondition(condition: String, night: Boolean = false, vars: Map<String, String> = emptyMap(), mushroom: Boolean = false): MdSvg? {
         if (condition !in CONDITIONS) return null
-        fun c(name: String, default: String) = vars["weather-icon-$name-color"]?.trim()?.takeIf { it.isNotEmpty() && "var(" !in it } ?: default
+        fun c(name: String, default: String) = vars["weather-icon-$name-color"]?.trim()?.takeIf { it.isNotEmpty() && !CssVarCalls.contains(it) } ?: default
         val sun = c("sun", "#fdd93c")
         val moon = c("moon", "#fcf497")
         val rain = c("rain", "#30b3ff")

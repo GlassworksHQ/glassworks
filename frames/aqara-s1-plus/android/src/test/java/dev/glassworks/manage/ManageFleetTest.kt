@@ -82,6 +82,7 @@ class ManageFleetTest {
 
     @Test fun healthSaysHowThePanelIsAndWhatItCanDo() {
         f.update = PanelUpdate("1.3.0", installing = false, tap = true)
+        f.frameUpdate = PanelUpdate("1.1.0", installing = false)
         f.status = f.status.copy(panes = f.status.panes + PaneRow("camera", "Camera", PaneState(PaneState.Kind.PROBLEM, "Android refused the camera"), null))
         val h = get(ManageFleet.HEALTH).json()
         assertEquals("S1 Plus", h.getString("frame"))
@@ -93,10 +94,15 @@ class ManageFleetTest {
         assertEquals("Android refused the camera", h.getJSONArray("panes").getJSONObject(0).getString("detail"))
         assertEquals("1.3.0", h.getJSONObject("update").getString("version"))
         assertTrue(h.getJSONObject("update").getBoolean("tap"))
+        assertEquals("1.1.0", h.getJSONObject("frameUpdate").getString("version"))
+        assertFalse(h.getJSONObject("frameUpdate").getBoolean("installing"))
         assertTrue(h.getBoolean("screen"))
-        assertEquals("""["reload","restart","update","install"]""", h.getJSONArray("actions").toString())
+        assertEquals("""["reload","restart","update","install","install-frame","reboot","open-setup","close-setup"]""", h.getJSONArray("actions").toString())
         f.update = PanelUpdate(null, installing = false)
-        assertEquals("nothing to install", """["reload","restart","update"]""", get(ManageFleet.HEALTH).json().getJSONArray("actions").toString())
+        f.frameUpdate = null
+        f.canReboot = false
+        f.canControlSetup = false
+        assertEquals("nothing extra", """["reload","restart","update"]""", get(ManageFleet.HEALTH).json().getJSONArray("actions").toString())
     }
 
     @Test fun aPictureComesAsAJpegAndTheLogSaysWhoLooked() {
@@ -161,13 +167,34 @@ class ManageFleetTest {
         assertEquals("It can't.", r.json().getString("problem"))
     }
 
-    @Test fun theOverviewsActionsRunAndNothingThatNeedsSomeoneAtThePanel() {
+    @Test fun operationalActionsRunAndDestructiveOnesStayOffTheApi() {
         f.update = PanelUpdate("1.3.0", installing = false)
-        for (a in listOf("reload", "restart", "update", "install")) assertEquals(a, 200, post(ManageFleet.ACTION, mapOf("action" to a)).status)
-        assertEquals(listOf("reload", "restart", "update", "install"), f.ran)
-        for (a in listOf("reboot", "reset", "", "Restart")) assertEquals(a, 404, post(ManageFleet.ACTION, mapOf("action" to a)).status)
-        assertEquals(4, f.ran.size)
+        f.frameUpdate = PanelUpdate("1.1.0", installing = false)
+        val allowed = listOf("reload", "restart", "update", "install", "install-frame", "reboot", "open-setup", "close-setup")
+        for (a in allowed) assertEquals(a, 200, post(ManageFleet.ACTION, mapOf("action" to a)).status)
+        assertEquals(allowed, f.ran)
+        for (a in listOf("reset", "", "Restart")) assertEquals(a, 404, post(ManageFleet.ACTION, mapOf("action" to a)).status)
+        assertEquals(allowed.size, f.ran.size)
         assertTrue(f.events.toString(), "Alex (from 192.0.2.41:8099) ran restart" in f.events)
+        assertTrue(f.events.toString(), "Alex (from 192.0.2.41:8099) ran reboot" in f.events)
+
+        f.canControlSetup = false
+        assertEquals(404, post(ManageFleet.ACTION, mapOf("action" to "open-setup")).status)
+        assertEquals(404, post(ManageFleet.ACTION, mapOf("action" to "close-setup")).status)
+        assertEquals(allowed.size, f.ran.size)
+    }
+
+    @Test fun aSlowStartingActionAnswers202PendingInsteadOf200() {
+        val fleet = ManageFleet(object : ManageHost by f.host {
+            override val actions = object : PanelActions by f.actions {
+                override fun installFrameUpdate() = ManageFleet.PENDING
+            }
+        }, {}, pending = ManageFleet.PENDING)
+        val r = fleet.handle(dev.glassworks.web.HttpRequest("POST", ManageFleet.ACTION, emptyMap(),
+            mapOf("content-type" to "application/x-www-form-urlencoded"),
+            "action=install-frame".toByteArray(), "192.0.2.77"), "Alex")
+        assertEquals(202, r.status)
+        assertTrue(r.json!!.getBoolean("pending"))
     }
 
     /** The same file the Backup page gives, so any panel's Backup page restores it. */
@@ -175,5 +202,19 @@ class ManageFleetTest {
         val read = SettingsBackup.read(get(ManageFleet.BACKUP).text())
         assertTrue(read is SettingsBackup.Read.Ok)
         assertEquals(SettingsBackup.of(f.status, f.now).entries.map { it.key to it.value }, (read as SettingsBackup.Read.Ok).backup.entries.map { it.key to it.value })
+    }
+
+    @Test fun healthReportsGitCommitAndDisplay() {
+        f.status = f.status.copy(
+            gitCommit = "0123456789abcdef0123456789abcdef01234567",
+            display = PanelDisplay(widthPx = 1024, heightPx = 600, density = 1.5f, densityDpi = 240),
+        )
+        val h = get(ManageFleet.HEALTH).json()
+        assertEquals("0123456789abcdef0123456789abcdef01234567", h.getString("git_commit"))
+        val disp = h.getJSONObject("display")
+        assertEquals(1024, disp.getInt("width"))
+        assertEquals(600, disp.getInt("height"))
+        assertEquals(1.5, disp.getDouble("density"), 0.001)
+        assertEquals(240, disp.getInt("dpi"))
     }
 }

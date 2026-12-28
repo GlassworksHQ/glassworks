@@ -369,8 +369,6 @@
   "manage.shards.abi": "Er enthält keinen nativen Code für dieses Panel.",
   "manage.shards.available": "Version {version} ist verfügbar.",
   "manage.shards.busy": "Gerade wird schon ein anderer Shard hoch- oder heruntergeladen. Versuch es noch mal, wenn das fertig ist.",
-  "manage.shards.codeLabel": "{name} installieren",
-  "manage.shards.codeUpdate": "{name} aktualisieren",
   "manage.shards.cut": "Das Hochladen wurde nicht abgeschlossen. Versuch es noch mal.",
   "manage.shards.expired": "Die Installationsseite ist abgelaufen. Hol dir das Paket noch mal.",
   "manage.shards.failed": "Der Shard konnte nicht installiert werden. Versuch es noch mal.",

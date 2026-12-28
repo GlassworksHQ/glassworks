@@ -27,6 +27,7 @@ import dev.glassworks.welcome.WelcomeMotion
 import dev.glassworks.welcome.WelcomeScene
 import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 import kotlin.math.sin
 
 /**
@@ -115,6 +116,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
      * same one. The sky's lights come when the welcome brings its own, or as it begins without a background.
      */
     fun welcome(over: WelcomeScene) {
+        stopWarm()
         welcome = over
         welcomeLit = false
         plates.alpha = 0f
@@ -166,6 +168,30 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     fun screen(on: Boolean) {
         sky.screen(on)
         welcome?.screen(on)
+        if (on) scheduleWarm() else stopWarm()
+    }
+
+    private val warmLamp = Runnable {
+        if (welcome == null && sky.lamp.awake && isAttachedToWindow && pose != Pose.LAUNCH &&
+            AppWindow.movingShaders && Motion.animatorsOn(context)) {
+            sky.lamp.warmSpread()
+        }
+    }
+
+    private fun stopWarm() {
+        removeCallbacks(warmLamp)
+        sky.lamp.cancelWarm()
+    }
+
+    /** Schedules early linking of the light spread's GPU programs once Pocket setup has opened and settled. */
+    private fun scheduleWarm() {
+        if (welcome != null || !sky.lamp.awake || pose == Pose.LAUNCH ||
+            !AppWindow.movingShaders || !Motion.animatorsOn(context)) {
+            stopWarm()
+            return
+        }
+        removeCallbacks(warmLamp)
+        postDelayed(warmLamp, (WARM_DELAY_MS * Motion.durationScale(context).coerceAtLeast(1f)).roundToLong())
     }
 
     fun dropWelcome() {
@@ -188,6 +214,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
      * whose glass covers what's under it until it's nearly gone. Where there's no room for the plates the mark flies nowhere.
      */
     private fun handOver(over: WelcomeScene, next: SetupScene, to: Pose) {
+        if (to == Pose.LAUNCH) stopWarm()
         scene = next
         pose = to
         next.alpha = 0f
@@ -216,6 +243,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
                 comes()
                 follow(next)
                 if (pose == to) seek(to == Pose.FIND)
+                scheduleWarm()
             }
         }
     }
@@ -266,12 +294,14 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
         }
         val first = pose == null
         pose = to
+        if (to == Pose.LAUNCH) stopWarm()
         rings.going = to == Pose.FIND
         seek(false)
         next.onceLaidOut {
             if (scene !== next) return@onceLaidOut
             move(first)
             follow(next)
+            scheduleWarm()
         }
     }
 
@@ -384,6 +414,7 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
+        stopWarm()
         seek(false)
         super.onDetachedFromWindow()
     }
@@ -481,6 +512,9 @@ internal class SetupStage(context: Context) : FrameLayout(context) {
 
         /** Smaller than this they say nothing, and leave. */
         const val LEAST = 0.5f
+
+        /** Still pause after Pocket setup has opened and its plates have settled before pre-linking spread programs. */
+        private const val WARM_DELAY_MS = 1_100L
     }
 }
 
