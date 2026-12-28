@@ -114,8 +114,9 @@ internal class GeneratedDashboards(
      */
     @Volatile private var titlesLoaded = false
 
-    /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
+    /** Last delivered Home/strategy JSON for this [start], and the strategy panel currently drawn across reconnects. */
     private var delivered: String? = null
+    private var shownPanel: String? = null
     private var energy: HomeEnergy? = null
 
     // The deadline and the socket can finish Home on different threads. The first one drains
@@ -171,7 +172,7 @@ internal class GeneratedDashboards(
 
     /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
     fun userChanged() = lock.locked {
-        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; homeRead = null
+        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; shownPanel = null; homeRead = null
     }
 
     /** The connection dropped: transport cleared its subscriptions, so followed alert states are no longer live. */
@@ -364,7 +365,7 @@ internal class GeneratedDashboards(
             energy = null
             running = false
             again = false
-            delivered = null
+            delivered = null; if (StrategyPanels.of(raw, urlPath) != shownPanel) shownPanel = null
             dropped = false
             old = unwatch.also { unwatch = null }
             val e = epoch
@@ -404,8 +405,7 @@ internal class GeneratedDashboards(
             energy = null
             running = false
             again = false
-            livePath = null
-            liveRun = null
+            livePath = null; liveRun = null; shownPanel = null
             unwatch.also { unwatch = null }
         }
         handle?.invoke()
@@ -445,13 +445,14 @@ internal class GeneratedDashboards(
                 again.also { again = false }
             }
             when {
-                error != null -> if (stillShown()) fail(error)
+                error != null -> { lock.locked { if (epoch == mine && panel != null) shownPanel = null }; if (stillShown()) fail(error) }
                 config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
                 config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
                     if (home) lock.locked {
                         if (epoch != mine || read?.active == false) return
                         delivered = text
+                        if (panel != null) shownPanel = panel
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
@@ -641,12 +642,9 @@ internal class GeneratedDashboards(
             return false
         }
         if (StrategyPanels.unlisted(panel, panelsNow)) {
-            val wait = lock.locked {
-                val starting = core.answer?.optString("state", "RUNNING")?.let { it != "RUNNING" } ?: (delivered != null)
-                if (starting && epoch == mine) awaitingPanels = true
-                starting
-            }
-            done(null, if (wait) null else HaDashboardClient.CONFIG_NOT_FOUND)
+            val starting = core.answer?.optString("state", "RUNNING")?.let { it != "RUNNING" } ?: false
+            val onScreen = lock.locked { (shownPanel == panel && (starting || core.answer == null)).also { if (it && epoch == mine) awaitingPanels = true } }
+            done(null, when { onScreen -> null; starting -> "starting"; else -> HaDashboardClient.CONFIG_NOT_FOUND })
             return false
         }
         return true

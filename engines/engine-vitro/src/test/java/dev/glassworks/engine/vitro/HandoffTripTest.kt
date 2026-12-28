@@ -536,6 +536,33 @@ class HandoffTripTest {
         assertEquals("never reloaded on reconnect", 1, fp.loads.size)
     }
 
+    @Test fun aLightPanelOpenedWhileHomeAssistantStartsUsesHaThenReturnsOnPanelsUpdated() {
+        // Opening bare `/light` while HA is starting (and hasn't listed `light` yet) hands off immediately instead of
+        // waiting on an empty screen, and returns to Vitro once `panels_updated` lists `light`.
+        server.haConfig.put("state", "NOT_RUNNING")
+        server.otherPanels = emptyMap()
+        server.eventSubscriptionId("core_config_updated")?.let {
+            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
+        }
+        server.pushPanelsUpdated()
+        repeat(10) { Thread.sleep(20); after(50) }
+        open("$base/light")
+        awaitCondition("HA's page while starting", tick = { after(50) }) { fb.opens.any { it.background == Color.BLACK } && fp.loads.lastOrNull() == "$base/light" }
+        val doc = document("$base/light").also { it.says("ready") }
+        uncovered("starting")
+
+        // HA finishes starting and lists `light` on the same connection: Vitro takes it back once idle.
+        server.haConfig.put("state", "RUNNING")
+        server.otherPanels = mapOf("light" to "light")
+        server.eventSubscriptionId("core_config_updated")?.let {
+            server.pushEvent(it, JSONObject().put("event_type", "core_config_updated"))
+        }
+        server.pushPanelsUpdated()
+        awaitCondition("the page is asked once panels list light", tick = { after(50) }) { "whenIdle" in doc.asked }
+        doc.says("frontendIdle")
+        vitroHasIt("light")
+    }
+
     @Test fun aSecondFailureDoesntSendThePageBackAndForth() {
         val doc = failedThenReconnected("$base/home") { server.failAreaRegistry = it }
         server.failAreaRegistry = true

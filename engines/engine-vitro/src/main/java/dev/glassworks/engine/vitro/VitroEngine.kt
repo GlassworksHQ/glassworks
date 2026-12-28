@@ -1570,7 +1570,20 @@ class VitroEngine(
             override fun onAccessKnown() {
                 warm.onAccessKnown(currentDashboardPath)
                 pageWatchers.forEach { it() } // the panel's name came with them
-                post { dropStaleHome(); vitroView.refreshHeader(); if (fallbackInFront()) linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit) }
+                post {
+                    dropStaleHome(); vitroView.refreshHeader()
+                    if (fallbackInFront()) {
+                        linkState.closeIfCannotEdit(currentOrigin, client)?.let(::finishEdit)
+                        fallbackLocation?.let { url ->
+                            val path = LovelaceParser.parseRoute(url).first
+                            val key = OAuth.origin(url) to path
+                            if (path in StrategyPanels.ALL && frontendDashboards.failed(key) && !StrategyPanels.unlisted(path, client?.panels()?.components)) {
+                                frontendDashboards.edited(key)
+                                edited.reconnected(failed = true)
+                            }
+                        }
+                    }
+                }
             }
 
             /** Runs [block] on the main thread if this listener's client is still the page's. */
