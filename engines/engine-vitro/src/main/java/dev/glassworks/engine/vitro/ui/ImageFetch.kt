@@ -110,7 +110,7 @@ internal class CardRead(var full: Boolean, private val choose: ((Int, Int) -> Bo
         received = true
         val headers = conn.headerFields
         for ((name, values) in headers) {
-            if (name.equals("Vary", true) && values.any { value -> value.split(',').any { it.trim() == "*" } }) return
+            if (name.equals("vary", true) && values.any { value -> value.split(',').any { it.trim() == "*" } }) return
         }
         val policy = headers.filterKeys { it.equals("Cache-Control", true) }.values.flatten().joinToString(",")
         val rules = policy.lowercase().split(',').map { it.trim() }
