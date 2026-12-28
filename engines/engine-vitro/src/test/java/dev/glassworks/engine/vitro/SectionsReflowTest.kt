@@ -61,6 +61,46 @@ import kotlin.math.roundToInt
 @Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h900dp-mdpi")
 class SectionsReflowTest {
     @Test
+    fun returningToACachedGridKeepsTheUnsentTodo() = checkUnsentField(todo = true)
+
+    @Test
+    fun returningToACachedGridKeepsTheUnsentTextRow() = checkUnsentField(todo = false)
+
+    private fun checkUnsentField(todo: Boolean) {
+        val st = store().apply {
+            putLocal(EntityState("todo.shopping", "0", mapOf("supported_features" to 127)))
+            putLocal(EntityState("input_text.note", "old", mapOf("min" to 0, "max" to 100, "mode" to "text")))
+        }
+        val card = if (todo) JSONObject("""{"type":"todo-list","entity":"todo.shopping"}""")
+            else JSONObject("""{"type":"entities","entities":["input_text.note"]}""")
+        val sections = JSONArray().put(section("Notes", card)).put(section("Wide", tile("light.lounge", 18), columnSpan = 3))
+        val dash = sectionsDashboard(sections)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("sections", JSONArray().put(section("Second", tile("light.lounge", 12)))))
+        RuntimeEnvironment.setQualifiers("w1280dp-h500dp-mdpi")
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 500, st = st)
+                fun input() = all(requireNotNull(owner.viewCache[0])).filterIsInstance<android.widget.EditText>().single()
+                val before = input()
+                before.setText("unsent")
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                assertSame(before, input())
+                assertEquals("still in the cached view", "unsent", before.text.toString())
+                owner.sidebar.toggle()
+                owner.renderView(0, forceRebuild = false)
+                settleDock(owner, 1280, 500)
+                assertNotSame("the wide section now spans three columns", before, input())
+                assertEquals("after rebuilding", "unsent", input().text.toString())
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+
+    @Test
     fun returningToACachedGridThatMustRebuildKeepsTheScrollShare() = checkGridReturn(250)
 
     @Test
