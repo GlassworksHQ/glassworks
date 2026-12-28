@@ -22,6 +22,7 @@ import android.view.View
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
 
@@ -272,9 +273,10 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
  */
 internal class MdCheckboxSpan(
     val checked: Boolean, private val dp: Float, private val dark: Boolean,
-    private val leftCss: Float = 3f, private val rightCss: Float = 3f,
+    // To-do uses ha-markdown-element directly, retaining forms.css's 4px start and 3px end margins.
+    private val leftCss: Float = if (pageRtl()) 3f else 4f,
+    private val rightCss: Float = if (pageRtl()) 4f else 3f,
 ) : ReplacementSpan() {
-    private val boxPx = (SIZE * dp).toInt().toFloat()
     private val boxRect = RectF()
     private val checkPath = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -288,10 +290,16 @@ internal class MdCheckboxSpan(
         ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val left = (x + (leftCss + SIZE / 2) * dp - boxPx / 2).roundToInt().toFloat()
-        val boxTop = (y + (BORDER - SIZE / 2) * dp - boxPx / 2).roundToInt().toFloat()
+        // Gecko snaps the control edges before centering the square inside them.
+        val startX = (x + leftCss * dp).roundToInt()
+        val endX = (x + (leftCss + SIZE) * dp).roundToInt()
+        val startY = (y - (SIZE - BORDER) * dp).roundToInt()
+        val endY = (y + BORDER * dp).roundToInt()
+        val boxPx = minOf(endX - startX, endY - startY).toFloat()
+        val left = (startX + endX - boxPx) / 2
+        val boxTop = (startY + endY - boxPx) / 2
         boxRect.set(left, boxTop, left + boxPx, boxTop + boxPx)
-        val r = 2f * dp
+        val r = 4f * dp
         if (checked) {
             fill.color = if (dark) 0xFF363638.toInt() else 0xFF9E9E9E.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)

@@ -361,7 +361,8 @@ class TodoDescriptionTest {
                 val tag = "dp=$dp checked=$checked"
                 assertEquals("top $tag", baseline - 13f * dp, rows.first().toFloat(), 1f)
                 assertEquals("bottom $tag", baseline + dp, rows.last() + 1f, 1f)
-                assertEquals("height $tag", (14 * dp).toInt(), rows.size)
+                assertEquals("height $tag", 14f * dp, rows.size.toFloat(), 1f)
+                assertEquals("browser margins $tag", 21f * dp, span.getSize(Paint(), " ", 0, 1, null).toFloat(), 0.5f)
             }
         }
     }

@@ -374,8 +374,9 @@ class MarkdownActionsTest {
 
     @Test
     fun markdownCardDrawsTaskCheckboxesAndAnnouncesStateForTalkBack() {
+        val ctx = makeCtx()
         val card = MarkdownCardView(
-            makeCtx(),
+            ctx,
             CardConfig(
                 "markdown",
                 raw = JSONObject().put("type", "markdown").put("content", "- [ ] Filters\n- [x] Bulbs"),
@@ -391,6 +392,8 @@ class MarkdownActionsTest {
         val doneSpans = (done.text as Spanned).getSpans(0, done.text.length, android.text.style.ReplacementSpan::class.java)
         assertEquals("unchecked task item draws a checkbox span in markdown card", 1, openSpans.size)
         assertEquals("checked task item draws a checkbox span in markdown card", 1, doneSpans.size)
+        val width = openSpans.single().getSize(open.paint, open.text, 0, 1, null)
+        assertEquals("no left margin, just the box and trailing margin", 17f * ctx.dp, width.toFloat(), 0.5f)
         assertNotNull("unchecked item has TalkBack description", open.contentDescription)
         assertNotNull("checked item has TalkBack description", done.contentDescription)
         assertTrue(
