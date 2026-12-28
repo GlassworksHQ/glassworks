@@ -1201,8 +1201,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
             "input" -> if (n.attrs["type"]?.equals("checkbox", ignoreCase = true) == true) {
                 val start = sb.length
                 sb.append('\uFEFF')
-                sb.setSpan(MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                runs += CssLineBoxSpan.Run(start, sb.length, 11.5f * dp, 2.5f * dp)
+                fun margin(side: Int) = s.margin[side].takeUnless { it.isNaN() } ?: 0f
+                val checkbox = MdCheckboxSpan("checked" in n.attrs, dp, ctx.theme.dark, margin(3), margin(1))
+                sb.setSpan(checkbox, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                val above = MdCheckboxSpan.SIZE - MdCheckboxSpan.BORDER + margin(0)
+                val below = MdCheckboxSpan.BORDER + margin(2)
+                runs += CssLineBoxSpan.Run(start, sb.length, above * dp, below * dp)
                 st.lastSpace = false
             }
             "ha-icon" -> {

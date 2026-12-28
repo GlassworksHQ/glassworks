@@ -267,12 +267,14 @@ private class TodoMarkerSpan(private val margin: Int, private val marker: String
 
 /**
  * Disabled inline checkbox drawn for a GFM task list item (`- [ ]` / `- [x]`) in Markdown cards and to-do descriptions (#3773).
- * Sized and colored to match GeckoView's disabled `<input type="checkbox">` (14 × 14 CSS px, 3 px inline margins).
+ * Gecko centers a whole-pixel square in the 14 CSS px control (Theme::CheckBoxRadioRect).
+ * Its baseline is the bottom content edge, one CSS px above the bottom border (nsCheckboxRadioFrame).
  */
-internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, private val dark: Boolean) : ReplacementSpan() {
-    private val boxPx = 14f * dp
-    private val startMarginPx = 3f * dp
-    private val endMarginPx = 3f * dp
+internal class MdCheckboxSpan(
+    val checked: Boolean, private val dp: Float, private val dark: Boolean,
+    private val leftCss: Float = 3f, private val rightCss: Float = 3f,
+) : ReplacementSpan() {
+    private val boxPx = (SIZE * dp).toInt().toFloat()
     private val boxRect = RectF()
     private val checkPath = Path()
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
@@ -283,13 +285,13 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
     }
 
     override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int =
-        (startMarginPx + boxPx + endMarginPx).roundToInt()
+        ((leftCss + SIZE + rightCss) * dp).roundToInt()
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
-        val left = x + startMarginPx
-        val boxTop = y - boxPx + 2.5f * dp
+        val left = (x + (leftCss + SIZE / 2) * dp - boxPx / 2).roundToInt().toFloat()
+        val boxTop = (y + (BORDER - SIZE / 2) * dp - boxPx / 2).roundToInt().toFloat()
         boxRect.set(left, boxTop, left + boxPx, boxTop + boxPx)
-        val r = 2.5f * dp
+        val r = 2f * dp
         if (checked) {
             fill.color = if (dark) 0xFF363638.toInt() else 0xFF9E9E9E.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
@@ -304,12 +306,17 @@ internal class MdCheckboxSpan(val checked: Boolean, private val dp: Float, priva
             fill.color = if (dark) 0xFF222128.toInt() else 0xFFEEEEEE.toInt()
             canvas.drawRoundRect(boxRect, r, r, fill)
             stroke.color = if (dark) 0xFF37373B.toInt() else 0xFFB0B0B0.toInt()
-            stroke.strokeWidth = 1f * dp
-            canvas.drawRoundRect(boxRect, r, r, stroke)
+            stroke.strokeWidth = (BORDER * dp).toInt().coerceAtLeast(1).toFloat()
+            val inset = stroke.strokeWidth / 2
+            boxRect.inset(inset, inset)
+            canvas.drawRoundRect(boxRect, r - inset, r - inset, stroke)
         }
     }
 
     companion object {
+        const val SIZE = 14f
+        const val BORDER = 1f
+
         /** Localized TalkBack description announcing each drawn checkbox's checked state, or null when none are present. */
         fun describe(text: CharSequence): String? {
             val sp = text as? Spanned ?: return null
