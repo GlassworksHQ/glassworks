@@ -71,17 +71,20 @@ class MushroomTemplateBadgeTest {
     }
 
     @Test fun iconBadgeBordersAndVerticalLayouts() {
-        // Icon badge shares the exact snapped top with text badge across densities, borders, and
-        // vertical layouts. Card-relative positions pin today's distance from GeckoView (within 1 px;
-        // Part B #4746 removes the remaining 1 px border/vertical card-origin offsets).
+        // HA 20261125.5 hui-grid-section: 2 * 56 + 8 = 120 CSS px. Mushroom 5.3.0 template-card.ts
+        // centers a 36 px shape, 2 px gap and ha-tile-info (32 + 2 + 12 * 1.2 = 48.4). The badge
+        // starts 3 px inside the icon's 6 px padding: (120 - 86.4) / 2 - 6 + 3 = 13.8 CSS px.
+        // At 213 dpi GeckoView draws the circle at round(13.8 * 4/3) = 18 and the digit at 34.
+        // Values from the GeckoView captures except where noted. Vitro centers in its Android slot
+        // (#4880): at 520 dpi 13.8 * 3.25 rounds to 45, while Gecko's 13.8 * 60/18 gives 46.
         // Entry: listOf(dpi, hGridTop, hGridBase, b0Top, b4Top, vGridTop, vGridBase)
         val gridCases = listOf(
-            listOf(213, 9, 25, 9, 9, 20, 36),    // GeckoView vGrid: 18/34 (+2 from truncating ctx.px; #4746)
-            listOf(240, 11, 28, 11, 11, 22, 39), // GeckoView vGrid: 21/38 (+1 for #4746)
-            listOf(360, 16, 42, 16, 16, 32, 58), // GeckoView vGrid: 31/57 (+1 for #4746)
-            listOf(420, 18, 49, 18, 19, 37, 68), // GeckoView b4: 18 (+1), vGrid: 36/67 (+1 for #4746)
-            listOf(520, 23, 62, 23, 23, 46, 85), // GeckoView hBase: 63 (-1 for #4746)
-            listOf(560, 25, 66, 25, 25, 50, 91), // GeckoView vGrid: 49/90 (+1 for #4746)
+            listOf(213, 9, 25, 9, 9, 18, 34),
+            listOf(240, 11, 28, 11, 11, 21, 38),
+            listOf(360, 16, 42, 16, 16, 31, 57),
+            listOf(420, 18, 49, 18, 19, 36, 67), // GeckoView b4: 18
+            listOf(520, 23, 62, 23, 23, 45, 84), // GeckoView hBase: 63, vertical: 46/85
+            listOf(560, 25, 66, 25, 25, 49, 90),
         )
         for (row in gridCases) {
             val (dpi, hTop, hBase, b0Top, b4Top) = row
@@ -122,9 +125,9 @@ class MushroomTemplateBadgeTest {
                 if (dpi == 213) {
                     val natCtx = testContext(activity, theme = ThemeResolver.resolve(ThemeCatalog(), dark = true))
                     val natV = buildNaturalCard(natCtx, """{"badge_text":"2","vertical":true}""")
-                    // GeckoView natural vertical is 9/25 (+1 px from truncating ctx.px(10)-ctx.px(6)=6 vs 5; #4746).
-                    assertEquals("213 dpi natural vertical circle", 10, badgeTop(natV))
-                    assertEquals("213 dpi natural vertical baseline", 26, badgeBaseline(natV))
+                    // Natural height leaves the shape at the 10 px padding. GeckoView draws the badge at 9/25.
+                    assertEquals("213 dpi natural vertical circle", 9, badgeTop(natV))
+                    assertEquals("213 dpi natural vertical baseline", 25, badgeBaseline(natV))
                 }
             }
         }
