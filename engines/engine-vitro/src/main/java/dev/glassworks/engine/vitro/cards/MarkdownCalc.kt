@@ -25,6 +25,9 @@ data class CssLen(val value: Float, val percentage: Float? = null) {
     }
 }
 
+/** Shared by literal lengths, calc() tokens and box declaration validation after lowercasing. */
+internal const val MD_CSS_NUMBER = """[+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?"""
+
 /** Fold calc() once during the cascade. Measurement only supplies the missing percentage base. */
 internal class MarkdownCalc(expression: String, private val em: Float) {
     private val tokens = tokenize(expression)
@@ -72,11 +75,14 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
     fun parse(): CssLen? = sum()?.takeIf { pos == tokens.size }
 
     private companion object {
-        val TOKEN = Regex("""calc\(|[()*/+]|-(?=\s)|[+-]?(?:\d+\.?\d*|\.\d+)(?:px|em|rem|%|pt)?""")
+        const val MAX_NESTING = 32
+        val TOKEN = Regex("""calc\(|[()*/]|$MD_CSS_NUMBER(?:px|em|rem|%|pt)?|[+]|-(?=\s)""")
 
         /** Only CSS whitespace may separate tokens. Skipping an unknown unit would turn 2vw into 2. */
         fun tokenize(expression: String): List<String> {
             val result = ArrayList<String>()
+            // The caller stripped the outer calc(). Bound recursion before descending into any group.
+            var depth = 1
             var at = 0
             while (at < expression.length) {
                 if (expression[at] in " \t\r\n\u000c") {
@@ -84,6 +90,10 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
                     continue
                 }
                 val token = TOKEN.matchAt(expression, at) ?: return emptyList()
+                when (token.value) {
+                    "calc(", "(" -> if (++depth > MAX_NESTING) return emptyList()
+                    ")" -> if (--depth < 1) return emptyList()
+                }
                 result.add(token.value)
                 at = token.range.last + 1
             }
@@ -94,7 +104,7 @@ internal class MarkdownCalc(expression: String, private val em: Float) {
 
 // Syntactically valid lengths can still lack a basis here (e.g. viewport or font metrics).
 // Keep those declarations in the cascade even though Markdown cannot evaluate them.
-private val boxDimension = Regex("""([+-]?(?:[0-9]*\.)?[0-9]+(?:e[+-]?[0-9]+)?)(%|[a-z]+)?""")
+private val boxDimension = Regex("""($MD_CSS_NUMBER)(%|[a-z]+)?""")
 private val lengthUnit = Regex("""px|r?(?:em|ex|ch|cap|ic|lh)|[sld]?v(?:w|h|i|b|min|max)|cq(?:w|h|i|b|min|max)|cm|mm|q|in|pt|pc""")
 
 /** Check the entire shorthand before expanding it, so one bad side discards all sides. */
