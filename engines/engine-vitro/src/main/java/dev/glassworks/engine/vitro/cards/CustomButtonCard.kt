@@ -20,11 +20,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.LinearInterpolator
 import android.widget.FrameLayout
-import android.widget.ImageView
-import dev.glassworks.engine.vitro.ui.PhotoView
-import dev.glassworks.engine.vitro.ui.SizedPicture
-import dev.glassworks.engine.vitro.ui.VitroImageCache
-import dev.glassworks.engine.vitro.ui.displayLongerPx
 import android.widget.TextView
 import dev.glassworks.engine.vitro.compat.ButtonCardCompat
 import dev.glassworks.engine.vitro.data.EntityState
@@ -89,7 +84,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private val grid = ButtonGridLayout(this)
     private val imgCell = ImgCell(ctx.context)
     private val icon = MdiIconView(ctx.context)
-    private val picture = PhotoView(ctx.context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+    private val picture = ButtonCardPicture.Entity(ctx)
     private val nameView = text()
     private val stateView = text()
     private val labelView = text()
@@ -101,12 +96,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
     private var cardMinHeight: ButtonCardCss.Length? = null
     private var cardPadding: List<ButtonCardCss.Length> = DEFAULT_PADDING
     private var translate: Pair<ButtonCardCss.Length, ButtonCardCss.Length>? = null
-    private var pictureUrl: String? = null
-    private val entityPicture by lazy(LazyThreadSafetyMode.NONE) {
-        SizedPicture(ctx, picture) {
-            ButtonCardPicture.box(picture.width - picture.paddingLeft - picture.paddingRight, 0, false, resources.displayLongerPx)
-        }
-    }
     private var cardAnimator: ValueAnimator? = null
     private var iconAnimator: ValueAnimator? = null
     private var lastRender: EntityState? = null
@@ -338,14 +327,9 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             }
             picture.clipToOutline = radius != null
             animation = picDecls["animation"]?.value ?: animation
-            loadPicture(picUrl)
+            picture.want(picUrl)
         } else {
-            if (pictureUrl != null) {
-                pictureUrl = null
-                entityPicture.clear()
-                picture.setImageDrawable(null)
-                imgCell.pictureAspect = null
-            }
+            picture.want(null)
             imgCell.showingPicture = false
             picture.visibility = GONE
             icon.visibility = if (showIcon && iconDecls["display"]?.value?.trim() != "none") VISIBLE else GONE
@@ -541,20 +525,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         name.isNullOrEmpty() && state.isNullOrEmpty() -> null
         !state.isNullOrEmpty() -> if (!name.isNullOrEmpty()) "$name: $state" else state
         else -> name
-    }
-
-    private fun loadPicture(url: String) {
-        // Asked for once, as the browser does with an unchanged `src`; one that got no answer comes from the loader later.
-        if (url == pictureUrl) return
-        pictureUrl = url
-        entityPicture.load(url, keepCover = picture.drawable != null) { bmp ->
-            picture.setImageBitmap(bmp)
-            imgCell.pictureAspect = bmp?.let {
-                val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
-                h.toFloat() / w.coerceAtLeast(1)
-            }
-            requestLayout()
-        }
     }
 
     // -------------------------------------------------------------------------------------------------------------
@@ -958,7 +928,6 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
         var iconHeight: ButtonCardCss.Length? = null
         var fixedCard = false
         var showingPicture = false
-        var pictureAspect: Float? = null
         /** `styles.entity_picture` padding: inside the picture's box, in % of the cell's width. */
         var picturePadding: List<ButtonCardCss.Length> = ZERO_BOX
         private var justify = "center"
@@ -995,7 +964,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val cellW = width
             val iw = iconBoxWidth(cellW)
             val h = when {
-                showingPicture -> (iw * (pictureAspect ?: 1f)).roundToInt()
+                showingPicture -> (iw * picture.aspect).roundToInt()
                 iconHeight != null -> px(iconHeight!!.px(0f, BASE_FONT_PX))
                 // A card of fixed height puts the icon out of the flow (`position: absolute`): it sizes nothing.
                 fixedCard -> 0
@@ -1010,7 +979,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             if (iconWidth?.unit == "em" || iconHeight?.unit == "em") return Float.NaN
             val iw = iconWidth?.takeIf { !it.isAuto }?.let { geckoPaddingPx(it, inner / ctx.dp, ctx.dp) } ?: inner
             val h = when {
-                showingPicture -> if (iw.isNaN()) iw else geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * (pictureAspect ?: 1f), "px"), 0f, ctx.dp)
+                showingPicture -> if (iw.isNaN()) iw else geckoPaddingPx(ButtonCardCss.Length(iw / ctx.dp * picture.aspect, "px"), 0f, ctx.dp)
                 iconHeight != null -> geckoPaddingPx(iconHeight!!, 0f, ctx.dp).takeIf { iconHeight!!.unit != "%" } ?: Float.NaN
                 fixedCard -> 0f
                 else -> iw
@@ -1024,7 +993,7 @@ class CustomButtonCardView(private val ctx: VitroCardContext, private val config
             val innerH = (h - padPx(0, w) - padPx(2, w)).coerceAtLeast(0)
             val iw = iconBoxWidth(w)
             val ih = when {
-                showingPicture -> min((iw * (pictureAspect ?: 1f)).roundToInt(), innerH.takeIf { !fixedCard } ?: Int.MAX_VALUE)
+                showingPicture -> min((iw * picture.aspect).roundToInt(), innerH.takeIf { !fixedCard } ?: Int.MAX_VALUE)
                 iconHeight != null -> px(iconHeight!!.px(innerH / ctx.dp, BASE_FONT_PX))
                 else -> innerH
             }

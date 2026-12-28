@@ -526,7 +526,7 @@ internal class SizedPicture(
     private fun wants(): Boolean {
         if (natural == null || shown == 0 || isCamera(url ?: return false)) return false
         val at = box() ?: return false
-        return wantsSize(at) || (wantsColor() && canTakeFull(at))
+        return wantsSize(at) || (!at.small && wantsColor() && canTakeFull(at))
     }
 
     /** Reads it at its size now, what's shown staying until it's there. */
@@ -567,7 +567,9 @@ internal class SizedPicture(
                 if (!resizing && wants()) whenDue()
                 return@loadImage
             }
-            if (sharper != null && (target != null || (at.small && max(sharper.width, sharper.height) < shown) || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
+            val side = sharper?.let { max(it.width, it.height) } ?: 0
+            val resized = side > shown || (at.small && side < shown)
+            if (sharper != null && (target != null || resized || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
                 resetSharpenFails()
                 got(ask, sharper, full, fullKey(at))
             } else {

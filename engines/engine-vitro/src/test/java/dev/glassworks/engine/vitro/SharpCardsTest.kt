@@ -858,6 +858,27 @@ class SharpCardsTest {
         }
     }
 
+    @Test fun entityPictureStaysUntilTheNewStateAnswersAndClearsWithTheUrl() {
+        val ctx = photoServer()
+        fun picture(url: String?) = ctx.store.putLocal(EntityState("light.one", "on",
+            if (url == null) emptyMap() else mapOf("entity_picture" to url)))
+        picture("/wide")
+        val json = JSONObject("""{"type":"custom:button-card","entity":"light.one","show_entity_picture":true,
+            "show_name":false,"size":"100%","styles":{"card":[{"border":"none"},{"padding":"0px"},{"height":"360px"}]}}""")
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+        attach(card, 896)
+        drainMain(true) { entityOf(card) != null }
+        val first = requireNotNull(entityOf(card))
+        picture("/tall")
+        assertTrue("last picture while the new URL loads", first === entityOf(card))
+        drainMain(true) { entityOf(card)?.let { it.height > it.width } == true }
+        assertTrue(requireNotNull(entityOf(card)).height > first.height)
+        picture(null)
+        drainMain(true) { entityOf(card) == null }
+        assertNull(entityOf(card))
+        assertEquals(0L, ctx.session.bigPictures(activity).used)
+    }
+
     @Test fun buttonEntityPicturesUseTheirOwnWidthAndSmallOnesStaySmall() {
         val ctx = photoServer()
         val large = button(ctx, icon = "100%")

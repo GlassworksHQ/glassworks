@@ -11,16 +11,18 @@ import android.graphics.drawable.LayerDrawable
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Length
 import dev.glassworks.engine.vitro.theme.ViewImageBackground.Size
+import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.HaCardDrawable
-import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.PhotoView
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.SizedPicture
-import dev.glassworks.engine.vitro.ui.displayLongerPx
 import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroImageCache
 import dev.glassworks.engine.vitro.ui.borderSurface
 import dev.glassworks.engine.vitro.ui.buildCardModSurface
+import dev.glassworks.engine.vitro.ui.displayLongerPx
 import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
@@ -111,6 +113,43 @@ internal object ButtonCardPicture {
                 val x = size.width?.pixels(w)
                 val y = size.height?.pixels(h)
                 if (x == 0 || y == 0) null else box(x ?: 1, y ?: 0, true, most)
+            }
+        }
+    }
+
+    /** button-card's img#icon. Its own aspect sets the height, even if the bitmap was sampled. */
+    class Entity(ctx: VitroCardContext) : PhotoView(ctx.context) {
+        var aspect = 1f
+            private set
+        private var url: String? = null
+        private val load by lazy(LazyThreadSafetyMode.NONE) {
+            SizedPicture(ctx, this) {
+                box(width - paddingLeft - paddingRight, 0, false, resources.displayLongerPx)
+            }
+        }
+
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            // Padding can change in a state style without changing the bounds.
+            if (!changed && url != null) load.resizedBox()
+        }
+
+        fun want(next: String?) {
+            if (url == next) return
+            url = next
+            if (next == null) {
+                load.clear()
+                setImageDrawable(null)
+                aspect = 1f
+                return
+            }
+            load.load(next, keepCover = drawable != null) { bmp ->
+                setImageBitmap(bmp)
+                aspect = bmp?.let {
+                    val (w, h) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
+                    h.toFloat() / w.coerceAtLeast(1)
+                } ?: 1f
+                requestLayout()
             }
         }
     }

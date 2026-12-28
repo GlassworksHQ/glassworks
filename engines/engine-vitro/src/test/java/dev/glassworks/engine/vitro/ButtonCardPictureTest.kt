@@ -17,6 +17,7 @@ import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.ButtonCardPicture
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.HaRipple
 import dev.glassworks.engine.vitro.data.EntityState
@@ -259,6 +260,20 @@ class ButtonCardPictureTest {
         up = true
         assertEquals(listOf("none"), shot(card("background" to quarters, loaded = false)).at(at))
         settle()
+    }
+
+    @Test fun cssPictureSizesFollowThePaddingBoxAtPanelDensities() {
+        for (dp in listOf(1f, 1.33f, 1.5f, 2f, 2.625f)) {
+            fun box(css: String) = requireNotNull(ButtonCardPicture.backgroundBox(
+                requireNotNull(ButtonCardPicture.size(css)), 1024, 360, dp, 1280,
+            ))
+            assertEquals("cover at $dp", 1024, box("cover").longSide(1920, 1080))
+            assertEquals("contain at $dp", 640, box("contain").longSide(1920, 1080))
+            assertEquals("percent at $dp", 768, box("75% auto").longSide(1920, 1080))
+            assertEquals("height at $dp", 960, box("auto 150%").longSide(1920, 1080))
+            assertEquals("pixels at $dp", kotlin.math.ceil(80 * dp).toInt(), box("80px").width)
+            assertEquals("a small contain at $dp", 8, requireNotNull(ButtonCardPicture.box(300, 72, false, 1280)).part(1920, 1080))
+        }
     }
 
     @Test fun oldPictureStaysWhileAStateChangesTheUrlAndSize() {
