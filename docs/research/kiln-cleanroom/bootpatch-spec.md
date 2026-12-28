@@ -155,7 +155,7 @@ bytes (still checking the gzip CRC and length). All refusals happen before any o
 | no `"SEANDROIDENFORCE"` right after the last block (Samsung) | `SEANDROID` |
 | no AVB 1.0 signature right after the last block (byte `0x30`, then a byte with bit 7 set) | `AVB1` |
 | if there is an AVB footer and `"AVB0"` at its vbmeta offset, the vbmeta block ends within the image | `truncated` |
-| every byte the repack would drop is zero: from the end of the last block to the vbmeta block (or, without AVB data, to the end of the image), and from the end of the vbmeta block to the footer | `unsupported` |
+| every byte the repack would drop is zero: from the end of the last block to the vbmeta block (or, without AVB data, to the end of the image), and from the end of the vbmeta block to the footer. One exception, in the first range only: a page that starts a byte-identical copy of one of the image's own non-empty blocks, zero-padded to its last page, is dropped too, since the repack keeps that block (see below) | `unsupported` |
 
 **Out of scope.** Kiln patches only boot images of this shape: the S1's Allwinner image, which the
 golden tests cover, and, with `abi: 'arm64-v8a'`, the Shelly Wall Display XL's RK3566 image (header v2,
@@ -189,6 +189,15 @@ stock-old.img: gap 2048 bytes, all zero True; tail 6352256 bytes, all zero True
 ("gap" runs from the last block to the vbmeta block, and "tail" from the vbmeta block to the footer.)
 The code being replaced doesn't have this check, so no recorded vector covers it: add a test with a
 synthetic image that has non-zero bytes there.
+
+**Leftover block copies.** A firmware update that writes a shorter boot image over a longer one leaves
+the longer image's last pages behind. On a SONOFF NSPanel Pro (Gen 2) on `ns_relay_4.10.0`, an owner
+reported (**read**, from their own analysis of Kiln's diagnostic dumps, 2026-12-28) a header v2 image
+ending at `0x02001800` with a byte-identical copy of its 106,735-byte DTB at `0x0201F800` and nothing
+else past the last block. No bootloader reads past the blocks the header names, and dropping a copy of
+a block the repack keeps loses nothing, so such a copy doesn't refuse the image. It must start on a
+page boundary, match byte for byte, and be followed by zeros to the end of its page. Anything else
+there still refuses with `unsupported`.
 
 An AVB footer whose offset doesn't point at `"AVB0"` is ignored, and the image is treated as having
 no AVB data.

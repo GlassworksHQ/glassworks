@@ -62,6 +62,15 @@ Stock `uboot` enforces the standard Rockchip 32 MiB (`LBA 0x10000`) `0xCC` read 
 try, allowing full read-back verified backup of `boot`, `recovery`, `misc`, and `dtbo` and verified restoration of
 stock Copy A.
 
+**`ns_relay_4.10.0` boot leftovers (read, owner report 2026-12-28; install untested).** One owner's 4.10.0 panel
+has a valid header v2 `boot` (page 2048, SHA-1 `id` checks out) ending at `0x02001800`, with a byte-identical
+copy of its 106,735-byte DTB at `0x0201F800` past the last block, and similar trailing data in `recovery`. Two
+Kiln runs read identical dumps. Before the fix, Kiln refused the image (*data after its last block that a repack
+would drop*) after the backup and before any `boot` write, then restored stock Copy A. Kiln now drops page-aligned
+copies of the image's own blocks there (see `bootpatch-spec.md`, "Leftover block copies"). The likeliest cause is
+an update writing a shorter image over a longer one. Still owed: the gap between `0x02001800` and `0x0201F800`
+confirmed all zero on the dump itself, and a real 4.10.0 install.
+
 ## Silicon verification of the EFR32MG24 radio & `CONTRACT=3` dead end
 
 Direct visual inspection and live UART probes on `/dev/ttyS5` confirm an **EFR32MG24** (not EFR32MG21):

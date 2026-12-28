@@ -91,6 +91,32 @@ function hasAppendedDtb(kernel: Uint8Array): boolean {
 
 const allZero = (d: Uint8Array) => d.every((x) => x === 0);
 
+function same(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/**
+ * Whether a repack loses nothing by dropping `img[from, to)`: every page there is zero, or starts a copy of one of
+ * the image's own non-empty `blocks` (zero-padded to its last page), which the repack keeps anyway. A firmware
+ * update that writes a shorter boot image over a longer one can leave such a copy behind: SONOFF NSPanel Pro (Gen 2)
+ * panels on 4.10.0 carry their DTB again past the last block. `from` is page-aligned.
+ */
+export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number, blocks: Uint8Array[], page: number): boolean {
+  let at = from;
+  while (at < to) {
+    const next = Math.min(at + page, to);
+    if (allZero(img.subarray(at, next))) { at = next; continue; }
+    const copy = blocks.find((b) => b.length > 0 && at + b.length <= to && same(img.subarray(at, at + b.length), b));
+    if (!copy) return false;
+    const padEnd = Math.min(alignUp(at + copy.length, page), to);
+    if (!allZero(img.subarray(at + copy.length, padEnd))) return false;
+    at = padEnd;
+  }
+  return true;
+}
+
 function u64be(v: DataView, at: number): number {
   const x = v.getBigUint64(at, false);
   return x > BigInt(Number.MAX_SAFE_INTEGER) ? Number.MAX_SAFE_INTEGER : Number(x);
@@ -151,7 +177,7 @@ export function readBootImage(img: Uint8Array, expectedVersion?: 0 | 1 | 2): Boo
       tail = img.subarray(Math.min(off + len, footerAt), footerAt);
     }
   }
-  if (!allZero(img.subarray(Math.min(end, gapEnd), gapEnd)) || !allZero(tail)) {
+  if (!onlyZerosOrBlockCopies(img, Math.min(end, gapEnd), gapEnd, blocks, page) || !allZero(tail)) {
     throw new Error('This boot image is unsupported: it has data after its last block that a repack would drop.');
   }
 
