@@ -68,6 +68,13 @@ class SetupLightTest {
         val paleHarmonized = LampLight.harmonizeOverlay(paleLight)
         assertTrue("pale light second reaches 3:1", dev.glassworks.theme.Themes.contrast(paleHarmonized.b, paleHarmonized.ground) >= 3.0)
 
+        // A primary too dark to glow has nothing to mix into mud: the accent stays, and the lamp is lit with it.
+        val navy = dev.glassworks.theme.Themes.Palette(0xff000060.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        assertEquals(navy, LampLight.harmonizeOverlay(navy))
+        val navyLamp = LampLight.forOverlay(LampLight.harmonizeOverlay(navy))
+        assertEquals("the lamp is the accent's orange", navy.b, navyLamp.a)
+        assertEquals(navy.b, navyLamp.b)
+
         // Equal hues (Lake House amber) and close hues (teal/green): left completely unchanged.
         val lake = dev.glassworks.theme.Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
         assertEquals(lake, LampLight.harmonizeOverlay(lake))

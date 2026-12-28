@@ -277,4 +277,20 @@ class ShardOverlaysTest {
         assertEquals("switches live back to dark HA ink", dev.glassworks.theme.Themes.INK_LIGHT, title.currentTextColor)
         overlay.dismiss()
     }
+
+    @Test fun aCardWithTheShardsOwnViewKeepsItsColorsUntilItGetsANewOne() {
+        val prefs = dev.glassworks.KioskPrefs(app)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val theme = PanelShardTheme(app)
+        val overlay = host.show(theme.body(app, "Point the panel at a code"), OverlayOptions(5_000))
+        val close = texts(layer).single { it.text.toString() == "Close" }
+        val before = close.currentTextColor
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        loop.idle()
+        assertEquals("its card stays with its words", before, close.currentTextColor)
+        overlay.update(theme.body(app, "Got it"), OverlayOptions(5_000))
+        assertEquals("a new view brings the new colors", dev.glassworks.ui.OverlayLook(prefs.overlayPick.palette).colors.tx, close.currentTextColor)
+        assertTrue(before != close.currentTextColor)
+        overlay.dismiss()
+    }
 }

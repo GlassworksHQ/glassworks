@@ -149,14 +149,13 @@ class OverlayHomeColorsTest {
             }
         }
 
-        // Explicit Match Home Assistant applies to own screens too, as before.
+        // Home Assistant's again after another theme: own screens are as they were before anyone picked.
         prefs.overlayTheme = Themes.HA_PICK
         assertEquals(Themes.HA_PICK, sp.getString("overlay_theme", null))
         assertEquals(lake, prefs.overlayPick.palette)
-        assertEquals(Themes.HA, prefs.ownTheme.id)
-        assertEquals(lake, prefs.ownTheme.dark)
+        assertEquals(Themes.GLASSWORKS, prefs.ownTheme)
 
-        // Explicit Match Home Assistant before colors arrive: overlays stay neutral gray, own screens fall back to Glassworks as before.
+        // The same before its colors arrive: overlays stay neutral gray.
         prefs.haColors = null
         assertEquals(Themes.HA_NEUTRAL_DARK, prefs.overlayPick.palette)
         assertEquals(Themes.GLASSWORKS, prefs.ownTheme)
@@ -334,12 +333,11 @@ class OverlayHomeColorsTest {
         fun sat(c: Int): Float = FloatArray(3).also { android.graphics.Color.colorToHSV(c, it) }[1]
 
         // Plain HA dark & light (#03a9f4 + #ff9800): overlays get non-muddy second light, 50% mix stays saturated,
-        // light ground passes 3:1 contrast, stored haColors & haTheme & ownTheme stay untouched, and Appearance lamp matches.
+        // light ground passes 3:1 contrast, stored haColors & ownTheme stay untouched, and Appearance lamp matches.
         for (raw in listOf(haDark, haLight)) {
             sp.edit().clear().commit()
             prefs.haColors = raw
             assertEquals("haColors stored verbatim", raw, prefs.haColors)
-            assertEquals("haTheme keeps raw colors", raw, prefs.haTheme!!.dark)
             assertEquals("ownTheme stays Glassworks when nothing saved", Themes.GLASSWORKS, prefs.ownTheme)
 
             val p = prefs.overlayPick.palette
@@ -369,9 +367,8 @@ class OverlayHomeColorsTest {
             assertEquals("Appearance lamp a matches overlay a", p.a, lamp.a)
             assertEquals("Appearance lamp b matches overlay b", p.b, lamp.b)
 
-            // Explicit HA pick still leaves ownTheme on raw haTheme.
             prefs.overlayTheme = Themes.HA_PICK
-            assertEquals("ownTheme keeps raw haTheme on explicit HA pick", raw, prefs.ownTheme.dark)
+            assertEquals("ownTheme stays Glassworks on an explicit HA pick", Themes.GLASSWORKS, prefs.ownTheme)
         }
 
         // Equal hues (Lake) and close hues (teal/green) stay completely unchanged.

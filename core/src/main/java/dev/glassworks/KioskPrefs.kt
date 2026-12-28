@@ -615,14 +615,14 @@ class KioskPrefs(
         }
 
     /**
-     * The theme for Glassworks' own screens (offline, settings, Manage): Glassworks' sky and violet while nothing is
-     * saved in `overlay_theme`, or the explicitly picked theme once someone picks one (including an explicit Match
-     * Home Assistant).
+     * The theme for Glassworks' own screens (offline, settings, Manage): the one picked, or Glassworks' sky and violet
+     * while that's Home Assistant's. Its colors are for what shows over its dashboard, so picking it again after
+     * another theme looks as it did before anyone picked, and a backup or an Undo needn't tell the two apart.
      */
     val ownTheme: dev.glassworks.theme.Themes.Theme
         get() {
-            val raw = sp.getString("overlay_theme", null) ?: return dev.glassworks.theme.Themes.GLASSWORKS
-            return dev.glassworks.theme.Themes.pick(raw, customTheme, haTheme).theme
+            val picked = savedOverlayPick().theme
+            return if (picked.id == dev.glassworks.theme.Themes.HA) dev.glassworks.theme.Themes.GLASSWORKS else picked
         }
 
     /**
@@ -640,9 +640,6 @@ class KioskPrefs(
     var haColors: dev.glassworks.theme.Themes.Palette?
         get() = dev.glassworks.theme.Themes.decodePalette(homes.let { h -> if (h != null) h.current?.colors else sp.getString(KEY_HA_COLORS, null) })
         set(v) = homes?.run { changeCurrent { it.copy(colors = v?.let(dev.glassworks.theme.Themes::encode)) }; Unit } ?: sp.edit().apply { if (v == null) remove(KEY_HA_COLORS) else putString(KEY_HA_COLORS, dev.glassworks.theme.Themes.encode(v)) }.apply()
-
-    /** [haColors] as a theme to pick, or null while the dashboard hasn't shown its colors. */
-    val haTheme: dev.glassworks.theme.Themes.Theme? get() = haColors?.let(dev.glassworks.theme.Themes::ha)
 
     /** Home Assistant's theme for overlays: its harmonized dashboard colors once known, or neutral gray in HA's dark mode until then. */
     val overlayHaTheme: dev.glassworks.theme.Themes.Theme
