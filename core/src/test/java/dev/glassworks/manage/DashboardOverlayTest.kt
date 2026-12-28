@@ -125,26 +125,26 @@ class DashboardOverlayTest {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         val overlay = CodeOverlay(activity.applicationContext, true) {}
-        fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        fun advance(frames: Int) = repeat(frames) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
         try {
             for (motion in listOf(true, false)) {
                 Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, if (motion) 1f else 0f)
                 overlay.show(shown)
-                advance(110)
+                advance(7)
                 val root = WindowInspector.getGlobalWindowViews().last() as FrameLayout
                 val tint = root.getChildAt(0)
                 val card = root.getChildAt(1)
-                if (motion) assertTrue(tint.alpha > 0f && tint.alpha < 1f)
+                if (motion) assertTrue("entering tint: ${tint.alpha}", tint.alpha > 0f && tint.alpha < 1f)
                 else assertEquals(1f, tint.alpha, 0f)
-                advance(200)
+                advance(14)
                 assertEquals(1f, tint.alpha, 0f)
                 overlay.show(null)
                 assertFalse(card.isShown)
-                advance(100)
-                if (motion) assertTrue(tint.alpha > 0f && tint.alpha < 1f)
+                advance(6)
+                if (motion) assertTrue("leaving tint: ${tint.alpha}", tint.alpha > 0f && tint.alpha < 1f)
                 else assertFalse(tint.isShown)
                 tap(root)
-                advance(150)
+                advance(10)
                 assertFalse(root.isAttachedToWindow)
             }
         } finally {

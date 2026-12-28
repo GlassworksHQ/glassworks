@@ -86,11 +86,11 @@ class IdentifyThenWatchedTest {
         ShadowChoreographer.setPaused(true)
         nameOnADarkPanel()
         val window = WindowInspector.getGlobalWindowViews().last()
-        assertTrue(window.isAttachedToWindow)
         var attachedAtBlackout: Boolean? = null
         policy.onBlackout = { if (it) attachedAtBlackout = window.isAttachedToWindow }
         assertEquals(12_000L, PanelScreen.IDENTIFY_MS)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
+        assertTrue(window.isAttachedToWindow)
         assertTrue(policy.screenOn)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertFalse(policy.screenOn)
