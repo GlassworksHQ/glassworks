@@ -504,6 +504,22 @@ test("panel state reaches the page as window.glassworks, and as window.s1kiosk f
   assert.ok(p.events.every((e) => e.detail === p.window.wrappedJSObject.glassworks));
 });
 
+test("Pocket hears connection changes only from the top-level dashboard", () => {
+  const hass = { connected: true };
+  const dashboard = page({ launchScreen: false, hass });
+  const frame = page({ launchScreen: false, hass, frame: true });
+  const panel = page({ launchScreen: false, hass });
+  for (const p of [dashboard, frame]) p.send({ type: "config", config: { watchConnection: true } });
+  for (const state of [true, false, false, true]) {
+    hass.connected = state;
+    for (const p of [dashboard, frame, panel]) p.advance(2000);
+  }
+  const connections = (p) => p.posted.filter((m) => m.type === "dashboardConnection").map((m) => m.connected);
+  assert.deepEqual(connections(dashboard), [true, false, true]);
+  assert.deepEqual(connections(frame), []);
+  assert.deepEqual(connections(panel), []);
+});
+
 test("Home Assistant's dark mode is sent when it is known, and again only when it changes", () => {
   const hass = { themes: { darkMode: true } };
   const p = page({ launchScreen: false, hass });
