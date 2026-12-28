@@ -146,6 +146,7 @@ class LoadingOverlayTest {
     @Test
     @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE) // real text widths
     fun whatIsLeftWithoutBluetoothFits() {
+        Mockup.interFromSources() // else it's measured in Inter only after a test that loaded it (#4924)
         val o = overlay()
         o.show(LoadingOverlay.State.Offline(OfflineText.NO_NETWORK_TITLE, OfflineText.noBluetooth("Bluetooth didn't start", "Aqara settings"), OfflineText.SETUP_ACTION))
         o.previewBoot(LoadingOverlay.BOOT_END_MS)
