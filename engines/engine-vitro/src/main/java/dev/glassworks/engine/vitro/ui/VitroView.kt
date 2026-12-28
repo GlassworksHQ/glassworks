@@ -484,6 +484,7 @@ class VitroView(
         val previous = sidebar.inset
         sidebar.prepare(MeasureSpec.getSize(widthMeasureSpec))
         if (sidebar.inset != previous) {
+            idlePreparer.onSidebarWidthChanged()
             for (child in insetViews + listOfNotNull(popUps.sheet)) {
                 val lp = child.layoutParams as LayoutParams
                 lp.marginStart = sidebar.inset

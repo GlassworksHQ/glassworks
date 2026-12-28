@@ -10,6 +10,8 @@ import dev.glassworks.KioskPrefs
 import dev.glassworks.dashboard.Dashboard
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
+import dev.glassworks.discovery.HaChoice
+import dev.glassworks.discovery.HaService
 import dev.glassworks.engine.PagePort
 import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
@@ -2124,6 +2126,9 @@ class HomesSignInTest {
                 assertEquals("sealed token unreadable -> Unavailable", AuthRead.Unavailable, cold.authState())
                 assertEquals(AuthRead.Unavailable, HaAuth.authState)
                 assertEquals("panel keeps signedInAt during Keystore outage", x.base, cold.signedInAt)
+                val other = HaService("second", "Garden Shed", listOf("http://192.0.2.20:8123"))
+                assertEquals("discovery must ask before changing homes", HaChoice.Step.Other,
+                    HaChoice.of(other, cold.haUrl, cold.haUrlId, cold.signedInAt, fromMdns = true))
                 val ans = ask(force = true).get() as HaAuth.Access.Failed
                 assertEquals("keystore_unavailable", ans.reason)
                 assertFalse("Keystore outage must not sign out", ans.signedOut)

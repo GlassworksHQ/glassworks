@@ -339,43 +339,22 @@ internal fun VitroView.buildSectionsLayout(
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
     extraSteps: List<Pair<Int, CardStep>> = emptyList(),
+    onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean) -> Unit)? = null,
 ): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val narrow = widthDp <= 600
     val colGap = if (narrow) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
-    val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
+    var maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
-    fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
-    fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
-    var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
-    if (scheduler.pendingSteps != null && scheduler.sliceSections && scheduler.sliceAll && scheduler.pendingPrep != null && view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)) {
-        return buildSectionsLayoutSliced(view, ctx, colGap, rowGap, cols, ::totalFor, ::columnsFor, onColumns, extraSteps)
-    }
+    fun totalFor(shownSpan: Long, limit: Int = maxColumns) = minOf(limit.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
+    fun columnsFor(shownSpan: Long, limit: Int = maxColumns) = totalFor(shownSpan, limit).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
+    val allSpan = view.sections.sumOf { it.columnSpan.toLong() }
+    var cols = columnsFor(allSpan)
+    val builtSpans = IntArray(view.sections.size) { i -> view.sections[i].columnSpan.coerceIn(1, cols) }
     val grid = HaGridLayout(context, cols, colGap * dp, px(rowGap), stretch = false).apply { dense = view.denseSections }
-    // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
-    val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
-    // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
-    val steps = ArrayList<Pair<Int, CardStep>>()
-    val sectionViews = ArrayList<HaGridLayout>()
-    // Clarity follows CardRouter.viewRoots order, even when chunks from adjacent sections interleave.
-    var cardOffset = 0
-    for ((i, sec) in view.sections.withIndex()) {
-        val span = sec.columnSpan.coerceIn(1, cols)
-        val inner = buildSection(sec, ctx, span, cardOffset, slices?.get(i), steps)
-        cardOffset += sec.cards.size
-        var recheck: ((Boolean) -> Unit)? = null
-        wrapConditions(
-            sec.visibility, inner, ctx,
-            contentShown = { !sectionContentHidden(sec, inner) },
-            onRecheck = { recheck = it },
-        )
-        // A card of the section shown or hidden: the section drops out of the grid or comes back.
-        inner.onChildVisibilityChanged = { snap -> recheck?.invoke(snap) }
-        sectionViews += inner
-        grid.addView(inner, HaGridLayout.LayoutParams(span))
-    }
+    val sectionViews = ArrayList<HaGridLayout>(view.sections.size)
     val sectionSpacePx = px(dim("ha-space-2", 8f))
     // Sections that showed no card at build leave the grid before its first layout, and so do their columns.
     fun applyColumns() {
@@ -405,15 +384,23 @@ internal fun VitroView.buildSectionsLayout(
             }
         }
     }
-    applyColumns()
-    grid.onChildVisibilityChanged = { applyColumns() }
-    // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
-    if (slices != null) settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, slices, steps)
-    // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
-    // the long one's last. Each section's own cards stay in config order (their tops only grow), and a band's cards
-    // stay together, so a chunk still never splits a row ([CardStep.joinsNext]).
-    // The sidebar's chunks ([extraSteps]) go in by their planned tops too: its column sits beside the sections.
-    scheduler.pendingSteps?.addAll((steps + extraSteps).sortedBy { it.first }.map { it.second })
+    val prep = scheduler.pendingPrep?.takeIf {
+        scheduler.sliceAll && scheduler.sliceSections && scheduler.pendingSteps != null &&
+            view.sections.isNotEmpty() && !(maxColumns <= 1 && view.sidebar?.tabbed == true)
+    }
+    populateSections(view, ctx, grid, sectionViews, builtSpans, rowGap, { columnsFor(it.toLong()) }, prep, extraSteps) {
+        applyColumns()
+        grid.onChildVisibilityChanged = { applyColumns() }
+    }
+    // Install the same reflow callback before returning either a finished grid or its off-screen shells.
+    onReflowReady?.invoke { nextMax, nextColGapPx ->
+        val nextBuildCols = columnsFor(allSpan, nextMax)
+        if (view.sections.indices.any { i -> builtSpans[i] != view.sections[i].columnSpan.coerceIn(1, nextBuildCols) }) return@invoke false
+        maxColumns = nextMax
+        grid.colGap = nextColGapPx
+        applyColumns()
+        true
+    }
     return grid
 }
 
@@ -463,11 +450,10 @@ internal fun VitroView.buildSection(
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val rowGap = dim("ha-section-grid-row-gap", 8f)
-    val colGap = dim("ha-section-grid-column-gap", 8f)
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = existingGrid ?: HaGridLayout(context, columns, colGap * dp, px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = existingGrid ?: sectionGrid(ctx, span)
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.

@@ -229,6 +229,16 @@ internal class IdleViewPreparer(private val owner: VitroView) {
         pauseOffscreen()
     }
 
+    /** A dock change can alter a hidden grid even when the visible view keeps its columns. */
+    fun onSidebarWidthChanged() {
+        if (owner.viewCache.preparedViews.isEmpty() && !isScheduled) return
+        cancelTick()
+        pauseOffscreen()
+        // Forget the old width before a tap can promote a partial tree. Detach its cards in idle slices.
+        for (index in owner.viewCache.preparedViews.toList()) owner.keptViews.drop(index)
+        scheduleLater(IDLE_DELAY_MS)
+    }
+
     /** A pending rebuild invalidates even a fully prepared tree before navigation can reuse it. */
     fun discardForRebuild() {
         stop()
