@@ -513,11 +513,14 @@ internal class BuildScheduler(private val view: VitroView) {
         if (deferFirstSlice) b.schedule() else runSlice(b, start = firstSliceFrom)
     }
 
-    /** Stops scheduling [building] without discarding its [UnfinishedBuild] steps (when promoting to foreground). */
+    /** Between slices, keep the unfinished steps for a later slice or a foreground opening. */
     fun pauseBuild() {
         VitroThreads.assertMain("BuildScheduler.pauseBuild")
         frameWorkStartedAt = -1L
         val b = building ?: return
+        // During make or section prep, steps have left the queue but their cards aren't in the tree.
+        // A navigation from this same callback must rebuild before the interrupted slice can clean up.
+        if (buildingIndex == b.index && b.stillPreparedIn(view.viewCache)) view.viewCache.staleViews += b.index
         building = null
         b.unschedule()
     }
@@ -617,6 +620,7 @@ internal class BuildScheduler(private val view: VitroView) {
                 releaseBuildListeners(it.second)
                 releaseIslandsIn(it.second)
             }
+            if (b.stillPreparedIn(view.viewCache)) view.keptViews.drop(b.index)
             return
         }
         // Into their columns, in config order: the next frame lays out and draws these.
@@ -703,6 +707,7 @@ internal class BuildScheduler(private val view: VitroView) {
             }
             if (building !== b) {
                 prepPinned.forEach { (v, _) -> releaseBuildListeners(v); releaseIslandsIn(v) }
+                if (b.stillPreparedIn(view.viewCache)) view.keptViews.drop(b.index)
                 return true
             }
             view.viewCache[b.index]?.let { root -> view.attachPinnedCards(b.index, root, prepPinned, b.layers, foreground = false) }

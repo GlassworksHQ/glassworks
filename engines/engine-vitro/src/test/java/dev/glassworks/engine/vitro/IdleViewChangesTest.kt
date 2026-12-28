@@ -9,7 +9,9 @@ import android.app.Application
 import android.content.res.Configuration
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -49,10 +51,12 @@ class IdleViewChangesTest {
     }
     private val card = """{"type":"markdown","content":"Ready"}"""
 
-    private fun start(cards: String = card) {
+    private fun start(cards: String = card) = openDashboard("""{"path":"next","cards":[$cards]}""")
+
+    private fun openDashboard(next: String) {
         activity.setContentView(owner, FrameLayout.LayoutParams(1024, 600))
         size(1024, 600)
-        val page = JSONObject("""{"views":[{"path":"home","cards":[$card]},{"path":"next","cards":[$cards]}]}""")
+        val page = JSONObject("""{"views":[{"path":"home","cards":[$card]},$next]}""")
         owner.setDashboard(LovelaceParser.parseDashboard(page), "home")
     }
 
@@ -238,5 +242,84 @@ class IdleViewChangesTest {
         owner.navigateToView("next")
         assertTrue(prepared.isAttachedToWindow)
         assertTrue(checkNotNull(owner.viewCache[1]).isShown)
+    }
+
+    @Test fun pauseInsideCardCreationLeavesNoEmptyOrDuplicateSlots() = interruptSlice(Interruption.CARD)
+
+    @Test fun pauseInsidePinnedCardCreationKeepsTheOverlayOnOpen() = interruptSlice(Interruption.PINNED)
+
+    @Test fun pauseAsSectionPrepQueuesItsCardsKeepsEverySlotOnOpen() = interruptSlice(Interruption.SECTION)
+
+    @Test fun pauseAndOpenInsideTheSameCallbackPreservesTheReplacement() = interruptSlice(Interruption.OPEN)
+
+    private enum class Interruption { CARD, PINNED, SECTION, OPEN }
+
+    private fun interruptSlice(at: Interruption) {
+        val pending = ArrayDeque<Runnable>()
+        owner.scheduler.sliceClock = { 0L }
+        owner.scheduler.postSlice = { task, _ ->
+            pending.addLast(task)
+            val cancel = { pending.remove(task); Unit }
+            cancel
+        }
+        val titles = listOf("First", "Middle", "Last")
+        val cards = titles.joinToString { title ->
+            val config = JSONObject(card).put("title", title)
+            if (at == Interruption.PINNED && title == "Middle") {
+                config.put("card_mod", JSONObject().put("style", ":host { position: fixed; bottom: 16px; right: 16px; }"))
+            }
+            config.toString()
+        }
+        if (at == Interruption.CARD || at == Interruption.OPEN) start(cards)
+        else openDashboard("""{"path":"next","type":"sections","sections":[{"type":"grid","cards":[$cards]}]}""")
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+        idle()
+        while (pending.isNotEmpty() && owner.viewCache[1] == null) pending.removeFirst().run()
+        val unfinished = checkNotNull(owner.viewCache.unfinished[1])
+        var interrupted = false
+        var opened: View? = null
+        fun pause() {
+            interrupted = true
+            owner.idlePreparer.onUserActivity()
+            if (at == Interruption.OPEN) {
+                owner.navigateToView("next")
+                opened = checkNotNull(owner.viewCache[1])
+            }
+        }
+        if (at == Interruption.SECTION) {
+            val publish = unfinished.prepSteps.removeLast()
+            unfinished.prepSteps.addLast {
+                publish()
+                assertEquals(titles.size, owner.scheduler.pendingSteps?.size)
+                pause()
+            }
+        } else {
+            owner.testCards = { config, _ ->
+                if (!interrupted && config.raw.optString("title") == "Middle") {
+                    check((owner.scheduler.pendingSteps != null) == (at == Interruption.PINNED))
+                    pause()
+                }
+                null
+            }
+        }
+        while (!interrupted && pending.isNotEmpty()) pending.removeFirst().run()
+        assertTrue("the callback ran inside $at", interrupted)
+        if (at == Interruption.OPEN) {
+            assertSame(opened, owner.viewCache[1])
+        } else {
+            assertNull(owner.scheduler.building)
+            owner.navigateToView("next")
+        }
+        while (pending.isNotEmpty()) pending.removeFirst().run()
+        idle(100)
+        val found = ArrayList<String>()
+        fun collect(view: View) {
+            if (view is TextView && view.text.toString() in titles) found += view.text.toString()
+            if (view is ViewGroup) for (i in 0 until view.childCount) collect(view.getChildAt(i))
+        }
+        collect(checkNotNull(owner.viewCache[1]))
+        owner.viewCache.overlayFrames[1]?.let(::collect)
+        assertEquals(titles.sorted(), found.sorted())
+        assertNull(owner.viewCache.unfinished[1])
     }
 }

@@ -98,6 +98,10 @@ internal class SlicedBuild(
         scheduled = scheduler.postSlice(run, foreground && localSlices <= 1)
     }
 
+    /** A callback may already have opened or replaced the tree at this index. */
+    fun stillPreparedIn(cache: ViewCache): Boolean =
+        !foreground && index in cache.preparedViews && cache.unfinished[index] === unfinished && index in cache
+
     fun unschedule() {
         scheduled?.invoke()
         scheduled = null
