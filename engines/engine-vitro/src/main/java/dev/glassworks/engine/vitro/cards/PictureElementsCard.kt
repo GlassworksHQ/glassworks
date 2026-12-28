@@ -360,7 +360,6 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         } else if (el.title == null && eid != null && el.type != "state-label") {
             observe(eid) { s -> setDescription(s?.let { "${it.displayName}: ${it.formattedState()}" } ?: eid) }
         }
-        elementAlpha(style)?.let { view.alpha = it }
         if (boxStyle?.needsSurface != true) {
             ElementBoxStyle.resolveBackgroundColor(style, labelText?.color ?: styleColor(el) ?: ctx.cardInk)?.let(view::setBackgroundColor)
         }
@@ -369,7 +368,7 @@ class PictureElementsCardView(ctx: VitroCardContext, private val config: CardCon
         floorplan.addView(
             view,
             FloorplanLayout.Params(
-                offsets = el.offsets,
+                offsets = el.offsets, opacity = elementAlpha(style),
                 widthSize = widthSize, heightSize = heightSize, transform = transform,
                 layer = elementLayer(style), takesTouch = style?.text("pointer-events")?.trim() != "none",
             ),
