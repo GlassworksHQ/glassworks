@@ -150,6 +150,30 @@ async function readyRestorePoint(r: Rig) {
 }
 
 describe('Glassworks on the stock software', () => {
+  it('checks the product before staging and can resume on the same Mirror if product stops answering', async () => {
+    const r = rig();
+    const fastboot = r.dev.fastboot.bind(r.dev);
+    const noProduct = () => {
+      const fb = fastboot();
+      return { ...fb, getvar: async (name: string) => {
+        if (name === 'product') throw new Error('not reported');
+        return fb.getvar(name);
+      } };
+    };
+    const fresh = rig({ deps: { requestFastboot: async () => noProduct() } });
+    fresh.image.pick(RECIPE.id);
+    fresh.image.choose();
+    fresh.image.toFastboot();
+    await fresh.image.connectFastboot();
+    expect(fresh.image.state).toMatchObject({ screen: 'fastboot', fastboot: { ok: false } });
+
+    await toReceive(r);
+    await r.image.receiveWifi();
+    const resumed = rig({ dev: r.dev, progress: r.progress, store: r.store, deps: { requestFastboot: async () => noProduct() } });
+    await resumed.image.connectFastboot();
+    await readyRestorePoint(resumed);
+  });
+
   it('stages, receives over the local network, keeps a restore point, writes, installs the app, and hands over', async () => {
     const r = rig();
     await toReceive(r);

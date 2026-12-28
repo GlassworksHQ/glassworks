@@ -46,7 +46,7 @@ async function midFlash() {
     async discard() {},
   };
   const fb: FastbootLike = {
-    async getvar(n) { if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
+    async getvar(n) { if (n === 'product') return 'MSM8916'; if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
     async partitionSize(n) { return n === 'system' ? SYSTEM_BYTES : USERDATA_BYTES; },
     async flashBlob(p) { if (p === 'system') await gate; },
     async reboot() {},

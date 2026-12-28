@@ -82,7 +82,7 @@ function setup(o: { search?: string; fail?: 'route' | 'hash' | 'flash' | 'change
     async discard() { calls.push('discard'); if (fail === 'discard') throw new Error('the browser\'s storage is busy'); },
   };
   const fb: FastbootLike = {
-    async getvar(n) { if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
+    async getvar(n) { if (n === 'product') return 'MSM8916'; if (n === 'max-download-size') return '0x10000000'; throw new Error('FAIL'); },
     async partitionSize(n) { calls.push(`read ${n} size`); await o.fastboot; return n === 'system' ? SYSTEM_BYTES : (o.userdataBytes ?? USERDATA_BYTES); },
     async flashBlob(p, blob) { if (fail === 'flash') { fail = undefined; throw new Error('flash:system: FAILed'); } calls.push(`flash ${p} ${(blob as Blob & { tag?: string }).tag}`); },
     async reboot() { calls.push('reboot'); },

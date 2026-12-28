@@ -33,7 +33,7 @@ describe('fastboot checks (read-only)', () => {
   it('passes the partition sizes the image is made for, and shows the rest', async () => {
     const r = await checkFastboot(lk({ 'partition-size:system': `0x${SYSTEM_BYTES.toString(16)}`, 'partition-size:userdata': '0x14cc00000', product: 'MSM8916', 'max-download-size': '0x20000000' }));
     expect(r.ok).toBe(true);
-    expect(r.checks.map((c) => c.what)).toEqual(['System partition', 'Userdata partition', 'Download size']);
+    expect(r.checks.map((c) => c.what)).toEqual(['Product', 'System partition', 'Userdata partition', 'Download size']);
     expect(r.userdataBytes).toBe(0x14cc00000);
     expect(r.info).toEqual(['product MSM8916', 'max-download-size 0x20000000', 'secure not reported', 'Home Assistant id: no serial reported, so the app picks a new one']);
     expect(r.deviceMac).toBeUndefined();
@@ -49,22 +49,36 @@ describe('fastboot checks (read-only)', () => {
     expect((await checkFastboot(lk({ ...sizes, serialno: 'unknown' }))).deviceMac).toBeUndefined();
   });
 
-  it('refuses another system size, or none reported', async () => {
-    expect((await checkFastboot(lk({ 'partition-size:system': '0x60000000', 'partition-size:userdata': '0x14cc00000' }))).ok).toBe(false);
+  it.each(['msm8916', ' MSm8916 '])('accepts product %s regardless of case and displays the response', async (product) => {
+    const report = await checkFastboot(lk({ product, 'partition-size:system': '0x60000000', 'partition-size:userdata': '0x200000000', 'max-download-size': '0x10000000' }));
+    expect(report.ok).toBe(true);
+    expect(report.checks[0]).toMatchObject({ what: 'Product', found: product.trim() });
+  });
+
+  it.each(['other', 'msm8916-other', '', undefined])('refuses product %s on a new install even when every size fits', async (product) => {
+    const vars = { 'partition-size:system': '0x60000000', 'partition-size:userdata': '0x200000000', 'max-download-size': '0x10000000' };
+    const report = await checkFastboot(lk(product === undefined ? vars : { ...vars, product }));
+    expect(report.ok).toBe(false);
+    expect(report.checks.filter((c) => !c.ok).map((c) => c.what)).toEqual(['Product']);
+    expect(report.checks[0]).toMatchObject({ found: product || 'not reported', need: 'MSM8916' });
+  });
+
+  it('reports all missing fastboot variables', async () => {
     const none = await checkFastboot(lk({}));
     expect(none.ok).toBe(false);
-    expect(none.checks.map((c) => c.found)).toEqual(['not reported', 'not reported', 'not reported']);
+    expect(none.checks.map((c) => c.found)).toEqual(['not reported', 'not reported', 'not reported', 'not reported']);
   });
 
   it('takes a system partition at least the image\'s size: the real Mirror\'s is 19 blocks bigger (2026-11-16)', async () => {
-    const sizes = (system: number) => ({ 'partition-size:system': `0x${system.toString(16)}`, 'partition-size:userdata': '0x14cc00000', 'max-download-size': '0x10000000' });
+    const sizes = (system: number) => ({ product: 'MSM8916', 'partition-size:system': `0x${system.toString(16)}`, 'partition-size:userdata': '0x14cc00000', 'max-download-size': '0x10000000' });
+    expect((await checkFastboot(lk(sizes(0x60000000)))).ok).toBe(true);
     expect((await checkFastboot(lk(sizes(1_288_491_008)))).ok).toBe(true);
     expect((await checkFastboot(lk(sizes(SYSTEM_BYTES)))).ok).toBe(true);
     expect((await checkFastboot(lk(sizes(SYSTEM_BYTES - 4096)))).ok).toBe(false);
   });
 
   it('refuses a bootloader that doesn\'t report max-download-size, or reports less than a block (fastboot.js would assume 512 MiB)', async () => {
-    const sizes = { 'partition-size:system': `0x${SYSTEM_BYTES.toString(16)}`, 'partition-size:userdata': '0x14cc00000' };
+    const sizes = { product: 'MSM8916', 'partition-size:system': `0x${SYSTEM_BYTES.toString(16)}`, 'partition-size:userdata': '0x14cc00000' };
     expect((await checkFastboot(lk(sizes))).ok).toBe(false);
     expect((await checkFastboot(lk({ ...sizes, 'max-download-size': '0x800' }))).ok).toBe(false);
     expect((await checkFastboot(lk({ ...sizes, 'max-download-size': '0x10000000' }))).ok).toBe(true);

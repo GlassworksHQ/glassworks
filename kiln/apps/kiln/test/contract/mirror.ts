@@ -95,6 +95,7 @@ function flashWorld(k: Knobs): World {
         alive();
         const r = reloadAt<string>('fastboot');
         if (r) return r;
+        if (n === 'product') return 'MSM8916';
         if (n === 'max-download-size') return '0x10000000';
         throw new Error('FAIL');
       },

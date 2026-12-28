@@ -43,11 +43,11 @@ export interface FastbootReport { checks: Check[]; ok: boolean; userdataBytes: n
 const optional = async (fb: FastbootLike, name: string) => { try { return await fb.getvar(name); } catch { return undefined; } };
 
 /**
- * Read-only: is this the Mirror's LK, with the partitions the images are made for? The sizes are
- * the hard check (a wrong one stops the install), and so is the download size. Product and secure are
- * only shown: Kiln hasn't read this LK's answers yet.
+ * Both the dev unit (research/mirror-root.md) and stock 1.24.0 (research/stock-firmware-probe.md)
+ * reported MSM8916. Check the product before starting an install.
+ * A staged install already has a device to match by serial. Keep its existing size checks on reconnect.
  */
-export async function checkFastboot(fb: FastbootLike): Promise<FastbootReport> {
+export async function checkFastboot(fb: FastbootLike, options?: { resuming: boolean }): Promise<FastbootReport> {
   const size = async (p: string) => { try { return await fb.partitionSize(p); } catch { return undefined; } };
   const system = await size('system'), userdata = await size('userdata');
   const product = await optional(fb, 'product'), max = await optional(fb, 'max-download-size'), secure = await optional(fb, 'secure');
@@ -61,6 +61,10 @@ export async function checkFastboot(fb: FastbootLike): Promise<FastbootReport> {
     { what: 'Userdata partition', found: mb(userdata), ok: !!userdata && userdata >= 1024 ** 3 && userdata % 4096 === 0, need: 'at least 1 GiB, whole 4 KiB blocks' },
     { what: 'Download size', found: mb(maxBytes), ok: !!maxBytes && maxBytes >= 4096, need: 'max-download-size reported in hex (0x…), at least one 4 KiB block' },
   ];
+  if (!options?.resuming) {
+    const found = product?.trim() || 'not reported';
+    checks.unshift({ what: 'Product', found, ok: found.toUpperCase() === 'MSM8916', need: 'MSM8916' });
+  }
   const deviceMac = await macFromSerial(await optional(fb, 'serialno'));
   const info = [`product ${product ?? 'not reported'}`, `max-download-size ${max ?? 'not reported'}`, `secure ${secure ?? 'not reported'}`,
     deviceMac ? 'Home Assistant id: from the serial, the same on every reflash' : 'Home Assistant id: no serial reported, so the app picks a new one'];

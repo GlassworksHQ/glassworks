@@ -236,8 +236,8 @@ export interface ImageOverFastboot {
   recipes: readonly ImageRecipe[];
   /** The browser's device list for the device's fastboot. */
   fastbootFilter: USBDeviceFilter;
-  /** Its fastboot, read-only: the partitions the images are made for. */
-  checkFastboot(fb: FastbootLike): Promise<FastbootReport>;
+  /** Read-only. A resumed in-place install must also match the original fastboot serial. */
+  checkFastboot(fb: FastbootLike, options?: { resuming: boolean }): Promise<FastbootReport>;
   /** A community image's userdata goes on at its published size: the partition must hold `bytes`. */
   communityUserdata?: { file: string; bytes: number };
   /** Glassworks' first start: the app started, its key handed back. Home Assistant and the Wi-Fi are set-up's, next. */
