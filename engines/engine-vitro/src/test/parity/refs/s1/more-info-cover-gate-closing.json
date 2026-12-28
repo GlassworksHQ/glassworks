@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "922d507d405dbf1a087c413f8fe9ea59d0eea29042eb1f46a5b546385c5d3e54",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Closing · 70%",
    "x": 372.95,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "10 minutes ago",
    "x": 423.81,
    "y": 142.19,
@@ -225,7 +238,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "gate",
     "original_icon": null
    }
   }

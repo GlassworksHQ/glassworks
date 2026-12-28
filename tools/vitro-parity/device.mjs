@@ -555,7 +555,7 @@ async function main() {
           ...(current.panel_action ? { panelAction: current.panel_action } : {}),
           ...(current.panel_search ? { panelSearch: current.panel_search } : {}),
         } : {};
-        const chromeOpts = current?.chrome ? { chrome: current.chrome } : {};
+        const chromeOpts = current?.chrome ? { chrome: b.chromeAction === false ? { ...current.chrome, action: undefined } : current.chrome } : {};
         const toastOpts = b.toast && current?.toast ? { toast: current.toast } : {};
         const popUpOpts = b.popup && current?.popup ? { popup: current.popup } : {};
         const compareOpts = b.energyCompare && current?.energy_compare ? { energyCompare: screenCompare(current.cases.map((id) => byId.get(id))) } : {};
@@ -884,7 +884,7 @@ async function main() {
           // Vitro side of this one still runs, and is dropped). A card taller than the whole screen stays as it is.
           const batch = views.get(r.batch);
           batch.textsLate = textsMissing(r.dump);
-          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount };
+          batch.webDraw = { slots: r.dump.slots?.length ?? 0, byCount: !!r.byCount, missingStrategyText: r.dump.missingStrategyText };
           const dpr = r.dump.dpr ?? CANVAS.density;
           const bottom = Math.max(0, ...(r.dump.slots || []).map((x) => (x.y + x.h) * dpr + (r.dump.viewY || 0)));
           if (bottom > r.screen.h && batch.cases.length > 1) {
@@ -977,6 +977,12 @@ async function main() {
           };
           if (emptied[batch.id] && r.ready && r.dump?.slots?.length) emptied[batch.id].again = false;
           if (step === 'blank' || step === 'texts' || step === 'count') return redraw(step);
+          if (step === 'missing-strategy-text') {
+            const why = "Home Assistant's panel still has a blank heading or button after a redraw";
+            for (const id of batch.cases) failures[id] = { why, batch: batch.id, log: '' };
+            current = null;
+            return send(res, 200, {});
+          }
           if (step === 'untexted') {
             const why = `HA's page went on without its texts on two draws (${r.batch}), so its cards may show an empty or a raw one`;
             Object.assign(unsettled, unsettledEntries(batch.cases.map((id) => byId.get(id)), batch.id, why));
