@@ -551,12 +551,7 @@ object CardRouter {
             }
         }
         card.raw.optJSONObject("filter")?.optJSONArray("include")?.let { rules ->
-            for (i in 0 until rules.length()) {
-                // Like AutoEntitiesFilter.evaluate, a typed include passes through as the card itself.
-                val rule = rules.optJSONObject(i)
-                val template = if (rule != null && !rule.isNull("type")) rule else rule?.optJSONObject("options")
-                templates += template?.let { JSONObject(it.toString()) } ?: JSONObject()
-            }
+            for (i in 0 until rules.length()) templates += rules.optJSONObject(i)?.optJSONObject("options")?.let { JSONObject(it.toString()) } ?: JSONObject()
         }
         templates.forEach { if (!it.has("type")) it.put("type", "tile") }
         return templates
