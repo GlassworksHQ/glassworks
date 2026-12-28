@@ -5,15 +5,16 @@
 package dev.glassworks.engine.vitro.theme
 
 /** The same surface defaults at theme resolution and after substituting a card's own properties. */
-internal class SheetSurface(mod: CardModStyle, private val vars: Map<String, String>, private val dark: Boolean, fontScale: Float) {
-    private fun color(name: String) = ThemeResolver.parseColor(vars[name]) ?: ThemeDefaults.color(name, dark)!!
-    val background = mod.backgroundColor ?: ThemeResolver.parseColor(vars["ha-card-background"]) ?: color("card-background-color")
+internal class SheetSurface(mod: CardModStyle, vars: Map<String, String>, dark: Boolean, fontScale: Float) {
+    val background = mod.backgroundColor ?: ThemeResolver.parseColor(vars["ha-card-background"])
+        ?: ThemeResolver.parseColor(vars["card-background-color"]) ?: ThemeDefaults.color("card-background-color", dark)!!
     val layers = themeCardLayers(vars["ha-card-background"], mod)
     val radius = mod.borderRadiusDp ?: vars["ha-card-border-radius"]?.let { CssRadiusReader.fixed(it, fontScale) } ?: 12f
     val radiusCss = mod.borderRadiusCss ?: vars["ha-card-border-radius"]?.cornerList()?.takeIf { mod.borderRadiusDp == null }
     val width = mod.borderWidthDp ?: ThemeResolver.parseDimensionDp(vars["ha-card-border-width"], 1f)
     // ha-card.ts falls back to the divider, not an independent border color.
-    val borderColor = mod.borderColor ?: ThemeResolver.parseColor(vars["ha-card-border-color"]) ?: color("divider-color")
+    val borderColor = mod.borderColor ?: ThemeResolver.parseColor(vars["ha-card-border-color"])
+        ?: ThemeResolver.parseColor(vars["divider-color"]) ?: ThemeDefaults.color("divider-color", dark)!!
 }
 
 /**

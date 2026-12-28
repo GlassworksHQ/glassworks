@@ -229,14 +229,15 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
      * sets others. What a card places against its border or its corners as it lays out reads them here.
      * Set, as the next, by [applyTheme] in init: declared before it.
      */
-    internal var cardTheme: ResolvedTheme = ctx.theme
+    private val initialTheme = if (ctx.theme.sheet == null) ctx.theme else CardShape.styled(ctx.scope, emptyMap(), null)
+    internal var cardTheme: ResolvedTheme = initialTheme
         private set
 
     /** The surface [applyTheme] made: a card that has another draws its own. */
     private var themeSurface: android.graphics.drawable.Drawable? = null
 
     init {
-        applyTheme(ctx.theme)
+        applyTheme(initialTheme)
         // Every card's draw goes through [draw], where a throw is caught: a ViewGroup that draws nothing of its own
         // would have Android call [dispatchDraw] alone.
         setWillNotDraw(false)
@@ -838,9 +839,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
             if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
             val before = ctx.scope.surfaceColor
             val live = ctx.scope.colors?.let { if (answered || ctx.scope.ownColors) it.surrounding() else it.current() }
-            val local = withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css, ctx.theme))
-            if (local != null) applyStyleCss(local, live)
-            else if (ctx.theme.sheet?.resolve(emptyMap(), ctx.cardVars, live)?.let { it !== ctx.theme } == true) applyStyleCss("", live)
+            withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css, ctx.theme))?.let { applyStyleCss(it, live) }
             if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != ctx.scope.surfaceColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
@@ -881,7 +880,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val opacityChanged = theme.cardMod.opacity != cardTheme.cardMod.opacity
         if (untouched && !borderless && theme === cardTheme && mod.sameAs(previous)) return onCardModApplied(mod)
         // Not on a card that draws no surface, or one of its own: there HA's property, or the card's, wins.
-        val shaped = theme !== ctx.theme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
+        val shaped = theme !== initialTheme && !surfaceDropped && (if (restyled) baseBackground else background) === themeSurface ||
             cardModSurfaceOnly && theme.cardShape.isNotEmpty()
         if (theme !== cardTheme) requestLayout()
         NestedOutline.restyled(this)
