@@ -12,6 +12,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.ClipsAtBounds
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.InkText
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -105,14 +106,30 @@ internal fun TextView.cssStyle(ctx: VitroCardContext, sp: Float, color: Int, wei
 }
 
 /** Keep both lines at the CSS origin without a View transform, which would force an outline clip on every tile. */
-internal class TileLabelColumn(context: Context) : LinearLayout(context) {
+internal open class TileLabelColumn(context: Context) : LinearLayout(context), ClipsAtBounds {
+    override val clipOffsetX: Float get() = startOffsetPx
+    override val clipTopPx: Int get() = if (hasVerticalClip) verticalClipTop else 0
+    override val clipBottomPx: Int get() = if (hasVerticalClip) verticalClipBottom else height
     var startOffsetPx = 0f
         set(v) { if (field != v) { field = v; invalidate() } }
+    private var hasVerticalClip = false
+    private var verticalClipTop = 0
+    private var verticalClipBottom = 0
+
+    /** Clip vertically to GeckoView's snapped `.info` box in this column's coordinates. */
+    fun setVerticalClip(top: Int, bottom: Int) {
+        if (hasVerticalClip && verticalClipTop == top && verticalClipBottom == bottom) return
+        hasVerticalClip = true
+        verticalClipTop = top
+        verticalClipBottom = bottom
+        invalidate()
+    }
 
     override fun dispatchDraw(canvas: Canvas) {
-        if (startOffsetPx == 0f) return super.dispatchDraw(canvas)
+        if (startOffsetPx == 0f && clipChildren) return super.dispatchDraw(canvas)
         val save = canvas.save()
         canvas.translate(startOffsetPx, 0f)
+        if (!clipChildren) canvas.clipRect(0, clipTopPx, width, clipBottomPx)
         super.dispatchDraw(canvas)
         canvas.restoreToCount(save)
     }

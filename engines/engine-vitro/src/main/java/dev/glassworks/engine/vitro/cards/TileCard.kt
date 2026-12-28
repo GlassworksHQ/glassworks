@@ -51,6 +51,8 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import dev.glassworks.engine.vitro.ui.INK_FREE
+import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.setCssLetterSpacing
 import dev.glassworks.engine.vitro.ui.HaGridSize
 import dev.glassworks.engine.vitro.ui.runGuarded
@@ -270,28 +272,9 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         }
         layOutFromOriginY()
         spillIcon()
-        tileContainer?.let { snapTileState(it) }
         featureTracks?.let { layoutFeatureTracks(it) }
         if (verticalInfo && mushroomColumn != null) snapMushroomTileIcon(iconBadge, unavailableBadge, titleView, stateView)
         mushroom?.layoutLabels(bottom - top - paddingTop - paddingBottom, paddingTop, grownPx)
-    }
-
-    // Outside fixed grid rows, center both lines together before rounding the negative border margins.
-    private fun snapTileState(container: View) {
-        if (verticalInfo || titleView.visibility != VISIBLE || stateView.visibility != VISIBLE || missingWarning != null) return
-        if (!exactFeatureSlot(this).isNaN()) return
-        // GeckoCutText already centers tall web fonts inside the line box at draw time.
-        if (stateView is GeckoCutText && stateView.lineBoxShiftPx != 0) return
-        val labels = stateView.parent as View
-        val row = labels.parent as View
-        val dp = ctx.dp
-        val below = container.height - row.height
-        val box = GeckoSnap.au((height - paddingTop - paddingBottom - below - borderPastTopPx(BORDER_BOTTOM)).toFloat(), dp)
-        val start = (paddingTop - GeckoSnap.topIn(labels, this)) * GeckoSnap.perPx(dp)
-        val primary = infoStyle.primary.boxAu(titleView, 1.6f, dp)
-        val secondary = infoStyle.secondary.boxAu(stateView, 1.2f, dp)
-        val top = start + (box - primary - secondary) / 2 + primary
-        stateView.baselineAt(GeckoSnap.snap(top + GeckoSnap.baselineInLine(stateView.paint, secondary, dp), dp))
     }
 
     /** Whether the icon (with its badge) runs past the card's edges, and the card lets it show there ([spillIcon]). */
@@ -587,6 +570,12 @@ class TileCardView(ctx: VitroCardContext, internal val config: CardConfig) : Car
         val labels = TileLabelColumn(ctx.context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = if (vertical) Gravity.CENTER_HORIZONTAL else Gravity.START
+            if (isTile) {
+                // Accents and descenders can cross a line edge. Clip the two lines as one.
+                clipChildren = false
+                titleView.showInkPast(INK_FREE)
+                stateView.showInkPast(INK_FREE)
+            }
             titleView.maxLines = 1
             titleView.ellipsize = TextUtils.TruncateAt.END
             stateView.maxLines = 1

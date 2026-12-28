@@ -101,6 +101,8 @@ internal class IslandLoad private constructor(
     private var surfaceWaiting = waitingSurface
     private var compositePending = pendingComposite
     private var oneFrame = waitingSurface
+    private var rebuilding = false
+    private var reattaching = false
     private var timedOut = false
     private var remaining = STALLED_MS
     private var started = 0L
@@ -134,6 +136,7 @@ internal class IslandLoad private constructor(
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 val prev = surfaceHeightPx
                 surfaceHeightPx = height
+                reattaching = false
                 if (surfaceWaiting) {
                     surfaceWaiting = false
                     visibility()
@@ -151,7 +154,7 @@ internal class IslandLoad private constructor(
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 surfaceWaiting = true
                 compositePending = true
-                oneFrame = true
+                if (!reattaching) oneFrame = true
                 surfaceHeightPx = 0
                 surfaceGen++
                 growing = false
@@ -176,7 +179,7 @@ internal class IslandLoad private constructor(
         private set
     val blocksInput get() = covered || tile != null
     private val fallbackVisible get() = surfaces?.fallbackVisible == true
-    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || compositePending || fallbackVisible)
+    private val needsCover get() = !timedOut && (!painted || rebuilding || framedGen < surfaceGen || compositePending || fallbackVisible)
 
     fun surface() {
         val host = owner ?: return
@@ -252,6 +255,27 @@ internal class IslandLoad private constructor(
         }
     }
 
+    /** True when this card is live on screen without a cover or waiting tile. */
+    fun isLiveUncovered(): Boolean {
+        val host = owner ?: return false
+        return !covered && tile == null && surfaceShown && host.pageShown
+    }
+
+    /** Covers this island ahead of a one-frame deferred rebuild so detach does not punch a black hole. */
+    fun coverForRebuild() {
+        val host = owner ?: return
+        if (tile != null || !surfaceShown || !host.pageShown) return
+        rebuilding = true
+        reattaching = true
+        oneFrame = false
+        growing = false
+        targetHeight = 0
+        requestedGen = 0
+        wsFramedGen = 0
+        resetBudget()
+        visibility()
+    }
+
     fun bridgeConnected() {
         maybeRequestFrame()
     }
@@ -259,7 +283,7 @@ internal class IslandLoad private constructor(
     private fun maybeRequestFrame() {
         val host = owner ?: return
         if (!host.requestsFrame || !painted || (framedGen >= surfaceGen && !compositePending)) return
-        if (tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
+        if (rebuilding || tile != null || deferred || !surfaceShown || surfaceWaiting || !host.pageShown) return
         if (growing && targetHeight <= 0) return
         if (requestedGen == surfaceGen && requestedBridge == host.bridgeGeneration) return
         // Restored surfaces pre-arm 1 rAF in parallel with Gecko's first composite; growth, resizes and new surfaces use 2.
@@ -351,6 +375,8 @@ internal class IslandLoad private constructor(
         targetHeight = 0
         compositePending = false
         oneFrame = false
+        rebuilding = false
+        reattaching = false
         wsFramedGen = 0
         if (deferred) {
             deferred = false
@@ -601,6 +627,7 @@ internal class IslandLoad private constructor(
     }
 
     fun detach() {
+        rebuilding = false
         resetInput()
         syncRecovery(false)
         val host = blockedHost ?: owner
@@ -622,6 +649,7 @@ internal class IslandLoad private constructor(
             deferred = false
             host?.coverHostView?.removeCallbacks(grow)
         }
+        rebuilding = false
         syncRecovery(false)
         focusedBeforeBlock = null
         focusAfterBlock = null
@@ -634,16 +662,23 @@ internal class IslandLoad private constructor(
         if (release) {
             clearRecovery()
             hiddenByCard = false
+            reattaching = false
             growing = false
             targetHeight = 0
             compositePending = false
             oneFrame = false
             wsFramedGen = 0
             detachPage(clearSurfaces = true)
-        } else if (growing) {
+        } else {
+            reattaching = true
+            oneFrame = false
             targetHeight = 0
-            surfaceGen++
-            wsFramedGen = 0
+            // Web islands restyle over their JS bridge and wait for a frame; iframes rely on surfaceDestroyed/onFirstComposite.
+            if (host?.requestsFrame == true && (painted || growing)) {
+                surfaceGen++
+                wsFramedGen = 0
+                resetBudget()
+            }
         }
     }
 
