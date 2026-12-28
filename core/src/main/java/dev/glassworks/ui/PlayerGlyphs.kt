@@ -11,7 +11,7 @@ import android.graphics.Path
 import android.graphics.RectF
 
 /**
- * The players' glyphs the video and music panes and the audio halo share (Play, Pause, Close, skip, previous and next,
+ * The controls shared by the video and music panes (Play, Pause, Close, skip, previous and next,
  * volume, the sources), drawn on a 24-unit grid centered on (cx, cy) at [size] px: drawn for Glassworks, nothing taken
  * from another player. Strokes are 1.8 units, as the panel's other icons. A pane draws its own on the same grid with
  * [grid], [stroke] and [fill].
@@ -118,28 +118,5 @@ object PlayerGlyphs {
         rect.set(-0.5f, 11f, 12.5f, 24f); c.drawArc(rect, 270f, 90f, false, p)
         rect.set(-0.5f, 15f, 8.5f, 24f); c.drawArc(rect, 270f, 90f, false, p)
         fill(p, color); c.drawCircle(3.8f, 19.2f, 1.2f, p)
-    }
-
-    /** A group of speakers (Music Assistant): two cabinets side by side. */
-    fun speakers(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        stroke(p, color)
-        rect.set(3f, 4.5f, 11f, 19.5f); c.drawRoundRect(rect, 2f, 2f, p)
-        rect.set(13f, 4.5f, 21f, 19.5f); c.drawRoundRect(rect, 2f, 2f, p)
-        c.drawCircle(7f, 14f, 2.4f, p); c.drawCircle(17f, 14f, 2.4f, p)
-        fill(p, color); c.drawCircle(7f, 8f, 1f, p); c.drawCircle(17f, 8f, 1f, p)
-    }
-
-    /** A phone (AirPlay's sender). */
-    fun phone(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        stroke(p, color)
-        rect.set(6.5f, 2.5f, 17.5f, 21.5f); c.drawRoundRect(rect, 2.6f, 2.6f, p)
-        c.drawLine(10.5f, 18.5f, 13.5f, 18.5f, p)
-    }
-
-    /** An upward chevron: pull up. */
-    fun chevronUp(c: Canvas, cx: Float, cy: Float, size: Float, color: Int, p: Paint) = grid(c, cx, cy, size) {
-        stroke(p, color); p.strokeWidth = 2.2f
-        path.reset(); path.moveTo(6f, 15f); path.lineTo(12f, 9f); path.lineTo(18f, 15f)
-        c.drawPath(path, p)
     }
 }

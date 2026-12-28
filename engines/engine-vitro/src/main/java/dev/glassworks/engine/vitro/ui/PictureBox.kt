@@ -93,13 +93,17 @@ internal class ShapeFirst(private val ctx: VitroCardContext, private val url: St
     private val key = InFlight.Key(VitroImageCache.generation, "$address#shape")
 
     /** True when another card's load of it is on its way: [again] runs once that's over, or [none] when it brought nothing. */
-    fun waits(again: () -> Unit, none: (LoadedPicture) -> Unit): Boolean {
+    fun waits(again: (ByteArray?) -> Unit, none: (LoadedPicture) -> Unit, full: Boolean = false): Boolean {
         if (VitroImageCache.knowsShape(url)) return false
         val load = ImageLoads.start("image", name)
         var first = false
         first = VitroCardContext.IMAGES_IN_FLIGHT.join(key) { got ->
             ctx.main.post {
-                if (!first) { if (got?.bitmap != null) again() else none(got ?: LoadedPicture(null)) }
+                if (!first) {
+                    if (key.generation != VitroImageCache.generation) none(LoadedPicture(null))
+                    else if (got?.bitmap != null || got?.failedDepth == !full) again(got.body)
+                    else none(got ?: LoadedPicture(null))
+                }
                 ImageLoads.end(load)
             }
         }

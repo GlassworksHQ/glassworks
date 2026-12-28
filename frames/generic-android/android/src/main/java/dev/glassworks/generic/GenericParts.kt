@@ -90,7 +90,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
     /** The video pane's state, for the player over the dashboard and the settings page. */
     val video = VideoHub()
 
-    /** What the music pane plays, for its audio halo over the dashboard. */
+    /** What the music pane plays, for the dashboard controls. */
     val music = MusicHub()
 
     /** What the voice overlay shows. Main thread. */
@@ -130,12 +130,12 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             touch = { runtime.frame.input == Input.TOUCH }
             onDoneShown = host::hideMenu
         }
-        // The edge light the audio halo uses (11 dp); timers publish dock bounds and Timer Done here too.
+        // Shared edge state for timers, Assist and the audio controls.
         val lights = EdgeLights(activity).apply { onCover = host::coverBottom }
         timers.edgeLights = lights
         val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
-            lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
+            lights.spark(showing) // close the audio card on a wake word
             runtime.screen.voiceShowing(showing) // the screen stays on while a run shows
         }
         val voice = VoiceOverlay(activity).apply {
@@ -154,6 +154,7 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
+        lights.quietLayer = notes
         // The live badges sit below the timers' dock when they would overlap it.
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
@@ -164,13 +165,13 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             val enabled = VoicePrefs(paneFile(activity, "assist")).overlay
             showing.update(voice, voiceUi, enabled)
         }
-        // The music pane's audio halo, hidden while the video player shows anything.
+        // The music controls, hidden while the video player shows anything.
         val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin"), lights) { KioskPrefs(activity).overlayPick }
         return listOf(
             musicCard,
             // The player over it: the timers, a notification and Assist show over both.
             VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), lights = lights, onShown = musicCard::covered),
-            // The shared edge light, over the player and under the halo's tab (its layer rises to 11.5 dp) and the timers.
+            // The shared edge layer sits above the player and below audio controls and timers.
             object : PaneOverlay {
                 override val view = lights
                 override val layoutParams = FrameLayout.LayoutParams(-1, -1)

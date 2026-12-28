@@ -94,7 +94,11 @@ class EntityRows3aTest {
         fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { haConfig },
         now = { now },
+        watchEntity = { watched += it },
     )
+
+    /** The entities a card asked for once it was up ([VitroCardContext.watchEntity]). */
+    private val watched = ArrayList<String>()
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
     private fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
@@ -607,6 +611,26 @@ class EntityRows3aTest {
         layout(c)
         assertEquals("row visibility restores to VISIBLE when entity arrives before deferred callback", View.VISIBLE, row.visibility)
         assertTrue("row shows arrived entity state: ${texts(c)}", texts(c).contains("42"))
+    }
+
+    /** No config names a group inside a group, so Home Assistant sends it only once the row asks: level by level, once each. */
+    @Test fun aGroupRowAsksForTheGroupsInsideItAndThenShowsItsSwitch() {
+        put("group.root", "on", "friendly_name" to "Root", "entity_id" to listOf("sensor.temp", "group.mid"))
+        val c = entities(""""group.root"""")
+        activity.setContentView(c)
+        idle()
+        assertEquals(listOf("group.mid"), watched)
+        assertEquals("nothing known to switch yet", 0, switches(c).size)
+        put("group.mid", "on", "friendly_name" to "Mid", "entity_id" to listOf("group.leaf"))
+        idle()
+        assertEquals(listOf("group.mid", "group.leaf"), watched)
+        put("group.leaf", "on", "friendly_name" to "Leaf", "entity_id" to listOf("light.lamp"))
+        idle()
+        layout(c)
+        assertEquals("the switch is there", 1, switches(c).size)
+        put("group.root", "off", "friendly_name" to "Root", "entity_id" to listOf("sensor.temp", "group.mid"))
+        idle()
+        assertEquals("asked once each", listOf("group.mid", "group.leaf"), watched)
     }
 
     @Test fun deeplyNestedGroupMembershipChangeUpdatesRootRowControl() {

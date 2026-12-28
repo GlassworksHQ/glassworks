@@ -49,9 +49,9 @@ object MusicWiring {
             if (existing != null && existing.parent == null) mount(existing, layoutParams)
         }
 
-        /** True when [hub] has a playing track that would show now (card enabled and not covered by video). */
+        /** Even under video, follow playback so a pause starts the six-second linger on time. */
         internal fun shouldBuild(): Boolean {
-            if (destroyed || covered) return false
+            if (destroyed) return false
             val now = hub.now()
             return now.playing && now.key != null && prefs.card
         }
@@ -66,6 +66,7 @@ object MusicWiring {
             }
             if (!shouldBuild()) return
             val created = buildView().also { real = it }
+            created.covered(covered) // Mounting can attach the view and refresh it immediately.
             mount?.invoke(created, layoutParams)
             created.refresh()
         }
@@ -99,7 +100,7 @@ object MusicWiring {
     /**
      * The halo over the dashboard. Put it at the bottom: it sits at 11.5 dp by elevation, over the edge light and under
      * the timers and notifications. [theme] is the overlays' theme picked on the Appearance page; [lights] the shared
-     * edge layer its light goes in.
+     * edge layer that reports timers and Assist.
      */
     fun overlay(glassworks: Glassworks, host: OverlayHost, hub: MusicHub, file: SharedPreferences, lights: EdgeLights?, theme: () -> Themes.Pick): MusicLayer {
         val prefs = SendspinPrefs(file)

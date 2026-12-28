@@ -39,6 +39,7 @@ public final class dev/glassworks/sendspin/SendspinPlayer {
 	public final fun getCommands ()Ljava/util/Set;
 	public final fun getIdentity ()Ldev/glassworks/sendspin/SendspinPlayer$Identity;
 	public final fun getMuted ()Z
+	public final fun getNextTrackAtNanos ()Ljava/lang/Long;
 	public final fun getNowPlayingText ()Ljava/lang/String;
 	public final fun getOutputTap ()Lkotlin/jvm/functions/Function2;
 	public final fun getPairingReady ()Z

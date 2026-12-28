@@ -333,7 +333,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      */
     private var routed = false
     private var controlShape: MoreInfoControlShape? = null
-    private var builtStateless = false // built with no state: its first, unknown too, builds it again (for its Activity)
+    private var builtStateless = false
+    private var canBindFirstState = false
 
     /**
      * The first state and newly reported features can change the route even while the entity is unavailable.
@@ -347,12 +348,22 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val domain = id.substringBefore('.')
             val shape = MoreInfoControlShape.of(domain, s)
             val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
-            val recheck = rebuild || shape.features != controlShape?.features || MoreInfoPresenters[domain]?.recheckOnUpdate == true
+            // HA's more-info-content selects the element on every render. Once handed off, HA follows its removal.
+            val recheck = rebuild || shape.features != controlShape?.features ||
+                MoreInfoPresenters[domain]?.recheckOnUpdate == true || MoreInfoRoute.customUi(s) != null
             if (recheck && handOffControls(id, s)) return
             if (rebuild) {
                 routed = !s.isUnavailable
                 showHistoryButton(id)
-                buildBody()
+                if (!builtStateless || !canBindFirstState) {
+                    buildBody()
+                    return
+                }
+                // An off-dashboard entity's first state can arrive during the entrance. Keep the mounted controls
+                // and record the shape they will bind, so the next ordinary update doesn't rebuild them either.
+                builtStateless = false
+                controlShape = shape
+                updater?.invoke(s)
                 return
             }
         }
@@ -591,6 +602,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun buildBody() {
         val id = entityId ?: return
+        canBindFirstState = false
         releaseBody()
         body.removeAllViews()
         fillHeight(false)
@@ -611,7 +623,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             MoreInfoBinding(buildSensor(id, stateRow = false))
         } else {
             controlShape = MoreInfoControlShape.of(id.substringBefore('.'), s)
-            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, presenter.mount(host, id, s)) { members = it })
+            val mounted = presenter.mount(host, id, s)
+            canBindFirstState = mounted is LateStateBinding
+            withWarnings(ctx, body, id, withMembersSection(ctx, body, id, follows, mounted) { members = it })
         }
         binding = bound
         releasers += {
@@ -798,6 +812,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A cover may have gained tilt while History was open. Route before buildBody records that shape.
         val state = ctx.store[id]
         if (state != null && handOffControls(id, state)) return
+        routed = state?.isUnavailable == false
         showingHistory = false
         showCloseHeader()
         showHistoryButton(id)
@@ -809,7 +824,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun closeChild() {
         val id = entityId ?: return
         // A dialog that opened on its details may be one Vitro doesn't draw.
-        if (child == null || handOffControls(id, ctx.store[id]) || !leaveChild()) return
+        val state = ctx.store[id]
+        if (child == null || handOffControls(id, state) || !leaveChild()) return
+        routed = state?.isUnavailable == false
         showHistoryButton(id)
         buildBody()
         fadeIn(body)
@@ -1256,7 +1273,20 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             body.addView(history, ctx.cssRow(MATCH_PARENT, bottom = if (stateRow) 16f else 0f))
         }
-        if (!logbook) return update
+        if (!logbook && stateRow) return update
+        if (logbook) addActivity(id, stateRow, withHistory)
+        return { st ->
+            update(st)
+            // The History tab can open before HA answers. Add Activity once, keeping the chart and its live stream.
+            if (!stateRow && builtStateless && st != null) {
+                builtStateless = false
+                if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
+            }
+            logbookView?.tick()
+        }
+    }
+
+    private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
         val details = LogbookDetails(ctx, leaving = ::dismiss)
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
@@ -1275,10 +1305,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         // The History tab separates its two sections. The default view has more-info-content below Activity.
         body.addView(activity, ctx.cssRow(MATCH_PARENT, top = if (!stateRow && withHistory) 16f else 0f, bottom = if (stateRow) 16f else 0f))
-        return { st ->
-            update(st)
-            activity.tick()
-        }
     }
 
     /** The Activity section showing, if any. */
