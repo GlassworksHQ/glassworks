@@ -1,7 +1,7 @@
 // What a `box-shadow` is to Vitro, as the engine's CssShadow says it (box-shadow-cases.json).
 import manifest from "../../public/vitro-compat.json";
 import { cssPaint } from "./vitroCssPaint";
-import { splitTopLevel } from "./vitroCss";
+import { hasCssVar, splitTopLevel, stripCssComments } from "./vitroCss";
 
 /** One Vitro draws, one only a browser works out, or one no browser takes, whose declaration is dropped. */
 export type ShadowKind = "read" | "browser" | "invalid";
@@ -91,8 +91,8 @@ function colorKind(word: string): ShadowKind {
 
 /** `css`'s kind. What a variable stands for shows only on the page: it counts as read. */
 export function shadowKind(css: string): ShadowKind {
-  const value = css.trim().toLowerCase();
-  if (NONE.has(value) || value.includes("var(")) return "read";
+  const value = stripCssComments(css).trim().toLowerCase();
+  if (NONE.has(value) || hasCssVar(css)) return "read";
   let kind: ShadowKind = "read";
   for (const layer of splitTopLevel(value, ",")) {
     const words = splitTopLevel(layer.trim().replace(/\s+/g, " "), " ").filter(Boolean);
