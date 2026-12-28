@@ -794,6 +794,25 @@ class IconSetsTest {
         assertEquals(listOf("MarkdownRenderer.kt"), spans.map { it.name }.toList())
     }
 
+    @Test fun openingAndReturningToACachedViewSkipIconRoutingWithoutUnreadableSets() {
+        val view = VitroView(activity, EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }, 0)
+        view.useTestSession(haBase = server())
+        view.onWebView = { _, reason -> error(reason.toString()) }
+        var walks = 0
+        view.viewCache.onIconWalk = { walks++ }
+        view.setDashboard(views(
+            """{"type":"tile","entity":"light.desk"}""",
+            """{"type":"tile","entity":"light.desk","icon":"tst:wide"}""",
+        ), null)
+        activity.setContentView(view)
+        shadowOf(Looper.getMainLooper()).idle()
+        val first = checkNotNull(view.viewCache[0])
+        view.navigateToView("1")
+        view.navigateToView("0")
+        assertTrue(first === view.viewCache[0])
+        assertEquals(0, walks)
+    }
+
     @Test fun customCardWithUnreadableIconSetBecomesAnIslandInsteadOfFallingBackTheWholeView() {
         file("/set.js", set)
         val base = server()
@@ -836,6 +855,9 @@ class IconSetsTest {
         shadowOf(Looper.getMainLooper()).idle()
         assertEquals("in-place rebuild doesn't send view away", emptyList<Int>(), gone)
 
+        assertTrue("the theme rebuild cannot introduce an unbudgeted island",
+            all(view).none { it is dev.glassworks.engine.vitro.cards.WebIslandCardView })
+
         // With mini-media-player's script present, only that custom card becomes an island; the view stays in Vitro.
         assertEquals("view with custom card + script stays in Vitro", null, view.fallbackReason(dashboard.views[0]))
         // Built-in card and custom container holding a built-in card still send the whole view to HA's frontend.
@@ -853,6 +875,10 @@ class IconSetsTest {
         assertEquals("metrics count 1 web island", 1, view.lastMetrics?.webIslandCards)
         assertEquals("metrics count 1 native core card", 1, view.lastMetrics?.nativeCoreCards)
         assertTrue("Labs islandCards explains icon set", view.lastMetrics?.islandCards.orEmpty().any { "kuf" in it.why })
+
+        view.rebuildForTheme()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("the island stays an island on a theme change", 1, view.lastMetrics?.webIslandCards)
 
         // Island budget still applies to icon-set islands.
         val prevBudget = view.islandBudget

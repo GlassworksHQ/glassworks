@@ -431,6 +431,24 @@ class AutoEntitiesRefreshTest {
         }
     }
 
+    @Test fun routingOnlyEvaluatesAColorlessFilterForTheNormalMatchedRowsCheck() {
+        val st = EntityStore().apply { putLocal(EntityState("switch.a", "on", emptyMap())) }
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, st, android.graphics.Color.BLACK)
+        view.useTestSession(testSession(store = st))
+        for (options in listOf("{}", """{"color":"amber"}""")) {
+            val cfg = LovelaceParser.parseView(0, JSONObject("""{"cards":[{"type":"custom:auto-entities",
+                "filter":{"include":[{"domain":"switch","options":$options}]}}]}"""))
+            var count = 0
+            AutoEntitiesFilter.onEvaluate = { count++ }
+            try {
+                assertEquals(null, view.fallbackDecision(cfg))
+                assertEquals("one evaluation for $options", 1, count)
+            } finally {
+                AutoEntitiesFilter.onEvaluate = null
+            }
+        }
+    }
+
     @Test fun unmatchedAutoEntitiesIncludeRuleDoesNotTriggerIconColorFallback() {
         val st = EntityStore().apply {
             putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
