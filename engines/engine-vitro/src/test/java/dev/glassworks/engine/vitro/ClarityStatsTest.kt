@@ -285,17 +285,8 @@ class ClarityStatsTest {
         taps.stop()
         val recs = taps.records()
         assertEquals(50, recs.size)
-        val byTap = JSONArray().apply {
-            for (r in recs) {
-                put(JSONObject().put("n", r.index).put("at_ms", r.atMs).put("ms", kotlin.math.round(r.ms).toInt())
-                    .put("down_ms", r.downMs).put("up_ms", r.upMs))
-            }
-        }
-        val payload = JSONObject().put("run", 4).put("nonce", "a1b2c3d4").put("t", "input")
-            .put("stage", "heavy").put("method", "vitro-frame").put("taps", 50)
-            .put("values", JSONArray(recs.map { kotlin.math.round(it.ms).toInt() }.sorted()))
-            .put("by_tap", byTap).put("incomplete", 0).put("inp_ms", 144).toString()
-
+        val payload = ClarityStats.input("heavy", "vitro-frame", taps.count, recs)
+            .put("run", 4).put("nonce", "a1b2c3d4").toString()
         val lines = ClarityStats.consoleLines("GWPERF", "a1b2c3d4:9", payload)
         assertTrue("50-tap input payload splits into multiple GWPERF+ lines", lines.size > 1)
         val joined = lines.mapIndexed { k, l ->
@@ -306,6 +297,8 @@ class ClarityStatsTest {
             m.groupValues[3]
         }.joinToString("")
         val parsed = JSONObject(joined)
+        assertEquals(144, parsed.getInt("inp_ms"))
+        assertEquals(50, parsed.getJSONArray("values").length())
         assertEquals(50, parsed.getJSONArray("by_tap").length())
         assertEquals(1, parsed.getJSONArray("by_tap").getJSONObject(0).getInt("n"))
         assertEquals(50, parsed.getJSONArray("by_tap").getJSONObject(49).getInt("n"))

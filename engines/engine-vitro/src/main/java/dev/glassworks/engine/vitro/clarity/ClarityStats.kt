@@ -10,6 +10,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
@@ -182,6 +183,22 @@ internal object ClarityStats {
             .put("longest_frame_ms", if (openStamps.size > 1) round1(intervals(openStamps).max()) else JSONObject.NULL)
             .put("close_ms", if (c0 == null) JSONObject.NULL else after(closed, c0))
             .put("close_longest_ms", if (close != null && close.isNotEmpty()) round1(close.max()) else JSONObject.NULL)
+    }
+
+    fun input(stage: String, method: String, n: Int, records: List<Taps.Record>): JSONObject {
+        val all = records.map { it.ms }.sorted()
+        val byTap = JSONArray().apply {
+            for (rec in records) {
+                put(JSONObject().put("n", rec.index).put("at_ms", rec.atMs).put("ms", rec.ms.roundToInt())
+                    .put("down_ms", rec.downMs).put("up_ms", rec.upMs))
+            }
+        }
+        // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
+        // the run's tap is then not measured (inp_ms null), never faster than it was.
+        val incomplete = n - all.size
+        return JSONObject().put("t", "input").put("stage", stage).put("method", method).put("taps", n)
+            .put("values", JSONArray(all.map { it.roundToInt() })).put("by_tap", byTap).put("incomplete", incomplete)
+            .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL)
     }
 
     /**
@@ -412,7 +429,7 @@ internal class Taps {
     data class Record(val index: Int, val atMs: Double, val ms: Double, val downMs: Double, val upMs: Double)
 
     /** Each finished tap's time, Event Timing's way (the longer of its down and up, rounded). */
-    fun times(): List<Double> = all.filter { it.finished }.map { ClarityStats.eventTimingDuration(maxOf(it.down!!, it.up!!)) }
+    fun times(): List<Double> = records().map { it.ms }
 
     /** Finished taps in chronological order so a slow tap can be placed on the run's timeline. */
     fun records(): List<Record> = all.mapIndexedNotNull { i, t ->
