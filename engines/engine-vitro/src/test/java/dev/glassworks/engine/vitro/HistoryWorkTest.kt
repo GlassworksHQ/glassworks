@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.cards.AnimatorScale
 import dev.glassworks.engine.vitro.cards.GraphWork
 import dev.glassworks.engine.vitro.cards.HaGraph
 import dev.glassworks.engine.vitro.cards.HaHistory
@@ -21,9 +22,11 @@ import dev.glassworks.engine.vitro.cards.HistoryResult
 import dev.glassworks.engine.vitro.cards.HistoryWork
 import dev.glassworks.engine.vitro.cards.LineChartSpec
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.cards.ZoomableChart
 import dev.glassworks.engine.vitro.cards.defaultHistoryChartHeight
 import dev.glassworks.engine.vitro.cards.stateHistoryLineSpec
+import dev.glassworks.engine.vitro.clarity.ClaritySheet
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
@@ -40,8 +43,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.util.ReflectionHelpers
 import java.lang.ref.WeakReference
+import java.time.Duration
 import java.util.concurrent.CountDownLatch
 
 /** A history's lines, made off the main thread ([HistoryWork]): which are drawn, and that they're a full pass's. */
@@ -61,7 +66,13 @@ class HistoryWorkTest {
     private val activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val ctx by lazy {
         testContext(activity, store, session = testSession(store = store, now = { now }, haConfig = { JSONObject().put("version", "2026.12.1") },
-            subscribeWsFresh = { _, onEvent, onError -> stream = onEvent; refuse = onError; { } }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
+            subscribeWsFresh = { message, onEvent, onError ->
+                if (message().optString("type") == "history/stream") {
+                    stream = onEvent
+                    refuse = onError
+                }
+                { }
+            }, callWs = { _, done -> done(false, null, null) }), viewIndex = -1)
     }
     private val work by lazy { HistoryWork(Handler(Looper.getMainLooper())) }
 
@@ -414,6 +425,55 @@ class HistoryWorkTest {
         whileMade(card, ::sendAll) { refuse!!(JSONObject().put("message", "refused")) }
         assertTrue(hosts(card).isEmpty())
         assertTrue(texts(card).toString(), texts(card).any { it.endsWith("refused") })
+    }
+
+    private fun opening(scale: Float = 1f, inspect: (MoreInfoSheet, ClaritySheet) -> Unit) {
+        val previous = AnimatorScale.reader
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        AnimatorScale.reader = { scale }
+        try {
+            val sheet = MoreInfoSheet(ctx) {}
+            val trace = ClaritySheet()
+            sheet.trace = trace
+            sheet.show(ids.first())
+            activity.setContentView(sheet)
+            main.idleFor(Duration.ofMillis(32))
+            assertTrue("dialog has entered", trace.opened)
+            send(true, ids.first(), listOf(minute - 5, minute - 3))
+            drain()
+            inspect(sheet, trace)
+        } finally {
+            AnimatorScale.reader = previous
+            ShadowChoreographer.setPaused(false)
+        }
+    }
+
+    @Test fun openingSheetKeepsOnlyTheLatestChartUntilThePanelStopsMoving() = opening { sheet, trace ->
+        assertTrue(!trace.shown)
+        assertTrue("history arrived during enter", hosts(sheet).isEmpty())
+        send(false, ids.first(), listOf(minute - 1))
+        drain()
+        assertTrue(hosts(sheet).isEmpty())
+        repeat(30) { main.idleFor(Duration.ofMillis(16)) }
+        drain()
+        assertTrue("entrance finished", trace.shown)
+        assertSame(hosts(sheet).single().chart, trace.chart)
+        val history = all(sheet).filterIsInstance<MoreInfoHistoryView>().single()
+        val at = (minute - 1) * 60_000.0
+        assertEquals(at to value(minute - 1).getString("s").toDouble(), spec(history).lines.single().history!!.before(at))
+    }
+
+    @Test fun animationsOffShowTheChartImmediately() = opening(0f) { sheet, trace ->
+        assertTrue("entrance finished", trace.shown)
+        assertSame(hosts(sheet).single().chart, trace.chart)
+    }
+
+    @Test fun closingDuringEnterDropsThePendingChart() = opening { sheet, trace ->
+        sheet.dismiss()
+        main.idleFor(Duration.ofMillis(500))
+        assertTrue(trace.chart == null)
+        assertTrue(hosts(sheet).isEmpty())
     }
 
     @Test fun moreInfosLateLinesArentDrawnOverWhatCameAfter() {

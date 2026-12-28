@@ -158,6 +158,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     val isDismissed: Boolean get() = dismissed
 
     private val scrim = MoreInfoScrim(theme.vars, wide)
+    private var entering = false
+        set(value) {
+            field = value
+            historyView?.opening = value
+        }
     private var scrimAnimator: ValueAnimator? = null
     private var enterListener: ViewTreeObserver.OnPreDrawListener? = null
 
@@ -392,11 +397,13 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
      * 300 ms while the scrim fades in. Wide: the card scales 0.94 → 1 and fades in over 200 ms.
      */
     private fun playEnter() {
-        cancelMotion()
-        panel.alpha = 1f
-        panel.scaleX = 1f
-        panel.scaleY = 1f
-        panel.translationY = 0f
+        resetSheetMotion()
+        if (!AnimatorScale.animating(context)) {
+            trace?.entered(wide, 0L)
+            trace?.shown()
+            return
+        }
+        entering = true
         scrim.progress = 0
         val duration = scrim.durationMs
         if (wide) {
@@ -417,6 +424,12 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
                 // The layer goes when the entrance ends.
                 val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
+                anim.setListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        anim.setListener(null)
+                        guarded("update") { entering = false }
+                    }
+                })
                 if (!hasLayerUnsafeChild(panel)) anim.withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
@@ -457,7 +470,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         if (dismissed) return
         dismissed = true
         release()
-        if (!isAttachedToWindow) {
+        if (!isAttachedToWindow || !AnimatorScale.animating(context)) {
             cancelMotion()
             trace?.closed()
             reportDismissed()
@@ -491,8 +504,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     /** It threw ([MoreInfoGuardFrame]): closed at once, its exit cut short, the host told. */
     override fun closeAfterFailure() {
         dismissed = true
-        cancelMotion()
         release()
+        cancelMotion()
         trace?.closed()
         reportDismissed()
     }
@@ -534,6 +547,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         panel.animate().cancel()
         scrimAnimator?.cancel()
         scrimAnimator = null
+        entering = false
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
@@ -548,8 +562,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     override fun onDetachedFromWindow() {
-        cancelMotion()
         release()
+        cancelMotion()
         super.onDetachedFromWindow()
     }
 
@@ -1266,6 +1280,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 dismiss()
                 ctx.navigate(href)
             }, onGraph = { trace?.graph(it) })
+            history.opening = entering
             historyView = history
             releasers += {
                 history.stop()
