@@ -161,14 +161,13 @@ class MoreInfoMembersTest {
     }
 
     @Test
-    fun aLateGroupStateShowsTheMemberTilesAndHistoryButton() {
+    fun aLateGroupStateShowsTheMemberTiles() {
         light("light.a", "brightness")
         val sheet = open("light.group")
         assertTrue(tiles(sheet).isEmpty())
         put("light.group", "on", "entity_id" to listOf("light.a"), "supported_color_modes" to listOf("brightness"))
         ShadowLooper.idleMainLooper()
         assertEquals(listOf("light.a" to listOf("light-brightness")), tiles(sheet))
-        assertEquals(View.VISIBLE, sheet.historyTabButton.visibility)
         sheet.dismiss()
     }
 

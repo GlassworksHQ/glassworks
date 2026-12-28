@@ -142,9 +142,11 @@ class MoreInfoFirstStateTest {
     @Test fun firstUnavailableStateThenNewFeaturesBuildsTheAvailableControlsOnce() {
         val dialog = Dialog()
         dialog.sheet.show(cover.entityId)
+        assertEquals(View.GONE, dialog.sheet.historyTabButton.visibility)
         dialog.store.putLocal(cover.copy(state = "unavailable", attributes = mapOf("supported_features" to 3)))
         main.idle()
         assertEquals(1, dialog.builds)
+        assertEquals(View.VISIBLE, dialog.sheet.historyTabButton.visibility)
         dialog.store.putLocal(cover)
         main.idle()
         assertEquals(2, dialog.builds)

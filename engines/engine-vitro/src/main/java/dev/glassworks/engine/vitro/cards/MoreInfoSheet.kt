@@ -348,7 +348,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             val domain = id.substringBefore('.')
             val shape = MoreInfoControlShape.of(domain, s)
             val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
-            val recheck = rebuild || shape.features != controlShape?.features || MoreInfoPresenters[domain]?.recheckOnUpdate == true
+            // HA's more-info-content selects the element on every render. Once handed off, HA follows its removal.
+            val recheck = rebuild || shape.features != controlShape?.features ||
+                MoreInfoPresenters[domain]?.recheckOnUpdate == true || MoreInfoRoute.customUi(s) != null
             if (recheck && handOffControls(id, s)) return
             if (rebuild) {
                 routed = !s.isUnavailable
@@ -600,6 +602,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
 
     private fun buildBody() {
         val id = entityId ?: return
+        canBindFirstState = false
         releaseBody()
         body.removeAllViews()
         fillHeight(false)
@@ -1270,7 +1273,20 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             }
             body.addView(history, ctx.cssRow(MATCH_PARENT, bottom = if (stateRow) 16f else 0f))
         }
-        if (!logbook) return update
+        if (!logbook && stateRow) return update
+        if (logbook) addActivity(id, stateRow, withHistory)
+        return { st ->
+            update(st)
+            // The History tab can open before HA answers. Add Activity once, keeping the chart and its live stream.
+            if (!stateRow && builtStateless && st != null) {
+                builtStateless = false
+                if (logbookView == null && HaLogbook.shows(id, st, ctx.haConfig())) addActivity(id, stateRow, withHistory)
+            }
+            logbookView?.tick()
+        }
+    }
+
+    private fun addActivity(id: String, stateRow: Boolean, withHistory: Boolean) {
         // An entry's detail opens over the sheet, which goes only for a page of HA's (a run's trace).
         val details = LogbookDetails(ctx, leaving = ::dismiss)
         val activity = MoreInfoLogbookView(ctx, id, !smallWindow,
@@ -1289,10 +1305,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         // The History tab separates its two sections. The default view has more-info-content below Activity.
         body.addView(activity, ctx.cssRow(MATCH_PARENT, top = if (!stateRow && withHistory) 16f else 0f, bottom = if (stateRow) 16f else 0f))
-        return { st ->
-            update(st)
-            activity.tick()
-        }
     }
 
     /** The Activity section showing, if any. */
