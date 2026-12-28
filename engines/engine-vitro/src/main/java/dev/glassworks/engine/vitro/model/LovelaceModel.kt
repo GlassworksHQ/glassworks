@@ -177,30 +177,17 @@ data class ViewConfig(
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
     /**
-     * The icon colors of glance and entities cards by inherited theme, each with the type of a card that has it. Only the
-     * config is fixed. The theme can change at runtime.
+     * Static icon colors of glance and entities cards by inherited theme, each with the type of a card that has it.
+     * `auto-entities` subtrees are evaluated against current matches at decision time (#4876).
      */
     internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
         val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
-        fun walk(around: List<CardConfig>, parent: CardConfig? = null) {
+        fun walk(around: List<CardConfig>) {
             val card = around.last()
-            if (card.type == "entities" || card.type == "glance" && card.raw.defaultOn("show_icon")) {
-                val colors = mutableMapOf<String, String>()
-                val default = EntityRowConfig.explicitStateColor(card.raw)
-                fun record(override: RowStateColor?) {
-                    val color = (override ?: default) as? RowStateColor.Custom ?: return
-                    colors.putIfAbsent(color.value, card.type)
-                }
-                fun record(row: EntityRowConfig) { record(row.stateColor); row.inner?.let(::record) }
-                // A later match can add an icon without rebuilding the view. Include every possible row template.
-                if (parent?.type == "custom:auto-entities" && AutoEntitiesConfig.generatedParam(parent.raw) == "entities") {
-                    parent.entities().forEach(::record)
-                    val rules = parent.raw.optJSONObject("filter")?.optJSONArray("include")
-                    if (rules != null) for (i in 0 until rules.length()) record(rules.optJSONObject(i)?.optJSONObject("options")?.let(EntityRowConfig::explicitStateColor))
-                } else card.entities().forEach(::record)
-                if (colors.isNotEmpty()) out += around to colors
-            }
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value, card) }
+            if (card.type == "custom:auto-entities") return
+            val colors = card.ownIconColors()
+            if (colors.isNotEmpty()) out += around to colors
+            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value) }
         }
         CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
         out
@@ -461,6 +448,19 @@ data class CardConfig(
     }
 }
 
+/** Custom icon colors declared on an `entities` or `glance` card's [rows], mapped to the card's type. */
+internal fun CardConfig.ownIconColors(rows: List<EntityRowConfig> = entities()): Map<String, String> {
+    if (type != "entities" && !(type == "glance" && raw.defaultOn("show_icon"))) return emptyMap()
+    val colors = mutableMapOf<String, String>()
+    val default = EntityRowConfig.explicitStateColor(raw)
+    fun record(row: EntityRowConfig) {
+        ((row.stateColor ?: default) as? RowStateColor.Custom)?.let { colors.putIfAbsent(it.value, type) }
+        row.inner?.let(::record)
+    }
+    rows.forEach(::record)
+    return colors
+}
+
 /** Classifies cards into Native Core, Native HACS Fast-Paths, or Micro-Web Islands. */
 object CardRouter {
     /** Built-in cards with a native renderer; defined in [VitroSupport.CORE_CARD_TYPES]. */
@@ -508,7 +508,7 @@ object CardRouter {
             CardTier.WEB_ISLAND to 0,
         )
         fun walk(c: CardConfig) {
-            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts)) {
+            if (c.childCards.isNotEmpty() && c.type in CONTAINER_TYPES && !c.inIsland(scripts) && web.none { it === c }) {
                 builtChildren(c).forEach { walk(it.value) }
             } else {
                 val t = if (web.any { it === c }) CardTier.WEB_ISLAND else tier(c, scripts)

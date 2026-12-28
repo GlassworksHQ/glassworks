@@ -187,13 +187,26 @@ internal fun VitroView.resolveViewTheme(viewCfg: ViewConfig): ResolvedTheme = vi
  * do not cover the active view or render live updates until [showView] reveals them. Returns null when the page has no
  * [session] yet.
  */
-internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: ResolvedTheme): BuiltView? {
+internal fun VitroView.buildView(
+    index: Int,
+    viewCfg: ViewConfig,
+    theme: ResolvedTheme,
+    iconWeb: List<IconWebCard>? = null,
+): BuiltView? {
     val clockAtStart = scheduler.sliceClock()
     // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
     // child later (auto-entities' refresh) while another view is shown still gets this view's font.
     val hashes = popUps.linkHashes(viewCfg)
     val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-    val cardCtx = if (hashes.isEmpty()) baseCtx else VitroCardContext(baseCtx.session, baseCtx.scope.copy(popUpHashes = hashes))
+    val resolvedIconWeb = iconWeb ?: iconSetRoute(viewCfg, IslandScripts.of(baseCtx.resources)).islands
+    val iconSet = if (resolvedIconWeb.isEmpty()) emptySet() else resolvedIconWeb.mapTo(LinkedHashSet()) { it.card }
+    val cardCtx = if (hashes.isEmpty() && iconSet.isEmpty()) baseCtx else VitroCardContext(
+        baseCtx.session,
+        baseCtx.scope.copy(
+            popUpHashes = hashes,
+            build = if (iconSet.isEmpty()) baseCtx.scope.build else baseCtx.scope.build.copy(iconWebCards = iconSet),
+        ),
+    )
     val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
     scheduler.pendingPinned = pinned
     val deferred = ArrayList<CardStep>()
@@ -223,6 +236,7 @@ internal fun VitroView.buildView(index: Int, viewCfg: ViewConfig, theme: Resolve
     layers.roots += built
     viewCache[index] = built
     viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
+    if (resolvedIconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = resolvedIconWeb
     if (!foreground) {
         built.visibility = GONE
         viewCache.cardsHidden[built] = true
@@ -355,7 +369,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     VitroFonts.family = VitroFonts.familyFor(theme)
     val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
     if (!scrollImageBg) applyBackdrop(theme)
-    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
+    val iconWeb = if (!inPlace) iconSetRoute(viewCfg, IslandScripts.of(resourcesList)).islands else null
+    val iconWebChanged = iconWeb != null && viewCache.builtIconWeb[index].orEmpty().map { it.card } != iconWeb.map { it.card }
+    val cached = if (!forceRebuild && !iconWebChanged && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
     if (cached == null) session?.let {
@@ -393,7 +409,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         built = null
         viewRoot = cached
     } else {
-        built = buildView(index, viewCfg, theme) ?: return closePooledIslands()
+        built = buildView(index, viewCfg, theme, iconWeb) ?: return closePooledIslands()
         viewRoot = built.root
     }
     showView(index, viewCfg, theme, scrollImageBg, t0, viewRoot, cached = cached != null, built = built)
@@ -422,8 +438,9 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     // The report follows the tree on screen: a cached tree keeps the card-mod state it was built with. Its config and
     // scripts are the ones it was built with, so a tab shown again from the cache reports what its build worked out.
     val scripts = viewCache.builtScripts[index] ?: IslandScripts.of(resourcesList)
+    val iconWeb = viewCache.builtIconWeb[index].orEmpty()
     val report = viewCache.builtReports[index]?.takeIf { it.view === viewCfg && it.scripts === scripts }
-        ?: BuiltViewReport(viewCfg, scripts, bubbleWebCards(viewCfg)).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
+        ?: BuiltViewReport(viewCfg, scripts, bubbleWebCards(viewCfg), iconWeb).also { if (viewCache[index] != null) viewCache.builtReports[index] = it }
     val metrics = VitroMetrics(
         viewTitle = viewCfg.title,
         viewType = viewCfg.type,
@@ -454,8 +471,14 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
  * page, with why. Both are the config's and the scripts' alone, so one is kept for each cached view
  * ([VitroView.builtReports]). [themed]: the Bubble cards the theme it was built in makes web cards ([ThemedBubbles]).
  */
-internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts, themed: List<ThemedBubbles.Web> = emptyList()) {
-    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts, themed.map { it.card })
+internal class BuiltViewReport(
+    val view: ViewConfig,
+    val scripts: IslandScripts,
+    themed: List<ThemedBubbles.Web> = emptyList(),
+    iconWeb: List<IconWebCard> = emptyList(),
+) {
+    private val extraIcons = iconWeb.filter { ic -> themed.none { it.card === ic.card } }
+    val tiers: Map<CardTier, Int> = CardRouter.tierCounts(view, scripts, themed.map { it.card } + extraIcons.map { it.card })
     private val pages = CompatChecker.islands(view, scripts, iframes = true)
 
     /** The cards that fall back to an island (not the `iframe` cards Vitro draws), with why. */
@@ -470,7 +493,10 @@ internal class BuiltViewReport(val view: ViewConfig, val scripts: IslandScripts,
     }
 
     /** Every card that runs in an island page, `iframe` cards too (Settings → Labs). */
-    val islandCards: List<CardInBrowser> = pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } + themed.map { it.inBrowser }
+    val islandCards: List<CardInBrowser> =
+        pages.map { CardInBrowser(it.path, it.verdict.reasons.joinToString("; ")) } +
+            themed.map { it.inBrowser } +
+            extraIcons.map { it.inBrowser }
 }
 
 /**

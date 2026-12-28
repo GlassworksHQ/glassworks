@@ -794,6 +794,131 @@ class IconSetsTest {
         assertEquals(listOf("MarkdownRenderer.kt"), spans.map { it.name }.toList())
     }
 
+    @Test fun customCardWithUnreadableIconSetBecomesAnIslandInsteadOfFallingBackTheWholeView() {
+        file("/set.js", set)
+        val base = server()
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+            putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den")))
+        }
+        val mmpScript = LovelaceResource("/hacsfiles/mini-media-player/mini-media-player-bundle.js", "module")
+        val setScript = LovelaceResource("/set.js", "module")
+        val customView = """{"type": "tile", "entity": "light.desk"}, {"type": "custom:mini-media-player", "entity": "media_player.den", "icon": "kuf:music"}"""
+        val otherView = """{"type": "tile", "entity": "light.desk"}"""
+        val builtInView = """{"type": "tile", "entity": "light.desk", "icon": "kuf:lamp"}"""
+        val stackInCardView = """{"type": "custom:stack-in-card", "cards": [{"type": "tile", "entity": "light.desk", "icon": "kuf:lamp"}]}"""
+        val missingScriptView = """{"type": "custom:mushroom-entity-card", "entity": "light.desk", "icon": "kuf:music"}"""
+        val dashboard = views(customView, otherView, builtInView, stackInCardView, missingScriptView)
+
+        val view = VitroView(activity, store, 0xFF000000.toInt())
+        view.useTestSession(haBase = base)
+        view.resourcesList = listOf(setScript, mmpScript)
+        val gone = ArrayList<Int>()
+        view.onWebView = { v, _ -> gone += v.index }
+        val page = Page(base, view.resourcesList.map { it.url })
+        follow(page)
+
+        // First open: kuf is not known unreadable yet, so both cards build natively.
+        view.setDashboard(dashboard, null)
+        activity.setContentView(view)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("first open stays native", emptyList<Int>(), gone)
+        assertTrue("first open builds mini-media-player natively",
+            all(view).none { it is dev.glassworks.engine.vitro.cards.WebIslandCardView })
+
+        // Background icon search runs and learns kuf is unreadable.
+        MdiIcons.pathFor("kuf:music")
+        pass(40)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:music"), page.scripts))
+
+        // While open, in-place rebuild keeps the view native.
+        view.rebuildForTheme()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("in-place rebuild doesn't send view away", emptyList<Int>(), gone)
+
+        // With mini-media-player's script present, only that custom card becomes an island; the view stays in Vitro.
+        assertEquals("view with custom card + script stays in Vitro", null, view.fallbackReason(dashboard.views[0]))
+        // Built-in card and custom container holding a built-in card still send the whole view to HA's frontend.
+        assertEquals("icons of the set `kuf`, which it can't find or read", view.fallbackReason(dashboard.views[2]))
+        assertEquals("icons of the set `kuf`, which it can't find or read", view.fallbackReason(dashboard.views[3]))
+
+        // Navigating away and back rebuilds view 0 with mini-media-player as a WebIslandCardView and tile still native.
+        view.navigateToView("1")
+        view.navigateToView("0")
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("view 0 never handed to HA frontend", emptyList<Int>(), gone)
+        val islands = all(view).filterIsInstance<dev.glassworks.engine.vitro.cards.WebIslandCardView>()
+        assertEquals("only mini-media-player becomes an island", listOf("custom:mini-media-player"), islands.map { it.config.type })
+        assertTrue("tile stays native", all(view).any { it is TileCardView })
+        assertEquals("metrics count 1 web island", 1, view.lastMetrics?.webIslandCards)
+        assertEquals("metrics count 1 native core card", 1, view.lastMetrics?.nativeCoreCards)
+        assertTrue("Labs islandCards explains icon set", view.lastMetrics?.islandCards.orEmpty().any { "kuf" in it.why })
+
+        // Island budget still applies to icon-set islands.
+        val prevBudget = view.islandBudget
+        try {
+            view.islandBudget = 0
+            assertTrue("over island budget falls back", view.fallbackReason(dashboard.views[0]) != null)
+        } finally {
+            view.islandBudget = prevBudget
+        }
+
+        // Without the custom card's script in resources, the island can't draw it -> whole view falls back.
+        assertEquals("missing script falls back whole view",
+            "icons of the set `kuf`, which it can't find or read", view.fallbackReason(dashboard.views[4]))
+    }
+
+    @Test fun popUpCustomCardWithUnreadableIconSetBecomesAnIsland() {
+        file("/set.js", set)
+        val base = server()
+        val store = EntityStore().apply {
+            putLocal(EntityState("light.desk", "on", mapOf("friendly_name" to "Desk")))
+            putLocal(EntityState("media_player.den", "playing", mapOf("friendly_name" to "Den")))
+        }
+        val bubbleScript = LovelaceResource("/hacsfiles/Bubble-Card/bubble-card.js", "module")
+        val mmpScript = LovelaceResource("/hacsfiles/mini-media-player/mini-media-player-bundle.js", "module")
+        val setScript = LovelaceResource("/set.js", "module")
+        val dash = views(
+            """{"type": "tile", "entity": "light.desk"},
+               {"type": "vertical-stack", "cards": [
+                 {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#media", "name": "Media"},
+                 {"type": "custom:mini-media-player", "entity": "media_player.den", "icon": "kuf:music"}
+               ]},
+               {"type": "vertical-stack", "cards": [
+                 {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#tile", "name": "Tile"},
+                 {"type": "tile", "entity": "light.desk", "icon": "kuf:lamp"}
+               ]},
+               {"type": "vertical-stack", "cards": [
+                 {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#hdr", "name": "Hdr", "icon": "kuf:lamp"},
+                 {"type": "tile", "entity": "light.desk"}
+               ]}""",
+        )
+        val view = VitroView(activity, store, 0xFF000000.toInt())
+        view.useTestSession(haBase = base)
+        view.resourcesList = listOf(setScript, bubbleScript, mmpScript)
+        val page = Page(base, view.resourcesList.map { it.url })
+        follow(page)
+        MdiIcons.pathFor("kuf:music")
+        pass(40)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:music"), page.scripts))
+
+        view.setDashboard(dash, null)
+        activity.setContentView(view)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("pop-up with custom card + script draws natively", view.popUps.draws(dash.views[0], "/lovelace/0#media"))
+        assertFalse("pop-up with built-in card falls back", view.popUps.draws(dash.views[0], "/lovelace/0#tile"))
+        assertFalse("pop-up with header unreadable icon falls back", view.popUps.draws(dash.views[0], "/lovelace/0#hdr"))
+
+        // Opening #media renders mini-media-player inside the pop-up as a WebIslandCardView.
+        view.popUps.follow(dash.views[0], "/lovelace/0#media")
+        shadowOf(Looper.getMainLooper()).idle()
+        val popContent = view.popUps.content
+        assertTrue("pop-up opened", popContent != null)
+        val islands = all(popContent!!).filterIsInstance<dev.glassworks.engine.vitro.cards.WebIslandCardView>()
+        assertEquals(listOf("custom:mini-media-player"), islands.map { it.config.type })
+    }
+
     private companion object {
         val CALLERS = listOf("EntityRowView.kt", "LightCard.kt", "MarkdownRenderer.kt", "McgDial.kt", "MdiIconView.kt", "PictureStateBadge.kt")
     }

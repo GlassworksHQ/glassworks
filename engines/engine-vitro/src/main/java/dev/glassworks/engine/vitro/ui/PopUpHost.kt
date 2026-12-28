@@ -17,7 +17,6 @@ import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
 import dev.glassworks.engine.vitro.compat.IslandScripts
-import dev.glassworks.engine.vitro.compat.NamedIcons
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
@@ -87,13 +86,19 @@ internal class PopUpHost(private val owner: VitroView) {
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
         NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
         // One that's open stays as it is.
-        if (open?.let { it.view == view.index && it.hash == popUp.hash } != true) owner.iconSetReason(NamedIcons.of(popUp, scripts))?.let { return it }
+        val isOpen = open?.let { it.view == view.index && it.hash == popUp.hash } == true
+        val iconRoute = if (!isOpen) owner.iconSetPopUpRoute(popUp, scripts) else null
+        iconRoute?.fallback?.let { return it.reason }
         bubblePopUpReason(owner.viewTheme(view))?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
         val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, scripts)).also { themedIn[popUp] = it }).second
+        val viewThemed = owner.bubbleWebCards(view)
+        val popThemed = owner.bubbleWebCards(view, inside)
+        val viewIconIslands = owner.iconSetRoute(view, scripts).islands.count { ic -> viewThemed.none { it.card === ic.card } }
+        val popIconIslands = iconRoute?.islands.orEmpty().count { ic -> popThemed.none { it.card === ic.card } }
         return owner.webCardReason(
             IslandBudget.islandCount(view, scripts) + popUp.content.sumOf { IslandBudget.islandsIn(it, scripts) },
-            owner.bubbleWebCards(view).size + owner.bubbleWebCards(view, inside).size, scripts,
+            viewThemed.size + popThemed.size, scripts, viewIconIslands + popIconIslands,
         )?.reason
     }
 
@@ -203,7 +208,9 @@ internal class PopUpHost(private val owner: VitroView) {
         val theme = owner.viewTheme(view)
         val base = owner.cardContext(theme, view.index, view.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
         val hashes = linkHashes(view)
-        return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old))
+        val iconWeb = owner.iconSetPopUpRoute(popUp, IslandScripts.of(base.resources)).islands
+        val build = if (iconWeb.isEmpty()) base.scope.build else base.scope.build.copy(iconWebCards = iconWeb.mapTo(LinkedHashSet()) { it.card })
+        return VitroCardContext(base.session, base.scope.copy(popUpHashes = hashes, normalLines = !popUp.old, build = build))
     }
 
     /** Keys and TalkBack stay off the pop-up while a dialog is [over] it, and off the dashboard while it's open. */

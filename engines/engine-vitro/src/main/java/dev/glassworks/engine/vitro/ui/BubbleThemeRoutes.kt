@@ -104,10 +104,10 @@ private fun paintsPopUpButton(theme: ResolvedTheme): Boolean =
 internal fun bubblePopUpReason(theme: ResolvedTheme): String? =
     if (BubbleFrame.of("pop-up", theme).unreadable || BubbleFrame.of("button", theme).unreadable || BubbleFrame.ofCloseButton(theme, emptyMap()).unreadable || paintsPopUpButton(theme)) T("vitro.styles.theme") else null
 
-/** Why [islands] web cards by config and [themed] more by theme send a view to HA's frontend, or null. */
-internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts): WebFallback.Decision? =
+/** Why [islands] web cards by config, [themed] more Bubble cards by theme, and [extraIslands] other dynamic islands send a view to HA's frontend, or null. */
+internal fun VitroView.webCardReason(islands: Int, themed: Int, scripts: IslandScripts, extraIslands: Int = 0): WebFallback.Decision? =
     if (themed > 0 && !scripts.provides(BUBBLE)) {
         WebFallback.Decision(T("vitro.styles.theme_no_script"), BUBBLE)
     } else {
-        IslandBudget.reason(islands + themed, islandBudget)?.let { WebFallback.Decision(it) }
+        IslandBudget.reason(islands + themed + extraIslands, islandBudget)?.let { WebFallback.Decision(it) }
     }

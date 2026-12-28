@@ -9,6 +9,7 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
+import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -18,11 +19,11 @@ import dev.glassworks.engine.vitro.compat.IslandFrontend
 import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.compat.WebFallback
-import dev.glassworks.engine.vitro.icons.IconSets
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
+import dev.glassworks.engine.vitro.model.ownIconColors
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
@@ -60,59 +61,100 @@ internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true)
  * [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]).
  * [icons]: false for one that's only built again while it's open, which an icon set found missing meanwhile doesn't either.
  */
-internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true, icons: Boolean = opening): WebFallback.Decision? =
-    panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
+internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true, icons: Boolean = opening): WebFallback.Decision? {
+    val scripts = IslandScripts.of(resourcesList)
+    val iconRoute = if (icons) iconSetRoute(view, scripts) else null
+    return panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
-        ?: iconThemeDecision(view)
-        ?: (if (icons) iconSetReason(view.namedIcons(IslandScripts.of(resourcesList))) else null)?.let { WebFallback.Decision(it) }
+        ?: iconThemeDecision(view, scripts)
+        ?: iconRoute?.fallback
         ?: analogFaceThemeDecision(view)
         ?: layoutGridDecision(view)
         ?: entityReason(view)?.let { WebFallback.Decision(it) }
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
-        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, IslandScripts.of(resourcesList), store.ordered(), store::get) else null)
+        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, scripts, store.ordered(), store::get) else null)
             ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
-            webCardReason(v.islands, bubbleWebCards(view, v.bubbles).size, v.scripts)
+            val themed = bubbleWebCards(view, v.bubbles)
+            val iconIslands = iconRoute?.islands.orEmpty().count { ic -> themed.none { it.card === ic.card } }
+            webCardReason(v.islands, themed.size, v.scripts, iconIslands)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
+}
 
 /** [NewerCards], for a view that isn't open yet. */
 internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
-/** One of the icons [names] is of a set that isn't there or that Vitro can't read ([IconSets.unread]): Home Assistant's page may show it. */
-internal fun VitroView.iconSetReason(names: Set<String>): String? =
-    if (names.isEmpty()) null else IconSets.unread(names, resourcesList.map { it.url })?.let { T("vitro.fallback.iconSet", "set" to it) }
-
 /** Check theme-dependent options here, outside the view's cached config verdict. */
-private fun VitroView.iconThemeDecision(view: ViewConfig): WebFallback.Decision? {
-    if (view.iconColors.isEmpty()) return null
+private fun VitroView.iconThemeDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
     for ((around, colors) in view.iconColors) {
-        var theme = viewTheme(view)
-        var outer = emptyMap<String, String>()
-        var parent: CardConfig? = null
-        for (card in around) {
-            val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
-            if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
-            val built = card.asRefused() ?: card
-            val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
-                val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
-                ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
-            } else null
-            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
-            theme = next
-            parent = card
+        iconColorDecision(view, around, colors)?.let { return it }
+    }
+    if (!view.hasAutoEntities) return null
+    val states = store.ordered()
+    fun walkMatched(around: List<CardConfig>): WebFallback.Decision? {
+        val card = around.last()
+        if (card.drawsNothing || card.inIsland(scripts)) return null
+        val colors = card.ownIconColors()
+        if (colors.isNotEmpty()) iconColorDecision(view, around, colors)?.let { return it }
+        if (card.type == WebFallback.AUTO_ENTITIES) {
+            val matches = AutoEntitiesFilter.evaluate(card.raw, states, store::get)
+            if ((matches.isEmpty() || matches.all { it.isHiddenRow() }) && !card.raw.optBoolean("show_empty", true)) return null
+            return walkMatched(around + AutoEntitiesFilter.innerCard(card.raw, matches))
         }
-        if (theme.themeDeclared.isEmpty() && outer.isEmpty()) continue
-        // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
-        colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
-            return WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+        for (child in CardRouter.producedCards(card, perEntity = false)) {
+            walkMatched(around + child.value)?.let { return it }
         }
+        return null
+    }
+    fun walkRoots(around: List<CardConfig>): WebFallback.Decision? {
+        val card = around.last()
+        if (card.drawsNothing || card.inIsland(scripts)) return null
+        if (card.type == WebFallback.AUTO_ENTITIES) {
+            val matches = AutoEntitiesFilter.evaluate(card.raw, states, store::get)
+            if ((matches.isEmpty() || matches.all { it.isHiddenRow() }) && !card.raw.optBoolean("show_empty", true)) return null
+            return walkMatched(around + AutoEntitiesFilter.innerCard(card.raw, matches))
+        }
+        for (child in CardRouter.producedCards(card, perEntity = false)) {
+            walkRoots(around + child.value)?.let { return it }
+        }
+        return null
+    }
+    for (root in CardRouter.viewRoots(view)) {
+        walkRoots(listOf(root.card))?.let { return it }
     }
     return null
+}
+
+private fun VitroView.iconColorDecision(
+    view: ViewConfig,
+    around: List<CardConfig>,
+    colors: Map<String, String>,
+): WebFallback.Decision? {
+    var theme = viewTheme(view)
+    var outer = emptyMap<String, String>()
+    var parent: CardConfig? = null
+    for (card in around) {
+        val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
+        if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
+        val built = card.asRefused() ?: card
+        val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+            val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+            ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+        } else null
+        if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+        theme = next
+        parent = card
+    }
+    if (theme.themeDeclared.isEmpty() && outer.isEmpty()) return null
+    // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
+    return colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
+        WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
+    }
 }
 
 /**
@@ -216,6 +258,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
     val trees = listOfNotNull(viewCache.remove(index), viewCache.overlayFrames.remove(index))
     trees.forEach { retireIslands(it, keepIslands) }
     viewCache.builtScripts.remove(index)
+    viewCache.builtIconWeb.remove(index)
     viewCache.builtReports.remove(index)
     clarity?.keepCards(viewCache.keys)
     return trees
@@ -233,6 +276,7 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
     viewCache.builtScripts.clear()
+    viewCache.builtIconWeb.clear()
     viewCache.builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()

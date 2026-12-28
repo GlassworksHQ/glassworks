@@ -703,7 +703,8 @@ class AutoEntitiesCardView(
         }
         visibility = VISIBLE
         val innerConfig = AutoEntitiesFilter.innerCard(config.raw, matches)
-        WebFallback.matchedReason(innerConfig)?.let { ctx.matchedNeedFrontend(config, it) }
+        (WebFallback.matchedReason(innerConfig) ?: dev.glassworks.engine.vitro.ui.matchedIconColorReason(innerConfig, ctx))
+            ?.let { ctx.matchedNeedFrontend(config, it) }
         val inner = build(innerConfig)
         onInnerBuilt?.invoke(inner)
         addView(inner, LayoutParams(MATCH_PARENT, MATCH_PARENT))
