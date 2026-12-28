@@ -25,6 +25,10 @@ SECRET_ATTR_RE = re.compile(
     r"(token|password|passwd|secret|api_?key|private_?key|authorization|cookie|ssid|bssid|mac|latitude|longitude|gps|pin|code)",
     re.IGNORECASE,
 )
+SECRET_STATE_ENTITY_RE = re.compile(
+    r"(?:^|[._\s-])(ssid|bssid|mac(?:_?address)?|password|passwd|secret|token|api_?key|private_?key|passcode|pin_?code|webhook|wifi_?name)(?:$|[._\s-])",
+    re.IGNORECASE,
+)
 QUERY_SECRET_RE = re.compile(
     r"([?&](?:token|access_token|authSig|key|api_key|apikey|x-plex-token|password|secret|code)=)[^&\s#]+",
     re.IGNORECASE,
@@ -90,15 +94,32 @@ def sanitize_value(v, depth=0):
     return str(v)
 
 
+def _is_sensitive_state(entity_id, attrs):
+    domain = entity_id.split(".", 1)[0]
+    if domain == "input_text" and str(attrs.get("mode", "")).lower() == "password":
+        return True
+    if domain in ("sensor", "input_text", "device_tracker"):
+        fname = str(attrs.get("friendly_name", ""))
+        if SECRET_STATE_ENTITY_RE.search(entity_id) or SECRET_STATE_ENTITY_RE.search(fname):
+            return True
+    return False
+
+
 def sanitize_states(raw_states):
     out = []
     for item in raw_states:
         if not isinstance(item, dict) or not isinstance(item.get("entity_id"), str):
             continue
+        eid = item["entity_id"]
         attrs = item.get("attributes") if isinstance(item.get("attributes"), dict) else {}
+        raw_state = str(item.get("state", "unknown"))
+        if _is_sensitive_state(eid, attrs) and raw_state not in ("unknown", "unavailable", ""):
+            clean_state = "REDACTED"
+        else:
+            clean_state = scrub_text(raw_state)
         out.append({
-            "entity_id": item["entity_id"],
-            "state": scrub_text(str(item.get("state", "unknown"))),
+            "entity_id": eid,
+            "state": clean_state,
             "attributes": sanitize_value(attrs),
         })
     out.sort(key=lambda x: x["entity_id"])

@@ -47,6 +47,7 @@ HA_VERSION = "2026.10.0"
 ENTITY_ID_RE = re.compile(r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$")
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+OAUTH_SCHEME = "Bearer"
 
 
 def _https_opener():
@@ -323,9 +324,10 @@ class StandaloneHub:
             self.states[eid] = {"entity_id": eid, "state": st0, "attributes": a0, "lc": now, "lu": now, "c": self._next_ctx()}
         s = self.states[eid]
         old = self.state_obj(s)
-        merged = copy.deepcopy(attrs) if replace_attrs else dict(s["attributes"], **(attrs or {}))
+        old_attrs = dict(s["attributes"])
+        merged = copy.deepcopy(attrs) if replace_attrs else dict(old_attrs, **(attrs or {}))
         changed = state != s["state"]
-        if not changed and merged == s["attributes"]:
+        if not changed and merged == old_attrs:
             return None
         s["state"], s["attributes"], s["lu"], s["c"] = state, merged, now, self._next_ctx()
         if changed:
@@ -333,7 +335,11 @@ class StandaloneHub:
         diff = {"s": state, "a": merged, "c": s["c"], "lu": now}
         if changed:
             diff["lc"] = now
-        return {"entity_id": eid, "diff": {"+": diff}, "old": old, "new": self.state_obj(s)}
+        entry_diff = {"+": diff}
+        removed_attrs = sorted(set(old_attrs) - set(merged))
+        if removed_attrs:
+            entry_diff["-"] = {"a": removed_attrs}
+        return {"entity_id": eid, "diff": entry_diff, "old": old, "new": self.state_obj(s)}
 
     def _broadcast(self, changes, removed=()):
         if not changes and not removed:
@@ -608,7 +614,7 @@ class StandaloneHandler(BaseHTTPRequestHandler):
         hub = self.server.hub
         if url.path == "/auth/token":
             tok = "sim-" + hub._next_ctx()
-            return self._json({"access_token": tok, "refresh_token": tok, "token_type": "Bearer", "expires_in": 86400 * 365})
+            return self._json({"access_token": tok, "refresh_token": tok, "token_type": OAUTH_SCHEME, "expires_in": 86400 * 365})
         if url.path == "/sim/state":
             try:
                 body = json.loads(raw or b"{}")
@@ -704,8 +710,17 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                     conn.send({"id": mid, "type": "event", "event": {"value": None}})
                 elif t == "config/entity_registry/list_for_display":
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"entity_categories": {"0": "config", "1": "diagnostic"}, "entities": []}})
+                elif t in (
+                    "config/device_registry/list",
+                    "config/area_registry/list",
+                    "config/floor_registry/list",
+                    "config/label_registry/list",
+                    "config/entity_registry/list",
+                    "config/category_registry/list",
+                ):
+                    conn.send({"id": mid, "type": "result", "success": True, "result": []})
                 elif t == "brands/access_token":
-                    conn.send({"id": mid, "type": "result", "success": True, "result": {"token": "vitro"}})
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {"token": hub._next_ctx()}})
                 elif t == "repairs/list_issues":
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"issues": []}})
                 elif t == "recorder/info":
@@ -713,6 +728,12 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                 elif t == "persistent_notification/subscribe":
                     conn.send({"id": mid, "type": "result", "success": True, "result": None})
                     conn.send({"id": mid, "type": "event", "event": {"type": "current", "notifications": {}}})
+                elif t == "labs/subscribe":
+                    conn.send({"id": mid, "type": "result", "success": True, "result": None})
+                    conn.send({"id": mid, "type": "event", "event": {
+                        "preview_feature": m.get("preview_feature"), "domain": m.get("domain"), "enabled": False,
+                        "is_built_in": True, "feedback_url": None, "learn_more_url": None, "report_issue_url": None,
+                    }})
                 elif t == "call_service":
                     tgt = m.get("target") or {}
                     data = dict(m.get("service_data") or {})
@@ -721,7 +742,7 @@ class StandaloneHandler(BaseHTTPRequestHandler):
                     hub.call_service(m.get("domain", ""), m.get("service", ""), data, ids)
                     conn.send({"id": mid, "type": "result", "success": True, "result": {"context": {"id": hub._next_ctx()}}})
                 else:
-                    conn.send({"id": mid, "type": "result", "success": True, "result": {} if t.startswith(("frontend/", "config/")) else []})
+                    conn.send({"id": mid, "type": "result", "success": True, "result": {} if t.startswith("frontend/") else []})
         except OSError:
             pass
         finally:

@@ -235,6 +235,27 @@ def _atomic_write_bytes(dest, data, mode=0o644):
         raise
 
 
+COMPAT_REQUIRED_KEYS = {
+    "native-options.json": (
+        "autoGridWidthCards", "bubbleMenus", "cards", "common", "defs",
+        "filterSingleCards", "ignored", "rowConfirmation", "themedCards", "view", "viewLayout",
+    ),
+    "ha-reads.json": ("cards", "view"),
+    "vitro-compat.json": ("cardProperties", "cardSideBorderProperties", "fontSizeTypes", "cardFontProperties"),
+}
+
+
+def _validate_compat_json(local_name, raw):
+    parsed = json.loads(raw.decode("utf-8"))
+    if not isinstance(parsed, dict) or not parsed:
+        raise ValueError(f"{local_name} is not a non-empty JSON object")
+    required = COMPAT_REQUIRED_KEYS.get(local_name, ())
+    missing = [k for k in required if k not in parsed]
+    if missing:
+        raise ValueError(f"{local_name} schema is incompatible with this auditor (missing keys: {', '.join(missing)})")
+    return parsed
+
+
 def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
     """Download & cache ONLY the 3 static JSON compat manifests for an exact commit (never executable code)."""
     commit = commit.strip().lower()
@@ -245,6 +266,9 @@ def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
 
     target_dir = os.path.join(cache_dir, commit)
     if all(os.path.isfile(os.path.join(target_dir, local_name)) for local_name, _ in COMPAT_FILES):
+        for local_name, _ in COMPAT_FILES:
+            with open(os.path.join(target_dir, local_name), "rb") as f:
+                _validate_compat_json(local_name, f.read())
         return target_dir
 
     fetched = {}
@@ -253,11 +277,7 @@ def fetch_compat_for_commit(commit, cache_dir=COMPAT_CACHE, raw_base=RAW_BASE):
         req = urllib.request.Request(url, headers={"User-Agent": "glassworks-panel-manage"})
         with _OPENER.open(req, timeout=20) as resp:
             raw = resp.read(8 * 1024 * 1024)
-        parsed = json.loads(raw.decode("utf-8"))
-        if not isinstance(parsed, dict) or not parsed:
-            raise ValueError(f"{local_name} is not a non-empty JSON object")
-        if local_name == "vitro-compat.json" and "cardProperties" not in parsed:
-            raise ValueError("vitro-compat.json missing cardProperties")
+        _validate_compat_json(local_name, raw)
         fetched[local_name] = raw
 
     os.makedirs(target_dir, exist_ok=True)

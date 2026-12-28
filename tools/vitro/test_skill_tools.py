@@ -213,6 +213,18 @@ class PanelManageTest(unittest.TestCase):
         with _MockServer(RawHandler) as (base, _), tempfile.TemporaryDirectory() as td:
             with self.assertRaises(ValueError):
                 panel_manage.fetch_compat_for_commit("../evil", cache_dir=td, raw_base=base)
+            # Reject an older/incompatible native-options.json missing required keys like themedCards.
+            bad_files = dict(files_map)
+            old_opts = json.loads((ROOT / "engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json").read_text())
+            old_opts.pop("themedCards", None)
+            bad_files["/1234567890abc/engines/engine-vitro/src/main/resources/dev/glassworks/engine/vitro/compat/native-options.json"] = json.dumps(old_opts).encode()
+            for _, repo_path in panel_manage.COMPAT_FILES:
+                bad_files.setdefault(f"/1234567890abc/{repo_path}", (ROOT / repo_path).read_bytes())
+            files_map.update(bad_files)
+            with self.assertRaises(ValueError) as bad_ctx:
+                panel_manage.fetch_compat_for_commit("1234567890abc", cache_dir=td, raw_base=base)
+            self.assertIn("themedCards", str(bad_ctx.exception))
+
             compat_dir = panel_manage.fetch_compat_for_commit("abcdef1234567", cache_dir=td, raw_base=base)
             for local_name, _ in panel_manage.COMPAT_FILES:
                 self.assertTrue(os.path.isfile(os.path.join(compat_dir, local_name)))
@@ -259,6 +271,16 @@ class HaSnapshotTest(unittest.TestCase):
                 "entity_id": "light.living",
                 "state": "unavailable",
                 "attributes": {"friendly_name": "Living Room"},
+            },
+            {
+                "entity_id": "input_text.alarm_secret",
+                "state": "super_pw_42",
+                "attributes": {"friendly_name": "Alarm Code", "mode": "password"},
+            },
+            {
+                "entity_id": "sensor.phone_wifi_ssid",
+                "state": "PrivateHomeWiFi5G",
+                "attributes": {"friendly_name": "Phone WiFi SSID"},
             },
         ]
         mcp_methods = []
@@ -322,6 +344,8 @@ class HaSnapshotTest(unittest.TestCase):
             self.assertNotIn("MyHomeWifi", raw_text)
             self.assertNotIn("AA:BB:CC:DD:EE:FF", raw_text)
             self.assertNotIn("36.51", raw_text)
+            self.assertNotIn("super_pw_42", raw_text)
+            self.assertNotIn("PrivateHomeWiFi5G", raw_text)
             self.assertEqual(0o600, stat.S_IMODE(out_rest.stat().st_mode))
             self.assertIn("light.living", summary.read_text())
 
@@ -399,7 +423,14 @@ class VitroSimStandaloneTest(unittest.TestCase):
             self.assertEqual(400, e3.exception.code)
             self.assertEqual("above_horizon", json.loads(_http_open(base + "/sim/status").read())["sun.sun"])
 
-            # Add attribute + new entity, then verify full reset strips both.
+            # Add attribute + new entity, subscribe via hub connection, and verify full reset emits attribute deletion and entity removal.
+            ws_events = []
+
+            class FakeConn:
+                def notify(self, changes, removed=()):
+                    ws_events.append((changes, list(removed)))
+
+            srv.hub.conns.add(FakeConn())
             _http_open(urllib.request.Request(
                 base + "/sim/state",
                 data=json.dumps({"updates": [
@@ -409,12 +440,18 @@ class VitroSimStandaloneTest(unittest.TestCase):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )).read()
+            ws_events.clear()
             _http_open(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
             full = json.loads(_http_open(base + "/sim/status?full=1").read())
             self.assertEqual("off", full["light.terrace"]["state"])
             self.assertNotIn("brightness", full["light.terrace"]["attributes"])
             self.assertNotIn("sensor.temp_extra", full)
             self.assertEqual([], json.loads(_http_open(base + "/sim/calls").read())["calls"])
+            self.assertEqual(1, len(ws_events))
+            reset_changes, reset_removed = ws_events[0]
+            self.assertEqual(["sensor.temp_extra"], reset_removed)
+            terrace_diff = next(c["diff"] for c in reset_changes if c["entity_id"] == "light.terrace")
+            self.assertEqual({"a": ["brightness"]}, terrace_diff.get("-"))
         finally:
             srv.shutdown()
             srv.server_close()

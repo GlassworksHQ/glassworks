@@ -1866,7 +1866,7 @@ class Hub:
                                         "last_changed": START, "last_updated": START, "context_id": self.context()}
         self.extra_themes = copy.deepcopy(extra_themes) if extra_themes else {}
         self.config_overrides = dict(config_overrides or {})
-        self.private_snapshot = bool(extra_states)
+        self.private_snapshot = bool(extra_states is not None or dashboard_config is not None)
         self.recorded_calls = []
         self.areas = {a: list(ids) for a, ids in AREAS.items()}
         self.todos = {e: [{"uid": u, "summary": s, "status": st, "due": None, "description": None} for u, s, st in items]
@@ -1958,12 +1958,15 @@ class Hub:
         return len(changes)
 
     def reset_sim(self):
-        """Restore exact initial states/attributes, remove added entities, and clear recorded service calls."""
+        """Restore exact initial states/attributes/memory, remove added entities, and clear recorded service calls."""
         changes = []
+        removed = []
         now = time.time()
         with self.lock:
             self.recorded_calls.clear()
+            self.memory.clear()
             for eid in [k for k in list(self.states) if k not in self._initial_states]:
+                removed.append((eid, self.state_object(self.states[eid])))
                 del self.states[eid]
             for eid, orig in self._initial_states.items():
                 if eid not in self.states:
@@ -1974,8 +1977,8 @@ class Hub:
                     ch = self._apply(eid, orig["state"], orig["attributes"], now, replace_attrs=True)
                     if ch:
                         changes.append(ch)
-        if changes:
-            self.announce(changes, ())
+        if changes or removed:
+            self.announce(changes, (), removed=removed)
 
     def context(self):
         with self.lock:
@@ -2002,9 +2005,10 @@ class Hub:
     def _apply(self, entity_id, state, attrs, now, replace_attrs=False):
         s = self.states[entity_id]
         old = self.state_object(s)
+        old_attrs = dict(s["attributes"])
         changed_state = state != s["state"]
-        merged = copy.deepcopy(attrs) if replace_attrs else dict(s["attributes"], **(attrs or {}))
-        if not changed_state and merged == s["attributes"]:
+        merged = copy.deepcopy(attrs) if replace_attrs else dict(old_attrs, **(attrs or {}))
+        if not changed_state and merged == old_attrs:
             return None
         s["state"], s["attributes"] = state, merged
         s["last_updated"] = now
@@ -2014,7 +2018,11 @@ class Hub:
         diff = {"s": state, "a": merged, "c": s["context_id"], "lu": now}
         if changed_state:
             diff["lc"] = now
-        return {"entity_id": entity_id, "diff": {"+": diff}, "old": old, "new": self.state_object(s)}
+        entry_diff = {"+": diff}
+        removed_attrs = sorted(set(old_attrs) - set(merged))
+        if removed_attrs:
+            entry_diff["-"] = {"a": removed_attrs}
+        return {"entity_id": entity_id, "diff": entry_diff, "old": old, "new": self.state_object(s)}
 
     def dispatch(self, domain, svc, eid, data):
         fn = SERVICES.get(domain, {}).get(svc)
@@ -2137,11 +2145,11 @@ class Hub:
             self.todos[eid] = [i for i in items if i["status"] != "completed"]
         return response
 
-    def announce(self, changes, todo_touched):
+    def announce(self, changes, todo_touched, removed=()):
         with self.lock:
             conns = list(self.conns)
         for c in conns:
-            c.changed(changes, todo_touched)
+            c.changed(changes, todo_touched, removed=removed)
 
     def close_all(self):
         with self.lock:
@@ -2200,7 +2208,7 @@ class Conn:
                 out[("c", mid)] = e
         return out
 
-    def changed(self, changes, todo_touched, rendered=None, todo_lists=None):
+    def changed(self, changes, todo_touched, rendered=None, todo_lists=None, removed=()):
         """What a service call changed: compressed diffs, state_changed events, templates and todo lists. [rendered]:
         the templates' and conditions' results at the commit (render_subs); without it they're rendered now."""
         rendered = rendered or {}
@@ -2208,14 +2216,24 @@ class Conn:
         try:
             for mid, wanted in list(self.entity_subs.items()):
                 diff = {c["entity_id"]: c["diff"] for c in changes if wanted is None or c["entity_id"] in wanted}
+                rem = [eid for eid, _ in removed if wanted is None or eid in wanted]
+                ev = {}
                 if diff:
-                    self.event(mid, {"c": diff})
+                    ev["c"] = diff
+                if rem:
+                    ev["r"] = rem
+                if ev:
+                    self.event(mid, ev)
             for mid, etype in list(self.event_subs.items()):
                 if etype in (None, "state_changed"):
                     for c in changes:
                         self.event(mid, {"event_type": "state_changed", "time_fired": _iso(time.time()), "origin": "LOCAL",
                                          "context": c["new"]["context"],
                                          "data": {"entity_id": c["entity_id"], "old_state": c["old"], "new_state": c["new"]}})
+                    for eid, old_state in removed:
+                        self.event(mid, {"event_type": "state_changed", "time_fired": _iso(time.time()), "origin": "LOCAL",
+                                         "context": {"id": self.hub.context(), "parent_id": None, "user_id": None},
+                                         "data": {"entity_id": eid, "old_state": old_state, "new_state": None}})
             for mid, sub in list(self.template_subs.items()):
                 self.push_template(mid, sub, at=rendered.get(("t", mid), _LIVE))
             for mid, sub in list(self.cond_subs.items()):

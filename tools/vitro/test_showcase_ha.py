@@ -1340,13 +1340,31 @@ class CustomDashboardSandboxTest(unittest.TestCase):
             self.assertEqual(1, len(calls))
             self.assertEqual(("button", "press", ["button.gate_open"]), (calls[0]["domain"], calls[0]["service"], calls[0]["entity_ids"]))
 
-            # Reset removes added entities, restores exact attributes (no stale brightness), and clears calls.
+            # Reset removes added entities, restores exact attributes (no stale brightness), clears memory, and notifies WS subscribers.
+            ws_notifs = []
+
+            class FakeConn:
+                def changed(self, changes, todo_touched, rendered=None, todo_lists=None, removed=()):
+                    ws_notifs.append((changes, removed))
+
+            srv.hub.memory["light.terrace"] = {"brightness": 200}
+            srv.hub.conns.add(FakeConn())
             self._http_open(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
             full = json.loads(self._http_open(base + "/sim/status?full=1").read())
             self.assertEqual("above_horizon", full["sun.sun"]["state"])
             self.assertNotIn("sensor.temp_extra", full)
             self.assertNotIn("brightness", full["light.terrace"]["attributes"])
+            self.assertEqual({}, srv.hub.memory)
             self.assertEqual([], json.loads(self._http_open(base + "/sim/calls").read())["calls"])
+            self.assertEqual(1, len(ws_notifs))
+            r_changes, r_removed = ws_notifs[0]
+            self.assertEqual(["sensor.temp_extra"], [eid for eid, _ in r_removed])
+            t_diff = next(c["diff"] for c in r_changes if c["entity_id"] == "light.terrace")
+            self.assertEqual({"a": ["brightness"]}, t_diff.get("-"))
+
+            # Custom dashboard without --states still enforces loopback origin isolation.
+            empty_hub = S.Hub(dashboard_config=dash, dashboard_slug="empty-dash")
+            self.assertTrue(empty_hub.private_snapshot)
         finally:
             srv.shutdown()
             srv.server_close()
