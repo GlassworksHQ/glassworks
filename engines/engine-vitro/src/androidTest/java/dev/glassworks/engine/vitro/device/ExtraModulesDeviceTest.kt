@@ -8,7 +8,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.SystemClock
-import android.util.Base64
 import android.util.Log
 import android.widget.FrameLayout
 import androidx.test.platform.app.InstrumentationRegistry
@@ -19,24 +18,22 @@ import dev.glassworks.engine.PagePort
 import dev.glassworks.engine.gecko.GeckoEngine
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.HaToken
+import dev.glassworks.web.HttpRequest
+import dev.glassworks.web.HttpResponse
+import dev.glassworks.web.HttpServer
+import dev.glassworks.web.WebSocketStreams
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.File
 import java.io.FileOutputStream
-import java.io.OutputStream
+import java.io.InputStream
 import java.net.InetAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -210,11 +207,17 @@ class ExtraModulesDeviceTest {
     }
 
     private class FakeExtraModuleHa {
-        private val pool = Executors.newCachedThreadPool()
         private val stopped = AtomicBoolean(false)
         private val running = AtomicBoolean(false)
-        private lateinit var server: ServerSocket
+        private val openSockets = CopyOnWriteArrayList<WebSocketStreams>()
         private val eventListeners = CopyOnWriteArrayList<Pair<String, (JSONObject) -> Unit>>()
+        private val server = HttpServer(
+            port = 0,
+            handler = ::handle,
+            bindAddress = InetAddress.getByName("127.0.0.1"),
+            workers = 6,
+            upgradeThreads = 4,
+        )
         val port: Int get() = server.localPort
         val wsSubscribed = AtomicBoolean(false)
         val slowRequested = AtomicBoolean(false)
@@ -225,13 +228,7 @@ class ExtraModulesDeviceTest {
         val renderedValues = LinkedBlockingQueue<String>()
 
         fun start() {
-            server = ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"))
-            pool.execute {
-                while (!stopped.get()) {
-                    val sock = try { server.accept() } catch (_: Exception) { break }
-                    pool.execute { handle(sock) }
-                }
-            }
+            server.start()
         }
 
         fun finishStartup() {
@@ -244,155 +241,109 @@ class ExtraModulesDeviceTest {
 
         fun stop() {
             stopped.set(true)
-            runCatching { server.close() }
-            pool.shutdownNow()
+            for (ws in openSockets) runCatching { ws.abort() }
+            openSockets.clear()
+            runCatching { server.stop() }
         }
 
-        private fun handle(sock: Socket) {
-            sock.use { s ->
-                s.soTimeout = 35_000
-                val input = BufferedInputStream(s.getInputStream())
-                val out = s.getOutputStream()
-                val reqLine = readLine(input) ?: return
-                val parts = reqLine.split(' ')
-                if (parts.size < 2) return
-                val path = parts[1].substringBefore('?')
-                val headers = HashMap<String, String>()
-                while (true) {
-                    val line = readLine(input) ?: return
-                    if (line.isEmpty()) break
-                    val colon = line.indexOf(':')
-                    if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+        private fun response(code: Int, contentType: String, body: String) = HttpResponse(
+            code,
+            mapOf("Content-Type" to contentType, "Cache-Control" to "no-store"),
+            body.toByteArray(Charsets.UTF_8),
+        )
+
+        private fun handle(req: HttpRequest): HttpResponse {
+            val path = req.path
+            if (path == "/api/websocket" && req.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true) {
+                val key = req.headers["sec-websocket-key"] ?: return HttpResponse.text(400, "missing key")
+                return HttpResponse.webSocket(key, idleMs = 35_000) { ws -> handleWs(ws) }
+            }
+            return when {
+                path == "/" || path == "/lovelace" || path == "/lovelace/0" ->
+                    response(200, "text/html; charset=utf-8", if (running.get()) INDEX_RUNNING_HTML else INDEX_STARTING_HTML)
+                path == "/acme_card/slow-hang.js" -> {
+                    slowRequested.set(true)
+                    val until = SystemClock.elapsedRealtime() + 30_000
+                    while (!stopped.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
+                    response(200, "application/javascript; charset=utf-8", "// slow module\n")
                 }
-                if (path == "/api/websocket" && headers["upgrade"]?.equals("websocket", ignoreCase = true) == true) {
-                    val key = headers["sec-websocket-key"].orEmpty()
-                    val digest = MessageDigest.getInstance("SHA-1").digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray())
-                    val accept = Base64.encodeToString(digest, Base64.NO_WRAP)
-                    val upgrade = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n"
-                    out.write(upgrade.toByteArray(Charsets.US_ASCII))
-                    out.flush()
-                    handleWs(DataInputStream(input), out)
-                    return
+                path == "/acme_card/missing-404.js" -> {
+                    missingRequested.set(true)
+                    response(404, "text/plain; charset=utf-8", "not found")
                 }
-                when {
-                    path == "/" || path == "/lovelace" || path == "/lovelace/0" ->
-                        sendHttp(out, 200, "text/html; charset=utf-8", if (running.get()) INDEX_RUNNING_HTML else INDEX_STARTING_HTML)
-                    path == "/acme_card/slow-hang.js" -> {
-                        slowRequested.set(true)
-                        val until = SystemClock.elapsedRealtime() + 30_000
-                        while (!stopped.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(100)
-                        if (!stopped.get()) sendHttp(out, 200, "application/javascript; charset=utf-8", "// slow module\n")
-                    }
-                    path == "/acme_card/missing-404.js" -> {
-                        missingRequested.set(true)
-                        sendHttp(out, 404, "text/plain; charset=utf-8", "not found")
-                    }
-                    path == "/acme_card/hello-extra-card.js" -> {
-                        cardRequested.set(true)
-                        sendHttp(out, 200, "application/javascript; charset=utf-8", CARD_JS)
-                    }
-                    path == "/hacsfiles/lovelace-card-mod/card-mod.js" -> {
-                        cardModRequested.set(true)
-                        // Deliberately arrive after CARD_MOD_WAIT_MS (1000 ms) to prove late nested ha-card styling works.
-                        val until = SystemClock.elapsedRealtime() + 1_300
-                        while (!stopped.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
-                        if (!stopped.get()) sendHttp(out, 200, "application/javascript; charset=utf-8", CARD_MOD_JS)
-                    }
-                    path == "/acme_card/hello-extra-card-es5.js" -> {
-                        es5Requested.set(true)
-                        sendHttp(out, 200, "application/javascript; charset=utf-8", "// es5\n")
-                    }
-                    path == "/frontend_latest/app.f3f3475f96e7d7cd.js" ->
-                        sendHttp(out, 200, "application/javascript; charset=utf-8", APP_JS)
-                    path.startsWith("/static/translations/") ->
-                        sendHttp(out, 200, "application/json; charset=utf-8", "{}")
-                    else -> sendHttp(out, 404, "text/plain; charset=utf-8", "not found")
+                path == "/acme_card/hello-extra-card.js" -> {
+                    cardRequested.set(true)
+                    response(200, "application/javascript; charset=utf-8", CARD_JS)
                 }
+                path == "/hacsfiles/lovelace-card-mod/card-mod.js" -> {
+                    cardModRequested.set(true)
+                    // Deliberately arrive after CARD_MOD_WAIT_MS (1000 ms) to prove late nested ha-card styling works.
+                    val until = SystemClock.elapsedRealtime() + 1_300
+                    while (!stopped.get() && SystemClock.elapsedRealtime() < until) SystemClock.sleep(50)
+                    response(200, "application/javascript; charset=utf-8", CARD_MOD_JS)
+                }
+                path == "/acme_card/hello-extra-card-es5.js" -> {
+                    es5Requested.set(true)
+                    response(200, "application/javascript; charset=utf-8", "// es5\n")
+                }
+                path == "/frontend_latest/app.f3f3475f96e7d7cd.js" ->
+                    response(200, "application/javascript; charset=utf-8", APP_JS)
+                path.startsWith("/static/translations/") ->
+                    response(200, "application/json; charset=utf-8", "{}")
+                else -> response(404, "text/plain; charset=utf-8", "not found")
             }
         }
 
-        private fun readLine(input: BufferedInputStream): String? {
+        private fun wsSend(ws: WebSocketStreams, obj: JSONObject) {
+            synchronized(ws) {
+                ws.output.write(obj.toString().toByteArray(Charsets.UTF_8))
+                ws.output.flush()
+            }
+        }
+
+        // WebSocketStreams.input joins client frame payloads into a byte stream without delimiters; split back-to-back JSON objects.
+        private fun readJsonObject(input: InputStream): String? {
             val buf = ByteArrayOutputStream()
+            var depth = 0
+            var inString = false
+            var escape = false
             while (true) {
                 val b = input.read()
-                if (b == -1) return if (buf.size() == 0) null else buf.toString("UTF-8")
-                if (b == '\n'.code) {
-                    val bytes = buf.toByteArray()
-                    val len = if (bytes.isNotEmpty() && bytes.last() == '\r'.code.toByte()) bytes.size - 1 else bytes.size
-                    return String(bytes, 0, len, Charsets.UTF_8)
+                if (b == -1) return null
+                if (depth == 0) {
+                    if (b != '{'.code) continue
+                    depth = 1
+                    buf.write(b)
+                    continue
                 }
                 buf.write(b)
-            }
-        }
-
-        private fun sendHttp(out: OutputStream, code: Int, contentType: String, body: String) {
-            val bytes = body.toByteArray(Charsets.UTF_8)
-            val status = if (code == 200) "OK" else "Not Found"
-            val hdr = "HTTP/1.1 $code $status\r\nContent-Type: $contentType\r\nContent-Length: ${bytes.size}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n"
-            out.write(hdr.toByteArray(Charsets.US_ASCII))
-            out.write(bytes)
-            out.flush()
-        }
-
-        private fun wsSend(out: OutputStream, obj: JSONObject) {
-            val data = obj.toString().toByteArray(Charsets.UTF_8)
-            val hdr = ByteArrayOutputStream()
-            hdr.write(0x81)
-            when {
-                data.size < 126 -> hdr.write(data.size)
-                data.size < 65536 -> {
-                    hdr.write(126)
-                    hdr.write((data.size ushr 8) and 0xFF)
-                    hdr.write(data.size and 0xFF)
-                }
-                else -> {
-                    hdr.write(127)
-                    val len = data.size.toLong()
-                    for (shift in 56 downTo 0 step 8) hdr.write(((len ushr shift) and 0xFF).toInt())
+                if (inString) {
+                    if (escape) escape = false
+                    else if (b == '\\'.code) escape = true
+                    else if (b == '"'.code) inString = false
+                } else {
+                    when (b) {
+                        '"'.code -> inString = true
+                        '{'.code -> depth++
+                        '}'.code -> if (--depth == 0) return buf.toString("UTF-8")
+                    }
                 }
             }
-            synchronized(out) {
-                out.write(hdr.toByteArray())
-                out.write(data)
-                out.flush()
-            }
         }
 
-        private fun wsRecv(input: DataInputStream, out: OutputStream): String? {
-            val b1 = input.read()
-            if (b1 == -1) return null
-            val b2 = input.read()
-            if (b2 == -1) return null
-            val op = b1 and 0x0F
-            val masked = (b2 and 0x80) != 0
-            var len = (b2 and 0x7F).toLong()
-            if (len == 126L) len = input.readUnsignedShort().toLong()
-            else if (len == 127L) len = input.readLong()
-            val mask = if (masked) ByteArray(4).also { input.readFully(it) } else null
-            val payload = ByteArray(len.toInt())
-            input.readFully(payload)
-            if (mask != null) for (i in payload.indices) payload[i] = (payload[i].toInt() xor mask[i and 3].toInt()).toByte()
-            if (op == 8) return null
-            if (op == 9) {
-                synchronized(out) { out.write(byteArrayOf(0x8A.toByte(), 0)); out.flush() }
-                return ""
-            }
-            return String(payload, Charsets.UTF_8)
-        }
-
-        private fun handleWs(input: DataInputStream, out: OutputStream) {
+        private fun handleWs(ws: WebSocketStreams) {
+            openSockets += ws
             try {
-                wsSend(out, JSONObject().put("type", "auth_required").put("ha_version", "2026.12.2"))
+                wsSend(ws, JSONObject().put("type", "auth_required").put("ha_version", "2026.12.2"))
                 while (!stopped.get()) {
-                    val raw = wsRecv(input, out) ?: break
-                    if (raw.isEmpty()) continue
+                    val raw = readJsonObject(ws.input) ?: break
                     val msg = JSONObject(raw)
                     val type = msg.optString("type")
                     val id = msg.optInt("id", -1)
-                    fun ok(result: Any? = JSONObject.NULL) = wsSend(out, JSONObject().put("id", id).put("type", "result").put("success", true).put("result", result))
+                    fun ok(result: Any? = JSONObject.NULL) = wsSend(ws, JSONObject().put("id", id).put("type", "result").put("success", true).put("result", result))
                     when (type) {
-                        "auth" -> wsSend(out, JSONObject().put("type", "auth_ok").put("ha_version", "2026.12.2"))
-                        "ping" -> wsSend(out, JSONObject().put("id", id).put("type", "pong"))
+                        "auth" -> wsSend(ws, JSONObject().put("type", "auth_ok").put("ha_version", "2026.12.2"))
+                        "ping" -> wsSend(ws, JSONObject().put("id", id).put("type", "pong"))
                         "get_config" -> ok(JSONObject()
                             .put("version", "2026.12.2")
                             .put("state", if (running.get()) "RUNNING" else "STARTING")
@@ -411,7 +362,7 @@ class ExtraModulesDeviceTest {
                         "frontend/get_user_data" -> ok(JSONObject().put("value", JSONObject.NULL))
                         "frontend/subscribe_user_data" -> {
                             ok()
-                            wsSend(out, JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("value", JSONObject.NULL)))
+                            wsSend(ws, JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("value", JSONObject.NULL)))
                         }
                         "subscribe_entities" -> {
                             ok()
@@ -425,7 +376,7 @@ class ExtraModulesDeviceTest {
                                     subset.put(k, all.getJSONObject(k))
                                 }
                             }
-                            wsSend(out, JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("a", subset)))
+                            wsSend(ws, JSONObject().put("id", id).put("type", "event").put("event", JSONObject().put("a", subset)))
                         }
                         "config/entity_registry/list_for_display" -> ok(JSONObject().put("entities", JSONArray()))
                         "config/device_registry/list", "config/area_registry/list", "config/floor_registry/list", "config/entity_registry/list" -> ok(JSONArray())
@@ -436,7 +387,7 @@ class ExtraModulesDeviceTest {
                             if (evType == "core_config_updated" || evType == "component_loaded") {
                                 wsSubscribed.set(true)
                                 eventListeners += evType to { data ->
-                                    wsSend(out, JSONObject().put("id", id).put("type", "event")
+                                    wsSend(ws, JSONObject().put("id", id).put("type", "event")
                                         .put("event", JSONObject().put("event_type", evType).put("data", data)))
                                 }
                             }
@@ -447,12 +398,14 @@ class ExtraModulesDeviceTest {
                             renderedValues.offer(msg.optString("value"))
                             ok()
                         }
-                        else -> wsSend(out, JSONObject().put("id", id).put("type", "result").put("success", false)
+                        else -> wsSend(ws, JSONObject().put("id", id).put("type", "result").put("success", false)
                             .put("error", JSONObject().put("code", "unknown_command").put("message", "unknown $type")))
                     }
                 }
             } catch (_: Exception) {
                 // Socket closed during teardown.
+            } finally {
+                openSockets -= ws
             }
         }
     }

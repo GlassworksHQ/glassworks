@@ -1422,7 +1422,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // How long the page waits for its states before it says so (it keeps waiting), and for HA's config.
 const STATES_NOTICE_MS = 8000;
 const CONFIG_WAIT_MS = 3000;
-const VITRO_HAS_CARD_MOD = __VITRO_FILL_hasCardMod__;
+const VITRO_HAS_CARD_MOD = "__VITRO_FILL_hasCardMod__" === "true";
 const CARD_MOD_WAIT_MS = 1000;
 const SCRIPT_LOAD_WAIT_MS = 4000;
 const scriptsSettled = () => (!document || !document.readyState || document.readyState === 'complete'

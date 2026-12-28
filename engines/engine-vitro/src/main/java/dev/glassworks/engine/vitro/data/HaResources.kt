@@ -320,6 +320,7 @@ internal class HaResources(
             if (delivering) return
             delivering = true
         }
+        var drained = false
         try {
             while (true) {
                 val next = synchronized(lock) {
@@ -327,6 +328,7 @@ internal class HaResources(
                     pendingDelivery = null
                     if (item == null || closed.get()) {
                         delivering = false
+                        drained = true
                         null
                     } else {
                         item
@@ -336,9 +338,10 @@ internal class HaResources(
                     listener.onResources(next.second)
                 }
             }
-        } catch (t: Throwable) {
-            synchronized(lock) { delivering = false }
-            throw t
+        } finally {
+            if (!drained) {
+                synchronized(lock) { delivering = false }
+            }
         }
     }
 
@@ -363,7 +366,8 @@ internal class HaResources(
             if (incoming.isEmpty()) return emptyList()
             val incomingByKey = LinkedHashMap<String, String>(incoming.size * 2)
             for (u in incoming) {
-                incomingByKey.putIfAbsent(HaStartPage.normalizeUrl(u, origin), u)
+                val key = HaStartPage.normalizeUrl(u, origin)
+                if (key !in incomingByKey) incomingByKey[key] = u
             }
             if (previous.isEmpty()) return ArrayList(incomingByKey.values)
             val out = ArrayList<String>(incomingByKey.size)

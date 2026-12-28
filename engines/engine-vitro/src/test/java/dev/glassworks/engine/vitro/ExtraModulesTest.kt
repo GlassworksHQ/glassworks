@@ -46,10 +46,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import com.sun.net.httpserver.HttpServer
 import java.io.File
 import java.io.StringReader
-import java.net.InetAddress
-import java.net.ServerSocket
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -661,52 +661,47 @@ class ExtraModulesTest {
 
     @Test
     fun crossOriginRedirectIsRefusedAndNeverFetchesForeignHostOrLoadsForeignScript() {
-        val pool = Executors.newCachedThreadPool()
         val foreignHit = AtomicBoolean(false)
-        val foreignServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
-        val haServer = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val foreignServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val haServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         try {
-            pool.execute {
-                runCatching {
-                    foreignServer.accept().use { s ->
-                        foreignHit.set(true)
-                        val body = startPage20261125(listOf("http://127.0.0.1:${foreignServer.localPort}/steal.js")).toByteArray()
-                        val resp = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
-                        s.getOutputStream().write(resp.toByteArray() + body)
+            foreignServer.createContext("/") { ex ->
+                foreignHit.set(true)
+                val body = startPage20261125(listOf("http://127.0.0.1:${foreignServer.address.port}/steal.js")).toByteArray()
+                ex.responseHeaders.set("Content-Type", "text/html")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            haServer.createContext("/") { ex ->
+                when (ex.requestURI.path) {
+                    "/same-origin" -> {
+                        ex.responseHeaders.set("Location", "/ok")
+                        ex.sendResponseHeaders(302, -1)
+                        ex.close()
+                    }
+                    "/ok" -> {
+                        val body = "ok".toByteArray()
+                        ex.sendResponseHeaders(200, body.size.toLong())
+                        ex.responseBody.use { it.write(body) }
+                    }
+                    else -> {
+                        ex.responseHeaders.set("Location", "http://127.0.0.1:${foreignServer.address.port}/login")
+                        ex.sendResponseHeaders(302, -1)
+                        ex.close()
                     }
                 }
             }
-            pool.execute {
-                repeat(3) {
-                    runCatching {
-                        haServer.accept().use { s ->
-                            val reqLine = s.getInputStream().bufferedReader().readLine().orEmpty()
-                            val path = reqLine.split(' ').getOrNull(1).orEmpty()
-                            if (path == "/same-origin") {
-                                val resp = "HTTP/1.1 302 Found\r\nLocation: /ok\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                                s.getOutputStream().write(resp.toByteArray())
-                            } else if (path == "/ok") {
-                                val body = "ok".toByteArray()
-                                val resp = "HTTP/1.1 200 OK\r\nContent-Length: ${body.size}\r\nConnection: close\r\n\r\n"
-                                s.getOutputStream().write(resp.toByteArray() + body)
-                            } else {
-                                val resp = "HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:${foreignServer.localPort}/login\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-                                s.getOutputStream().write(resp.toByteArray())
-                            }
-                        }
-                    }
-                }
-            }
-            val redirectResult = HaFrontend.httpGet("http://127.0.0.1:${haServer.localPort}/")
+            foreignServer.start()
+            haServer.start()
+            val redirectResult = HaFrontend.httpGet("http://127.0.0.1:${haServer.address.port}/")
             assertNull("cross-origin redirect must be rejected", redirectResult)
             assertFalse("foreign host must never even be contacted", foreignHit.get())
 
             // Same-origin redirect still succeeds.
-            assertEquals("ok", HaFrontend.httpGet("http://127.0.0.1:${haServer.localPort}/same-origin")?.toString(Charsets.UTF_8))
+            assertEquals("ok", HaFrontend.httpGet("http://127.0.0.1:${haServer.address.port}/same-origin")?.toString(Charsets.UTF_8))
         } finally {
-            runCatching { haServer.close() }
-            runCatching { foreignServer.close() }
-            pool.shutdownNow()
+            runCatching { haServer.stop(0) }
+            runCatching { foreignServer.stop(0) }
         }
     }
 

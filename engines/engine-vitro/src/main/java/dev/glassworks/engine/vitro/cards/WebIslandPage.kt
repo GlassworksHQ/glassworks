@@ -93,7 +93,7 @@ internal object WebIslandPage {
     }
 
     /** The fills that are the page's own code or literals, not values from a config, HA or the user: kept as they are. */
-    private val CODE_FILLS = setOf("overflowJs", "layout", "slotFixed", "fillViewport", "dark", "hasCardMod")
+    private val CODE_FILLS = setOf("overflowJs", "layout", "slotFixed", "fillViewport", "dark")
 
     /**
      * [json] (a JSON value) as it may stand inside a `<script>`: every `<` as `\u003c`, so no `</script` ends the

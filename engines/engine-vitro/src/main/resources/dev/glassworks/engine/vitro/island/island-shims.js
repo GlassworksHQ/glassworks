@@ -24,7 +24,7 @@ if (!customElements.get('ha-card')) {
     ':host ::slotted(.card-actions){border-top:1px solid var(--divider-color,#e8e8e8);padding:var(--ha-space-2,8px)}';
   const vitroPendingHaCards = new Set();
   let vitroHaCardModArmed = false;
-  function vitroRunHaCardFirstUpdated(el) {
+  const vitroRunHaCardFirstUpdated = (el) => {
     if (el._vitroFirstUpdated || typeof el.firstUpdated !== 'function') return false;
     el._vitroFirstUpdated = true;
     // card-mod's own test: the ha-card's parent is the card's shadow root (`this.parentNode.host`).
@@ -36,8 +36,8 @@ if (!customElements.get('ha-card')) {
       }, () => {});
     } catch (e) {}
     return true;
-  }
-  function vitroFlushHaCards(attempt) {
+  };
+  const vitroFlushHaCards = (attempt) => {
     let remaining = 0;
     for (const el of Array.from(vitroPendingHaCards)) {
       if (!el.isConnected) { vitroPendingHaCards.delete(el); continue; }
@@ -45,12 +45,12 @@ if (!customElements.get('ha-card')) {
       else remaining++;
     }
     if (remaining > 0 && attempt < 4) setTimeout(() => vitroFlushHaCards(attempt + 1), attempt === 0 ? 50 : 200);
-  }
-  function vitroArmHaCardMod() {
+  };
+  const vitroArmHaCardMod = () => {
     if (vitroHaCardModArmed) return;
     vitroHaCardModArmed = true;
     customElements.whenDefined('card-mod').then(() => setTimeout(() => vitroFlushHaCards(0), 0));
-  }
+  };
   customElements.define('ha-card', class extends HTMLElement {
     static get observedAttributes() { return ['header', 'raised']; }
     constructor() {
