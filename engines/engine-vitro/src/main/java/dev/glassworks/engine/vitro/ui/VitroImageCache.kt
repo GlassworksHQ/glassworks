@@ -50,8 +50,34 @@ internal object VitroImageCache {
         val bytes: Int,
     )
 
-    private val bitmaps = object : LruCache<String, Bitmap>(IMAGE_CACHE_KB) {
-        override fun sizeOf(key: String, value: Bitmap): Int = max(1, value.allocationByteCount / 1024)
+    private class Encoded(val bytes: ByteArray, val expires: Long)
+    private val bitmaps = object : LruCache<String, Any>(IMAGE_CACHE_KB * 1024) {
+        override fun sizeOf(key: String, value: Any): Int =
+            if (value is Encoded) value.bytes.size else (value as Bitmap).allocationByteCount
+    }
+
+    /** Compressed sources share the thumbnail allowance. They always give way before a thumbnail. */
+    private fun makeRoom(bytes: Int): Boolean {
+        if (bitmaps.size() + bytes <= bitmaps.maxSize()) return true
+        for ((key, value) in bitmaps.snapshot()) if (value is Encoded) {
+            bitmaps.remove(key)
+            if (bitmaps.size() + bytes <= bitmaps.maxSize()) return true
+        }
+        return false
+    }
+
+    fun encoded(key: String): ByteArray? = synchronized(bitmaps) {
+        val value = bitmaps.get(key + BODY) as? Encoded ?: return null
+        if (android.os.SystemClock.elapsedRealtime() < value.expires) return value.bytes
+        bitmaps.remove(key + BODY)
+        null
+    }
+
+    private const val BODY = "\u0000body"
+    fun keepEncoded(key: String, bytes: ByteArray, expires: Long, gen: Int, trim: Int) = synchronized(bitmaps) {
+        if (gen == generation && trim == trimEpoch && expires > android.os.SystemClock.elapsedRealtime() && makeRoom(bytes.size)) {
+            bitmaps.put(key + BODY, Encoded(bytes, expires))
+        }
     }
 
     /** Intrinsic CSS/file dimensions, and whether a smaller box can get its own filtered PNG. */
@@ -167,6 +193,8 @@ internal object VitroImageCache {
     }
 
     /** Whether [url]'s own size is known, and with it the size any box needs. */
+    fun dimensions(key: String) = synchronized(shapes) { shapes[key]?.let { it.width to it.height } }
+
     fun knowsShape(url: String): Boolean = synchronized(shapes) { url in shapes || url in ratios }
 
     /**
@@ -210,14 +238,17 @@ internal object VitroImageCache {
         }
     }
 
-    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key))?.takeIf { !it.isRecycled } }
+    fun getBitmap(key: String): Bitmap? = synchronized(bitmaps) { (if (BOX in key) large[key]?.get() else bitmaps.get(key) as? Bitmap)?.takeIf { !it.isRecycled } }
 
     fun putBitmap(key: String, bitmap: Bitmap, gen: Int, trim: Int = trimEpoch): Unit = synchronized(bitmaps) {
         if (gen != generation || trim != trimEpoch) return@synchronized
         if (BOX in key) {
             large.values.removeAll { it.get() == null }
             large[key] = java.lang.ref.WeakReference(bitmap)
-        } else bitmaps.put(key, bitmap)
+        } else {
+            makeRoom(bitmap.allocationByteCount)
+            bitmaps.put(key, bitmap)
+        }
     }
 
     /** [bitmap], read for a box, is about to be freed: no card gets it any more. */
@@ -326,6 +357,7 @@ internal object VitroImageCache {
     @Suppress("DEPRECATION")
     fun trim(level: Int) = synchronized(bitmaps) {
         if (level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) return@synchronized
+        for ((key, value) in bitmaps.snapshot()) if (value is Encoded) bitmaps.remove(key)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) PlanPng.lowMemory()
         when {
             level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
@@ -360,8 +392,8 @@ internal object VitroImageCache {
         return { app.unregisterComponentCallbacks(cb) }
     }
 
-    internal fun bitmapSizeKb(): Int = bitmaps.size()
-    internal fun bitmapMaxKb(): Int = bitmaps.maxSize()
+    internal fun bitmapSizeKb(): Int = bitmaps.size() / 1024
+    internal fun bitmapMaxKb(): Int = bitmaps.maxSize() / 1024
     internal fun backdropCountForTests(): Int = synchronized(bitmaps) { backdrops.size }
     internal fun backdropBytesForTests(): Int = synchronized(bitmaps) { backdropBytes }
 }

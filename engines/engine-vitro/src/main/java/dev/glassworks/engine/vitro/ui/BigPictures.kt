@@ -295,15 +295,19 @@ internal class BigPictures(private val limit: Long) {
 
     /** Reserves [fullBytes] for an in-flight full-color load of [owner]; false when held + reserved pictures leave no room. */
     fun reserveFull(owner: SizedPicture, key: String?, fullBytes: Long): Boolean {
-        reserved.remove(owner)
-        if (!canTakeFull(owner, key, fullBytes)) return false
+        if (owner in reserved || !canTakeFull(owner, key, fullBytes)) return false
         reserved[owner] = Reservation(key, fullBytes)
         return true
     }
 
     /** Releases any pending full-color reservation for [owner] (delivery, failure, or cancellation). */
     fun releaseFull(owner: SizedPicture) {
-        if (reserved.remove(owner) != null && waiting.isNotEmpty()) soon()
+        if (reserved.remove(owner) != null) roomFreed(owner)
+    }
+
+    private fun roomFreed(owner: SizedPicture) {
+        if (waiting.isNotEmpty()) soon()
+        else if (reading !== owner && dull.isNotEmpty()) rest()
     }
 
     /**
@@ -339,7 +343,7 @@ internal class BigPictures(private val limit: Long) {
     }
 
     fun coverAnswered(owner: SizedPicture) {
-        if (previous.remove(owner) != null && waiting.isNotEmpty()) soon()
+        if (previous.remove(owner) != null) roomFreed(owner)
     }
 
     /** [owner] shows a small copy until it's near. */
@@ -347,6 +351,11 @@ internal class BigPictures(private val limit: Long) {
         if (!owner.view.isAttachedToWindow) return
         waiting += owner
         listen()
+    }
+
+    fun reconsider(owner: SizedPicture) {
+        await(owner)
+        soon()
     }
 
     private fun listen() {

@@ -77,6 +77,38 @@ internal class SnapshotFetch {
     }
 }
 
+/** One HTTP card load. Only the image worker waits for the main thread's budget decision, before taking any decoder lock. */
+internal class CardRead(var full: Boolean, private val choose: ((Int, Int) -> Boolean)?) {
+    var bytes: ByteArray? = null
+    var expires = 0L
+    var received = false
+
+    fun response(conn: HttpURLConnection) {
+        received = true
+        val policy = conn.headerFields.filterKeys { it.equals("Cache-Control", true) }.values.flatten().joinToString(",")
+        val rules = policy.lowercase().split(',').map { it.trim() }
+        if (rules.any { it.startsWith("no-store") || it.startsWith("no-cache") }) return
+        val life = rules.singleOrNull { it.startsWith("max-age=") }?.substringAfter('=')?.toLongOrNull() ?: return
+        val age = conn.getHeaderFieldInt("Age", 0).coerceAtLeast(0)
+        if (life > age) expires = android.os.SystemClock.elapsedRealtime() + minOf(life - age, 2678400L) * 1000
+    }
+
+    fun header(bounds: android.graphics.BitmapFactory.Options, quarter: Boolean, data: ByteArray? = null, length: Int = 0): Boolean {
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0) return full
+        // A single body may take at most 1/12 of the existing thumbnail cache. Never retain a spool.
+        if (data != null && length in 1..(1 shl 20)) bytes = if (data.size == length) data else data.copyOf(length)
+        val decide = choose ?: return full
+        val task = java.util.concurrent.FutureTask { if (quarter) decide(h, w) else decide(w, h) }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        if (android.os.Looper.myLooper() == main.looper) task.run() else main.post(task)
+        full = try { task.get(2, java.util.concurrent.TimeUnit.SECONDS) }
+        catch (_: java.util.concurrent.TimeoutException) { task.cancel(false); false }
+        return full
+    }
+}
+
 /** [VitroCardContext.loadImage]'s request and decode, on the pool: the bitmap, or null on any failure but [ImageBody.SpoolBusy]. */
 internal fun VitroCardContext.fetchBitmap(
     fullUrl: String,
@@ -89,6 +121,7 @@ internal fun VitroCardContext.fetchBitmap(
     onHttpStatus: ((Int) -> Unit)? = null,
     noAnswer: () -> Unit = {},
     box: PictureBox? = null,
+    card: CardRead? = null,
     drawSvg: (() -> Bitmap?) -> Unit,
 ): Bitmap? =
     runCatching {
@@ -104,6 +137,7 @@ internal fun VitroCardContext.fetchBitmap(
             // from it, never held whole on the heap. `contentLength` (an Int, -1 past Int.MAX_VALUE, which the
             // spool's cap bounds): `contentLengthLong` is API 24, and the Mirror runs Android 6.
             if (code in 200..299) {
+                card?.response(conn)
                 val declared = SvgPicture.declaredSvg(diagnosticUrl, conn.contentType)
                 val length = conn.contentLength.toLong()
                 val body = CountedInput(conn.inputStream, length)
@@ -116,7 +150,7 @@ internal fun VitroCardContext.fetchBitmap(
                             fullColor = fullColor,
                             maxDim = maxDim,
                             naturalSizeOut = naturalSizeOut,
-                            box = box,
+                            box = box, card = card,
                             still = snapshot == null && !VitroCardContext.isLive(fullUrl) && "/api/camera_proxy" !in fullUrl,
                         ) { bytes, length, total ->
                             // Looked at here; drawn, if it's an SVG Vitro draws, on the SVG thread ([drawSvg]).

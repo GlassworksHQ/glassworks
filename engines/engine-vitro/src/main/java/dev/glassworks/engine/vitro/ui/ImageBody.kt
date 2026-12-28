@@ -299,13 +299,16 @@ internal object ImageBody {
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
         still: Boolean = true,
+        card: CardRead? = null,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, length, bounds)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(bytes, 0, length, true) }
-        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(bytes, length) }) { PictureColors.inPasses(bytes, length) }
-        return decodeTurned(bounds, { PhotoTurn.of(bytes, length) }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
+        val turn by lazy(LazyThreadSafetyMode.NONE) { PhotoTurn.of(bytes, length) }
+        val full = card?.header(bounds, bounds.outMimeType == "image/jpeg" && turn.quarter, bytes, length) ?: fullColor
+        val read = Read(full || box?.small == true, still, parts, { PlanPng.still(bytes, length) }) { PictureColors.inPasses(bytes, length) }
+        return decodeTurned(bounds, { turn }, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeByteArray(bytes, 0, length, it) }
     }
 
     /**
@@ -435,6 +438,7 @@ internal object ImageBody {
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
         still: Boolean = true,
+        card: CardRead? = null,
     ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.path, bounds)
@@ -444,7 +448,8 @@ internal object ImageBody {
         fun turn(): PhotoTurn = PhotoTurn.of(head)
         @Suppress("DEPRECATION") // the other one is API 31
         val parts = { BitmapRegionDecoder.newInstance(file.path, true) }
-        val read = Read(fullColor || box?.small == true, still, parts, { PlanPng.still(head) }) { PictureColors.inPasses(head) }
+        val full = card?.header(bounds, bounds.outMimeType == "image/jpeg" && turn().quarter) ?: fullColor
+        val read = Read(full || box?.small == true, still, parts, { PlanPng.still(head) }) { PictureColors.inPasses(head) }
         return decodeTurned(bounds, ::turn, read, maxDim, naturalSizeOut, box) { BitmapFactory.decodeFile(file.path, it) }
     }
 
@@ -467,6 +472,7 @@ internal object ImageBody {
         naturalSizeOut: IntArray? = null,
         box: PictureBox? = null,
         still: Boolean = true,
+        card: CardRead? = null,
         // Last, for the caller's trailing lambda: what to do with a body the bitmap decoder can't read (an SVG, #1804).
         svg: ((bytes: ByteArray, length: Int, total: Long) -> Bitmap?)? = null,
     ): Bitmap? {
@@ -478,7 +484,7 @@ internal object ImageBody {
         }
         if (expected in 1..max.toLong()) {
             val bytes = runCatching { VitroIslandServer.readCapped(input, max, expected = expected) }.getOrNull() ?: return null
-            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
+            return decodeBytes(bytes, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still, card = card) ?: svg?.invoke(bytes, bytes.size, bytes.size.toLong())
         }
         val buf = ByteArray(64 shl 10)
         // What came before the spool, grown to [max] at most (#1805): a body that ends within it is decoded from memory,
@@ -491,7 +497,7 @@ internal object ImageBody {
             head = ByteArray(64 shl 10)
             while (true) {
                 val n = input.read(buf)
-                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.invoke(head, len, len.toLong())
+                if (n < 0) return decodeBytes(head, fullColor, len, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still, card = card) ?: svg?.invoke(head, len, len.toLong())
                 if (len + n > max) {
                     pending = n
                     break
@@ -536,7 +542,7 @@ internal object ImageBody {
                     }
                 }
                 // Not a bitmap: an SVG this big is one Vitro doesn't draw, and [svg] says so from its start alone.
-                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still) ?: svg?.let { f ->
+                return decodeFile(file, fullColor, maxDim = maxDim, naturalSizeOut = naturalSizeOut, box = box, still = still, card = card) ?: svg?.let { f ->
                     val start = ByteArray(4096)
                     val n = file.inputStream().use { it.read(start) }.coerceAtLeast(0)
                     f(start, n, written)

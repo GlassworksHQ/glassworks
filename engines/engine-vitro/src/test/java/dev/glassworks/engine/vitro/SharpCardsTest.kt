@@ -852,7 +852,7 @@ class SharpCardsTest {
         assertEquals(1152, span.picture.bitmap!!.width)
     }
 
-    @Test fun anUnknownHeaderReservesAtLeastASquareDecode() {
+    @Test fun aHeaderReservesTheLandscapePixelsBeforeDecode() {
         val ctx = photoServer(16L * 1024 * 1024)
         val view = View(activity)
         attach(view, 700, 200)
@@ -861,8 +861,37 @@ class SharpCardsTest {
         val other = SizedPicture(ctx, view) { box }
         owner.load("/wide") {}
         val pictures = owner.picturesForTests
-        assertTrue("one unknown header fits", pictures.isReserved(owner))
-        assertFalse("704 square plus 6.5 MiB cannot fit", pictures.canTakeFull(other, null, 6656L * 1024))
+        assertFalse("no worst-case charge before bounds", pictures.isReserved(owner))
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!pictures.isReserved(owner) && System.nanoTime() < end) {
+            shadowOf(Looper.getMainLooper()).runOneTask()
+            Thread.sleep(1)
+        }
+        assertTrue(pictures.isReserved(owner))
+        val spare = (8L shl 20) - 704 * 396 * 4
+        assertTrue("charge matches the landscape bitmap", pictures.canTakeFull(other, null, spare))
+        assertFalse("one more byte will not fit", pictures.canTakeFull(other, null, spare + 1))
+        drainMain { !pictures.isReserved(owner) }
+    }
+
+    @Test fun resizeWaitsForTheRunningBrighten() {
+        val ctx = photoServer()
+        val view = View(activity)
+        attach(view, 704, 396)
+        var box = PictureBox(704, 396, true, 1280)
+        val owner = SizedPicture(ctx, view) { box }
+        var shown: Bitmap? = null
+        owner.load("/wide") { shown = it }
+        drainMain { shown != null }
+        var done = false
+        assertTrue(owner.readAgain { _, _ -> done = true })
+        box = PictureBox(1280, 720, true, 1280)
+        assertFalse("can't start another read", owner.due())
+        owner.sharpen()
+        assertTrue(owner.picturesForTests.isReserved(owner))
+        drainMain { done }
+        assertTrue(done)
+        assertTrue("resize is due once the previous answer arrives", owner.due())
     }
 
     @Test fun aFullColorReadReservesItsReplacementUntilDelivery() {
@@ -966,10 +995,12 @@ class SharpCardsTest {
         // ImagePool.LARGE = 2 workers run concurrently while all 4 cards call begin() synchronously on first layout.
         val started = CountDownLatch(2)
         val release = CountDownLatch(1)
+        val requests = java.util.concurrent.atomic.AtomicInteger()
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             executor = java.util.concurrent.Executors.newCachedThreadPool()
             for (i in 0 until 4) {
                 createContext("/local/conc$i.jpg") { ex ->
+                    requests.incrementAndGet()
                     started.countDown()
                     release.await(10, TimeUnit.SECONDS)
                     ex.responseHeaders.add("Content-Type", "image/jpeg")
@@ -997,8 +1028,13 @@ class SharpCardsTest {
             shadowOf(Looper.getMainLooper()).idle()
             assertTrue("concurrent loads started", started.await(5, TimeUnit.SECONDS))
             release.countDown()
-            // Before the shape arrives we have to allow for a portrait. Wait for the full-color
-            // upgrades that become affordable once we know these are landscape photos.
+            val reservations = ReflectionHelpers.getField<Map<SizedPicture, *>>(ctx.session.bigPictures(activity), "reserved")
+            val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+            while (reservations.isEmpty() && requests.get() <= 4 && System.nanoTime() < end) {
+                shadowOf(Looper.getMainLooper()).runOneTask()
+                Thread.sleep(1)
+            }
+            assertTrue("the header reserved before the first answer", reservations.isNotEmpty())
             drainMain(advanceClock = true) {
                 headers.all { it.shownBitmapForTests?.width == 704 } &&
                     headers.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 } == 3 &&
@@ -1006,6 +1042,7 @@ class SharpCardsTest {
             }
             assertTrue(headers.all { it.shownBitmapForTests?.width == 704 })
 
+            assertEquals("one body per card", 4, requests.get())
             assertEquals("in-flight reservation avoids decoding 4th in full color only to dim it", 0, dims)
             assertEquals("3 stay full color ARGB_8888", 3, headers.count { it.shownBitmapForTests?.config == Bitmap.Config.ARGB_8888 })
             assertEquals("4th decodes directly in 16-bit RGB_565", 1, headers.count { it.shownBitmapForTests?.config == Bitmap.Config.RGB_565 })

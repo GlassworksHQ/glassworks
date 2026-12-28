@@ -61,6 +61,61 @@ class BigPicturesTest {
 
     private fun photo() = Bitmap.createBitmap(1024, 512, Bitmap.Config.RGB_565) // 1 MB
 
+    @Test fun aRefusedReservationKeepsTheOriginalCharge() = page { _, rows ->
+        val pictures = BigPictures(4 * mb)
+        assertTrue(pictures.reserveFull(rows[0], null, mb))
+        assertFalse(pictures.reserveFull(rows[0], null, 3 * mb))
+        assertTrue(pictures.isReserved(rows[0]))
+        assertFalse(pictures.canTakeFull(rows[1], null, 2 * mb))
+    }
+
+    @Test fun releasingAnotherCardsReservationWakesTheDullPhoto() = roomReturns(false)
+
+    @Test fun aCoverAnswerWakesTheDullPhoto() = roomReturns(true)
+
+    private fun roomReturns(cover: Boolean) = page(limit = 10 * mb) { _, rows ->
+        val pictures = rows[0].picturesForTests
+        var shown: Bitmap? = null
+        rows[0].load(planPng) { shown = it }
+        until { shown != null }
+        val other = rows[1]
+        pictures.drop(rows[0])
+        if (cover) {
+            assertTrue(pictures.hold(other, photo()) {})
+            pictures.drop(other, keepCover = true)
+        } else {
+            assertTrue(pictures.reserveFull(other, null, mb))
+        }
+        val copy = shown!!.copy(Bitmap.Config.RGB_565, false)!!
+        dev.glassworks.engine.vitro.ui.VitroImageCache.forgetSharp(shown!!)
+        shown = copy
+        assertTrue(pictures.hold(rows[0], copy) {})
+        pictures.dimmed(rows[0], copy) {}
+        pass(1500)
+        assertEquals(Bitmap.Config.RGB_565, shown?.config)
+        if (cover) pictures.coverAnswered(other) else pictures.releaseFull(other)
+        pass(3000)
+        assertEquals(Bitmap.Config.ARGB_8888, shown?.config)
+    }
+
+    @Test fun aFailedRestoreDoesNotWakeItselfForever() = served(12 * mb) { _, rows ->
+        val pictures = rows[0].picturesForTests
+        var shown: Bitmap? = null
+        rows[0].load("/missing-later.png") { shown = it }
+        until { shown != null }
+        file = ByteArray(0)
+        val copy = shown!!.copy(Bitmap.Config.RGB_565, false)!!
+        dev.glassworks.engine.vitro.ui.VitroImageCache.forgetSharp(shown!!)
+        shown = copy
+        pictures.dimmed(rows[0], copy) {}
+        pass(2000)
+        repeat(4) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(61, TimeUnit.SECONDS)
+            pass(1500)
+        }
+        assertEquals("initial load and at most one retry after the failed restore", 3, attempts.get())
+    }
+
     @Test fun theOneFarthestOffScreenGivesWay() = page { scroll, rows ->
         val pictures = BigPictures(6 * mb) // Three: each counts for its pixels and its copy in graphics memory.
         val gone = ArrayList<Int>()
@@ -238,11 +293,12 @@ class BigPicturesTest {
     }
 
     /** Serves [file] now, and what it's set to later. */
+    private val attempts = java.util.concurrent.atomic.AtomicInteger()
     private var file = ByteArray(0)
     private fun served(limit: Long, check: (ScrollView, List<SizedPicture>) -> Unit) {
         file = android.util.Base64.decode(planPng.substringAfter(','), android.util.Base64.DEFAULT)
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0).apply {
-            createContext("/") { ex -> val body = file; ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
+            createContext("/") { ex -> attempts.incrementAndGet(); val body = file; ex.sendResponseHeaders(200, body.size.toLong()); ex.responseBody.use { it.write(body) } }
             start()
         }
         try { page(limit, testSession(haBase = "http://127.0.0.1:${server.address.port}", accessToken = { "test-token" }), check) } finally { server.stop(0) }

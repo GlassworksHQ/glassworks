@@ -79,6 +79,7 @@ internal class SizedPicture(
 
     /** Loaded in 16-bit while off-screen or tight; eligible to upgrade to full color once budget allows. */
     private var pale = false
+    private var preview = false
 
     /** Counts what's shown and what's on its way to be, so a small copy that comes late isn't shown over a sharp one. */
     private var step = 0
@@ -134,6 +135,7 @@ internal class SizedPicture(
         shrinking = null
         dull = false
         pale = false
+        preview = false
         sharpening = 0
         resetSharpenFails()
         pictures.drop(this, keepCover)
@@ -224,11 +226,31 @@ internal class SizedPicture(
     private fun begin(ask: Int) {
         val url = url ?: return
         val at = if (near() && !isCamera(url)) box() else null
-        val token = if (at != null) reserveFull(at) else 0
-        val full = token != 0
-        ctx.loadImage(url, view, public = public, fullColor = full, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
+        val key = smallKey()
+        if (at != null && key != null && at.maxPixels > 0) {
+            val small = VitroImageCache.getBitmap(key)
+            if (small != null && VitroImageCache.naturalSize(small) != null) {
+                natural = VitroImageCache.naturalSize(small)
+                pictures.coverAnswered(this)
+                put(small, false)
+                // Above it, Markdown images still have zero height. Keep the warm thumbnail until visible.
+                preview = true
+                if (wantsSize(at) || wantsColor()) pictures.reconsider(this)
+                return
+            }
+        }
+        val measured = at != null && key != null
+        var token = if (at != null && !measured) reserveFull(at) else 0
+        val choose: ((Int, Int) -> Boolean)? = if (at == null || !measured) null else { w, h ->
+            if (ask == asked && view.isAttachedToWindow) {
+                natural = w to h
+                token = reserveFull(at)
+            }
+            token != 0
+        }
+        ctx.loadImage(url, view, public = public, fullColor = token != 0, choose = choose, box = at, refused = { if (ask == asked && shown == 0) refused() }) {
             if (ask == asked) releaseFull(token)
-            got(ask, it, full, fullKey(at))
+            got(ask, it, token != 0, fullKey(at))
         }
     }
 
@@ -246,6 +268,7 @@ internal class SizedPicture(
         }
         svg = VitroImageCache.drawnRatio(bitmap)
         natural = VitroImageCache.naturalSize(bitmap) ?: (bitmap.width to bitmap.height)
+        preview = false
         val big = isBig(bitmap, fullRequested)
         // A resize may already have changed box(). Only the original request can share this hold.
         if (big && shown > 0 && pictures.tight && view.isAttachedToWindow) return pictures.await(this)
@@ -355,7 +378,8 @@ internal class SizedPicture(
 
     /** Whether to read it sharp now: it's near, its box needs it, and it would stay. */
     fun due(): Boolean {
-        if (sharpening != 0 || !near() || !wants()) return false
+        if (preview && away() != 0) return false
+        if (sharpening != 0 || pictures.isReserved(this) || !near() || !wants()) return false
         shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
         val at = box() ?: return false
         if (sharpenBlocked(at)) return false
@@ -487,7 +511,7 @@ internal class SizedPicture(
     fun sharpen() {
         val url = url ?: return
         val at = box() ?: return
-        if (sharpening != 0 || !wants() || sharpenBlocked(at)) return
+        if (sharpening != 0 || pictures.isReserved(this) || !wants() || sharpenBlocked(at)) return
         shrinking?.let { bitmap ->
             if (hold(bitmap)) {
                 step++
