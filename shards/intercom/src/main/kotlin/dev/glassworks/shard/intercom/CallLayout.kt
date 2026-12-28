@@ -62,7 +62,8 @@ internal class CallLayout(
         val height = when {
             video == null -> body
             side -> {
-                video.measure(atMost(minOf(dp(500), w - width - gap)), atMost(h))
+                // Leave at least 16 dp per side inside the stage's own 16 dp insets.
+                video.measure(atMost(minOf(dp(360), w - width - gap - dp(32))), atMost(h))
                 maxOf(body, video.measuredHeight)
             }
             else -> {

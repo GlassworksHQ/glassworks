@@ -166,10 +166,8 @@ class OverlayCallScreen(
         stopTimer()
         val theme = shard.theme
         val heading = body(status).apply {
-            textSize = 14f
+            textSize = 17f
             typeface = theme.medium
-            isAllCaps = true
-            letterSpacing = 0.1f
             val dot = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(theme.positive)
@@ -259,7 +257,7 @@ class OverlayCallScreen(
                 orientation = VERTICAL
                 setPadding(px(8f), 0, px(8f), 0)
                 addView(level, -1, -2)
-                addView(bar, -1, px(6f))
+                addView(bar, LayoutParams(-1, px(6f)).apply { topMargin = px(6f) })
             }, LayoutParams(0, -2, 1f))
             addView(step("+", words("intercom.volume_up"), true), h, h)
             refresh()

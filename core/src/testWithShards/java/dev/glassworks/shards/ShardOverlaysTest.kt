@@ -9,6 +9,7 @@ import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -30,6 +31,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
@@ -37,6 +40,7 @@ import java.util.concurrent.TimeUnit
 class ShardOverlaysTest {
     @get:Rule val frames = FreshFrames()
     private val app get() = RuntimeEnvironment.getApplication()
+    private val controller = lazy { org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup() }
     private val layer = FrameLayout(app)
     private var quiet = false
     private var wakes = 0
@@ -45,14 +49,23 @@ class ShardOverlaysTest {
     private val loop get() = shadowOf(Looper.getMainLooper())
     private val urgent = OverlayOptions(urgent = true, wakeScreen = true)
 
+    private fun timedFrames() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(5))
+    }
+
+    private fun advance(ms: Int) = repeat(ms / 5) { loop.idleFor(Duration.ofMillis(5)) }
+
     @After fun stop() {
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
         manager.detach(layer)
+        if (controller.isInitialized()) controller.value.pause().stop().destroy()
         loop.idle()
         Language.reset()
     }
 
     @Test fun aCardIsWhereItShowsAndNowhereElse() {
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val activity = controller.value.get()
         val window = FrameLayout(activity)
         activity.setContentView(window)
         val cards = ShardOverlays().apply { attach(window, { quiet }, {}) }
@@ -192,7 +205,7 @@ class ShardOverlaysTest {
 
     /** The activity's layers (MainActivity): the shard layer at 8 dp, the settings menu over it at 24 dp. */
     private inner class Screen {
-        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val activity = controller.value.get()
         private val dp = activity.resources.displayMetrics.density
         val shards = FrameLayout(activity).apply { elevation = 8f * dp }
         var menuTouches = 0
@@ -294,6 +307,7 @@ class ShardOverlaysTest {
 
     @Test fun aPressOnTheLastCallCannotReachTheNextCallOrTheDashboard() {
         val screen = Screen()
+        timedFrames()
         val call = screen.overlays.Host("intercom", "Intercom") { it() }
         var dashboard = 0
         screen.root.setOnTouchListener { _, _ -> dashboard++; true }
@@ -305,7 +319,7 @@ class ShardOverlaysTest {
         var presses = 0
         val next = View(screen.activity).apply {
             minimumHeight = 200
-            setOnClickListener { presses++; overlay.dismiss() }
+            setOnClickListener { presses++; postDelayed({ overlay.dismiss() }, 400L) }
         }
         overlay.update(next, options)
         screen.layout()
@@ -313,7 +327,11 @@ class ShardOverlaysTest {
         loop.idle()
         assertEquals(0, presses)
         screen.tap(next)
+        advance(10) // Dispatch the posted click after the first traversal.
         assertEquals(1, presses)
+        // On a busy panel the SIP thread confirms Decline well after the original touch.
+        advance(400)
+        assertFalse(overlay.isShowing)
         fun tap() {
             screen.layout()
             screen.touch(720f, 360f, MotionEvent.ACTION_DOWN)
@@ -321,10 +339,99 @@ class ShardOverlaysTest {
         }
         tap()
         assertEquals(0, dashboard)
-        loop.idleFor(300, TimeUnit.MILLISECONDS)
+        advance(240)
+        assertEquals(View.GONE, checkNotNull(stage(screen.root)).visibility)
+        tap()
+        assertEquals(0, dashboard)
+        advance(80)
         tap()
         assertTrue(dashboard > 0)
         screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun onlyTheEmptyStageFadesOutAndBackDoesNotReachTheDashboard() {
+        val screen = Screen()
+        timedFrames()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        val view = TextView(screen.activity).apply { text = "Kitchen" }
+        val overlay = call.show(view, urgent)
+        val stage = checkNotNull(stage(screen.root))
+        assertEquals(0f, stage.content.alpha, 0f)
+        advance(140)
+        assertTrue(stage.content.alpha in 0.1f..0.9f)
+        advance(180)
+        assertEquals(1f, stage.content.alpha, 0f)
+        assertTrue(screen.overlays.back())
+        assertFalse(overlay.isShowing)
+        assertNull(view.parent)
+        assertEquals(0, stage.content.childCount)
+        advance(100)
+        assertTrue(stage.content.alpha in 0.01f..0.99f)
+        assertTrue(screen.overlays.back())
+        assertTrue(screen.overlays.cardAt(1f, 1f))
+        advance(140)
+        assertEquals(0, screen.shards.childCount)
+        assertEquals(0, stage.lampBytes)
+        assertFalse(screen.overlays.back())
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun aNewCallCanBeAnsweredOnItsFirstFrameEvenDuringTheLastFade() {
+        val screen = Screen()
+        timedFrames()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        val first = call.show(View(screen.activity), urgent)
+        advance(140)
+        first.dismiss()
+        assertTrue(screen.overlays.back())
+        var answered = false
+        val answer = PanelShardTheme(app).button(app, "Answer", ButtonKind.POSITIVE).apply {
+            setOnClickListener { answered = true }
+        }
+        val next = call.show(answer, urgent)
+        assertEquals(1, screen.shards.childCount)
+        screen.tap(answer)
+        advance(10)
+        assertTrue(answered)
+        advance(350)
+        assertTrue(next.isShowing)
+        next.dismiss()
+        screen.overlays.detach(screen.shards)
+        assertEquals(0, screen.shards.childCount)
+        advance(350)
+        assertFalse(screen.overlays.cardAt(1f, 1f))
+    }
+
+    @Test fun failureMessageStaysOnTopOfTheLeavingStage() {
+        val screen = Screen()
+        timedFrames()
+        val call = screen.overlays.Host("intercom", "Intercom") { it() }
+        call.show(View(screen.activity), urgent)
+        advance(320)
+        val message = call.showText("Kitchen", "Unavailable", OverlayOptions(8_000))
+        assertTrue(message.isShowing)
+        assertEquals(2, screen.shards.childCount)
+        advance(250)
+        assertNull(stage(screen.root))
+        assertTrue(message.isShowing)
+        assertTrue(screen.overlays.back())
+        assertFalse(message.isShowing)
+        screen.overlays.detach(screen.shards)
+    }
+
+    @Test fun reducedMotionSkipsBothFades() {
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val screen = Screen()
+        try {
+            val call = screen.overlays.Host("intercom", "Intercom") { it() }
+            val overlay = call.show(View(screen.activity), urgent)
+            assertEquals(1f, checkNotNull(stage(screen.root)).content.alpha, 0f)
+            overlay.dismiss()
+            assertEquals(0, screen.shards.childCount)
+        } finally {
+            screen.overlays.detach(screen.shards)
+            Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        }
     }
 
     @Test fun onlyUrgentCustomViewsUseStageColorsAndTheSameViewCanGoBackToGlass() {

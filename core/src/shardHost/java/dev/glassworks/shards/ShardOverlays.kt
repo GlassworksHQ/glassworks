@@ -4,10 +4,14 @@
 
 package dev.glassworks.shards
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -49,11 +53,7 @@ class ShardOverlays {
     /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
     var theme: (() -> Themes.Pick)? = null
     private val active = mutableMapOf<String, Entry>()
-    private var closing: View? = null
-    private val endClose = Runnable {
-        closing?.let { layer?.removeView(it) }
-        closing = null
-    }
+    private var closing: Entry? = null
     private val admissions = mutableMapOf<String, ArrayDeque<Long>>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -87,7 +87,7 @@ class ShardOverlays {
         val parent = layer ?: return false
         if (parent.childCount == 0) return false
         val top = parent.getChildAt(parent.childCount - 1)
-        if (top === closing) return true
+        if (top === closing?.frame) return true
         val entry = active.values.firstOrNull { it.frame === top } ?: return false
         entry.dismiss()
         return true
@@ -110,8 +110,7 @@ class ShardOverlays {
         if (layer !== parent) return
         kiosk?.unregisterListener(themeChanged)
         kiosk = null
-        main.removeCallbacks(endClose)
-        endClose.run()
+        closing?.finishClose()
         layer = null
         quiet = { false }
         wake = {}
@@ -221,6 +220,8 @@ class ShardOverlays {
         }
         private var stage: OverlayStage? = null
         private var lastUp = -1L
+        private var fade: ValueAnimator? = null
+        private val endClose = Runnable { finishClose() }
         val frame = object : FrameLayout(parent.context) {
             override fun dispatchTouchEvent(event: MotionEvent): Boolean {
                 if (stage != null && event.actionMasked == MotionEvent.ACTION_UP) lastUp = event.eventTime
@@ -249,7 +250,7 @@ class ShardOverlays {
         private var announced = false
         private val tick = Runnable { refresh() }
 
-        override val isShowing: Boolean get() = frame.parent != null
+        override val isShowing: Boolean get() = active[host.id] === this && frame.parent != null
         val urgent: Boolean get() = ::options.isInitialized && options.urgent
 
         fun covers(x: Float, y: Float): Boolean {
@@ -277,7 +278,9 @@ class ShardOverlays {
                     // custom grounds where even that much black or white could wash out small type.
                     val behind = if (Themes.luminance(look.ink) > 0.5) Color.WHITE else Color.BLACK
                     val worst = Themes.mix(look.ground, behind, 0.1f)
-                    screen.setBackgroundColor(if (Themes.contrast(look.hint, worst) < 4.5) look.ground else Color.TRANSPARENT)
+                    screen.background = if (Themes.contrast(look.hint, worst) < 4.5) {
+                        ColorDrawable(look.ground).apply { alpha = (255f * screen.content.alpha).toInt() }
+                    } else null
                     PanelShardTheme.onStage(view, look)
                     PanelShardTheme.stageButton(close, ButtonKind.QUIET, look)
                     headerLabel.setTextColor(look.hint)
@@ -285,6 +288,10 @@ class ShardOverlays {
                     card.background = null
                     card.isClickable = false
                     card.gravity = Gravity.CENTER_HORIZONTAL
+                    if (screen.parent == null) {
+                        frame.addView(screen, -1, -1)
+                        if (parent.isAttachedToWindow && Motion.animatorsOn(parent.context)) fade(screen, 0f, 1f, 260L)
+                    }
                 } else {
                     if (stage != null) {
                         PanelShardTheme.onStage(view, null)
@@ -317,11 +324,13 @@ class ShardOverlays {
         }
 
         private fun openStage(): OverlayStage {
+            closing?.finishClose()
             frame.removeView(card)
             val screen = OverlayStage(parent.context, OverlayStage.Veil.FULL)
             stage = screen
             screen.content.addView(card, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
             screen.content.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                if (card.parent !== screen.content) return@addOnLayoutChangeListener
                 val bottom = textBottom(card, card.top)
                 screen.setTextOver(0f, screen.width.toFloat(), bottom.toFloat())
                 // Follow the overlay's determinate progress, if it has one (the call's volume).
@@ -331,7 +340,6 @@ class ShardOverlays {
                     screen.setLamp(0.34f + 0.36f * level, 0.5f + 0.36f * level, slitFrac = if (screen.look.isLight) maxOf(0.15f, level) else 1f)
                 } else screen.setLamp(0.88f, 1f)
             }
-            frame.addView(screen, -1, -1)
             return screen
         }
 
@@ -347,9 +355,37 @@ class ShardOverlays {
             return bottom
         }
 
+        private fun cancelFade() {
+            val running = fade
+            fade = null
+            running?.cancel()
+        }
+
+        private fun fade(screen: OverlayStage, from: Float, to: Float, ms: Long, done: () -> Unit = {}) {
+            cancelFade()
+            fun show(fraction: Float) {
+                val presence = from + (to - from) * fraction
+                screen.setPresence(presence)
+                screen.background?.alpha = (255f * presence).toInt()
+            }
+            show(0f)
+            val animator = ValueAnimator.ofFloat(0f, 1f)
+            fade = animator
+            animator.duration = ms
+            animator.addUpdateListener { show(it.animatedFraction) }
+            animator.addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: Animator) {
+                    if (fade !== animation) return
+                    fade = null
+                    done()
+                }
+            })
+            animator.start()
+        }
+
         private fun closeStage() {
             val screen = stage ?: return
-            screen.content.animate().cancel()
+            cancelFade()
             screen.releaseLamp()
             screen.content.removeView(card)
             frame.removeView(screen)
@@ -364,15 +400,7 @@ class ShardOverlays {
             if (!options.urgent && quiet()) {
                 parent.removeView(frame)
             } else {
-                if (!isShowing) {
-                    parent.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-                    stage?.let { screen ->
-                        if (frame.isAttachedToWindow && Motion.animatorsOn(parent.context)) {
-                            screen.content.translationY = g.px(14f).toFloat()
-                            screen.content.animate().translationY(0f).setDuration(260).start()
-                        }
-                    }
-                }
+                if (!isShowing) parent.addView(frame, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
                 if (options.wakeScreen && !woke) {
                     woke = true
                     wake()
@@ -390,22 +418,38 @@ class ShardOverlays {
             if (active[host.id] !== this) return
             active.remove(host.id)
             main.removeCallbacks(tick)
-            // Remove the live shard (including its decoder) immediately. Eat a double tap even with motion off.
-            if (layer === parent && stage != null && frame.isAttachedToWindow &&
-                lastUp >= 0 && SystemClock.uptimeMillis() - lastUp in 0..CLOSE_MS) {
-                main.removeCallbacks(endClose)
-                endClose.run()
-                closing = View(parent.context).apply {
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                    isClickable = true
-                    this@Entry.parent.addView(this, -1, -1)
-                }
-                main.postDelayed(endClose, CLOSE_MS)
-            }
-            parent.removeView(frame)
             removeContent()
-            closeStage()
+            val screen = stage
+            if (screen != null && layer === parent && frame.isAttachedToWindow) leave(screen)
+            else finishClose()
             main.post { host.dismissed(options.onDismissed) }
+        }
+
+        /** Disconnect the shard immediately. Only the empty stage stays in the window on the way out. */
+        private fun leave(screen: OverlayStage) {
+            closing?.finishClose()
+            closing = this
+            screen.content.removeView(card)
+            // The call thread can take a while to confirm Decline. Count the guard from dismissal, not the tap.
+            val guard = lastUp >= 0 && SystemClock.uptimeMillis() - lastUp in 0..1_000L
+            if (guard) main.postDelayed(endClose, 300L)
+            if (Motion.animatorsOn(parent.context) && screen.content.alpha > 0f) {
+                fade(screen, screen.content.alpha, 0f, 180L) { finishFade(screen, guard) }
+            } else finishFade(screen, guard)
+        }
+
+        private fun finishFade(screen: OverlayStage, guard: Boolean) {
+            if (guard) {
+                screen.visibility = View.GONE
+                screen.releaseLamp()
+            } else finishClose()
+        }
+
+        fun finishClose() {
+            main.removeCallbacks(endClose)
+            if (closing === this) closing = null
+            parent.removeView(frame)
+            closeStage()
         }
     }
 
@@ -416,7 +460,6 @@ class ShardOverlays {
     }
 
     companion object {
-        private const val CLOSE_MS = 180L
         private const val MINUTE = 60_000L
         private const val MAX_TIMEOUT = 5 * MINUTE
         private const val MAX_SHOWS = 6
