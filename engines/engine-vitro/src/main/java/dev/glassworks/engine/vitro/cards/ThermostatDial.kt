@@ -23,7 +23,6 @@ import android.view.accessibility.AccessibilityNodeProvider
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.DragControl
 import dev.glassworks.engine.vitro.ui.KeyedText
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -345,7 +344,7 @@ internal class ThermostatDialView(
     val isRange: Boolean get() = target == null && low != null && high != null
 
     /** HA's `stateActive`: off (or unavailable) greys the range out and hides its arcs. */
-    private val isActive: Boolean get() = mode !in IDLE_MODES
+    val isActive: Boolean get() = mode !in IDLE_MODES
 
     init {
         isFocusable = true
@@ -694,7 +693,7 @@ internal class ThermostatDialView(
     private val unit320: Float get() = boxSize / 320f
 
     /** `--disabled-color` at the slider background's 0.3 opacity: HA's track. */
-    private fun trackColor(): Int = CardSurface.withAlpha(colors.track, 0.3f * Color.alpha(colors.track) / 255f)
+    private fun trackColor(): Int = inkOpacity(colors.track, 0.3f)
 
     /** `--clear-background-color`, under each half-strength arc. */
     private fun clearColor(): Int = colors.clear
@@ -723,7 +722,7 @@ internal class ThermostatDialView(
         val cur = current
         // The current temperature on the track (`.current`): the text color at half strength, under the arcs.
         if (cur != null && cur != 0.0) {
-            fill.color = CardSurface.withAlpha(colors.primary, 0.5f * Color.alpha(colors.primary) / 255f)
+            fill.color = inkOpacity(colors.primary, 0.5f)
             pointAt(dashAngleOf(cur))
             canvas.drawCircle(pt[0], pt[1], 4f * u, fill)
         }
@@ -805,17 +804,17 @@ internal class ThermostatDialView(
         val r = 0.6f * boxSize
         // A dial with no room (a card narrower than its 16 px of margin: GeckoDialBox.size is 0) has no glow, and a
         // RadialGradient of radius 0 throws.
-        if (tint == null || !(r > 0f)) return
+        if (tint == null || Color.alpha(tint) == 0 || !(r > 0f)) return
         if (glowKey != tint) {
             glowKey = tint
-            glowPaint.shader = RadialGradient(cx, cy, r, CardSurface.withAlpha(tint, 0.15f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
+            glowPaint.shader = RadialGradient(cx, cy, r, inkOpacity(tint, 0.15f), Color.TRANSPARENT, Shader.TileMode.CLAMP)
         }
         canvas.drawCircle(cx, cy, r, glowPaint)
     }
 
     /** The current temperature on a colored arc (`.arc-current`): the clear background at half strength. */
     private fun onArcMarker(canvas: Canvas, cur: Double) {
-        fill.color = CardSurface.withAlpha(clearColor(), 0.5f)
+        fill.color = inkOpacity(clearColor(), 0.5f)
         pointAt(dashAngleOf(cur))
         canvas.drawCircle(pt[0], pt[1], 4f * unit320, fill)
     }
@@ -823,7 +822,7 @@ internal class ThermostatDialView(
     /** HA's half-strength arc (`.arc-clear` under `.arc-colored` at 0.5) from [from] to [to]. */
     private fun halfArc(canvas: Canvas, from: Double, to: Double, color: Int) {
         arc(canvas, from, to, clearColor())
-        arc(canvas, from, to, CardSurface.withAlpha(color, 0.5f))
+        arc(canvas, from, to, inkOpacity(color, 0.5f))
     }
 
     /**

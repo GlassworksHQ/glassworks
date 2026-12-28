@@ -41,7 +41,6 @@ import dev.glassworks.engine.vitro.model.actionOf
 import dev.glassworks.engine.vitro.model.defaultOn
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.theme.ThemeResolver
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.TimestampText
 import dev.glassworks.engine.vitro.ui.showRelativeOr
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
@@ -615,7 +614,7 @@ class HeadingCardView(private val ctx: VitroCardContext, config: CardConfig) : L
         // `--disabled-color`: #464646 in HA's dark theme, #bdbdbd in its light one (color.globals.ts).
         fun fill(tint: Int?): Int {
             val base = tint ?: ctx.colorOverride("disabled-color") ?: disabledColor(ctx)
-            return CardSurface.withAlpha(base, 0.2f * Color.alpha(base) / 255f)
+            return inkOpacity(base, 0.2f)
         }
         val size = ctx.px(26f)
         val radius = (ctx.theme.vars["ha-heading-badge-border-radius"] ?: ctx.theme.vars["ha-border-radius-pill"])

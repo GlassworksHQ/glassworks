@@ -179,9 +179,8 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                     // The positioned .warning::before also covers the text (#4408).
                     val ink = if (glanceCell.warned) {
                         val tint = warning()
-                        val opacity = 0.12f * Color.alpha(tint) / 255f
-                        (cell.background as GradientDrawable).setColor(withAlpha(tint, opacity))
-                        ButtonCardColors.mixColors(ctx.cardInk, tint or Color.BLACK, opacity * 100f)
+                        (cell.background as GradientDrawable).setColor(inkOpacity(tint, 0.12f))
+                        ButtonCardColors.mixColors(ctx.cardInk, tint or Color.BLACK, 12f * Color.alpha(tint) / 255f)
                     } else ctx.cardInk
                     name.setTextColor(ink)
                     state.setTextColor(ink)

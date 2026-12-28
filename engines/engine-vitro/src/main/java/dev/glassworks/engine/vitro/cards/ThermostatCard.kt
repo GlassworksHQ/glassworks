@@ -14,6 +14,8 @@ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import dev.glassworks.engine.vitro.data.HaChange
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaDisplay
@@ -394,14 +396,17 @@ open class ThermostatCardView(ctx: VitroCardContext, config: CardConfig) : CardS
             plus.contentDescription = "Raise target humidity"
         }
         val handle = dial.selected.takeIf { dial.isRange }
-        val outline = handle?.let { dial.handleColor(it) } ?: stepOutline()
+        val outline = if (handle != null && dial.isActive) dial.handleColor(handle) else stepOutline()
         for ((view, sign) in listOf(minus to -1, plus to 1)) {
             if (!humid) view.contentDescription = stepperLabel(sign, handle)
             (view.background as? GradientDrawable)?.setStroke(ctx.px(1f).coerceAtLeast(1), outline)
         }
     }
 
-    private fun stepOutline() = ctx.componentInk("ha-outlined-icon-button-outline-color") ?: ctx.secondaryInk
+    // The older ha-outlined-icon-button declares --md-sys-color-outline on its host from secondary text.
+    private fun stepOutline() = if (HaRelease.has(HaChange.OUTLINED_ICON_BUTTON_COLOR, ctx.haConfig())) {
+        ctx.componentInk("ha-outlined-icon-button-outline-color") ?: ctx.secondaryInk
+    } else ctx.secondaryInk
 
     companion object {
         /** HA's names for the − and + (`ui.components.climate-control.*`): the target, or one end of a range. */

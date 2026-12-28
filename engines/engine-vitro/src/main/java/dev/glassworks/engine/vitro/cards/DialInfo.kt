@@ -5,7 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
@@ -14,7 +13,6 @@ import android.util.TypedValue
 import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaText
-import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.GeckoTextCut
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.NumberText
@@ -529,9 +527,9 @@ internal class DialInfo(
             val highX = dotX + dotW + spaceW
             canvas.drawText(DOT, dotX, baseline, curPaint)
             curPaint.letterSpacing = 0f
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.LOW) 1f else UNSELECTED_ALPHA)
             canvas.drawText(low, lowX, baseline, curPaint)
-            curPaint.color = CardSurface.withAlpha(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
+            curPaint.color = inkOpacity(color, if (dial.selected == ClimateHandle.HIGH) 1f else UNSELECTED_ALPHA)
             canvas.drawText(high, highX, baseline, curPaint)
             curPaint.letterSpacing = spacing
             val reach = TOUCH_DP * dp / 2f
@@ -580,7 +578,7 @@ internal class DialInfo(
      */
     private fun drawNumber(canvas: Canvas, whole: String, dec: String, x: Float, rowTop: Float, alpha: Float, hit: RectF) {
         val top = rowTop + numberTopOffset
-        val color = CardSurface.withAlpha(dial.ink, alpha * Color.alpha(dial.ink) / 255f)
+        val color = inkOpacity(dial.ink, alpha)
         bigPaint.color = color
         unitPaint.color = color
         decPaint.color = color

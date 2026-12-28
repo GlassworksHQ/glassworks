@@ -328,9 +328,9 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      */
     private fun lightButtonColor(s: EntityState?): Int = when {
         // ha-button's disabled plain button sets its own color inside .state-unavailable.
-        s?.state == "unavailable" -> ctx.colorOverride("ha-color-on-disabled-quiet")?.let {
-            CardSurface.withAlpha(it, 0.5f * android.graphics.Color.alpha(it) / 255f)
-        } ?: disabledButtonColor(ctx.theme)
+        s?.state == "unavailable" -> inkOpacity(
+            ctx.colorOverride("ha-color-on-disabled-quiet") ?: ctx.theme.color("ha-color-on-disabled-quiet"), 0.5f,
+        )
         s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.colorOverride("state-light-active-color") ?: ctx.theme.activeColor("light"))
         else -> ctx.iconInk
     }
@@ -354,7 +354,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
          */
         fun disabledButtonColor(theme: dev.glassworks.engine.vitro.theme.ResolvedTheme): Int {
             val c = theme.color("ha-color-on-disabled-quiet")
-            return CardSurface.withAlpha(c, 0.5f)
+            return inkOpacity(c, 0.5f)
         }
     }
 }

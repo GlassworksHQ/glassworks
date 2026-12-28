@@ -4,6 +4,7 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.graphics.Color
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -102,6 +103,10 @@ internal class LiveColors(
         visit(view)
     }
 }
+
+/** CSS opacity scales a translucent color's own alpha. CardSurface.withAlpha replaces it. */
+internal fun inkOpacity(color: Int, opacity: Float): Int =
+    CardSurface.withAlpha(color, opacity * Color.alpha(color) / 255f)
 
 /** A live layer replaces what was known at build time, including when a template withdraws a value. */
 private fun VitroCardContext.localColor(name: String): String? =

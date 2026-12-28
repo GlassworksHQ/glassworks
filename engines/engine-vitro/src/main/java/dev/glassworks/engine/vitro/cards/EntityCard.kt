@@ -286,6 +286,8 @@ class EntityCardView(ctx: VitroCardContext, private val config: CardConfig) : Ca
             if (!s.isActive) return null
             return HaStateColor.cssColor(ctx, cfg)
         }
+        val action = s.attributes["hvac_action"] as? String
+        if (!action.isNullOrEmpty()) return HaStateColor.hvacColor(ctx, s, action)
         if (s.state == "unavailable") return unavailableIconColor()
         // A domain HA doesn't color by state (a plain sensor; a battery sensor is) has no state color.
         if (!HaTimelineChart.isStateColored(s)) return null
