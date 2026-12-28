@@ -8,6 +8,7 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
@@ -17,6 +18,7 @@ import dev.glassworks.engine.vitro.cards.CssLineBoxSpan
 import dev.glassworks.engine.vitro.cards.GeckoSnap
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
 import dev.glassworks.engine.vitro.cards.MdStyle
+import dev.glassworks.engine.vitro.cards.MoreInfoSheet
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.fonts.FontValidators
 import dev.glassworks.engine.vitro.fonts.Sfnt
@@ -36,6 +38,7 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.time.Duration
 import java.util.concurrent.Executor
 import org.json.JSONObject
 import org.junit.After
@@ -53,6 +56,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -1623,6 +1627,7 @@ class WebFontsTest {
         val titleBefore = sheetTexts(sheet).first { it.text.toString() == "Desk Lamp" }.typeface
         val stateBefore = sheetTexts(sheet).first { it.text.toString() == "On" }.typeface
         drain()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MoreInfoSheet.FONT_REBUILD_BATCH_MS))
         assertSame("sheet stays open in place", sheet, view.openSheet)
         val expected20 = VitroFonts.typeface(activity, 500, 20f, fontFamily = "Pacifico")
         val expectedBody = VitroFonts.typeface(activity, 400, 36f, fontFamily = "Pacifico")
@@ -1653,10 +1658,52 @@ class WebFontsTest {
         val detailsSheet = requireNotNull(view.openSheet)
         val detailsBefore = sheetTexts(detailsSheet).first { it.text.toString() == "light.desk" }.typeface
         drain()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(MoreInfoSheet.FONT_REBUILD_BATCH_MS))
         assertSame("details sheet stays open in place", detailsSheet, view.openSheet)
         val expectedComic = VitroFonts.typeface(activity, 400, 14f, fontFamily = "ComicNeue")
         assertNotEquals(detailsBefore, expectedComic)
         assertSame("details value swapped to ComicNeue", expectedComic, sheetTexts(detailsSheet).first { it.text.toString() == "light.desk" }.typeface)
         assertSame("details header swapped to ComicNeue", VitroFonts.typeface(activity, 500, 20f, fontFamily = "ComicNeue"), sheetTexts(detailsSheet).first { it.text.toString() == "Details" }.typeface)
+    }
+
+    /** #2642: a variable font without a CSS font-weight descriptor clamps to its own fvar wght axis and synthesizes bold above max. */
+    @Test
+    fun variableFontWhoseWghtAxisStopsBelow600SynthesizesBoldAt700() {
+        val raw = File(fonts, "inter-variable.ttf").readBytes()
+        val buf = ByteBuffer.wrap(raw)
+        val count = buf.getShort(4).toInt() and 0xFFFF
+        var patched = false
+        for (i in 0 until count) {
+            val rec = 12 + i * 16
+            if (buf.getInt(rec) != 0x66766172) continue // fvar
+            val start = buf.getInt(rec + 8)
+            val axisOffset = buf.getShort(start + 4).toInt() and 0xFFFF
+            val axisCount = buf.getShort(start + 8).toInt() and 0xFFFF
+            val stride = buf.getShort(start + 10).toInt() and 0xFFFF
+            for (a in 0 until axisCount) {
+                val axis = start + axisOffset + a * stride
+                if (buf.getInt(axis) == 0x77676874) { // wght: clamp to 300..500
+                    buf.putInt(axis + 4, 300 shl 16)
+                    buf.putInt(axis + 12, 500 shl 16)
+                    patched = true
+                }
+            }
+        }
+        assertTrue("patched inter-variable.ttf fvar wght axis", patched)
+        val axes = requireNotNull(Sfnt.metrics(raw)).axes
+        assertTrue(axes.weight)
+        assertEquals(300, axes.weightMin)
+        assertEquals(500, axes.weightMax)
+
+        served["$base/local/capped.ttf"] = raw
+        css("capped.css", "@font-face { font-family: CappedVar; src: url(capped.ttf) }")
+        configure("capped.css")
+        drain()
+        VitroFonts.typeface(activity, 400, 14f, fontFamily = "CappedVar, sans-serif")
+        drain()
+        val tf400 = VitroFonts.typeface(activity, 400, 14f, fontFamily = "CappedVar, sans-serif")
+        val tf700 = VitroFonts.typeface(activity, 700, 14f, fontFamily = "CappedVar, sans-serif")
+        assertFalse("400 stays upright without fake bold", tf400.isBold)
+        assertTrue("700 gets fake bold when file wght axis caps at 500", tf700.isBold)
     }
 }

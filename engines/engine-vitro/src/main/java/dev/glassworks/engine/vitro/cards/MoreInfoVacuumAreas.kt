@@ -102,11 +102,16 @@ internal class VacuumCleanAreasButton(private val ctx: VitroCardContext) : HaSel
  * areas edits configuration: an admin's "Configure" and the header's mapping button open HA's own dialog.
  */
 internal object VacuumCleanAreas {
-    fun open(host: MoreInfoHost, entityId: String) {
+    fun open(
+        host: MoreInfoHost,
+        entityId: String,
+        initialPicked: List<String> = emptyList(),
+        initialEntry: JSONObject? = null,
+    ) {
         val ctx = host.ctx
         // HA's More Info settings (an admin's, as both ways here are), whose "Segment mapping" row opens the mapping.
         val configure = { host.inFrontend(entityId, "settings", "More Info: mapping a vacuum's segments to areas") }
-        val view = VacuumCleanAreasView(ctx, entityId, !host.bottomSheet, configure) { host.closeChild() }
+        val view = VacuumCleanAreasView(ctx, entityId, !host.bottomSheet, configure, initialPicked, initialEntry) { host.closeChild() }
         host.showChild(MoreInfoChild(
             title = HaText.ui("ui.dialogs.more_info_control.vacuum.clean_areas"),
             content = view,
@@ -114,7 +119,10 @@ internal object VacuumCleanAreas {
             headerAction = view.headerAction,
             bind = { view.refresh() },
             release = view::release,
-            rebuild = { open(host, entityId) },
+            rebuild = {
+                if (view.isSubmitting) refreshMoreInfoFontsInPlace(ctx, view)
+                else open(host, entityId, view.pickedAreas(), view.loadedEntry())
+            },
         ))
     }
 }
@@ -124,18 +132,24 @@ internal class VacuumCleanAreasView(
     private val entityId: String,
     wide: Boolean,
     private val configure: () -> Unit,
+    initialPicked: List<String> = emptyList(),
+    initialEntry: JSONObject? = null,
     private val started: () -> Unit,
 ) : LinearLayout(ctx.context) {
     private val theme = ctx.theme
     private val admin: Boolean = runCatching { ctx.haUser().optBoolean("is_admin", false) }.getOrDefault(false)
-    private val picked = ArrayList<String>()
+    private val picked = ArrayList<String>(initialPicked)
     private val cards = LinkedHashMap<String, AreaPickCard>()
     private var released = false
-    private var entry: JSONObject? = null
-    private var entryAnswered = false
+    private var entry: JSONObject? = initialEntry
+    private var entryAnswered = initialEntry != null
 
     /** `_submitting`: the call is on its way, so "Start cleaning" is off. */
     private var submitting = false
+
+    internal val isSubmitting: Boolean get() = submitting
+    internal fun pickedAreas(): List<String> = picked.toList()
+    internal fun loadedEntry(): JSONObject? = entry
 
     /** `_error`: a message takes the areas' place, for as long as the view is open. */
     private var failed = false
@@ -170,14 +184,18 @@ internal class VacuumCleanAreasView(
     init {
         orientation = VERTICAL
         footer.addView(startButton, LayoutParams(WRAP_CONTENT, ctx.px(40f)))
-        showLoading()
-        ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
-            ctx.main.post {
-                if (released) return@post
-                entryAnswered = true
-                if (!ok) return@post showError(VacuumAreas.errorMessage(error) ?: "Failed to load areas")
-                entry = result as? JSONObject
-                render()
+        if (entryAnswered) {
+            render()
+        } else {
+            showLoading()
+            ctx.callWs(JSONObject().put("type", "config/entity_registry/get").put("entity_id", entityId)) { ok, result, error ->
+                ctx.main.post {
+                    if (released) return@post
+                    entryAnswered = true
+                    if (!ok) return@post showError(VacuumAreas.errorMessage(error) ?: "Failed to load areas")
+                    entry = result as? JSONObject
+                    render()
+                }
             }
         }
     }

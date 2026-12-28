@@ -4,7 +4,15 @@
 
 package dev.glassworks.engine.vitro.cards
 
+import android.os.Build
 import android.view.View
+import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.engine.vitro.ui.VitroCardContext
+import dev.glassworks.engine.vitro.ui.VitroFonts
+import dev.glassworks.engine.vitro.ui.cssTypeface
 
 /**
  * A view of its own inside the More Info dialog, as HA's `show-child-view` opens one (`ha-more-info-dialog`'s
@@ -24,3 +32,81 @@ internal class MoreInfoChild(
     val release: () -> Unit = {},
     val rebuild: (() -> Unit)? = null,
 )
+
+/** Refreshes web fonts on all [TextView]s inside [root] in place without tearing down streams, history or controls (#3493). */
+internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
+    fun walk(v: View) {
+        if (v is TextView) {
+            val tf = v.typeface
+            val weight = if (Build.VERSION.SDK_INT >= 28) {
+                tf?.weight?.takeIf { it > 0 } ?: if (tf?.isBold == true) 700 else 400
+            } else {
+                if (tf?.isBold == true) 700 else 400
+            }
+            val italic = tf?.isItalic == true
+            val sizeCss = (v.textSize / ctx.dp).takeIf { it.isFinite() && it > 0f } ?: 14f
+            v.cssTypeface = VitroFonts.typeface(ctx.context, weight, sizeCss, italic = italic)
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+    }
+    walk(root)
+    root.requestLayout()
+    root.invalidate()
+}
+
+/** Collects all [EditText] fields inside [root] in tree order so typed text survives a font rebuild (#3493). */
+internal fun collectMoreInfoEditTexts(root: View): List<EditText> {
+    val out = ArrayList<EditText>()
+    fun walk(v: View) {
+        if (v is EditText) out += v
+        if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+    }
+    walk(root)
+    return out
+}
+
+/**
+ * Restores [scroll] to [targetY] after a font rebuild, tracking layout growth (including async Details YAML mode)
+ * until [targetY] is reached or the user interacts with the sheet (#3493).
+ */
+internal class MoreInfoScrollRestore(
+    private val scroll: ScrollView,
+    private val body: View,
+    private val targetY: Int,
+) : View.OnLayoutChangeListener {
+    private var active = false
+    private var lastApplied = 0
+    private val apply = Runnable { step() }
+
+    fun start() {
+        if (targetY <= 0) return
+        active = true
+        body.addOnLayoutChangeListener(this)
+        scroll.post(apply)
+    }
+
+    fun cancel() {
+        if (!active) return
+        active = false
+        body.removeOnLayoutChangeListener(this)
+        scroll.removeCallbacks(apply)
+    }
+
+    override fun onLayoutChange(v: View?, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
+        if (!active) return
+        if (b - t != ob - ot) step()
+    }
+
+    private fun step() {
+        if (!active) return
+        // Stop if the user scrolled away since our last restore step.
+        if (scroll.scrollY != lastApplied && scroll.scrollY != 0) return cancel()
+        val maxY = (body.height - scroll.height).coerceAtLeast(0)
+        val next = minOf(targetY, maxY)
+        if (next > 0) {
+            scroll.scrollTo(0, next)
+            lastApplied = scroll.scrollY
+        }
+        if (maxY >= targetY && scroll.scrollY >= targetY) cancel()
+    }
+}

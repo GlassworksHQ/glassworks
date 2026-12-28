@@ -41,7 +41,7 @@ internal fun subsetTypeface(
     val unchangedKeys = HashSet<Pair<File, List<IntRange>>>()
     val families = faces.mapNotNull { source ->
         val face = source.face
-        val effective = if (source.axes.weight && face.autoWeight) weight.coerceIn(1, 1000)
+        val effective = if (source.axes.weight) source.axes.clampWeight(weight, face.autoWeight, face.weightMin, face.weightMax)
             else weight.coerceIn(face.weightMin, face.weightMax)
         // Restrict cmap in memory so the cached file on disk stays untouched and Android skips extra glyphs.
         // Malformed or unsupported restricted faces (e.g. ttcf) are dropped rather than loaded unrestricted.

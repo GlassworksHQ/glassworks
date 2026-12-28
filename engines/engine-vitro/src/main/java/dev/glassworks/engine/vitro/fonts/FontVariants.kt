@@ -61,8 +61,8 @@ internal object FontVariants {
         val variesWeight = axes.weight && Platform.hasTypefaceBuilder
         val variesOpsz = axes.opticalSize && Platform.hasTypefaceBuilder && sizeSp.isFinite() && sizeSp > 0f
         val effective = when {
-            variesWeight && face.autoWeight -> weight.coerceIn(1, 1000)
-            face.variable && !variesWeight -> 400
+            variesWeight -> axes.clampWeight(weight, face.autoWeight, face.weightMin, face.weightMax)
+            face.variable -> 400
             else -> weight.coerceIn(face.weightMin, face.weightMax)
         }
         // The browser's font-synthesis: bold when 600+ is asked of a lighter face, a slant when no italic face exists.

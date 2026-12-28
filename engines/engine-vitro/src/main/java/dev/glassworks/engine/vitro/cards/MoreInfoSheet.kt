@@ -35,6 +35,7 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.OpenWindows
 import dev.glassworks.engine.vitro.ui.PausableTimer
+import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -482,6 +483,30 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         reportDismissed()
     }
 
+    private var activeTouch = false
+    private var pendingFontRebuild = false
+    private var rebuildingForFonts = false
+    private var scrollRestore: MoreInfoScrollRestore? = null
+    private val fontRebuildTask = Runnable { runFontRebuild() }
+
+    /** Defers font-driven rebuilds until an active finger gesture finishes (#3493). */
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                activeTouch = true
+                scrollRestore?.cancel()
+                scrollRestore = null
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> activeTouch = false
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (!activeTouch && pendingFontRebuild) {
+            pendingFontRebuild = false
+            scheduleFontRebuild()
+        }
+        return handled
+    }
+
     /** Swallows touches while the sheet is closing so nothing under the fading panel reacts; takes a sheet's drag. */
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean =
         dismissed || (!panel.fullscreen && !wide && drag.trackSwipe(ev)) || super.onInterceptTouchEvent(ev)
@@ -550,6 +575,10 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     private fun release() {
+        ctx.main.removeCallbacks(fontRebuildTask)
+        pendingFontRebuild = false
+        scrollRestore?.cancel()
+        scrollRestore = null
         actions.close()
         HaSelectMenuBox.closeOptionsUnder(this)
         leaveCamera = null
@@ -585,15 +614,63 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    /** Re-reads web fonts for the header and active body or child view when a font arrives while open (#3493). */
+    /**
+     * Re-reads web fonts for the header and active view when a late font arrives while open (#3493).
+     * Batches bursts (e.g. Google Fonts subsets) on [ctx.main] and defers while a finger is down.
+     */
     internal fun rebuildForFonts() {
         if (dismissed || entityId == null || panel.fullscreen) return
+        if (activeTouch) {
+            pendingFontRebuild = true
+            return
+        }
+        scheduleFontRebuild()
+    }
+
+    private fun scheduleFontRebuild() {
+        if (dismissed || entityId == null || panel.fullscreen) return
+        ctx.main.removeCallbacks(fontRebuildTask)
+        ctx.main.postDelayed(fontRebuildTask, FONT_REBUILD_BATCH_MS)
+    }
+
+    private fun runFontRebuild() {
+        val id = entityId ?: return
+        if (dismissed || panel.fullscreen) return
+        if (activeTouch) {
+            pendingFontRebuild = true
+            return
+        }
         guarded("build") {
+            header.refreshFonts()
+            // Live camera streams/Talk and open History/Activity views refresh text in place without re-fetching or restarting streams.
+            if (child == null && (showingHistory || historyView != null || logbookView != null || id.startsWith("camera."))) {
+                refreshMoreInfoFontsInPlace(ctx, body)
+                return@guarded
+            }
             val sv = body.parent as? ScrollView
             val y = sv?.scrollY ?: 0
-            header.refreshFonts()
-            child?.rebuild?.invoke() ?: buildBody()
-            if (y > 0) sv?.post { sv.scrollTo(0, y) }
+            scrollRestore?.cancel()
+            scrollRestore = null
+            rebuildingForFonts = true
+            try {
+                val currentChild = child
+                if (currentChild != null) {
+                    currentChild.rebuild?.invoke() ?: refreshMoreInfoFontsInPlace(ctx, body)
+                } else {
+                    val inputs = collectMoreInfoEditTexts(body)
+                    val saved = if (inputs.isNotEmpty()) Typed.of(inputs, unsent = inputs.any { it.length() > 0 }) else null
+                    buildBody()
+                    if (saved != null) {
+                        val rebuilt = collectMoreInfoEditTexts(body)
+                        if (rebuilt.size == inputs.size) saved.putIn(rebuilt) { et, text -> et.setText(text) }
+                    }
+                }
+            } finally {
+                rebuildingForFonts = false
+            }
+            if (y > 0 && sv != null) {
+                scrollRestore = MoreInfoScrollRestore(sv, body, y).also { it.start() }
+            }
         }
     }
 
@@ -767,7 +844,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         showBackHeader()
         updater = { st -> words.beforeBind(); setTitle(id, st); c.bind(st); words.afterBind() }
         setTitle(id, ctx.store[id])
-        fadeIn(body)
+        if (!rebuildingForFonts) fadeIn(body)
     }
 
     /** Header bar for a sub-view (History tab or child view): HA's `ha-icon-button-prev` back chevron, no History (#2338). */
@@ -1456,6 +1533,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         const val COMPACT_HEIGHT_DP = 580
         const val BUTTON_SURFACE = 0x14888888
         const val CROSS_FADE_MS = 150L
+        /** Coalesces rapid font arrivals (e.g. Google Fonts subsets) into a single More Info refresh. */
+        const val FONT_REBUILD_BATCH_MS = 50L
         const val ENTER_SCALE = 0.94f
 
         /** The bottom sheet's start offset before its real height is known, and its least exit travel. */

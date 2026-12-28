@@ -131,7 +131,19 @@ object Sfnt {
         val axes: Axes = Axes(),
     )
 
-    data class Axes(val weight: Boolean = false, val opticalSize: Boolean = false)
+    data class Axes(
+        val weight: Boolean = false,
+        val opticalSize: Boolean = false,
+        val weightMin: Int = 1,
+        val weightMax: Int = 1000,
+    ) {
+        /** Clamps [requested] to the `wght` axis bounds, intersected with declared CSS `font-weight` bounds when set. */
+        fun clampWeight(requested: Int, autoWeight: Boolean, cssMin: Int, cssMax: Int): Int {
+            val lo = if (autoWeight) weightMin else maxOf(cssMin, weightMin)
+            val hi = if (autoWeight) weightMax else minOf(cssMax, weightMax)
+            return requested.coerceIn(lo, maxOf(lo, hi))
+        }
+    }
 
     /** Read the two axes the browser sets automatically, alongside the existing line metrics. */
     private fun axes(b: ByteBuffer, start: Int?): Axes {
@@ -140,8 +152,24 @@ object Sfnt {
         val count = b.getShort(start + 8).toInt() and 0xffff
         val stride = b.getShort(start + 10).toInt() and 0xffff
         if (offset < 16 || stride < 20 || start.toLong() + offset + count.toLong() * stride > b.limit()) return Axes()
-        fun has(tag: Int) = (0 until count).any { b.getInt(start + offset + it * stride) == tag }
-        return Axes(has(0x77676874), has(0x6f70737a)) // wght, opsz
+        var hasWeight = false
+        var hasOpsz = false
+        var weightMin = 1
+        var weightMax = 1000
+        for (i in 0 until count) {
+            val rec = start + offset + i * stride
+            when (b.getInt(rec)) {
+                0x77676874 -> { // wght
+                    hasWeight = true
+                    val lo = Math.round(b.getInt(rec + 4) / 65536f).coerceIn(1, 1000)
+                    val hi = Math.round(b.getInt(rec + 12) / 65536f).coerceIn(lo, 1000)
+                    weightMin = lo
+                    weightMax = hi
+                }
+                0x6f70737a -> hasOpsz = true // opsz
+            }
+        }
+        return Axes(hasWeight, hasOpsz, weightMin, weightMax)
     }
 
     /** [sfnt]'s [Metrics] (a single face: not a collection), or null when it has no `head` or `hhea` it can read. */
