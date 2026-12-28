@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Quelqu’un t’appelle",
   "intercom.calling.title": "Appel en cours",
-  "intercom.in_call": "En communication · {time}",
+  "intercom.in_call": "En communication",
   "intercom.answer": "Répondre",
   "intercom.decline": "Refuser",
   "intercom.hang_up": "Raccrocher",

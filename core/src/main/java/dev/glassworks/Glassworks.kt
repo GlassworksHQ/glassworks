@@ -25,7 +25,6 @@ import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.setup.PanesStep
 import dev.glassworks.setup.SetupPane
 import dev.glassworks.update.UpdateManager
-import dev.glassworks.assist.OrbBakes
 
 /**
  * What the app's components hand each other while the process runs. The app owns the one instance;
@@ -49,9 +48,6 @@ interface Glassworks {
 
     /** The web engine that shows the dashboard. */
     val engine: Engine
-
-    /** The glass orb's shared layers: the timer-done stage and the critical alert bake them once. Main thread. */
-    val orbs: OrbBakes
 
     /** The panel's master volume ([dev.glassworks.audio.MasterVolume]): one for the process, made on first use. */
     fun volume(context: Context): dev.glassworks.audio.MasterVolume

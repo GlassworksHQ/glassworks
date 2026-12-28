@@ -14,12 +14,14 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -103,6 +105,27 @@ class DashboardStepTest {
         show(preview = true)
         tap("Continue")
         assertFalse(answered)
+    }
+
+    /** #4936: the sketch drawn for the screen as it was got squashed into the new one. */
+    @Test fun theSketchIsDrawnAnewWhenThePanelTurns() = with(DashboardFixture()) {
+        fun picture() = (SetupEyes.stage(screen).holding as SetupStage.Held.Dashboard).picture
+        show()
+        val across = picture()
+        assertEquals(listOf(720, 360), listOf(across.width, across.height))
+        RuntimeEnvironment.setQualifiers("w480dp-h960dp-port-hdpi")
+        Mockup.layout(screen, 720, 1440)
+        Mockup.idle()
+        assertEquals("upright, without anybody touching it", listOf(360, 720), picture().let { listOf(it.width, it.height) })
+        RuntimeEnvironment.setQualifiers("w960dp-h480dp-land-hdpi")
+        Mockup.layout(screen)
+        Mockup.idle()
+        assertEquals("and back", listOf(720, 360), picture().let { listOf(it.width, it.height) })
+        val now = picture()
+        Mockup.layout(screen)
+        screen.tick()
+        Mockup.idle()
+        assertSame("the same screen: the same picture", now, picture())
     }
 
     @Test fun oneDashboardStillOffersBothModesAndASaveFailureCanBeRetried() = with(DashboardFixture()) {

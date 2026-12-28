@@ -45,17 +45,21 @@ import java.util.concurrent.Executors
  */
 internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDrawListener {
     /** What a picture is made of: another one for another background, size, blur or card color. */
-    private data class Key(val of: Any, val w: Int, val h: Int, val deviation: Float, val fill: Int)
+    private data class Key(val of: Any, val w: Int, val h: Int, val deviation: Float, val fill: Int, val fixedW: Int = 0, val fixedH: Int = 0)
 
-    /** The blurred background, and the same with the theme's card color [fill] on it: the cheapest to draw, and what most cards need. */
-    private class Pictures(val plain: GlassPicture, val fill: Int, val filled: Bitmap?)
+    /** The blurred background, and the same with the theme's card color [fill] on it; optional [fixed] stays viewport-sized. */
+    private class Pictures(val plain: GlassPicture, val fill: Int, val filled: Bitmap?, val fixed: GlassPicture? = null)
 
     private var filter: BackdropFilter? = null
     private var css: String? = null
     private var of: Any? = null
     private var fresh: (() -> Drawable)? = null
+    private var fixedFresh: (() -> Drawable)? = null
     private var under = 0
     private var fill = 0
+    private var lastFixedX = 0
+    private var lastFixedY = 0
+    private val fixedPos = IntArray(2)
 
     /** The view whose background the pieces are drawn in, over [Pane.picture]. */
     private var space: View? = null
@@ -79,18 +83,29 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         private set
     internal val shownPieces: List<RectF> get() = pieces.filter { it.on }.map { it.box }
     internal val picture: GlassPicture? get() = pane.glass?.plain
+    internal val fixedPicture: GlassPicture? get() = pane.glass?.fixed
 
     /**
      * The page's background is now what [fresh] makes, a new one each time and for any thread, over the color [under]. [of] is equal for
      * equal backgrounds. The page draws it itself, or [scrolling] does as [picture], when it scrolls with the cards: true when that one's
-     * background is taken care of here, with the glass over it.
+     * background is taken care of here, with the glass over it. When a fixed backdrop lies under a scrolling layer, [fixed] draws that
+     * viewport-sized backdrop separately so cards blur the true viewport geometry as the page scrolls.
      */
-    fun follow(theme: ResolvedTheme, of: Any, under: Int, scrolling: View? = null, picture: Drawable? = null, fresh: () -> Drawable): Boolean {
+    fun follow(
+        theme: ResolvedTheme,
+        of: Any,
+        under: Int,
+        scrolling: View? = null,
+        picture: Drawable? = null,
+        fixed: (() -> Drawable)? = null,
+        fresh: () -> Drawable,
+    ): Boolean {
         read.clear()
         val value = value(theme)
         if (value != css) { css = value; filter = BackdropFilter.parse(value); again() }
         if (filter == null) { stop(); return false }
         this.fresh = fresh
+        this.fixedFresh = if (scrolling != null) fixed else null
         this.of = of
         this.under = under
         fill = theme.cardBackgroundColor
@@ -111,6 +126,7 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         if (listening) host.viewTreeObserver.removeOnPreDrawListener(this)
         listening = false
         fresh = null
+        fixedFresh = null
         of = null // a photo's bitmap
         making = null
         failed = null
@@ -164,22 +180,51 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         for (s in scrollers) if (s.isShown) s.computeScroll()
         if (seen != IslandSpill.epoch) find(into)
         var changed = false
+        if (pane.glass?.fixed != null) {
+            fixedOffset(into, fixedPos)
+            if (fixedPos[0] != lastFixedX || fixedPos[1] != lastFixedY) {
+                lastFixedX = fixedPos[0]
+                lastFixedY = fixedPos[1]
+                changed = true
+            }
+        }
         for (p in pieces) if (p.follow(into)) changed = true
         if (changed) pane.invalidateSelf()
         return true
     }
 
+    /** Visual top-left of [into] inside [host.shell] (same bounds as [host.backdrop]): toolbar, sidebar, subview bar, and scroll. */
+    private fun fixedOffset(into: View, out: IntArray) {
+        var ox = 0
+        var oy = 0
+        var v: View = into
+        while (v !== host.shell) {
+            val parent = v.parent as? ViewGroup ?: break
+            ox += v.left - parent.scrollX
+            oy += v.top - parent.scrollY
+            v = parent
+        }
+        out[0] = ox
+        out[1] = oy
+    }
+
     /** What the picture of [into]'s background is made of now, or null without glass. */
-    private fun key(into: View): Key? = Key(of ?: return null, into.width, into.height, (filter ?: return null).blurPx * host.dp, fill)
+    private fun key(into: View): Key? {
+        val fw = if (fixedFresh != null) host.shell.width else 0
+        val fh = if (fixedFresh != null) host.shell.height else 0
+        return Key(of ?: return null, into.width, into.height, (filter ?: return null).blurPx * host.dp, fill, fw, fh)
+    }
 
     /** Whether the page has another size or background than the picture there is, or none yet: the next frames change how it looks (tests). */
     internal val late: Boolean get() = space?.let(::key).let { it != null && it != made && it != failed }
 
     private fun make(into: View) {
         val make = fresh ?: return
+        val makeFixed = fixedFresh
         val filter = filter ?: return
         val key = key(into) ?: return
         if (key.w == 0 || key.h == 0 || key == made || key == failed) return
+        if (makeFixed != null && (key.fixedW == 0 || key.fixedH == 0)) return
         // One at a time: a page that's still growing asks again once this one is here.
         if (making.let { it == key || it != null && it.of == key.of }) return
         // Another size of the same background: the picture there is does until the new one is here.
@@ -187,17 +232,33 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         making = key
         val under = under
         worker.execute {
-            val both = pictures(make, under, filter, key)
+            val both = pictures(make, makeFixed, under, filter, key)
             host.mainHandler.post { arrived(key, both) }
         }
     }
 
     /** On [worker]. Null when there can't be one: a throw here would end the app, and it's only a blur. */
     @Suppress("TooGenericExceptionCaught") // whatever a drawable throws off the main thread
-    private fun pictures(make: () -> Drawable, under: Int, filter: BackdropFilter, key: Key): Pictures? = try {
-        val now = make().apply { setBounds(0, 0, key.w, key.h) }
-        val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
-        picture?.let { Pictures(it, key.fill, filled(it.bitmap, key.fill)) }
+    private fun pictures(
+        make: () -> Drawable,
+        makeFixed: (() -> Drawable)?,
+        under: Int,
+        filter: BackdropFilter,
+        key: Key,
+    ): Pictures? = try {
+        if (makeFixed != null) {
+            val fixedNow = makeFixed().apply { setBounds(0, 0, key.fixedW, key.fixedH) }
+            val fixedPic = GlassPicture.draw(fixedNow, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
+                ?: return null
+            val scrollNow = make().apply { setBounds(0, 0, key.w, key.h) }
+            val scrollPic = GlassPicture.draw(scrollNow, 0, key.deviation, opaque = false)?.let { GlassPicture.blur(it, filter, key.deviation) }
+                ?: return null
+            Pictures(scrollPic, key.fill, null, fixedPic)
+        } else {
+            val now = make().apply { setBounds(0, 0, key.w, key.h) }
+            val picture = GlassPicture.draw(now, under, key.deviation)?.let { GlassPicture.blur(it, filter, key.deviation) }
+            picture?.let { Pictures(it, key.fill, filled(it.bitmap, key.fill)) }
+        }
     } catch (e: RuntimeException) {
         if (!logged) { logged = true; Log.w("VitroGlass", "no blur behind the cards", e) }
         null
@@ -346,17 +407,24 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
             private set
         private val plain = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
         private val filled = Paint(plain)
+        private val fixedPaint = Paint(plain)
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fixedMatrix = Matrix()
+        private val drawPos = IntArray(2)
+        private var fixedShader: BitmapShader? = null
         private val fills = HashMap<Int, ColorFilter?>()
 
         fun set(glass: Pictures?) {
             if (this.glass === glass) return
             this.glass = glass
-            fun shader(b: Bitmap?) = b?.let {
-                val step = glass!!.plain.step.toFloat()
-                BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(step, step) }) }
+            fun shader(b: Bitmap?, step: Int) = b?.let {
+                val s = step.toFloat()
+                BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply { setLocalMatrix(Matrix().apply { setScale(s, s) }) }
             }
-            plain.shader = shader(glass?.plain?.bitmap)
-            filled.shader = shader(glass?.filled)
+            plain.shader = glass?.let { shader(it.plain.bitmap, it.plain.step) }
+            filled.shader = glass?.let { shader(it.filled, it.plain.step) }
+            fixedShader = glass?.fixed?.let { shader(it.bitmap, it.step) }
+            fixedPaint.shader = fixedShader
             fills.clear()
             invalidateSelf()
         }
@@ -366,16 +434,43 @@ internal class CardGlass(private val host: VitroView) : ViewTreeObserver.OnPreDr
         override fun draw(canvas: Canvas) {
             picture?.draw(canvas)
             val glass = glass ?: return
+            val fixed = glass.fixed
+            if (fixed != null) {
+                val into = space
+                if (into != null) fixedOffset(into, drawPos) else { drawPos[0] = 0; drawPos[1] = 0 }
+                val step = fixed.step.toFloat()
+                fixedMatrix.setScale(step, step)
+                fixedMatrix.postTranslate(-drawPos[0].toFloat(), -drawPos[1].toFloat())
+                fixedShader?.setLocalMatrix(fixedMatrix)
+            }
             for (p in pieces) {
                 if (!p.on) continue
-                val paint = if (glass.filled != null && p.fill == glass.fill) filled else plain
-                paint.alpha = (p.alpha * 255f + 0.5f).toInt()
-                if (paint === plain) paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
                 val cut = !p.clip.contains(p.box)
                 if (cut) { canvas.save(); canvas.clipRect(p.clip) }
-                p.corners?.let { it.css.draw(canvas, p.box, it.dp * p.scale, paint) } ?: canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
+                if (fixed != null) {
+                    val alpha = (p.alpha * 255f + 0.5f).toInt()
+                    fixedPaint.alpha = alpha
+                    plain.colorFilter = null
+                    plain.alpha = alpha
+                    drawPiece(canvas, p, fixedPaint)
+                    drawPiece(canvas, p, plain)
+                    if (Color.alpha(p.fill) != 0) {
+                        fillPaint.color = p.fill
+                        fillPaint.alpha = (Color.alpha(p.fill) * p.alpha + 0.5f).toInt()
+                        drawPiece(canvas, p, fillPaint)
+                    }
+                } else {
+                    val paint = if (glass.filled != null && p.fill == glass.fill) filled else plain
+                    paint.alpha = (p.alpha * 255f + 0.5f).toInt()
+                    if (paint === plain) paint.colorFilter = fills.getOrPut(p.fill) { if (Color.alpha(p.fill) == 0) null else PorterDuffColorFilter(p.fill, PorterDuff.Mode.SRC_ATOP) }
+                    drawPiece(canvas, p, paint)
+                }
                 if (cut) canvas.restore()
             }
+        }
+
+        private fun drawPiece(canvas: Canvas, p: Piece, paint: Paint) {
+            p.corners?.let { it.css.draw(canvas, p.box, it.dp * p.scale, paint) } ?: canvas.drawRoundRect(p.box, p.radius, p.radius, paint)
         }
 
         override fun setAlpha(alpha: Int) = Unit

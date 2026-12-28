@@ -12,6 +12,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -27,6 +28,15 @@ class DashboardStepMockups {
     @Test fun panel() = render("panel", Mockup.W, Mockup.H)
     @Test @Config(qualifiers = "w1280dp-h800dp-land-mdpi")
     fun tablet() = render("tablet", 1280, 800)
+
+    /** The panel is turned upright while the stack holds the dashboard's sketch (#4936). */
+    @Test fun turned() = with(DashboardFixture()) {
+        show()
+        RuntimeEnvironment.setQualifiers("w480dp-h960dp-port-hdpi")
+        Mockup.layout(screen, Mockup.H, Mockup.W)
+        Mockup.idle()
+        Mockup.save("panel-turned", screen, Mockup.H, Mockup.W)
+    }
 
     private fun render(prefix: String, w: Int, h: Int) = with(DashboardFixture()) {
         val tablet = prefix == "tablet"

@@ -9,7 +9,7 @@ import android.view.View
 import android.widget.FrameLayout
 
 /**
- * A pane's layer over the dashboard in the app's activity: the voice orb, the timers, the notifications,
+ * A pane's layer over the dashboard in the app's activity: the voice overlay, the timers, the notifications,
  * the camera's privacy dot. The app builds them ([AppParts.overlays]); the activity adds them in that order
  * and tells them about the screen, Back and its end.
  */
