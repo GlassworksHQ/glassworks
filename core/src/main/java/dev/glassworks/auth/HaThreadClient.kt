@@ -5,6 +5,8 @@
 package dev.glassworks.auth
 
 import dev.glassworks.net.HappyEyeballs
+import dev.glassworks.net.SocketConnector
+import dev.glassworks.pocket.HomeConnection
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -170,8 +172,12 @@ class HaThreadClient(private val connect: (url: String) -> HaSocket) {
 }
 
 /** [HaSocket] over the kiosk's own RFC 6455 client (ws:// and wss://). */
-class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsClient) : HaSocket {
-    override fun send(text: String) = ws.sendText(text)
+class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsClient, private var connection: HomeConnection?) : HaSocket {
+    override fun send(text: String) {
+        connection?.check() // the first write carries the access token, after the server's greeting
+        connection = null
+        ws.sendText(text)
+    }
 
     override fun receive(): String? {
         while (true) {
@@ -187,10 +193,13 @@ class WsHaSocket private constructor(private val ws: dev.glassworks.sendspin.WsC
         @Throws(IOException::class)
         fun connect(
             url: String,
-            connector: HappyEyeballs = HappyEyeballs(),
+            connector: SocketConnector = HappyEyeballs(),
             connectTimeoutMs: Int = 8_000,
             readTimeoutMs: Int = 15_000,
-        ): WsHaSocket =
-            WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, openSocket = connector::connect))
+        ): WsHaSocket {
+            val connection = connector as? HomeConnection
+            connection?.checkSocket(url)
+            return WsHaSocket(dev.glassworks.sendspin.WsClient.connect(url, connectTimeoutMs = connectTimeoutMs, readTimeoutMs = readTimeoutMs, openSocket = connector::connect), connection)
+        }
     }
 }

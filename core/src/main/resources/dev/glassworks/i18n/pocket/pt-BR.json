@@ -66,7 +66,7 @@
   "pocket.reach.vpnOff": "O endereço para fora só funciona com uma VPN, e a sua está desligada.",
   "pocket.reach.add": "Adicionar um endereço",
   "pocket.reach.vpn": "Minha VPN leva para casa",
-  "pocket.reach.vpn.body": "Com uma VPN ligada, o app usa o endereço de casa.",
+  "pocket.reach.vpn.body": "Usar o endereço de casa se a VPN cobrir o IP dele. Só o nome não basta.",
   "pocket.reach.portal": "Este Wi-Fi pede que você entre primeiro",
   "pocket.reach.portal.why": "Até lá, o app não envia nada.",
   "pocket.near.opened": "{home}, você está no Wi-Fi de lá",

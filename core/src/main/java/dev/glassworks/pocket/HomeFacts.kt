@@ -42,8 +42,9 @@ data class HomeFacts(
         val at = if (inside) Where.AT_HOME else home.where
         val said = other(base, at)
         return home.copy(
-            name = name ?: home.name, baseAt = at,
+            name = name ?: home.name, baseAt = at, localOnly = localOnly,
             other = when {
+                typed && localOnly && at == Where.AT_HOME -> home.other?.copy(checked = false)
                 typed -> home.other
                 said == null -> home.other?.takeIf { cloudUnsure && at == home.where && !localOnly }
                 said == home.other?.url -> home.other

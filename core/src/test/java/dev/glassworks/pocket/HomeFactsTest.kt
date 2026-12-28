@@ -49,6 +49,11 @@ class HomeFactsTest {
     @Test fun anAccountThatOnlyWorksAtHomeGetsNoAddressForOutside() {
         val said = HomeFacts.of(JSONObject("""{"location_name":"Harbour House","internal_url":null}"""), cloud()) // as Home Assistant leaves it out
         assertTrue(said.localOnly)
+        val manual = Home("typed", dashboard = "$local/", other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val restricted = said.learntBy(manual)
+        assertTrue(restricted.localOnly)
+        assertEquals(manual.away, restricted.away)
+        assertFalse(restricted.other!!.checked)
         assertNull(said.other(local, Where.AT_HOME))
         val before = Home("a", dashboard = "$local/", other = HomeAddress("https://harbour.example", HomeFacts.SOURCE))
         assertNull("nor keeps one from before", said.learntBy(before).other)

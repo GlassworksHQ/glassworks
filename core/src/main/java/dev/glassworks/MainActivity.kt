@@ -311,7 +311,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             homeAssistant = { prefs.haBase.takeIf { touchScreen && !setupPreview && !setupOverlay.settingUp && glassworks.screen.testDashboard == null } },
             status = ::offlineStatus, overSetup = { setupOverlay.isShowing }, clockMayShow = ::nothingToDoOffline,
             trust = dev.glassworks.relays.ClockTrust({ prefs.clockSeenAt }, { prefs.clockSeenAt = it }),
-            lamps = { dev.glassworks.ui.LampLight.of(prefs.overlayPick.theme) }, openSettings = ::showSettings)
+            lamps = { dev.glassworks.ui.LampLight.of(prefs.ownTheme) }, openSettings = ::showSettings)
     }
 
     /** What the panel shows while Home Assistant is unreachable asks nothing of anyone: the time may cover it. */
@@ -2096,7 +2096,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
     private fun settings(): KioskSettingsOverlay = settingsOverlay ?: KioskSettingsOverlay(this).apply {
         onRestart = ::restartProcess
         lock = glassworks.pinLock(this@MainActivity)
-        theme = { prefs.overlayPick.theme }
+        theme = { prefs.ownTheme }
     }.also { menu ->
         settingsOverlay = menu
         val before = root.indexOfChild(threadJoinOverlay)

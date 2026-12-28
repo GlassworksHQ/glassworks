@@ -66,7 +66,7 @@
   "pocket.reach.vpnOff": "Het adres voor buitenshuis werkt alleen met een VPN, en die van jou staat uit.",
   "pocket.reach.add": "Adres toevoegen",
   "pocket.reach.vpn": "Mijn VPN leidt naar huis",
-  "pocket.reach.vpn.body": "Met een VPN aan gebruikt de app het adres thuis.",
+  "pocket.reach.vpn.body": "Gebruik het thuisadres als het IP-adres via de VPN loopt. Alleen een naam is niet genoeg.",
   "pocket.reach.portal": "Deze wifi wil dat je eerst inlogt",
   "pocket.reach.portal.why": "Tot dan verstuurt de app niets.",
   "pocket.near.opened": "{home}, je zit op die wifi",
