@@ -774,11 +774,15 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         val w = wifiStatus.snapshot()
         val now = SystemClock.elapsedRealtime()
         if (w.online) offlineSince = 0L else if (offlineSince == 0L) offlineSince = now
-        val authUnavail = prefs.authUnavailable
+        val read = prefs.authState()
+        val authUnavail = read is dev.glassworks.auth.AuthRead.Unavailable
         if (!authUnavail) authUnavailableSince = 0L else if (authUnavailableSince == 0L) authUnavailableSince = now
         if (w.online && !w.ethernet && !prefs.wifiSeen) prefs.wifiSeen = true
         val steps = paneSteps.map(setupOverlay::paneFacts)
-        val moved = HaAuth.movedAway
+        val present = (read as? dev.glassworks.auth.AuthRead.Present)?.auth
+        val haBase = prefs.haBase
+        val signedInNow = present?.isFor(haBase) == true
+        val moved = present != null && !signedInNow
         if (moved != movedLogged) {
             movedLogged = moved
             Log.i(TAG, if (moved) "Home Assistant is at another address than the sign-in's: asking to sign in again, no token sent"
@@ -787,13 +791,13 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         return SetupInputs(
             online = w.online,
             offlineForMs = if (w.online) 0L else now - offlineSince,
-            haKnown = prefs.haBase != null,
+            haKnown = haBase != null,
             haSeen = prefs.haSeen || SetupSignals.haSubscribed,
             apiKeySet = prefs.apiEncryption,
             haSkipped = prefs.haSetupSkipped,
             haHelloThisProcess = SetupSignals.haHello,
             uptimeMs = now - maxOf(Platform.processStartElapsedMs() ?: createdAt, movedAt),
-            signedIn = HaAuth.signedIn,
+            signedIn = signedInNow,
             signinMoved = moved,
             authUnavailableForMs = if (!authUnavail) 0L else now - authUnavailableSince,
             onAuthPage = FrontendUrls.isAuthorizePage(currentUrl, prefs.haBase),
@@ -1841,6 +1845,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             it.bindIdle(prefs)
         }
         glassworks.screen.pageInFront()
+        HaAuth.lookAgain()
         VitroSentinel.checkStable() // a start that slept past Vitro's crash window is a stable one
         window.hideBars()
         requestRuntimePermissions() // at start, and what was turned on while another screen was in front

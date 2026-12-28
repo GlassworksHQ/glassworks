@@ -203,4 +203,18 @@ class ManageFleetTest {
         assertTrue(read is SettingsBackup.Read.Ok)
         assertEquals(SettingsBackup.of(f.status, f.now).entries.map { it.key to it.value }, (read as SettingsBackup.Read.Ok).backup.entries.map { it.key to it.value })
     }
+
+    @Test fun healthReportsGitCommitAndDisplay() {
+        f.status = f.status.copy(
+            gitCommit = "0123456789abcdef0123456789abcdef01234567",
+            display = PanelDisplay(widthPx = 1024, heightPx = 600, density = 1.5f, densityDpi = 240),
+        )
+        val h = get(ManageFleet.HEALTH).json()
+        assertEquals("0123456789abcdef0123456789abcdef01234567", h.getString("git_commit"))
+        val disp = h.getJSONObject("display")
+        assertEquals(1024, disp.getInt("width"))
+        assertEquals(600, disp.getInt("height"))
+        assertEquals(1.5, disp.getDouble("density"), 0.001)
+        assertEquals(240, disp.getInt("dpi"))
+    }
 }

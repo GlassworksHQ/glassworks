@@ -11,6 +11,7 @@ import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SecretFiles
 import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.AuthRead
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
@@ -296,7 +297,21 @@ class Homes internal constructor(
     fun way(home: Home): HomeReach.Way = HomeReach.inUse(app, this, home)
 
     /** [home]'s sign-in as it's used now: for the address in use, whichever of the home's it was made at. Null as [signIn]. */
-    fun signInNow(home: Home): StoredAuth? = signInAt(home, (way(home) as? HomeReach.Way.At)?.url)
+    fun signInNow(home: Home): StoredAuth? = (signInState(home) as? AuthRead.Present)?.auth
+
+    /** One atomic Keystore read of [home]'s sign-in for its address in use (present, absent, or Keystore unavailable). */
+    internal fun signInState(home: Home, at: String? = (way(home) as? HomeReach.Way.At)?.url): AuthRead =
+        when (val s = sp.secret(KEY_SIGN_INS)) {
+            SecretPrefs.Secret.Unavailable -> AuthRead.Unavailable
+            SecretPrefs.Secret.Absent -> AuthRead.Absent
+            is SecretPrefs.Secret.Value -> {
+                val o = JSONObject(s.text).optJSONObject(home.id) ?: return AuthRead.Absent
+                val auth = StoredAuth(o.getString("ha_base"), o.getString("client_id"), o.getString("refresh_token"))
+                val to = at ?: reach(home) ?: return AuthRead.Present(auth)
+                val own = listOf(home.base, reach(home), home.other?.url).any { FrontendUrls.sameOrigin(auth.haBase, it) }
+                AuthRead.Present(if (own) auth.copy(haBase = to) else auth)
+            }
+        }
 
     /** As [signInNow], for [at], one of its addresses. Home Assistant takes one sign-in at each of them. */
     internal fun signInAt(home: Home, at: String?): StoredAuth? {
