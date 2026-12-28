@@ -2459,4 +2459,73 @@ class HomesSignInTest {
             HaAuth.clock = realClock
         }
     }
+
+    @Test fun accessDeniedStateNotifiesCarriesReasonInBackoffAndClearsOnRecoverySignInOrHomeSwitch() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val realPost = HaAuth.postMain
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.postMain = { it() }
+        val mode = java.util.concurrent.atomic.AtomicReference("403_reason")
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> = when (mode.get()) {
+                "403_reason" -> 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+                "403_plain" -> 403 to "<html>403 Forbidden</html>"
+                else -> 200 to """{"access_token":"back-ok","expires_in":1800}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        val events = CopyOnWriteArrayList<String?>()
+        val listener: (String?) -> Unit = { events += it }
+        HaAuth.addDeniedListener(listener)
+        try {
+            val auth1 = x.signIn("denied-1")
+            val auth2 = y.signIn("denied-2")
+            val h1 = homes.add(auth1.haBase, "manual", signIn = auth1)!!.id
+            val h2 = homes.add(auth2.haBase, "manual", signIn = auth2)!!.id
+            assertTrue(HaAuth.openHome(h1))
+
+            // 1. 403 access_denied sets accessDenied with description, keeps sign-in, notifies listener.
+            val r1 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("403 must not sign out", r1.signedOut)
+            assertEquals("User is not active", r1.deniedReason)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertEquals(listOf<String?>("User is not active"), events.toList())
+
+            // 2. Subsequent call during backoff still carries deniedReason so Vitro stops retrying.
+            val blocked = ask(force = false).get() as HaAuth.Access.Failed
+            assertFalse(blocked.signedOut)
+            assertEquals("User is not active", blocked.deniedReason)
+
+            // 3. Plain 403 sets empty string (never raw HTML) and notifies.
+            mode.set("403_plain")
+            assertTrue(HaAuth.retryNow())
+            val r2 = ask(force = true).get() as HaAuth.Access.Failed
+            assertEquals("", r2.deniedReason)
+            assertEquals("", HaAuth.accessDenied)
+            assertEquals(listOf<String?>("User is not active", ""), events.toList())
+
+            // 4. Recovery (200 OK) clears accessDenied and notifies null.
+            mode.set("ok")
+            assertTrue(HaAuth.retryNow())
+            val ok = ask(force = true).get() as HaAuth.Access.Ok
+            assertEquals("back-ok", ok.accessToken)
+            assertNull(HaAuth.accessDenied)
+            assertEquals(listOf("User is not active", "", null), events.toList())
+
+            // 5. Switching homes clears accessDenied and notifies null.
+            mode.set("403_reason")
+            ask(force = true).get()
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertTrue(HaAuth.openHome(h2))
+            assertNull(HaAuth.accessDenied)
+            assertNull(events.last())
+        } finally {
+            HaAuth.removeDeniedListener(listener)
+            HaAuth.postMain = realPost
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
 }

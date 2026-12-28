@@ -76,8 +76,14 @@ object HaAuth {
         data class Failed(val reason: String, val signedOut: Boolean) : Access() {
             var signIn: Long = 0L
                 private set
+            /** Non-null when HA returned 403 (`access_denied` or plain 403): the description text (possibly empty). */
+            var deniedReason: String? = null
+                private set
             constructor(reason: String, signedOut: Boolean, signIn: Long) : this(reason, signedOut) {
                 this.signIn = signIn
+            }
+            constructor(reason: String, signedOut: Boolean, signIn: Long, deniedReason: String?) : this(reason, signedOut, signIn) {
+                this.deniedReason = deniedReason
             }
         }
     }
@@ -200,6 +206,7 @@ object HaAuth {
         val beforeToken: String?,
         val had: Boolean,
         val wasRefused: Boolean,
+        val wasDenied: Boolean,
         val changed: Boolean,
         val cleared: Boolean,
         val forgetWarm: Boolean = false,
@@ -224,10 +231,10 @@ object HaAuth {
         val prev = (read as? AuthRead.Present)?.auth
         val epoch = cache.generation()
         if (expectedEpoch != null && epoch != expectedEpoch) {
-            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
         }
         if (restored && next != null && knownRefreshToken != null && knownRefreshToken == next.refreshToken) {
-            return AuthChange(prev, next, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+            return AuthChange(prev, next, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
         }
         val beforeToken = knownRefreshToken ?: prev?.refreshToken
         val had = read !is AuthRead.Absent
@@ -241,6 +248,7 @@ object HaAuth {
                 dashboardsRetryAfter = 0L
             }
             val wasRefused = clearRefusedLocked()
+            val wasDenied = clearDeniedLocked()
             clearBackoffLocked()
             when {
                 first != null -> cache.replace(first.accessToken, first.expiresIn)
@@ -248,12 +256,13 @@ object HaAuth {
                 else -> cache.drop()
             }
             knownRefreshToken = next.refreshToken
-            return AuthChange(prev, next, cache.generation(), beforeToken, had, wasRefused, changed = true, cleared = true)
+            return AuthChange(prev, next, cache.generation(), beforeToken, had, wasRefused, wasDenied, changed = true, cleared = true)
         }
         if (prev != null && beforeRemove != null && !beforeRemove(prev)) {
-            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, changed = false, cleared = false)
+            return AuthChange(prev, prev, epoch, null, had = false, wasRefused = false, wasDenied = false, changed = false, cleared = false)
         }
         val wasRefused = clearRefusedLocked()
+        val wasDenied = clearDeniedLocked()
         clearBackoffLocked()
         val cleared = try {
             if (write) target.auth = null
@@ -268,7 +277,7 @@ object HaAuth {
         dashboardsRetryAfter = 0L
         Dashboards.clear()
         knownRefreshToken = null
-        return AuthChange(prev, null, cache.generation(), beforeToken, had, wasRefused, changed = true, cleared = cleared, forgetWarm = true)
+        return AuthChange(prev, null, cache.generation(), beforeToken, had, wasRefused, wasDenied, changed = true, cleared = cleared, forgetWarm = true)
     }
 
     /** Outside [homeLock]: clears compatibility cache, updates warm start, and announces the change to screens. */
@@ -281,6 +290,7 @@ object HaAuth {
             app?.cacheDir?.let { HaPageData.signInReplaced(it, c.beforeToken, c.now?.refreshToken) }
         }
         if (c.wasRefused) sayRefused()
+        if (c.wasDenied) sayDenied()
         if (notify && (c.now != null || c.had)) notifyChanged()
     }
 
@@ -837,23 +847,21 @@ object HaAuth {
      * when it's open. False when it couldn't be saved.
      */
     fun moveHome(id: String, url: String, signIn: StoredAuth? = null, where: Where? = null, plain: Boolean = false, on: HomeNetwork? = null, notify: Boolean = false): Boolean {
-        var changed = false
-        var wasRefused = false
+        var homeChange: HomeChange? = null
         val moved = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             val ok = homes.move(id, url, HaDiscovery.SOURCE_MANUAL, signIn, where, plain)
             if (ok && signIn != null) homes.change(id) { it.copy(dashboards = "") }
             if (ok && home() == id) {
-                changed = true
-                wasRefused = homeChangedLocked()
+                homeChange = homeChangedLocked()
                 if (signIn != null) knownRefreshToken = signIn.refreshToken
             }
             ok
         }
-        if (changed) afterHomeChanged(wasRefused)
+        homeChange?.let(::afterHomeChanged)
         if (moved) {
             if (signIn != null) signedInAt(id, url, on) else addressKept(id, url)
-            if (notify && changed) {
+            if (notify && homeChange != null) {
                 notifyChanged()
                 ensureDashboards()
                 ensureHomeName()
@@ -869,14 +877,14 @@ object HaAuth {
      * couldn't be saved. A home added when there's no other is current at once, and still has to be opened.
      */
     fun openHome(id: String): Boolean {
-        var wasRefused = false
+        var homeChange: HomeChange? = null
         val opened = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             val ok = homes.open(id)
-            if (ok) wasRefused = homeChangedLocked()
+            if (ok) homeChange = homeChangedLocked()
             ok
         }
-        if (opened) afterHomeChanged(wasRefused)
+        if (opened) homeChange?.let(::afterHomeChanged)
         return opened
     }
 
@@ -885,24 +893,56 @@ object HaAuth {
      * open, another one is then, if there is one: as with [openHome], close its page first. False when it couldn't be saved.
      */
     fun removeHome(id: String): Boolean {
-        var changed = false
-        var wasRefused = false
+        var homeChange: HomeChange? = null
         val ended = synchronized(homeLock) {
             val homes = prefs.homes ?: return false
             val home = homes.get(id) ?: return true
             val (auth, on) = toRevoke(homes, home)
             val open = homes.current?.id == id
             if (!homes.remove(id)) return false
-            if (open) {
-                changed = true
-                wasRefused = homeChangedLocked()
-            }
+            if (open) homeChange = homeChangedLocked()
             auth?.let { Triple(it, on, home) }
         }
-        if (changed) afterHomeChanged(wasRefused)
+        homeChange?.let(::afterHomeChanged)
         ended?.let { (auth, on, home) -> revokeApart(auth, on, home, "home-removed") }
         return true
     }
+
+    /**
+     * Home Assistant answered 403 (`access_denied` or plain 403) for the current sign-in: the sign-in stays stored,
+     * the screen shows "Not allowed" (with optional reason description), and retries are capped. Cleared on a
+     * successful token refresh, sign-in change, sign-out, or home switch.
+     */
+    @Volatile var accessDenied: String? = null
+        private set
+    private val deniedListeners = CopyOnWriteArrayList<(String?) -> Unit>()
+
+    /** Hears on the main thread when [accessDenied] changes (`null` once cleared). */
+    fun addDeniedListener(l: (String?) -> Unit) { deniedListeners += l }
+    fun removeDeniedListener(l: (String?) -> Unit) { deniedListeners -= l }
+
+    private fun clearDeniedLocked(): Boolean {
+        val was = accessDenied != null
+        accessDenied = null
+        return was
+    }
+
+    private fun sayDenied() {
+        postMain {
+            val reason = accessDenied
+            deniedListeners.forEach { runCatching { it(reason) } }
+        }
+    }
+
+    fun deniedTitle(): String = T("auth.denied.title")
+    fun deniedMessage(reason: String?): String {
+        val clean = reason?.trim().orEmpty()
+        return if (clean.isEmpty()) T("auth.denied.body") else T("auth.denied.reason", "reason" to clean)
+    }
+    fun deniedRetry(): String = T("auth.denied.retry")
+    fun deniedSwitchAccount(): String = T("auth.denied.switch_account")
+
+    private class HomeChange(val wasRefused: Boolean, val wasDenied: Boolean)
 
     /**
      * Pocket: whoever answers at the open home's `http` address refused its sign-in. Either that's another house's Home
@@ -1040,8 +1080,9 @@ object HaAuth {
     }
 
     /** Under [homeLock]: another home is open, and nothing here is about the last one any more. Caller runs [afterHomeChanged] outside [homeLock]. */
-    private fun homeChangedLocked(): Boolean {
+    private fun homeChangedLocked(): HomeChange {
         val wasRefused = clearRefusedLocked()
+        val wasDenied = clearDeniedLocked()
         clearBackoffLocked()
         HomeReach.reset()
         cache.clear()
@@ -1053,13 +1094,14 @@ object HaAuth {
         // The last home may be out of reach, and its request then has the thread until it times out: this one doesn't wait.
         exec.shutdown()
         exec = authThread()
-        return wasRefused
+        return HomeChange(wasRefused, wasDenied)
     }
 
-    /** Outside [homeLock]: clears compatibility cache and posts any refused-state change. */
-    private fun afterHomeChanged(wasRefused: Boolean) {
+    /** Outside [homeLock]: clears compatibility cache and posts any refused/denied state changes. */
+    private fun afterHomeChanged(c: HomeChange) {
         DashboardCompatibility.clear()
-        if (wasRefused) sayRefused()
+        if (c.wasRefused) sayRefused()
+        if (c.wasDenied) sayDenied()
     }
 
     /** [home]'s sign-in at its chosen address, and the network it may go over: null where it may not go now ([HomeReach]), and then nobody is told. */
@@ -1216,7 +1258,7 @@ object HaAuth {
                             retryAfter > now -> true
                             else -> false
                         }
-                        if (blocked) Access.Failed(backoffCode ?: "backoff", signedOut = false, signIn = epoch)
+                        if (blocked) Access.Failed(backoffCode ?: "backoff", signedOut = false, signIn = epoch, deniedReason = accessDenied)
                         else {
                             refreshInFlight = true
                             null
@@ -1262,12 +1304,17 @@ object HaAuth {
                     // A sign-in that replaced this one during the refresh keeps its own token in the cache, and this
                     // stale answer is never handed out (on a wall panel or in Pocket).
                     var here = false
+                    var wasDenied = false
                     val kept = synchronized(homeLock) {
                         here = stillHome(home)
                         val ok = here && cache.putIf(epoch, r.accessToken, r.expiresIn)
-                        if (ok) clearBackoffLocked()
+                        if (ok) {
+                            clearBackoffLocked()
+                            wasDenied = clearDeniedLocked()
+                        }
                         ok
                     }
+                    if (wasDenied) sayDenied()
                     if (kept && home != null) {
                         refusedNow(home, false, epoch, issuer.haBase)
                         if (atDashboard) learnt(home, issuer.haBase, net)
@@ -1319,10 +1366,21 @@ object HaAuth {
                             done(clearHomeRefused(home, issuer, epoch, r.code, backgroundOnly = false))
                         }
                     } else if (authError) {
+                        var deniedChanged = false
+                        var deniedDesc: String? = null
                         synchronized(homeLock) {
-                            if (stillHome(home) && cache.generation() == epoch) recordAuthErrorLocked(r.code)
+                            if (stillHome(home) && cache.generation() == epoch) {
+                                recordAuthErrorLocked(r.code)
+                                if (r.isDenied) {
+                                    val reason = if (r.code == "access_denied") r.description.trim() else ""
+                                    deniedChanged = accessDenied != reason
+                                    accessDenied = reason
+                                    deniedDesc = reason
+                                }
+                            }
                         }
-                        done(Access.Failed(r.code, signedOut = false, signIn = epoch))
+                        if (deniedChanged) sayDenied()
+                        done(Access.Failed(r.code, signedOut = false, signIn = epoch, deniedReason = deniedDesc))
                     } else if (r.httpStatus > 0) {
                         // 5xx, proxy 4xx (404, 408, 421, 429), or unexpected 200 while HA restarts: short backoff
                         // capped at 30 s (429 waits 30 s at once).

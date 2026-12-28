@@ -3027,4 +3027,87 @@ class PocketModeTest {
         assertEquals("the loading screen is read out", android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO, loading(a).importantForAccessibility)
         assertEquals(android.view.ViewGroup.FOCUS_BEFORE_DESCENDANTS, loading(a).descendantFocusability)
     }
+
+    @Test fun accessDeniedShowsVisibleUiWayOutDropsPageSwitchesAccountAndRecovers() {
+        val clockField = haAuth("clock")
+        val realClock = clockField.get(HaAuth)
+        var nowMs = 100_000L
+        clockField.set(HaAuth, { nowMs })
+        val firstAutoWaitMs = 5 * 60_000L
+        val wakeCapMs = 10 * 60_000L
+        val mode = java.util.concurrent.atomic.AtomicReference("denied")
+        val hits = java.util.concurrent.atomic.AtomicInteger(0)
+        val server = dev.glassworks.web.HttpServer(0, { req ->
+            if (req.path == "/auth/token") {
+                hits.incrementAndGet()
+                when (mode.get()) {
+                    "denied" -> dev.glassworks.web.HttpResponse.text(403, """{"error":"access_denied","error_description":"User is not active"}""")
+                    else -> dev.glassworks.web.HttpResponse.text(200, """{"access_token":"ok-pocket","expires_in":1800}""")
+                }
+            } else {
+                dev.glassworks.web.HttpResponse.text(200, "")
+            }
+        }, java.net.InetAddress.getLoopbackAddress())
+        server.start()
+        try {
+            val a = pocket()
+            val localBase = "http://127.0.0.1:${server.localPort}"
+            moveTo(localBase, second = null, shared = false)
+            secondInBrowser() // 2 homes so showWayOut() offers "Open another home"
+            val activeSession = session
+            val beforeSessions = GeckoShadows.sessions.size
+            val keepAuth = KioskPrefs(app).auth
+
+            // Trigger 403 access_denied via real HaAuth token refresh (as GeckoView getExternalAuth does).
+            val done = java.util.concurrent.CountDownLatch(1)
+            HaAuth.accessToken(force = true) { done.countDown() }
+            assertTrue(done.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            pass(2_500)
+
+            assertFalse("old GeckoView page closed to drop content & socket", activeSession.isOpen)
+            assertTrue("close event recorded: ${GeckoShadows.events}", GeckoShadows.events.any { it.endsWith(".close") })
+            assertTrue("Pocket loading screen covers page", covered(a))
+            assertTrue("stored sign-in kept", HaAuth.signedIn)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            val shown = texts(a)
+            assertTrue("Not allowed visible: $shown", "Not allowed" in shown)
+            assertTrue("reason visible: $shown", "Home Assistant isn't allowing this account: User is not active" in shown)
+            assertTrue("Try again visible: $shown", "Try again" in shown)
+            assertTrue("Use another account visible: $shown", "Use another account" in shown)
+            assertTrue("showWayOut visible: $shown", "Open another home" in shown)
+
+            // onStop cancels deniedRetry; returning onStart probes within 10-min wake cap.
+            val hitsBeforeStop = hits.get()
+            opened!!.pause().stop()
+            nowMs += firstAutoWaitMs
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(firstAutoWaitMs))
+            assertEquals("no background probing while stopped", hitsBeforeStop, hits.get())
+            nowMs += wakeCapMs
+            opened!!.start().resume()
+            await("onStart probes once after wake gap") { true.takeIf { hits.get() > hitsBeforeStop } }
+
+            // Wait past HomeWord.LATE_TAP_MS, then tap "Use another account": opens login page WITHOUT deleting stored sign-in.
+            pass(1_500)
+            tap(a, "Use another account")
+            assertTrue("kept sign-in NOT deleted on Use another account", HaAuth.signedIn)
+            assertEquals(keepAuth, KioskPrefs(app).auth)
+            assertTrue("new page opened for login", GeckoShadows.sessions.size > beforeSessions)
+            assertTrue("login page loaded: ${loads().last()}", loads().last().startsWith("$localBase/auth/authorize?"))
+            // Pressing Back returns to Not allowed with the kept sign-in intact.
+            back(a)
+            pass(1_500)
+            assertTrue("Back restores Not allowed: ${texts(a)}", "Not allowed" in texts(a))
+            assertEquals(keepAuth, KioskPrefs(app).auth)
+
+            // Recovery WITHOUT calling private functions: server returns 200 OK, tap visible "Try again".
+            mode.set("ok")
+            tap(a, "Try again")
+            await("accessDenied cleared on recovery") { true.takeIf { HaAuth.accessDenied == null } }
+            pass(1_000)
+            assertTrue("dashboard reloaded: ${loads().last()}", loads().last().contains("external_auth=1"))
+        } finally {
+            clockField.set(HaAuth, realClock)
+            server.stop()
+        }
+    }
 }

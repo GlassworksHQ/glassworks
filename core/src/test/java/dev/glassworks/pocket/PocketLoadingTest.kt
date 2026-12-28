@@ -445,6 +445,52 @@ class PocketLoadingTest {
         assertEquals(View.GONE, loading.visibility)
     }
 
+    @Test fun deniedScreenShowsBothButtonsAndWayOutWithoutOverlap() {
+        var retried = 0
+        var switched = 0
+        withElsewhere("Open another home")
+        pass(2_000)
+        loading.stuck(
+            words = "Not allowed",
+            why = "Home Assistant isn't allowing this account: User is not active",
+            act = "Try again",
+            on = 1L,
+            secondAct = "Use another account",
+            secondThen = { switched++ },
+        ) { retried++ }
+        loading.elsewhere("Open another home", true)
+        pass(1_500)
+        val visible = said()
+        assertTrue("title visible: $visible", "Not allowed" in visible)
+        assertTrue("reason visible: $visible", "Home Assistant isn't allowing this account: User is not active" in visible)
+        val retryBtn = button("Try again")
+        val switchBtn = button("Use another account")
+        val otherBtn = button("Open another home")
+        for (b in listOf(retryBtn, switchBtn, otherBtn)) {
+            assertEquals("${b.text} visible", View.VISIBLE, b.visibility)
+            assertTrue("${b.text} opaque", b.alpha > 0.9f)
+            assertTrue("${b.text} in bounds x: ${b.left}..${b.right} of ${loading.width}", b.left >= 0 && b.right <= loading.width)
+            assertTrue("${b.text} in bounds y: ${b.bottom} <= ${loading.height}", b.bottom <= loading.height)
+        }
+        val btns = listOf(retryBtn, switchBtn, otherBtn)
+        for (i in btns.indices) for (j in i + 1 until btns.size) {
+            val a = btns[i]; val b = btns[j]
+            val overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+            assertFalse("${a.text} overlaps ${b.text}", overlap)
+        }
+        retryBtn.performClick()
+        switchBtn.performClick()
+        otherBtn.performClick()
+        assertEquals(1, retried)
+        assertEquals(1, switched)
+        assertEquals(1, left)
+        System.getProperty("s1.mockupDir")?.let { dir ->
+            File(dir).mkdirs()
+            val bmp = picture()
+            File(dir, "denied-pocket.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
     // ---- pictures
 
     private fun layout(w: Int, h: Int) = (loading.parent as View).run {

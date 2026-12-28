@@ -116,7 +116,18 @@ class MainActivitySignInTest {
         prefs = KioskPrefs(app)
         prefs.setHaUrl(base, "mdns")
         prefs.urlSetting = living
+        prefs.haSeen = true
         prefs.vitroEnabled = true
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        cm?.activeNetwork?.let { net ->
+            shadowOf(cm).setNetworkCapabilities(
+                net,
+                org.robolectric.shadows.ShadowNetworkCapabilities.newInstance().also {
+                    shadowOf(it).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    shadowOf(it).addTransportType(android.net.NetworkCapabilities.TRANSPORT_WIFI)
+                },
+            )
+        }
         HaAuth.init(app)
         HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
         MainActivitySignInApp.engineProvider = {
@@ -153,6 +164,22 @@ class MainActivitySignInTest {
 
     private fun storeOf(p: Page): EntityStore =
         p.javaClass.getDeclaredField("store").apply { isAccessible = true }.get(p) as EntityStore
+
+    private fun visibleTexts(activity: MainActivity): List<android.widget.TextView> {
+        val out = ArrayList<android.widget.TextView>()
+        fun walk(v: android.view.View) {
+            if (v.visibility != android.view.View.VISIBLE || v.alpha <= 0.05f) return
+            if (v is android.widget.TextView && v.text.isNotEmpty()) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        return out
+    }
+
+    private fun loadingOverlayOf(activity: MainActivity): dev.glassworks.setup.LoadingOverlay =
+        MainActivity::class.java.getDeclaredField("loadingOverlay").apply { isAccessible = true }.get(activity) as dev.glassworks.setup.LoadingOverlay
+
+    private fun idleFor(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(ms))
 
     @Test fun productionAuthListenerHandlesStartRestoreReplacementAndSignOut() {
         val holdBRefresh = AtomicReference<CountDownLatch?>(null)
@@ -256,5 +283,210 @@ class MainActivitySignInTest {
         assertTrue("open toasts dismissed on sign-out", vv.toastMessages.isEmpty())
         assertEquals("saved dashboard list cleared on sign-out", "", prefs.dashboardsJson)
         assertFalse("panel is signed out", HaAuth.signedIn)
+    }
+
+    @Test fun accessDeniedOnVitroShowsVisibleUiSurvivesRecreateCapsRetriesAndRecovers() {
+        val clockField = HaAuth::class.java.getDeclaredField("clock").apply { isAccessible = true }
+        val realClock = clockField.get(HaAuth)
+        var nowMs = 100_000L
+        clockField.set(HaAuth, { nowMs })
+        val authWaitsMs = longArrayOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)
+        val mode = AtomicReference("ok")
+        val tokenHits = java.util.concurrent.atomic.AtomicInteger(0)
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (url.endsWith("/auth/revoke")) return 200 to ""
+                tokenHits.incrementAndGet()
+                return when (mode.get()) {
+                    "denied" -> 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+                    else -> 200 to """{"access_token":"tok-A","expires_in":1800}"""
+                }
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-A")
+        val authA = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A")
+        prefs.auth = authA
+        HaAuth.signInStored("initial")
+
+        try {
+            // 1. Start signed in and render dashboard.
+            var activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+            val p = pageOf(activity)
+            val vv = vitroViewOf(p)
+            awaitMain("dashboard ready") { vv.dashboard != null && vv.contentHost.childCount > 0 }
+
+            // 2. HA denies access (403 access_denied): Vitro session clears, visible "Not allowed" screen appears with both buttons.
+            mode.set("denied")
+            val deniedAsked = CountDownLatch(1)
+            HaAuth.accessToken(force = true) { deniedAsked.countDown() }
+            assertTrue(deniedAsked.await(5, TimeUnit.SECONDS))
+            idleFor(3_000)
+            assertTrue("sign-in stays stored", HaAuth.signedIn)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertNull("Vitro dashboard cleared on denial", vv.dashboard)
+            assertEquals("Vitro views cleared on denial", 0, vv.contentHost.childCount)
+            val texts = visibleTexts(activity).map { it.text.toString() }
+            assertTrue("title & reason visible: $texts", texts.any { "Not allowed" in it && "User is not active" in it })
+            assertTrue("Try again visible: $texts", "Try again" in texts)
+            assertTrue("Use another account visible: $texts", "Use another account" in texts)
+
+            // 3. Offline relay strip shares the exact same action handler (retries denial, does not open Wi-Fi settings).
+            val statusMethod = MainActivity::class.java.getDeclaredMethod("offlineStatus").apply { isAccessible = true }
+            val relayStatus = statusMethod.invoke(activity) as dev.glassworks.relays.OfflineStatus
+            assertEquals("Not allowed", relayStatus.problem)
+            assertEquals("Try again", relayStatus.action?.label)
+            val hitsBeforeRelay = tokenHits.get()
+            relayStatus.action!!.run()
+            awaitMain("relay Try again probes /auth/token") { tokenHits.get() > hitsBeforeRelay }
+            assertNull("relay Try again did not open Wi-Fi settings", shadowOf(activity).nextStartedActivity)
+
+            // 4. Test dashboard active while denied: does not cover test dashboard; once ended, denied screen returns.
+            app.glassworks.screen.testHold(app, 1800)
+            app.glassworks.screen.setTestDashboard(app, "http://127.0.0.1:8123/test/dash")
+            idleFor(2_500)
+            assertFalse("denied overlay pauses for test dashboard", visibleTexts(activity).any { "Try again" == it.text.toString() })
+            app.glassworks.screen.setTestDashboard(app, "")
+            app.glassworks.screen.testHold(app, 0)
+            idleFor(2_500)
+            val afterTest = visibleTexts(activity).map { it.text.toString() }
+            assertTrue("denied returns after test dashboard: $afterTest", afterTest.any { "Not allowed" in it && "User is not active" in it })
+            assertTrue("Try again returns: $afterTest", "Try again" in afterTest)
+
+            // 5. Activity recreated while denied: shows visible "Not allowed" immediately (not replaced by Connecting).
+            controller!!.pause().stop().destroy()
+            controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+            activity = controller!!.get()
+            idleFor(2_000)
+            val recreatedTexts = visibleTexts(activity).map { it.text.toString() }
+            assertTrue("recreated activity shows Not allowed: $recreatedTexts", recreatedTexts.any { "Not allowed" in it && "User is not active" in it })
+            assertTrue("recreated activity shows Try again: $recreatedTexts", "Try again" in recreatedTexts)
+            assertTrue("recreated activity shows Use another account: $recreatedTexts", "Use another account" in recreatedTexts)
+            assertFalse("recreated activity must not show Connecting", recreatedTexts.any { "Connecting" in it })
+
+            // 6. 3-tries IP-ban cap with fake clock + onStop/onResume wake cap.
+            // Reset to a fresh denial: Vitro's reconnect on signInStored triggers the initial 403 hit,
+            // followed by 3 automatic retries at 5 min, 30 min, 2 h.
+            val failuresField = HaAuth::class.java.getDeclaredField("authFailures").apply { isAccessible = true }
+            val inFlightField = HaAuth::class.java.getDeclaredField("refreshInFlight").apply { isAccessible = true }
+            tokenHits.set(0)
+            val authA2 = StoredAuth(base, "http://192.0.2.20:8099/", "rt-A2")
+            prefs.auth = authA2
+            HaAuth.signInStored("reset-for-cap")
+            awaitMain("initial 403 hit after signInStored") {
+                tokenHits.get() == 1 &&
+                    (failuresField.get(HaAuth) as Int) == 1 &&
+                    !(inFlightField.get(HaAuth) as Boolean) &&
+                    HaAuth.accessDenied == "User is not active"
+            }
+            idleFor(2_000)
+            assertEquals("initial 403 hit", 1, tokenHits.get())
+
+            // Auto retry 1 (5 min), 2 (30 min), 3 (2 h).
+            for ((idx, waitMs) in authWaitsMs.withIndex()) {
+                val before = tokenHits.get()
+                nowMs += waitMs
+                idleFor(waitMs)
+                awaitMain("auto retry ${idx + 1}") {
+                    tokenHits.get() == before + 1 &&
+                        (failuresField.get(HaAuth) as Int) == idx + 2 &&
+                        !(inFlightField.get(HaAuth) as Boolean)
+                }
+                idle()
+            }
+            assertEquals("initial + 3 auto retries = 4 hits", 4, tokenHits.get())
+            // Exhausted: advancing 24 hours makes ZERO additional requests.
+            nowMs += 24 * 60 * 60_000L
+            idleFor(60 * 60_000L)
+            assertEquals("no more automatic retries after 3", 4, tokenHits.get())
+
+            // onStop -> onResume returning from background probes once (within 10-min wake cap).
+            controller!!.pause().stop()
+            controller!!.start().resume()
+            awaitMain("onResume returning from stop probes once") { tokenHits.get() == 5 }
+            // A second stop/resume within 10 minutes must NOT probe again.
+            nowMs += 60_000L
+            controller!!.pause().stop()
+            controller!!.start().resume()
+            idleFor(2_000)
+            assertEquals("wake retry capped to once per 10 min", 5, tokenHits.get())
+
+            // 7. Tapping visible "Use another account" opens login page WITHOUT clearing the stored sign-in; Back returns to denied.
+            val switchBtn = visibleTexts(activity).first { it.text.toString() == "Use another account" }
+            switchBtn.performClick()
+            idle()
+            assertTrue("kept sign-in NOT deleted by Use another account", HaAuth.signedIn)
+            assertEquals(authA2, prefs.auth)
+            assertTrue("login page loaded on fallback", fallback.pages.lastOrNull()?.loads?.lastOrNull()?.startsWith("$base/auth/authorize?") == true)
+            @Suppress("DEPRECATION") activity.onBackPressed()
+            idleFor(2_000)
+            val afterBack = visibleTexts(activity).map { it.text.toString() }
+            assertTrue("Back restores Not allowed: $afterBack", afterBack.any { "Not allowed" in it })
+            assertEquals("kept sign-in still intact after Back", authA2, prefs.auth)
+
+            // 8. Recovery WITHOUT calling private functions: server returns 200 OK, tap visible "Try again".
+            mode.set("ok")
+            val retryBtn = visibleTexts(activity).first { it.text.toString() == "Try again" }
+            retryBtn.performClick()
+            val vv2 = vitroViewOf(pageOf(activity))
+            awaitMain("dashboard recovered via visible Try again button") { vv2.dashboard != null && vv2.contentHost.childCount > 0 }
+            assertNull("accessDenied cleared on recovery", HaAuth.accessDenied)
+            assertFalse("loading overlay hidden on recovery", loadingOverlayOf(activity).isShowing)
+        } finally {
+            clockField.set(HaAuth, realClock)
+            app.glassworks.screen.setTestDashboard(app, "")
+            app.glassworks.screen.testHold(app, 0)
+            val cleanup = CountDownLatch(1)
+            HaAuth.signOut("test-cleanup") { cleanup.countDown() }
+            cleanup.await(5, TimeUnit.SECONDS)
+        }
+    }
+
+    @Test fun accessDeniedOnWebPageStaysVisibleDropsSessionAndBlocksDismiss() {
+        val webEngine = RecordingEngine(paints = false)
+        MainActivitySignInApp.engineProvider = { webEngine }
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> =
+                403 to """{"error":"access_denied","error_description":"User is not active"}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        val authA = StoredAuth(base, "http://192.0.2.20:8099/", "rt-web")
+        prefs.auth = authA
+        prefs.vitroEnabled = false
+        HaAuth.signInStored("initial-web")
+
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+            val opened = webEngine.opens.single()
+            val recPage = webEngine.pages.single()
+            // Simulate web page asking for external auth token via PageMessages -> PageAuth.accessToken.
+            val replies = java.util.concurrent.CopyOnWriteArrayList<org.json.JSONObject>()
+            val port = object : dev.glassworks.engine.PagePort {
+                override val url = "$base/wall-test/living?external_auth=1"
+                override val topLevel = true
+                override fun post(message: org.json.JSONObject) { replies += message }
+            }
+            opened.host.onConnect(port)
+            opened.host.onPortMessage(port, org.json.JSONObject().put("type", "getExternalAuth").put("id", 1).put("force", true))
+            awaitMain("getExternalAuth reply received") { replies.any { it.optString("type") == "reply" && it.optInt("id") == 1 } }
+            val authReply = replies.first { it.optString("type") == "reply" && it.optInt("id") == 1 }
+            assertFalse("token request failed: $authReply", authReply.optBoolean("success", true))
+
+            // Even after PageAuth's stopWaiting, an in-flight ready, and the 15s hideLoading fallback, Not allowed stays visible!
+            opened.host.onPortMessage(port, org.json.JSONObject().put("type", "ready"))
+            opened.host.onPageStop(true)
+            idleFor(20_000)
+
+            assertTrue("GeckoView session restarted to drop content & socket", recPage.restarts >= 1)
+            assertTrue("loading overlay stays showing", loadingOverlayOf(activity).isShowing)
+            val texts = visibleTexts(activity).map { it.text.toString() }
+            assertTrue("Not allowed & reason stay visible: $texts", texts.any { "Not allowed" in it && "User is not active" in it })
+            assertTrue("Try again stays visible: $texts", "Try again" in texts)
+            assertTrue("Use another account stays visible: $texts", "Use another account" in texts)
+        } finally {
+            val cleanup = CountDownLatch(1)
+            HaAuth.signOut("test-cleanup-web") { cleanup.countDown() }
+            cleanup.await(5, TimeUnit.SECONDS)
+        }
     }
 }

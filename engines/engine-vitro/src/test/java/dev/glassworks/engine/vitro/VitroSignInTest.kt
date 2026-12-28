@@ -773,4 +773,57 @@ class VitroSignInTest {
         wrapped(false) { delivered = it }
         assertTrue("wrong clientSignIn must be rejected even when !isCurrent(): $delivered", delivered is HaToken.Transient)
     }
+
+    @Test fun accessDeniedStopsRetriesDropsSessionAndIgnoresStaleSignInNumber() {
+        // 1. HaToken.of maps Access.Failed with deniedReason to HaToken.Denied.
+        val token = HaToken.of(dev.glassworks.auth.HaAuth.Access.Failed("access_denied", signedOut = false, signIn = 5L, deniedReason = "User is not active"))
+        assertEquals(HaToken.Denied("User is not active", 5L), token)
+
+        // 2. VitroSignIn.afterHandoff does NOT schedule retries on HaToken.Denied.
+        val signIn = VitroSignIn(android.os.Handler(android.os.Looper.getMainLooper()))
+        var retried = 0
+        signIn.afterHandoff({ _, done -> done(HaToken.Denied("User is not active", 5L)) }) { retried++ }
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMinutes(10))
+        assertEquals("VitroSignIn must not schedule retries while denied", 0, retried)
+
+        // 3. clientTokens invokes onDenied (not onSignedOut) for current sign-in, and drops stale Denied.
+        val p = readyPage()
+        val vv = vitroView(p)
+        val warm = WarmStart(
+            cache = null, origin = base, firstPath = "wall-test", view = vv,
+            current = { true }, client = { null }, post = { it() }, viewPath = { null },
+            follow = { _, _ -> }, show = { _, _ -> }, currentSignIn = { 5L },
+        )
+        var signedOutCalls = 0
+        var deniedCalls = 0
+        var cleared = 0
+        val staleWrapped = VitroSignIn.clientTokens(
+            origin = base,
+            provider = { _, done -> done(HaToken.Denied("User is not active", signIn = 4L)) },
+            tokenAllowed = { true }, onWithheld = {}, onMovedAway = {}, isCurrent = { true },
+            signInNumber = { 5L }, clientSignIn = 5L, warm = warm,
+            onValid = { _, _ -> }, onClearSession = { cleared++ }, onSignInChanged = {},
+            onSignedOut = { signedOutCalls++ }, onDenied = { deniedCalls++ },
+        )
+        var staleResult: HaToken? = null
+        staleWrapped(false) { staleResult = it }
+        assertTrue("stale Denied must become Transient: $staleResult", staleResult is HaToken.Transient)
+        assertEquals(0, deniedCalls)
+        assertEquals(0, cleared)
+
+        val currentWrapped = VitroSignIn.clientTokens(
+            origin = base,
+            provider = { _, done -> done(HaToken.Denied("User is not active", signIn = 5L)) },
+            tokenAllowed = { true }, onWithheld = {}, onMovedAway = {}, isCurrent = { true },
+            signInNumber = { 5L }, clientSignIn = 5L, warm = warm,
+            onValid = { _, _ -> }, onClearSession = { cleared++ }, onSignInChanged = {},
+            onSignedOut = { signedOutCalls++ }, onDenied = { deniedCalls++ },
+        )
+        var currentResult: HaToken? = null
+        currentWrapped(false) { currentResult = it }
+        assertTrue("current Denied passes through: $currentResult", currentResult is HaToken.Denied)
+        assertEquals(0, signedOutCalls)
+        assertEquals(1, deniedCalls)
+        assertEquals(1, cleared)
+    }
 }

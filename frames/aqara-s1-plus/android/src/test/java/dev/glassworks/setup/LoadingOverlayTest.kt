@@ -228,4 +228,59 @@ class LoadingOverlayTest {
         assertEquals("Trying again… · homeassistant.local", LoadingOverlay.unreachableLine(s, 10_500))
         assertEquals("Trying again in 1 s", LoadingOverlay.unreachableLine(s.copy(host = ""), 9_200))
     }
+
+    /** "Not allowed" on wide (S1 landscape) and narrow (portrait) panels: both buttons fit cleanly, no overlap. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test
+    fun deniedScreenFitsBothButtonsWideAndNarrow() {
+        val dir = System.getProperty("s1.mockupDir")?.let { java.io.File(it).apply { mkdirs() } }
+        var primaryClicks = 0
+        var secondaryClicks = 0
+        val denied = LoadingOverlay.State.Offline(
+            title = "Not allowed",
+            detail = "Home Assistant isn't allowing this account: User is not active",
+            action = "Try again",
+            secondaryAction = "Use another account",
+        )
+        for ((name, dims, floor) in listOf(
+            Triple("denied-panel-wide.png", 1440 to 720, 0f),
+            Triple("denied-panel-narrow.png", 720 to 1280, 1.5f),
+        )) {
+            val (w, h) = dims
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor).apply {
+                onAction = { primaryClicks++ }
+                onSecondaryAction = { secondaryClicks++ }
+            }
+            o.show(denied)
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, w, h)
+            val line = Mockup.label(o, o.lineText)
+            line.requestLayout()
+            Mockup.layout(o, w, h)
+            val word = Mockup.label(o, LoadingOverlay.WORDMARK)
+            val retryBtn = Mockup.label(o, "Try again")
+            val switchBtn = Mockup.label(o, "Use another account")
+            assertEquals("Try again visible", android.view.View.VISIBLE, retryBtn.visibility)
+            assertEquals("Use another account visible", android.view.View.VISIBLE, switchBtn.visibility)
+            assertTrue("line fits: ${line.bottom} < $h", line.bottom < h)
+            assertEquals("no line truncation", o.lineText.length, line.layout.getLineEnd(line.lineCount - 1))
+            for (btn in listOf(retryBtn, switchBtn)) {
+                assertTrue("${btn.text} in x: ${btn.left}..${btn.right} of $w", btn.left >= 0 && btn.right <= w)
+                assertTrue("${btn.text} below wordmark: ${word.bottom} <= ${btn.top}", word.bottom <= btn.top)
+                assertTrue("${btn.text} above line: ${btn.bottom} <= ${line.top}", btn.bottom <= line.top)
+            }
+            val overlaps = retryBtn.left < switchBtn.right && switchBtn.left < retryBtn.right &&
+                retryBtn.top < switchBtn.bottom && switchBtn.top < retryBtn.bottom
+            assertFalse("buttons must not overlap on $name", overlaps)
+            retryBtn.performClick()
+            switchBtn.performClick()
+            if (dir != null) {
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                o.draw(android.graphics.Canvas(bmp))
+                java.io.File(dir, name).outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+        }
+        assertEquals(2, primaryClicks)
+        assertEquals(2, secondaryClicks)
+    }
 }
