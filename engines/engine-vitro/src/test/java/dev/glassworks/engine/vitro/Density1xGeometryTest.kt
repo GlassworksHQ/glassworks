@@ -128,6 +128,18 @@ class Density1xGeometryTest {
     }
 
     @Test
+    fun timeLabelWordsDoNotKernAcrossSpaces() {
+        for (dpi in allDpis) {
+            val dp = dpi / 160f
+            fun width(s: String) = ChartView.width(s, density = dp)
+            for (label in listOf("4:00 PM", "12 Tage")) {
+                val (first, second) = label.split(' ')
+                assertEquals("$label at $dpi dpi", width(first) + width(" ") + width(second), width(label), 0.001f)
+            }
+        }
+    }
+
+    @Test
     fun energyBarChartKeepsHaTimeLabelsAt1x15xAndAllDensities() {
         // Verified against GeckoView canvas measureText at 1.0x (au=60) and 1.5x (au=40).
         assertEquals(38.0f, ChartView.width("Nov 12", 12f, bold = true, density = 1.0f), 0.02f)
@@ -318,33 +330,37 @@ class Density1xGeometryTest {
                     ),
                 )
             }
-            val (_, lightCtx) = cardContext("w1000dp-h900dp-${dpi}dpi", store = store)
-            val card = LightCardView(lightCtx, LovelaceParser.parseCard(JSONObject("""{"type":"light","entity":"light.hall"}""")))
-            val w = (245f * dp).roundToInt()
-            card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
-            val h = card.exactHeightPx.roundToInt()
-            card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
-            card.layout(0, 0, w, h)
-            val tvs = all(card).filterIsInstance<TextView>()
-            val name = tvs.single { it.text.toString() == "Hall" }
-            val brightness = tvs.single { it !== name }
-            val labels = name.parent as ViewGroup
-            val lineExact = 1.6f * 16.8f * dp
-            val lineRounded = lineExact.roundToInt()
-            assertEquals("$dpi dpi brightness height = round(26.88*dp)", lineRounded, brightness.height)
-            assertEquals("$dpi dpi name starts at round(exact bottom of first)", brightness.top + lineRounded, name.top)
-            assertTrue("$dpi dpi name height within 1 px of 26.88*dp (${name.height} vs $lineExact)", name.height in floor(lineExact).toInt()..ceil(lineExact).toInt())
-            assertEquals("$dpi dpi labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + brightness.height + name.height, labels.height)
-            assertEquals("$dpi dpi labels end at the rounded exact sum", (2f * lineExact).roundToInt(), name.bottom - brightness.top)
-            assertTrue("$dpi dpi name unclipped inside labels", name.bottom <= labels.height)
-            assertTrue("$dpi dpi name unclipped inside card", topIn(name, card) + name.height <= card.height)
-            assertTrue("$dpi dpi Hall baseline inside card", topIn(name, card) + name.baseline < card.height)
-            assertFalse("$dpi dpi ExactHeight.of stays finite", dev.glassworks.engine.vitro.ui.ExactHeight.of(card, card.measuredHeight).isNaN())
+            for (scale in listOf(0.714f, 1f, 1.3f)) {
+                val lightCtx = testContext(ctx.context, store, theme = ctx.theme.copy(fontScale = scale))
+                val card = LightCardView(lightCtx, LovelaceParser.parseCard(JSONObject("""{"type":"light","entity":"light.hall"}""")))
+                val w = (245f * dp).roundToInt()
+                card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+                val h = card.exactHeightPx.roundToInt()
+                card.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+                card.layout(0, 0, w, h)
+                val tvs = all(card).filterIsInstance<TextView>()
+                val name = tvs.single { it.text.toString() == "Hall" }
+                val brightness = tvs.single { it !== name }
+                val labels = name.parent as ViewGroup
+                val lineExact = 1.6f * 16.8f * dp
+                val lineRounded = lineExact.roundToInt()
+                assertEquals("brightness font at $dpi dpi, scale $scale", 16.8f * dp, brightness.textSize, 0.01f)
+                assertEquals("name font at $dpi dpi, scale $scale", 16.8f * dp, name.textSize, 0.01f)
+                assertEquals("$dpi dpi scale $scale brightness height = round(26.88*dp)", lineRounded, brightness.height)
+                assertEquals("$dpi dpi scale $scale name starts at round(exact bottom of first)", brightness.top + lineRounded, name.top)
+                assertTrue("$dpi dpi scale $scale name height within 1 px of 26.88*dp (${name.height} vs $lineExact)", name.height in floor(lineExact).toInt()..ceil(lineExact).toInt())
+                assertEquals("$dpi dpi scale $scale labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + brightness.height + name.height, labels.height)
+                assertEquals("$dpi dpi scale $scale labels end at the rounded exact sum", (2f * lineExact).roundToInt(), name.bottom - brightness.top)
+                assertTrue("$dpi dpi scale $scale name unclipped inside labels", name.bottom <= labels.height)
+                assertTrue("$dpi dpi scale $scale name unclipped inside card", topIn(name, card) + name.height <= card.height)
+                assertTrue("$dpi dpi scale $scale Hall baseline inside card", topIn(name, card) + name.baseline < card.height)
+                assertFalse("$dpi dpi scale $scale ExactHeight.of stays finite", dev.glassworks.engine.vitro.ui.ExactHeight.of(card, card.measuredHeight).isNaN())
 
-            fixedLight[dpi]?.let { (wantBriH, wantCardH, wantHallBase) ->
-                assertEquals("$dpi dpi fixed GeckoView brightness height", wantBriH, brightness.height)
-                assertEquals("$dpi dpi fixed GeckoView LightCard height", wantCardH, h)
-                assertEquals("$dpi dpi fixed GeckoView Hall baseline", wantHallBase, topIn(name, card) + name.baseline)
+                fixedLight[dpi]?.let { (wantBriH, wantCardH, wantHallBase) ->
+                    assertEquals("$dpi dpi scale $scale fixed GeckoView brightness height", wantBriH, brightness.height)
+                    assertEquals("$dpi dpi scale $scale fixed GeckoView LightCard height", wantCardH, h)
+                    assertEquals("$dpi dpi scale $scale fixed GeckoView Hall baseline", wantHallBase, topIn(name, card) + name.baseline)
+                }
             }
         }
     }
@@ -383,11 +399,22 @@ class Density1xGeometryTest {
             val (_, ctx) = cardContext("w1000dp-h900dp-${dpi}dpi")
             val legend = ChartLegendView(ctx)
             legend.setItems(listOf(LegendItem("s1", "Living room", Color.BLUE, "1,017.0 hPa")))
-            val w = (37f * ctx.dp).roundToInt()
+            // history-graph-narrow: w150, two cells, 8px gap, 1px borders and 16px padding.
+            val w = (((150 - 8) / 2 - 2 * (16 + 1)) * ctx.dp).roundToInt()
             legend.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             legend.layout(0, 0, legend.measuredWidth, legend.measuredHeight)
             val entry = (0 until legend.childCount).map { legend.getChildAt(it) }.first { it is LinearLayout } as ViewGroup
-            assertFalse("$dpi dpi legend entry clipToPadding must be false", entry.clipToPadding)
+            if (dpi == 160) {
+                val value = all(entry).filterIsInstance<TextView>().single { it.text.startsWith("1,") }
+                val bitmap = Bitmap.createBitmap(w, legend.height, Bitmap.Config.ARGB_8888)
+                legend.draw(Canvas(bitmap))
+                // Only the comma descends below the baseline in the visible prefix "1,".
+                val baseline = topIn(value, legend) + value.baseline
+                val edge = entry.right - entry.paddingRight
+                assertTrue("comma ink in the right padding at w150", (edge until entry.right).any { x ->
+                    (baseline until entry.bottom).any { y -> Color.alpha(bitmap.getPixel(x, y)) > 0 }
+                })
+            }
             assertTrue("$dpi dpi legend entry has non-zero height", entry.height > 0)
         }
     }
