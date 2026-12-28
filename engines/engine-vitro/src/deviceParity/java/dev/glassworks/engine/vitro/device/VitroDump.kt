@@ -117,9 +117,14 @@ object VitroDump {
         return true
     }
 
+    /** The shown view's own tree, never a hidden cached or prepared sibling in [VitroView.contentHost]. */
+    private fun activeTree(viewRoot: View): View? =
+        if (viewRoot is VitroView) viewRoot.viewCache[viewRoot.currentViewIndex] else viewRoot
+
     /** Each card of a masonry view and the index of its column, as the web probe gives HA's (`column`); empty elsewhere. */
     fun masonryColumns(viewRoot: View): Map<View, Int> {
-        val row = all(viewRoot).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
+        val tree = activeTree(viewRoot) ?: return emptyMap()
+        val row = all(tree).filterIsInstance<MasonryColumnsLayout>().firstOrNull() ?: return emptyMap()
         val out = HashMap<View, Int>()
         for (c in 0 until row.childCount) {
             val col = row.getChildAt(c) as? ViewGroup ?: continue
@@ -130,21 +135,28 @@ object VitroDump {
 
     /** The shown Sections view header card container (`ViewHeaderLayout` / `hui-view-header` `.heading`), or null (#2259). */
     fun viewHeaderCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.let { layout -> (layout.header as? dev.glassworks.engine.vitro.ui.ViewHeaderLayout)?.takeIf { it.isShown }?.headerCardSlot }
+        }
 
     /** The shown Sections view footer card (`ViewFooterLayout` / `hui-view-footer` `.container > .card`), or null (#3341). */
     fun viewFooterCard(viewRoot: VitroView): View? =
-        all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
-            ?.footer?.takeIf { it.isShown && it.shown() }
-            ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        activeTree(viewRoot)?.let { tree ->
+            all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+                ?.footer?.takeIf { it.isShown && it.shown() }
+                ?.card?.takeIf { it.isShown && it.width > 0 && it.height > 0 }
+        }
 
     /** The top-level card slots, in order, each with the index of its section (-1 outside a Sections view). */
     fun slots(viewRoot: VitroView): List<Pair<View, Int>> = cards(viewRoot) + badges(viewRoot).map { it to -1 }
 
     /** The view's shown badges ([BadgePill]), in order (#2225): each is compared as a card is, after them all. */
-    fun badges(viewRoot: View): List<View> = all(viewRoot).filterIsInstance<BadgePill>()
-        .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    fun badges(viewRoot: View): List<View> {
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        return all(tree).filterIsInstance<BadgePill>()
+            .filter { pill -> generateSequence<View>(pill) { it.parent as? View }.takeWhile { it !== viewRoot }.all { it.visibility == View.VISIBLE && it.width > 0 && it.height > 0 } }.toList()
+    }
 
     /**
      * The corners [v] is drawn with if it's a badge, as the page says HA's (`cornerOf`, lib/devicepage.mjs): CSS px, from the
@@ -154,12 +166,13 @@ object VitroDump {
         (v as? BadgePill)?.let { pill -> List(4) { minOf(pill.corners, v.width / 2f, v.height / 2f) / density.toDouble() } }
 
     private fun cards(viewRoot: VitroView): List<Pair<View, Int>> {
-        otherViewSlots(viewRoot)?.let { return it.map { v -> v to -1 } }
-        val sectionsGrid = all(viewRoot).filterIsInstance<HaGridLayout>().firstOrNull()
+        val tree = activeTree(viewRoot) ?: return emptyList()
+        otherViewSlots(tree)?.let { return it.map { v -> v to -1 } }
+        val sectionsGrid = all(tree).filterIsInstance<HaGridLayout>().firstOrNull()
             ?: return panelViewSlots(viewRoot).map { v -> v to -1 }
         // The view's header card (when shown, #2259), then its sections, then its sidebar's while it shows, then its
         // footer card (when shown, #3341), as HA's document has them (the host's ParityRender too).
-        val sections = all(viewRoot).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
+        val sections = all(tree).filterIsInstance<dev.glassworks.engine.vitro.ui.SectionsViewLayout>().firstOrNull()
             ?.sectionsInDocumentOrder() ?: (0 until sectionsGrid.childCount).map(sectionsGrid::getChildAt)
         val out = ArrayList<Pair<View, Int>>()
         viewHeaderCard(viewRoot)?.let { out += it to -1 }
