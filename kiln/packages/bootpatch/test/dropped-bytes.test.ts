@@ -6,7 +6,8 @@
 // checks two of the ranges it drops: from the end of the last block to the vbmeta block (to the end
 // of the image without AVB data), and from the end of the vbmeta block to the footer. A non-zero
 // byte there would be lost, so the patch must refuse the image, unless it is a page-aligned copy of
-// one of the image's own blocks, which the repack keeps anyway. Padding inside the header page and
+// one of the image's own blocks, which the repack keeps anyway, or (as the first data there) the last
+// page or more of one, left by an older, longer image. Padding inside the header page and
 // between blocks is not checked.
 
 import { describe, expect, it } from 'vitest';
@@ -81,6 +82,39 @@ describe('bytes the repack would drop', () => {
   it('refuses data after a copy of the DTB', async () => {
     const b = withCopy(0x20000);
     b[0x30000] = 1;
+    await expect(patch(b)).rejects.toThrow('unsupported');
+  });
+
+  // What SONOFF 4.10.0 left on an NSPanel Pro (Gen 2): the last bytes of the older image's resource block (`second`),
+  // whose start the shorter image overwrote, then its DTB. Here the tail starts on a zero run, as it did there.
+  const SECOND = pattern(6000, 22).fill(0, 1000, 1100);
+  const TAIL = SECOND.subarray(1000);
+  const older = (tail: Uint8Array = TAIL, at = 0x20000) => {
+    const b = image({ avb: false, second: SECOND });
+    b.set(tail, at);
+    b.set(DTB, at + Math.ceil(tail.length / 2048) * 2048);
+    return b;
+  };
+
+  it('drops the end of a block left by an older image, then its DTB, and keeps both blocks', async () => {
+    const out = (await patch(older())).image;
+    expect(out.subarray(0x20000, 0x30000).every((x) => x === 0)).toBe(true);
+    const back = readBootImage(out);
+    expect(back.second).toEqual(SECOND);
+    expect(back.dtb).toEqual(DTB);
+  });
+
+  it('refuses a near-copy of a block\'s end, or one shorter than a page', async () => {
+    const near = TAIL.slice();
+    near[3000] = near[3000]! ^ 1;
+    await expect(patch(older(near))).rejects.toThrow('unsupported');
+    await expect(patch(older(SECOND.subarray(SECOND.length - 1000)))).rejects.toThrow('unsupported');
+  });
+
+  it('refuses the end of a block after other data: only an older image\'s first leftover block can be cut', async () => {
+    const b = image({ avb: false, second: SECOND });
+    b.set(DTB, 0x20000);
+    b.set(TAIL, 0x21000);
     await expect(patch(b)).rejects.toThrow('unsupported');
   });
 

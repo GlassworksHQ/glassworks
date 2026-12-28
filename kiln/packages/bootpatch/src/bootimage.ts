@@ -100,21 +100,46 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
 /**
  * Whether a repack loses nothing by dropping `img[from, to)`: every page there is zero, or starts a copy of one of
  * the image's own non-empty `blocks` (zero-padded to its last page), which the repack keeps anyway. A firmware
- * update that writes a shorter boot image over a longer one can leave such a copy behind, such as the DTB again past
- * the last block (bootpatch-spec.md, "Leftover block copies"). `from` is page-aligned.
+ * update that writes a shorter boot image over a longer one leaves the longer one's last blocks behind: the end of
+ * one block, whose start the shorter image overwrote, then whole copies, such as the DTB again past the last block
+ * (bootpatch-spec.md, "Leftover block copies"). So the first data in the range may also be the last bytes of a block,
+ * at least a page of them. `from` is page-aligned.
  */
 export function onlyZerosOrBlockCopies(img: Uint8Array, from: number, to: number, blocks: Uint8Array[], page: number): boolean {
   let at = from;
+  let first = true;
   while (at < to) {
     const next = Math.min(at + page, to);
     if (allZero(img.subarray(at, next))) { at = next; continue; }
     const copy = blocks.find((b) => b.length > 0 && at + b.length <= to && same(img.subarray(at, at + b.length), b));
-    if (!copy) return false;
-    const padEnd = Math.min(alignUp(at + copy.length, page), to);
-    if (!allZero(img.subarray(at + copy.length, padEnd))) return false;
+    const copyEnd = copy ? at + copy.length : first ? blockEndAt(img, at, to, blocks, page) : -1;
+    if (copyEnd < 0) return false;
+    const padEnd = Math.min(alignUp(copyEnd, page), to);
+    if (!allZero(img.subarray(copyEnd, padEnd))) return false;
     at = padEnd;
+    first = false;
   }
   return true;
+}
+
+/**
+ * Where `img[at, …)` ends if it holds the last bytes of one of `blocks`, at least `page` of them and all before `to`;
+ * -1 if it doesn't. The match is anchored on the first non-zero byte, so a page of zeros can't match every zero run.
+ */
+function blockEndAt(img: Uint8Array, at: number, to: number, blocks: Uint8Array[], page: number): number {
+  let lead = 0;
+  while (img[at + lead] === 0) lead++;
+  const anchor = img[at + lead];
+  for (const b of blocks) {
+    for (let i = lead; i < b.length; i++) {
+      if (b[i] !== anchor) continue;
+      const start = i - lead;
+      const len = b.length - start;
+      if (len < page || at + len > to) continue;
+      if (same(img.subarray(at, at + len), b.subarray(start))) return at + len;
+    }
+  }
+  return -1;
 }
 
 function u64be(v: DataView, at: number): number {
