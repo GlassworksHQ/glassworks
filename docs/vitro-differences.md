@@ -75,6 +75,7 @@ The humidifier and water heater follow fresh readings immediately after a call i
 | A soft shadow of the card before, on a card with a theme's blur | The browser blurs it once more, which spreads it into the card | It lies on the glass as it is. Just inside the edge the card is up to 13 of 255 levels darker than Home Assistant's, and level with it about 12 px further in: an even gradient, measured on the emulator with a wide, dark shadow | Blurring the shadows again would be work for each card and every change | #4386, `CardShadowsTest` |
 | The edge of a blurred card | The card's own piece is mirrored at its edges (read in GeckoView's source) | A little of what's just outside the card shows in it, for a few pixels | Another picture for each place a card can have would be work on every frame of a scroll | #4227, `GlassPictureTest` |
 | A card's own blur (`backdrop-filter` in its card_mod) | It blurs what's behind that card | The card shows its color without a blur | Only the theme's blur is one picture for all cards | #4227 |
+| A repeating shifted gradient whose single tile exceeds 1,024 × 1,024 px on a tall page (e.g. `linear-gradient(...) 40px 0 repeat`) | Wraps the shifted strip around from the opposite edge across the whole page | Draws the shifted tile once, letting the background color or lower layer show in the strip before the offset | Tiling a full-page gradient needs an off-screen bitmap larger than 4 MB on 1 GB panels | #4424, `BackgroundLayersTest` |
 
 ## Text
 

@@ -622,7 +622,7 @@ Each path points to a rule in `native-options.json`. Look up shared rules under 
 | `cards.custom:vertical-stack-in-card.cases.true.keys.title.gap` | a title over a horizontal vertical-stack-in-card spills its row past the card in HA |
 | `cards.custom:mod-card.keys.report_size.why` | mod-card returns report_size from getCardSize as a number |
 | `cards.custom:layout-card.why` | a layout Vitro doesn't draw |
-| `view.keys.background.anyOf[1].why` | only a single url() background layer with standard position, size, repeat, attachment and color is drawn natively (multiple url() layers, gradients combined with url(), and var() stay on HA's frontend) |
+| `view.keys.background.anyOf[1].why` | only url() layers and linear/radial gradients with standard position, size, repeat, attachment and a trailing color are drawn natively (var(), conic-gradient(), and repeating gradients stay on HA's frontend) |
 | `view.keys.background.anyOf[2].keys.size.why` | Vitro sizes a view background with auto, cover, contain or px/% lengths |
 | `view.keys.background.anyOf[2].keys.alignment.why` | Vitro aligns a view background with HA's 9 grid positions |
 | `view.keys.background.why` | only a single-layer view background (color, gradient, single url() shorthand, or HA's background object) is drawn natively |
