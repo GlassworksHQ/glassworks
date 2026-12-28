@@ -75,8 +75,10 @@ internal class ThermostatDialView(
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG).apply { style = Paint.Style.FILL }
+    private var colors = DialColors(ctx)
     /** The texts in the dial's middle ([DialInfo]). */
     private val info = DialInfo(ctx, unit, showCurrentInDial, object : DialReadings {
+        override val ink get() = colors.ink
         override val target get() = this@ThermostatDialView.target ?: readOnlyTarget
         override val low get() = this@ThermostatDialView.low
         override val high get() = this@ThermostatDialView.high
@@ -620,6 +622,12 @@ internal class ThermostatDialView(
 
     private val modeColors = HashMap<String, Int?>()
 
+    fun refreshColors() {
+        colors = DialColors(ctx)
+        modeColors.clear()
+        invalidate()
+    }
+
     /**
      * HA's `stateColorCss` for a mode (`--state-climate-<mode>-color`, a water heater's or humidifier's own), from the theme: the
      * slider's color for that mode. Null for none, and for a mode that isn't a running one ([isActive]).
@@ -659,7 +667,7 @@ internal class ThermostatDialView(
     }
 
     /** A range end's color: heat for the low end, cool for the high one, grey while the thermostat is off. */
-    fun handleColor(handle: ClimateHandle): Int = if (isActive) rangeColor(handle) else ctx.theme.secondaryTextColor
+    fun handleColor(handle: ClimateHandle): Int = if (isActive) rangeColor(handle) else colors.secondary
 
     private fun angleOf(v: Double): Float = 135f + 270f * ((v - min) / (max - min)).toFloat().coerceIn(0f, 1f)
 
@@ -686,14 +694,10 @@ internal class ThermostatDialView(
     private val unit320: Float get() = boxSize / 320f
 
     /** `--disabled-color` at the slider background's 0.3 opacity: HA's track. */
-    private fun trackColor(): Int = CardSurface.withAlpha(
-        ctx.theme.color("disabled-color"),
-        0.3f,
-    )
+    private fun trackColor(): Int = CardSurface.withAlpha(colors.track, 0.3f * Color.alpha(colors.track) / 255f)
 
     /** `--clear-background-color`, under each half-strength arc. */
-    private fun clearColor(): Int =
-        ctx.theme.color("clear-background-color")
+    private fun clearColor(): Int = colors.clear
 
     /** The slider's mode (`SLIDER_MODES`): heat fills from the start, cool to the end, the rest the whole ring. */
     private fun sliderMode(): SliderMode {
@@ -719,7 +723,7 @@ internal class ThermostatDialView(
         val cur = current
         // The current temperature on the track (`.current`): the text color at half strength, under the arcs.
         if (cur != null && cur != 0.0) {
-            fill.color = CardSurface.withAlpha(ctx.theme.primaryTextColor, 0.5f)
+            fill.color = CardSurface.withAlpha(colors.primary, 0.5f * Color.alpha(colors.primary) / 255f)
             pointAt(dashAngleOf(cur))
             canvas.drawCircle(pt[0], pt[1], 4f * u, fill)
         }
@@ -772,17 +776,17 @@ internal class ThermostatDialView(
             if (unavailable || stateLabel.isEmpty() || waterHeater) {
                 // HA's third control with the entity unavailable (or a water heater with no target): the state as the
                 // label (grey while unavailable), no big value.
-                val labelColor = if (unavailable) ctx.theme.secondaryTextColor else ctx.theme.primaryTextColor
-                info.draw(canvas, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, ctx.theme.primaryTextColor)
+                val labelColor = if (unavailable) colors.secondary else colors.ink
+                info.draw(canvas, stateLabel, labelColor, DialInfo.Primary.SINGLE.takeIf { readOnlyTarget != null }, cur, colors.ink)
                 return
             }
             // ha-state-control-climate-temperature with no target: an empty label, the state (`.primary-state`, 36 px at
             // every size) and the current temperature, in the info's column as any other.
             val actionLabel = if (humidifierDialog) label.orEmpty() else ""
-            info.draw(canvas, actionLabel, actionTint ?: ctx.theme.primaryTextColor, DialInfo.Primary.STATE, cur, ctx.theme.primaryTextColor)
+            info.draw(canvas, actionLabel, actionTint ?: colors.ink, DialInfo.Primary.STATE, cur, colors.ink)
             return
         }
-        val tint = actionTint ?: ctx.theme.primaryTextColor
+        val tint = actionTint ?: colors.ink
         info.draw(canvas, labelText(), tint, DialInfo.Primary.SINGLE, cur, tint)
     }
 
@@ -791,8 +795,8 @@ internal class ThermostatDialView(
         val cur = current
         val small = if (target != null) DialInfo.Small.TARGET else if (isRange) DialInfo.Small.RANGE else DialInfo.Small.NONE
         val primary = if (cur != null) DialInfo.Primary.CURRENT else DialInfo.Primary.STATE.takeIf { mode != "unavailable" }
-        val tint = actionTint ?: ctx.theme.primaryTextColor
-        if (mode == "unavailable") info.draw(canvas, stateLabel, ctx.theme.secondaryTextColor, primary, cur, tint, small)
+        val tint = actionTint ?: colors.ink
+        if (mode == "unavailable") info.draw(canvas, stateLabel, colors.secondary, primary, cur, tint, small)
         else info.draw(canvas, labelText(), tint, primary, cur, tint, small)
     }
 
@@ -833,7 +837,7 @@ internal class ThermostatDialView(
         val u = unit320
         if (focused) {
             // :focus-visible: HA widens the thumb's stroke; a ring in the text color reads the same on a panel.
-            ring.color = ctx.theme.primaryTextColor
+            ring.color = colors.primary
             ring.strokeWidth = 2f * dp
             canvas.drawCircle(x, y, 14f * u + dp, ring)
         }
@@ -884,7 +888,7 @@ internal class ThermostatDialView(
         drawThumb(canvas, hi, if (isActive) handleColor(ClimateHandle.HIGH) else off, isFocused && selected == ClimateHandle.HIGH)
         drawGlow(canvas, actionTint)
         if (showsCurrentFirst) return drawCurrentFirst(canvas, actionTint)
-        val tint = actionTint ?: ctx.theme.primaryTextColor
+        val tint = actionTint ?: colors.ink
         info.draw(canvas, labelText(), tint, DialInfo.Primary.RANGE, cur, tint)
     }
 
