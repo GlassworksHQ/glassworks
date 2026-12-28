@@ -2761,6 +2761,8 @@ class IslandSessionsTest {
             vv.setUserTheme("night", true)
             assertNotSame("native-only view rebuilds synchronously without waiting for a frame", before, vv.viewCache[0])
             assertTrue("native-only view is immediately built", vv.currentViewBuilt)
+            // Let the rebuild's layout pass run: until then its sync barrier holds back what other threads post, font jobs too.
+            idleFor(16)
         } finally {
             org.robolectric.shadows.ShadowChoreographer.reset()
         }
