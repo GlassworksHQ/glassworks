@@ -368,7 +368,6 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
         addView(slider, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         addView(select, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     }
-    var lastPct: Double? = null
     var shownSpeeds: List<String>? = null
     var bound: EntityState? = null
     val bind: (EntityState?) -> Unit = { s ->
@@ -379,6 +378,7 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
         if (s != null && supported) {
             val color = if (tintsFeatures) featureColor(s) else ctx.theme.activeColor("fan")
             val active = HaStateActive.of(s)
+            val pct = if (active) num(s, "percentage") ?: 0.0 else 0.0
             val st = step(s)
             val wantButtons = FanSpeeds.resolveStyle(st, configuredStyle) == "buttons"
             val speeds = (if (wantButtons) FanSpeeds.speeds(st) else null)?.takeIf { sp ->
@@ -407,23 +407,15 @@ internal fun TileCardView.buildFanSpeedFeature(cfg: JSONObject?, entityId: Strin
                         },
                     )
                 }
-                val pct = if (active) num(s, "percentage") ?: 0.0 else 0.0
                 select.bind(FanSpeeds.fromPercentage(pct, speeds, st), color, s.state == "unavailable")
             } else {
                 slider.setAccentColor(color)
                 slider.inactiveColor = if (s.state == "unavailable") ctx.theme.disabledTextColor else ctx.theme.stateInactiveColor
                 slider.contentDescription = HaDisplay.attributeName(s, "percentage")
-                val pct = num(s, "percentage")?.takeIf { it > 0.0 }
+                val value = Math.round(pct).coerceIn(0L, 100L).toDouble()
                 // An arrow or TalkBack moves it one speed, read as a whole number (`round-value`, #3684).
-                slider.scale = SliderScale(0.0, 100.0, st, "%", if (active) Math.round(pct ?: lastPct ?: 0.0).toDouble() else 0.0, whole = true, set = ::setSpeed)
-                when {
-                    !active -> slider.setValue(0f, active = false)
-                    pct != null -> {
-                        lastPct = pct
-                        slider.setValue(pct.toFloat() / 100f, active = true)
-                    }
-                    else -> slider.setValue(lastPct?.let { it.toFloat() / 100f } ?: slider.value, active = true)
-                }
+                slider.scale = SliderScale(0.0, 100.0, st, "%", value, whole = true, set = ::setSpeed)
+                slider.setValue(value.toFloat() / 100f, active)
             }
         }
     }
