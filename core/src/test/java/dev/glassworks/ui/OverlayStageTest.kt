@@ -123,6 +123,27 @@ class OverlayStageTest {
         }
     }
 
+    @Test @Config(sdk = [34]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun criticalWordsStandOnTheSameGroundOverAnyDashboard() {
+        val stage = OverlayStage(RuntimeEnvironment.getApplication(), OverlayStage.Veil.FULL, opaqueFull = true)
+        val bitmap = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888)
+        for (p in listOf(Themes.DUNE.light, Themes.AURORA.dark, Themes.Palette(-1, -1, 0xff767676.toInt()))) {
+            val look = stage.applyTheme(p)
+            stage.measure(View.MeasureSpec.makeMeasureSpec(64, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(128, View.MeasureSpec.EXACTLY))
+            stage.layout(0, 0, 64, 128)
+            for (behind in listOf(Color.WHITE, Color.BLACK)) {
+                bitmap.eraseColor(behind)
+                stage.getChildAt(0).draw(Canvas(bitmap))
+                assertEquals(look.ground, bitmap.getPixel(32, 0))
+                for (y in 0 until bitmap.height) {
+                    val surface = bitmap.getPixel(32, y)
+                    assertTrue(Themes.contrast(look.ink, surface) >= 4.5)
+                    assertTrue(Themes.contrast(look.mu, surface) >= 4.5)
+                }
+            }
+        }
+    }
+
     @Test fun ordinaryLightHomesKeepTheirWholeTint() {
         for (g in listOf(0xfffafafa.toInt(), -1, 0xfff4ede2.toInt())) {
             assertEquals(1f, OverlayStage.StageLook(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), g)).tint, 0f)

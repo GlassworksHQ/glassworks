@@ -2,7 +2,6 @@ package dev.glassworks.s1
 
 import android.content.Intent
 import android.os.Looper
-import android.view.View
 import dev.glassworks.KioskPrefs
 import dev.glassworks.notifications.NotificationCenter
 import dev.glassworks.notifications.NotificationOutputs
@@ -62,10 +61,9 @@ class PaneOverlaysTest {
         assertTrue("Thread join sits below the camera dot by elevation", threadJoin.elevation < cameraDot.elevation)
     }
 
-    /** #4655: at startup, Assist and Timers hold zero lamp bytes and only the critical alert prebakes its orb. */
+    /** #4655: at startup, the three shared stages hold zero lamp bytes. */
     @Test fun theStartPreparesOnlyWhatThisPanelCanShow() {
         ShadowBuild.setHardware(AqaraS1Plus.HARDWARE) // Robolectric's generic frame has no microphone.
-        fun baked(v: View) = v.javaClass.getDeclaredField("baked").apply { isAccessible = true }.getBoolean(v)
         GeckoPinHarness().use { h ->
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(6))
             val kids = h.rootChildren()
@@ -73,7 +71,7 @@ class PaneOverlaysTest {
             val stage = (0 until timers.childCount).map(timers::getChildAt).filterIsInstance<dev.glassworks.timers.TimerDoneView>().single()
             assertEquals("voice idle lamp memory", 0, kids.filterIsInstance<VoiceOverlay>().single().lampBytes)
             assertEquals("timers idle lamp memory", 0, stage.lampBytes)
-            assertTrue("the critical alert", baked(kids.filterIsInstance<NotificationOverlay>().single().criticalOrb))
+            assertEquals("critical alert idle lamp memory", 0, kids.filterIsInstance<NotificationOverlay>().single().criticalLampBytes)
         }
     }
 
