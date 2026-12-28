@@ -174,6 +174,13 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                 grid.cells += glanceCell
                 val cellRipple = cell.background
                 var warned = false
+                fun updateTextColor() {
+                    // The positioned .warning::before also covers the text (#4408).
+                    val ink = if (warned) ButtonCardColors.mixColors(ctx.cardInk, haWarningColor(ctx), 12f) else ctx.cardInk
+                    name.setTextColor(ink)
+                    state.setTextColor(ink)
+                }
+                ctx.onColors(cell) { updateTextColor() }
                 // The cell's tap and hold as built, put aside while it warns and given back as they were.
                 var actionsAside: Pair<Boolean, Boolean>? = null
                 /**
@@ -201,10 +208,7 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         cornerRadius = 4f * ctx.dp
                         setColor(withAlpha(haWarningColor(ctx), 0.12f))
                     } else cellRipple
-                    // `.warning::before` is positioned: it lies over the texts too (#4408).
-                    val textColor = ctx.theme.primaryTextColor.let { if (missing) ButtonCardColors.mixColors(it, haWarningColor(ctx), 12f) else it }
-                    name.setTextColor(textColor)
-                    state.setTextColor(textColor)
+                    updateTextColor()
                     if (missing) cell.setPadding(ctx.px(8f), ctx.px(8f), ctx.px(8f), ctx.px(8f)) else cell.setPadding(ctx.px(4f), 0, ctx.px(4f), 0)
                     cellLp.leftMargin = if (missing) ctx.px(2f) else 0
                     cellLp.rightMargin = cellLp.leftMargin
@@ -702,7 +706,7 @@ internal class GlanceLine(ctx: VitroCardContext) : GeckoCutText(ctx.context) {
         pageParagraph = true
         val scaled = ctx.scaledSp(14f)
         textSize = scaled
-        setTextColor(ctx.theme.primaryTextColor)
+        setTextColor(ctx.cardInk)
         cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
         includeFontPadding = false
         // GeckoView sets these lines without Roboto's "ff" and "ffi" ligatures though the card gives them no letter

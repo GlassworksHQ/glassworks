@@ -77,7 +77,7 @@ class CoreCardInkTest {
     @Test fun gauge() = probe("""{"type":"gauge","entity":"sensor.level"}""", "Level")
 
     @Test fun statistic() {
-        val card = LovelaceParser.parseCard(JSONObject("""{"type":"statistic","entity":"sensor.level","stat_type":"mean",
+        val card = LovelaceParser.parseCard(JSONObject("""{"type":"statistic","entity":"sensor.level","stat_type":"mean","period":{"calendar":{"period":"month"}},
             "card_mod":{"style":"ha-card { --secondary-text-color: blue; --state-icon-color: lime; }"}}"""))
         val root = view.buildCard(card, ctx, false)
         try {
