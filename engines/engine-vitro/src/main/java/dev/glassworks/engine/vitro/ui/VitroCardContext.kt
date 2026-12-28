@@ -630,21 +630,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
         }
     }
 
-    /** [loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
-    private fun fetchSvg(fullUrl: String): dev.glassworks.engine.vitro.cards.MdSvg? =
-        runCatching {
-            val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
-            try {
-                if (conn.responseCode in 200..299) {
-                    dev.glassworks.engine.vitro.cards.MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
-                } else {
-                    null
-                }
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrNull()
-
     /** An embedded picture: the decoded [bitmap] (maybe sampled down) and the image's own [width] and [height]. */
     class Embedded(val bitmap: Bitmap, val width: Int, val height: Int)
 
@@ -709,9 +694,6 @@ class VitroCardContext(val session: VitroSession, val scope: CardScope) {
             "light", "switch", "fan", "input_boolean", "cover", "lock",
             "automation", "script", "humidifier", "siren", "valve",
         )
-
-        /** The largest SVG [loadSvg] reads. */
-        private const val MAX_SVG_BYTES = 512 shl 10
 
         /** The largest REST answer [fetchJson] reads (a calendar's events, statistics); past it, null. */
         private const val MAX_JSON_BYTES = 4 shl 20

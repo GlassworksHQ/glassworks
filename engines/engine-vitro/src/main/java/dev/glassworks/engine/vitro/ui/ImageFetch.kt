@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
+import dev.glassworks.engine.vitro.cards.MdSvg
+import dev.glassworks.engine.vitro.island.VitroIslandServer
 import java.io.FilterInputStream
 import java.io.InputStream
 import java.io.InterruptedIOException
@@ -76,6 +78,24 @@ internal class SnapshotFetch {
         val disconnects = Executors.newSingleThreadExecutor { r -> Thread(r, "vitro-snapshot-close").apply { isDaemon = true } }
     }
 }
+
+/** The largest SVG [VitroCardContext.loadSvg] reads. */
+private const val MAX_SVG_BYTES = 512 shl 10
+
+/** [VitroCardContext.loadSvg]'s request and parse, on the pool: the image, or null on any failure. */
+internal fun VitroCardContext.fetchSvg(fullUrl: String): MdSvg? =
+    runCatching {
+        val conn = session.http.open(fullUrl, withToken = true) ?: return@runCatching null
+        try {
+            if (conn.responseCode in 200..299) {
+                MdSvg.parse(String(conn.inputStream.use { VitroIslandServer.readCapped(it, MAX_SVG_BYTES) }, Charsets.UTF_8))
+            } else {
+                null
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrNull()
 
 /** One HTTP card load. Only the image worker waits for the main thread's budget decision, before taking any decoder lock. */
 internal class CardRead(var full: Boolean, private val choose: ((Int, Int) -> Boolean)?) {
