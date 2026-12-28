@@ -19,7 +19,7 @@ import android.util.Log
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Toast
+import dev.glassworks.ui.panelMessage
 import dev.glassworks.manage.manageText
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
@@ -562,11 +562,6 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         startLanguage()
         intent?.let { screenExtras(it, runtime.app::trustsExtras) }
         applyIntent(intent, fromNewIntent = false)
-        // VitroSentinel turned Vitro off after it crashed the app at start: the panel says so once (Labs keeps why).
-        if (prefs.takeVitroOffNotice()) {
-            Log.w(TAG, "Vitro: turned off after the app crashed at start; this start uses the browser engine")
-            Toast.makeText(this, dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE, Toast.LENGTH_LONG).show()
-        }
         // The frame's orientation, or the user's Screen → Rotation override. The S1's manifest already asks for
         // landscape, so Default makes no change there.
         val orientation = glassworks.frame.orientation
@@ -685,6 +680,11 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             addView(threadJoinOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // 26 dp
             overlays.filter { it.aboveMenus }.forEach(::addOverlayAtStart) // never covered (the camera's dot, 30 dp)
         })
+        // Show the one-time crash notice once the message has a panel to draw on.
+        if (prefs.takeVitroOffNotice()) {
+            Log.w(TAG, "Vitro: turned off after the app crashed at start; this start uses the browser engine")
+            panelMessage(dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE)
+        }
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
@@ -1671,7 +1671,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 onImprovAction(WifiStep.Action.START)
                 // Not started: the screen says so itself ([offlineHint]), and a toast that offers Bluetooth would be wrong.
                 if (ImprovController.setupFacts.startError != null) return refreshOffline()
-                return Toast.makeText(this, T("panel.wifi_settings_forget"), Toast.LENGTH_LONG).show()
+                return panelMessage(T("panel.wifi_settings_forget"))
             }
         }
         for (i in glassworks.frame.wifiSettingsIntents()) {
@@ -1682,7 +1682,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
                 Log.w(TAG, "Cannot open ${i.action}: $e")
             }
         }
-        Toast.makeText(this, T("panel.no_wifi_settings"), Toast.LENGTH_LONG).show()
+        panelMessage(T("panel.no_wifi_settings"))
     }
 
     // ---- setup: Improv inline (Wi-Fi step)

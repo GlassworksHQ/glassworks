@@ -5,8 +5,13 @@
 package dev.glassworks.assist
 
 import android.app.Activity
-import android.app.AlertDialog
 import android.os.Looper
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import dev.glassworks.testing.FreshFrames
+import java.time.Duration
+import org.junit.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -16,11 +21,14 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import org.robolectric.shadows.ShadowAlertDialog
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [23, 34])
 class AssistPromptTest {
+    @get:Rule val frames = FreshFrames()
+
+    private fun settle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private var ready = true
     private var runs = 0
@@ -28,6 +36,7 @@ class AssistPromptTest {
     private var typed = 0
     private var accepted = true
     private fun open(listen: Boolean) = prompt.open(activity, listen, { ready }, { typed++ }) { runs++; accepted }
+        .also { settle() }
 
     @Test fun anUnreadyPaneLeavesTheImmediateRequestToHomeAssistant() {
         ready = false
@@ -52,21 +61,21 @@ class AssistPromptTest {
 
     @Test fun onePromptOffersTypingAndClosesWithThePage() {
         assertTrue(open(false))
-        val first = ShadowAlertDialog.getLatestAlertDialog()
+        val first = ShadowDialog.getLatestDialog()
         assertTrue(open(false))
-        assertTrue(first === ShadowAlertDialog.getLatestAlertDialog())
-        first.getButton(AlertDialog.BUTTON_NEUTRAL).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(first === ShadowDialog.getLatestDialog())
+        first.findViewById<View>(android.R.id.button3)!!.performClick()
+        settle()
         assertEquals(1, typed)
         assertEquals(0, runs)
         assertTrue(open(false))
         prompt.close()
-        assertFalse(ShadowAlertDialog.getLatestAlertDialog().isShowing)
+        assertFalse(ShadowDialog.getLatestDialog().isShowing)
     }
 
     private fun tap() {
-        ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_POSITIVE).performClick()
-        shadowOf(Looper.getMainLooper()).idle()
+        ShadowDialog.getLatestDialog().findViewById<View>(android.R.id.button1)!!.performClick()
+        settle()
     }
 
     @Test fun waitsForTheTapAndRechecksTheRunningPane() {
@@ -84,10 +93,58 @@ class AssistPromptTest {
 
     @Test fun cancelDoesNothingAndAnExplicitStartNeedsNoSecondTap() {
         assertTrue(open(false))
-        ShadowAlertDialog.getLatestAlertDialog().cancel()
+        ShadowDialog.getLatestDialog().cancel()
         assertEquals(0, runs)
         assertTrue(open(true))
         assertEquals(1, runs)
+        assertEquals(0, typed)
+    }
+
+    @Test fun aStaleClickCannotAnswerAnotherQuestion() {
+        open(false)
+        val old = ShadowDialog.getLatestDialog()
+        old.findViewById<View>(android.R.id.button1)!!.performClick()
+        prompt.close()
+        open(false)
+        settle()
+        assertTrue(ShadowDialog.getLatestDialog().isShowing)
+        assertEquals(0, runs)
+        assertEquals(0, typed)
+    }
+
+    @Test fun aSecondTapCannotChooseAgainWhileTheCardCloses() {
+        open(false)
+        val dialog = ShadowDialog.getLatestDialog()
+        dialog.findViewById<View>(android.R.id.button1)!!.performClick()
+        dialog.findViewById<View>(android.R.id.button3)!!.performClick()
+        assertTrue(dialog.isShowing)
+        settle()
+        assertFalse(dialog.isShowing)
+        assertEquals(1, runs)
+        assertEquals(0, typed)
+    }
+
+    @Test fun backOrATapOutsideCancelsAndTheKeyboardStartsOnTheCard() {
+        open(false)
+        settle()
+        val first = ShadowDialog.getLatestDialog()
+        assertEquals(android.R.id.button1, first.currentFocus?.id)
+        for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+            first.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))
+        }
+        settle()
+        assertFalse(first.isShowing)
+        open(false)
+        settle()
+        val second = ShadowDialog.getLatestDialog()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val e = MotionEvent.obtain(0, 0, action, 4f, 4f, 0)
+            second.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        settle()
+        assertFalse(second.isShowing)
+        assertEquals(0, runs)
         assertEquals(0, typed)
     }
 }

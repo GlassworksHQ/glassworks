@@ -100,8 +100,10 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         set(value) {
             if (field === value) return
             field?.removeListener(lightsChanged)
+            field?.audioPanels?.remove(panel)
             field?.cover(owner, null)
             field = value
+            value?.audioPanels?.add(panel)
             value?.addListener(lightsChanged)
             sync()
         }

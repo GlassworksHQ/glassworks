@@ -94,6 +94,18 @@ class EdgeLights(context: Context) : FrameLayout(context) {
 
     /** Told where a control of the panes lies over the page's bottom edge, in the window's px, or null once none does ([cover]). */
     var onCover: (Rect?) -> Unit = {}
+    // Unlike the touch covers, the visible audio surfaces include non-interactive previews on the Mirror.
+    internal val audioPanels = ArrayList<View>()
+
+    internal fun aboveAudio(bottom: Int, gap: Int): Int {
+        var limit = bottom
+        for (i in audioPanels.indices) {
+            val panel = audioPanels[i]
+            if (panel.isShown) limit = minOf(limit, panel.top - gap)
+        }
+        return limit
+    }
+
     private val covers = LinkedHashMap<String, RectF>()
     private var covered: Rect? = null
     private val uncover = Runnable { report() }
