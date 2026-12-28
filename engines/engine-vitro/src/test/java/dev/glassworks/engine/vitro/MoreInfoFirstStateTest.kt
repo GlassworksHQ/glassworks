@@ -92,6 +92,12 @@ class MoreInfoFirstStateTest {
 
     @Test fun climateBeforeFirstFrame() = checkFirstState(climate, beforeFrame = true)
     @Test fun climateAfterFirstFrame() = checkFirstState(climate)
+    @Test fun humidifier() = checkFirstState(EntityState("humidifier.den", "on", mapOf(
+        "humidity" to 45, "current_humidity" to 52, "supported_features" to 1, "mode" to "eco", "available_modes" to listOf("eco", "normal"),
+    )))
+    @Test fun waterHeater() = checkFirstState(EntityState("water_heater.tank", "eco", mapOf(
+        "supported_features" to 15, "temperature" to 50, "current_temperature" to 48, "operation_list" to listOf("off", "eco", "gas"),
+    )))
     @Test fun climateRange() = checkFirstState(EntityState("climate.den", "heat_cool", mapOf(
         "supported_features" to 2, "target_temp_low" to 19, "target_temp_high" to 25,
     )))
