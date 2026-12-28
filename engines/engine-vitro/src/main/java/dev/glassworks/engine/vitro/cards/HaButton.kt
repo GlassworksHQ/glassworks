@@ -9,9 +9,11 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MirrorFrameLayout
+import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.showInkPast
 import dev.glassworks.engine.vitro.ui.pageRtl
@@ -131,7 +133,8 @@ internal class HaButton(
         if (wraps) { clipChildren = false; clipToPadding = false }
         addView(spinner, LayoutParams(ctx.px(14f), ctx.px(14f), Gravity.CENTER))
         isClickable = true
-        isFocusable = true
+        // A dialog has its own window outside VitroView's accessibility pass.
+        VitroAccess.role(this, A11yRole.BUTTON)
         applyHaRipple(this, 999f * ctx.dp, ctx.theme.dark)
         setState(enabled = true, loading = false)
     }
