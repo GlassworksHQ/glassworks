@@ -1,0 +1,106 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.engine.vitro
+
+import android.app.Activity
+import android.app.Application
+import android.graphics.Color
+import android.os.Looper
+import android.widget.TextView
+import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.parity.ParityViews
+import dev.glassworks.engine.vitro.ui.MdiIconView
+import dev.glassworks.engine.vitro.ui.VitroView
+import dev.glassworks.engine.vitro.ui.buildCard
+import dev.glassworks.engine.vitro.ui.releaseBuildListeners
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** hui-*-card.ts: inherited ha-card color vs explicit primary and secondary text variables (#4539). */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class, qualifiers = "mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class CoreCardInkTest {
+    private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+    private val store = EntityStore().apply {
+        putLocal(EntityState("sensor.level", "42", mapOf("friendly_name" to "Level", "unit_of_measurement" to "lx")))
+        putLocal(EntityState("light.lamp", "off", mapOf("friendly_name" to "Lamp")))
+        putLocal(EntityState("plant.fern", "ok", mapOf("friendly_name" to "Fern", "moisture" to 37,
+            "unit_of_measurement_dict" to mapOf("moisture" to "%"))))
+    }
+    private val view = VitroView(activity, store, Color.BLACK)
+    private var answer: ((String) -> Unit)? = null
+    private val session = view.useTestSession(subscribeTemplate = { _, send -> answer = send; { answer = null } })
+    private val ctx = testContext(activity, store, session = session)
+
+    private fun probe(json: String, primary: String, secondary: String? = null, icon: Boolean = false) {
+        val stack = JSONObject("""{"type":"vertical-stack","card_mod":{"style":":host { {{ shade }} }"},"cards":[$json]}""")
+        val root = view.buildCard(LovelaceParser.parseCard(stack), ctx, false)
+        try {
+            val texts = ParityViews.all(root).filterIsInstance<TextView>().toList()
+            fun text(s: String) = texts.single { it.text.toString() == s }
+            val first = text(primary)
+            val next = secondary?.let(::text)
+            val image = if (icon) ParityViews.all(root).filterIsInstance<MdiIconView>().single() else null
+            fun colors() = listOfNotNull(first.currentTextColor, next?.currentTextColor, image?.tintColor)
+            val original = colors()
+            fun send(css: String) {
+                checkNotNull(answer).invoke(":host { $css }")
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            send("--primary-text-color: red; --secondary-text-color: blue; --state-icon-color: lime;")
+            assertEquals(listOfNotNull(Color.RED, next?.let { Color.BLUE }, image?.let { Color.GREEN }), colors())
+            send("")
+            assertEquals(original, colors())
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+
+    @Test fun button() = probe("""{"type":"button","entity":"light.lamp","color":"none"}""", "Lamp", icon = true)
+    @Test fun entity() = probe("""{"type":"entity","entity":"sensor.level"}""", "42", "Level", icon = true)
+    @Test fun glance() = probe("""{"type":"glance","entities":["sensor.level"]}""", "Level")
+    @Test fun plant() = probe("""{"type":"plant-status","entity":"plant.fern"}""", "Fern", "%")
+    @Test fun light() = probe("""{"type":"light","entity":"light.lamp"}""", "Lamp")
+    @Test fun date() = probe("""{"type":"date","title":"Today"}""", "Today")
+    @Test fun gauge() = probe("""{"type":"gauge","entity":"sensor.level"}""", "Level")
+
+    @Test fun statistic() {
+        val card = LovelaceParser.parseCard(JSONObject("""{"type":"statistic","entity":"sensor.level","stat_type":"mean",
+            "card_mod":{"style":"ha-card { --secondary-text-color: blue; --state-icon-color: lime; }"}}"""))
+        val root = view.buildCard(card, ctx, false)
+        try {
+            val name = ParityViews.all(root).filterIsInstance<TextView>().single { it.text.toString() == "Level" }
+            assertEquals(Color.BLUE, name.currentTextColor)
+            assertEquals(Color.GREEN, ParityViews.all(root).filterIsInstance<MdiIconView>().single().tintColor)
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+
+    @Test fun localSurfaceColorOnlyReachesInheritingText() {
+        val stack = JSONObject("""{"type":"vertical-stack","cards":[
+            {"type":"button","entity":"light.lamp","card_mod":{"style":"ha-card { color: red; --primary-text-color: lime; }"}},
+            {"type":"date","title":"Today","card_mod":{"style":"ha-card { color: red; --primary-text-color: lime; }"}}
+        ]}""")
+        val root = view.buildCard(LovelaceParser.parseCard(stack), ctx, false)
+        try {
+            val labels = ParityViews.all(root).filterIsInstance<TextView>().associate { it.text.toString() to it.currentTextColor }
+            assertEquals(Color.RED, labels["Lamp"])
+            assertEquals(Color.GREEN, labels["Today"])
+        } finally {
+            releaseBuildListeners(root)
+        }
+    }
+}
