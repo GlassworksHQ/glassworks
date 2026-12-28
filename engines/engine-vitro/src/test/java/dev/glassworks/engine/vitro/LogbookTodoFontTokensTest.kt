@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Rect
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -30,6 +31,7 @@ import dev.glassworks.engine.vitro.ui.VitroCardContext
 import kotlin.math.roundToInt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -227,8 +229,8 @@ class LogbookTodoFontTokensTest {
         }
     }
 
-    private fun layout(view: View) {
-        val width = (480 * view.resources.displayMetrics.density).roundToInt()
+    private fun layout(view: View, cssWidth: Int = 480) {
+        val width = (cssWidth * view.resources.displayMetrics.density).roundToInt()
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
         view.layout(0, 0, width, view.measuredHeight)
     }
@@ -264,7 +266,7 @@ class LogbookTodoFontTokensTest {
             card.setItemsForTest((1..4).map { TodoItem("$it", "Task $it", it == 4, due = "2030-01-15") })
             layout(card)
             val task = texts(card).single { normalize(it.text) == "Task 4" }
-            val box = android.graphics.Rect()
+            val box = Rect()
             card.offsetDescendantRectToMyCoords(task, box)
             // GeckoView at 1.5x with the add field. The baseline is 834.5 px from the card top.
             assertEquals(835, box.top + task.baseline)
@@ -315,6 +317,25 @@ class LogbookTodoFontTokensTest {
                 if (release == "2026.12.0") {
                     assertTextPx(texts(card), HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), body * ctx.dp)
                 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "hdpi")
+    fun narrowTodoKeepsTheAddButtonInsideTheCard() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            for (vars in listOf(emptyMap(), mapOf("ha-font-size-m" to "20px"))) {
+                val ctx = makeCtx(controller.get(), vars)
+                val card = sampleTodo(ctx)
+                controller.get().setContentView(card)
+                layout(card, 150)
+                val add = allViews(card).single { it.contentDescription == HaText.ui("ui.panel.lovelace.cards.todo-list.add_item") }
+                val box = Rect()
+                add.getDrawingRect(box)
+                card.offsetDescendantRectToMyCoords(add, box)
+                assertTrue("$vars add button $box", add.isShown && add.isClickable && box.width() > 0 && box.height() > 0)
+                assertTrue("$vars add button $box", Rect(0, 0, card.width, card.height).contains(box))
             }
         }
     }
