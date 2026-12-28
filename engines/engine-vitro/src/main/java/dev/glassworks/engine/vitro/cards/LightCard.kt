@@ -85,7 +85,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private val labelLinePx = 1.6f * 16.8f * ctx.dp
     // The name starts where the brightness line ends. Carry its fraction through wrapped lines too.
     private val nameOrigin = labelLinePx - labelLinePx.roundToInt()
-    private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
+    private val nameView = extLabel(ctx, 16.8f, ctx.cardInk).apply {
         gravity = Gravity.CENTER
         minHeight = (nameOrigin + labelLinePx).roundToInt()
         cssWrap()
@@ -106,13 +106,13 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     /** The name as set (with its line boxes), and the lines [fitName] last made of it for a box of [nameBox] px. */
     private var nameText: CharSequence = ""
     private var nameBox = -1
-    private val brightnessView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
+    private val brightnessView = extLabel(ctx, 16.8f, ctx.cardInk).apply {
         gravity = Gravity.CENTER
         minHeight = labelLinePx.roundToInt()
     }
     // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
     // where a theme doesn't say otherwise.
-    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.theme.stateIconColor, ctx.theme.primaryColor).apply {
+    private val dial = BrightnessDialView(ctx.context, ctx.theme.activeColor("light"), ctx.theme.color("slider-track-color"), ctx.iconInk, ctx.theme.primaryColor).apply {
         minSide = ctx.px(100f)
         maxSide = ctx.px(200f)
     }
@@ -145,12 +145,19 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         // name centered in it, half the difference lower, where Vitro had them at the top.
         addView(col, LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER_VERTICAL))
         val eid = config.entity
+        ctx.onColors(this) {
+            nameView.setTextColor(ctx.cardInk)
+            brightnessView.setTextColor(ctx.cardInk)
+            dial.recolor(lightButtonColor(eid?.let { ctx.store[it] }))
+        }
         // The more-info button: a 48 px ⋮ in the secondary text color, top right.
         addView(FrameLayout(ctx.context).apply {
             isClickable = true
             contentDescription = HaText.ui("ui.panel.lovelace.editor.action-editor.actions.more-info")
-            addView(MdiIconView(ctx.context).apply { setIcon("mdi:dots-vertical", ctx.theme.secondaryTextColor) },
-                FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
+            addView(MdiIconView(ctx.context).apply {
+                setIcon("mdi:dots-vertical", ctx.secondaryInk)
+                ctx.onColors(this) { tintColor = ctx.secondaryInk }
+            }, FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
             setGuardedClickListener { eid?.let(ctx.openMoreInfo) }
             applyHaRipple(this, ctx.px(24f).toFloat(), ctx.theme.dark)
         }, LayoutParams(ctx.px(48f), ctx.px(48f), Gravity.TOP or Gravity.END))
@@ -320,9 +327,12 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
      * (dimmer with the brightness); the state icon color while off; HA's disabled button color while unavailable.
      */
     private fun lightButtonColor(s: EntityState?): Int = when {
-        s?.state == "unavailable" -> disabledButtonColor(ctx.theme)
-        s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.theme.activeColor("light"))
-        else -> ctx.theme.stateIconColor
+        // ha-button's disabled plain button sets its own color inside .state-unavailable.
+        s?.state == "unavailable" -> ctx.colorOverride("ha-color-on-disabled-quiet")?.let {
+            CardSurface.withAlpha(it, 0.5f * android.graphics.Color.alpha(it) / 255f)
+        } ?: disabledButtonColor(ctx.theme)
+        s?.state == "on" -> stateColorBrightness(s, rgbColor(s) ?: ctx.colorOverride("state-light-active-color") ?: ctx.theme.activeColor("light"))
+        else -> ctx.iconInk
     }
 
     companion object {
@@ -384,6 +394,14 @@ internal class BrightnessDialView(
     private var on = false
     private var fraction = 0f
     private var tint: Int? = null
+
+    /** A style answer can arrive while the user is dragging the ring. Leave the preview alone. */
+    fun recolor(color: Int) {
+        if (tint == color) return
+        tint = color
+        invalidate()
+    }
+
     private var dims = true
     private var enabled = true
     private var dragFraction: Float? = null
