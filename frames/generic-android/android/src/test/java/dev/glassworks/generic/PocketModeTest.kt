@@ -21,6 +21,7 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.device.PanelDevice
 import dev.glassworks.discovery.HaService
+import dev.glassworks.engine.gecko.GeckoPinHarness
 import dev.glassworks.engine.gecko.GeckoShadows
 import dev.glassworks.engine.vitro.VitroEngine
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -43,6 +44,7 @@ import dev.glassworks.pocket.setup.PocketSetupActivity
 import dev.glassworks.provisioning.ImprovActivity
 import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.testing.RepoFiles
+import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import dev.glassworks.web.WebSocketStreams
@@ -581,6 +583,46 @@ class PocketModeTest {
 
     /** Another home at [base]'s own address, as another house's `homeassistant.local` is, signed in to. */
     private fun secondHome() = KioskPrefs(app).homes!!.add(base, "manual", "The other house", signIn = StoredAuth(base, "$base/glassworks/", "made-up-second"))!!
+
+    @Test fun makingTheSecondHomeAPanelKeepsItsCookiesAndCardData() {
+        val first = StoredAuth(base, "$base/glassworks/", "made-up-first")
+        val second = StoredAuth(base, "$base/glassworks/", "made-up-second")
+        val space = "second-login"
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = first
+            prefs.haSeen = true
+            assertTrue(choose(pocket = true))
+            HaAuth.init(app)
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"first"}"""))
+            val other = prefs.homes!!.add(base, "manual", signIn = second, space = space)!!
+            assertTrue(HaAuth.openHome(other.id))
+            assertTrue(HaPageStorage.of(app).put(base, """{"tab":"second"}"""))
+            assertTrue(choose(pocket = false))
+        }).use { panel ->
+            val prefs = KioskPrefs(app)
+            assertEquals(second, prefs.auth)
+            assertNull(prefs.homeId)
+            assertEquals(listOf(space, "second"), listOf(panel.session.settings.contextId, HaPageStorage.of(app).items(base)?.optString("tab")))
+            assertEquals(first, prefs.homesFile.signIn(prefs.homesFile.all.first().id))
+        }
+    }
+
+    @Test fun aPanelFromBeforePocketKeepsItsSignInAndDefaultStorage() {
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-panel")
+        GeckoPinHarness(prefs = { prefs ->
+            prefs.urlSetting = "$base/"
+            prefs.auth = signed
+            prefs.haSeen = true
+            app.getSharedPreferences("ha_page_storage", 0).edit()
+                .putString("copy", """{"origin":"$base","items":{"tab":"panel"}}""").commit()
+        }).use { panel ->
+            assertEquals(signed, KioskPrefs(app).auth)
+            assertNull(panel.session.settings.contextId)
+            assertEquals("panel", HaPageStorage.of(app).items(base)?.optString("tab"))
+            assertTrue(app.getSharedPreferences("homes", 0).all.isEmpty())
+        }
+    }
 
     @Test fun eachHomeHasCookiesAndPageStorageOfItsOwn() {
         fun again() {

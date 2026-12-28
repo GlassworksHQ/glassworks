@@ -303,7 +303,7 @@ object HaAuth {
     fun init(context: Context) {
         if (!::prefs.isInitialized) prefs = KioskPrefs(context.applicationContext)
         app = context.applicationContext
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
     }
 
     /** Single atomic read of the stored sign-in (present, absent, or Keystore temporarily unavailable). */
@@ -1171,7 +1171,7 @@ object HaAuth {
         clearBackoffLocked()
         HomeReach.reset()
         cache.clear()
-        HaPageData.space = prefs.homes?.current?.space.orEmpty()
+        HaPageData.space = prefs.homeSpace
         knownRefreshToken = null // read again with the next token; no warm start goes, each is under its own sign-in
         dashboardsFetchedFor.set(null)
         dashboardsRetryAfter = 0L
