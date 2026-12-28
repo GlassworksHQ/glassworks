@@ -47,9 +47,8 @@ class MoreInfoFirstStateTest {
 
     private inner class Dialog(version: String = "2026.12.0", component: String = "logbook") {
         val store = EntityStore()
-        private val session = testSession(store, haConfig = {
-            JSONObject().put("version", version).put("components", JSONArray().put(component))
-        })
+        val config = JSONObject().put("version", version).put("components", JSONArray().put(component))
+        private val session = testSession(store, haConfig = { config })
         val sheet = MoreInfoSheet(testContext(activity, session = session)) {}
         val body = ((sheet.surface as ViewGroup).getChildAt(1) as ScrollView).getChildAt(0) as MoreInfoBody
         var builds = 0
@@ -78,7 +77,7 @@ class MoreInfoFirstStateTest {
 
     private fun checkFirstState(state: EntityState, beforeFrame: Boolean = false, version: String = "2026.12.0", builds: Int = 1) {
         val late = Dialog(version)
-        assertNull("fixture must open natively", MoreInfoRoute.handOff(state.entityId, state, late.store, haConfig = { JSONObject().put("version", version) }))
+        assertNull("fixture must open natively", MoreInfoRoute.handOff(state.entityId, state, late.store, haConfig = { late.config }))
         late.sheet.show(state.entityId)
         if (!beforeFrame) late.draw().recycle()
         late.store.putLocal(state)

@@ -809,6 +809,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A cover may have gained tilt while History was open. Route before buildBody records that shape.
         val state = ctx.store[id]
         if (state != null && handOffControls(id, state)) return
+        routed = state?.isUnavailable == false
         showingHistory = false
         showCloseHeader()
         showHistoryButton(id)
@@ -820,7 +821,9 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private fun closeChild() {
         val id = entityId ?: return
         // A dialog that opened on its details may be one Vitro doesn't draw.
-        if (child == null || handOffControls(id, ctx.store[id]) || !leaveChild()) return
+        val state = ctx.store[id]
+        if (child == null || handOffControls(id, state) || !leaveChild()) return
+        routed = state?.isUnavailable == false
         showHistoryButton(id)
         buildBody()
         fadeIn(body)
