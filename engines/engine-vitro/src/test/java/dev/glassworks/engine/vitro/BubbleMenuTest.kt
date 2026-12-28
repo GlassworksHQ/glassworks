@@ -102,6 +102,28 @@ class BubbleMenuTest {
 
     private fun open(sub: String = plain): BubbleCardView = show(sub).also { tap(it.sub()); assertTrue(menu() != null) }
 
+    @Test fun aStackedMenuOwnsAPressEvenOverALiveSlider() {
+        for (drift in listOf(false, true)) {
+            val sub = show("""[{"entity":"input_select.mode","content_layout":"icon-top","show_name":true}]""",
+                """"button_type":"slider", "slider_live_update":true,""").sub()
+            val xy = IntArray(2).also(sub::getLocationInWindow)
+            val root = activity.window.decorView
+            val start = android.os.SystemClock.uptimeMillis()
+            fun touch(action: Int, dx: Float) {
+                val y = xy[1] + if (drift) 3 * ctx.dp else sub.height - 3 * ctx.dp
+                MotionEvent.obtain(start, android.os.SystemClock.uptimeMillis(), action, xy[0] + sub.width / 2f + dx, y, 0)
+                    .let { root.dispatchTouchEvent(it); it.recycle() }
+            }
+            touch(MotionEvent.ACTION_DOWN, 0f)
+            if (drift) touch(MotionEvent.ACTION_MOVE, 3 * ctx.dp) else ShadowLooper.idleMainLooper(250, TimeUnit.MILLISECONDS)
+            touch(MotionEvent.ACTION_UP, if (drift) 3 * ctx.dp else 0f)
+            ShadowLooper.idleMainLooper(300, TimeUnit.MILLISECONDS)
+            assertTrue(did.toString(), did.isEmpty())
+            assertTrue(menu() != null)
+            menu()!!.dismiss()
+        }
+    }
+
     @Test fun stackedPickSendsOnlyTheChosenOption() {
         open("""[{"entity":"input_select.mode","content_layout":"icon-top","show_name":true}]""")
         assertTrue(did.isEmpty())

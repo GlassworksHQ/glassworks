@@ -30,7 +30,7 @@ import dev.glassworks.engine.vitro.ui.guardedRunnable
 import dev.glassworks.engine.vitro.ui.pageRtl
 import org.json.JSONObject
 import java.math.BigDecimal
-import java.text.DecimalFormatSymbols
+import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -55,12 +55,13 @@ internal class BubbleSliderFrame(
     private val label: () -> CharSequence?,
     role: Role = Role.CARD,
     private val look: BubbleLook = BubbleLook.NONE,
+    private val host: String? = null,
 ) : FrameLayout(ctx.context), DragControl {
     enum class Role { CARD, VOLUME, INLINE }
     private val steady = role != Role.CARD
     private val inlineSub = role == Role.INLINE
     val withInfo = inlineSub && slider.color == null && raw.optBoolean("show_button_info")
-    /** The inline name and icon yield to the value for a hold-to-slide drag. */
+    /** Hide inline information during a hold-to-slide drag and refit it after any slide. */
     var onInfoFocus: ((Boolean) -> Unit)? = null
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
@@ -106,12 +107,21 @@ internal class BubbleSliderFrame(
     private var state: EntityState? = null
     private var on = false
     private var shown = false
+    private var applied: EntityState? = null
+    private val reconcile = guardedRunnable("slide") {
+        if (!dragging && !track.editing && state !== applied) sync()
+    }
+
+    private fun available(s: EntityState?) = s != null && s.state != "unavailable" &&
+        (host == null || ctx.store[host]?.state != "unavailable")
+
+    private fun editable() = isEnabled && !slider.readOnly && !ctx.scope.lookOnly && available(ctx.store[entity])
+
     /** The percentage on screen or the one it's moving to, as the entity counts it. */
     internal var percentage = 0.0
         private set
 
-    fun render(s: EntityState?, behind: Int? = null, lightHost: Boolean = false, hostUnavailable: Boolean = false) {
-        val same = shown && s === state
+    fun render(s: EntityState?, behind: Int? = null, lightHost: Boolean = false) {
         val wasOn = on
         state = s
         on = s != null && palette.isStateOn(s)
@@ -127,28 +137,29 @@ internal class BubbleSliderFrame(
             color to opacity
         }
         track.tint(fillLook)
-        isEnabled = !hostUnavailable && s != null && s.state != "unavailable"
-        if (!isEnabled) {
-            wake = null
-            cancel()
-        }
+        isEnabled = available(s)
+        track.isEnabled = isEnabled
+        if (!isEnabled) deactivate()
         // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
         if (track.editing) if (!isEnabled || wasOn && !on) track.stopEditing() else return
         // A slide leaves it where the finger did until Home Assistant answers (`_sliderSyncedState`).
-        if (dragging || same) return
-        val at = slider.percentage(s, on)
+        if (!dragging && (!shown || s !== applied)) sync()
+    }
+
+    private fun sync() {
+        applied = state
         numberAtRest()
-        // Drawn to the fraction as it's built, to the whole percent from then on (`updateSlider`).
-        moveTo(if (shown) at.roundToInt().toDouble() else at, animate = shown)
+        moveTo(slider.percentage(state, on), animate = shown, roundFill = shown)
         shown = true
     }
 
     private var motion: ValueAnimator? = null
-    private fun moveTo(to: Double, animate: Boolean) {
+    private fun moveTo(to: Double, animate: Boolean, roundFill: Boolean = false) {
         motion?.cancel()
         percentage = to
         val from = track.at
-        val target = slider.visual(to).toFloat()
+        // updateSlider rounds only the paint. Keys and accessibility still count exact entity steps.
+        val target = slider.visual(if (roundFill) to.roundToInt().toDouble() else to).toFloat()
         if (!animate || !isAttachedToWindow || HaMotion.settling || from == target) { track.at = target; return }
         // `.bubble-range-fill { transition: all .5s ease-in-out }`
         motion = ValueAnimator.ofFloat(from, target).apply {
@@ -197,6 +208,10 @@ internal class BubbleSliderFrame(
 
     override fun fingerAt(x: Float, y: Float) = DragControl.Finger.SLIDES.takeIf { taps && isEnabled && !slider.readOnly && !holdsAt(x, y) }
 
+    // The parent inverse-transforms events while sliderAppear scales us. Bubble uses the original rectangle.
+    private fun touchX(e: MotionEvent, i: Int) = pivotX + (e.getX(i) - pivotX) * scaleX
+    private fun touchY(e: MotionEvent, i: Int) = pivotY + (e.getY(i) - pivotY) * scaleY
+
     /** True once the touch is the slider's. */
     private fun follow(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
@@ -206,17 +221,21 @@ internal class BubbleSliderFrame(
                 held = holdsAt(ev.x, ev.y)
                 moved = false
                 // Over the screensaver nothing slides: a tap is the card's or its button's ([fingerAt]).
-                pressed = isEnabled && !slider.readOnly && !fromEdge(ev) && !held && !ctx.scope.lookOnly
-                downX = ev.x; downY = ev.y
-                if (pressed) if (taps) start(ev.x, ev.y) else postDelayed(hold, HOLD_MS)
+                pressed = editable() && !fromEdge(ev) && !held
+                downX = touchX(ev, 0); downY = touchY(ev, 0)
+                if (pressed) {
+                    // Reserve the first MOVE too. Give it back on perpendicular intent.
+                    parent?.requestDisallowInterceptTouchEvent(true)
+                    if (taps) start(downX, downY) else postDelayed(hold, HOLD_MS)
+                }
             }
             MotionEvent.ACTION_MOVE -> {
                 val i = ev.findPointerIndex(finger)
-                if (i >= 0) move(ev.getX(i), ev.getY(i))
+                if (i >= 0) move(touchX(ev, i), touchY(ev, i))
             }
             // Another finger stays: it's nobody's.
-            MotionEvent.ACTION_POINTER_UP -> if (ev.getPointerId(ev.actionIndex) == finger && release(ev.getX(ev.actionIndex), ev.getY(ev.actionIndex))) moved = true
-            MotionEvent.ACTION_UP -> return if (ev.getPointerId(0) == finger) release(ev.x, ev.y) else moved
+            MotionEvent.ACTION_POINTER_UP -> if (ev.getPointerId(ev.actionIndex) == finger && release(touchX(ev, ev.actionIndex), touchY(ev, ev.actionIndex))) moved = true
+            MotionEvent.ACTION_UP -> return if (ev.getPointerId(0) == finger) release(touchX(ev, 0), touchY(ev, 0)) else moved
             MotionEvent.ACTION_CANCEL -> cancel()
         }
         return dragging || moved
@@ -242,7 +261,8 @@ internal class BubbleSliderFrame(
         if (was) {
             slideTo(x, y, last = true)
             end()
-            deliver(percentage, last = true)
+            deliver(percentage)
+            if (state !== applied) postDelayed(reconcile, 100)
         }
         cancel()
         return was
@@ -266,10 +286,14 @@ internal class BubbleSliderFrame(
         dragging = true
         // One that a hold or a move started is a slide whatever comes next.
         meant = !taps
-        parent?.requestDisallowInterceptTouchEvent(true)
-        // `calculateInitialCoordinate`: a relative slide goes on from where the fill is.
+        removeCallbacks(reconcile)
         downX = x; downY = y
-        startAt = if (vertical) track.at / 100 * height.toFloat() else track.at / 100 * width.toFloat()
+        // calculateInitialPercentage reads HA even when the fill is still animating.
+        if (relative) {
+            val current = ctx.store[entity]
+            val at = slider.visual(slider.percentage(current, current != null && palette.isStateOn(current)))
+            startAt = (at / 100 * if (vertical) height else width).toFloat()
+        }
         if (inlineSub) number.alpha = 1f
         if (taps) return
         onInfoFocus?.invoke(true)
@@ -294,7 +318,7 @@ internal class BubbleSliderFrame(
             else -> at
         }
         show(slider.kept(slider.visual((along / size * 100).toDouble())))
-        if (live && !last && meant) deliver(percentage, last = false)
+        if (live && !last && meant) deliver(percentage)
     }
 
     private fun show(p: Double) {
@@ -308,9 +332,20 @@ internal class BubbleSliderFrame(
         return numberText(slider.shown(s, p, on) ?: return "0%") // Bubble asks for a word HA doesn't have (`state.default.off`), and falls back to this
     }
 
+    private var language = ""
+    private lateinit var format: NumberFormat
+
     private fun numberText(shown: Pair<BigDecimal, String>): String {
         val (value, unit) = shown
-        val n = value.toPlainString().let { if ('.' in it) it.replace('.', DecimalFormatSymbols.getInstance(Locale.forLanguageTag(HaLocale.current.language)).decimalSeparator) else it }
+        val locale = HaLocale.current.language
+        if (language != locale || !::format.isInitialized) {
+            language = locale
+            format = NumberFormat.getNumberInstance(Locale.forLanguageTag(locale)).apply { isGroupingUsed = false }
+        }
+        val precision = value.scale().coerceAtLeast(0)
+        format.minimumFractionDigits = precision
+        format.maximumFractionDigits = precision
+        val n = format.format(value)
         return if (unit.isEmpty()) n else "$n $unit"
     }
 
@@ -334,9 +369,8 @@ internal class BubbleSliderFrame(
 
     private fun end() {
         dragging = false
-        parent?.requestDisallowInterceptTouchEvent(false)
         if (inlineSub) number.alpha = 0.8f
-        if (!taps) onInfoFocus?.invoke(false)
+        onInfoFocus?.invoke(false)
         if (!steady) number.shown = false
         content?.animate()?.alpha(1f)?.setDuration(FADE_MS)?.start()
     }
@@ -344,17 +378,26 @@ internal class BubbleSliderFrame(
     /** The press is over or someone else's: back to what the entity has, nothing sent. */
     fun cancel() {
         removeCallbacks(hold)
+        if (pressed) parent?.requestDisallowInterceptTouchEvent(false)
         pressed = false
         if (!dragging) return
         end()
-        removeCallbacks(later)
-        waiting = null
+        discard()
+        applied = state
         numberAtRest()
         moveTo(slider.percentage(state, on), animate = true)
     }
 
-    override fun onDetachedFromWindow() {
+    fun deactivate() {
         cancel()
+        discard()
+        track.stopEditing()
+        removeCallbacks(reconcile)
+        removeCallbacks(unanswered)
+    }
+
+    override fun onDetachedFromWindow() {
+        deactivate()
         motion?.cancel()
         track.at = slider.visual(percentage).toFloat()
         content?.run { animate().cancel(); alpha = 1f }
@@ -364,46 +407,86 @@ internal class BubbleSliderFrame(
 
     // ---- sending: `throttle(updateEntity, 200)`, whose last value always goes out
 
-    private var sentAt = 0L
-    private var waiting: Double? = null
-    private val later = guardedRunnable("slide") { waiting?.let(::sendNow) }
+    private val owner = Any()
+    private val pending get() = ctx.session.pendingBubbleSliders
+    private var sentAt = -THROTTLE_MS
+    private var waiting = 0.0
+    private var waitingState: EntityState? = null
+    private val later = guardedRunnable("slide") { waitingState?.let { sendNow(it, waiting) } }
 
-    private fun deliver(p: Double, last: Boolean) {
-        val since = SystemClock.uptimeMillis() - sentAt
-        waiting = p
+    private fun discard() {
+        if (pending[entity] === owner) pending.remove(entity)
         removeCallbacks(later)
-        if (last || since >= THROTTLE_MS) sendNow(p) else postDelayed(later, THROTTLE_MS - since)
+        waitingState = null
+        wake = null
     }
 
-    private fun sendNow(p: Double) {
-        waiting = null
-        sentAt = SystemClock.uptimeMillis()
-        val s = state ?: return
-        val calls = slider.calls(s, p, on)
-        if (calls.size < 2) {
-            // This one is newer than what a climate waits for.
-            wake = null
-            return calls.forEach { send(it) }
+    private fun deliver(p: Double, immediate: Boolean = false) {
+        val s = ctx.store[entity]
+        if (s == null || !editable()) {
+            discard()
+            return giveUp()
         }
-        // A climate that is off is turned on first, and gets the last value there is once it is.
-        wake?.takeIf { sentAt - it.at < FORGET_MS }?.let {
-            it.value = p
-            it.at = sentAt
+        // A newer edit on another control supersedes both a trailing write and a deferred temperature.
+        if (pending.put(entity, owner) !== owner) wake = null
+        removeCallbacks(later)
+        val now = SystemClock.uptimeMillis()
+        val since = now - sentAt
+        val asked = wake
+        if (asked != null && now - asked.at < ANSWER_MS && !palette.isStateOn(s)) {
+            // Changing the desired temperature while turning on doesn't need another service call.
+            asked.target = slider.calls(s, p, on = true).last()
+            asked.at = now
             return awaitNews()
         }
-        val asked = Wake(p, sentAt).also { wake = it }
+        wake = null
+        if (immediate || since >= THROTTLE_MS) sendNow(s, p)
+        else {
+            waitingState = s
+            waiting = p
+            postDelayed(later, THROTTLE_MS - since)
+        }
+    }
+
+    private fun sendNow(chosen: EntityState, p: Double) {
+        waitingState = null
+        if (pending[entity] !== owner) return
+        val s = ctx.store[entity]
+        if (s == null || !editable()) {
+            discard()
+            return giveUp()
+        }
+        // A throttle delay or turn_on can span a mode change. Keep the range used for the gesture.
+        val climate = s.domain == "climate"
+        val calls = slider.calls(if (climate) chosen else s, p, palette.isStateOn(s))
+        if (climate && !slider.acceptsTemperature(s, calls.last())) {
+            discard()
+            return giveUp()
+        }
+        sentAt = SystemClock.uptimeMillis()
+        if (calls.size < 2) {
+            pending.remove(entity)
+            return calls.forEach { send(it) }
+        }
+        val asked = Wake(calls.last(), sentAt).also { wake = it }
         send(calls[0]) { ok ->
-            if (wake !== asked) return@send
-            wake = null
-            if (ok && SystemClock.uptimeMillis() - asked.at < FORGET_MS) send(slider.calls(state ?: s, asked.value, on = true).last())
+            if (wake !== asked || pending[entity] !== owner) return@send
+            discard()
+            val current = ctx.store[entity]
+            if (ok && current != null && editable() && SystemClock.uptimeMillis() - asked.at < ANSWER_MS &&
+                slider.acceptsTemperature(current, asked.target)) send(asked.target)
+            else giveUp()
         }
     }
 
     /** What a climate being turned on gets then, and when that was asked for. */
-    private class Wake(var value: Double, var at: Long)
+    private class Wake(var target: BubbleSlider.Call, var at: Long)
     private var wake: Wake? = null
     private var sent = 0
-    private val unanswered = guardedRunnable("slide") { giveUp() }
+    private val unanswered = guardedRunnable("slide") {
+        if (wake != null) discard()
+        giveUp()
+    }
     private fun awaitNews() {
         removeCallbacks(unanswered)
         postDelayed(unanswered, ANSWER_MS)
@@ -549,7 +632,7 @@ internal class BubbleSliderFrame(
             mirrored = { fill == Fill.RIGHT },
             value = ::now,
             preview = { v -> show(percent(v)); VitroAccess.valueChanged(this) },
-            commit = { v -> if (this@BubbleSliderFrame.isEnabled) sendNow(percent(v)) },
+            commit = { v -> deliver(percent(v), immediate = true) },
             restore = { numberAtRest(); moveTo(slider.percentage(state, on), animate = false) },
             valueText = { v -> state?.let { numberText(it, percent(v)) }.orEmpty() },
         )
@@ -561,17 +644,23 @@ internal class BubbleSliderFrame(
         val editing: Boolean get() = access.editing
         fun stopEditing() = access.cancel()
 
-        init { if (slider.readOnly) VitroAccess.notAControl(this) else SliderAccess.install(this) }
+        init { SliderAccess.install(this) }
 
         override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(info)
-            info.contentDescription = label()
-            if (!slider.readOnly) access.onInitialize(info)
+            if (editable()) {
+                info.contentDescription = label()
+                access.onInitialize(info)
+            } else {
+                val reading = if (available(state)) state?.let { slider.actual(it, on)?.let(::numberText) }
+                    else dev.glassworks.engine.vitro.data.HaText.ui("state.default.unavailable")
+                info.contentDescription = listOfNotNull(label(), reading).joinToString(", ")
+            }
         }
         override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean =
-            (if (slider.readOnly) null else access.perform(action, arguments)) ?: super.performAccessibilityAction(action, arguments)
-        override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = !slider.readOnly && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
-        override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = access.keyUp(event) || super.onKeyUp(keyCode, event)
+            (if (editable()) access.perform(action, arguments) else null) ?: super.performAccessibilityAction(action, arguments)
+        override fun onKeyDown(keyCode: Int, event: android.view.KeyEvent): Boolean = editable() && access.keyDown(keyCode) || super.onKeyDown(keyCode, event)
+        override fun onKeyUp(keyCode: Int, event: android.view.KeyEvent): Boolean = editable() && access.keyUp(event) || super.onKeyUp(keyCode, event)
         override fun onFocusChanged(gainFocus: Boolean, direction: Int, previouslyFocusedRect: android.graphics.Rect?) {
             super.onFocusChanged(gainFocus, direction, previouslyFocusedRect)
             if (!gainFocus) access.cancel()
@@ -582,8 +671,6 @@ internal class BubbleSliderFrame(
         /** How long the slider stays where the finger left it without a word from Home Assistant. */
         const val ANSWER_MS = 5_000L
 
-        /** A climate that takes longer than this to answer gets no temperature: nobody expects it any more. */
-        const val FORGET_MS = 60_000L
         private const val HOLD_MS = 200L
         private const val THROTTLE_MS = 200L
         private const val FADE_MS = 300L

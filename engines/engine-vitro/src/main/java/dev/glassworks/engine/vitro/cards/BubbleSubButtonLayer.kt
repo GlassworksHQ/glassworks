@@ -190,18 +190,24 @@ internal class BubbleSubButtonView(
 
     // An inline slider replaces its host in the DOM. It owns every press, even when it only displays a value.
     private val inlineSub = button.inlineSlider
-    val holds = inlineSub || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
+    val holds = inlineSub || BubbleMenu.isMenu(raw, entity) || wire.action(raw.optJSONObject("hold_action"), "none", entity).action != "none"
     private val selectors = if (button.index > 0) arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(button.index)) else arrayOf(BubbleStyles.SUB_BUTTON)
     private val subBorder = if (inlineSub) null else look.border(selectors)
     private val borderPx = subBorder?.widthPx(ctx.dp) ?: 0
     private val borderCss = borderPx / ctx.dp
     private val subRadius = if (inlineSub) null else look.radius(selectors)
     private val radius = if (subRadius == null) colors.subButtonRadius() else if (subRadius == BubbleLook.ROUND) 999f else subRadius
+    // changeStatus marks the ha-card only on buttons and media players. A pop-up marks the header instead.
+    private val blockingHost = when (card.opt("card_type")) {
+        "button" -> cardEntity.takeUnless { card.opt("button_type") == "name" }
+        "media-player" -> cardEntity
+        else -> null
+    }
     private val slider = if (inlineSub) {
         val id = entity.orEmpty()
         val model = BubbleSlider(raw, id, ctx.haConfig().optJSONObject("unit_system")?.optString("temperature") == "°C")
         BubbleSliderFrame(ctx, raw, model, colors, radius * ctx.dp, id,
-            { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look)
+            { raw.text("name") ?: ctx.store[id]?.friendlyName ?: id }, role = BubbleSliderFrame.Role.INLINE, look = look, host = blockingHost)
     } else null
 
     private val withInfo = slider?.withInfo == true
@@ -242,6 +248,7 @@ internal class BubbleSubButtonView(
             if (withInfo) slider.onInfoFocus = { focused ->
                 line.alpha = if (focused) 0f else 1f
                 icon.alpha = line.alpha
+                if (!focused) fitNumber()
             }
         }
         addView(nameBox, LayoutParams(0, 0)); addView(icon, LayoutParams(0, 0)); addView(picture, LayoutParams(0, 0))
@@ -276,17 +283,10 @@ internal class BubbleSubButtonView(
         // A line that stands still needs no clock, but for one that ticked until now.
         if (s != null && content != null && BubbleStateLine.ages(s, content) || dev.glassworks.engine.vitro.ui.TimestampText.isTicking(this)) dev.glassworks.engine.vitro.ui.TimestampText.show(this, { line.wholeText }, { show(it.toString()) }, s, text, ctx.now, { ctx.store[it] }, ctx.main, ticking)
         if (slider != null) {
-            val width = slider.number.textWidth
             val host = cardEntity?.let { ctx.store[it] }
-            // changeStatus marks the ha-card on buttons and media players. A pop-up marks only
-            // headerContainer, which slider/create.js does not check. Standalone sub-buttons skip it.
-            val blocked = host?.state == "unavailable" && when (card.opt("card_type")) {
-                "button" -> card.opt("button_type") != "name"
-                "media-player" -> true
-                else -> false
-            }
-            slider.render(s, cardColor, lightHost = colors.lightSliderHost(card, host), hostUnavailable = blocked)
-            if (width != slider.number.textWidth) requestLayout()
+            val behind = if (card.opt("button_type") == "slider" && (host == null || !colors.isStateOn(host))) null else cardColor
+            slider.render(s, behind, lightHost = colors.lightSliderHost(card, host))
+            fitNumber()
             val color = ctx.theme.primaryTextColor
             line.setTextColor(color)
             val name = if (!showsIcon) null else raw.text("icon") ?: s?.let { MdiIcons.resolveIconName(null, it) }
@@ -338,7 +338,7 @@ internal class BubbleSubButtonView(
         }
         if (!shows) {
             menu?.close()
-            slider?.cancel()
+            slider?.deactivate()
         }
         val now = if (shows) VISIBLE else GONE
         if (visibility != now) visibility = now
@@ -401,6 +401,10 @@ internal class BubbleSubButtonView(
     private val arrowRoom get() = if (menu == null) 0f else if (!hasText && !showsIcon) 16f else if (arrow == null) 0f else ARROW
 
     private val inset get() = if (inlineSub) 12f else BubbleSubLayout.PADDING + borderCss
+    private var measuredNumberRoom = 0f
+    private fun fitNumber() {
+        if (slider?.dragging == false && numberRoom != measuredNumberRoom) requestLayout()
+    }
     private val numberRoom get() = (slider?.number?.textWidth ?: 0f) + if (withInfo) 16f else 0f
 
     /** Its `max-content` width. */
@@ -427,7 +431,8 @@ internal class BubbleSubButtonView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         slider?.measure(widthMeasureSpec, heightMeasureSpec)
-        val room = (exactWidth - 2 * inset - numberRoom - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
+        measuredNumberRoom = numberRoom
+        val room = (exactWidth - 2 * inset - measuredNumberRoom - if (vertical) 0f else gap + iconSize).coerceAtLeast(0f)
         val natural = if (hasText) line.naturalWidth() / ctx.dp else 0f
         // Where they don't fit, the text and the arrow's box shrink alike (`flex-shrink: 1`), the text from what it holds then.
         // It scrolls once it's half a px too wide, and the box as wide as its parts can come out a rounding error narrower.

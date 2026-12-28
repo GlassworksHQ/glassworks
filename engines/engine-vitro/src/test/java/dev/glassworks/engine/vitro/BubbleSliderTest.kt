@@ -84,6 +84,12 @@ class BubbleSliderTest {
 
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val did = ArrayList<String>()
+    private val targets = ArrayList<String>()
+    private fun record(domain: String, service: String, data: JSONObject?) {
+        targets += data?.optString("entity_id").orEmpty()
+        val values = data?.let { JSONObject(it.toString()).apply { remove("entity_id") } }
+        did += "$domain.$service $values"
+    }
     private val store = EntityStore().apply {
         putLocal(EntityState("light.lamp", "on", mapOf("friendly_name" to "Lamp", "brightness" to 128)))
         putLocal(EntityState("input_number.target", "13", mapOf("friendly_name" to "Target", "min" to 0, "max" to 70, "step" to 1)))
@@ -102,8 +108,8 @@ class BubbleSliderTest {
     private fun show(more: String = "", entity: String = "light.lamp", inline: Boolean = false): BubbleSliderFrame {
         val ctx = VitroCardContext(
             context = activity, haBase = FakeHaServer.BASE, store = store, theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
-            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> did += "$d.$s ${data?.apply { remove("entity_id") }}" },
-            callServiceThen = { d, s, data, _, done -> did += "$d.$s ${data?.apply { remove("entity_id") }}"; waiting += s to done },
+            accessToken = { FakeHaServer.TOKEN }, callService = { d, s, data, _ -> record(d, s, data) },
+            callServiceThen = { d, s, data, _, done -> record(d, s, data); waiting += s to done },
             navigate = { did += "to $it" }, openMoreInfo = { did += "info $it" }, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
         val card = BubbleCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "custom:bubble-card", "card_type": "button", "button_type": "slider", "entity": "$entity"$more}""")))
@@ -117,6 +123,7 @@ class BubbleSliderTest {
         ShadowLooper.idleMainLooper()
         lay()
         did.clear()
+        targets.clear()
         val sliders = ParityViews.all(page).filterIsInstance<BubbleSliderFrame>()
         return if (inline) sliders.single { it.parent is BubbleSubButtonView } else sliders.single()
     }
@@ -163,7 +170,7 @@ class BubbleSliderTest {
         sub.send(MotionEvent.ACTION_DOWN, 45f)
         sub.send(MotionEvent.ACTION_MOVE, 115f)
         store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
-        pass(20)
+        // Release before the queued host redraw.
         sub.send(MotionEvent.ACTION_UP, 120f)
         sub.slide(45f, 119f)
         assertTrue(did.toString(), did.isEmpty())
@@ -180,7 +187,6 @@ class BubbleSliderTest {
         sub.slide(40f, 120f)
         assertEquals(listOf("climate.turn_on {}"), did)
         store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
-        pass(20)
         answer("turn_on", ok = true)
         assertEquals(listOf("climate.turn_on {}"), did)
     }
@@ -301,14 +307,14 @@ class BubbleSliderTest {
         assertEquals(listOf("climate.turn_on {}"), did)
         assertEquals(0f, s.track.at, 0.1f)
         did.clear()
-        // A slow answer: the slider goes back 5 s after the last slide, and the temperature still goes out when it's on.
+        // The display and the deferred temperature expire together, five seconds after the latest edit.
         s.slide(200f, 250f); pass(4_000L); s.slide(200f, 375f); pass(3_000L)
         assertEquals("another slide starts the 5 s again", 75f, s.track.at, 0.1f)
         pass(2_600L)
         assertEquals(0f, s.track.at, 0.1f)
         answer("turn_on", ok = true)
-        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":25}"""), did)
-        answer("set_temperature", ok = true); pass(6_000L); did.clear()
+        assertEquals(listOf("climate.turn_on {}"), did)
+        did.clear()
         // After a minute nobody expects it any more: it's dropped, and a new slide asks again.
         s.slide(200f, 250f); pass(61_000L)
         answer("turn_on", ok = true)
@@ -337,6 +343,226 @@ class BubbleSliderTest {
             val sent = did.toList()
             answer("turn_on", ok = true); pass(300)
             assertEquals("nothing after it$more", sent, did)
+        }
+    }
+
+    private fun value(n: Int, max: Int = 100) = store.putLocal(EntityState("input_number.target", n.toString(),
+        mapOf("friendly_name" to "Target", "min" to 0, "max" to max, "step" to 1)))
+
+    @Test fun relativeSlidesStartAtTheReadingDuringAnAnimation() {
+        realFrames()
+        value(20)
+        store.putLocal(EntityState("input_number.host", "30", mapOf("min" to 0, "max" to 100, "step" to 1)))
+        val sub = show(""", "sub_button":[{"entity":"input_number.target","sub_button_type":"slider","always_visible":true,
+            "width":160,"relative_slide":true,"tap_to_slide":true}]""", "input_number.host", inline = true)
+        pass(50)
+        value(80)
+        sub.render(store["input_number.target"])
+        repeat(15) { pass(16) }
+        assertEquals("80", sub.number.text)
+        assertTrue("still animating: ${sub.track.at}", sub.track.at < 80)
+        sub.send(MotionEvent.ACTION_DOWN, 60f)
+        sub.send(MotionEvent.ACTION_UP, 60f)
+        assertEquals(listOf("input_number.target"), targets)
+        assertEquals(listOf("""input_number.set_value {"value":80}"""), did)
+    }
+
+    @Test fun anIncrementUsesTheExactStepAfterAnUpdate() {
+        value(10, 1000)
+        val s = show(entity = "input_number.target")
+        value(124, 1000)
+        pass(40)
+        assertTrue(s.press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(listOf("""input_number.set_value {"value":125}"""), did)
+    }
+
+    private fun wakeAfterRangeChange(max: Int) {
+        fun climate(mode: String, limit: Int) = EntityState("climate.hall", mode,
+            mapOf("temperature" to 68, "min_temp" to 60, "max_temp" to limit, "target_temp_step" to 1))
+        store.putLocal(climate("off", 80))
+        val s = show(""", "tap_to_slide":true""", "climate.hall")
+        s.send(MotionEvent.ACTION_DOWN, 250f)
+        s.send(MotionEvent.ACTION_UP, 250f)
+        assertEquals(listOf("climate.turn_on {}"), did)
+        store.putLocal(climate("heat", max))
+        pass(50)
+        answer("turn_on", true)
+    }
+
+    @Test fun aWiderRangeCannotReinterpretTheChosenTemperature() {
+        wakeAfterRangeChange(90)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":70}"""), did)
+        assertEquals(listOf("climate.hall", "climate.hall"), targets)
+    }
+
+    @Test fun aNarrowerRangeCanInvalidateTheChosenTemperature() {
+        wakeAfterRangeChange(68)
+        assertEquals(listOf("climate.turn_on {}"), did)
+    }
+
+    @Test fun aSecondSliderSupersedesTheFirstSlidersPendingWake() {
+        fun climate(state: String) = store.putLocal(EntityState("climate.hall", state,
+            mapOf("temperature" to 20, "min_temp" to 10, "max_temp" to 30)))
+        climate("off")
+        val sub = show(""", "sub_button":[{"sub_button_type":"slider","always_visible":true,"width":160}]""",
+            "climate.hall", inline = true)
+        sub.slide(40f, 120f)
+        assertEquals(listOf("climate.turn_on {}"), did)
+        climate("heat")
+        pass(300)
+        val main = ParityViews.all(scroller).filterIsInstance<BubbleSliderFrame>().single { it !== sub }
+        main.slide(140f, 225f)
+        assertEquals("""climate.set_temperature {"temperature":19}""", did.last())
+        answer("turn_on", true)
+        pass(300)
+        assertEquals(listOf("climate.turn_on {}", """climate.set_temperature {"temperature":19}"""), did)
+    }
+
+    @Test fun cancelDiscardsALiveDragsDeferredTemperature() {
+        store.putLocal(EntityState("climate.hall", "off", mapOf("temperature" to 20, "min_temp" to 10, "max_temp" to 30)))
+        val s = show(""", "slider_live_update":true,"tap_to_slide":true""", "climate.hall")
+        pass(250)
+        s.send(MotionEvent.ACTION_DOWN, 100f)
+        s.send(MotionEvent.ACTION_MOVE, 225f)
+        s.send(MotionEvent.ACTION_MOVE, 250f)
+        assertEquals(listOf("climate.turn_on {}"), did)
+        s.send(MotionEvent.ACTION_CANCEL, 250f)
+        answer("turn_on", true)
+        pass(300)
+        assertEquals(listOf("climate.turn_on {}"), did)
+    }
+
+    @Test fun releasesAndLiveMovesShareOneTrailingValueAcrossGestures() {
+        value(10)
+        realFrames()
+        val s = show(""", "slider_live_update":true,"tap_to_slide":true""", "input_number.target")
+        pass(250)
+        s.send(MotionEvent.ACTION_DOWN, 100f)
+        s.send(MotionEvent.ACTION_MOVE, 200f)
+        assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+        pass(20)
+        s.send(MotionEvent.ACTION_UP, 250f)
+        pass(20)
+        s.send(MotionEvent.ACTION_DOWN, 200f)
+        s.send(MotionEvent.ACTION_UP, 300f)
+        assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+        pass(159)
+        assertEquals(listOf("""input_number.set_value {"value":40}"""), did)
+        pass(2)
+        assertEquals(listOf("""input_number.set_value {"value":40}""", """input_number.set_value {"value":60}"""), did)
+    }
+
+    @Test fun aShortDragUsesTheSameCoordinatesThroughoutThePressAnimation() {
+        realFrames()
+        value(10)
+        val s = show(entity = "input_number.target")
+        pass(50)
+        val root = s.parent as View
+        val now = SystemClock.uptimeMillis()
+        fun touch(action: Int, x: Float) = MotionEvent.obtain(now, now, action, s.left + x, s.top + 25f, 0).let {
+            root.dispatchTouchEvent(it)
+            it.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, 350f)
+        touch(MotionEvent.ACTION_MOVE, 450f)
+        assertTrue("slider width ${s.width}", s.dragging)
+        touch(MotionEvent.ACTION_UP, 450f)
+        assertEquals(listOf("""input_number.set_value {"value":90}"""), did)
+    }
+
+    @Test fun aVerticalSlideKeepsALargeFirstMoveInsideAScroller() {
+        value(10)
+        val s = show(""", "slider_fill_orientation":"bottom"""", "input_number.target")
+        val xy = IntArray(2).also(s::getLocationInWindow)
+        val now = SystemClock.uptimeMillis()
+        fun touch(action: Int, y: Float) = MotionEvent.obtain(now, now, action, xy[0] + 150f, xy[1] + y, 0).let {
+            activity.window.decorView.dispatchTouchEvent(it)
+            it.recycle()
+        }
+        touch(MotionEvent.ACTION_DOWN, s.height * 0.75f)
+        touch(MotionEvent.ACTION_MOVE, s.height * 0.25f)
+        assertTrue("height ${s.height}, scroll ${scroller.scrollY}", s.dragging)
+        touch(MotionEvent.ACTION_UP, s.height * 0.25f)
+        assertEquals(listOf("""input_number.set_value {"value":75}"""), did)
+    }
+
+    @Test fun theStateReceivedDuringTheDragIsAppliedAfterRelease() {
+        value(10)
+        val s = show(""", "tap_to_slide":true""", "input_number.target")
+        s.send(MotionEvent.ACTION_DOWN, 150f)
+        value(40)
+        pass(40)
+        s.send(MotionEvent.ACTION_UP, 215f)
+        assertEquals(listOf("""input_number.set_value {"value":43}"""), did)
+        pass(150)
+        assertEquals(40.0, s.percentage, 0.001)
+    }
+
+    @Test fun aReadingIsAccessibleButBlockedControlsCannotPreviewAnAdjustment() {
+        val reading = inline(""", "read_only_slider":true""").track
+        assertEquals(View.IMPORTANT_FOR_ACCESSIBILITY_YES, reading.importantForAccessibility)
+        assertTrue(reading.createAccessibilityNodeInfo().contentDescription.toString().contains("13"))
+        val s = inline()
+        store.putLocal(EntityState("light.lamp", "unavailable", emptyMap()))
+        pass(50)
+        val before = s.percentage
+        val info = s.track.createAccessibilityNodeInfo()
+        assertFalse(info.isEnabled)
+        val forward = android.view.accessibility.AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+        assertFalse(s.track.performAccessibilityAction(forward, null))
+        assertFalse(s.press(KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(before, s.percentage, 0.0)
+        assertTrue(did.isEmpty())
+    }
+
+    @Test fun aLocalAccentStillStepsAwayFromTheParentFillOnlyWhenItIsOn() {
+        fun paint(state: String): Int {
+            store.putLocal(EntityState("fan.host", state, mapOf("percentage" to 50)))
+            store.putLocal(EntityState("fan.other", "on", mapOf("percentage" to 60)))
+            return show(""", "styles":"ha-card { --bubble-accent-color: #c86432; }",
+                "sub_button":[{"entity":"fan.other","sub_button_type":"slider","always_visible":true}]""",
+                "fan.host", inline = true).track.paintedColor
+        }
+        assertEquals(Color.rgb(184, 92, 46), paint("on"))
+        assertEquals(Color.rgb(200, 100, 50), paint("off"))
+    }
+
+    @Test fun aParentOutageHidesAnAlreadyVisibleSliderUntilItRecovers() {
+        val s = inline(""", "hide_when_parent_unavailable":true""")
+        val wrapper = s.parent as View
+        val before = store["light.lamp"]!!
+        assertEquals(View.VISIBLE, wrapper.visibility)
+        store.putLocal(before.copy(state = "unavailable"))
+        pass(40)
+        assertEquals(View.GONE, wrapper.visibility)
+        store.putLocal(before)
+        pass(40)
+        assertEquals(View.VISIBLE, wrapper.visibility)
+    }
+
+    @Test fun aWiderReadingLeavesRoomForTheNumberWhenTheNameReturns() {
+        value(1, 10000)
+        val s = show(""", "sub_button":[{"entity":"input_number.target","sub_button_type":"slider","always_visible":true,
+            "width":160,"show_button_info":true,"show_name":true,"show_icon":false,"name":"A very long name for a slider"}]""", inline = true)
+        val line = ParityViews.all(s.parent as View).filterIsInstance<dev.glassworks.engine.vitro.cards.BubbleTextLine>()
+            .single { it.wholeText.toString().startsWith("A very") }
+        val before = line.width
+        s.slide(40f, 160f)
+        value(10000, 10000)
+        pass(100)
+        lay()
+        assertEquals("10000", s.number.text)
+        assertTrue(line.width < before)
+    }
+
+    @Test fun theSliderUsesTheDigitsAndDecimalSeparatorOfThePage() {
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "fa"))
+        try {
+            store.putLocal(EntityState("sensor.battery", "63.5", mapOf("unit_of_measurement" to "%")))
+            val s = show(""", "sub_button":[{"entity":"sensor.battery","sub_button_type":"slider","always_visible":true}]""", inline = true)
+            assertEquals("۶۳٫۵ %", s.number.text)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.reset()
         }
     }
 

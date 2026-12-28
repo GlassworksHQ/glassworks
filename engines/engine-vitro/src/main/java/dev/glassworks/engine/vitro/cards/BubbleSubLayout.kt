@@ -66,11 +66,11 @@ internal class BubbleSubLayout(
         for (g in groups) {
             val h = height(g)
             if (subs.mainRows) {
-                put(g, x, y, mainWidth, h, percent = false)
+                put(g, x, y, mainWidth, h, bottom = false)
                 y += h + GAP
             } else {
                 val w = width(g)
-                put(g, x, y + (tall - h) / 2f, w, h, percent = false)
+                put(g, x, y + (tall - h) / 2f, w, h, bottom = false)
                 x += w + GAP
             }
         }
@@ -113,7 +113,7 @@ internal class BubbleSubLayout(
                 var y = top
                 column.forEachIndexed { r, c ->
                     val at = y + (heights[r] - h(c)) / 2f
-                    if (c.group != null) put(c.group, x, at, widths[i], h(c), percent = false) else boxes[c.button] = Box(x, at, w(c), h(c))
+                    if (c.group != null) put(c.group, x, at, widths[i], h(c), bottom = false) else boxes[c.button] = Box(x, at, w(c), h(c))
                     y += heights[r] + rowGap
                 }
                 x += widths[i] + columnGap
@@ -125,7 +125,7 @@ internal class BubbleSubLayout(
         val groups = shown(subs.bottom).ifEmpty { return }
         if (subs.bottomRows) {
             var y = end - groups.map(::height).sum() - GAP * (groups.size - 1)
-            for (g in groups) { put(g, EDGE, y, width, height(g), percent = true); y += height(g) + GAP }
+            for (g in groups) { put(g, EDGE, y, width, height(g), bottom = true); y += height(g) + GAP }
             return
         }
         // `alignment-lanes-active`: the groups by their alignment, start, center, fill and end. A lane grows when it is
@@ -147,7 +147,7 @@ internal class BubbleSubLayout(
             var at = x + offset(lane, widths[i] - inner.sum() - GAP * (inner.size - 1))
             of.forEachIndexed { k, g ->
                 val h = height(g)
-                put(g, at, end - tall + (tall - h) / 2f, inner[k], h, percent = lane == BubbleSubButtons.Lane.FILL)
+                put(g, at, end - tall + (tall - h) / 2f, inner[k], h, bottom = true)
                 at += inner[k] + GAP
             }
             x += widths[i] + GAP
@@ -160,11 +160,14 @@ internal class BubbleSubLayout(
         else -> 0f
     }
 
-    /** [g]'s buttons in its box. [percent]: a `width` is a share of it. */
-    private fun put(g: BubbleSubButtons.Group, x: Float, y: Float, w: Float, h: Float, percent: Boolean) {
+    /** Bottom sliders always take percentages. Other bottom buttons use pixels in aligned groups. */
+    private fun put(g: BubbleSubButtons.Group, x: Float, y: Float, w: Float, h: Float, bottom: Boolean) {
         val of = shown(g)
-        val share = of.count { it.width != null && !it.inlineSlider }
-        val own = { b: BubbleSubButtons.Button -> basis(b, if (percent) w else null, if (g.column) 0 else share) }
+        val share = if (g.column) 0 else g.buttons.count { it.width != null }
+        val own = { b: BubbleSubButtons.Button ->
+            val percent = bottom && (b.inlineSlider || g.lane == BubbleSubButtons.Lane.FILL)
+            basis(b, if (percent) w else null, share)
+        }
         if (g.column) {
             var at = y
             for (b in of) {

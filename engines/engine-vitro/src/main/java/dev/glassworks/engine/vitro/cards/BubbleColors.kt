@@ -220,7 +220,8 @@ internal class BubbleColors private constructor(
 
     /** What a slider button's sub-buttons step away from: its fill (`updateBackground`), the accent color under a light's gradient. */
     fun behindOnSlider(s: EntityState?, card: JSONObject): Int =
-        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") accent(false) else sliderFill(s, card).first
+        if (s != null && isStateOn(s) && (card.truthyText("light_slider_type") ?: "brightness") != "brightness") page.accent(false)
+        else page.sliderFill(s, card).first
 
     /** A sub-button's corners: `--bubble-sub-button-border-radius`, `--bubble-border-radius`, else round. */
     fun subButtonRadius(): Float = px("bubble-sub-button-border-radius") ?: px("bubble-border-radius") ?: 18f
@@ -269,7 +270,8 @@ internal class BubbleColors private constructor(
     fun subSliderFill(s: EntityState?, raw: JSONObject, behind: Int?, lightHost: Boolean): Pair<Int, Float> {
         val light = s?.domain == "light" && !raw.optBoolean("use_accent_color")
         if (s == null || !isStateOn(s)) return if (lightHost) (paint("bubble-light-color") ?: rgb(225, 225, 210)) to 0.7f else accent(false) to 1f
-        val color = surface(s, raw, raw, ownEntity = true, behind)
+        // getSurfaceStep compares the two page colors. CSS filters the actual (possibly local) fill.
+        val color = surface(s, raw, raw, ownEntity = true, behind, slider = true)
         // .is-light .bubble-range-fill follows the parent. The more specific sub-slider light rule wins over it.
         return color to if (lightHost && !light) 0.7f else 1f
     }
@@ -279,7 +281,7 @@ internal class BubbleColors private constructor(
     private fun plainBackground(): Int =
         paint("bubble-icon-background-color", "bubble-secondary-background-color", "card-background-color") ?: ctx.theme.plainCardColor
 
-    private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?): Int {
+    private fun surface(s: EntityState, raw: JSONObject, card: JSONObject, ownEntity: Boolean, behind: Int?, slider: Boolean = false): Int {
         val light = s.domain == "light" && raw.optBoolean("light_background", true) && !card.optBoolean("use_accent_color", false)
         // `getIconColor` gives the card's own temperature or number no color but the theme's for icons, else the accent paints.
         val number = ownEntity && isPlain(s)
@@ -288,7 +290,8 @@ internal class BubbleColors private constructor(
         val painted = if (light) step(base, if (textLight) 0.84 else 1.16) else base
         val blends = painted != NONE && behind != null && abs(r(painted) - r(behind)) + abs(g(painted) - g(behind)) + abs(b(painted) - b(behind)) <= 15
         // The accent color that needs no step stays a `var()`, which the card's own then answers.
-        return if (blends) adjust(painted, if (textLight) 0.92 else 1.08) else if (light) painted else iconVariable().takeIf { number } ?: accent(false)
+        val fill = if (light) painted else iconVariable().takeIf { number } ?: accent(false)
+        return if (blends) adjust(if (slider) fill else painted, if (textLight) 0.92 else 1.08) else fill
     }
 
     /** `getSurfaceIconTone` and `setToneClasses`: the theme's text color, or the other tone where that reads better by contrast. */

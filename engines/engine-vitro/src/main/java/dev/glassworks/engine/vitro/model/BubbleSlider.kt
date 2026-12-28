@@ -127,6 +127,14 @@ internal class BubbleSlider(private val raw: JSONObject, private val entity: Str
     /** One service call: what it sends beside the entity. */
     class Call(val domain: String, val service: String, val data: JSONObject)
 
+    /** A mode change can narrow the thermostat's range while turn_on is pending. */
+    fun acceptsTemperature(s: EntityState, target: Call): Boolean {
+        val temperature = target.data.getDouble("temperature")
+        return temperature in min(s)..max(s) &&
+            temperature >= (s.number("min_temp") ?: Double.NEGATIVE_INFINITY) &&
+            temperature <= (s.number("max_temp") ?: Double.POSITIVE_INFINITY)
+    }
+
     /** `updateEntity`: the calls that take the entity to [percentage]. A climate that is off is turned on first. */
     fun calls(s: EntityState, percentage: Double, on: Boolean): List<Call> {
         val low = min(s); val high = max(s)
