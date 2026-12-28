@@ -696,7 +696,8 @@ internal class HaBootstrapMetadata(
     private fun ensureStrings(revalidate: Boolean = false) {
         val o = origin ?: return
         val language = HaLocale.current.language
-        HaFrontend.ensure(requester, o, language, revalidate) {
+        val readEpoch = resources.currentStartPageEpoch()
+        HaFrontend.ensure(requester, o, language, revalidate, readEpoch) {
             if (closed.get()) return@ensure
             if (HaLocale.current.language != language) languageChanged()
             localeChanged()

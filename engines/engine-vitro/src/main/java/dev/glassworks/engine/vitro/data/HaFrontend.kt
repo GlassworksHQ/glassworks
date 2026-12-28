@@ -76,8 +76,8 @@ object HaFrontend {
      */
     private var owner: Any? = null
 
-    /** Notified with verified start-page extra module URLs, or null when `/` failed or wasn't HA's start page. */
-    private var extraModulesListener: ((List<String>?) -> Unit)? = null
+    /** Notified with verified start-page extra module URLs and the caller's read epoch, or null on failure/non-HA page. */
+    private var extraModulesListener: ((List<String>?, Long) -> Unit)? = null
 
     /**
      * What [HaText] holds now as this object put it there: the strings' source ([Loaded.source] with its origin and
@@ -101,7 +101,7 @@ object HaFrontend {
      * [requester] is the client now, for HA at [origin]: only its requests install strings from here on. Strings
      * another HA served are dropped (the built-in words serve until this one's are read or found in the cache).
      */
-    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>?) -> Unit)? = null) {
+    fun claim(requester: Any, origin: String, onExtraModules: ((List<String>?, Long) -> Unit)? = null) {
         synchronized(lock) {
             owner = requester
             extraModulesListener = onExtraModules
@@ -124,7 +124,14 @@ object HaFrontend {
      * [revalidate] (a reconnect: HA may have been upgraded) has HA's index read again; an unchanged frontend reuses
      * its cached files.
      */
-    fun ensure(requester: Any, origin: String, language: String, revalidate: Boolean = false, done: () -> Unit) {
+    fun ensure(
+        requester: Any,
+        origin: String,
+        language: String,
+        revalidate: Boolean = false,
+        readEpoch: Long = 0L,
+        done: () -> Unit,
+    ) {
         val key = origin to language
         val mine = synchronized(lock) {
             if (owner !== requester) return
@@ -142,7 +149,7 @@ object HaFrontend {
                 (owner !== requester || latest != key).also { if (it && wanted == key && wantedRead == mine) wanted = null }
             }
             if (stale) return@execute
-            val r = runCatching { read(requester, origin, language) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
+            val r = runCatching { read(requester, origin, language, readEpoch) }.getOrNull() ?: runCatching { readCached(origin, language) }.getOrNull()
             synchronized(lock) { if (wanted == key && wantedRead == mine) wanted = null }
             if (r != null && install(requester, key, r)) done()
         }
@@ -223,32 +230,32 @@ object HaFrontend {
 
     /** Fetches and installs [language]'s strings from HA; false when HA's files can't be read. Blocking (tests). */
     internal fun load(origin: String, language: String): Boolean =
-        read(null, origin, language)?.also { apply(it.meta, language, it.strings) } != null
+        read(null, origin, language, 0L)?.also { apply(it.meta, language, it.strings) } != null
 
     /** Installs [language]'s strings from the cache of the frontend [origin] served last; false without one (tests). */
     internal fun loadCached(origin: String, language: String): Boolean =
         readCached(origin, language)?.also { apply(it.meta, language, it.strings) } != null
 
-    private fun notifyExtraModules(requester: Any?, urls: List<String>?) {
+    private fun notifyExtraModules(requester: Any?, urls: List<String>?, readEpoch: Long) {
         if (requester == null) return
         val onExtra = synchronized(lock) { if (owner === requester) extraModulesListener else null }
-        if (onExtra != null) runCatching { onExtra(urls) }
+        if (onExtra != null) runCatching { onExtra(urls, readEpoch) }
     }
 
     /** Reads [language]'s strings from HA (the cache standing in for files it has); null when HA can't be read. */
-    private fun read(requester: Any?, origin: String, language: String): Loaded? {
+    private fun read(requester: Any?, origin: String, language: String, readEpoch: Long): Loaded? {
         val index = fetch("$origin/")?.toString(Charsets.UTF_8)
         if (index == null) {
-            notifyExtraModules(requester, null)
+            notifyExtraModules(requester, null, readEpoch)
             return null
         }
         val app = HaStartPage.appHash(index)
         if (app == null) {
             // Not HA's start page (e.g. a reverse proxy's 200 login page): never wipe known modules or load its scripts.
-            notifyExtraModules(requester, null)
+            notifyExtraModules(requester, null, readEpoch)
             return null
         }
-        notifyExtraModules(requester, HaStartPage.extraModules(index, origin))
+        notifyExtraModules(requester, HaStartPage.extraModules(index, origin), readEpoch)
         val meta = cached("meta-$app.json") ?: run {
             val js = fetch("$origin/frontend_latest/app.$app.js")?.toString(Charsets.UTF_8) ?: return null
             val m = metadataOf(js) ?: return null

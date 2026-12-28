@@ -51,11 +51,15 @@ internal class HaResources(
     private var extraModules: List<String> = emptyList()
     private var liveExtraConfirmed = false
     private var haState = HaState.UNKNOWN
+    /** Raised on every connection reset and on transition to RUNNING so earlier in-flight `/` reads cannot drop or confirm. */
+    private var startPageEpoch = 0L
     private var startPageReadOnConn = false
     private var startPageReadWhileStarting = false
     private var startPageFailed = false
     private var indexRetryAttempt = 0
-    private var pendingRunningIndex: List<String>? = null
+    /** Verified `/` list from an UNKNOWN-state read at [unknownIndexEpoch], applied once RUNNING arrives. */
+    private var unknownIndex: List<String>? = null
+    private var unknownIndexEpoch = -1L
     private var lastDelivered: List<LovelaceResource>? = null
     private var lastDeliveredExtra: List<String>? = null
 
@@ -67,16 +71,21 @@ internal class HaResources(
         Thread(r, "vitro-bubble-probe").apply { isDaemon = true }
     }
 
+    /** Epoch stamp captured when a `/` read begins, matched when its answer lands in [onStartPage]. */
+    fun currentStartPageEpoch(): Long = synchronized(lock) { startPageEpoch }
+
     /** Called on each authenticated connection before startup fetches begin; keeps known [extraModules]. */
     fun onConnectionReset() {
         synchronized(lock) {
+            startPageEpoch++
             haState = HaState.UNKNOWN
             liveExtraConfirmed = false
             startPageReadOnConn = false
             startPageReadWhileStarting = false
             startPageFailed = false
             indexRetryAttempt = 0
-            pendingRunningIndex = null
+            unknownIndex = null
+            unknownIndexEpoch = -1L
         }
     }
 
@@ -124,43 +133,50 @@ internal class HaResources(
     }
 
     /**
-     * Core config answer from `get_config` / `core_config_updated`. Returns true when `/` should be
-     * re-read (HA just reached `RUNNING` after starting, or an earlier `/` read failed on this connection).
+     * Core config answer from `get_config` / `core_config_updated`. Only an explicit `"RUNNING"`
+     * state counts as running; `null` (refused/failed `get_config`) and other states (`""`,
+     * `"STOPPING"`, `"FINAL_WRITE"`) change nothing. Returns true when `/` should be re-read.
      */
     fun onCoreConfig(config: JSONObject?): Boolean {
         if (closed.get()) return false
         val state = config?.optString("state", "").orEmpty()
-        val starting = state == "NOT_RUNNING" || state == "STARTING"
         var shouldRevalidate = false
         val pending = synchronized(lock) {
-            if (starting) {
-                haState = HaState.STARTING
-                if (startPageReadOnConn || pendingRunningIndex != null) {
-                    startPageReadWhileStarting = true
-                    pendingRunningIndex = null
-                }
-                null
-            } else {
-                val prev = haState
-                haState = HaState.RUNNING
-                if (prev == HaState.STARTING || startPageReadWhileStarting || startPageFailed) {
-                    startPageReadWhileStarting = false
-                    startPageFailed = false
-                    pendingRunningIndex = null
-                    shouldRevalidate = true
-                    null
-                } else if (pendingRunningIndex != null) {
-                    val deferred = pendingRunningIndex!!
-                    pendingRunningIndex = null
-                    liveExtraConfirmed = true
-                    val next = stabilizeOrder(deferred, extraModules, origin)
-                    extraModules = next
-                    val lovelace = lovelaceResources
-                    if (lovelace != null && transport.isAuthenticated) planDeliveryLocked(next, lovelace) else null
-                } else {
-                    if (startPageReadOnConn) liveExtraConfirmed = true
+            when (state) {
+                "NOT_RUNNING", "STARTING" -> {
+                    haState = HaState.STARTING
+                    unknownIndex = null
+                    unknownIndexEpoch = -1L
+                    if (startPageReadOnConn) startPageReadWhileStarting = true
                     null
                 }
+                "RUNNING" -> {
+                    val prev = haState
+                    haState = HaState.RUNNING
+                    if (prev == HaState.STARTING || startPageReadWhileStarting || startPageFailed) {
+                        // Invalidate any `/` read started before HA reached RUNNING so its late answer cannot drop or confirm.
+                        startPageEpoch++
+                        startPageReadWhileStarting = false
+                        startPageFailed = false
+                        unknownIndex = null
+                        unknownIndexEpoch = -1L
+                        shouldRevalidate = true
+                        null
+                    } else if (unknownIndex != null && unknownIndexEpoch == startPageEpoch) {
+                        val deferred = unknownIndex!!
+                        unknownIndex = null
+                        unknownIndexEpoch = -1L
+                        liveExtraConfirmed = true
+                        val next = stabilizeOrder(deferred, extraModules, origin)
+                        extraModules = next
+                        val lovelace = lovelaceResources
+                        if (lovelace != null && transport.isAuthenticated) planDeliveryLocked(next, lovelace) else null
+                    } else {
+                        if (startPageReadOnConn) liveExtraConfirmed = true
+                        null
+                    }
+                }
+                else -> null
             }
         }
         if (pending != null) deliverResources(pending.first, pending.second, pending.third)
@@ -170,11 +186,14 @@ internal class HaResources(
     /**
      * Start page `/` result from [HaFrontend]: non-null when verified as HA's start page (matching
      * `appHash` on HA's own origin), null on network/HTTP error, non-HA 200 page, or cross-origin redirect.
+     * [readEpoch] is the [currentStartPageEpoch] captured when the read began; an answer from an older
+     * epoch may only add modules and never drop known modules or confirm.
      */
-    fun onStartPage(urls: List<String>?) {
+    fun onStartPage(urls: List<String>?, readEpoch: Long) {
         if (closed.get()) return
         if (urls == null) {
             val retryDelayMs = synchronized(lock) {
+                if (readEpoch != startPageEpoch) return
                 startPageFailed = true
                 if (haState == HaState.RUNNING && indexRetryAttempt < INDEX_RETRY_MS.size) {
                     INDEX_RETRY_MS[indexRetryAttempt++]
@@ -182,9 +201,10 @@ internal class HaResources(
             }
             if (retryDelayMs != null) {
                 val gen = transport.generation
+                val expectedEpoch = readEpoch
                 transport.schedule(retryDelayMs) {
                     if (!closed.get() && gen == transport.generation && transport.isAuthenticated) {
-                        val stillFailed = synchronized(lock) { startPageFailed }
+                        val stillFailed = synchronized(lock) { startPageFailed && startPageEpoch == expectedEpoch }
                         if (stillFailed) onRetryIndex()
                     }
                 }
@@ -192,31 +212,42 @@ internal class HaResources(
             return
         }
         val pending = synchronized(lock) {
-            startPageReadOnConn = true
-            startPageFailed = false
-            indexRetryAttempt = 0
-            val next = when (haState) {
-                HaState.RUNNING -> {
-                    liveExtraConfirmed = true
-                    pendingRunningIndex = null
-                    stabilizeOrder(urls, extraModules, origin)
+            if (readEpoch != startPageEpoch) {
+                // Started before connection reset or before HA reached RUNNING: add-only, never drop or confirm.
+                val next = unionPreservingOrder(extraModules, urls, origin)
+                extraModules = next
+                val lovelace = lovelaceResources ?: return
+                if (!transport.isAuthenticated) return
+                planDeliveryLocked(next, lovelace) ?: return
+            } else {
+                startPageReadOnConn = true
+                startPageFailed = false
+                indexRetryAttempt = 0
+                val next = when (haState) {
+                    HaState.RUNNING -> {
+                        liveExtraConfirmed = true
+                        unknownIndex = null
+                        unknownIndexEpoch = -1L
+                        stabilizeOrder(urls, extraModules, origin)
+                    }
+                    HaState.STARTING -> {
+                        startPageReadWhileStarting = true
+                        unknownIndex = null
+                        unknownIndexEpoch = -1L
+                        unionPreservingOrder(extraModules, urls, origin)
+                    }
+                    HaState.UNKNOWN -> {
+                        // Always remember the verified list so a warm seed added before RUNNING is dropped once RUNNING confirms.
+                        unknownIndex = urls
+                        unknownIndexEpoch = readEpoch
+                        unionPreservingOrder(extraModules, urls, origin)
+                    }
                 }
-                HaState.STARTING -> {
-                    startPageReadWhileStarting = true
-                    pendingRunningIndex = null
-                    unionPreservingOrder(extraModules, urls, origin)
-                }
-                HaState.UNKNOWN -> {
-                    val union = unionPreservingOrder(extraModules, urls, origin)
-                    val stabilized = stabilizeOrder(urls, extraModules, origin)
-                    pendingRunningIndex = if (stabilized.size < union.size) urls else null
-                    union
-                }
+                extraModules = next
+                val lovelace = lovelaceResources ?: return
+                if (!transport.isAuthenticated) return
+                planDeliveryLocked(next, lovelace) ?: return
             }
-            extraModules = next
-            val lovelace = lovelaceResources ?: return
-            if (!transport.isAuthenticated) return
-            planDeliveryLocked(next, lovelace) ?: return
         }
         deliverResources(pending.first, pending.second, pending.third)
     }
@@ -289,20 +320,25 @@ internal class HaResources(
             if (delivering) return
             delivering = true
         }
-        while (true) {
-            val next = synchronized(lock) {
-                val item = pendingDelivery
-                pendingDelivery = null
-                if (item == null || closed.get()) {
-                    delivering = false
-                    null
-                } else {
-                    item
+        try {
+            while (true) {
+                val next = synchronized(lock) {
+                    val item = pendingDelivery
+                    pendingDelivery = null
+                    if (item == null || closed.get()) {
+                        delivering = false
+                        null
+                    } else {
+                        item
+                    }
+                } ?: return
+                if (next.first == deliveryRevision.get() && !closed.get()) {
+                    listener.onResources(next.second)
                 }
-            } ?: return
-            if (next.first == deliveryRevision.get() && !closed.get()) {
-                listener.onResources(next.second)
             }
+        } catch (t: Throwable) {
+            synchronized(lock) { delivering = false }
+            throw t
         }
     }
 

@@ -279,11 +279,11 @@ internal class DisplayRequests(
 
     /** The burst whose last event was [event] is over: its components' words, in one request of each category. */
     private fun componentsLoaded(gen: Int, event: Int) {
-        val (settled, names) = synchronized(lock) {
+        val names = synchronized(lock) {
             if (event != loadedEvents || gen != transport.generation) return
-            true to (if (allWordsGen == gen) loaded.toList().also { loaded.clear() } else emptyList())
+            if (allWordsGen == gen) loaded.toList().also { loaded.clear() } else emptyList()
         }
-        if (settled) onComponentsSettled()
+        onComponentsSettled()
         if (names.isEmpty()) return
         // Asked again even if Vitro has them: an answer before the component loaded had none of its words.
         ask(gen, "frontend/get_translations", "entity_component", names) { HaDisplay.applyTranslations(it, true, names) }

@@ -301,7 +301,8 @@ class ExtraModulesTest {
         assertEquals(mergedCold.toList(), warmDelivered.single())
         warmClient.close()
 
-        // 3. Module removed in HA: next live `/` clears it from delivered resources and from WarmDashboardCache.
+        // 3. Module removed in HA: next live `/` on a RUNNING HA clears it from delivered resources and WarmDashboardCache.
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"RUNNING","unit_system":{"temperature":"°C"}}""")
         HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") pageWithoutMod.toByteArray() else null }
         val removedDelivered = CopyOnWriteArrayList<List<LovelaceResource>>()
         val removedClient = HaDashboardClient(
@@ -987,6 +988,193 @@ class ExtraModulesTest {
             pool.shutdownNow()
             client.close()
         }
+    }
+
+    @Test
+    fun startPageReadStartedWhileStartingAndAnsweringAfterRunningNeverDropsKnownModules() {
+        val keptMod = "/acme_integration/kept.js"
+        val newMod = "/acme_integration/new.js"
+        val firstFetchEntered = CountDownLatch(1)
+        val releaseFirstFetch = CountDownLatch(1)
+        val fetchCount = AtomicInteger(0)
+
+        // First `/` read starts while HA is STARTING and is held open until after HA transitions to RUNNING.
+        // Its stale response omits keptMod; the queued post-RUNNING re-read returns [keptMod, newMod].
+        HaFrontend.fetch = { url ->
+            if (url == "${FakeHaServer.BASE}/") {
+                val n = fetchCount.incrementAndGet()
+                if (n == 1) {
+                    firstFetchEntered.countDown()
+                    releaseFirstFetch.await(5, TimeUnit.SECONDS)
+                    startPage20261125(emptyList()).toByteArray()
+                } else {
+                    startPage20261125(listOf(keptMod, newMod)).toByteArray()
+                }
+            } else null
+        }
+
+        val server = FakeHaServer().also { servers += it }
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"STARTING","unit_system":{"temperature":"°C"}}""")
+        server.resources = JSONArray()
+        val delivered = CopyOnWriteArrayList<List<String>>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources.map { it.url }
+                }
+            },
+        ).also { clients += it }
+
+        client.seedExtraModules(listOf(keptMod))
+        client.start(null)
+        assertTrue("first / read entered while STARTING", firstFetchEntered.await(5, TimeUnit.SECONDS))
+        awaitCondition("initial delivery with keptMod") { delivered.isNotEmpty() }
+        awaitCondition("core_config_updated subscribed") { server.eventSubscriptionId("core_config_updated") != null }
+
+        // Transition HA to RUNNING while the first `/` read is still in flight; a fresh `/` read is queued behind it.
+        val runningConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"RUNNING","unit_system":{"temperature":"°C"}}""")
+        server.haConfig = runningConfig
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("client received RUNNING core config") { client.haConfig?.optString("state") == "RUNNING" }
+
+        // Release the stale in-flight read (missing keptMod); keptMod must NEVER drop before the post-RUNNING read lands.
+        releaseFirstFetch.countDown()
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("post-RUNNING re-read delivered both modules") {
+            delivered.lastOrNull() == listOf(keptMod, newMod)
+        }
+        assertTrue("known module must never disappear from any delivered list: $delivered", delivered.all { keptMod in it })
+        assertTrue("re-read ran after RUNNING", fetchCount.get() >= 2)
+        client.close()
+    }
+
+    @Test
+    fun nullOrNonRunningCoreConfigDoesNotConfirmOrDropKnownModules() {
+        val keptMod = "/acme_integration/kept.js"
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") startPage20261125(emptyList()).toByteArray() else null }
+
+        fun verifyDoesNotDrop(label: String, configure: (FakeHaServer) -> Unit) {
+            HaFrontend.reset()
+            val server = FakeHaServer().also { servers += it }
+            server.resources = JSONArray()
+            configure(server)
+            val delivered = CopyOnWriteArrayList<List<String>>()
+            val client = HaDashboardClient(
+                haBase = FakeHaServer.BASE,
+                tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+                store = EntityStore(),
+                connect = server::connect,
+                listener = object : HaDashboardClient.Listener {
+                    override fun onResources(resources: List<LovelaceResource>) {
+                        delivered += resources.map { it.url }
+                    }
+                },
+            ).also { clients += it }
+            client.seedExtraModules(listOf(keptMod))
+            client.start(null)
+            awaitCondition("$label initial delivery") { delivered.isNotEmpty() }
+            assertTrue(HaFrontend.awaitIdle())
+            assertEquals("$label must never drop known modules", listOf(keptMod), delivered.last())
+            assertEquals("$label must not trigger a drop rebuild", 1, delivered.size)
+            client.close()
+        }
+
+        verifyDoesNotDrop("get_config failed (null)") { it.failGetConfig = true }
+        verifyDoesNotDrop("empty state") {
+            it.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":""}""")
+        }
+        verifyDoesNotDrop("STOPPING state") {
+            it.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"STOPPING"}""")
+        }
+        verifyDoesNotDrop("FINAL_WRITE state") {
+            it.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"FINAL_WRITE"}""")
+        }
+    }
+
+    @Test
+    fun throwingListenerInEmitOrderedResetsDeliveringSoLaterDeliveriesStillRun() {
+        val mod1 = "/acme/throw-first.js"
+        val mod2 = "/acme/after-throw.js"
+        val threw = AtomicBoolean(false)
+        val delivered = CopyOnWriteArrayList<List<String>>()
+        val server = FakeHaServer().also { servers += it }
+        server.resources = JSONArray("""[{"url": "/local/base.js", "type": "module"}]""")
+        HaFrontend.fetch = { null }
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    val urls = resources.map { it.url }
+                    if (mod1 in urls && threw.compareAndSet(false, true)) {
+                        throw IllegalStateException("listener boom")
+                    }
+                    delivered += urls
+                }
+            },
+        ).also { clients += it }
+        client.start(null)
+        awaitCondition("initial base delivery") { delivered.isNotEmpty() }
+
+        var caught: IllegalStateException? = null
+        try {
+            client.seedExtraModules(listOf(mod1))
+        } catch (e: IllegalStateException) {
+            caught = e
+        }
+        assertEquals("listener boom", caught?.message)
+        // A later delivery must still succeed (delivering flag was reset on throw).
+        client.seedExtraModules(listOf(mod1, mod2))
+        assertEquals(listOf(mod1, mod2, "/local/base.js"), delivered.last())
+        client.close()
+    }
+
+    @Test
+    fun unknownStateAlwaysKeepsVerifiedListSoWarmSeedAddedBeforeRunningIsDroppedOnRunning() {
+        val liveMod = "/acme_integration/live.js"
+        val staleWarmMod = "/acme_integration/stale-warm.js"
+        HaFrontend.fetch = { url -> if (url == "${FakeHaServer.BASE}/") startPage20261125(listOf(liveMod)).toByteArray() else null }
+
+        // Start with get_config failing/absent so haState stays UNKNOWN while `/` answers with [liveMod] (nothing known before).
+        val server = FakeHaServer().also { servers += it }
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":""}""")
+        server.resources = JSONArray()
+        val delivered = CopyOnWriteArrayList<List<String>>()
+        val client = HaDashboardClient(
+            haBase = FakeHaServer.BASE,
+            tokenProvider = { _, done -> done(HaToken.Ok(FakeHaServer.TOKEN)) },
+            store = EntityStore(),
+            connect = server::connect,
+            listener = object : HaDashboardClient.Listener {
+                override fun onResources(resources: List<LovelaceResource>) {
+                    delivered += resources.map { it.url }
+                }
+            },
+        ).also { clients += it }
+
+        client.start(null)
+        awaitCondition("UNKNOWN / delivered liveMod") { delivered.lastOrNull() == listOf(liveMod) }
+        assertTrue(HaFrontend.awaitIdle())
+        awaitCondition("core_config_updated subscribed") { server.eventSubscriptionId("core_config_updated") != null }
+
+        // Warm seed arrives after UNKNOWN `/` and adds staleWarmMod -> union is [liveMod, staleWarmMod].
+        client.seedExtraModules(listOf(liveMod, staleWarmMod))
+        assertEquals(listOf(liveMod, staleWarmMod), delivered.last())
+
+        // Now HA reports RUNNING -> remembered UNKNOWN verified list [liveMod] confirms and drops staleWarmMod.
+        server.haConfig = JSONObject("""{"location_name":"Test Home","time_zone":"UTC","state":"RUNNING"}""")
+        server.pushEvent(server.eventSubscriptionId("core_config_updated")!!, JSONObject().put("event_type", "core_config_updated"))
+        awaitCondition("RUNNING drops staleWarmMod using verified UNKNOWN list") {
+            delivered.lastOrNull() == listOf(liveMod)
+        }
+        assertEquals(listOf(liveMod), delivered.last())
+        client.close()
     }
 
     companion object {
