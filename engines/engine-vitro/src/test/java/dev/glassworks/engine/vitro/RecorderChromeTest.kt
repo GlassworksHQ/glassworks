@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.HaText
+import dev.glassworks.engine.vitro.panels.HistoryPanelView
 import dev.glassworks.engine.vitro.panels.HistoryQuery
 import dev.glassworks.engine.vitro.panels.LogbookPanelView
 import dev.glassworks.engine.vitro.panels.RecorderFilterView
@@ -98,6 +99,25 @@ class RecorderChromeTest {
         return (0 until label.lineCount).map {
             box.top + label.baseline + label.layout.getLineBaseline(it) - label.layout.getLineBaseline(0)
         }
+    }
+
+    @Test fun activityKeepsTheToolbarWhenTheTitleSizeIsZero() = checkHiddenTitle("/logbook")
+
+    @Test fun historyKeepsTheToolbarWhenTheTitleSizeIsZero() = checkHiddenTitle("/history")
+
+    private fun checkHiddenTitle(path: String) {
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = mapOf("ha-font-size-xl" to "0px")))
+        val query = HistoryQuery.of(path, 1700000000000L)
+        val root = if (query.isLogbook) LogbookPanelView(ctx, query, {}, {}, {}, true)
+            else HistoryPanelView(ctx, query, {}, {}, {}, true)
+        root.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1620, 1080)
+        val header = root.getChildAt(0)
+        val title = descendants(header).filterIsInstance<TextView>().single()
+        assertEquals(0f, title.textSize, 0f)
+        assertEquals(84, header.height)
+        assertEquals(84, title.layout.height)
     }
 
     @Test fun recorderSizesKeepTheHeaderAndChipsFixedInHeight() {
