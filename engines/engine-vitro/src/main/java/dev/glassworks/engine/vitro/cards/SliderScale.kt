@@ -64,6 +64,9 @@ internal class SliderScale(
     /** [value] within the range. */
     fun bounded(value: Double): Double = value.coerceIn(min, maxOf(min, max))
 
+    /** The same snapping as a drop, before rounding for display (notably a fan's fractional speeds). */
+    fun dragText(fraction: Float): String = text(min + fraction * (max - min))
+
     /** `aria-valuetext`: the value on its step (`steppedValue`: a multiple of it, wherever the range starts) with its unit, or HA's "Unknown" for none. */
     fun text(value: Double?): String {
         if (value == null) return HaText.ui("state.default.unknown")

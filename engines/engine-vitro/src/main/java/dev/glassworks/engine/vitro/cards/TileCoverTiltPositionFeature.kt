@@ -19,6 +19,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.ui.AdjustableAccess
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -175,6 +176,7 @@ internal class CoverTiltPositionSlider(
         ctx.dp,
         slide = { x ->
             shownPosition = xToPosition(x, width.toFloat())
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(shownPosition, "%"), SliderBubble.Track.CURSOR)
             invalidate()
         },
         drop = { x ->

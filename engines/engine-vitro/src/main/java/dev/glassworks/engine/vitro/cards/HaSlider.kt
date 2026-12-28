@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
+import dev.glassworks.engine.vitro.data.HaFormat
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.CssColumn
 import dev.glassworks.engine.vitro.ui.DragControl
@@ -334,6 +335,10 @@ internal class HaHorizontalSliderView(
         this, ctx.dp,
         slide = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            if (haGeometry) {
+                val text = scale?.dragText(value) ?: HaFormat.formatNumberWithUnit((value * 100f).roundToInt(), "%")
+                showValue(ctx, x, text, if (showHandle) SliderBubble.Track.START_HANDLE else SliderBubble.Track.START)
+            }
             onSliding?.invoke(shown(fraction))
         },
         drop = { x ->
@@ -350,6 +355,7 @@ internal class HaHorizontalSliderView(
         tapMs = { if (mushroom) SliderTouch.TAP_MS else Long.MAX_VALUE },
     )
     private val dragging: Boolean get() = touch.sliding
+    internal val bubble: SliderBubble? get() = touch.bubble
 
     @android.annotation.SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -627,7 +633,10 @@ internal class HaColorTempBarView(
 
     private val touch = SliderTouch(
         this, ctx.dp,
-        slide = ::dragTo,
+        slide = { x ->
+            dragTo(x)
+            showValue(ctx, x, HaFormat.formatNumberWithUnit(kelvinAt(fraction), "K"), SliderBubble.Track.CURSOR)
+        },
         drop = { x ->
             dragTo(x)
             onCommit(kelvinAt(fraction))
