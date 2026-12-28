@@ -33,12 +33,15 @@ object HomeReach {
     }
 
     /** The address that's for the home's own network, and the one for everywhere else. A plain http one that nobody typed as such is never for outside, whatever its name looks like. */
-    fun inside(home: Home): String? = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) }
+    fun inside(home: Home, base: String? = null): String? {
+        val url = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) } ?: return null
+        return if (url == home.base) base ?: url else url
+    }
     fun outside(home: Home, net: HomeNetwork): String? = home.away?.takeIf { ready(home, it) && open(home, it) && (!needsVpn(home, it) || carried(it, net)) }
 
     /** [base]: [Home.base] as the app reaches it now ([Homes.reach]). [silent]: nobody answered on this connection at the inside one (true) or the outside one (false). */
     fun way(home: Home, base: String?, net: HomeNetwork, silent: Boolean? = null): Way {
-        val inside = inside(home)?.let { Way.At(if (it == home.base) base ?: it else it, home = true) }
+        val inside = inside(home, base)?.let { Way.At(it, home = true) }
         val outside = outside(home, net)?.let { Way.At(if (it == home.base) base ?: it else it, home = false) }
         val may = inside != null && mayCarry(home, inside.url, net)
         return when {

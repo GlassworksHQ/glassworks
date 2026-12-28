@@ -701,7 +701,10 @@ object HaAuth {
         val h = homes.current ?: return
         val here = h.id to net.which
         val inside = h.atHome?.takeIf { it.startsWith("http://") } ?: return
-        if (!net.local || net.portal || lookedOn == here || HomeReach.sure(h, HomeReach.seen(h, net)) && HomeReach.inside(h) != null || (homes.way(h) as? HomeReach.Way.At)?.home != false) return
+        if (!net.local || net.portal || lookedOn == here) return
+        val reached = HomeReach.inside(h, homes.reach(h))
+        if (reached != null && HomeReach.sure(h, HomeReach.seen(h, net), reached)) return
+        if ((homes.way(h) as? HomeReach.Way.At)?.home != false) return
         val auth = homes.signInNow(h) ?: return
         lookedOn = here
         if (HomeReach.looks(h, HomeReach.seen(h, net))) return accessToken(force = false, h.id) { a ->
@@ -1113,7 +1116,14 @@ object HaAuth {
             }
             dev.glassworks.OpeningTime.mark("refreshed")
             if (refresh == null) {
-                done(if (stillHome(home)) Access.Failed("not_at_home", signedOut = false, signIn = epoch) else ANOTHER_HOME)
+                val failure = synchronized(homeLock) {
+                    when {
+                        !stillHome(home) -> ANOTHER_HOME
+                        cache.generation() != epoch -> Access.Failed("sign_in_changed", signedOut = false, signIn = epoch)
+                        else -> Access.Failed("not_at_home", signedOut = false, signIn = epoch)
+                    }
+                }
+                done(failure)
                 return@onAuthThread
             }
             val issuer = refresh.at
@@ -1228,7 +1238,7 @@ object HaAuth {
      */
     internal fun addressKept(home: String, url: String) {
         val net = HomeNetwork.now(app ?: return)
-        if (answered == Triple(home, url, net.which) && prefs.homes?.get(home)?.let { val seen = HomeReach.seen(it, net); HomeReach.looks(it, seen) || HomeReach.sure(it, seen) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
+        if (answered == Triple(home, url, net.which) && prefs.homes?.get(home)?.let { val seen = HomeReach.seen(it, net); HomeReach.looks(it, seen) || HomeReach.sure(it, seen, url) } == true) learnt(home, url, net) else { lookedOn = null; if (home() == home) lookAround() }
     }
 
     /**

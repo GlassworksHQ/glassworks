@@ -1260,7 +1260,10 @@ class HomesSignInTest {
         assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask().get())
         assertEquals(listOf("$secure/auth/token"), posts.toList())
         assertEquals(x.signIn("one"), homes.signIn(a))
-        assertFalse(HaAuth.homeRefused)
+        assertTrue("the recovery question stays available", HaAuth.homeRefused)
+        assertTrue(homes.get(a)!!.other!!.checked)
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
     }
 
     /** As the app does when it comes to the front. */
@@ -1385,8 +1388,26 @@ class HomesSignInTest {
         assertEquals("and here neither does: ${x.asked}", 0, askBoth())
     }
 
+    @Test fun aLoginThatStartedOnAnotherNetworkCannotTradeItsCodeEvenOverHttps() {
+        val a = homes.add(secure, "manual")!!.id
+        assertTrue(HaAuth.openHome(a))
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        val login = page.loginPage()!!
+        val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+        net = away
+        assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=made-up&state=${OAuth.enc(state)}"))
+        until("the new login page") { "failed" in host.said }
+        assertTrue(posts.isEmpty())
+        assertNull(homes.signIn(a))
+    }
+
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
+    @Config(shadows = [TestHomeNetwork::class])
     @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
+        val approved = home.copy(active = ShadowNetwork.newInstance(7))
+        net = approved
+        HaAuth.http = UrlConnectionPoster()
         val a = homes.add(x.base, "manual")!!.id
         assertTrue(HaAuth.openHome(a))
         val posted = LinkedBlockingQueue<() -> Unit>()
@@ -1407,11 +1428,12 @@ class HomesSignInTest {
         assertTrue(failed.await(10, TimeUnit.SECONDS))
         assertFalse("${x.asked}", x.asked.any { "code=" in it })
         assertNull(homes.signIn(a))
-        net = home
+        net = approved
         back()
         posted.poll(10, TimeUnit.SECONDS)!!()
         until("signed in") { homes.signIn(a) != null }
         finished("panel-signin")
+        assertEquals(1, shadowOf(approved.active!!).boundSocketCount())
         assertEquals("and that's the home's network", listOf("home"), homes.get(a)!!.networks)
         assertEquals(home.which, homes.get(a)!!.sure)
     }

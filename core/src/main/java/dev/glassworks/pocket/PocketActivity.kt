@@ -534,7 +534,7 @@ class PocketActivity : Activity() {
             if (!HomeNear.holds(p, net, now)) homes.pick(null)
             else { if (net.local && net.look == p.look && net.which != p.which) homes.pick(p.copy(which = net.which, seen = now)); return null }
         }
-        return HomeNear.here(homes.signedIn, homes.current, net, announced.second.takeIf { announced.first == net.which }.orEmpty())
+        return HomeNear.here(homes.signedIn, homes.current, net, announced.second.takeIf { announced.first == net.which }.orEmpty(), homes::reach)
     }
 
     /** The network at the last look. */
@@ -651,7 +651,7 @@ class PocketActivity : Activity() {
                 id in home.ids || net.stranger -> Unit
                 // Another house's, with the same address.
                 home.ids.isNotEmpty() -> { HomeReach.anotherHere(homes, home, net); if (open) { leaveNetwork(); networkChanged() } }
-                open && pageShown && HomeReach.sure(home, net) -> homes.change(home.id) { it.copy(haId = id) }
+                open && pageShown && HomeReach.sure(home, net, HomeReach.inside(home, homes.reach(home))) -> homes.change(home.id) { it.copy(haId = id) }
                 else -> Unit
             }
         }
