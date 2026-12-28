@@ -554,6 +554,24 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun calcNestingIsBoundedEvenForLosingDeclarations() {
+        fun nested(n: Int) = "calc(".repeat(n) + "8px" + ")".repeat(n)
+        assertEquals(8f, MdCascade.length(nested(8), 16f, 200f))
+        assertNull(MdCascade.length(nested(96), 16f, 200f))
+        assertNull(MdCascade.length("calc(" + "(".repeat(4096) + "1px" + ")".repeat(4097), 16f, 200f))
+        val p = styled("Text", "p { padding: ${nested(4096)}; padding: 7px }").find("p")!!.style!!
+        assertEquals(7f, p.padding[0])
+    }
+
+    @Test
+    fun scientificNotationWorksInTheCascadeAndInCalculations() {
+        val p = styled("Text", "p { padding: 2px; padding: calc(1e2 * 1px) 2E+1px .5e1px 1e-1em }").find("p")!!.style!!
+        assertEquals(listOf(100f, 20f, 5f, 1.4f), p.padding.toList())
+        assertEquals(10f, MdCascade.length("calc(5E+1% * 1e-1)", 16f, 200f))
+        assertNull(MdCascade.length("calc(1e+ * 1px)", 16f, 200f))
+    }
+
+    @Test
     fun calcRejectsUnknownUnitsAndCharactersAnywhere() {
         for (expression in listOf(
             "2vw + 8px", "8px + 2vh", "1ch", "0dvh", "2pxextra", "calc(1rem + 2foo) * 3",
