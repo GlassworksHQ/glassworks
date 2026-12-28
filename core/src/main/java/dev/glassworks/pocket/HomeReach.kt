@@ -33,19 +33,22 @@ object HomeReach {
     }
 
     /** The address that's for the home's own network, and the one for everywhere else. A plain http one that nobody typed as such is never for outside, whatever its name looks like. */
-    fun inside(home: Home): String? = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) }
+    fun inside(home: Home, base: String? = null): String? {
+        val url = home.atHome?.takeIf { ready(home, it) } ?: home.away?.takeIf { ready(home, it) && !open(home, it) } ?: return null
+        return if (url == home.base) base ?: url else url
+    }
     fun outside(home: Home, net: HomeNetwork): String? = home.away?.takeIf { ready(home, it) && open(home, it) && (!needsVpn(home, it) || carried(it, net)) }
 
     /** [base]: [Home.base] as the app reaches it now ([Homes.reach]). [silent]: nobody answered on this connection at the inside one (true) or the outside one (false). */
     fun way(home: Home, base: String?, net: HomeNetwork, silent: Boolean? = null): Way {
-        val inside = inside(home)?.let { Way.At(if (it == home.base) base ?: it else it, home = true) }
+        val inside = inside(home, base)?.let { Way.At(it, home = true) }
         val outside = outside(home, net)?.let { Way.At(if (it == home.base) base ?: it else it, home = false) }
         val may = inside != null && mayCarry(home, inside.url, net)
         return when {
             !net.any -> outside ?: inside ?: Way.Nowhere // nobody answers either way, and nothing goes out
-            net.portal && !sure(home, net) -> Way.Portal
+            net.portal && !sure(home, net, inside?.url) -> Way.Portal
             silent == true && outside != null -> outside
-            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net) || looks(home, net)) -> inside
+            inside != null && may && (silent == false || outside == null || !secure(inside.url) || sure(home, net, inside.url) || looks(home, net)) -> inside
             outside != null -> outside
             else -> Way.Nowhere
         }
@@ -53,15 +56,24 @@ object HomeReach {
 
     /** Whether the sign-in may go to [url] on [net]: asked each time, right before it does. */
     fun mayCarry(home: Home, url: String, net: HomeNetwork): Boolean = when {
-        !net.any || net.portal && !sure(home, net) -> false // a portal at home is a router without internet
+        !net.any || net.portal && !sure(home, net, url) -> false // a portal at home is a router without internet
         FrontendUrls.sameOrigin(url, home.other?.url) && home.other?.checked != true -> false
         secure(url) || FrontendUrls.sameOrigin(url, outside(home, net)) || carried(url, net) -> true
-        sure(home, net) -> true
+        sure(home, net, url) -> true
+        home.vpnHome && net.vpn -> false // neither a familiar Wi-Fi nor an earlier route covers this destination
         else -> outside(home, net) == null && (looks(home, net) || first(home, net))
     }
 
-    /** It's certain that [net] is the home's: made sure on this connection, or a VPN that someone said leads there. */
-    fun sure(home: Home, net: HomeNetwork) = !net.stranger && (net.any && home.sure != null && home.sure == net.which || home.vpnHome && net.vpn)
+    /** The VPN switch is permission for a route to this address. A name alone says nothing about where it will resolve. */
+    fun sure(home: Home, net: HomeNetwork, url: String? = inside(home)): Boolean {
+        if (!net.any || net.stranger) return false
+        if (home.vpnHome && net.vpn) return url != null && net.carries(TypedAddress.shown(url))
+        return home.sure == net.which
+    }
+
+    /** A person can confirm a Wi-Fi, including one recognised only by a signed link. This can't add a VPN route. */
+    internal fun canConfirm(home: Home, net: HomeNetwork) =
+        net.local && !(net.vpn && home.vpnHome) && (home.byLink || !sure(home, seen(home, net)))
 
     /** [net] looks like one the home was reached on before. */
     fun looks(home: Home, net: HomeNetwork) = !net.stranger && net.look != null && net.look in home.networks
@@ -75,18 +87,19 @@ object HomeReach {
         if (home.used) net.local && !net.vpn else net.local || net.vpn
 
     /** [home] would take the next network for its own ([first]). So nothing but a person may open it: not an id that anyone may announce. */
-    internal fun unseen(home: Home) = home.networks.isEmpty() && !home.vpnHome && inside(home) == home.base
+    internal fun unseen(home: Home) = home.networks.isEmpty() && home.sure == null && !home.vpnHome && inside(home) == home.base
 
     /**
      * [home] with [net] as one of its own, and sure of it until the phone is on another one. A VPN with nothing under it to
      * know again only counts until it goes: whether it always leads home is for someone to say ([Home.vpnHome]). Mobile
      * data is nobody's home. But from then on the home is [known], and no Wi-Fi is taken for its own any more.
      */
-    fun learnt(home: Home, net: HomeNetwork): Home = when {
-        !net.any || net.stranger -> home
-        !net.local && !net.vpn -> known(home)
-        !net.local || net.look == null || home.networks.firstOrNull() == net.look -> known(home).copy(sure = net.which)
-        else -> home.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST), sure = net.which)
+    fun learnt(home: Home, net: HomeNetwork, byLink: Boolean = false): Home {
+        if (!net.any || net.stranger) return home
+        if (!net.local && !net.vpn) return known(home)
+        val recognised = home.copy(sure = net.which, byLink = byLink && (home.sure != net.which || home.byLink))
+        if (!net.local || net.look == null || home.networks.firstOrNull() == net.look) return known(recognised)
+        return recognised.copy(networks = (listOf(net.look) + (home.networks - net.look - NO_LOOK)).take(MOST))
     }
 
     /**
@@ -178,8 +191,7 @@ object HomeReach {
     /** Looks where [home] is reached now, and uses that from here on. */
     internal fun settle(context: Context, homes: Homes, home: Home): Way = look(context, homes, home).also { way -> synchronized(this) { using = Using(home.id, way) } }
 
-    internal fun look(context: Context, homes: Homes, home: Home): Way {
-        val net = HomeNetwork.now(context)
+    internal fun look(context: Context, homes: Homes, home: Home, net: HomeNetwork = HomeNetwork.now(context)): Way {
         return way(home, homes.reach(home), seen(home, net), silent?.takeIf { it.counts(home, net) }?.inside)
     }
 
@@ -220,7 +232,7 @@ object HomeReach {
      */
     internal fun mayBeHome(context: Context, homes: Homes, home: Home): Boolean {
         val net = seen(home, HomeNetwork.now(context))
-        return net.local && !net.portal && !sure(home, net) && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
+        return canConfirm(home, net) && !net.portal && inside(home) != null && (inUse(context, homes, home) as? Way.At)?.home == false
     }
 
     /** Forgets what's in use: another home opens. */

@@ -213,27 +213,28 @@ class AudioHaloTest {
         assertNull("no skipping a failed link", halo.rect(AudioHalo.Part.BACK))
     }
 
-    @Test fun theLightClaimsTheBottomMiddleAndYieldsToABeamThere() {
+    @Test fun theLightClaimsTheBottomMiddleAndYieldsToANewerClaimThere() {
         assertEquals(EdgeClaim(Rank.HALO, Stretch.HALO), lights.claimOf("video"))
-        lights.claim("timers", EdgeClaim(Rank.TIMER, Stretch(Side.TOP)))
-        assertFalse("the default top beam leaves the bottom to the halo", halo.light.yielded)
-        lights.claim("timers", EdgeClaim(Rank.TIMER, Stretch(Side.BOTTOM)))
+        lights.claim("other", EdgeClaim(Rank.HALO, Stretch(Side.TOP)))
+        assertFalse("a top-edge claim leaves the bottom to the halo", halo.light.yielded)
+        lights.claim("other", EdgeClaim(Rank.HALO, Stretch(Side.BOTTOM)))
         assertTrue(halo.light.yielded)
         assertEquals("the tab stays", View.VISIBLE, tabView().visibility)
-        lights.claim("timers", null)
+        lights.claim("other", null)
         assertFalse(halo.light.yielded)
         halo.update(null)
         assertNull("nothing plays: no claim", lights.claimOf("video"))
     }
 
-    @Test fun timerDoneClosesTheSheetAndHidesTheTab() {
+    @Test fun timerDoneClosesTheSheetHidesTheTabAndYieldsTheLight() {
         tap(halo.tabCenterX(), tabY)
-        lights.claim("timers", EdgeClaim(Rank.TIMER_DONE, Stretch.PERIMETER))
+        lights.done(true)
         assertFalse(halo.isOpen)
         assertEquals(View.GONE, tabView().visibility)
         assertTrue(halo.light.yielded)
-        lights.claim("timers", null)
+        lights.done(false)
         assertEquals(View.VISIBLE, tabView().visibility)
+        assertFalse(halo.light.yielded)
     }
 
     @Test fun aWakeWordClosesTheSheetAndTheLightStepsAside() {

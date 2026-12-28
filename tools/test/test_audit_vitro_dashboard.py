@@ -729,6 +729,21 @@ class AuditVitroDashboardTest(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("TIER 3 [GECKOVIEW]", out)
 
+    def test_horizon_card_hc_card_mod_falls_back_to_geckoview(self):
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:horizon-card"}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-> NATIVE", out)
+
+        rc, out, err = run_audit({"views": [{"path": "home", "cards": [
+            {"type": "custom:horizon-card", "card_mod": {"style": "ha-card { --hc-day-color: red; }"}}
+        ]}]})
+        self.assertEqual(err, "")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("TIER 3 [GECKOVIEW]", out)
+
 
 if __name__ == "__main__":
     unittest.main()

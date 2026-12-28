@@ -395,8 +395,10 @@ can scroll away. If the group cannot fit, the live check still rejects the measu
 Protocol 1's 30-second camera window still runs alongside updates and taps when each player
 intersects that viewport. Only when that would time an off-screen player does the harness wait
 until after taps, scroll to the camera group and time playback there (`separate: true` on the
-stream). Live updates keep running. Both paths time the first picture from navigation and start
-swipes at the top. The harness checks each video, including each grid child, throughout the window.
+stream). Live updates keep running. On-screen cameras time the first picture from navigation; on
+Vitro, cameras deferred off screen at navigation time `first_frame_ms` from the scroll that woke
+them and also report `deferred: true` and `first_frame_from_nav_ms`. Swipes always start at the
+top. The harness checks each video, including each grid child, throughout the window.
 A video that goes off screen invalidates the window (`occluded`), including on the HLS copies.
 A visible stall still counts. Older results lack visibility evidence. Re-run a suspect off-screen
 sample with the updated harness, including an updated APK for Vitro. The report names each
@@ -2568,7 +2570,7 @@ counted that got no frame in time; then `inp_ms` is `null`). Their `camera` line
 `transport` (the kind the camera showed at the window's end: `web_rtc`, `hls` or `mjpeg`), `errors`,
 `first_frame_since_start_ms` (the stream's own time from its start; a WebRTC stream's includes its player's set-up,
 libwebrtc's shared parts and the renderer, since #989, so compare `first_frame_ms` and `started_ms` across that
-change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `sessions` (its streams on the path) and, on
+change instead), `opened_ms` and `started_ms` (when that stream was made and started, from the view's navigation), `deferred` and `first_frame_from_nav_ms` (for cameras deferred off screen at navigation, whose graded `first_frame_ms` counts from the scroll that woke them), `sessions` (its streams on the path) and, on
 WebRTC, `freezes`; `gaps_source` is `vitro-frames (freeze rule)` or `vitro-frames (gaps over 500 ms)`, and
 `others` lists `mjpeg` too. A build whose cameras don't report logs no `camera` line. They go to logcat with the tag
 `Glassworks.Clarity`. Vitro also logs a `vitro-build` line once each view has settled ([Why a view opens

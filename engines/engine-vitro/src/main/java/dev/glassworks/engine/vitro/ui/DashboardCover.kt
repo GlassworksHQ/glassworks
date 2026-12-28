@@ -23,6 +23,14 @@ internal class DashboardCover(private val owner: VitroView) {
     var dark = false
         private set
 
+    /** True while HA's Assist dialog covers the dashboard ([dev.glassworks.engine.vitro.AssistDialog]). */
+    var assistCovering = false
+        set(value) {
+            if (field == value) return
+            field = value
+            owner.updateCamerasCovered()
+        }
+
     /** Whether either hides the page, each time one of them comes or goes. */
     var onHidden: (Boolean) -> Unit = {}
 

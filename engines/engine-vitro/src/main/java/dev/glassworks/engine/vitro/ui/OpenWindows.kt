@@ -41,6 +41,7 @@ internal object OpenWindows {
     ) {
         internal var over: Any? = null
         private var hidden = false
+        private var detached = false
         /**
          * Out of sight, with something nobody has sent yet: its card closes it as it goes. The panel's return to its start page
          * closes one on another view; on the start page it waits for somebody.
@@ -48,11 +49,42 @@ internal object OpenWindows {
         internal val keepsText: Boolean get() = hidden && unsaved()
 
         /** However it went. A dialog leaves the screen with its window, where a hidden one still is: `isShowing` is false for both. */
-        internal val gone: Boolean get() = if (dialog != null) dialog.window?.peekDecorView()?.parent == null else !showing()
+        internal val gone: Boolean get() = if (dialog != null) detached || dialog.window?.peekDecorView()?.parent == null else !showing()
+
+        /** A visible modal dialog window (not a tooltip or dropdown popup) covering the dashboard. */
+        internal val isModalDialog: Boolean get() = dialog != null && !hidden && !gone
+
+        internal var ownerRef: WeakReference<VitroView>? = null
+
+        internal fun attachModalWatcher() {
+            val d = dialog ?: return
+            val decor = d.window?.peekDecorView() ?: return
+            decor.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {
+                    detached = false
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+                override fun onViewDetachedFromWindow(v: View) {
+                    detached = true
+                    v.removeOnAttachStateChangeListener(this)
+                    open.removeAll { it.gone }
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+            })
+            // If dismissed before the first traversal attaches the decor view, onViewDetachedFromWindow never fires.
+            if (!decor.isAttachedToWindow) {
+                ownerRef?.get()?.post {
+                    open.removeAll { it.gone }
+                    ownerRef?.get()?.updateCamerasCovered()
+                }
+            }
+        }
 
         internal fun end() {
             close()
+            if (dialog != null) detached = true
             dialog?.dismiss()
+            ownerRef?.get()?.updateCamerasCovered()
         }
 
         internal fun hide(hide: Boolean) {
@@ -61,6 +93,7 @@ internal object OpenWindows {
             // Its keyboard is a window of its own, over the photos and the black.
             if (hide) dialog?.window?.decorView?.hideKeyboard()
             dialog?.run { if (hide) hide() else show() }
+            ownerRef?.get()?.updateCamerasCovered()
         }
     }
 
@@ -75,8 +108,17 @@ internal object OpenWindows {
     fun add(window: Window) {
         open.removeAll { it.gone }
         window.over = spot(window.context, window.anchor)
+        val owner = ownerOf(window.context, window.anchor)
+        window.ownerRef = owner?.let(::WeakReference)
         open += window
+        if (owner != null && window.isModalDialog) {
+            window.attachModalWatcher()
+            owner.updateCamerasCovered()
+        }
     }
+
+    /** True while any visible modal dialog registered for [owner] covers its dashboard. */
+    fun hasModalDialog(owner: VitroView): Boolean = mine(owner).any { it.isModalDialog }
 
     /** [page]'s dashboard came into sight or went out of it, or shows another view. */
     fun follow(page: VitroView) {

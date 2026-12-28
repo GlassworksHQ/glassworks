@@ -99,5 +99,10 @@
   "auth.store.cant_store": "Panel nie może teraz zapisać logowania",
   "auth.store.cant_remove": "Nie można teraz usunąć logowania",
   "auth.store.cant_store_pending": "Nie można teraz zapisać oczekujących logowań",
-  "auth.thread.no_address": "Adres Home Assistant nie jest jeszcze znany"
+  "auth.thread.no_address": "Adres Home Assistant nie jest jeszcze znany",
+  "auth.denied.title": "Brak dostępu",
+  "auth.denied.body": "Home Assistant nie zezwala teraz na to konto.",
+  "auth.denied.reason": "Home Assistant nie zezwala na to konto: {reason}",
+  "auth.denied.retry": "Spróbuj ponownie",
+  "auth.denied.switch_account": "Użyj innego konta"
 }

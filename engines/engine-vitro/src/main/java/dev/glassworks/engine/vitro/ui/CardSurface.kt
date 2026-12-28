@@ -156,12 +156,12 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
     // Declared before init, as outlineClip is.
     var contentSpills: Boolean = false
         protected set(v) {
+            if (field == v) return
             field = v
-            // Nor are its children cut at the card's bounds.
-            // A ViewGroup with padding (the card's border inset) also clips its children to its padding box, whatever
-            // `clipChildren` says (ViewGroup.dispatchDraw): the digits of a 150 px clock cut at the card's inside edge.
+            // Nor are its children cut at the card's bounds, nor at its padding box (border inset).
             if (v) { clipChildren = false; clipToPadding = false }
             applyOutlineClip()
+            if (isAttachedToWindow) IslandSpill.treeChanged()
         }
 
     /**
@@ -836,10 +836,10 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         cardModSurfaceOnly = surfaceOnly
         fun apply(css: String?, answered: Boolean = false) {
             if (css == null && ctx.scope.ownColors) ctx.scope.colors?.claimSubscription()
-            val before = activeCardMod.textColor
+            val before = ctx.scope.surfaceColor
             val live = ctx.scope.colors?.let { if (answered || ctx.scope.ownColors) it.surrounding() else it.current() }
             withOwnCss(ThemeResolver.cardStyle(config.raw, ctx.theme.vars, css))?.let { applyStyleCss(it, live) }
-            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != activeCardMod.textColor)
+            if (answered) ctx.scope.colors?.answer(this, activeCardMod.rawCustomProperties, before != ctx.scope.surfaceColor)
         }
         val rawStyle = ThemeResolver.cardModStyleString(config.raw.optJSONObject("card_mod"))
         if (rawStyle != null && ("{{" in rawStyle || "{%" in rawStyle)) {
@@ -870,7 +870,7 @@ open class CardSurface(protected val ctx: VitroCardContext) : FrameLayout(ctx.co
         val mod = ThemeResolver.parseCardMod(css, live ?: ctx.styleVars(), ctx.theme)
         val previous = activeCardMod
         activeCardMod = mod
-        ctx.scope.surfaceColor = mod.textColor
+        ctx.scope.setSurfaceInk(mod)
         activeCardCss = css
         if (retitle(ctx, mod.customProperties, previous.customProperties)) onTitleFont()
         takeCorners(mod.customProperties, css)

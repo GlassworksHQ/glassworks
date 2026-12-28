@@ -8,7 +8,6 @@
   "timers.done.length": "Timer på {length}",
   "timers.done.lengths": "Timrar på {lengths}",
   "timers.done.still_running": "Går fortfarande",
-  "timers.done.tap_to_dismiss": "Tryck var som helst för att stänga",
   "timers.done.closes_by_itself": "Stängs av sig själv efter en minut",
   "timers.running.paused": "{name} {time} pausad",
   "timers.more": "+{count} till",
@@ -24,5 +23,6 @@
   "timers.unit.minutes": "{n} min",
   "timers.unit.seconds": "{n} s",
   "timers.list.separator": ", ",
-  "timers.running": "{name} {time}"
+  "timers.running": "{name} {time}",
+  "timers.done.stop": "Stoppa"
 }
