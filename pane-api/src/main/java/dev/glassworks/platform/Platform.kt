@@ -198,6 +198,14 @@ open class PlatformApi(
     val hasRenderNode: Boolean get() = apiLevel >= 29
 
     /**
+     * `SurfaceView` hides its SurfaceControl automatically when an ancestor stops drawing it
+     * (`RenderNode.PositionUpdateListener.positionLost`, Android 10). Below Android 10 (verified on API 23, 26, 27, 28
+     * emulators; clean from API 29, 30, 34), a `VISIBLE` `SurfaceView` inside a `GONE` cached view stays live in
+     * SurfaceFlinger and punches through another view's `SurfaceView` hole (#4799).
+     */
+    val surfaceViewHidesWithParent: Boolean get() = apiLevel >= 29
+
+    /**
      * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
      * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
      */

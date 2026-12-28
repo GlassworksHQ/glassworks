@@ -12,7 +12,6 @@ import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.StoredAuth
 import dev.glassworks.auth.UrlConnectionPoster
-import dev.glassworks.dashboard.Dashboards
 import dev.glassworks.discovery.HaDiscovery
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
@@ -116,14 +115,17 @@ internal class SetupHome(
             val before = prefs.auth
             if (before != null && before != home.auth && !end(context, prefs, was)) return false
             // One that can't be read stays, with what's known of it, until a new one takes its place: its key may be gone for good.
-            if (before == null && hasSignIn(prefs)) try { prefs.auth = home.auth ?: return false } catch (_: SignInNotStored) { return false }
+            val replacedUnreadable = before == null && hasSignIn(prefs)
+            if (replacedUnreadable) {
+                val next = home.auth ?: return false
+                try { HaAuth.storeSignIn(next, "setup-in", notify = false, target = prefs) } catch (_: SignInNotStored) { return false }
+            }
             if (!prefs.setHaUrl(home.url, home.source)) return false
             prefs.urlSetting = home.opensWith
             // First: a sign-in without it is good for nothing at home either, once the app was ended ([mayAsk]).
             if (home.auth != null && !prefs.homesFile.noteFirstRun(home.on?.takeIf { it.local }?.look to home.plain)) return false
-            if (home.auth != null && home.auth != before) {
-                try { prefs.auth = home.auth } catch (_: SignInNotStored) { return false }
-                HaAuth.signInStored("setup-in")
+            if (home.auth != null && (home.auth != before || replacedUnreadable)) {
+                try { HaAuth.storeSignIn(home.auth, "setup-in", target = prefs) } catch (_: SignInNotStored) { return false }
             }
             return true
         }
@@ -172,12 +174,9 @@ internal class SetupHome(
 
         /** Ends the sign-in that's stored, of the home that [was] saved with it. False when it couldn't be deleted. */
         private fun end(context: Context, prefs: KioskPrefs, was: SetupHome?): Boolean {
-            val old = prefs.auth
-            try { prefs.auth = null } catch (_: SignInNotStored) { return false }
+            val (cleared, old) = HaAuth.clearSignIn("setup-out", target = prefs)
+            if (!cleared) return false
             prefs.homesFile.noteFirstRun(null)
-            HaAuth.signInStored("setup-out") // drops the token and the dashboards it had
-            Dashboards.clear()
-            prefs.dashboardsJson = ""
             // Asked as the token is about to go: the phone may be somewhere else by then.
             if (old != null && was?.auth == old) Thread({ if (mayAsk(context, was)) revoke(old) }, "setup-revoke").apply { isDaemon = true }.start()
             return true

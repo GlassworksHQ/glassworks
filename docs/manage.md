@@ -16,10 +16,11 @@ Because Manage is part of Glassworks Core, every supported frame—from the Aqar
 | **Remote** | See this panel's screen, and use it from your browser once someone at the panel has allowed it ([details below](#remote-control)). |
 | **Home Assistant & dashboard, Screen, Sound, Appearance, and each pane** | Every setting from the panel's on-device settings menu, laid out in the same order with live editing. **Sound** sets the master volume for everything the panel plays. The volume and, while it isn't set by the room, the screen's brightness stand over a lamp as high as they are: use **−** and **+**, or on a computer click a height on the light. Under **Appearance**, pick the color theme for Glassworks overlays, a lamp each in its own colors: five built-in themes, a custom theme you can dial in with your browser's color picker, and, once your dashboard has loaded, a **Home Assistant** theme that uses your dashboard's own colors. Below them, choose light or dark, or let it follow Home Assistant's dark mode automatically. The voice overlay and the timers both use the theme. Screen and supported panes also include one-click [Home Assistant blueprints](blueprints.md#adding-one-from-the-manage-page). Each pane page has an on/off toggle beside its name, live status details, and a lamp: high while the pane runs, low when something is wrong or keeps it from running for now, and out while it's off or this panel can't run it. |
 | **Device page** *(e.g. S1 Plus or Pixel Tablet)* | Hardware-specific details that do not belong to a single pane: on the S1 Plus, **Block Aqara cloud**, disabled Aqara apps, radio mode shortcut, and **Silent updates**; on Android tablets, **Silent updates**, device owner status, dock status, model, and Android version ([Silent updates](esphome.md#silent-updates)). |
-| **Network** | The Wi-Fi network the panel is on, with **Change** to move it to another one. Behind the panel's code, and the panel goes back to its old network on its own if the new one doesn't work ([details below](#changing-the-panels-wi-fi)). |
+| **Network** | The Wi-Fi network the panel is on, with **Change** to move it to another one. Verified against Home Assistant for admin sessions (or with a panel code when signed in offline), and the panel goes back to its old network on its own if the new one doesn't work ([details below](#changing-the-panels-wi-fi)). |
 | **Log** | Rolling 7-day log persisted across reboots. Filter by warnings or errors, search by keyword, or click **Download diagnostics** to export a redacted troubleshooting bundle. |
 | **Backup** | Download this panel's settings as a file, or restore one after reviewing every change ([details below](#back-up-and-restore-settings)). |
-| **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the [settings PIN](#settings-pin) and the actions that need someone at the panel: **Allow setup over the network**, **Close setup over the network** and **Reset the panel** ([details below](#actions-that-need-the-panels-code)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
+| **Security** | Lists every browser currently signed in to Manage, with one-click **Sign out**. Below it are the [settings PIN](#settings-pin) and sensitive actions: **Allow setup over the network**, **Close setup over the network**, **Remote control**, and **Reset the panel** ([details below](#sensitive-actions-and-panel-codes)). On devices where Glassworks manages USB debugging authorization (the lululemon Mirror and the Aqara S1 Plus), a Home Assistant administrator can also allow a new computer and remove allowed ones here. |
+| **Shards** *(non-Play builds)* | Install, update, and remove official shards and browse community shards from `glassworks.dev` or administrator-added HTTPS shard catalogs. Every third-party shard stays unreviewed by Glassworks and requires a Home Assistant administrator plus an on-panel confirmation code; the panel contacts only `glassworks.dev` and any custom catalog hosts an administrator explicitly adds. |
 | **About** | App and frame versions, hardware frame ID, and open-source licenses. |
 
 The interface adapts cleanly to mobile browsers (folding navigation behind the `☰` menu) and automatically matches your browser's light or dark theme.
@@ -46,10 +47,10 @@ If a panel is already on Wi-Fi (or broadcasting its temporary setup Wi-Fi), you 
 **Re-enabling network setup after Home Assistant adoption:** Once Home Assistant adopts the panel, network setup pairing closes automatically so nobody else on your LAN can reconfigure it. To reopen pairing for 30 minutes later:
 
 - Press **Allow setup over the network** on the panel's ESPHome device page in Home Assistant (under Configuration), or
-- Open **Settings → Security → Allow setup over the network** on the panel, or on the Manage page with the code the panel shows, or
+- Open **Settings → Security → Allow setup over the network** on the panel, or on the Manage page (or via the Manage API), or
 - Reconnect with Kiln over USB (Kiln enables it automatically on the Done screen).
 
-To close it again before the 30 minutes end, use **Settings → Security → Close setup over the network** on the panel, or on the Manage page with the code the panel shows. Closing also ends setup on any computer that paired and closes the panel's setup Wi-Fi.
+To close it again before the 30 minutes end, use **Settings → Security → Close setup over the network** on the panel, or on the Manage page (or via the Manage API). Closing also ends setup on any computer that paired and closes the panel's setup Wi-Fi.
 
 **Touchless panels:** On devices without a touchscreen (such as the lululemon Studio Mirror), the panel displays its setup QR code and URL automatically, keeps the screen awake until Home Assistant adopts it, and dismisses the pairing code as soon as it is used or expires.
 
@@ -77,7 +78,7 @@ Manage renders live values when each page loads rather than streaming updates ov
 
 ### Changing the panel's Wi-Fi
 
-You can move a panel that is already set up to another Wi-Fi network from **Settings → Network** on the panel, or from the **Network** page on Manage. Pick a network from the list of networks nearby (or type a hidden network's name), enter its password, and select **Join**. For a network the panel already knows, leave the password empty to use the saved one. If you type one, it replaces the saved one even if it's wrong, because Android can't give the old one back. The exception is a network saved outside Glassworks, such as during Aqara's own setup: Android keeps that password, and the panel joins with it. On Manage, you also enter the 6-digit code the panel shows, the same as the other [actions that need the panel's code](#actions-that-need-the-panels-code).
+You can move a panel that is already set up to another Wi-Fi network from **Settings → Network** on the panel, or from the **Network** page on Manage. Pick a network from the list of networks nearby (or type a hidden network's name), enter its password, and select **Join**. For a network the panel already knows, leave the password empty to use the saved one. If you type one, it replaces the saved one even if it's wrong, because Android can't give the old one back. The exception is a network saved outside Glassworks, such as during Aqara's own setup: Android keeps that password, and the panel joins with it. On Manage, Home Assistant administrators can submit it directly (after a live admin check), while offline panel-code sessions also enter a 6-digit code shown on the panel ([details below](#sensitive-actions-and-panel-codes)).
 
 > [!NOTE]
 > Manage runs over plain HTTP, so someone on your network could read the Wi-Fi password as your browser sends it. To keep it off the network, change Wi-Fi on the panel's screen instead ([what plain HTTP doesn't protect](#what-plain-http-on-a-lan-does-not-protect)).
@@ -101,7 +102,7 @@ Android may also move between two saved networks by itself while the panel runs,
 
 ### Forget a saved network
 
-The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks first, and on Manage you also enter the 6-digit code the panel shows. The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password. If it's the only other one saved, the question says so: without it, the panel has no network to go back to if the current one stops working.
+The **Network** page lists the panel's other saved networks under the Wi-Fi row, on the panel and on Manage. Select **Forget** next to one so the panel stops using it. It asks for confirmation first (and offline panel-code sessions also enter a 6-digit code shown on the panel). The panel stays on its current network, which isn't in the list: to forget that one, change to another first. To use a forgotten network again, you'll need its password. If it's the only other one saved, the question says so: without it, the panel has no network to go back to if the current one stops working.
 
 Android lets an app forget only the networks it saved itself, unless the app manages the whole device. So the panel can't forget a network saved outside Glassworks, such as during Aqara's own setup on an S1 Plus, and says so when you try. On a device with Android's own Wi-Fi settings, forget it there. The list is empty while the panel isn't on Wi-Fi or is still changing networks, and it's left out where Glassworks can't change Wi-Fi.
 
@@ -137,10 +138,10 @@ The file stays in the panel's memory until you click **Done** or **Cancel**, for
 
 ## Remote control
 
-**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant), and the panel checks that with Home Assistant again every few minutes. If Home Assistant stops answering, whoever is in control can go on for up to 15 minutes after its last answer. If the app has restarted since you signed in, you'll need to sign in again first. Touching it also takes a yes at the panel, once:
+**Remote** shows this panel's screen in your browser. Seeing it takes a Home Assistant administrator, as it does from [All panels](#other-panels-through-home-assistant), and the panel checks that with Home Assistant again every few minutes. If Home Assistant stops answering, whoever is in control can go on for up to 15 minutes after its last answer. If the app has restarted since you signed in, you'll need to sign in again first. Touching it also has to be allowed once:
 
 - On the panel: **Settings → Security → Remote control → Allow**.
-- From Manage: the same row on the **Security** page, with the code the panel shows.
+- From Manage: the same row on the **Security** page (as a Home Assistant administrator).
 
 It's off until then, and stays on until someone turns it off in the same place.
 
@@ -163,18 +164,20 @@ Manage offers two ways to authenticate:
 
 Check **Remember this browser for 30 days** to stay signed in across browser restarts; otherwise your session ends when you close the browser (or after 12 hours). You can review and revoke active browser sessions anytime on the **Security** page. Changing the panel's Home Assistant address automatically signs out all active Manage sessions.
 
-**Reboot safety:** Clicking **Reboot** always requires confirming a 6-digit code on the panel itself, since rebooting briefly takes down any Zigbee/Thread radio network hosted on the panel.
+**Reboot safety:** Clicking **Reboot** asks for confirmation in your browser when signed in as a Home Assistant administrator (re-checking your admin status with Home Assistant), or requires a 6-digit code on the panel when signed in offline with the panel's code, since rebooting briefly pauses any Zigbee/Thread radio network hosted on the panel.
 
-### Actions that need the panel's code
+### Sensitive actions and panel codes
 
-Just like **Reboot**, a few sensitive actions verify that someone is physically standing in front of the panel before running. When triggered from Manage, each one displays a one-time 6-digit code on the wall screen that you enter in your browser, so a stolen browser session cannot run them. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) or [forgetting a saved network](#forget-a-saved-network) from the **Network** page asks for the code the same way.
+When you are signed in to Manage with **Home Assistant**, Glassworks re-checks with Home Assistant that your session still belongs to an administrator (cached for 5 minutes; if the app restarted since you signed in, sign in with Home Assistant again) and shows a confirmation dialog where appropriate—without making you walk to the panel for a 6-digit code.
+
+When you are signed in offline with the **panel's code** (instead of Home Assistant), these actions still display a one-time 6-digit code on the wall screen before running, and administrator-only actions (Remote control, shards, and ADB controls) stay unavailable. On the panel itself under **Settings → Security**, those actions run directly without an extra code. [Changing the panel's Wi-Fi](#changing-the-panels-wi-fi) or [forgetting a saved network](#forget-a-saved-network) from the **Network** page follow the same rule.
 
 | Action | What it does |
 |---|---|
-| **Remote control** | Lets Home Assistant administrators use the panel's screen from the [Remote](#remote-control) page. Turning it off again needs no code. |
+| **Remote control** | Lets Home Assistant administrators use the panel's screen from the [Remote](#remote-control) page. Turning it off again needs no extra check. |
 | **Allow setup over the network** | Reopens `/setup` network pairing for 30 minutes ([Set up over the network](#set-up-over-the-network)). |
 | **Close setup over the network** | Shown while pairing is open. Closes network pairing right away, disconnects any paired setup browser, and shuts down the panel's setup Wi-Fi. |
-| **Reset the panel** | Resets the Glassworks app to factory defaults (without wiping Android). Shows a clear summary of what gets cleared and what stays before asking for the code. |
+| **Reset the panel** | Resets the Glassworks app to factory defaults (without wiping Android). Shows a clear summary of what gets cleared and what stays before running. |
 
 **Before you reset:** save a [backup](#back-up-and-restore-settings) if you want your settings back afterward.
 
@@ -196,7 +199,7 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 - **The dashboard is never locked.** The PIN is about managing the panel, not using it.
 - **On a panel without touch**, such as the lululemon Mirror, there's no menu or keypad to lock, so the PIN only covers signing in to Manage with the code, and offline Wi-Fi recovery stays automatic.
 
-**If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN, and why its address has to stay on your network while there is one. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#actions-that-need-the-panels-code) clears the PIN.
+**If you forget it,** sign in to Manage with Home Assistant as an administrator. That sign-in never asks for the PIN, and it can change the PIN or turn it off without the current one. That's also why a panel needs a Home Assistant on your local network before it takes a PIN, and why its address has to stay on your network while there is one. A browser signed in with the panel's code has to give the current PIN first. On the panel, being in the menu is enough. A [reset](#sensitive-actions-and-panel-codes) clears the PIN.
 
 **It counts for one Home Assistant.** The PIN remembers the address it was set with. If that address changes any other way than in the panel's settings or on Manage, for example because Home Assistant got a new one from your router, its administrators can't sign in to Manage until the old address is back, or someone who knows the PIN sets it again. For the same reason, while a PIN is set, the panel takes a new address only if it's on your network and Home Assistant answers there. Otherwise, anyone who could point the panel at a Home Assistant of their own could turn the PIN off. Giving Home Assistant a fixed address in your router avoids this. Its `homeassistant.local` name doesn't on Android 11 and older, the S1 Plus included, where the panel uses the address behind the name.
 
@@ -207,7 +210,7 @@ A PIN is optional and off by default. Set one if children, guests or tenants can
 **What it doesn't do:** it keeps people from changing the panel's settings. It doesn't stop someone with adb access or the hardware in their hands. It also doesn't cover:
 
 - **Other setup steps**, such as signing in again if Home Assistant moved or signed the panel out (and Wi-Fi setup on a panel without touch, where there's no keypad). While a setup Wi-Fi hotspot is on after you opened Wi-Fi setup, the setup page takes the panel's code alone, but it can only change the Wi-Fi.
-- **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet. Allowed in the panel's settings or on Manage, the setup page can change everything for those 30 minutes. Allowed with the button in Home Assistant, it can't change anything while a PIN is set.
+- **Setup over the network while someone allowed it** ([Set up over the network](#set-up-over-the-network)). With a PIN set, it stays closed until you allow it, even if Home Assistant hasn't added the panel yet. Allowed in the panel's settings, on Manage, or via the Manage API's `open-setup` action (which verifies a Home Assistant administrator against the trusted Home Assistant), the setup page can change everything for those 30 minutes. Allowed with the button in Home Assistant, it can't change anything while a PIN is set.
 - **A network someone else runs.** Whoever moves the panel to their own Wi-Fi, with a server there that pretends to be your Home Assistant at the same address, can get past the PIN. An `https://` address with a real certificate prevents that.
 
 The panel stores only a salted, slow hash of the PIN. The PIN is never in the Log, diagnostics, a backup, Copy settings or the settings API. The Log does say when it was set, changed or turned off, and by whom.
@@ -255,11 +258,11 @@ Each panel has these on its own row, most of them under **···**. The buttons 
 |---|---|
 | **See the screen** | Shows what's on the panel's screen now. It takes the place of the drawing over the lamp. Click it to see it large and take a new one. A dark screen isn't woken. Where the panel can still draw its dashboard, you see what it shows once it wakes; otherwise it says there's nothing to show until someone wakes it. |
 | **Show which one** | Wakes the panel and puts its name across its screen for 12 seconds, so you can tell which one on the wall it is. A tap closes it, and a screen that was turned off goes dark again. |
-| **Reload dashboard**, **Restart app**, **Check for updates** | The same as on the panel's own Overview. A restart takes a second click. |
-| **Install update** | Shows when the panel has found one. On a tablet where Android asks before each install, someone still has to tap it on the panel. |
+| **Reload dashboard**, **Restart app**, **Reboot panel**, **Check for updates** | The same as on the panel's own Overview. Restarting or rebooting takes a second click. |
+| **Install update**, **Install frame update** | Shows when the panel has found an app or frame update it can install itself. On a tablet where Android asks before each app install, someone still has to tap it on the panel. |
 | **Back up** | Saves the panel's settings as a file its [Backup](#back-up-and-restore-settings) page can restore. For several panels, you get one `.zip` with a file for each. |
 
-**Open its screen**, under **···**, goes to that panel's [Remote](#remote-control) page. A reboot, a reset and setup over the network aren't here: they need the code from the panel's screen, on its own Manage page.
+**Open its screen**, under **···**, goes to that panel's [Remote](#remote-control) page. Destructive or credential-bearing actions—factory reset, third-party shard uploads, Network ADB, and Wi-Fi credentials—stay on each panel's own Manage page and off the fleet API.
 
 **The Settings tab** has your panels' settings as each panel's own page shows them. At the top, *Applying settings to* says which panels they're for: all of them, until you pick others. A panel that can't be reached keeps its settings. If you pick panels one by one, a panel that comes back later isn't added to them.
 
@@ -269,7 +272,7 @@ Each panel has these on its own row, most of them under **···**. The buttons 
 
 Each panel's own things (its Home Assistant address, its dashboard, its relays) and sign-ins stay on its own Manage page.
 
-**The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, checks it, and restarts its app to start it. This needs no code from the panels, because a panel installs only the exact file its own version of Glassworks lists, signed with Glassworks' key. A shard from a file or a link still takes the code from that panel's screen, on its own **Shards** page.
+**The Shards tab** lists the official shards and which panels have them. Pick one, choose the panels, and click **Install**: each panel downloads it from GitHub, verifies it against Glassworks' hardcoded signing key and SHA-256 (from the bundled catalog or the cached `glassworks.dev` official index), and restarts its app to start it. A shard from a file or a link stays on each panel's own **Shards** page (not exposed over the fleet API).
 
 **Copy settings**, at the bottom of the Settings tab, makes one panel like another: pick a source and a destination to see every setting that differs (*current value → new value*), then copy only the ones you leave checked. Hardware-specific or unsupported options, credentials, and each panel's Home Assistant URL are never copied.
 
@@ -277,7 +280,7 @@ Panels on an older Glassworks still list, open and copy. Update them to get the 
 
 ### What a picture of the screen leaves out
 
-A picture shows the dashboard and what the panel draws over it. It never shows the panel's settings menu, its setup, a QR code, or the 6-digit code from [Actions that need the panel's code](#actions-that-need-the-panels-code): those prove that someone is standing at the panel. While one of the first three is open, the panel gives no picture and says why.
+A picture shows the dashboard and what the panel draws over it. It never shows the panel's settings menu, its setup, a QR code, or a 6-digit panel code: those prove that someone is standing at the panel. While one of the first three is open, the panel gives no picture and says why.
 
 Only a Home Assistant administrator can ask for a picture. The panel makes it when asked, keeps no copy, and writes who asked in its Log. Your dashboard may show camera images or who's home, and the picture crosses your network over plain HTTP like the rest of Manage.
 
@@ -287,4 +290,4 @@ No panel blindly trusts another panel. Instead, your browser sends your Home Ass
 
 Because `hello` only filters by model name and traffic runs over plain HTTP on your LAN, only adopt ESPHome devices you recognize and only use **All panels** on a trusted network. Sign out or close the tab when finished.
 
-**Developer endpoints:** `GET`/`POST /manage/api/settings` (Bearer token, form-encoded `section`, `key`, `value`, and optional `answer=<id>` for confirmation prompts), `GET /manage/api/health`, `GET /manage/api/backup`, `POST /manage/api/screen` (`size=small` or `full`, answers a JPEG), `POST /manage/api/identify` (`name`), `POST /manage/api/action` (`reload`, `restart`, `update`, `install`), and `POST /manage/api/shards` (`id`, `offer` and `uses`, as `health` lists them), all with the same Bearer token; `POST /manage/ha/token` (`token`, `next` for browser sign-in handoff), and `GET /manage/api/hello` (public model identification). All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.
+**Developer endpoints:** See the [Local Manage API](manage-api.md) guide for the full client contract, scoped per-client enrollment, capability inspection, change previews, idempotent retries, and redacted diagnostics. Existing endpoints (`GET`/`POST /manage/api/settings`, `GET /manage/api/health`, `GET /manage/api/backup`, `POST /manage/api/screen`, `POST /manage/api/identify`, `POST /manage/api/action` with `reload`, `restart`, `reboot`, `update`, `install`, `install-frame`, `open-setup`, `close-setup`, `POST /manage/api/shards`, `POST /manage/ha/token`, and `GET /manage/api/hello`) remain fully backwards-compatible. Factory reset, third-party shard uploads, Network ADB, and Wi-Fi credentials are intentionally Manage-UI-only and not exposed on `/manage/api/`. All API endpoints allow CORS `*` and ignore cookies so cross-origin web pages cannot act on your Manage session.

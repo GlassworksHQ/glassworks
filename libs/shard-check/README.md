@@ -5,8 +5,8 @@
   What its code uses, what it declares, and which panels it runs on.
 </p>
 
-> **Developer preview.** Shards are beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)), and nothing is
-> on Maven Central yet.
+> **Beta.** Shards are in beta ([#940](https://github.com/GlassworksHQ/glassworks/issues/940)); published on Maven
+> Central as `dev.glassworks:shard-check:0.1.0`.
 
 A [shard](../../docs/design/shards/README.md) says in its manifest what it uses: the network, the microphone, the speaker,
 the camera. Owners read that before they install it. This library opens a built `.gwp`, reads its code and native

@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.data.HistoryPoint
 import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.HaRootVars
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.Attention
@@ -212,9 +213,9 @@ class MiniGraphCardView(ctx: VitroCardContext, private val config: CardConfig) :
     /** A CSS color as the card's page resolves it (`var(--accent-color)`, CSS's names, `#hex`, `rgb()`). */
     private fun cssColor(raw: String): Int? {
         val v = raw.trim()
-        when (v.replace(" ", "")) {
-            "var(--accent-color)" -> return ctx.theme.accentColor
-            "var(--primary-color)" -> return ctx.theme.primaryColor
+        when (CssVarCalls.singleName(v)) {
+            "accent-color" -> return ctx.theme.accentColor
+            "primary-color" -> return ctx.theme.primaryColor
         }
         if (v.equals("currentColor", ignoreCase = true)) return text
         ButtonCardCss.color(v, cssVars)?.let { return it }

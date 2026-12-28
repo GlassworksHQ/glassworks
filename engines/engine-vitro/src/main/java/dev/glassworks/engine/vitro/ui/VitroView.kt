@@ -564,6 +564,7 @@ class VitroView(
         scheduler.forgetWaits()
         islands.forgetVerdicts()
         closeMoreInfo()
+        removeCallbacks(connectionLostToast); toasts.clear()
         popUps.reset()
         dashboard = null
         viewBackStack.clear()
@@ -963,21 +964,21 @@ class VitroView(
         header.requestLayout()
     }
 
-    internal fun refreshHeader() {
-        sidebar.refresh()
+    internal fun refreshHeader(selectionOnly: Boolean = false) {
+        if (selectionOnly) sidebar.selectionChanged() else sidebar.refresh()
         header.menu.close()
-        header.requestLayout()
-        contentHost.requestLayout()
-        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
-        // During the initial state wait the Back row sits directly in the host.
-        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
+        val prevVis = header.visibility
         val cfg = dashboard
         if (cfg == null || (hideHeader && !header.hasBackArrow)) {
-            header.visibility = GONE
-            return
+            if (prevVis != GONE) header.visibility = GONE
+        } else {
+            header.requestLayout()
+            header.readResourceMode()
+            header.show(cfg, currentViewIndex, headerTheme())
         }
-        header.readResourceMode()
-        header.show(cfg, currentViewIndex, headerTheme())
+        if (!selectionOnly || prevVis != header.visibility) contentHost.requestLayout()
+        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.

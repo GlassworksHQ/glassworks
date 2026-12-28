@@ -264,7 +264,7 @@ class PanelDevice(
     private val screenListener: () -> Unit = { exec.execute { server?.publishStates() } }
     /** The master volume changed (here, on the Sound page, or by the volume keys): Home Assistant hears it. runCatching: after [stop]. */
     private val volumeListener: () -> Unit = { runCatching { exec.execute { applyVolume(); server?.publishStates() } } }
-    private val authListener: (Boolean) -> Unit = { exec.execute { server?.publishStates() } }
+    private val authListener: (Boolean) -> Unit = { exec.execute { checkDashboards(); server?.publishStates() } }
     private val dashboardsListener: (List<Dashboard>) -> Unit = { exec.execute { checkDashboards() } }
 
     /** Whether the device sits on a dock; none on a frame that never docks ([Dock.NO]). Started and stopped on the main thread. */
@@ -279,6 +279,7 @@ class PanelDevice(
     // "Dashboard" select (docs/onboarding.md step 5): built from [appliedDashboards]; a changed
     // option list rebuilds the entity set (debounced, like the wall base) so HA re-lists it.
     @Volatile private var appliedDashboards: List<Dashboard> = emptyList()
+    private var dashboardsSignIn: Long = HaAuth.signInGeneration
     private lateinit var dashboardRebuild: StableChange<List<String>>
 
     fun start() {
@@ -507,16 +508,22 @@ class PanelDevice(
      * same options only updates the option → url_path mapping.
      */
     private fun checkDashboards() {
-        val list = Dashboards.latest ?: appliedDashboards
+        val gen = HaAuth.signInGeneration
+        if (gen != dashboardsSignIn) {
+            dashboardsSignIn = gen
+            appliedDashboards = emptyList()
+        }
+        val latest = Dashboards.latest
+        val list = latest ?: appliedDashboards
         val wanted = dashboardOptions(list)
         val now = android.os.SystemClock.elapsedRealtime()
         if (wanted == dashboardRebuild.applied()) {
-            if (list != appliedDashboards) adoptDashboards(list)
+            if (list != appliedDashboards) adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
             dashboardRebuild.offer(wanted, now)
             return
         }
         val due = dashboardRebuild.offer(wanted, now) ?: return
-        adoptDashboards(list)
+        adoptDashboards(list, persist = latest != null && gen == HaAuth.signInGeneration)
         dashboardRebuild.markApplied(due, now)
         EspHomeLog.i("Dashboard options changed (${due.size}); rebuilding the entity list")
         rebuildEntities()
@@ -528,9 +535,9 @@ class PanelDevice(
         server?.setEntities(entities)
     }
 
-    private fun adoptDashboards(list: List<Dashboard>) {
+    private fun adoptDashboards(list: List<Dashboard>, persist: Boolean) {
         appliedDashboards = list
-        prefs.dashboardsJson = DashboardOptions.toJson(list)
+        if (persist) prefs.dashboardsJson = DashboardOptions.toJson(list)
     }
 
     /**

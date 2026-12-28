@@ -300,7 +300,7 @@ describe('finishing a first start that didn\'t finish', () => {
     const adb = new FirstBootMirror();
     const { f, mirror } = setup({ request: async () => adb });
     render(<ImageFlow image={f} app={mirror} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Finish first-time setup' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish setup' }));
     expect(f.state.screen).toBe('adb');
     await f.connectAdb();
     expect(handed).toHaveLength(1); // the first start is through: the standard flow has the Mirror

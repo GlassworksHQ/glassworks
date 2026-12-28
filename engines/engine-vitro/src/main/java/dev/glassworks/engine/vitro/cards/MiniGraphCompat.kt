@@ -5,6 +5,7 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.theme.CssColors
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import org.json.JSONObject
 
 /**
@@ -76,8 +77,23 @@ internal object MiniGraphCompat {
             if (entities != null) for (i in 0 until entities.length()) (entities.opt(i) as? JSONObject)?.optString("color")?.takeIf { it.isNotEmpty() }?.let(::add)
         }
         if (colors.any { !drawableColor(it) }) reasons += "mini-graph-card color that isn't a CSS color or a theme's variable"
-        val own = listOf("card_mod", "style").joinToString(" ") { raw.opt(it)?.toString().orEmpty() }
-        if (colors.any { c -> VARIABLE.findAll(c).any { it.groupValues[1] in own } }) reasons += "mini-graph-card color from a variable its own card_mod sets"
+        val ownNames = HashSet<String>().apply {
+            val css = ArrayList<String>()
+            collectStrings(raw.opt("card_mod"), css)
+            collectStrings(raw.opt("style"), css)
+            for (s in css) CssVarCalls.forEachDeclaredName(s, ::add)
+        }
+        if (ownNames.isNotEmpty() && colors.any { c -> CssVarCalls.anyName(c) { it in ownNames } }) {
+            reasons += "mini-graph-card color from a variable its own card_mod sets"
+        }
+    }
+
+    private fun collectStrings(value: Any?, out: MutableList<String>) {
+        when (value) {
+            is String -> out += value
+            is JSONObject -> for (k in value.keys()) collectStrings(value.opt(k), out)
+            is org.json.JSONArray -> for (i in 0 until value.length()) collectStrings(value.opt(i), out)
+        }
     }
 
     /** The domains whose states are numbers. */
@@ -90,10 +106,12 @@ internal object MiniGraphCompat {
     private fun drawableColor(raw: String): Boolean {
         val v = raw.trim()
         if (v.equals("currentColor", ignoreCase = true) || ButtonCardCss.color(v) != null) return true
-        if ("var(" !in v || v.length > LONGEST) return false
+        if (!CssVarCalls.contains(v) || v.length > LONGEST) return false
         if (OF_VARIABLES.matches(v)) return true
-        val fallback = (WITH_FALLBACK.matchEntire(v) ?: return false).groupValues[1]
-        return fallback.isBlank() || drawableColor(fallback)
+        if (!CssVarCalls.startsWith(v) || CssVarCalls.findClose(v, 4) != v.length - 1) return false
+        val comma = CssVarCalls.findComma(v, 4, v.length - 1)
+        if (CssVarCalls.customPropertyName(v, 4, if (comma >= 0) comma else v.length - 1) == null) return false
+        return comma < 0 || v.substring(comma + 1, v.length - 1).let { it.isBlank() || drawableColor(it) }
     }
 
     /** Whether [value], what a theme's variable holds, is a color the page can draw and Vitro can't read. */
@@ -103,7 +121,5 @@ internal object MiniGraphCompat {
 
     /** Far more than a color with variables needs: the patterns below never read a longer one. */
     private const val LONGEST = 200
-    private val VARIABLE = Regex("""var\([\x20\t\r\n]*(--[A-Za-z0-9_-]+)""")
-    private val WITH_FALLBACK = Regex("""var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*(?:,(.+))?\)""")
     private val OF_VARIABLES = Regex("""(?:rgb|hsl)a?\((?:[\x20\t\r\n0-9.,%/]|var\([\x20\t\r\n]*--[A-Za-z0-9_-]+[\x20\t\r\n]*\))+\)""", RegexOption.IGNORE_CASE)
 }

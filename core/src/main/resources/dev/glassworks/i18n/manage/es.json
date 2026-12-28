@@ -369,8 +369,6 @@
   "manage.shards.abi": "No incluye código nativo para este panel.",
   "manage.shards.available": "La versión {version} está disponible.",
   "manage.shards.busy": "Ya se está subiendo o descargando otro shard. Inténtalo de nuevo cuando termine.",
-  "manage.shards.codeLabel": "Instalar {name}",
-  "manage.shards.codeUpdate": "Actualizar {name}",
   "manage.shards.cut": "La subida no terminó. Inténtalo de nuevo.",
   "manage.shards.expired": "La pantalla de instalación ha caducado. Vuelve a obtener el paquete.",
   "manage.shards.failed": "No se pudo instalar el shard. Inténtalo de nuevo.",

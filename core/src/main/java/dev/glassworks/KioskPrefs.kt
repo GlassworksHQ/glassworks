@@ -478,14 +478,22 @@ class KioskPrefs(
 
     // ---- Home Assistant sign-in (QR + OAuth, see auth/HaAuth.kt). Never log these values.
 
-    var auth: StoredAuth?
-        get() {
-            homes?.let { h -> return h.current?.let(h::signInNow) }
-            val rt = authSp.getString("refresh_token", null) ?: return null
-            val base = authSp.getString("ha_base", null) ?: return null
-            val cid = authSp.getString("client_id", null) ?: return null
-            return StoredAuth(base, cid, rt)
+    /** One atomic read of the stored sign-in: never splits decryption across two Keystore lookups. */
+    fun authState(): dev.glassworks.auth.AuthRead {
+        homes?.let { h -> return h.current?.let(h::signInState) ?: dev.glassworks.auth.AuthRead.Absent }
+        return when (val s = authSp.secret("refresh_token")) {
+            SecretPrefs.Secret.Unavailable -> dev.glassworks.auth.AuthRead.Unavailable
+            SecretPrefs.Secret.Absent -> dev.glassworks.auth.AuthRead.Absent
+            is SecretPrefs.Secret.Value -> {
+                val base = authSp.getString("ha_base", null) ?: return dev.glassworks.auth.AuthRead.Absent
+                val cid = authSp.getString("client_id", null) ?: return dev.glassworks.auth.AuthRead.Absent
+                dev.glassworks.auth.AuthRead.Present(StoredAuth(base, cid, s.text))
+            }
         }
+    }
+
+    var auth: StoredAuth?
+        get() = (authState() as? dev.glassworks.auth.AuthRead.Present)?.auth
         /**
          * Writes the three keys (never `clear()`, which would drop a sealed token the key store can't read
          * now). Throws [SignInNotStored] when it wasn't stored: a sign-in during a key store outage fails
@@ -504,10 +512,21 @@ class KioskPrefs(
             if (!e.commit()) throw SignInNotStored(if (v == null) T("auth.store.cant_remove") else T("auth.store.cant_store"))
         }
 
-    val hasAuth: Boolean get() = homes?.let { auth != null } ?: authSp.contains("refresh_token")
+    /** True when a sign-in is stored, readable or temporarily locked behind Keystore ([FirstRun]). */
+    val hasAuth: Boolean get() = authState() !is dev.glassworks.auth.AuthRead.Absent
+
+    /** True while a stored sign-in exists but Android Keystore cannot currently decrypt it. */
+    val authUnavailable: Boolean get() = authState() is dev.glassworks.auth.AuthRead.Unavailable
 
     /** Where the stored sign-in is for, on a panel also while the key store can't open its token; null without one. */
-    val signedInAt: String? get() = homes.let { h -> if (h != null) auth?.haBase else if (hasAuth) authSp.getString("ha_base", null) else null }
+    val signedInAt: String? get() = homes.let { h ->
+        if (h != null) auth?.haBase
+        else when (val s = authState()) {
+            is dev.glassworks.auth.AuthRead.Present -> s.auth.haBase
+            dev.glassworks.auth.AuthRead.Unavailable -> authSp.getString("ha_base", null)
+            dev.glassworks.auth.AuthRead.Absent -> null
+        }
+    }
 
     /**
      * The sign-ins the panel's sign-in page started and Home Assistant hasn't sent back yet ([dev.glassworks.auth.StateStore]),

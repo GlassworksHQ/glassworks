@@ -29,6 +29,7 @@ import dev.glassworks.MainActivity
 import dev.glassworks.RestartActivity
 import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
+import dev.glassworks.auth.AuthRead
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.dashboard.DashboardOptions
 import dev.glassworks.dashboard.Dashboards
@@ -288,13 +289,21 @@ class PocketActivity : Activity() {
     private fun open() {
         handler.removeCallbacks(retry)
         failed = false
-        if ((!HaAuth.signedIn || !signsInElsewhere) && noWay()) return // a sign-in at a new address goes on
+        val state = HaAuth.authState
+        if (state is AuthRead.Unavailable) {
+            // Keystore is temporarily unreadable: keep the sign-in, don't open login, and retry shortly.
+            failed = true
+            handler.postDelayed(retry, 5_000L)
+            return
+        }
+        val isSignedIn = (state as? AuthRead.Present)?.auth?.isFor(prefs.haBase) == true
+        if ((!isSignedIn || !signsInElsewhere) && noWay()) return // a sign-in at a new address goes on
         if (pageGone) newPage()
         val p = page ?: return
         loaded = true
         openedAt = prefs.haBase
         openedFor = prefs.homes?.current?.base
-        val login = if (HaAuth.signedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
+        val login = if (isSignedIn && auth.loginBase == prefs.haBase) null else auth.loginPage()
         if (login != null) {
             VitroSentinel.setupShown() // no dashboard on this start
             p.load(login)
@@ -465,6 +474,7 @@ class PocketActivity : Activity() {
      * on at the home's other address once the app comes to the front ([onStart]), or where it can't stay.
      */
     private fun networkChanged() {
+        HaAuth.onNetworkChanged()
         if (!visible) return
         leaveNetwork() // Android may not have said so yet
         addresses?.changed() // it asks about the Wi-Fi
@@ -962,7 +972,8 @@ class PocketActivity : Activity() {
      * home nobody ever signed in to is gone again ([changeHome]). False with someone signed in.
      */
     private fun leaveLogin(): Boolean {
-        if (HaAuth.signedIn) return false
+        val state = HaAuth.authState
+        if (state is AuthRead.Unavailable || (state as? AuthRead.Present)?.auth?.isFor(prefs.haBase) == true) return false
         val homes = prefs.homes ?: return false
         val here = homes.current ?: return false
         val next = homes.signedInBeside(here.id)

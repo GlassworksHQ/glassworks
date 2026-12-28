@@ -31,7 +31,7 @@ class WifiStepTest {
         val l = WifiStep.improv(ImprovFacts(expired = true))
         assertEquals(Phase.OFF, l.phase)
         assertEquals("Bluetooth setup · timed out", l.label)
-        assertEquals("Bluetooth setup timed out", l.title)
+        assertEquals("Bluetooth setup stopped waiting", l.title)
         assertEquals("Turn it back on to send your Wi-Fi from Home Assistant.", l.detail)
         assertEquals(listOf(Action.START), l.actions)
         assertEquals(true, l.expired)
@@ -59,7 +59,7 @@ class WifiStepTest {
         val l = WifiStep.improv(on)
         assertEquals(Phase.READY, l.phase)
         assertEquals("Bluetooth setup is ready", l.title)
-        assertEquals("In Home Assistant, open Settings → Devices & services, click Add under Discovered (Improv via BLE), then tap Allow here.", l.detail)
+        assertEquals("In Home Assistant, open Settings → Devices & services, click Add under Discovered (Improv via BLE), then tap Allow on this panel.", l.detail)
         assertEquals(listOf(Action.ALLOW, Action.NOT_NOW), l.actions)
     }
 

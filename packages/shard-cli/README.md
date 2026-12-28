@@ -19,9 +19,9 @@ npx @glassworks/shard dev
 you save. You need JDK 17 or later and the Android SDK, but no Android device. `npx @glassworks/shard doctor` says what's
 missing.
 
-> **Developer preview.** The shard SDK isn't on Maven Central yet. Until it is, build it from a
-> [Glassworks](https://github.com/GlassworksHQ/glassworks) checkout with `./gradlew publishToMavenLocal`, and add `--local`
-> to each command here.
+> **Beta.** The Shard SDK libraries and Gradle plugin are live on Maven Central (`0.1.0`). To test against an
+> unreleased [Glassworks](https://github.com/GlassworksHQ/glassworks) checkout, run `./gradlew publishToMavenLocal`
+> there and add `--local` to commands here.
 
 ## Commands
 

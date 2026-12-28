@@ -27,12 +27,12 @@
     "photoAlt": "Scheda del NSPanel Pro 120 V1.2 con UBOOT e GND cerchiati ai lati di RST e la presa micro-USB interna evidenziata.",
     "asks": {
       "fastboot": {
-        "title": "Un clic per continuare",
+        "title": "Un clic veloce per continuare",
         "body": "Il pannello si è riavviato nel programma di installazione temporaneo di Kiln, con lo schermo nero. Se Rockchip Loader non compare, scollega il cavo micro-USB, collega UBOOT e GND, ricollega il cavo e togli il ponticello dopo 3–5 secondi."
       },
       "adb": {
-        "title": "Un ultimo clic",
-        "body": "Il pannello sta avviando il nuovo software. Attendi la fine dell’avvio senza toccare lo schermo."
+        "title": "Un ultimo clic e ci siamo",
+        "body": "Il tuo pannello sta avviando il nuovo software. Non toccare lo schermo mentre finisce di avviarsi."
       },
       "connect": {
         "title": "Collegati al pannello",
@@ -60,9 +60,9 @@
       "**Togli il ponticello dopo 3–5 secondi.** In RockUSB Loader lo schermo resta nero."
     ],
     "drivers": {
-      "win": "Prova prima a trovare il pannello: fai clic su Connetti e cerca Rockchip Loader (2207:330d). Se non compare (o non si apre), usa Zadig una volta per assegnargli il driver WinUSB, poi (con il modulo di alimentazione posteriore staccato) scollega il micro-USB e ponticella UBOOT e GND mentre lo ricolleghi. Questo sostituisce il driver di Rockchip, quindi RKDevTool non vedrà più il pannello finché non lo ripristini.",
+      "win": "Se Rockchip Loader (2207:330d) non compare o non si apre, usa Zadig per assegnargli il driver WinUSB una volta sola, poi (con la base di alimentazione posteriore staccata) scollega il micro-USB e fai ponte tra UBOOT e GND mentre lo ricolleghi. Questo sostituisce il driver Rockchip, quindi RKDevTool non vedrà il pannello finché non lo ripristini.",
       "winHelp": "Quando lo schermo resta spento in modalità di ripristino, apri Zadig (zadig.akeo.ie), attiva Options → List All Devices, scegli il dispositivo con USB ID 2207 330D, seleziona WinUSB e fai clic su Install Driver (o Replace Driver). Poi, con il modulo di alimentazione posteriore staccato, scollega il micro-USB e ponticella UBOOT e GND mentre lo ricolleghi. Questo sostituisce il driver di Rockchip, quindi RKDevTool non vedrà più il pannello finché non lo ripristini.",
-      "linux": "Prova prima a trovare il pannello: fai clic su Connetti e cerca Rockchip Loader (2207:330d). Se non compare (o non si apre), aggiungi una volta una regola udev per 2207:330d, poi (con il modulo di alimentazione posteriore staccato) scollega il micro-USB e ponticella UBOOT e GND mentre lo ricolleghi."
+      "linux": "Se Rockchip Loader (2207:330d) non compare o non si apre, aggiungi una regola udev una volta sola per 2207:330d, poi (con la base di alimentazione posteriore staccata) scollega il micro-USB e fai ponte tra UBOOT e GND mentre lo ricolleghi."
     },
     "undo": {
       "factory": {
@@ -76,7 +76,7 @@
         "restored": "Il pannello si sta riavviando con il software originale di SONOFF ed eWeLink come schermata Home. Dati e impostazioni sono stati conservati."
       },
       "giveBack": {
-        "lede": "Lascia il pannello acceso e collegato. Kiln rimuove Glassworks e restituisce la schermata Home a eWeLink prima di ripristinare il backup.",
+        "lede": "Tieni acceso e collegato il tuo pannello. Kiln rimuove Glassworks e restituisce la schermata iniziale a eWeLink prima di ripristinare il tuo backup.",
         "giving": "Rimozione di Glassworks",
         "back": "Glassworks è stato rimosso ed eWeLink è di nuovo attivo",
         "stillOn": "eWeLink è di nuovo attivo, ma Glassworks è ancora attivo"
@@ -89,11 +89,11 @@
       },
       "missing": {
         "word": "Un tocco per aggiornamento",
-        "line": "Ogni aggiornamento richiede un tocco sul pannello. Esegui di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
+        "line": "Ogni aggiornamento chiederà un tocco sul tuo pannello. Avvia di nuovo Kiln quando vuoi per attivare gli aggiornamenti automatici."
       },
       "unknown": {
         "word": "Non confermati",
-        "line": "Kiln non è riuscito a rileggere questa informazione. Controlla lo stato in Impostazioni → Dispositivo sul pannello."
+        "line": "Kiln non ha potuto verificarlo in automatico — guarda in Impostazioni → Dispositivo sul tuo pannello."
       }
     }
   },
@@ -104,6 +104,6 @@
       "Un pezzetto di metallo nudo, come una graffetta piegata, per collegare UBOOT e GND",
       "Corrente di rete scollegata: alimenta la scheda aperta solo via USB"
     ],
-    "wayBack": "Kiln salva l’immagine di avvio, entrambe le copie di U-Boot e la recovery prima di scrivere qualsiasi cosa, e Annulla le ripristina."
+    "wayBack": "Kiln salva un backup del software di avvio del tuo pannello prima di scrivere qualsiasi cosa, e Annulla lo rimette a posto."
   }
 }

@@ -20,6 +20,13 @@ describe("community shards", () => {
     expect(installRedirects(list)[1]).toEqual({ source: "/shards/doorbell.gwp", destination: entry.gwp.url, permanent: false });
     const index = shardIndex(list);
     expect(index.shards).toHaveLength(catalog.shards.length + 2);
+    for (const s of catalog.shards) {
+      expect(index.shards.find((x) => x.id === s.id)).toMatchObject({
+        id: s.id,
+        official: true,
+        artwork: `https://www.glassworks.dev/shards/${s.id}/art.webp`,
+      });
+    }
     expect(index.shards.at(-1)).toMatchObject({ id: "doorbell", official: false, link: "https://www.glassworks.dev/shards/doorbell.gwp" });
   });
 
