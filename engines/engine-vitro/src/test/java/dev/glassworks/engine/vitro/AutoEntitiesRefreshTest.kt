@@ -19,6 +19,7 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.fallbackDecision
+import dev.glassworks.engine.vitro.ui.matchedIconColorReason
 import dev.glassworks.engine.vitro.ui.matchedNeedFrontend
 import org.json.JSONObject
 import org.junit.After
@@ -449,10 +450,10 @@ class AutoEntitiesRefreshTest {
         }
     }
 
-    @Test fun generatedCardsInheritTheirStacksThemeWhenTheFirstMatchArrives() =
+    @Test fun generatedCardsInheritTheirStacksColorWhenTheFirstMatchArrives() =
         themedStack(staticChild = false)
 
-    @Test fun theFirstMatchShowsTheStaticColoredChildOfAThemedStack() =
+    @Test fun theFirstMatchShowsTheStaticColoredChildOfAStack() =
         themedStack(staticChild = true)
 
     @Test fun supportedThemedMatchesNeverRequestAFullViewCheck() =
@@ -465,16 +466,30 @@ class AutoEntitiesRefreshTest {
             checks++
             view.matchedNeedFrontend(c, r)
         }))
-        val color = if (supported) "#ffa000" else "oklch(0.7 0.1 150)"
-        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"X":{"amber-color":"$color"}}}""")))
+        val color = "oklch(0.7 0.1 150)"
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{
+            "X":{"amber-color":"$color"},"Good":{"amber-color":"#ffa000"}}}""")))
         val row = JSONObject("""{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}""")
-        if (supported) row.put("theme", "X")
+        if (supported) row.put("theme", "Good")
         val inner = JSONObject("""{"type":"vertical-stack","theme":"X"}""")
         val rule = JSONObject("""{"domain":"switch","state":"on"}""")
         if (staticChild) inner.append("cards", row) else rule.put("options", row)
-        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
-            {"type":"custom:auto-entities","show_empty":false,"card":$inner,"card_param":"cards",
-             "filter":{"include":[$rule]}}]}]}"""))
+        val auto = JSONObject("""{"type":"custom:auto-entities","show_empty":false,"card":$inner,
+            "card_param":"cards","filter":{"include":[$rule]}}""")
+        if (!supported) {
+            val sample = EntityState("switch.a", "on", emptyMap())
+            val matches = AutoEntitiesFilter.evaluate(auto, listOf(sample), { sample })
+            val stack = AutoEntitiesFilter.innerCard(auto, matches)
+            val ctx = checkNotNull(view.cardContext(view.headerTheme(), 0))
+            // hui-stack-card never calls applyThemesOnElement. Verify the parsed case and the routing
+            // contract separately, without making an ignored YAML key take effect on real dashboards.
+            assertEquals(null, stack.theme)
+            assertEquals(null, matchedIconColorReason(stack, ctx))
+            assertTrue("carry an effective theme through the whole path", matchedIconColorReason(stack.copy(theme = "X"), ctx) != null)
+        }
+        // A real stack passes its color down through :host. A child's own theme may override it.
+        auto.getJSONObject("card").put("card_mod", JSONObject().put("style", ":host { --amber-color: $color; }"))
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[$auto]}]}"""))
         val left = ArrayList<Int>()
         view.onWebView = { v, _ -> left += v.index }
         store.putLocal(EntityState("switch.a", "off", emptyMap()))
