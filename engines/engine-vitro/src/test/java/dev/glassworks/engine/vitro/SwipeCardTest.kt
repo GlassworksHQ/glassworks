@@ -702,7 +702,7 @@ class SwipeCardTest {
             theme = shadowTheme, resources = emptyList(), accessToken = { FakeHaServer.TOKEN },
             callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         )
-        fun runGap(gap: Int): Pair<Boolean, IntArray> {
+        fun runGap(gap: Int, spill: Boolean = false): Pair<Boolean, IntArray> {
             val draws = IntArray(3)
             val cfg = LovelaceParser.parseCard(JSONObject("""{"type":"custom:swipe-card","parameters":{"spaceBetween":$gap},"cards":[
                 {"type":"markdown","content":"0"},{"type":"markdown","content":"1"},{"type":"markdown","content":"2"}
@@ -718,6 +718,7 @@ class SwipeCardTest {
                 } else {
                     object : dev.glassworks.engine.vitro.ui.CardSurface(ctx) {
                         init {
+                            contentSpills = spill && k == 1
                             addView(View(ctx.context).apply { minimumHeight = 80 }, LayoutParams(LayoutParams.MATCH_PARENT, 80))
                         }
                         override fun dispatchDraw(canvas: Canvas) {
@@ -750,6 +751,9 @@ class SwipeCardTest {
         assertTrue("gap=8: neighbor shadow reaches into pager", red8)
         assertTrue("gap=8: slide 1 drew for its shadow", draws8[1] > 0)
         assertEquals("gap=8: far slide 2 skipped draw", 0, draws8[2])
+
+        // The second slide can paint outside its box even with no finite bound on that distance.
+        assertTrue("a spilling neighbor still casts its shadow", runGap(8, spill = true).first)
 
         val (red40, draws40) = runGap(40)
         assertFalse("gap=40: neighbor shadow clears pager", red40)
