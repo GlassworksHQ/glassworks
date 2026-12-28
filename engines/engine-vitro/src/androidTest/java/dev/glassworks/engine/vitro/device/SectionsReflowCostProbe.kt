@@ -172,7 +172,7 @@ class SectionsReflowCostProbe {
                     }
                     return null
                 }
-                return requireNotNull(walk(owner)) { "SectionsViewLayout not found" }
+                return walk(owner) ?: throw AssertionError("SectionsViewLayout not found")
             }
 
             data class Sample(val maxFrameMs: Double, val totalMs: Double, val rebuilt: Boolean, val slices: Int)
@@ -183,15 +183,9 @@ class SectionsReflowCostProbe {
                 var rebuilt = false
                 var slices = 0
                 var assertionError: AssertionError? = null
-                var runtimeError: RuntimeException? = null
                 val gate = CountDownLatch(1)
                 fun failAndDone(e: AssertionError) {
                     assertionError = e
-                    owner.scheduler.onChunk = null
-                    gate.countDown()
-                }
-                fun failAndDone(e: RuntimeException) {
-                    runtimeError = e
                     owner.scheduler.onChunk = null
                     gate.countDown()
                 }
@@ -222,8 +216,6 @@ class SectionsReflowCostProbe {
                                     gate.countDown()
                                 } catch (e: AssertionError) {
                                     failAndDone(e)
-                                } catch (e: RuntimeException) {
-                                    failAndDone(e)
                                 }
                             }
                             if (owner.scheduler.building == null) {
@@ -244,21 +236,16 @@ class SectionsReflowCostProbe {
                                         }
                                     } catch (e: AssertionError) {
                                         failAndDone(e)
-                                    } catch (e: RuntimeException) {
-                                        failAndDone(e)
                                     }
                                 }
                             }
                         } catch (e: AssertionError) {
-                            failAndDone(e)
-                        } catch (e: RuntimeException) {
                             failAndDone(e)
                         }
                     }
                 }
                 assertTrue("dock transition timed out", gate.await(20, TimeUnit.SECONDS))
                 assertionError?.let { throw it }
-                runtimeError?.let { throw it }
                 ins.waitForIdleSync()
                 return Sample(maxFrameMs, totalMs, rebuilt, slices)
             }
