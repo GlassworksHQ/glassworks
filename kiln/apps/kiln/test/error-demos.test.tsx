@@ -31,6 +31,7 @@ const TITLES: [Demo, string][] = [
   ['error-undo-wipe-refused', 'Kiln can\'t factory-reset your panel right now'],
   ['error-undo-denied', 'Your computer blocked USB access'],
   ['error-loader', 'Your panel disconnected'],
+  ['error-loader-put-back', 'Kiln couldn\'t finish'],
   ['error-secure-boot', 'This panel only runs signed software'],
   ['error-not-this-panel', 'Kiln doesn\'t recognize this panel'],
   ['error-usb-unreliable', 'The USB connection isn\'t steady'],

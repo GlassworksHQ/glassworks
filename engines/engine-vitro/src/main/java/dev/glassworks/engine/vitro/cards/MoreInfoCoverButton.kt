@@ -25,14 +25,18 @@ internal class CoverActionButton(private val ctx: VitroCardContext) : FrameLayou
     private val text = cssText(ctx, 12f, ctx.theme.primaryTextColor, Inter.MEDIUM).apply {
         maxLines = 1
         gravity = Gravity.CENTER
-        val fm = paint.fontMetrics
-        minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, textSize)[0].toInt()
+    }
+
+    internal fun fitLabel() {
+        val fm = text.paint.fontMetrics
+        text.minHeight = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, text.textSize)[0].toInt()
     }
     private var iconName = ""
     var label: String = ""
         private set
 
     init {
+        fitLabel()
         background = GradientDrawable().apply {
             cornerRadius = 16f * ctx.dp
             setColor(CardSurface.withAlpha(disabledColor(ctx), 0.2f))

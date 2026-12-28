@@ -31,6 +31,10 @@ data class ViewBuildTag(
     val pageTheme: (() -> ResolvedTheme)? = null,
     /** Whether this view is currently shown by Home Assistant. Read on the main thread. */
     val onFrontend: () -> Boolean = { false },
+    /** Custom cards routed to web islands for this build because their icon set cannot be read natively (#4356). */
+    val iconWebCards: List<dev.glassworks.engine.vitro.model.CardConfig> = emptyList(),
+    /** Resolve the themes on cards produced by auto-entities after this view opened. */
+    val cardTheme: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)? = null,
 )
 
 /**
