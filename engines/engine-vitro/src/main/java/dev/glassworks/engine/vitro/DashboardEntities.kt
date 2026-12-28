@@ -288,7 +288,7 @@ internal class DashboardEntities(
     /** Called when an island or native panel reads an entity at runtime (`hass.states[id]`). */
     fun watchRuntime(id: String) {
         if (disposed() || selectedFollowsAll || id in selectedRefs ||
-            client()?.coversEntity(id) == true ||
+            (!restDeferred && dashboardEntities?.contains(id) == true) ||
             runtimeEntities.size >= MAX_RUNTIME_ENTITIES
         ) return
         if (!runtimeEntities.add(id) || runtimeResubscribe) return
@@ -298,17 +298,31 @@ internal class DashboardEntities(
 
     /** Called when `vitroView.sidebar.onEntitiesChanged` fires. */
     fun onSidebarEntitiesChanged() {
+        if (dashboardEntitiesFor == null) {
+            // Before onViewSelected runs (e.g. during a resource hold), subscribe sidebar entities additively so we
+            // never drop the active view's early followFirstView subscription.
+            val extra = extraEntities()
+            if (extra.isNotEmpty()) {
+                val first = deferredFallbackFirst + extra
+                client()?.followEntities(first, first = first, additive = true)
+            }
+            return
+        }
         subscribeSelected(replace = true)
     }
 
     /**
      * Leaving the native dashboard (History, Logbook, editor, fallback link). When [releaseRest] is true and a live
-     * client exists, release any deferred entities immediately so panels like History/Logbook have entity states and
-     * returning with an unchanged config never leaves the rest unsubscribed. Refused/failed dashboards cancel silently.
+     * client exists, release any deferred entities immediately (and flush any pending runtime read) while keeping
+     * awaiting synced with the client so the ready hook still fires once pending snapshots land. Refused/failed
+     * dashboards cancel silently.
      */
     fun onLeaveDashboard(releaseRest: Boolean) {
         if (releaseRest && deferredFor != null && client() != null) {
             releaseRest()
+        } else if (releaseRest && client() != null) {
+            flushRuntimeResubscribe()
+            syncAwaitingFromClient()
         } else {
             cancel()
         }
@@ -323,12 +337,20 @@ internal class DashboardEntities(
         val c = client() ?: return
         val all = dashboardEntities
         val extra = extraEntities()
-        val first = if (extra.isEmpty()) selectedRefs else selectedRefs + extra
+        val base = if (dashboardEntitiesFor == null) deferredFallbackFirst else selectedRefs
+        val first = if (extra.isEmpty()) base else base + extra
         when {
             selectedFollowsAll -> c.followEntities(null)
             all != null && !restDeferred -> c.followEntities(all + extra, first = first, additive = !replace)
             else -> c.followEntities(first, first = first, additive = if (replace) false else (additive || all != null))
         }
+    }
+
+    private fun flushRuntimeResubscribe() {
+        if (!runtimeResubscribe) return
+        runtimeResubscribe = false
+        main.removeCallbacks(runtimeResubscribeTask)
+        if (!disposed()) subscribeSelected(additive = true)
     }
 
     /** Page closed or abandoned without a native dashboard: cancel all timers silently without notifying. */
@@ -370,9 +392,17 @@ internal class DashboardEntities(
         builtBeforeAuth = false
 
         if (dashboardEntitiesFor === wasDeferred) {
+            if (runtimeResubscribe) {
+                runtimeResubscribe = false
+                main.removeCallbacks(runtimeResubscribeTask)
+            }
             subscribeSelected(additive = true)
             syncAwaitingFromClient()
         } else if (fallbackAll != null && fallbackClient != null && client() === fallbackClient) {
+            if (runtimeResubscribe) {
+                runtimeResubscribe = false
+                main.removeCallbacks(runtimeResubscribeTask)
+            }
             val extra = extraEntities()
             val first = if (extra.isEmpty()) fallbackFirst else fallbackFirst + extra
             fallbackClient.followEntities(fallbackAll + extra, first = first, additive = true)

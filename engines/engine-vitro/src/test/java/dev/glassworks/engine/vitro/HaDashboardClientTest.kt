@@ -5485,4 +5485,27 @@ class HaDashboardClientTest {
             listener.configs.count { it.first == "home" } > beforeHomeConfigs
         }
     }
+
+    @Test
+    fun aThrowingSnapshotListenerStillSettlesPendingSnapshots() {
+        val c = connected()
+        val settled = AtomicInteger(0)
+        c.onEntitySnapshotsSettled = { settled.incrementAndGet() }
+        server.holdEntitySnapshot = true
+        c.followEntities(setOf("light.lounge_lamp"), first = setOf("light.lounge_lamp"), additive = true)
+        awaitCondition("subscribe sent") { server.commands("subscribe_entities").isNotEmpty() }
+        assertTrue("snapshot is pending before first event", c.hasPendingEntitySnapshots())
+
+        val overflow = StackOverflowError()
+        val caught = CopyOnWriteArrayList<String>()
+        VitroFailures.listener = { where, _, error -> if (error === overflow) caught += where }
+        store.subscribe("light.lounge_lamp") { throw overflow }
+
+        val subId = server.commands("subscribe_entities").last().getInt("id")
+        server.pushEvent(subId, JSONObject().put("a", JSONObject()
+            .put("light.lounge_lamp", JSONObject(FakeHaServer.ENTITIES_JSON).getJSONObject("light.lounge_lamp"))))
+        awaitCondition("throwing snapshot still settles pending counter and notifies") {
+            caught.isNotEmpty() && !c.hasPendingEntitySnapshots() && settled.get() == 1
+        }
+    }
 }

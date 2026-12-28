@@ -436,22 +436,25 @@ internal class HaEntitySync(
             // An event over the socket's limit, never held: a stand-in came instead ([HaOversize]).
             if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId, snapshot = first.get(), settleParent = ::settlePart)
             var didFirst = false
-            storeWriteLock.locked {
-                // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
-                if (closed.get() || entityOwner !== owner) return@subscribeWithId
-                val isFirst = first.getAndSet(false)
-                didFirst = isFirst
-                store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
-                if (isFirst) {
-                    // A new subscription forgot what was answered: the guests' still is.
-                    val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
-                    store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
-                    // One released since it was read: nobody follows it, so nothing is known of it.
-                    store.forget(notFollowed(theirs))
-                    onSnapshot(filter.ifEmpty { store.all().keys })
+            try {
+                storeWriteLock.locked {
+                    // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
+                    if (closed.get() || entityOwner !== owner) return@subscribeWithId
+                    val isFirst = first.getAndSet(false)
+                    didFirst = isFirst
+                    store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
+                    if (isFirst) {
+                        // A new subscription forgot what was answered: the guests' still is.
+                        val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
+                        store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
+                        // One released since it was read: nobody follows it, so nothing is known of it.
+                        store.forget(notFollowed(theirs))
+                        onSnapshot(filter.ifEmpty { store.all().keys })
+                    }
                 }
+            } finally {
+                if (didFirst) settlePart()
             }
-            if (didFirst) settlePart()
         }
         if (wireId <= 0 && settled.compareAndSet(false, true)) owner?.pending?.decrementAndGet()
         return wireId
