@@ -994,7 +994,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
     }
 
     /** A `<table>`: rows from its sections (or itself), each cell a block box. */
-    private fun table(node: MdNode): View {
+    internal fun table(node: MdNode): View {
         val s = node.style!!
         val trs = ArrayList<MdNode>()
         for (c in node.children) {
@@ -1136,6 +1136,13 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         tv.text = sb
         MdIconSpan.await(tv)
         MdCheckboxSpan.describe(sb)?.let { tv.contentDescription = it }
+        attachImages(tv, images)
+        // On every inline text view: an in-place update can give one its first link later (it only swaps the text).
+        tv.setOnTouchListener(MdLinkSpan.Touch())
+        return tv
+    }
+
+    internal fun attachImages(tv: TextView, images: List<MdImageSpan>) {
         if (images.isNotEmpty()) tv.tag = IMAGE_TAG
         if (images.any { it.natural }) {
             // A natural-size picture follows the text's width: capped when the text gets narrower (or first gets a
@@ -1158,9 +1165,6 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 }
             }
         }
-        // On every inline text view: an in-place update can give one its first link later (it only swaps the text).
-        tv.setOnTouchListener(MdLinkSpan.Touch())
-        return tv
     }
 
     private class InlineState(view: TextView) {
@@ -1169,6 +1173,42 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
 
         /** Text ranges of `visibility: hidden` content: painted invisible, so a link there takes no taps either. */
         val hidden = ArrayList<IntRange>()
+    }
+
+    /** The same inline object and growing line box for a Markdown card and a to-do description. */
+    internal fun imageSpan(n: MdNode, start: Int, runs: MutableList<CssLineBoxSpan.Run>, alphaMul: Float): MdImageSpan? {
+        val s = n.style!!
+        val src = n.attrs["src"]?.takeIf { it.isNotBlank() } ?: return null
+        val picture = picture(src) ?: return null
+        val svg = picture.svg
+        var w = s.width?.takeIf { !it.relative }?.value
+        var h = s.height?.takeIf { !it.relative }?.value
+        if (svg != null) {
+            val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
+            if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
+            else if (w == null) w = h!! * ratio
+            else if (h == null) h = w / ratio
+        }
+        // A bitmap missing a CSS size takes its natural size once loaded (MdImageSpan.natural): both from the
+        // picture, or the one not given from the picture's shape.
+        val natural = svg == null && (w == null || h == null)
+        val wpx = if (natural) 0 else (w!! * dp).roundToInt().coerceAtLeast(1)
+        val hpx = if (natural) 0 else (h!! * dp).roundToInt().coerceAtLeast(1)
+        val top = s.verticalAlign == "top"
+        val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context)
+        span.hidden = s.hidden
+        // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
+        span.opacity = alphaMul * s.opacity
+        val run = if (top) CssLineBoxSpan.Run(start, start + 1, 0f, 0f, hpx.toFloat())
+        else CssLineBoxSpan.Run(start, start + 1, hpx.toFloat(), 0f)
+        runs += run
+        if (natural) {
+            span.natural = true
+            span.run = run
+            span.fixedWidthCss = w
+            span.fixedHeightCss = h
+        }
+        return span
     }
 
     private fun inline(
@@ -1222,41 +1262,12 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
                 }
             }
             "img" -> {
-                val src = n.attrs["src"]?.takeIf { it.isNotBlank() }
-                val picture = src?.let { picture(it) }
-                val svg = picture?.svg
-                var w = s.width?.takeIf { !it.relative }?.value
-                var h = s.height?.takeIf { !it.relative }?.value
-                if (svg != null) {
-                    val ratio = if (svg.intrinsicWidth != null && svg.intrinsicHeight != null && svg.intrinsicHeight > 0f) svg.intrinsicWidth / svg.intrinsicHeight else svg.ratio
-                    if (w == null && h == null) { w = svg.intrinsicWidth ?: 300f; h = svg.intrinsicHeight ?: (w / ratio) }
-                    else if (w == null) w = h!! * ratio
-                    else if (h == null) h = w / ratio
-                }
-                // A bitmap missing a CSS size takes its natural size once loaded (MdImageSpan.natural): both from the
-                // picture, or the one not given from the picture's shape.
-                val natural = src != null && picture != null && svg == null && (w == null || h == null)
-                if (src != null && picture != null && ((w != null && h != null) || natural)) {
-                    val wpx = if (natural) 0 else (w!! * dp).roundToInt().coerceAtLeast(1)
-                    val hpx = if (natural) 0 else (h!! * dp).roundToInt().coerceAtLeast(1)
-                    val top = s.verticalAlign == "top"
-                    val span = MdImageSpan(src, wpx, hpx, s.borderRadius * dp, top, picture, ctx.context)
-                    span.hidden = s.hidden
-                    // The inline ancestors' opacity reaches the picture, as it reaches the text around it.
-                    span.opacity = alphaMul * s.opacity
-                    val start = sb.length
+                val start = sb.length
+                val span = imageSpan(n, start, runs, alphaMul)
+                if (span != null) {
                     sb.append('\uFFFC')
                     sb.setSpan(span, start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                    val run = if (top) CssLineBoxSpan.Run(start, sb.length, 0f, 0f, hpx.toFloat())
-                    else CssLineBoxSpan.Run(start, sb.length, hpx.toFloat(), 0f)
-                    runs += run
                     if (s.hidden) st.hidden += start until sb.length
-                    if (natural) {
-                        span.natural = true
-                        span.run = run
-                        span.fixedWidthCss = w
-                        span.fixedHeightCss = h
-                    }
                     images += span
                     st.lastSpace = false
                 } else {

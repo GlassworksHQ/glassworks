@@ -200,9 +200,11 @@ internal class HaAlert(private val ctx: VitroCardContext, type: String = "error"
         bodyView = styled
         val fm = styled.paint.fontMetrics
         val (line, above) = CssLineBoxSpan.normalLine(-fm.ascent, fm.descent, styled.textSize)
-        val sb = SpannableStringBuilder(body)
-        sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
-        styled.text = sb
+        if (!styled.bindTodoImages(ctx, body, line, above)) {
+            val sb = SpannableStringBuilder(body)
+            sb.setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above)), 0, sb.length, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
+            styled.text = sb
+        }
         val spans = (body as? Spanned)?.getSpans(0, body.length, MdLinkSpan::class.java)
         if (!spans.isNullOrEmpty()) styled.setOnTouchListener(MdLinkSpan.Touch())
         val desc = MdCheckboxSpan.describe(body) ?: body.toString()

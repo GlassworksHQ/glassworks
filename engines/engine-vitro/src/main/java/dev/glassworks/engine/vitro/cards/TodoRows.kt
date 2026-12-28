@@ -329,13 +329,19 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
         return TodoDescription(
             blocks, last, line, bullet, ctx.dp,
             make = { wrapLabel(12f, ctx.theme.secondaryTextColor) },
+            makeTable = { node ->
+                ctx.descriptionStyle(node, size.textSize, linePx)
+                MarkdownRenderer(ctx).table(node)
+            },
             makeAlert = { type, body ->
                 HaAlert(ctx, type).apply {
                     bindDescription(body, 12f, ctx.theme.secondaryTextColor, if (modern) ctx.theme.fontScale else 1f)
                 }
             },
         ).apply {
-            for (v in views) if (v is TodoText) lineBox(ctx, v, 12f, line / 12f, cumulative = true)
+            for (v in views) if (v is TodoText && !v.bindTodoImages(ctx, v.text, linePx, above)) {
+                lineBox(ctx, v, 12f, line / 12f, cumulative = true)
+            }
         }
     }
 
