@@ -631,6 +631,10 @@ internal class SizedPicture(
         }
 
         /** Makes a small copy, or a test's stand-in. */
-        internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h -> Bitmap.createScaledBitmap(from, w, h, true) }
+        internal var shrink: (Bitmap, Int, Int) -> Bitmap = { from, w, h ->
+            val copy = Bitmap.createScaledBitmap(from, w, h, true)
+            // Match an ordinary thumbnail. Scaling can return the original, which the card may still be drawing.
+            if (copy !== from && PictureColors.canDim(copy)) PictureColors.lighter(copy) else copy
+        }
     }
 }

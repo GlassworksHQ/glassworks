@@ -740,8 +740,7 @@ class SharpCardsTest {
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         assertNull("art cleared when player off", card.shownArt)
         assertEquals("BigPictures hold released when art gone", 0L, ctx.session.bigPictures(activity).used)
-        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
-        assertFalse("SharpPictures entry released when art gone", sharpMap.values.any { it === bmp1 })
+        assertFalse("SharpPictures entry released when art gone", SharpPictures.isShown(bmp1))
 
         // 2. Reload, then switch to a missing replacement: old art stays while loading, then releases on failure.
         VitroImageCache.clear()
@@ -761,7 +760,7 @@ class SharpCardsTest {
         shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS)
         assertNull("art dropped when replacement fails", card.shownArt)
         assertEquals("BigPictures hold released on replacement failure", 0L, ctx.session.bigPictures(activity).used)
-        assertFalse("SharpPictures entry released on replacement failure", sharpMap.values.any { it === bmp2 })
+        assertFalse("SharpPictures entry released on replacement failure", SharpPictures.isShown(bmp2))
     }
 
     @Test
@@ -901,6 +900,17 @@ class SharpCardsTest {
         box = PictureBox(1280, 720, true, 1280)
         drainMain { allowed != null }
         assertEquals(false, allowed)
+    }
+
+    @Test fun offscreenPhotoCopiesUseTheSameDepthAsThumbnails() {
+        val wide = photoJpeg(1408, 792)
+        val full = ImageBody.decodeBytes(wide, fullColor = true, maxDim = 704)!!
+        val copy = SizedPicture.shrink(full, 352, 198)
+        assertTrue("source is still displayed", !full.isRecycled)
+        assertEquals(Bitmap.Config.RGB_565, copy.config)
+        assertEquals(352 * 198 * 2, copy.allocationByteCount)
+        val transparent = Bitmap.createBitmap(704, 396, Bitmap.Config.ARGB_8888)
+        assertEquals(Bitmap.Config.ARGB_8888, SizedPicture.shrink(transparent, 352, 198).config)
     }
 
     @Test fun lateSmallCopyKeepsItsOwnNaturalDimensions() {
@@ -1151,8 +1161,7 @@ class SharpCardsTest {
         store.putLocal(EntityState("media_player.lr", "playing", mapOf("entity_picture" to "/local/mmp-flaky.jpg", "media_title" to "Track 2")))
         drainMain { card.shownArt == null }
         assertNull("transient failure clears previous art", card.shownArt)
-        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
-        assertFalse("old sharp entry released on failure", sharpMap.values.any { it === bmp1 })
+        assertFalse("old sharp entry released on failure", SharpPictures.isShown(bmp1))
 
         // Reconnect triggers PicturesAgain retry: card receives the new sharp art without needing a track change.
         flakyUp.set(true)
@@ -1189,8 +1198,7 @@ class SharpCardsTest {
         // Unattached, unlaid-out view (box == null) must NOT request fullColor into the shared LRU key or track it in SharpPictures.
         val unattached = PictureHeaderFooterView(ctx, JSONObject("""{"type":"picture","image":"/local/shared-lru.jpg"}"""))
         drainMain { unattached.shownBitmapForTests != null }
-        val sharpMap = ReflectionHelpers.getField<Map<*, *>>(SharpPictures, "shown")
-        assertFalse("shared LRU bitmap must never be owned by SharpPictures", sharpMap.values.any { it === shared })
+        assertFalse("shared LRU bitmap must never be owned by SharpPictures", SharpPictures.isShown(shared))
         assertFalse("shared LRU bitmap must stay unrecycled", shared.isRecycled)
     }
 
