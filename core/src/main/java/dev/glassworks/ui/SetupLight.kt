@@ -62,7 +62,7 @@ data class SetupLight(val a: Int, val middle: Int, val b: Int) {
             return Color.rgb(r.toInt().coerceAtMost(255), g.toInt().coerceAtMost(255), b.toInt().coerceAtMost(255))
         }
 
-        private fun glows(c: Int): Boolean {
+        internal fun glows(c: Int): Boolean {
             val top = max(Color.red(c), max(Color.green(c), Color.blue(c)))
             val low = minOf(Color.red(c), Color.green(c), Color.blue(c))
             return top >= 110 && top - low >= 40

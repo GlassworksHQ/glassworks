@@ -108,7 +108,7 @@ class VitroView(
 
     internal val bottomCover = BottomCover(this) { applyBottomCover(it) }
     internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
-    private var moreInfo: MoreInfoSheet? = null
+    internal var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
     private var moreInfoEntityId: String? = null
@@ -785,6 +785,7 @@ class VitroView(
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
+        updateCamerasCovered()
         return true
     }
 
@@ -914,9 +915,9 @@ class VitroView(
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
+            moreInfo = sheet
             blockDashboardFocus(true)
             sheet.show(entityId, details)
-            moreInfo = sheet
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {
             dev.glassworks.engine.vitro.VitroFailures.report("build", dev.glassworks.engine.vitro.cards.MoreInfoGuardFrame.TYPE, e)
@@ -1221,19 +1222,6 @@ class VitroView(
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()
-    }
-
-    /**
-     * Removes every More Info sheet that's closed or closing and sets the dashboard's focus and TalkBack state from
-     * whether a live sheet is still open. Safe to run any number of times.
-     */
-    private fun tidyMoreInfo() {
-        if (moreInfo?.isDismissed == true) moreInfo = null
-        for (i in childCount - 1 downTo 0) {
-            val child = getChildAt(i)
-            if (child is MoreInfoSheet && child !== moreInfo && child.isDismissed) removeViewAt(i)
-        }
-        blockDashboardFocus(moreInfo != null)
     }
 
     companion object {
