@@ -11,6 +11,17 @@ import org.junit.Test
 import java.io.File
 
 class LicencesTest {
+    @Test fun everyBundledDocumentKeepsItsWordsAndPunctuation() {
+        val root = RepoFiles.root
+        val texts = File(root, "LICENSES").listFiles().orEmpty().filter { it.extension == "txt" }
+        fun normalized(s: String) = s.replace(Regex("[ \\t]*\\r?\\n(?:[ \\t]*\\r?\\n)*[ \\t]*"), " ")
+        for (file in texts + listOf(File(root, "LICENSE"), File(root, "THIRD-PARTY-NOTICES.md"))) {
+            val original = file.readText()
+            val displayed = Licences.paragraphs(original).joinToString("\n\n")
+            assertEquals(file.name, normalized(original), normalized(displayed))
+        }
+    }
+
     @Test
     fun listsNoticesFirstThenTextsBySpdxId() {
         val docs = Licences.documents(listOf("MPL-2.0.txt", "Apache-2.0.txt", "README", "0BSD.txt"))
