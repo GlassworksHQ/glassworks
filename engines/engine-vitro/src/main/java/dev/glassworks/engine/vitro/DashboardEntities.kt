@@ -337,7 +337,7 @@ internal class DashboardEntities(
         val c = client() ?: return
         val all = dashboardEntities
         val extra = extraEntities()
-        val base = if (dashboardEntitiesFor == null) deferredFallbackFirst else selectedRefs
+        val base = if (dashboardEntitiesFor == null && selectedRefs.isEmpty()) deferredFallbackFirst else selectedRefs
         val first = if (extra.isEmpty()) base else base + extra
         when {
             selectedFollowsAll -> c.followEntities(null)
