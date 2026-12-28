@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.theme.Themes
@@ -83,20 +84,48 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     private var lampSlitFrac = 1f
     private var lampBarAlpha = 1f
 
+    private val maxLampScaleY: Float
+        get() = when (veilKind) {
+            Veil.ASSIST -> MAX_ASSIST_SCALE_Y
+            Veil.FULL -> MAX_FULL_SCALE_Y
+        }
+
     var veilKind: Veil = veilKind
         set(v) {
             if (field == v) return
             field = v
             veil.kind = v
+            if (width > 0 && height > 0) syncLampBounds(width, height)
         }
 
     init {
         clipChildren = false
         clipToPadding = false
         addView(veil, LayoutParams(-1, -1))
-        addView(lamp, LayoutParams(-1, -1))
+        addView(lamp, LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
         addView(content, LayoutParams(-1, -1))
         applyLook(look)
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = MeasureSpec.getSize(heightMeasureSpec)
+        if (w > 0 && h > 0) syncLampBounds(w, h)
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+    }
+
+    /** Sizes [lamp] to only the foot strip it can draw so live frames don't dirty the whole screen. */
+    private fun syncLampBounds(stageW: Int, stageH: Int) {
+        lamp.stageSize(stageW, stageH)
+        val wantW = lamp.stageViewWidth(stageW, stageH)
+        val wantH = lamp.stageViewHeight(stageW, stageH, maxLampScaleY)
+        val lp = lamp.layoutParams as LayoutParams
+        if (lp.width != wantW || lp.height != wantH || lp.gravity != (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)) {
+            lp.width = wantW
+            lp.height = wantH
+            lp.gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            lamp.layoutParams = lp
+        }
     }
 
     /**
@@ -120,6 +149,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
             dayB = l.dayLineB,
             trackColor = l.track,
         )
+        if (width > 0 && height > 0) syncLampBounds(width, height)
         syncLamp()
     }
 
@@ -142,6 +172,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     /** Sets the stage's overall visibility presence (0..1) without allocating an offscreen layer for [lamp]. */
     fun setPresence(v: Float) {
         val p = v.coerceIn(0f, 1f)
+        if (p == presence) return
         presence = p
         veil.alpha = p
         content.alpha = p
@@ -258,6 +289,8 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     companion object {
         private const val ROSE = 0xfffb7185.toInt()
         private const val DEEP_ROSE = 0xffe11d48.toInt()
+        private const val MAX_ASSIST_SCALE_Y = 0.84f
+        private const val MAX_FULL_SCALE_Y = 0.88f
 
         /**
          * Two contrast-verified accent colors on [surface] (used for the light-mode 2 px accent line and quiet timer

@@ -183,4 +183,37 @@ class OverlayStageTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(10))
         assertEquals("no frames while resting on stage", 0, window.frames)
     }
+
+    @Test fun lampViewFitsOnlyItsFootStripAndInvalidatesAloneOnUpdates() {
+        val window = CountedWindow(Robolectric.buildActivity(Activity::class.java).setup().get())
+        val stage = OverlayStage(window.context, OverlayStage.Veil.ASSIST)
+        stage.applyTheme(Themes.GLASSWORKS.dark)
+        stage.setPresence(1f)
+        window.addView(stage, android.widget.FrameLayout.LayoutParams(960, 480))
+        window.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        window.layout(0, 0, 960, 480)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+
+        assertTrue("dark lamp shorter than stage (${stage.lamp.height} < ${stage.height})", stage.lamp.height < stage.height)
+        assertEquals("lamp sits at the foot", stage.height, stage.lamp.bottom)
+        assertEquals("lamp centered horizontally", stage.width, stage.lamp.left + stage.lamp.right)
+
+        window.frames = 0
+        window.invalidated.clear()
+        stage.setLamp(scaleY = 0.78f, glowAlpha = 0.94f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
+        assertTrue("lamp update drew", window.frames > 0)
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            assertEquals("only the lamp view was invalidated", setOf<View>(stage.lamp), window.invalidated)
+        }
+
+        // Switching to a light theme shrinks the lamp view down to the thin bottom line.
+        stage.applyTheme(Themes.Palette(0xff03a9f4.toInt(), 0xff0065c8.toInt(), 0xfffafafa.toInt()))
+        window.measure(View.MeasureSpec.makeMeasureSpec(960, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(480, View.MeasureSpec.EXACTLY))
+        window.layout(0, 0, 960, 480)
+        assertTrue("light lamp far shorter than stage (${stage.lamp.height} << ${stage.height})", stage.lamp.height < stage.height / 10)
+        assertTrue("light lamp narrower than stage (${stage.lamp.width} < ${stage.width / 2})", stage.lamp.width < stage.width / 2)
+        assertEquals("light lamp sits at the foot", stage.height, stage.lamp.bottom)
+        assertEquals("light lamp centered horizontally", stage.width, stage.lamp.left + stage.lamp.right)
+    }
 }

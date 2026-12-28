@@ -8,7 +8,9 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
@@ -442,5 +444,167 @@ class VoiceOverlayTest {
         lightRoot.draw(Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)))
         assertEquals("light home lamp bytes", 0, lightVoice.lampBytes)
         println("MEASUREMENTS: darkStageLampBytes=$darkBytes lightStageLampBytes=${lightVoice.lampBytes} idleLampBytes=${darkVoice.lampBytes}")
+    }
+
+    /** Counts real draws and records which descendant view invalidated, like core's CountedWindow. */
+    private class WindowSpy(activity: Activity, w: Int = 1440, h: Int = 720) : FrameLayout(activity) {
+        var draws = 0
+        val invalidated = LinkedHashSet<View>()
+        private var waiting = false
+        private val canvas = Canvas(Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888))
+
+        init {
+            activity.setContentView(this, ViewGroup.LayoutParams(-1, -1))
+            shadowOf(Looper.getMainLooper()).idle()
+            val window = org.robolectric.util.ReflectionHelpers.getField<Any?>(this, "mAttachInfo")
+            if (window != null) org.robolectric.util.ReflectionHelpers.setField(window, "mWindowVisibility", View.VISIBLE)
+        }
+
+        fun clear() {
+            draws = 0
+            invalidated.clear()
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun invalidateChildInParent(location: IntArray?, dirty: android.graphics.Rect?): android.view.ViewParent? {
+            scheduleDraw()
+            @Suppress("DEPRECATION")
+            return super.invalidateChildInParent(location, dirty)
+        }
+
+        override fun onDescendantInvalidated(child: View, target: View) {
+            super.onDescendantInvalidated(child, target)
+            invalidated += target
+            scheduleDraw()
+        }
+
+        private fun scheduleDraw() {
+            if (waiting) return
+            waiting = true
+            postDelayed({
+                waiting = false
+                draws++
+                draw(canvas)
+            }, 16)
+        }
+    }
+
+    private fun spiedStage(pick: Themes.Pick = Themes.DEFAULT, w: Int = 1440, h: Int = 720): Pair<WindowSpy, VoiceOverlay> {
+        val controller = Robolectric.buildActivity(Activity::class.java)
+        val a = controller.create().get().apply {
+            setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen)
+        }
+        val spy = WindowSpy(a, w, h)
+        controller.start().resume().visible()
+        shadowOf(Looper.getMainLooper()).idle()
+        val window = org.robolectric.util.ReflectionHelpers.getField<Any?>(spy, "mAttachInfo")
+        if (window != null) org.robolectric.util.ReflectionHelpers.setField(window, "mWindowVisibility", View.VISIBLE)
+        val voice = VoiceOverlay(a).apply {
+            this.theme = { pick }
+            this.touch = { true }
+            this.onCancel = {}
+        }
+        spy.addView(voice, FrameLayout.LayoutParams(-1, -1))
+        Mockup.layout(spy, w, h)
+        return spy to voice
+    }
+
+    @Test fun restAfterDoneErrorAndCloseDrawsNothingAndSchedulesNothing() {
+        val (spy, voice) = spiedStage()
+        val looper = shadowOf(Looper.getMainLooper())
+
+        // 1. Listening -> Thinking -> Speaking -> DONE (500 ms ease, 1000 ms hold).
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("turn off the lights"))
+            .on(VoiceEvent.Thinking).on(VoiceEvent.Reply("Done.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        Mockup.layout(spy, 1440, 720)
+        idle(400)
+        ui = ui.on(VoiceEvent.Idle)
+        voice.update(ui, enabled = true)
+        idle(550) // past 500 ms ease
+        idle(50)  // drain the single final draw from that last settled frame
+        assertEquals(View.VISIBLE, voice.visibility)
+        spy.clear()
+        val doneNext = looper.nextScheduledTaskTime
+        assertTrue("only the hold timer waits in DONE (not a 16 ms frame): ${doneNext.toMillis() - SystemClock.uptimeMillis()} ms",
+            doneNext == Duration.ZERO || doneNext.toMillis() - SystemClock.uptimeMillis() >= 100L)
+        idle(300) // 600..900 ms: still visible, at rest
+        assertEquals(View.VISIBLE, voice.visibility)
+        assertEquals("zero draws while DONE rests", 0, spy.draws)
+
+        // After DONE hold + fade-out closes the overlay: zero draws and nothing scheduled for 10 s.
+        idle(400)
+        idle(50)
+        assertEquals(View.GONE, voice.visibility)
+        spy.clear()
+        assertEquals("nothing scheduled after DONE closes", Duration.ZERO, looper.nextScheduledTaskTime)
+        idle(10_000)
+        assertEquals("zero draws after DONE closes", 0, spy.draws)
+
+        // 2. Listening -> ERROR (500 ms ease, 2800 ms hold).
+        ui = ui.on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        Mockup.layout(spy, 1440, 720)
+        idle(400)
+        ui = ui.on(VoiceEvent.Error("Home Assistant is not connected", local = false))
+        voice.update(ui, enabled = true)
+        idle(550) // past 500 ms ease
+        idle(50)  // drain the single final draw
+        assertEquals(View.VISIBLE, voice.visibility)
+        spy.clear()
+        val errNext = looper.nextScheduledTaskTime
+        assertTrue("only the hold timer waits in ERROR (not a 16 ms frame): ${errNext.toMillis() - SystemClock.uptimeMillis()} ms",
+            errNext == Duration.ZERO || errNext.toMillis() - SystemClock.uptimeMillis() >= 1000L)
+        idle(1_900) // 600..2500 ms: still visible, at rest
+        assertEquals(View.VISIBLE, voice.visibility)
+        assertEquals("zero draws while ERROR rests", 0, spy.draws)
+
+        // After ERROR hold + fade-out closes: zero draws and nothing scheduled for 10 s.
+        idle(600)
+        idle(50)
+        assertEquals(View.GONE, voice.visibility)
+        spy.clear()
+        assertEquals("nothing scheduled after ERROR closes", Duration.ZERO, looper.nextScheduledTaskTime)
+        idle(10_000)
+        assertEquals("zero draws after ERROR closes", 0, spy.draws)
+    }
+
+    @Test fun whileListeningOnlyLampViewInvalidatesAndStaysSmallerThanStage() {
+        val haLight = Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt()))), dark = false)
+        for ((label, pick, lightMode) in listOf(
+            Triple("dark", Themes.DEFAULT, false),
+            Triple("light", haLight, true),
+        )) {
+            val (spy, voice) = spiedStage(pick = pick, w = 1440, h = 720)
+            var layouts = 0
+            voice.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> layouts++ }
+            VoiceLevels.mic = 0.20f
+            voice.update(VoiceUi("listening", seq = 1), enabled = true)
+            idle(400) // finish 260 ms opening fade
+            Mockup.layout(spy, 1440, 720)
+            idle(64)
+
+            val lamp = voice.stage.lamp
+            assertEquals("$label lamp sits at stage foot", voice.stage.height, lamp.bottom)
+            assertTrue("$label lamp shorter than stage (${lamp.height} < ${voice.stage.height})", lamp.height < voice.stage.height)
+            if (lightMode) {
+                assertTrue("light lamp far shorter than stage (${lamp.height} << ${voice.stage.height})", lamp.height < voice.stage.height / 10)
+                assertTrue("light lamp narrower than stage (${lamp.width} < ${voice.stage.width / 2})", lamp.width < voice.stage.width / 2)
+            }
+
+            spy.clear()
+            layouts = 0
+            val levels = floatArrayOf(0.12f, 0.38f, 0.52f, 0.22f, 0.46f)
+            for (i in 0 until 20) {
+                VoiceLevels.mic = levels[i % levels.size]
+                idle(16)
+            }
+            assertTrue("$label listening really drew frames", spy.draws > 0)
+            assertEquals("$label zero layout passes while listening", 0, layouts)
+            if (Build.VERSION.SDK_INT >= 26) {
+                assertEquals("$label only the lamp view invalidated while listening", setOf<View>(lamp), spy.invalidated)
+            }
+            println("LAMP_SIZE[$label 1440x720]: ${lamp.width}x${lamp.height} (stage ${voice.stage.width}x${voice.stage.height})")
+        }
     }
 }

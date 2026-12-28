@@ -303,4 +303,67 @@ class TimerDoneLayoutTest {
         finish(t0 + 3_000L)
         assertTrue("the same timer is heard again next time: $heard", heard.any { "Pasta" in it && "seen=true" in it })
     }
+
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test fun standingAndClosedFinishedTimerDrawsNothingAndSchedulesNothing() {
+        val controller = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java)
+        val a = controller.create().get().apply { setTheme(android.R.style.Theme_Material_NoActionBar_Fullscreen) }
+        var draws = 0
+        var waiting = false
+        val canvas = Canvas(Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888))
+        val spy = object : FrameLayout(a) {
+            init {
+                a.setContentView(this, ViewGroup.LayoutParams(-1, -1))
+                controller.start().resume().visible()
+                shadowOf(Looper.getMainLooper()).idle()
+                val window = org.robolectric.util.ReflectionHelpers.getField<Any?>(this, "mAttachInfo")
+                if (window != null) org.robolectric.util.ReflectionHelpers.setField(window, "mWindowVisibility", View.VISIBLE)
+            }
+            @Deprecated("Deprecated in Java")
+            override fun invalidateChildInParent(location: IntArray?, dirty: android.graphics.Rect?): android.view.ViewParent? {
+                scheduleDraw()
+                @Suppress("DEPRECATION")
+                return super.invalidateChildInParent(location, dirty)
+            }
+            override fun onDescendantInvalidated(child: View, target: View) {
+                super.onDescendantInvalidated(child, target); scheduleDraw()
+            }
+            private fun scheduleDraw() {
+                if (waiting) return
+                waiting = true
+                postDelayed({ waiting = false; draws++; draw(canvas) }, 16)
+            }
+        }
+        val v = TimerDoneView(a)
+        spy.addView(v, FrameLayout.LayoutParams(-1, -1))
+        TimerBoard.update(listOf(TimerBoard.Entry("e", "Eggs", 420, 0, true)))
+        TimerBoard.finished("Eggs")
+        TimerBoard.update(emptyList())
+        v.refresh()
+        Mockup.layout(spy, 1440, 720)
+        idle(300) // finish 260 ms opening fade
+        idle(50)  // run final draw (bakes Uplight)
+        idle(50)  // run post-bake draw; everything now at rest
+
+        assertEquals(View.VISIBLE, v.visibility)
+        assertTrue("timer done lamp shorter than stage (${v.stage.lamp.height} < ${v.stage.height})", v.stage.lamp.height < v.stage.height)
+        println("TIMER_LAMP_SIZE[dark 1440x720]: ${v.stage.lamp.width}x${v.stage.lamp.height} (stage ${v.stage.width}x${v.stage.height})")
+
+        val looper = shadowOf(Looper.getMainLooper())
+        draws = 0
+        assertEquals("nothing scheduled while Timer Done stands", Duration.ZERO, looper.nextScheduledTaskTime)
+        idle(10_000)
+        assertEquals("zero draws while Timer Done stands", 0, draws)
+
+        // Close and verify zero draws and zero scheduled tasks after closing.
+        TimerBoard.dismissFinished()
+        v.refresh()
+        idle(250) // finish 180 ms fade-out
+        idle(100) // drain final draw
+        assertEquals(View.GONE, v.visibility)
+        draws = 0
+        assertEquals("nothing scheduled after Timer Done closes", Duration.ZERO, looper.nextScheduledTaskTime)
+        idle(10_000)
+        assertEquals("zero draws after Timer Done closes", 0, draws)
+    }
 }
