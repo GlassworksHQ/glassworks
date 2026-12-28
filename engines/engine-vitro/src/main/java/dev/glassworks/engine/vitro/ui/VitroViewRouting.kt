@@ -379,8 +379,8 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
 
     val theme = resolveViewTheme(viewCfg)
     VitroFonts.family = VitroFonts.familyFor(theme)
-    val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
-    if (!scrollImageBg) applyBackdrop(theme)
+    val scrollBg = theme.background.hasScrollingLayers
+    if (!scrollBg) applyBackdrop(theme)
     val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
@@ -400,7 +400,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
-        if (scrollImageBg) applyBackdrop(theme)
+        if (scrollBg) applyBackdrop(theme)
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
@@ -422,7 +422,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         built = buildView(index, viewCfg, theme) ?: return closePooledIslands()
         viewRoot = built.root
     }
-    showView(index, viewCfg, theme, scrollImageBg, t0, viewRoot, cached = cached != null, built = built)
+    showView(index, viewCfg, theme, scrollBg, t0, viewRoot, cached = cached != null, built = built)
 }
 
 /**
