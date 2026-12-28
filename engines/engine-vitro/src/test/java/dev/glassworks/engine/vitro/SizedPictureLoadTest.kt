@@ -75,6 +75,7 @@ class SizedPictureLoadTest {
                 asked += ex.requestURI.path
                 held[ex.requestURI.path]?.await(10, java.util.concurrent.TimeUnit.SECONDS)
                 lifetimes[ex.requestURI.path]?.let { ex.responseHeaders.add("Cache-Control", it) }
+                if (ex.requestURI.path == "/local/aged") ex.responseHeaders.add("Age", "40")
                 val body = files[ex.requestURI.path]
                 if (body == null) ex.sendResponseHeaders(404, -1) else { ex.sendResponseHeaders(200, if (ex.requestURI.path == "/chunked") 0L else body.size.toLong()); ex.responseBody.use { it.write(body) } }
                 ex.close()
@@ -201,7 +202,7 @@ class SizedPictureLoadTest {
         }
         awaitImageLoads(before)
         val thumbnails = paths.filterIndexed { i, _ -> shown[i]?.width == 550 }
-        assertTrue("offscreen thumbnails were loaded", thumbnails.size >= 3)
+        assertEquals("offscreen thumbnails were loaded", 4, thumbnails.size)
         var hits = 0
         for (y in listOf(786, 1572, 2358, 1572, 786, 0)) {
             scroll.scrollTo(0, y)
@@ -245,6 +246,10 @@ class SizedPictureLoadTest {
         assertEquals(null, VitroImageCache.encoded(key))
         shown(url, listOf(768))
         assertTrue(VitroImageCache.encoded(key) != null)
+        VitroCardContext.clearImageCache() // sign-out
+        assertEquals(null, VitroImageCache.encoded(key))
+        shown(url, listOf(768))
+        assertTrue(VitroImageCache.encoded(key) != null)
         VitroImageCache.trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
         assertEquals(null, VitroImageCache.encoded(key))
     }
@@ -269,6 +274,15 @@ class SizedPictureLoadTest {
             assertEquals(listOf(704), shown(path, listOf(648), 8L shl 20))
             assertEquals(2, asked.count { it == path })
         }
+    }
+
+    @Test fun aResponseAlreadyOlderThanMaxAgeIsNotKept() {
+        val path = "/local/aged"
+        files[path] = image(2200, 1238, Bitmap.CompressFormat.JPEG)
+        lifetimes[path] = "private, max-age=30"
+        shown(path, listOf(648))
+        shown(path, listOf(750))
+        assertEquals(2, asked.size)
     }
 
     @Test fun anExpiredBodyIsNotUsedForAnotherSize() {

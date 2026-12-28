@@ -89,7 +89,7 @@ internal class CardRead(var full: Boolean, private val choose: ((Int, Int) -> Bo
         val rules = policy.lowercase().split(',').map { it.trim() }
         if (rules.any { it.startsWith("no-store") || it.startsWith("no-cache") }) return
         val life = rules.singleOrNull { it.startsWith("max-age=") }?.substringAfter('=')?.toLongOrNull() ?: return
-        val age = conn.getHeaderFieldInt("Age", 0).coerceAtLeast(0)
+        val age = conn.getHeaderField("age")?.toLongOrNull()?.coerceAtLeast(0) ?: 0L
         if (life > age) expires = android.os.SystemClock.elapsedRealtime() + minOf(life - age, 2678400L) * 1000
     }
 
