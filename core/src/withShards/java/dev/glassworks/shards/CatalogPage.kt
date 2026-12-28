@@ -145,13 +145,24 @@ class CatalogPage(
          * Why this [panel] can't run [e], in its words, or null when it can: the checks a package gets on install
          * ([dev.glassworks.shard.format.ShardPackage.installableOn]), then the hardware it needs ([has]).
          */
-        fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? = when {
-            e.apiVersion > panel.apiVersion -> T("shards.add.newerApp")
-            e.minSdk > panel.sdkInt -> T("shards.add.newerAndroid")
-            e.abis.isNotEmpty() && panel.abi !in e.abis -> T("shards.add.abi")
-            "microphone" in e.requires && !has("microphone") -> T("shards.add.needsMicrophone")
-            "speaker" in e.requires && !has("speaker") -> T("shards.add.needsSpeaker")
-            "camera" in e.requires && !has("camera") -> T("shards.add.needsCamera")
+        fun cantRun(e: OfficialCatalog.Entry, panel: ShardPanel, has: (String) -> Boolean): String? =
+            cantRun(e.apiVersion, e.minSdk, e.abis, e.requires, panel, has)
+
+        /** Why this [panel] can't run a shard with these requirements, in its words, or null when it can. */
+        fun cantRun(
+            apiVersion: Int,
+            minSdk: Int,
+            abis: List<String>,
+            requires: List<String>,
+            panel: ShardPanel,
+            has: (String) -> Boolean,
+        ): String? = when {
+            apiVersion > panel.apiVersion -> T("shards.add.newerApp")
+            minSdk > panel.sdkInt -> T("shards.add.newerAndroid")
+            abis.isNotEmpty() && panel.abi !in abis -> T("shards.add.abi")
+            "microphone" in requires && !has("microphone") -> T("shards.add.needsMicrophone")
+            "speaker" in requires && !has("speaker") -> T("shards.add.needsSpeaker")
+            "camera" in requires && !has("camera") -> T("shards.add.needsCamera")
             else -> null
         }
     }
