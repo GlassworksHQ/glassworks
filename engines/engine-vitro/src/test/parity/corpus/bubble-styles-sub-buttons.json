@@ -1,0 +1,72 @@
+{
+ "title": "Bubble Card styles: sub-buttons generic and indexed cascade (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Sub-buttons",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "name": "one",
+      "show_name": true
+     },
+     {
+      "entity": "switch.pump",
+      "name": "two",
+      "show_name": true
+     }
+    ],
+    "styles": ".bubble-sub-button { background: #37474f; color: #ffffff; border: 1px solid #90a4ae; border-radius: 8px; text-transform: uppercase } .bubble-sub-button-2 { background: #00897b; border-radius: 18px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "button",
+    "entity": "switch.fan",
+    "name": "Menu specificity",
+    "sub_button": [
+     {
+      "entity": "select.mode"
+     },
+     {
+      "entity": "select.mode"
+     }
+    ],
+    "styles": ".bubble-sub-button-1 { background: #e91e63 } .bubble-sub-button-2 { background: #e91e63 !important }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   },
+   "select.mode": {
+    "state": "auto",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Mode",
+     "options": [
+      "auto",
+      "off"
+     ]
+    }
+   }
+  }
+ }
+}

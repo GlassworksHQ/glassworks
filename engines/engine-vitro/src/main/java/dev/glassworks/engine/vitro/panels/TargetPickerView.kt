@@ -500,19 +500,18 @@ internal class TargetPickerView(
             }, LinearLayout.LayoutParams(size, size).apply { marginEnd = ctx.px(16f) })
         }
         val texts = LinearLayout(ctx.context).apply { orientation = LinearLayout.VERTICAL }
+        val primaryH = 14f * 1.6f * ctx.dp * theme.fontScale
         texts.addView(recorderText(ctx, 14f, theme.primaryTextColor).apply {
             text = r.primary
             maxLines = 1
-            lineBox(ctx, this, 14f, 1.6f)
+            lineBox(ctx, this, 14f, 1.6f, gecko = true)
         })
         r.secondary?.takeIf { it.isNotEmpty() }?.let { s ->
             texts.addView(recorderText(ctx, 12f, theme.secondaryTextColor).apply {
                 text = s
                 maxLines = 1
-                lineBox(ctx, this, 12f, 1.6f)
-                // Snap the two lines together. Rounding both separately adds a pixel on hdpi.
-                val scale = 1.6f * ctx.dp * theme.fontScale
-                height = ((14f + 12f) * scale).roundToInt() - (14f * scale).roundToInt()
+                // Stack from primary's exact bottom (22.4 px at 1x, 33.6 at 1.5x) so both baseline and combined height match GeckoView (#4908).
+                lineBox(ctx, this, 12f, 1.6f, gecko = true, origin = primaryH - primaryH.roundToInt())
             })
         }
         row.addView(texts, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))

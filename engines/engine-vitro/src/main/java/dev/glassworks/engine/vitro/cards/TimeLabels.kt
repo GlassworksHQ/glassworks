@@ -24,8 +24,8 @@ import android.graphics.Paint
  */
 internal fun timeLabels(
     ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double, y: Float, color: Int,
-    estimateXOf: ((Long) -> Double)? = null, period: String? = null,
-): List<ChartScene.Text> = timeLabelTexts(timeLabelLayout(ticks, xOf, minutes, estimateXOf, period), y, color)
+    estimateXOf: ((Long) -> Double)? = null, period: String? = null, density: Float = 0f,
+): List<ChartScene.Text> = timeLabelTexts(timeLabelLayout(ticks, xOf, minutes, estimateXOf, period, density), y, color)
 
 /** The texts of time labels [timeLabelLayout] placed, centered on [y]. */
 internal fun timeLabelTexts(labels: List<TimeLabel>, y: Float, color: Int): List<ChartScene.Text> = labels.map {
@@ -43,13 +43,13 @@ internal class TimeLabel(val tick: TimeAxis.TimeTick, val text: String, val bold
 /** [timeLabels]' labels, in order along the axis. */
 internal fun timeLabelLayout(
     ticks: List<TimeAxis.TimeTick>, xOf: (Long) -> Double, minutes: Double,
-    estimateXOf: ((Long) -> Double)? = null, period: String? = null,
-): List<TimeLabel> = placeTimeLabels(timeLabelsOf(ticks, minutes, period), xOf, estimateXOf)
+    estimateXOf: ((Long) -> Double)? = null, period: String? = null, density: Float = 0f,
+): List<TimeLabel> = placeTimeLabels(timeLabelsOf(ticks, minutes, period, density), xOf, estimateXOf)
 
 /** The label of each of [ticks], not placed yet: writing and measuring them costs far more than placing them. */
-internal fun timeLabelsOf(ticks: List<TimeAxis.TimeTick>, minutes: Double, period: String? = null): List<TimeLabel> = ticks.map {
+internal fun timeLabelsOf(ticks: List<TimeAxis.TimeTick>, minutes: Double, period: String? = null, density: Float = 0f): List<TimeLabel> = ticks.map {
     val (text, bold) = HaChartFormat.timeLabel(it.value, minutes, period)
-    TimeLabel(it, text, bold, ChartView.width(text, 12f, bold))
+    TimeLabel(it, text, bold, ChartView.width(text, 12f, bold, density))
 }
 
 /** The ones of [labels] that show, moved to their places: what an earlier call for the same [labels] gave moves too. */

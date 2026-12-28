@@ -366,7 +366,7 @@ class HaloMockups {
     }
 
     /** A stand-in Home Assistant dashboard with no header (the kiosk hides it): tiles with made-up names. */
-    private class Dashboard(context: Context, private val dark: Boolean, private val colorful: Boolean) : View(context) {
+    internal class Dashboard(context: Context, private val dark: Boolean, private val colorful: Boolean) : View(context) {
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
         private val names = listOf(
             "Thermostat" to "21.5°", "Weather" to "18°", "Living room" to "On · 80 %", "Front door" to "Locked",

@@ -5,7 +5,9 @@
 package dev.glassworks.engine.vitro.cards
 
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.model.truthyText
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.HaDropdown
@@ -19,25 +21,50 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import org.json.JSONObject
 
+/** HA puts a view theme on hui-view-container, below the body that Bubble's scripts read. */
+internal val VitroCardContext.bubblePageTheme: ResolvedTheme
+    get() = scope.build.pageTheme?.takeIf { scope.beside == null }?.invoke() ?: theme
+
 /**
  * Bubble's colors and radii, from the theme's variables (or a card's own) and Bubble's defaults. [own]: the `--bubble-*`
  * the card's `styles` set on itself ([BubbleLook.vars]).
  */
-internal class BubbleColors(
-    private val ctx: VitroCardContext, own: Map<String, String> = emptyMap(),
+internal class BubbleColors private constructor(
+    private val ctx: VitroCardContext,
+    private val vars: Map<String, String>,
     /** The card type in its stylesheet's own names (`--bubble-button-border-radius`). */
-    private val type: String = "button",
-) {
+    private val type: String,
     /**
-     * The same without the card's own: Bubble's scripts read a color to compare or mix with from the page's `<body>`
-     * (`resolveCssVariable`, tools/utils.js), where its stylesheets read it on the card.
+     * A pop-up's header button reads `--bubble-pop-up-main-background-color` (`cards/pop-up/styles.css:856`), not
+     * `--bubble-main-background-color`: `_createOrReusePopUpContainer` (`cards/pop-up/create.js:145`) moves the
+     * pop-up stylesheet into `.bubble-pop-up-container` after `.bubble-header-container`, so in DOM tree order
+     * `.bubble-button-card-container` beats `base-card/styles.css:76` `.bubble-container`.
      */
-    private val page: BubbleColors = if (own.isEmpty()) this else BubbleColors(ctx, type = type)
+    private val popUpHeader: Boolean,
+    pageOnly: Boolean,
+) {
+    constructor(
+        ctx: VitroCardContext,
+        own: Map<String, String> = emptyMap(),
+        type: String = "button",
+        popUpHeader: Boolean = false,
+    ) : this(ctx, ctx.styleVars(own), type, popUpHeader, pageOnly = own.isEmpty() && ctx.cardVars.isEmpty() && ctx.bubblePageTheme === ctx.theme)
+
+    /**
+     * Page-level (`<body>`) variables alone: Bubble's scripts read a color to compare or mix with from the page's
+     * `<body>` (`resolveCssVariable`, tools/utils.js), never seeing the card's own or an enclosing pop-up's variables,
+     * where its stylesheets read them on the card.
+     */
+    private val page: BubbleColors = if (pageOnly) this else {
+        val theme = ctx.bubblePageTheme
+        val body = if (theme === ctx.theme && ctx.cardVars.isEmpty()) ctx
+            else VitroCardContext(ctx.session, ctx.scope.copy(theme = theme, cardVars = emptyMap()))
+        BubbleColors(body, theme.vars, type, popUpHeader, pageOnly = true)
+    }
 
     /** The card type's own variable for [part]. */
     private fun mine(part: String): String = "bubble-" + type + "-" + part
 
-    private val vars = ctx.styleVars(own)
     private fun v(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
     private fun color(name: String): Int? = ThemeResolver.parseColor(v(name))
     private fun firstColor(vararg names: String): Int? = names.firstNotNullOfOrNull { color(it) }
@@ -56,9 +83,14 @@ internal class BubbleColors(
     private val primaryText: Int get() = ctx.theme.primaryTextColor
     private val textLight: Boolean get() = luminance(primaryText) > 0.5
 
-    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color`. */
-    fun mainBackground(): Int = paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
-        ?: ctx.theme.secondaryBackgroundColor
+    /** `--bubble-button-main-background-color`, `--bubble-main-background-color`, `--background-color-2`, `--secondary-background-color` (pop-up header: `--bubble-pop-up-main-background-color`, `--bubble-secondary-background-color`, `--background-color`, `--secondary-background-color`). */
+    fun mainBackground(): Int = if (popUpHeader) {
+        paint("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
+            ?: ctx.theme.secondaryBackgroundColor
+    } else {
+        paint(mine("main-background-color"), "bubble-main-background-color", "background-color-2")
+            ?: ctx.theme.secondaryBackgroundColor
+    }
 
     /** `--bubble-button-icon-background-color` … `--card-background-color`, then `--ha-card-background` when masked. */
     fun iconBackground(): Int = paint(
@@ -323,5 +355,21 @@ internal class BubbleColors(
             if (t.isEmpty()) return 0.0
             return t.toDoubleOrNull()?.takeIf { !it.isNaN() && !t.endsWith("f", true) && !t.endsWith("d", true) }
         }
+    }
+}
+
+/** create.js updatePopupColor and backdrop.js read body colors. The inline variable also reaches web cards. */
+internal class BubblePopUpColors(private val page: ResolvedTheme, raw: JSONObject) {
+    private fun color(name: String) = ThemeResolver.parseColor(page.vars[name])
+    private val card = color("ha-card-background") ?: color("card-background-color") ?: page.secondaryBackgroundColor
+    private val base = raw.text("bg_color")?.let { CssVarCalls.singleName(it)?.let(::color) ?: ThemeResolver.parseColor(it) } ?: card
+    private val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f).coerceIn(0f, 100f) / 100f
+    val surface = shade(base, opacity, 1.02f)
+    val backdrop = shade(card, 0.8f, 0.6f)
+    val surfaceCss: String get() = "#" + Integer.rotateLeft(surface, 8).toUInt().toString(16).padStart(8, '0')
+
+    private fun shade(c: Int, alpha: Float, light: Float): Int {
+        fun channel(shift: Int) = min(255f, ((c ushr shift) and 255) * light).roundToInt() shl shift
+        return ((alpha * 255f).roundToInt() shl 24) or channel(16) or channel(8) or channel(0)
     }
 }

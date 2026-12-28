@@ -68,7 +68,7 @@ internal fun String.orNoLine(): String = if (collapses()) "" else this
  * each line's baseline goes where GeckoView snaps it: the device px nearest its exact top plus GeckoView's split
  * ([CssLineBoxSpan.geckoAbove]). A text that [collapses] has none: the view is as tall as its paddings.
  */
-internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false) {
+internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHeight: Float, cumulative: Boolean = false, gecko: Boolean = false, origin: Float = 0f) {
     val fm = tv.paint.fontMetrics
     val total = lineHeight * sizeCss * ctx.dp * ctx.theme.fontScale
     val above = CssLineBoxSpan.above(-fm.ascent, fm.descent, total, ctx.dp)
@@ -77,7 +77,7 @@ internal fun lineBox(ctx: VitroCardContext, tv: TextView, sizeCss: Float, lineHe
     // One line of no height: Android starts another at a line feed.
     val text = android.text.SpannableString(if (none) " " else tv.text)
     val box = if (none) CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, 0f, 0f))
-        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline)
+        else CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, total - above), cumulative || gecko, baseline).also { it.origin = origin }
     text.setSpan(box, 0, text.length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
     tv.text = text
 }
