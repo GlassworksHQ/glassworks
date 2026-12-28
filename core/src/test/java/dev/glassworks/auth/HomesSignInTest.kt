@@ -2083,6 +2083,15 @@ class HomesSignInTest {
             assertEquals("invalid_request", ir.reason)
             assertEquals(HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
 
+            // 401 follows the same 3-try IP-ban road as 400 and 403.
+            HaAuth.storeSignIn(x.signIn("three"), "replace-401", notify = false)
+            assertEquals(0L, HaAuth.nextRetryWaitMs())
+            response.set(401 to "<html>401: Unauthorized</html>")
+            val unauth = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("401 keeps sign-in", unauth.signedOut)
+            assertEquals("http_401", unauth.reason)
+            assertEquals(HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+
             // 400 invalid_grant unambiguously removes the sign-in and bumps generation.
             val genBefore = HaAuth.signInGeneration
             response.set(400 to """{"error":"invalid_grant"}""")
@@ -2112,6 +2121,8 @@ class HomesSignInTest {
                 return when (mode.get()) {
                     "net" -> -1 to "connect timed out"
                     "502" -> 502 to "<html>Bad Gateway</html>"
+                    "404" -> 404 to "404 page not found"
+                    "429" -> 429 to "Too Many Requests"
                     else -> 200 to """{"access_token":"back-online","expires_in":1800,"token_type":"Bearer"}"""
                 }
             }
@@ -2150,6 +2161,32 @@ class HomesSignInTest {
             nowMs += HaAuth.SERVER_MAX_BACKOFF_MS
             val recovered2 = ask(force = true).get() as HaAuth.Access.Ok
             assertEquals("back-online", recovered2.accessToken)
+
+            // Reverse proxy 404 (e.g. Traefik while HA is down) three times, then 200: short server backoff
+            // (5 s, 10 s, 20 s — NOT the 5 min / 30 min / 2 h auth-error cap), back within 30 s.
+            mode.set("404")
+            val expected404Waits = listOf(5_000L, 10_000L, 20_000L)
+            for (wantWait in expected404Waits) {
+                val r = ask(force = true).get() as HaAuth.Access.Failed
+                assertEquals("http_404", r.reason)
+                assertFalse(r.signedOut)
+                assertEquals("404 wait follows 5 s doubling", wantWait, HaAuth.nextRetryWaitMs())
+                nowMs += wantWait
+            }
+            mode.set("ok")
+            val recovered404 = ask(force = true).get() as HaAuth.Access.Ok
+            assertEquals("back-online", recovered404.accessToken)
+
+            // 429 Too Many Requests waits 30 s at once (not 5 min, not 5 s), then recovers after 30 s.
+            mode.set("429")
+            val r429 = ask(force = true).get() as HaAuth.Access.Failed
+            assertEquals("http_429", r429.reason)
+            assertFalse(r429.signedOut)
+            assertEquals("429 jumps straight to 30 s cap", HaAuth.SERVER_MAX_BACKOFF_MS, HaAuth.nextRetryWaitMs())
+            mode.set("ok")
+            nowMs += HaAuth.SERVER_MAX_BACKOFF_MS
+            val recovered429 = ask(force = true).get() as HaAuth.Access.Ok
+            assertEquals("back-online", recovered429.accessToken)
         } finally {
             HaAuth.http = realHttp
             HaAuth.clock = realClock

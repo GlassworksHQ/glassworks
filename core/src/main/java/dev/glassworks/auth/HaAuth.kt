@@ -932,8 +932,12 @@ object HaAuth {
         cache.drop()
     }
 
-    private fun recordServerBackoffLocked(code: String) {
-        val next = if (serverBackoffMs == 0L) SERVER_FIRST_BACKOFF_MS else (serverBackoffMs * 2).coerceAtMost(SERVER_MAX_BACKOFF_MS)
+    private fun recordServerBackoffLocked(code: String, immediateCap: Boolean = false) {
+        val next = when {
+            immediateCap -> SERVER_MAX_BACKOFF_MS
+            serverBackoffMs == 0L -> SERVER_FIRST_BACKOFF_MS
+            else -> (serverBackoffMs * 2).coerceAtMost(SERVER_MAX_BACKOFF_MS)
+        }
         serverBackoffMs = next
         backoffCode = code
         retryAfter = clock() + next
@@ -1206,10 +1210,10 @@ object HaAuth {
                         return@onAuthThread
                     }
                     // HA Core TokenView._async_handle_refresh_token (2026.10.4, 2026.11.3, 2026.12.2):
-                    // only 400 invalid_grant unambiguously means this refresh token is gone. 403 access_denied,
-                    // plain 403 (IP ban), and 400 invalid_request keep the sign-in with at most 3 automatic retries
-                    // (5 min, 30 min, 2 h) so HA's @log_invalid_auth never trips ip_ban.
-                    val authError = r.isDenied || r.httpStatus in 400..499
+                    // only 400 invalid_grant unambiguously means this refresh token is gone. Only 400, 401 and 403 are
+                    // counted by HA's @log_invalid_auth toward ip_ban, so only those take the 3-try (5 min, 30 min, 2 h)
+                    // road. Other 4xx (e.g. reverse-proxy 404 while HA is down, 408, 421, 429) use the short server cap.
+                    val authError = r.isDenied || r.httpStatus == 400 || r.httpStatus == 401 || r.httpStatus == 403
                     if (!here && home != null) {
                         // Pocket switched to another home while this home's refresh was in flight: if its own HTTPS
                         // server revoked it (400 invalid_grant), clear only that background home's sign-in and never report signedOut for the open one.
@@ -1240,9 +1244,12 @@ object HaAuth {
                         }
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else if (r.httpStatus > 0) {
-                        // 5xx / unexpected 200 while HA restarts: short backoff capped at 30 s.
+                        // 5xx, proxy 4xx (404, 408, 421, 429), or unexpected 200 while HA restarts: short backoff
+                        // capped at 30 s (429 waits 30 s at once).
                         synchronized(homeLock) {
-                            if (stillHome(home) && cache.generation() == epoch) recordServerBackoffLocked(r.code)
+                            if (stillHome(home) && cache.generation() == epoch) {
+                                recordServerBackoffLocked(r.code, immediateCap = r.httpStatus == 429)
+                            }
                         }
                         done(Access.Failed(r.code, signedOut = false, signIn = epoch))
                     } else {
