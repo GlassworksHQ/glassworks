@@ -111,12 +111,16 @@ class DenseScrollTest {
         assertEquals("an entirely skipped section draws no child", 0, reads)
         content.getChildAt(19).draw(canvas)
         assertTrue("the last section draws cards", reads > 0)
-        for (y in listOf(end, 385, 384, 383, 129, 128, 127, 0)) {
+        // After the downward sweep the last six cards remain drawn. Track both edges
+        // independently of the section cache through jumps and small reversals.
+        val skipped = BooleanArray(cards.size) { it < cards.size - 6 }
+        for (y in listOf(end, 385, 384, 383, 129, 128, 127, 0, 383, 416, 417, 385, end)) {
             scroll.scrollTo(0, y)
             cull.update()
             for ((i, card) in cards.withIndex()) {
-                val outside = (i + 1) * 64 <= y - 128 || i * 64 >= y + 384
-                assertEquals("card $i at $y", outside, cull.skips(card))
+                val margin = if (skipped[i]) 96 else 128
+                skipped[i] = (i + 1) * 64 <= y - margin || i * 64 >= y + 256 + margin
+                assertEquals("card $i at $y", skipped[i], cull.skips(card))
             }
         }
     }
@@ -201,6 +205,31 @@ class DenseScrollTest {
         repeat(34) { column.getChildAt(it).visibility = View.GONE }
         layoutNow()
         assertFalse("moved into view by layout", owner.skips(far))
+    }
+
+    @Test fun aSmallScrollReversalKeepsTheLastDrawDecision() {
+        val column = CardColumn(activity, 0, 0)
+        repeat(30) { column.addView(Card(), 320, 64) }
+        show(column)
+        val card = column.getChildAt(10) // 640..704
+        fun at(y: Int, skipped: Boolean) {
+            scroll.scrollTo(0, y)
+            cull.onScrolled()
+            assertEquals("scrollY=$y", skipped, cull.skips(card))
+        }
+        at(0, true)
+        at(257, true)
+        at(300, false)
+        at(257, false)
+        at(256, true)
+        at(257, true)
+        at(800, true)
+        at(799, false)
+        at(832, true)
+        at(831, true)
+        at(790, false)
+        at(831, false)
+        at(832, true)
     }
 
     @Test fun aRemovedMasonryCardCanBeUsedOutsideItsColumn() {

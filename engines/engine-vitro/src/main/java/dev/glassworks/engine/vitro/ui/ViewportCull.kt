@@ -53,7 +53,8 @@ internal interface CullableContainer {
  * A sections view's grid sections are culled card by card; the sections grid round them isn't (a section is most of a
  * screen tall), and neither are the view's badges, which sit above the grid.
  *
- * The band is the viewport and [MARGIN_PERCENT] of its height above and below. It's checked as the view scrolls and
+ * Cards leave at [MARGIN_PERCENT]% of a screen beyond the viewport. They come back an eighth
+ * of a screen farther in, so reversing a small scroll doesn't keep toggling the same cards. It's checked as the view scrolls and
  * after each layout; a column records itself again only when a card crosses the band's edge, so a view at rest costs
  * nothing.
  */
@@ -164,11 +165,12 @@ internal class ViewportCull(private val scroll: ScrollView) {
             last = Int.MAX_VALUE
             var changed = false
             var all = true
+            val returnInset = owner.scroll.height / 8
             for (i in 0 until view.childCount) {
                 val child = view.getChildAt(i)
                 val before = child.getTag(R.id.vitro_cull_state) as? Drawing
-                val warm = if (before == Drawing.SKIP) 0 else extra
-                val outside = child.visibility != View.GONE && outside(child, top - warm, bandHeight + 2 * warm)
+                val inset = if (before == Drawing.SKIP) returnInset else -extra
+                val outside = child.visibility != View.GONE && outside(child, top, bandHeight, inset)
                 val after = when {
                     !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
                     before == Drawing.KEEP || (before == null && mustDraw(child)) -> Drawing.KEEP
@@ -190,10 +192,11 @@ internal class ViewportCull(private val scroll: ScrollView) {
             }
         }
 
-        /** A child intersects the band for child.top - height < top < child.bottom. */
-        private fun outside(child: View, top: Int, bandHeight: Int): Boolean {
-            val enter = child.top - bandHeight
-            val leave = child.bottom
+        /** Cache the interval in the same coordinates for both bands. After a switch it is
+         * conservative: the reverse crossing is farther away than the boundary we just passed. */
+        private fun outside(child: View, top: Int, bandHeight: Int, inset: Int): Boolean {
+            val enter = child.top - bandHeight + inset
+            val leave = child.bottom - inset
             if (top <= enter) last = minOf(last, enter)
             else if (top >= leave) first = maxOf(first, leave)
             else {
