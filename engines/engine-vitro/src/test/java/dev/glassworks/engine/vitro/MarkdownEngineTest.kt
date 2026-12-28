@@ -515,6 +515,43 @@ class MarkdownEngineTest {
     }
 
     @Test
+    fun invalidLiteralLengthsLeaveTheEarlierBoxAndTableDeclarationsInPlace() {
+        val root = styled("Text\n\n<table><tr><td>A</td></tr></table>", """
+            ha-markdown-element { border-spacing: 7px 9px }
+            ha-markdown-element p {
+                margin-top: 11px; margin-top: calc(2foo + 8px) !important;
+                padding: 4px; padding: 5px 3bogus;
+                border-radius: CALC(5px + 2px); border-radius: -2px;
+                border-spacing: 1px calc(2foo + 8px)
+            }
+            table { border-spacing: 2foo }
+        """.trimIndent())
+        val p = root.find("p")!!.style!!
+        assertEquals(11f, p.margin[0])
+        assertEquals(listOf(4f, 4f, 4f, 4f), p.padding.toList())
+        assertEquals(7f, p.borderRadius)
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(9f, p.borderSpacingV)
+        assertEquals(2f, root.find("table")!!.style!!.borderSpacingH)
+    }
+
+    @Test
+    fun lengthsThatWinBeforeSubstitutionOrNeedAnUnknownBaseStillReplaceTheEarlierValue() {
+        val p = styled("Text", """
+            ha-markdown-element { border-spacing: 7px }
+            ha-markdown-element p {
+                --bad: 1foo; padding: 9px; padding: 5px var(--bad);
+                border-spacing: 4px; border-spacing: var(--bad);
+                margin: 11px; margin-left: calc(2vw + 8px); margin-right: 3ch
+            }
+        """.trimIndent()).find("p")!!.style!!
+        assertEquals(listOf(0f, 0f, 0f, 0f), p.padding.toList())
+        assertEquals(7f, p.borderSpacingH)
+        assertEquals(0f, p.margin[1])
+        assertEquals(0f, p.margin[3])
+    }
+
+    @Test
     fun calcRejectsUnknownUnitsAndCharactersAnywhere() {
         for (expression in listOf(
             "2vw + 8px", "8px + 2vh", "1ch", "0dvh", "2pxextra", "calc(1rem + 2foo) * 3",
