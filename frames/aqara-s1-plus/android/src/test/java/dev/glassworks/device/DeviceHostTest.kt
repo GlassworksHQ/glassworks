@@ -3,10 +3,16 @@ package dev.glassworks.device
 import android.app.Application
 import dev.glassworks.Glassworks
 import dev.glassworks.PanelExtensions
+import dev.glassworks.TimerBoard
+import dev.glassworks.assist.AudioOutput
+import dev.glassworks.assist.Chimes
+import dev.glassworks.esphome.ActionCall
+import dev.glassworks.esphome.ApiAction
 import dev.glassworks.esphome.DeviceIdentity
 import dev.glassworks.esphome.UpdateEntity
 import dev.glassworks.pane.Pane
 import dev.glassworks.pane.PaneContext
+import dev.glassworks.pane.PanelEvent
 import dev.glassworks.pane.VoiceMicrophone
 import dev.glassworks.platform.AppBuild
 import dev.glassworks.update.GithubRelease
@@ -19,6 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import dev.glassworks.s1.KioskApp
+import dev.glassworks.s1.PanePrefs
 import dev.glassworks.s1.frame.AqaraS1Plus
 import java.net.InetAddress
 
@@ -47,6 +54,76 @@ class DeviceHostTest {
     )
 
     @After fun tearDown() { runCatching { device.stop() } }
+
+    /** The real timers and notifications wired to one player, with the last sound still playing. */
+    private class Speaker : AudioOutput {
+        var rate = 0
+        var done: (() -> Unit)? = null
+        override fun begin(rate: Int, width: Int, channels: Int) { this.rate = rate }
+        override fun write(pcm: ByteArray) {}
+        override fun end(onDone: () -> Unit) { done = onDone }
+        override fun cancel() { rate = 0; done = null }
+    }
+
+    private fun finishedTimer(enabled: Boolean = true, check: (Speaker, () -> Unit) -> Unit) {
+        device.initEntities(DeviceIdentity("panel", "Panel", "", "test", "test", "Example", "Panel", 0))
+        val speaker = Speaker()
+        val panes = runtime.devicePanes(object : DeviceHost by requireNotNull(host) {
+            override fun chimes() = speaker
+            override fun silenceChimes() = speaker.cancel()
+        })
+        val timers = panes.single { it.id == "timers" }
+        val notes = panes.single { it.id == "notifications" }
+        val notify = notes.entities().single { it.objectId == "notify" } as ApiAction
+        PanePrefs(app).voice.timerSound = enabled
+        TimerBoard.reset()
+        try {
+            timers.start()
+            notes.start()
+            timers.onEvent(PanelEvent.TimerFinished("Pasta"))
+            check(speaker) {
+                val args = mapOf("message" to "Front door", "title" to "", "data" to """{"priority":"high","sound":"doorbell"}""")
+                notify.invoke(ActionCall(notify, args, false))
+            }
+        } finally {
+            timers.stop()
+            notes.stop()
+            TimerBoard.reset()
+        }
+    }
+
+    @Test fun expiringAFinishedTimerLeavesTheDoorbellPlaying() = finishedTimer { speaker, doorbell ->
+        repeat(2) { exec.advance(3_000) }
+        doorbell()
+        assertEquals(16_000, speaker.rate)
+        assertTrue(TimerBoard.expire(TimerBoard.done.single().at + TimerBoard.DONE_HOLD_MS))
+        assertEquals(16_000, speaker.rate)
+    }
+
+    @Test fun dismissingASilentTimerLeavesTheDoorbellPlaying() = finishedTimer(false) { speaker, doorbell ->
+        assertEquals(0, speaker.rate)
+        doorbell()
+        TimerBoard.dismissFinished()
+        assertEquals(16_000, speaker.rate)
+    }
+
+    @Test fun dismissingDuringTheLastTimerChimeStillStopsIt() = finishedTimer { speaker, _ ->
+        repeat(2) { exec.advance(3_000) }
+        assertEquals(Chimes.RATE, speaker.rate)
+        TimerBoard.dismissFinished()
+        assertEquals(0, speaker.rate)
+    }
+
+    @Test fun aTimerRepeatWaitsForTheCurrentNotificationToFinish() = finishedTimer { speaker, doorbell ->
+        val stale = speaker.done!!
+        doorbell()
+        stale()
+        exec.advance(3_000)
+        assertEquals(16_000, speaker.rate)
+        speaker.done!!()
+        exec.advance(3_000)
+        assertEquals(Chimes.RATE, speaker.rate)
+    }
 
     @Test fun theDeviceRunsTheAppsPanesInOrderWithoutTheOnesTheFrameCantRun() {
         device.start()
