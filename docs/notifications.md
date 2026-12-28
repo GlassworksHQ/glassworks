@@ -149,7 +149,7 @@ Badges look like [voice timers](voice-and-timers.md#voice-timers): the same glas
 | Hold | Opens More Info for its `entity_id`, or expands it if there is none | – |
 | Swipe up or sideways | Hides the badge | Collapses it back to the badge |
 
-The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
+The card opens below its badge. Tap **×** or beside the card to collapse it, or tap **Hide** to put the activity away in the list. The card also collapses 15 seconds after you last touched it. Up to three badges fit at once, and a **+2** badge opens the list with the rest. If a notification card leaves too little room, as on a portrait screen, the badges wait until the card is gone. They also wait when a long list of timers fills the screen.
 
 A badge you hide stays hidden through later updates. It stays in the notification list for as long as the activity runs, and tapping it there brings it back as the first badge. That is also how you bring one out from behind the **+2**. **Clear all**, which appears when the list also has ordinary notifications, hides the badges in the same way.
 
@@ -175,7 +175,7 @@ data:
   data: '{"tag": "doorbell", "url": "/dashboard-door/0", "size": "half", "timeout": 90}'
 ```
 
-- **Full-screen or half-screen layout:** Without `size`, the view takes over the whole display. With `"size": "half"`, it appears as a side panel on landscape screens (like the Aqara S1 Plus) or a bottom sheet on portrait screens, laid over a dimmed snapshot of your dashboard. If the snapshot takes longer than 0.75 seconds to capture—or if the screen was asleep—the panel falls back smoothly to a dark backdrop until the screen wakes.
+- **Full-screen or half-screen layout:** Without `size`, the view takes over the whole display. With `"size": "half"`, it appears as a side panel on landscape screens (like the Aqara S1 Plus) or a bottom sheet on portrait screens, with a still picture of your dashboard at its usual brightness on the other half. If the picture is unavailable or takes longer than 0.75 seconds to capture, the panel uses a plain backdrop.
 - **Footer bar:** A slim bar at the bottom shows the view title, countdown timer, and an action button (*Next* if another view is queued, *Back now* on the last full-screen view, or *Close* on a half-screen view). Tapping outside a half-screen view, pressing Back, or letting the timeout expire also closes it.
 - **One view at a time:** An active view stays on screen while any newly arriving views wait in a queue (the footer shows *"Next in 0:24 · 1 more waiting"*). A replacement notification with a matching `tag` updates its queued entry in place, and waiting views continue counting down their timeouts so stale views do not pop up later. Tapping a button `uri` or an item from the notification list opens it immediately in front.
 - **Critical notifications:** A `critical` notification closes the notification list and takes the whole screen. You can reopen the list once the alert clears. A small rose dot pulses beside the label, and the light at the bottom matches your dashboard. The dot stays still with reduced motion. If the alert includes a `url`, tap **Open the view** to see it full screen.
@@ -197,7 +197,7 @@ data:
   data: '{"tag": "heating", "url": "/panel-cards/heating", "size": "card", "timeout": 300}'
 ```
 
-- **It's a notification like any other:** it has a title, a message, buttons and a priority, joins the stack at the top right, and waits in the list during Do not disturb. A `normal` one moves to the list after 15 seconds, unless someone touches its cards. Then it stays until they close it or its `timeout` runs out.
+- **It's a notification like any other:** it has a title, a message, buttons and a priority, appears at the top right, and waits in the list during Do not disturb. A `normal` one moves to the list after 15 seconds, unless someone touches its cards. Then it stays until they close it or its `timeout` runs out.
 - **The cards are see-through:** they have no backgrounds or borders of their own, so they sit right on the notification, with text that suits its light or dark theme.
 - **Tall views scroll** inside the notification, and its buttons stay in place. The cards are 360 dp wide, about as wide as on a phone.
 - **More Info and pop-ups** opened from the cards come up as usual. The notification steps aside until you close them. A few things open in Home Assistant's own page instead, such as More Info for a person. Then the notification moves to the list, and you can open it again from there.
@@ -264,7 +264,11 @@ actions:
 
 ## The list
 
-Tap **N notifications · Show all** below the cards (or tap the Do not disturb pill) to open the notification list, and tap any item to view it again. The list is kept in memory until the panel restarts. A screen without touch has no list to open; the Manage page still shows what is in it.
+The newest card appears at the top right. You can keep using the dashboard around it. Tap a picture to see it larger or open its dashboard view. To dismiss a card, swipe it to the right or tap **×**. On a card with one action, tap **Dismiss** beside the action.
+
+If two other notifications are waiting, **2 more · Show all** appears below the card. Once the card folds away, the count includes it too. Tap **Show all** or **Do not disturb** to open the list. Tap an item to see it again, or **×** to dismiss it. A tap beside the list closes it without touching the dashboard.
+
+The list is kept in memory until the panel restarts. A screen without touch has no list to open; the Manage page still shows what is in it.
 
 ## The doorbell
 

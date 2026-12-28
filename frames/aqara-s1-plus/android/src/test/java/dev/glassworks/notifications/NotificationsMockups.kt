@@ -273,7 +273,7 @@ class NotificationsMockups {
     /** Live activities (#3551) over [behind], with [cards] at the right, the [folded] ones' pill, or with the one titled [expand] expanded by a tap. */
     private fun liveShot(
         name: String, live: List<Entry>, cards: List<Entry> = emptyList(), folded: List<Entry> = emptyList(), expand: String? = null,
-        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null, hideTimers: Boolean = false,
+        w: Int = Mockup.W, h: Int = Mockup.H, theme: String = "glassworks/dark", timers: Anchor? = null, hideTimers: Boolean = false, drawer: Boolean = false,
         behind: (Context) -> View = { Dashboard(it, false) },
     ) {
         val root = Mockup.show(FrameLayout(Mockup.activity()))
@@ -291,6 +291,7 @@ class NotificationsMockups {
         timer?.let { it.refresh(); Mockup.idle(); Mockup.layout(root, w, h); Mockup.idle() }
         hub.publish(NotificationsHub.State(cards = cards, list = cards + folded + live))
         Mockup.layout(root, w, h)
+        if (drawer) o.openList()
         if (expand != null) {
             val found = ArrayList<View>()
             o.findViewsWithText(found, expand, View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
@@ -353,6 +354,81 @@ class NotificationsMockups {
             check((overlay.criticalLampBytes > 0) == palette.darkGround)
             overlay.update(NotificationsHub.State())
             check(overlay.criticalLampBytes == 0)
+        }
+    }
+
+    @Test @Config(qualifiers = "w1440dp-h720dp-land-mdpi")
+    fun quietNotifications() {
+        assumeTrue(Mockup.dir != null)
+        val door = entry("Front door is unlocked", "It’s been unlocked for 20 minutes.", actions = listOf("Lock"))
+        val three = listOf(door, parcel, washer)
+        val dark = { c: Context -> Ha(c, Ha.HOME, dark = true) }
+        liveShot("quiet-stack", emptyList(), cards = three, timers = Anchor.TOP, behind = dark)
+        liveShot("quiet-list", emptyList(), cards = three, drawer = true, behind = dark)
+        liveShot("quiet-live", listOf(cycle, car), expand = "Washing machine", timers = Anchor.TOP,
+            theme = "glassworks/light", cards = listOf(door)) { Ha(it, Ha.HOME) }
+        liveShot("quiet-picture", emptyList(), cards = listOf(parcel), w = 800, h = 1280,
+            theme = "aurora/dark", behind = ::Photo)
+        liveShot("quiet-square", emptyList(), cards = listOf(parcel), w = 480, h = 480,
+            theme = "aurora/dark", behind = ::Photo)
+        val half = view("Doorbell", "/dashboard-door/0", timeout = 90, half = true)
+        viewShot("quiet-half", half, emptyList(), Ha.DOOR)
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun quietGermanWithTimer() {
+        assumeTrue(Mockup.dir != null)
+        try {
+            Language.setProfile("de")
+            val front = entry("Haustür ist nicht abgeschlossen", "Seit 20 Minuten.", actions = listOf("Abschließen"))
+            liveShot("quiet-de", emptyList(), cards = listOf(front, washer), w = 480, h = 480,
+                theme = "glassworks/light", timers = Anchor.TOP) { Ha(it, Ha.HOME) }
+        } finally {
+            Language.reset()
+        }
+    }
+
+    @Test fun quietPictureOpensWithoutNavigating() {
+        val hub = NotificationsHub()
+        val o = Mockup.show(NotificationOverlay(Mockup.activity(), hub, images, now = { now }))
+        val state = NotificationsHub.State(cards = listOf(parcel), list = listOf(parcel))
+        o.update(state)
+        val found = ArrayList<View>()
+        val end = System.currentTimeMillis() + 5_000
+        while (found.isEmpty()) {
+            check(System.currentTimeMillis() < end) { "No picture arrived" }
+            Thread.sleep(10)
+            shadowOf(Looper.getMainLooper()).idle()
+            Mockup.layout(o)
+            o.findViewsWithText(found, "Open picture", View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION)
+        }
+        found.single().performClick()
+        Mockup.layout(o)
+        check(o.back())
+        check(!o.back() && !o.listOpen)
+        check(Mockup.label(o, "Parcel at the door").isShown)
+    }
+
+    @Test fun quietContrast() {
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        val o = NotificationOverlay(root.context, NotificationsHub(), null, now = { now })
+        root.addView(o, FrameLayout.LayoutParams(-1, -1))
+        val door = entry("Front door", "Unlocked", actions = listOf("Lock"))
+        val state = NotificationsHub.State(cards = listOf(door, washer), list = listOf(door, washer))
+        for (ground in listOf(0xff111111, 0xff767676, 0xff647888, 0xfffafafa, 0xff008080)) {
+            val palette = Themes.Palette(Color.WHITE, Color.WHITE, ground.toInt())
+            o.theme = { Themes.Pick(Themes.ha(palette), palette.darkGround) }
+            o.applyTheme()
+            o.update(state)
+            Mockup.layout(root, 480, 480)
+            val glass = dev.glassworks.ui.OverlayLook(palette).glass
+            for (label in listOf("Home Assistant · Now", "Front door", "Unlocked", "Dismiss", "Lock", "1 more")) {
+                val v = Mockup.label(o, label)
+                Mockup.assertFullText(v)
+                val fill = (v.background as? android.graphics.drawable.GradientDrawable)?.color?.defaultColor
+                val bg = if (fill == null) glass else Themes.mix(glass, fill or Color.BLACK, Color.alpha(fill) / 255f)
+                check(Themes.contrast(v.currentTextColor, bg) >= 4.5) { "$label on $ground" }
+            }
         }
     }
 
