@@ -43,20 +43,15 @@ class FakeHaServerShutdownTest {
             listener = listener,
         )
         client.start("wall-test")
-        val releaser = Thread({
-            Thread.sleep(80)
-            release.countDown()
-        }, "test-release-connect").apply { isDaemon = true }
         try {
             assertTrue("connect reached greeting", entered.await(10, TimeUnit.SECONDS))
             // Close the client while HaWsTransport.loop() is still inside connect(), before `socket = ws`.
             client.close()
-            releaser.start()
-            server.shutdown()
+            // The connection opens only once the shutdown waits for it.
+            server.shutdown(onGrace = release::countDown)
             assertTrue("the closing client closed the socket", server.sockets.single().closed)
         } finally {
             release.countDown()
-            releaser.join(5_000)
             client.close()
         }
     }

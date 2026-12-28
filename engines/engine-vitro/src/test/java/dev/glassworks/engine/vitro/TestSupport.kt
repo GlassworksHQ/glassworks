@@ -170,11 +170,12 @@ class NoHaFrontendFetch : org.junit.rules.ExternalResource() {
     private var fontBefore = 0
 
     override fun before() {
+        // First, so that nothing is stubbed if it fails. An earlier test's job that lands during this one isn't counted.
+        fontBefore = fontWorkLeft()
         saved = dev.glassworks.engine.vitro.data.HaFrontend.fetch
         dev.glassworks.engine.vitro.data.HaFrontend.fetch = { null }
         savedFonts = dev.glassworks.engine.vitro.fonts.WebFonts.fetcher
         dev.glassworks.engine.vitro.fonts.WebFonts.fetcher = dev.glassworks.engine.vitro.fonts.WebFonts.Fetcher { _, _, _ -> null }
-        fontBefore = dev.glassworks.engine.vitro.fonts.WebFonts.pending.get()
     }
 
     override fun after() {
@@ -592,14 +593,16 @@ class FakeHaServer {
      * Closes every connection and refuses new ones, so reader threads wind down after a test. Fails for a page or client that
      * is still connected: it would try again for as long as the process lives, and each try posts to the main thread that
      * later tests share (#4387). Gives sockets a short grace period ([graceMs]) so a client whose `close()` ran while its
-     * reader thread was still inside [connect] can finish closing the socket in its `finally` (#4897).
+     * reader thread was still inside [connect] can finish closing the socket in its `finally` (#4897). [onGrace] runs as
+     * it starts to wait.
      */
-    fun shutdown(graceMs: Long = 1_000) {
+    fun shutdown(graceMs: Long = 1_000, onGrace: () -> Unit = {}) {
         val open = synchronized(socketsLock) {
             refuseConnections = true
             sockets.toList()
         }
         if (open.any { !it.closed } && graceMs > 0) {
+            onGrace()
             val deadline = System.nanoTime() + graceMs * 1_000_000L
             while (open.any { !it.closed } && System.nanoTime() < deadline) {
                 Thread.sleep(5)
@@ -1126,9 +1129,9 @@ fun awaitImageLoads(before: Int, timeoutMs: Long = 10_000) {
 internal fun fontWorkLeft(): Int {
     val count = dev.glassworks.engine.vitro.fonts.WebFonts.pending
     if (count.get() < fontJobsLost) fontJobsLost = count.get().coerceAtLeast(0)
-    val main = ShadowLooper.getShadowMainLooper()
     val until = System.nanoTime() + TimeUnit.SECONDS.toNanos(30)
     while (count.get() > fontJobsLost) {
+        val main = ShadowLooper.getShadowMainLooper() // only here: a test without Robolectric has none, and no font jobs
         if (System.nanoTime() > until) fail("an earlier test's font jobs have been starting new ones for 30 s")
         getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.executor, 1, until)
         getThrough(dev.glassworks.engine.vitro.fonts.WebFonts.checkExecutor, 1, until)
