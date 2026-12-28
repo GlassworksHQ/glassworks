@@ -63,6 +63,24 @@ class BadgeOverScreensaverTest {
     private fun views(v: View): List<View> = listOf(v) + if (v is ViewGroup) (0 until v.childCount).flatMap { views(v.getChildAt(it)) } else emptyList()
 
     @Test
+    fun aCriticalAlertInterruptsIdleAndOnlyItsButtonAnswersIt() =
+        GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
+            val saver = Saver()
+            MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)
+            val overlay = h.rootChildren().filterIsInstance<NotificationOverlay>().single()
+            val alert = NotificationStore({ 0L }).post(Notification("Water leak", "Kitchen", priority = Priority.CRITICAL), true).entry
+            val state = NotificationsHub.State(cards = listOf(alert), list = listOf(alert), doNotDisturb = true)
+            overlay.update(state)
+            h.idle()
+            assertTrue(overlay.interruptsIdle)
+            assertTrue(views(overlay).any { it.isShown && (it as? android.widget.TextView)?.text == "Water leak" })
+            touch(h, 10f, 10f)
+            h.idle()
+            assertTrue(overlay.interruptsIdle)
+            assertTrue(views(overlay).any { it.isShown && (it as? android.widget.TextView)?.text == "Dismiss" })
+        }
+
+    @Test
     fun aTouchOnABadgeKeepsTheScreensaverAndOneElsewhereDismissesIt() = GeckoPinHarness(prefs = { it.urlSetting = "http://192.0.2.10:8123/lovelace/0" }).use { h ->
         val saver = Saver()
         MainActivity::class.java.getDeclaredField("extensionLayer").apply { isAccessible = true }.set(h.activity, saver)

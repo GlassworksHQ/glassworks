@@ -34,7 +34,10 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.Shadows.shadowOf
 import dev.glassworks.KioskPrefs
 import dev.glassworks.theme.Themes
+import dev.glassworks.testing.FreshFrames
 import dev.glassworks.ui.Mockup
+import dev.glassworks.ui.OverlayStage
+import org.junit.Rule
 import java.time.Duration
 import java.util.concurrent.CompletableFuture
 
@@ -42,6 +45,7 @@ import java.util.concurrent.CompletableFuture
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class NotificationOverlayTest {
+    @get:Rule val frames = FreshFrames()
     private val hub = NotificationsHub()
     private val reports = mutableListOf<ActionReport>()
     private val pages = mutableListOf<String?>()
@@ -123,7 +127,7 @@ class NotificationOverlayTest {
             Mockup.idle()
             center.handle("The leak sensor turned on.", "Water under the sink", """{"priority":"critical"}""")
             assertEquals(Themes.INK_DARK, ink("Water under the sink"))
-            assertTrue("in a red that reads on the light ground", Themes.contrast(ink("Critical"), Themes.DUNE.light.ground) >= 4.5)
+            assertEquals("only the dot is rose", ink("Water under the sink"), ink("Critical"))
         } finally { prefs.overlayTheme = before }
     }
 
@@ -616,44 +620,158 @@ class NotificationOverlayTest {
         assertEquals(300, list().scrollY)
     }
 
-    /**
-     * S1 run 2026-11-14: the critical stage stood still. Its orb now runs the timer-done stage's motion
-     * (a ripple every 1.5 s, the core pulsing) while the stage is shown, and stops on Dismiss.
-     */
-    @Test
-    fun theCriticalStageAnimatesUntilDismissed() {
-        val orb = overlay.criticalOrb
-        assertFalse("nothing critical: no loop", orb.running)
+    private val stage get() = views(overlay).filterIsInstance<OverlayStage>().single()
+    private val dot get() = (Mockup.label(stage, "Critical").parent as ViewGroup).getChildAt(0)
+    private val announcement get() = views(stage).single { it.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_ASSERTIVE }
+
+    @Test fun aCriticalAlertClosesTheListAndKeepsItClosedUntilAnswered() {
+        center.handle("On the porch", "Parcel", "")
+        overlay.openList()
+        layout()
+        val listRow = shown("Do not disturb")
         center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
-        assertTrue(orb.running)
-        val scales = (1..6).map {
-            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(250))
-            orb.coreScale
-        }
-        assertTrue("frames are drawn (${orb.frames})", orb.frames > 5)
-        assertTrue("the core pulses: $scales", scales.toSet().size > 1)
-        click("Dismiss")
-        assertFalse("dismissed: the loop stops", orb.running)
-        val after = orb.frames
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(1_000))
-        assertEquals("no frames after", after, orb.frames)
+        layout()
+        pass(400)
+        assertFalse(overlay.listOpen)
+        assertFalse(listRow.isAttachedToWindow)
+        assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+        overlay.openList()
+        assertFalse(overlay.listOpen)
+        gesture(shown("Dismiss"))
+        assertEquals("Parcel", hub.state.list.single().notification.title)
+        overlay.openList()
+        assertTrue(overlay.listOpen)
     }
 
-    /** Verifier on #228: with the screen off the critical orb doesn't tick; it resumes when the screen is on. */
-    @Test
-    fun theCriticalOrbRestsWhileTheScreenIsOff() {
+    @Test @Config(sdk = [23, 34])
+    fun turningOffAnimationsFinishesEntryAndStopsThePulse() {
+        org.robolectric.shadows.ShadowChoreographer.setPaused(true)
+        org.robolectric.shadows.ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+        layout()
+        try {
+            pass(64)
+            assertTrue(stage.content.alpha > 0f && stage.content.alpha < 1f)
+            assertNull(announcement.contentDescription)
+            animationScale(0f)
+            pass(80)
+            assertEquals(1f, stage.content.alpha, 0f)
+            assertEquals("Critical. Water leak. Under the sink", announcement.contentDescription)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+            overlay.update(hub.state)
+            pass(350)
+            assertTrue(dot.alpha < 1f)
+            animationScale(0f)
+            pass(100)
+            assertEquals(1f, dot.alpha, 0f)
+            animationScale(1f)
+            pass(450)
+            assertEquals(1f, dot.alpha, 0f)
+        } finally { animationScale(1f) }
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun onlyTheDotPulsesAndItRestsInTheDark() {
         var screen = false
         overlay.screenOn = { screen }
         center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
-        val orb = overlay.criticalOrb
-        assertFalse("the screen is off: no ticks", orb.running)
-        val frames = orb.frames
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(2_000))
-        assertEquals(frames, orb.frames)
+        layout()
+        assertEquals(OverlayStage.Veil.FULL, stage.veilKind)
+        assertEquals(1f, dot.alpha, 0f)
         screen = true
-        overlay.update(hub.state)   // MainActivity does this when the screen state changes
-        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(300))
-        assertTrue("the screen is on: it moves", orb.frames > frames + 5)
+        overlay.update(hub.state)
+        pass(400)
+        val first = dot.alpha
+        pass(450)
+        assertNotEquals(first, dot.alpha)
+        assertEquals(1f, stage.content.alpha, 0f)
+        screen = false
+        overlay.update(hub.state)
+        pass(400)
+        assertEquals(1f, dot.alpha, 0f)
+        screen = true
+        overlay.update(hub.state)
+        pass(350)
+        assertTrue(dot.alpha < 1f)
+        overlay.dispatchWindowVisibilityChanged(View.INVISIBLE)
+        pass(300)
+        assertEquals(1f, dot.alpha, 0f)
+        overlay.dispatchWindowVisibilityChanged(View.VISIBLE)
+        pass(300)
+        assertTrue(dot.alpha < 1f)
+        click("Dismiss")
+        assertFalse(stage.isShown)
+        assertEquals(0, stage.content.childCount)
+        assertEquals(0, stage.lampBytes)
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun reducedMotionAndTheSameAnnouncementNextTime() {
+        animationScale(0f)
+        try {
+            repeat(2) {
+                center.handle("Under the sink", "Water leak", """{"priority":"critical"}""")
+                layout()
+                val words = announcement
+                assertEquals("Critical. Water leak. Under the sink", words.contentDescription)
+                assertEquals(1f, stage.content.alpha, 0f)
+                pass(500)
+                assertEquals(1f, dot.alpha, 0f)
+                click("Dismiss")
+                assertNull(words.contentDescription)
+                assertFalse(stage.isShown)
+            }
+        } finally { animationScale(1f) }
+    }
+
+    @Test fun aPressOnOneAlertCannotAnswerAnotherOrPassThroughTheClosingStage() {
+        center.handle("Kitchen", "Water leak", """{"priority":"critical"}""")
+        layout()
+        pass(400)
+        assertTrue(tap(overlay, 4f, 4f))
+        assertEquals(1, hub.state.cards.size)
+        gesture(shown("Dismiss")) {
+            center.handle("Hall", "Smoke", """{"priority":"critical","actions":[{"action":"mute","title":"Mute"}]}""")
+            layout()
+        }
+        assertEquals(2, hub.state.cards.size)
+        click("Mute")
+        assertEquals("Water leak", hub.state.cards.single().notification.title)
+        assertEquals(1, reports.size)
+        val dismiss = shown("Dismiss")
+        val b = bounds(dismiss)
+        dismiss.performClick()
+        assertTrue(hub.state.cards.isEmpty())
+        assertTrue("a second tap stays here", tap(overlay, b.exactCenterX(), b.exactCenterY()))
+        assertFalse(overlay.isShown)
+    }
+
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun longWordsShrinkThenScrollAndANonTouchScreenShowsEveryPage() {
+        val title = "Wasser unter der Spüle und hinter der Geschirrspülmaschine"
+        val message = "Das Wasser läuft bis zum Kühlschrank. ".repeat(24)
+        val e = NotificationStore({ 0L }).post(Notification(title, message, priority = Priority.CRITICAL), false).entry
+        val state = NotificationsHub.State(cards = listOf(e), list = listOf(e))
+        fun square() = Mockup.layout(overlay, 480, 480)
+        fun body() = Mockup.label(overlay, title).parent.parent as android.widget.ScrollView
+        hub.publish(state)
+        square()
+        Mockup.assertFullText(Mockup.label(overlay, title))
+        Mockup.assertFullText(Mockup.label(overlay, message))
+        assertTrue(body().canScrollVertically(1))
+        assertTrue(bounds(shown("Dismiss")).bottom <= 480)
+        body().scrollTo(0, 300)
+        overlay.update(state)
+        square()
+        assertEquals(300, body().scrollY)
+        overlay.input = Input.NONE
+        overlay.update(state)
+        square()
+        assertEquals(0, body().scrollY)
+        pass(8500)
+        assertTrue(body().scrollY > 0)
     }
 
     // ------------------------------------------------------------------ live activities
