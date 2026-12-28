@@ -512,6 +512,44 @@ class SharpCardsTest {
     }
 
     @Test
+    fun replacedTodoRowsDropTheirLoadsButReattachingKeepsThePicture() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val jpeg = photoJpeg(240, 120)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/row.jpg") { ex ->
+                started.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                ex.responseHeaders.add("Content-Type", "image/jpeg")
+                ex.sendResponseHeaders(200, jpeg.size.toLong())
+                ex.responseBody.use { it.write(jpeg) }
+            }
+            start()
+        }
+        server = srv
+        val store = EntityStore().apply { putLocal(EntityState("todo.chores", "1", mapOf("supported_features" to 4))) }
+        val ctx = makeCtx(srv.address.port, store)
+        val todo = TodoListCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"todo-list","entity":"todo.chores"}""")))
+        fun picture() = allViews(todo).filterIsInstance<TextView>().flatMap { tv ->
+            (tv.text as? Spanned)?.getSpans(0, tv.text.length, MdImageSpan::class.java)?.toList().orEmpty()
+        }.single().picture
+        val description = "![brand](/local/row.jpg)"
+        todo.setItemsForTest(listOf(TodoItem("a", "First", false, description = description)))
+        attach(todo, 324)
+        val old = picture()
+        drainMain(advanceClock = true) { started.count == 0L }
+        todo.setItemsForTest(listOf(TodoItem("b", "Second", false, description = description)))
+        val current = picture()
+        val host = todo.parent as ViewGroup
+        host.removeView(todo)
+        host.addView(todo)
+        release.countDown()
+        drainMain(advanceClock = true) { current.bitmap != null }
+        assertTrue("reattached row loads", current.bitmap != null)
+        assertTrue("discarded row ignores the late response", old.bitmap == null)
+    }
+
+    @Test
     fun slowLoadCompletingAfterDetachDoesNotLeakIntoBigPictures() {
         val wide = photoJpeg(1920, 1080)
         val started = CountDownLatch(1)

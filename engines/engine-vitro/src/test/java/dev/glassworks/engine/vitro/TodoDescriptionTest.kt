@@ -94,7 +94,7 @@ class TodoDescriptionTest {
             assertTrue("text below the table stays visible", shown(mixed).contains("Last note"))
             val afterThree = card("One\n\nTwo\n\nThree\n\n$table", version)
             assertTrue(version, all(afterThree).filterIsInstance<MdTableView>().single().isShown)
-            assertTrue("the last line is whole", shown(afterThree).contains("Three"))
+            assertEquals("the last line is whole", "Three", shown(afterThree)[2])
         }
     }
 
@@ -110,11 +110,43 @@ class TodoDescriptionTest {
         assertEquals("Take ", text.toString().substring(0, text.getSpanStart(span)))
         assertEquals(" outside.", text.toString().substring(text.getSpanEnd(span)))
         assertEquals(1, text.getSpans(0, text.length, MdLinkSpan::class.java).size)
-        val rejected = card("![outside](javascript:alert)")
+        val rejected = card("![outside](data:image/png,not-base64)")
+        assertEquals(listOf("outside"), shown(rejected))
         assertTrue(all(rejected).filterIsInstance<TextView>().none { v ->
             val s = v.text as? Spanned
             s != null && s.getSpans(0, s.length, MdImageSpan::class.java).isNotEmpty()
         })
+    }
+
+    @Test
+    fun rtlDirectionMarkKeepsTheTallPictureOnItsOwnLine() {
+        val original = dev.glassworks.engine.vitro.data.HaLocale.current
+        dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+        try {
+            val c = card("""Hello<br><img width="100" height="200" src="/local/x.png">""")
+            val layout = all(c).filterIsInstance<TodoText>().single { it.text.startsWith("Hello") }.layout
+            assertEquals(2, layout.lineCount)
+            assertTrue("page direction mark", layout.text.startsWith("\u200F"))
+            assertTrue("Hello is one ordinary line, got ${layout.getLineBottom(0)}", layout.getLineBottom(0) < 40)
+            assertTrue("the picture gets 200 CSS px", layout.getLineBottom(1) - layout.getLineTop(1) >= 300)
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(original, notify = false)
+        }
+    }
+
+    @Test
+    fun tablePicturesAnnounceAlternativeTextBesideTheWords() {
+        val grid = all(card("| Part |\n|---|\n| Take ![Filter](/local/x.png) outside |")).filterIsInstance<MdTableView>().single()
+        val cell = all(grid).filterIsInstance<TextView>().single { it.text.contains("Take") }
+        assertEquals("Take Filter outside", cell.contentDescription?.toString())
+    }
+
+    @Test
+    fun aPictureOnTheThirdLineStaysBeforeTheEllipsis() {
+        val c = card("""One<br>Two<br>Take <img width="24" height="18" src="/local/brand.png"> outside<br>Four""")
+        val text = all(c).filterIsInstance<TodoText>().single { it.text.startsWith("One") }.layout.text as Spanned
+        assertEquals("One\nTwo\nTake \uFFFC outside…", text.toString())
+        assertEquals(1, text.getSpans(0, text.length, MdImageSpan::class.java).size)
     }
 
     @Test
