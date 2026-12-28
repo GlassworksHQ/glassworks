@@ -43,6 +43,8 @@ internal class EnergyFlowView(private val ctx: VitroCardContext, paused: () -> B
     private val still = EnergyFlowStill(ctx)
     private val dots = EnergyFlowDots(ctx, still, paused)
 
+    val exactHeightPx: Float get() = still.contentCss * ctx.dp
+
     /** The space over the first row, CSS px: `.card-content`'s padding, or none under a title. */
     var topCss: Float
         get() = still.topCss
@@ -134,7 +136,8 @@ internal class EnergyFlowStill(private val ctx: VitroCardContext) : ViewGroup(ct
         private set
     var theme: ResolvedTheme = ctx.theme
         private set
-    private var contentCss = 0f
+    var contentCss = 0f
+        private set
 
     /** The flows' box, CSS px: what goes past it is cut. */
     val flowBox = RectF()

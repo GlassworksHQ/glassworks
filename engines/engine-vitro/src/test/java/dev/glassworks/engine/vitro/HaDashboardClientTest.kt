@@ -3210,6 +3210,40 @@ class HaDashboardClientTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
     }
 
+    @Test fun energyGroupsNestedMetersFromTheFirstRegistrySnapshotBeforeDisplayCatchesUp() {
+        gridEnergy()
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.parent","ai":"hall"},{"ei":"sensor.child","di":"plug"}]}""")
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"kitchen"}]""")
+        server.energyPrefs!!.put("device_consumption", JSONArray("""[
+            {"stat_consumption":"sensor.parent"},{"stat_consumption":"sensor.child","included_in_stat":"sensor.parent"}
+        ]"""))
+        // Leave the display read outstanding while the panel's registry feed gets a complete answer.
+        val command = "config/device_registry/list"
+        server.holdTypes += command
+        val c = connected()
+        c.roundTrip()
+        assertEquals(1, server.commands(command).size)
+        server.holdTypes -= command
+        c.fetchDashboard("energy")
+        awaitCondition("the device charts and flow") { listener.configs.any { it.first == "energy" } }
+        assertNull(HaDisplay.areaOf("sensor.child"))
+        server.release(command)
+        c.roundTrip()
+        assertEquals("kitchen", HaDisplay.areaOf("sensor.child"))
+        fun flows() = listener.configs.filter { it.first == "energy" }.map { (_, config) ->
+            val flow = config.views.single().sections.last().cards.single { it.type == "energy-sankey" }
+            flow.raw.getBoolean("group_by_area") to flow.raw.getBoolean("group_by_floor")
+        }
+        assertEquals(listOf(false to false), flows())
+
+        // Move the plug next to its parent meter. The display update and feed share one refetch.
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"hall"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("the new room reaches the flow") { flows().size >= 2 }
+        c.roundTrip()
+        assertEquals(listOf(false to false, true to true), flows())
+    }
+
     @Test fun coldEnergyWaitsForConfigBeforeDecidingWhetherItCanDraw() {
         gridEnergy()
         server.holdTypes += "get_config"

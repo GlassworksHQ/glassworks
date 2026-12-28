@@ -2198,6 +2198,10 @@ function checkDeclarations(
     // A templated or var() value can't be checked here: the property alone decides.
     const checkable = !value.includes(TPL) && !hasCssVar(rawValue);
     if (name.startsWith("--")) {
+      if (type === "custom:horizon-card" && name.startsWith("--hc-")) {
+        reasons.add(`card_mod \`${key}\` ${shown()} isn't supported here`);
+        continue;
+      }
       if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
         const problem = value.includes("url(") || value.includes("image-set(")
           ? "isn't drawn natively (background images)"

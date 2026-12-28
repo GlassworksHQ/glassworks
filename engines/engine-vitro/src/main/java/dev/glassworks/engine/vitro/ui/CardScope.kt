@@ -151,13 +151,28 @@ data class CardScope(
 
     /** A wrapper supplies its computed text color to descendants, including after a template answer. */
     internal var hostInk: (() -> Int)? = null
-    internal var surfaceColor: Int? = null
+
+    /** This card's computed `ha-card { color }` (or inherited parent color on invalid var); shared across same-card copies. */
+    internal class SurfaceInk(var color: Int? = null, var inherits: Boolean = false) {
+        val isSet: Boolean get() = color != null || inherits
+    }
+
+    internal var surface = SurfaceInk()
+        private set
+
+    internal val surfaceColor: Int?
+        get() = if (surface.inherits) hostInk?.invoke() ?: theme.hostText else surface.color
+
+    internal fun setSurfaceInk(mod: dev.glassworks.engine.vitro.theme.CardModStyle) {
+        surface.color = mod.textColor
+        surface.inherits = mod.textColor == null && mod.textColorInherits
+    }
 
     /** What a copy for the same card, or for one in it, takes along. */
     private fun CardScope.alike(): CardScope = also { it.fixedSlot = this@CardScope.fixedSlot; it.colors = this@CardScope.colors; it.hostInk = this@CardScope.hostInk }
 
     /** This scope for a card with a height given to it. */
-    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors; it.fixedSlot = true }
+    fun inFixedSlot(): CardScope = copy().alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors; it.fixedSlot = true }
 
     /**
      * This scope for a card that sets its own `font-family`: its views are built on a [VitroFontContext]. The same scope
@@ -166,7 +181,7 @@ data class CardScope(
      * on a wrapper stays put when the page's changes.
      */
     fun withFontFamily(fontFamily: String): CardScope =
-        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors }
+        if (cardFontFamily() == fontFamily) this else copy(context = VitroFontContext(context, fontFamily)).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors }
 
     /** The `font-family` of the nearest [VitroFontContext] in [context] (a card's or the view root's), or null. */
     private fun cardFontFamily(): String? {
@@ -179,10 +194,14 @@ data class CardScope(
     }
 
     /** This scope for a card in it that conditions can hide: [gate] says when it shows. */
-    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title; it.ownColors = ownColors }
+    fun withGate(gate: CardGate): CardScope = copy(gate = gate).alike().also { it.corners = corners; it.title = title; it.surface = surface; it.ownColors = ownColors }
 
     /** This scope under a card's own [theme] (its `theme:`). */
     fun withTheme(theme: ResolvedTheme): CardScope = copy(theme = theme).alike()
+
+    /** Same card's surface with element-local custom properties (e.g. a picture-elements child). */
+    internal fun withLocalVars(vars: Map<String, String>): CardScope =
+        forChild(cardVars + vars, cardLayout).also { it.surface = surface }
 
     /**
      * This scope for a dialog the card opens. Home Assistant hangs its dialogs on the page itself (`make-dialog-manager.ts`:
