@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.jsTruthy
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.CardSurface
+import dev.glassworks.engine.vitro.ui.DashboardCamera
 import dev.glassworks.engine.vitro.ui.SpillsPastEdges
 import dev.glassworks.engine.vitro.ui.ViewportCull
 import dev.glassworks.engine.vitro.ui.VitroCardContext
@@ -189,7 +190,27 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
         clipBounds = Rect(0, 0, w, h)
     }
 
-    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = place()
+    // Moving a stack leaves its children's own bounds unchanged. Find its cameras on layout,
+    // including after a card replaces children, so a drag never has to walk the slide tree.
+    private val nestedCameras = arrayOfNulls<MutableList<DashboardCamera>>(slides.size)
+
+    private fun collectCameras(i: Int, parent: ViewGroup) {
+        for (k in 0 until parent.childCount) {
+            val child = parent.getChildAt(k)
+            if (child is DashboardCamera) {
+                val cameras = nestedCameras[i] ?: ArrayList<DashboardCamera>().also { nestedCameras[i] = it }
+                cameras.add(child)
+            } else if (child is ViewGroup) collectCameras(i, child)
+        }
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        for ((i, slide) in slides.withIndex()) {
+            nestedCameras[i]?.clear()
+            if (slide is ViewGroup) collectCameras(i, slide)
+        }
+        place()
+    }
 
     private fun step(): Float = slideW + gap
 
@@ -218,12 +239,18 @@ class SwipeCardView(private val ctx: VitroCardContext, private val config: CardC
             if (loop && stepPx > 0f) x -= (ceil((x + stepPx) / (n * stepPx)) - 1f) * n * stepPx
             val left = if (rtl) width - x.roundToInt() - s.measuredWidth else x.roundToInt()
             val right = left + s.measuredWidth
+            val moved = left != s.left
             s.layout(left, 0, right, s.measuredHeight)
             if (width > 0) {
                 val mainVisible = s.visibility != GONE && left < width && right > 0
                 val wrappedVisible = round > 0f && s.visibility != GONE &&
                     (if (rtl) right - round > 0f && left - round < width else left + round < width && right + round > 0f)
+                val wasHidden = slideHidden[i]
                 updateSlideHidden(i, !(mainVisible || wrappedVisible))
+                // A camera in the second column can enter later than the slide, after its pause ends.
+                if (moved && (!wasHidden || !slideHidden[i])) {
+                    nestedCameras[i]?.forEach { it.recheckVisibility() }
+                }
             }
         }
     }
