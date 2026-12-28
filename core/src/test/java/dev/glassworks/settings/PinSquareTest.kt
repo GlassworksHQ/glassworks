@@ -11,6 +11,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import dev.glassworks.i18n.Language
+import dev.glassworks.i18n.Languages
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
@@ -158,10 +159,31 @@ class PinSquareTest {
 
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aSquareScreen() = states(480)
     @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun theSmallestSquare() = states(480)
-    /** Texts a third longer, as translated ones get (there are none yet, #4470), and as large text in Android's settings makes them. */
+    /** Large text in Android's settings. */
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aSquareScreenWithLongerWords() { RuntimeEnvironment.setFontScale(1.3f); states(480) }
     @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun theSmallestSquareWithLongerWords() { RuntimeEnvironment.setFontScale(1.3f); states(480) }
     @Test @Config(qualifiers = "w560dp-h560dp-hdpi") fun aLargerSquare() = states(840)
+
+    /** The change prompt shares its row with both Back and Turn off, even after the first entry. */
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi")
+    fun translatedPinPromptsFitBesideTurnOff() {
+        Language.setProfile("en")
+        val english = settingsText("settings.pin.change")
+        for (tag in Languages.tags.filterNot { it == "en" }) {
+            Language.setProfile(tag)
+            val pad = pad()
+            pad.choose(SettingsItem.SignIn("PIN", { true }, { "" }, digits = PinLock.LENGTH) { _, done -> done(null) }) {}
+            pad.settle(480)
+            assertFalse("$tag fell back to English", pad.says(english))
+            assertTrue(tag, pad.says(settingsText("settings.pin.change")))
+            check(pad, 480, "$tag, change")
+            pad.type("1234")
+            pad.key(KeyEvent.KEYCODE_ENTER)
+            pad.settle(480)
+            assertTrue(tag, pad.says(settingsText("settings.pin.again")))
+            check(pad, 480, "$tag, repeat")
+        }
+    }
 
     /** The wait is said once as it starts, not every second; the way back says where it goes. */
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun aReaderHearsTheWaitOnceAndTheArrowSaysWhereItGoes() {
