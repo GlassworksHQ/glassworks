@@ -1255,5 +1255,64 @@ class HubMemoryTest(unittest.TestCase):
         self.assertEqual(hub.states["light.desk_lamp"]["attributes"].get("brightness"), 90)
 
 
+class CustomDashboardSandboxTest(unittest.TestCase):
+    def test_custom_dashboard_states_theme_and_sim_control_endpoints(self):
+        dash = {
+            "title": "Beach House",
+            "views": [{"path": "villa", "title": "Villa", "cards": [
+                {"type": "tile", "entity": "light.terrace"},
+                {"type": "button", "entity": "button.gate_open"},
+            ]}],
+        }
+        srv = S.serve(
+            port=0,
+            dashboard_config=dash,
+            dashboard_slug="beach-house",
+            extra_states={"light.terrace": ("off", {"friendly_name": "Terrace"})},
+            extra_themes={"sunny": {"primary-color": "#f0a000"}},
+            config_overrides={"language": "es", "time_zone": "Europe/Madrid", "location_name": "Beach House"},
+            no_frontend=True,
+        )
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            base = f"http://127.0.0.1:{srv.server_address[1]}"
+            cfg = json.loads(urllib.request.urlopen(base + "/api/config").read())
+            self.assertEqual(("es", "Europe/Madrid", "Beach House"), (cfg["language"], cfg["time_zone"], cfg["location_name"]))
+            self.assertIn("sunny", srv.hub.themes_payload()["themes"])
+            self.assertIn("beach-house", srv.hub.panels_payload())
+            self.assertEqual(["villa"], srv.hub.view_paths())
+
+            st = json.loads(urllib.request.urlopen(base + "/sim/status").read())
+            self.assertEqual("off", st["light.terrace"])
+            self.assertIn("button.gate_open", st)
+
+            # Mutate state via /sim/state and call service via REST.
+            urllib.request.urlopen(urllib.request.Request(
+                base + "/sim/state",
+                data=json.dumps({"entity_id": "sun.sun", "state": "below_horizon"}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )).read()
+            self.assertEqual("below_horizon", json.loads(urllib.request.urlopen(base + "/sim/status").read())["sun.sun"])
+
+            urllib.request.urlopen(urllib.request.Request(
+                base + "/api/services/button/press",
+                data=json.dumps({"entity_id": "button.gate_open"}).encode(),
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )).read()
+            calls = json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"]
+            self.assertEqual(1, len(calls))
+            self.assertEqual(("button", "press", ["button.gate_open"]), (calls[0]["domain"], calls[0]["service"], calls[0]["entity_ids"]))
+
+            urllib.request.urlopen(urllib.request.Request(base + "/sim/reset", data=b"{}", method="POST")).read()
+            self.assertEqual("above_horizon", json.loads(urllib.request.urlopen(base + "/sim/status").read())["sun.sun"])
+            self.assertEqual([], json.loads(urllib.request.urlopen(base + "/sim/calls").read())["calls"])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == "__main__":
     unittest.main()
