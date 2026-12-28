@@ -22,6 +22,8 @@ import java.net.ServerSocket
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -113,6 +115,30 @@ class HomeConnectionTest {
         val lost = assertThrows(IOException::class.java) { connection.connect("harbour.example", 443, 1000) }
         assertFalse(lost is HomeConnection.Unreachable)
         assertTrue(paths.isEmpty())
+    }
+
+    @Test fun aStalledHttpsLookupCannotHoldUpAConfirmedOfflineHome() {
+        val blocked = CountDownLatch(1)
+        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
+            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        lookup.lookup = { name ->
+            if (name == "harbour.example") {
+                check(blocked.await(6, TimeUnit.SECONDS)) { "refresh waited for the resolver" }
+                throw UnknownHostException()
+            }
+            arrayOf(InetAddress.getLoopbackAddress())
+        }
+        try {
+            val request = HomeTokens(app, UrlConnectionPoster(), null, h, on) { h }
+            val refresh = requireNotNull(request.refresh(signIn))
+            assertTrue(refresh.result is TokenResult.Ok)
+            assertEquals(base, refresh.at.haBase)
+            assertEquals(listOf("harbour.example", "homeassistant.local"), lookup.names.toList())
+            assertEquals(listOf("/auth/token"), paths.toList())
+            assertEquals(1, lookup.boundSocketCount())
+        } finally {
+            blocked.countDown()
+        }
     }
 
     @Test fun anHttpsEndpointThatAnswersWithoutTlsNeverGetsAnHttpRetry() {
