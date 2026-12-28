@@ -281,14 +281,16 @@ class MoreInfoClimateTest {
     }
 
     @Test
-    fun aMenuWithoutAValueInheritsTheAnchorTracking() {
+    fun aMenuWithoutAValueInheritsTheButtonSizeAndTracking() {
         // ha-control-select-menu .select-no-value .label inherits the anchor's 0.25px spacing.
         val menu = HaControlSelectMenu(ctx(), "mdi:fan", "Fan mode")
         val label = all(menu).filterIsInstance<TextView>().first()
         val modes = listOf("low" to "Low")
         menu.bind(modes, null, true)
-        assertEquals(0.25f / 14f, label.letterSpacing, 0.0001f)
+        assertEquals(40f / 3f * ctx().dp, label.textSize, 0.01f)
+        assertEquals(0.25f / (40f / 3f), label.letterSpacing, 0.0001f)
         menu.bind(modes, "low", true)
+        assertEquals(12f * ctx().dp, label.textSize, 0.01f)
         assertEquals(0.4f / 12f, label.letterSpacing, 0.0001f)
     }
 
@@ -961,5 +963,148 @@ class MoreInfoClimateTest {
         assertTrue(services.isEmpty())
         assertFalse(column.isShown)
         assertFalse(popup.isShowing)
+    }
+
+    @Test fun offDropsWaitingStepsWhileOtherPicksSendStepsFirstWithoutFlicker() {
+        autoAnswer = false
+        // + then Off: drops waiting step immediately and sends only Off.
+        val offSheet = open("supported_features" to 1, "hvac_modes" to listOf("off", "cool", "heat"))
+        val offDial = all(offSheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        offDial.nudge(1)
+        assertTrue("23.5" in offDial.contentDescription.toString())
+        menus(offSheet).single().onPick!!("off")
+        assertTrue("23.0" in offDial.contentDescription.toString())
+        offSheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("""climate.set_hvac_mode {"entity_id":"$AC","hvac_mode":"off"}"""), services)
+
+        // + then fan mode / preset / heat: sends set_temperature first, then the pick, with no flicker and no third call.
+        fun checkNonOff(name: String, openSheet: () -> MoreInfoSheet, pickIdx: Int, value: String, wantSecond: String) {
+            services.clear()
+            answers.clear()
+            val sheet = openSheet()
+            val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+            dial.nudge(1)
+            assertTrue("$name before pick", "23.5" in dial.contentDescription.toString())
+            menus(sheet)[pickIdx].onPick!!(value)
+            assertTrue("$name after pick (no flicker)", "23.5" in dial.contentDescription.toString())
+            assertEquals("$name order", listOf(
+                """climate.set_temperature {"entity_id":"$AC","temperature":23.5}""",
+                wantSecond,
+            ), services)
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            sheet.dismiss()
+            ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+            assertEquals("$name no third call", 2, services.size)
+        }
+        checkNonOff("fan", { open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low") },
+            1, "high", """climate.set_fan_mode {"entity_id":"$AC","fan_mode":"high"}""")
+        checkNonOff("preset", { open("supported_features" to 17, "preset_modes" to listOf("none", "eco"), "preset_mode" to "none") },
+            1, "eco", """climate.set_preset_mode {"entity_id":"$AC","preset_mode":"eco"}""")
+        checkNonOff("heat", { open("supported_features" to 1, "hvac_modes" to listOf("off", "cool", "heat")) },
+            0, "heat", """climate.set_hvac_mode {"entity_id":"$AC","hvac_mode":"heat"}""")
+
+        // Range (low/high): + then fan mode sends range first, then fan mode; + then Off sends only Off.
+        services.clear()
+        answers.clear()
+        val rangeSheet = open("supported_features" to (2 or 8), "target_temp_low" to 20, "target_temp_high" to 24,
+            "temperature" to null, "fan_modes" to listOf("low", "high"), "fan_mode" to "low", state = "heat_cool")
+        val rangeDial = all(rangeSheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        rangeDial.select(ClimateHandle.LOW)
+        rangeDial.nudge(1)
+        rangeDial.select(ClimateHandle.HIGH)
+        rangeDial.nudge(1)
+        menus(rangeSheet)[1].onPick!!("high")
+        assertTrue("20.5" in rangeDial.contentDescription.toString() && "24.5" in rangeDial.contentDescription.toString())
+        assertEquals(listOf(
+            """climate.set_temperature {"entity_id":"$AC","target_temp_low":20.5,"target_temp_high":24.5}""",
+            """climate.set_fan_mode {"entity_id":"$AC","fan_mode":"high"}""",
+        ), services)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        rangeSheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(2, services.size)
+
+        services.clear()
+        answers.clear()
+        val rangeOffSheet = open("supported_features" to 2, "target_temp_low" to 20, "target_temp_high" to 24,
+            "temperature" to null, state = "heat_cool")
+        val rangeOffDial = all(rangeOffSheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        rangeOffDial.nudge(1)
+        menus(rangeOffSheet).single().onPick!!("off")
+        rangeOffSheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("""climate.set_hvac_mode {"entity_id":"$AC","hvac_mode":"off"}"""), services)
+
+        // Climate humidity dial: + then preset sends set_humidity first, then preset; + then Off sends only Off.
+        services.clear()
+        answers.clear()
+        val humSheet = open("supported_features" to (1 or 4 or 16), "humidity" to 45,
+            "preset_modes" to listOf("none", "eco"), "preset_mode" to "none")
+        all(humSheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        val humDial = all(humSheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        humDial.nudge(1)
+        menus(humSheet)[1].onPick!!("eco")
+        assertTrue("46" in humDial.contentDescription.toString())
+        assertEquals(listOf(
+            """climate.set_humidity {"entity_id":"$AC","humidity":46}""",
+            """climate.set_preset_mode {"entity_id":"$AC","preset_mode":"eco"}""",
+        ), services)
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        humSheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(2, services.size)
+
+        services.clear()
+        answers.clear()
+        val humOffSheet = open("supported_features" to (1 or 4), "humidity" to 45)
+        all(humOffSheet).filterIsInstance<HaIconToggleGroup<*>>().single().getChildAt(1).performClick()
+        val humOffDial = all(humOffSheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        humOffDial.nudge(1)
+        menus(humOffSheet).single().onPick!!("off")
+        humOffSheet.dismiss()
+        ShadowLooper.idleMainLooper(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertEquals(listOf("""climate.set_hvac_mode {"entity_id":"$AC","hvac_mode":"off"}"""), services)
+
+        // An active held key ends without sending on either a non-off pick or Off.
+        services.clear()
+        answers.clear()
+        val keySheet = open("supported_features" to 9, "fan_modes" to listOf("low", "high"), "fan_mode" to "low")
+        val keyDial = all(keySheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        keyDial.onKeyDown(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+        menus(keySheet)[1].onPick!!("high")
+        keyDial.onKeyUp(android.view.KeyEvent.KEYCODE_DPAD_RIGHT, android.view.KeyEvent(android.view.KeyEvent.ACTION_UP, android.view.KeyEvent.KEYCODE_DPAD_RIGHT))
+        assertEquals(listOf("""climate.set_fan_mode {"entity_id":"$AC","fan_mode":"high"}"""), services)
+    }
+
+    @Test fun aDragDoesNotSurviveUnavailableOrSupersededRemovalThroughTheStore() {
+        val sheet = open("supported_features" to 1)
+        val dial = all(sheet).filterIsInstance<ThermostatDialView>().single { it.isShown }
+        fun touch(action: Int, value: Double) {
+            val r = dial.height * 145f / 320f
+            val a = Math.toRadians(135 + 270 * (value - 16.0) / 14.0)
+            val now = android.os.SystemClock.uptimeMillis()
+            val ev = android.view.MotionEvent.obtain(now, now, action,
+                dial.width / 2f + r * kotlin.math.cos(a).toFloat(), dial.height / 2f + r * kotlin.math.sin(a).toFloat(), 0)
+            try { dial.dispatchTouchEvent(ev) } finally { ev.recycle() }
+        }
+        touch(android.view.MotionEvent.ACTION_DOWN, 23.0)
+        touch(android.view.MotionEvent.ACTION_MOVE, 26.0)
+        val cur = store[AC]!!
+        report(cur.copy(state = "unavailable"))
+        ShadowLooper.idleMainLooper()
+        report(cur.copy(state = "cool", attributes = cur.attributes + ("temperature" to 21.0)))
+        ShadowLooper.idleMainLooper()
+        touch(android.view.MotionEvent.ACTION_UP, 26.0)
+        assertTrue(services.isEmpty())
+
+        // Superseded removal + replacement before main runs must also cancel the drag.
+        touch(android.view.MotionEvent.ACTION_DOWN, 21.0)
+        touch(android.view.MotionEvent.ACTION_MOVE, 27.0)
+        store.applyCompressedEvent(JSONObject().put("r", org.json.JSONArray().put(AC)))
+        report(cur.copy(state = "cool", attributes = cur.attributes + ("temperature" to 20.0)))
+        ShadowLooper.idleMainLooper()
+        touch(android.view.MotionEvent.ACTION_UP, 27.0)
+        assertTrue(services.isEmpty())
     }
 }

@@ -344,9 +344,11 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         // A child view stays as it is (its own view of the entity); only the header's name follows.
         if (child != null) return run { updater?.invoke(s) }
         if (s != null && !showingHistory) {
-            val shape = MoreInfoControlShape.of(id.substringBefore('.'), s)
+            val domain = id.substringBefore('.')
+            val shape = MoreInfoControlShape.of(domain, s)
             val rebuild = builtStateless || (!s.isUnavailable && (!routed || shape != controlShape))
-            if ((rebuild || shape.features != controlShape?.features) && handOffControls(id, s)) return
+            val recheck = rebuild || shape.features != controlShape?.features || MoreInfoPresenters[domain]?.recheckOnUpdate == true
+            if (recheck && handOffControls(id, s)) return
             if (rebuild) {
                 routed = !s.isUnavailable
                 showHistoryButton(id)
@@ -696,8 +698,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         override fun addCentered(v: View, topDp: Float, widthDp: Float?, heightDp: Float?) =
             this@MoreInfoSheet.addCentered(v, topDp, widthDp, heightDp)
 
-        override fun addPill(v: View) = this@MoreInfoSheet.addPill(v)
-
         override fun fillHeight() = this@MoreInfoSheet.fillHeight()
 
         override fun setFooter(footer: View) {
@@ -847,18 +847,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
 
         /**
-         * more-info-humidifier (the target humidity dial) is HA's, which the route always hands off; the toggle is what
-         * the sheet draws where nothing routes (no HA page to hand off to, or Clarity's run), without a History button.
-         * An automation's dialog is [MoreInfoAutomationPresenter]'s.
-         */
-        val HA_DIALOG_TOGGLE: MoreInfoPresenter = object : Adapter(setOf("humidifier"), hasHistoryTab = false,
-            build = { id, domain, _ -> buildToggle(id, domain) }) {
-            override fun handOff(entityId: String, state: EntityState?): String? =
-                MoreInfoRoute.haDialog(entityId.substringBefore('.'), state)
-        }
-
-
-        /**
          * The cover dialog before HA 2026.12 (2026.12's is [MoreInfoCoverView]): not registered, [MoreInfoCoverPresenter]
          * mounts it for an older release.
          */
@@ -895,35 +883,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     // ---- Domain views ----
-
-    private fun buildToggle(id: String, domain: String): (EntityState?) -> Unit {
-        val stateLabel = bigState()
-        val timeLabel = timeLabel()
-        addCentered(stateLabel)
-        addCentered(timeLabel, topDp = 4f)
-        controlsGap()
-        val pill = VerticalTogglePillView(ctx.context, theme.activeColor(domain), theme.dark).apply {
-            onToggle = { on -> optimisticToggle(id, domain, on) }
-        }
-        addPill(pill)
-        host.onResize {
-            pill.layoutParams = (pill.layoutParams as LinearLayout.LayoutParams).apply {
-                width = ctx.px(pillW)
-                height = ctx.px(pillH)
-                topMargin = ctx.px(controlGap)
-            }
-        }
-        controlsGap()
-        return { s ->
-            val on = s?.state == "on"
-            stateLabel.text = when {
-                s == null -> HaText.ui("state.default.unknown")
-                else -> s.plainState()
-            }
-            pill.setOn(on)
-            timeLabel.text = relativeTime(s)
-        }
-    }
 
     private fun buildCover(id: String, initial: EntityState?): (EntityState?) -> Unit {
         val stateLabel = bigState()
@@ -1384,8 +1343,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         body.addView(v, lp)
     }
-
-    private fun addPill(v: View) = addCentered(v, topDp = controlGap, widthDp = pillW, heightDp = pillH)
 
     /** [MoreInfoHost.fillHeight]: [buildBody] turns it off for the next dialog. */
     private fun fillHeight(on: Boolean = true) {
