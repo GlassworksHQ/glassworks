@@ -136,6 +136,8 @@ class HaDashboardClient(
      * thread. A test passes a clock it moves itself.
      */
     scheduler: ((delayMs: Long, block: () -> Unit) -> Boolean)? = null,
+    /** Process-wide sign-in number (`HaAuth.signInGeneration`) this client was created for; null when untracked. */
+    val signIn: Long? = null,
 ) {
     interface Listener {
         fun onConnected(haVersion: String) {}
@@ -305,6 +307,7 @@ class HaDashboardClient(
      */
     val dashboards: List<DashboardSummary>? get() = metadata.dashboards
     internal fun fetchResources() = metadata.fetchResources()
+    internal fun seedExtraModules(urls: List<String>) = metadata.seedExtraModules(urls)
     internal fun panels() = metadata.panels
 
     /**

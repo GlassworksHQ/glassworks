@@ -84,8 +84,7 @@ class PageAuthTest {
     }
 
     @After fun tearDown() {
-        prefs.auth = null
-        HaAuth.signInStored("test over") // drops the cached token: HaAuth lives as long as the process
+        HaAuth.clearSignIn("test over") // drops the cached token: HaAuth lives as long as the process
         server.stop()
         Dashboards.clear()
         FakeAndroidKeyStore.uninstall()
@@ -112,8 +111,7 @@ class PageAuthTest {
     }
 
     private fun signIn() {
-        prefs.auth = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
-        HaAuth.signInStored("test")
+        HaAuth.storeSignIn(StoredAuth(base, "$base/glassworks/", "made-up-refresh"), "test", notify = false)
     }
 
     private fun askToken(port: Port): JSONObject {

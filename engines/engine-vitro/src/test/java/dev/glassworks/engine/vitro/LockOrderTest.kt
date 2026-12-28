@@ -65,6 +65,39 @@ class LockOrderTest {
     }
 
     @Test
+    fun readingSignInGenerationIsLockFreeAndWorksUnderClientLocks() {
+        val cache = dev.glassworks.auth.AccessTokenCache()
+        val holding = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val holder = Thread {
+            synchronized(cache) {
+                holding.countDown()
+                release.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            }
+        }.apply { start() }
+        try {
+            assertTrue(holding.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            // Bridge, island server and warm start read cache.generation() (HaAuth.signInGeneration) without taking any lock.
+            val readDone = java.util.concurrent.CountDownLatch(1)
+            val reader = Thread {
+                path.locked {
+                    queue.locked {
+                        cache.generation()
+                    }
+                }
+                send.locked { cache.generation() }
+                readDone.countDown()
+            }.apply { start() }
+            assertTrue("reading sign-in generation must not block on cache monitor", readDone.await(2, java.util.concurrent.TimeUnit.SECONDS))
+            reader.join(2_000)
+            assertEquals(emptyList<String>(), LockOrder.violations.toList())
+        } finally {
+            release.countDown()
+            holder.join(2_000)
+        }
+    }
+
+    @Test
     fun anInvertedAcquisitionFails() = refused("pathLock inside queueLock") { queue.locked { path.locked {} } }
 
     @Test

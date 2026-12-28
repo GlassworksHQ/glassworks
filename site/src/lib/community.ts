@@ -50,12 +50,44 @@ export function readCommunity(dir = path.join(process.cwd(), "../marketplace/sha
 /** The link an owner pastes on the Manage page. It stays the same for every version, so a panel finds updates there. */
 export const installLink = (id: string) => `${SITE}/shards/${id}.gwp`;
 
+const ARTWORK_DIR = path.join(process.cwd(), "..", "core/src/main/resources/dev/glassworks/shards");
+let artworkCache: Map<string, Uint8Array> | null = null;
+
+function loadArtwork(): Map<string, Uint8Array> {
+  if (artworkCache) return artworkCache;
+  // Fixed repository directory containing bundled official shard WebP artwork; filenames come only from readdirSync.
+  const files = fs.readdirSync(/* turbopackIgnore: true */ ARTWORK_DIR).filter((f) => f.endsWith(".webp")); // nosemgrep
+  artworkCache = new Map(
+    files.map((f) => [
+      f.slice(0, -5),
+      new Uint8Array(fs.readFileSync(path.join(/* turbopackIgnore: true */ ARTWORK_DIR, f))), // nosemgrep
+    ]),
+  );
+  return artworkCache;
+}
+
+/** The 480×204 WebP card artwork bytes for official shard [id], loaded from core's resources; undefined if none. */
+export const artworkBytes = (id: string): Uint8Array | undefined => loadArtwork().get(id);
+
+/** Where an official shard's card artwork is hosted for panels fetching the live catalog. */
+export const artworkLink = (id: string) => `${SITE}/shards/${id}/art.webp`;
+
 /** Where each of those links leads now, for next.config.ts: the version that passed the checks. */
 export const installRedirects = (entries: CommunityShard[]) =>
   entries.map((e) => ({ source: `/shards/${e.id}.gwp`, destination: e.gwp.url, permanent: false }));
 
 /** Every shard there is, for programs: /shards/index.json. */
-export const shardIndex = (entries: CommunityShard[]) => ({
-  format: 1,
-  shards: [...catalog.shards.map((s) => ({ ...s, official: true })), ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) }))],
-});
+export const shardIndex = (entries: CommunityShard[]) => {
+  const artwork = loadArtwork();
+  return {
+    format: 1,
+    shards: [
+      ...catalog.shards.map((s) => ({
+        ...s,
+        official: true,
+        ...(artwork.has(s.id) && { artwork: artworkLink(s.id) }),
+      })),
+      ...entries.map((e) => ({ ...e, official: false, link: installLink(e.id) })),
+    ],
+  };
+};

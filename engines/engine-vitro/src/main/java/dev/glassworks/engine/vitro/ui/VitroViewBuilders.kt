@@ -32,6 +32,7 @@ import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CardModStyle
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
@@ -210,7 +211,7 @@ internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
     val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
     val m = HEADER_BORDER.find(value) ?: return 0f to 0
     val colorText = m.groupValues[2].trim()
-    val color = ThemeResolver.parseColor(if (colorText.startsWith("var(--divider-color")) divider else colorText)
+    val color = ThemeResolver.parseColor(if (CssVarCalls.nameAt(colorText) == "divider-color") divider else colorText)
     return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
 }
 

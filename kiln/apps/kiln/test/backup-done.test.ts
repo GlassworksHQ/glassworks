@@ -90,7 +90,7 @@ describe('Done\'s backup download', () => {
     registry.set(entry(two));
     await two.route('resume');
     two.finish();
-    expect(two.store.state.done!.backup).toMatchObject({ name: `${id}.zip`, info: expect.stringMatching(/^9 partitions · /) });
+    expect(two.store.state.done!.backup).toMatchObject({ name: `${id}.zip`, info: expect.stringMatching(/^9 files · /) });
     const got = downloads(two);
     await two.downloadBackup(); // its files come from this browser's store, not from session one
     expect(got).toEqual([`${id}.zip`]);
@@ -137,6 +137,6 @@ describe('Done\'s backup download', () => {
     s.finish();
     (s as unknown as { d: { backups: { files: () => Promise<never> } } }).d.backups.files = () => Promise.reject(new Error('quota'));
     await s.downloadBackup();
-    expect(s.store.state.done!.backup!.error).toMatch(/Couldn't read the backup from this browser \(quota\)/);
+    expect(s.store.state.done!.backup!.error).toMatch(/Kiln couldn't read the backup saved in this browser \(quota\)/);
   });
 });

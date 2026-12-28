@@ -40,6 +40,9 @@ fun paneRow(id: String, section: SettingsSection?, links: List<Pair<String, Stri
     return PaneRow(id, title, state, section?.id, if (state.kind == PaneState.Kind.OFF) emptyList() else links)
 }
 
+/** Physical screen pixel dimensions and density of the panel, for layout/preview tools. */
+data class PanelDisplay(val widthPx: Int, val heightPx: Int, val density: Float, val densityDpi: Int)
+
 /** Everything the Manage page shows about the panel now. Read on each page load, off the main thread. */
 data class PanelStatus(
     /** "Glassworks Panel". */
@@ -64,6 +67,10 @@ data class PanelStatus(
     val theme: Themes.Theme = Themes.GLASSWORKS,
     /** How many times as wide as it is high the panel's glass is: the Overview's drawing has its shape. */
     val aspect: Float = WIDE,
+    /** Exact Git commit SHA baked into this build (or `""` when unavailable). */
+    val gitCommit: String = "",
+    /** Screen pixel dimensions and density, when known. */
+    val display: PanelDisplay? = null,
 ) {
     companion object {
         /** The S1's glass, 1440 by 720. */
@@ -127,4 +134,63 @@ interface ManageHost {
 
     /** What the update service knows about a self-installing frame update; null when none applies. */
     fun frameUpdate(): PanelUpdate? = null
+
+    /**
+     * Structured status and redacted diagnostics for installed/running shards, keyed by shard id.
+     * Empty where the frame or test does not host shards.
+     */
+    fun shardDiagnostics(): List<ShardDiagnostic> = emptyList()
+
+    /**
+     * Structured dashboard engine & live Vitro drawing diagnostics, or null when not provided.
+     * Exposed in `GET /manage/api/diagnostics` so clients can inspect native views, browser islands,
+     * and frontend fallbacks without parsing localized text or logs.
+     */
+    fun engineDiagnostics(): EngineDiagnostic? = null
+}
+
+/**
+ * Redacted snapshot of the dashboard engine (and Vitro's live drawing breakdown when active),
+ * for the Manage API. Never carries credentials, media, or private entity state.
+ */
+data class EngineDiagnostic(
+    /** Engine display name (e.g. `"Vitro"`, `"GeckoView 159"`). */
+    val name: String,
+    /** Whether Vitro is enabled in panel settings. */
+    val vitroEnabled: Boolean = false,
+    /** Whether Vitro is actively drawing the dashboard right now (`drawing != null`). */
+    val vitroActive: Boolean = false,
+    /** Whether VitroSentinel automatically disabled Vitro after a crash or loop. */
+    val sentinelDisabled: Boolean = false,
+    /** Live Vitro drawing snapshot when [vitroActive] is true, else null. */
+    val drawing: dev.glassworks.engine.Drawing? = null,
+)
+
+/**
+ * Redacted status and optional structured diagnostics contributed by a shard, for the Manage API.
+ * Never carries credentials, media, or private user content.
+ */
+data class ShardDiagnostic(
+    val id: String,
+    val name: String,
+    val version: String,
+    val installed: Boolean = true,
+    val enabled: Boolean,
+    val running: Boolean,
+    val uses: List<String> = emptyList(),
+    /** One-line status state (`"ok"`, `"working"`, `"problem"`), or null when unset. */
+    val statusState: String? = null,
+    /** One-line redacted status text, or null when unset. */
+    val statusText: String? = null,
+    /** Structured diagnostics snapshot from `ShardContext.diagnostics`, or null when none published. */
+    val snapshot: Snapshot? = null,
+) {
+    data class Snapshot(
+        val schemaVersion: Int,
+        val state: String,
+        val summary: String,
+        val fields: Map<String, String> = emptyMap(),
+        val updatedAtMs: Long = 0L,
+        val truncated: Boolean = false,
+    )
 }

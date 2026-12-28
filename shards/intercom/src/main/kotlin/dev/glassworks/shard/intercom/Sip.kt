@@ -104,6 +104,10 @@ sealed class SipEvent {
     /** The other side didn't take the camera [Sip.camera] started. The call goes on. */
     data class CameraRefused(val id: String) : SipEvent()
     data class VideoSize(val id: String, val width: Int, val height: Int) : SipEvent()
+    /** Redacted incoming RTP video packet counters for call [id]. */
+    data class VideoStats(val id: String, val packetsReceived: Long, val packetsDropped: Long = 0L) : SipEvent()
+    /** First incoming video frame rendered to the display surface for call [id]. */
+    data class VideoFrameDisplayed(val id: String) : SipEvent()
     /** The call's media is encrypted (DTLS-SRTP done). */
     data class Secure(val id: String) : SipEvent()
     /** A pairing message ([Pairing]) from [source], the address it came from. */

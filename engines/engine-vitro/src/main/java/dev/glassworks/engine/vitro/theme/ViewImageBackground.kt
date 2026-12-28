@@ -78,10 +78,9 @@ data class ViewImageBackground(
     }
 
     companion object {
-        private val URL_TOKEN = Regex("""[uU][rR][lL]\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)""")
+        private val URL_TOKEN = Regex("""[uU][rR][lL]\(\s*(?:"([^"]*)"|'([^']*)'|([^()\s"']+))\s*\)""")
         private val MULTI_URL = Regex("""[uU][rR][lL]\(""")
         private val GRADIENT = Regex("""-gradient\(""", RegexOption.IGNORE_CASE)
-        private val CSS_VAR = Regex("""\bvar\(""", RegexOption.IGNORE_CASE)
         private val NUM_UNIT = Regex("""^([-+]?(?:\d+\.?\d*|\.\d+))(px|%|rem|em)?$""", RegexOption.IGNORE_CASE)
 
         /** Extracts an image URL or `media-source://` id from either a string or `{ media_content_id }`. */
@@ -136,7 +135,7 @@ data class ViewImageBackground(
             if (trimmed.isEmpty()) return null
             val urlMatches = MULTI_URL.findAll(trimmed).toList()
             if (urlMatches.size != 1) return null
-            if (GRADIENT.containsMatchIn(trimmed) || CSS_VAR.containsMatchIn(trimmed)) return null
+            if (GRADIENT.containsMatchIn(trimmed) || CssVarCalls.contains(trimmed)) return null
             if (hasTopLevelComma(trimmed)) return null
 
             val match = URL_TOKEN.find(trimmed) ?: return null
@@ -333,12 +332,13 @@ data class ViewImageBackground(
             return out
         }
 
-        private val FALLBACK_URL = Regex("""url\(\s*['"]?([^'")]+)['"]?\s*\)""", RegexOption.IGNORE_CASE)
-
         /** Parses a CSS `background` string via [parseCss], falling back to extracting a bare `url(...)` with default styling. */
         fun parseCssOrUrl(spec: String, fallbackColor: Int): ViewImageBackground? =
-            parseCss(spec, fallbackColor) ?: FALLBACK_URL.find(spec)?.let { m ->
-                ViewImageBackground(m.groupValues[1].trim(), fallbackColor)
+            parseCss(spec, fallbackColor) ?: run {
+                val m = MULTI_URL.find(spec) ?: return@run null
+                val tok = URL_TOKEN.matchAt(spec, m.range.first) ?: return@run null
+                val url = (tok.groupValues[1].ifEmpty { tok.groupValues[2].ifEmpty { tok.groupValues[3] } }).trim()
+                url.takeIf { it.isNotEmpty() }?.let { ViewImageBackground(it, fallbackColor) }
             }
 
         private fun hasTopLevelComma(s: String): Boolean {
