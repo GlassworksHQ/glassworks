@@ -11,7 +11,7 @@
 // - The installer link writes only the partitions the frame names, padded to the whole partition and read back whole,
 //   and Copy A only with bytes equal to Copy B (the stock loader back), read back with Copy B again.
 import {
-  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, downloadMaskromBoot, findPartition, isRockchip, openWebUsbRockUsb, parseGpt, rockUsbFilters,
+  MalformedResetStatus, RockUsbDevice, SECTOR_SIZE, downloadMaskromBoot, findPartition, openWebUsbRockUsb, parseGpt, rockUsbFilters,
   type Gpt, type GptPartition, type RockUsbTransport,
 } from '@glassworks/rockusb';
 import type { FrameUsb } from './frame';
@@ -295,8 +295,7 @@ export class RockUsbInstaller implements InstallerLink {
 }
 
 /**
- * A RockUSB frame's USB for the wizard (FrameCode `usb`), over WebUSB: the Connect click's Loader, and the same device
- * after its restart into the temporary loader, found again without a click when this browser may already open it.
+ * Pick the Loader again after restart. While it restarts a different panel can be the only permitted loader.
  */
 export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
   const installer = async (d: USBDevice) => {
@@ -308,10 +307,7 @@ export function webRockUsb(l: RockUsbLayout, make: MakeLoader): FrameUsb {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
       return new RockUsbLoader(await openWebUsbRockUsb(d));
     },
-    async knownInstaller() {
-      const d = (await navigator.usb.getDevices()).find(isRockchip);
-      return d ? installer(d) : undefined;
-    },
+    knownInstaller: async () => undefined,
     requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
   };
 }
@@ -511,10 +507,7 @@ export function webRockUsbMaskrom(l: RockUsbDirectLayout): FrameUsb {
       const d = await navigator.usb.requestDevice({ filters: rockUsbFilters() });
       return new RockUsbMaskromLoader(await openWebUsbRockUsb(d));
     },
-    async knownInstaller() {
-      const d = (await navigator.usb.getDevices()).find(isRockchip);
-      return d ? installer(d) : undefined;
-    },
+    knownInstaller: async () => undefined,
     requestInstaller: async () => installer(await navigator.usb.requestDevice({ filters: rockUsbFilters() })),
   };
 }

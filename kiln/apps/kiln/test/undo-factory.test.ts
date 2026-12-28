@@ -3,7 +3,7 @@
 // won't fully clean up, goes on to the restore and the reset anyway. A backup undo can't restore still stops it.
 import { describe, expect, it, vi } from 'vitest';
 import { s1Plus } from '@glassworks/aqara-s1-plus-installer';
-import { backupFile, backupZip, type BackupMeta } from '@glassworks/kiln-core';
+import { backupFile, backupZip, type BackupMeta, type InstallerLink } from '@glassworks/kiln-core';
 import { frame as s1PlusUi } from './s1-frame';
 import { demoBootImage } from '../src/wizard/demo';
 import { Session } from '../src/wizard/session';
@@ -11,17 +11,18 @@ import { initial } from '../src/wizard/state';
 
 const restorable = () => ({ boot: demoBootImage(), vbmeta: new Uint8Array(4096), bootloader: new Uint8Array(4096) });
 
-async function setup(parts: Record<string, Uint8Array> = restorable(), pick?: () => Promise<never>) {
+async function setup(parts: Record<string, Uint8Array> = restorable(), pick?: () => Promise<never>, link?: InstallerLink) {
   const files = await Promise.all(Object.entries(parts).map(([p, d]) => backupFile(p, d)));
   const meta: BackupMeta = { id: 's1-backup-20261202-090000', created: '', bootWasPatched: false, files: files.map((f) => ({ part: f.part, size: f.data.length, sha256: f.sha256 })) };
   const panel = { run: vi.fn(async (_cmd: string) => ({ out: '', code: 0 })), push: vi.fn(async () => {}), close: vi.fn(async () => {}) };
   const requestAdb = vi.fn(pick ?? (async () => panel));
   const session = new Session({
-    recipe: s1Plus, frame: s1PlusUi, requestFel: () => new Promise(() => {}),
+    recipe: { ...s1Plus, fel: { checkChip: async () => 'ok', loader: [], boot: async () => {} } },
+    frame: s1PlusUi, requestFel: async () => ({ log: () => {} }),
     asset: async () => new Uint8Array(0), hasAsset: async () => false,
     backups: { save: async () => {}, original: async () => meta, files: async () => files },
     loadKey: async () => ({ publicKey: 'QAAAA test@example' }) as never,
-    devices: { knownFastboot: async () => undefined, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb },
+    devices: { knownFastboot: async () => link, requestFastboot: () => new Promise(() => {}), knownAdb: async () => undefined, requestAdb },
   }, initial('undo'));
   await session.openUndo();
   await new Promise((r) => setTimeout(r)); // the adb key loads
@@ -36,6 +37,24 @@ const cleansUp = async (cmd: string) => (
   : { out: '', code: 0 });
 
 describe('Undo, as it came from Aqara', () => {
+  it.each(['product', 'boot', 'super', 'matching'])('checks the live S1 layout before restore or factory reset (%s)', async (field) => {
+    const writes: string[] = [];
+    const link: InstallerLink = {
+      log: () => {},
+      getvar: async () => field === 'product' ? 'other' : 'sunxi',
+      partitionSize: async (part) => part === field ? 1 : part === 'boot' ? 0x2000000 : 0x60000000,
+      readPartition: async () => new Uint8Array(4096),
+      flashVerified: async (part) => { writes.push(part); },
+      reboot: async () => {},
+    };
+    const { session } = await setup(undefined, undefined, link);
+    await session.undoContinue();
+    await session.undoSkipRemove();
+    await session.connectFel();
+    expect(writes).toEqual(field === 'matching' ? ['boot', 'vbmeta', 'bootloader', 'misc'] : []);
+    expect(session.store.state.screen).toBe(field === 'matching' ? 'done' : 'error');
+  });
+
   it('checks the backup, removes Glassworks over adb, and advances straight to recovery mode', async () => {
     const { session, panel, requestAdb } = await setup();
     panel.run.mockImplementation(cleansUp);

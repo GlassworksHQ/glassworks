@@ -46,6 +46,14 @@ describe('Panel pulls', () => {
 });
 
 describe('Panel.connect with authMs', () => {
+  it('never substitutes another handle with the same reported identity for an exact device pick', async () => {
+    const connect = vi.fn(async () => { throw new Error('claimed the wrong handle'); });
+    const shared = 'duplicate';
+    devices.getDevices = async () => [{ raw: {}, serial: shared, connect }];
+    await expect(Panel.connect(key, { serialNumber: shared } as USBDevice, { exactDevice: true })).rejects.toThrow(/isn't on USB/);
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it('gives up when finding the device again stalls', async () => {
     devices.getDevices = () => never();
     await expect(Panel.connect(key, {} as USBDevice, { authMs: 20 })).rejects.toBeInstanceOf(AdbAuthTimeout);

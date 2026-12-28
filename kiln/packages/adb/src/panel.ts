@@ -71,11 +71,11 @@ export class Panel implements PanelShell {
 
   /**
    * Asks for the panel's adb interface (needs a user gesture), then authenticates with `key`. With `device`, no
-   * list: that device, or the permitted one with its serial number when it came back after a restart. With `authMs`, a
+   * list: that device, or (unless `exactDevice`) one with its serial number after a restart. With `authMs`, a
    * device that hasn't let the key in after that long (it waits for a tap on its screen) is closed and AdbAuthTimeout
    * thrown; without it, the wait has no end, as adb's own. A refused key closes the device too, so a later try can claim it.
    */
-  static async connect(key: AdbKey, device?: USBDevice, o: { authMs?: number } = {}): Promise<Panel> {
+  static async connect(key: AdbKey, device?: USBDevice, o: { authMs?: number; exactDevice?: boolean } = {}): Promise<Panel> {
     const manager = AdbDaemonWebUsbDeviceManager.BROWSER;
     if (!manager) throw new Error('this browser has no WebUSB (use Chrome or Edge)');
     // the browser's list waits on the person; with authMs, one deadline covers every wait after it (finding the device
@@ -91,7 +91,8 @@ export class Panel implements PanelShell {
       let d: AdbDaemonWebUsbDevice | undefined = picked;
       if (device) {
         const known = await within(manager.getDevices());
-        d = known.find((x) => x.raw === device) ?? (device.serialNumber ? known.find((x) => x.serial === device.serialNumber) : undefined);
+        d = known.find((x) => x.raw === device);
+        if (!d && !o.exactDevice && device.serialNumber) d = known.find((x) => x.serial === device.serialNumber);
       }
       // a device given but not in the list is off USB for now (restarting), not a list closed with nothing picked
       if (!d) throw new Error(device ? 'the device isn\'t on USB right now (it may be restarting)' : 'no panel selected');

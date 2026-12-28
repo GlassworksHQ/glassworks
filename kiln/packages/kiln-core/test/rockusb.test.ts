@@ -6,7 +6,7 @@ import { FakeRockUsbDevice, buildGpt, buildUbootFit } from '@glassworks/rockusb/
 import { describe, expect, it, vi } from 'vitest';
 import { InstallFlow, restoreFromBackup, type FlowUi } from '../src/flow';
 import type { Recipe } from '../src/recipe';
-import { RockUsbInstaller, RockUsbLoader, copyAState, type RockUsbLayout } from '../src/rockusb';
+import { RockUsbInstaller, RockUsbLoader, copyAState, webRockUsb, webRockUsbMaskrom, type RockUsbLayout } from '../src/rockusb';
 
 const COPY = 64 * 1024;
 const LAYOUT: RockUsbLayout = {
@@ -18,6 +18,17 @@ const LAYOUT: RockUsbLayout = {
   writable: ['boot'],
 };
 const make = async (stock: Uint8Array) => (await patchUbootReadLimit(stock, { autoLoader: true })).patched;
+
+it.each([webRockUsb(LAYOUT, make), webRockUsbMaskrom(LAYOUT)])('does not take an arbitrary permitted RockUSB loader after restart', async (usb) => {
+  const getDevices = vi.fn(async () => []);
+  vi.stubGlobal('navigator', { usb: { getDevices } });
+  try {
+    expect(await usb.knownInstaller()).toBeUndefined();
+    expect(getDevices).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** A Loader whose two loader copies are the same stock FIT, padded to the copy size, with the layout's GPT. */

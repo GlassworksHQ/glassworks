@@ -187,6 +187,8 @@ export class Session extends StandardSession {
   }
 
   private async restore(fb: InstallerLink) {
+    // FEL boots in RAM. Check the picked fastboot just as fel-install.sh does before Undo.
+    if (!this.d.frame.usb && !this.d.recipe.fel.writes) await this.d.recipe.checkLayout(fb);
     const files = this.undoFiles!;
     const depth = undoDepth(this.s.undo, this.d.frame);
     // factory: the device's own factory reset at its next start, when the frame says where to ask for it

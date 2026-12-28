@@ -678,7 +678,7 @@ function standardEntry(f: StandardFrame, base: string, o: { demo?: string; devic
   const device = o.device;
   const session = new StandardSession({
     standard: f,
-    devices: device ? { knownAdb: async () => device, requestAdb: async () => device } : webUsbDevices,
+    devices: device ? { knownAdb: async () => device, requestAdb: async () => device } : webUsbDevices(),
     loadKey: device ? async () => ({ publicKey: 'QAAAAdemo kiln@demo' }) as never : loadOrCreateAdbKey,
     ...(device ? { simulated: true, sleep: (ms: number) => new Promise<void>((r) => setTimeout(r, Math.min(ms, 800))) } : {}),
   });
