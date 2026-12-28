@@ -406,6 +406,10 @@
       const shown = sr(panel);
       if (!shown || shown.querySelector("hui-editor") || panel.wrappedJSObject?.lovelace?.editMode) return true;
       const root = sr(shown.querySelector("hui-root"));
+      // ha-panel-energy renders a plain alert instead of hui-root if loading preferences fails.
+      if (!root && panel.localName === "ha-panel-energy") {
+        return !shown.querySelector('ha-alert[alert-type="error"]') || typing() || unsent();
+      }
       if (root ? root.querySelector(".edit-mode") : !shown.querySelector("hui-view, hass-error-screen")) return true;
       if (panel.localName === "ha-panel-energy" && energyBusy(panel, root)) return true;
       return typing() || unsent();

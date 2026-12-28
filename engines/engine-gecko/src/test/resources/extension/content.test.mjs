@@ -1101,6 +1101,26 @@ test("HA's own dashboards can go too: Home, and the panels without an editor", (
   }
 });
 
+test("only Energy's load error can answer whenIdle without a view", () => {
+  for (const panel of ["ha-panel-light", "ha-panel-energy"]) {
+    const p = page({ hui: true, search: "", panel, pathname: panel === "ha-panel-energy" ? "/energy" : "/light" });
+    const answers = () => p.posted.filter((m) => m.type === "frontendIdle").length;
+    delete p.panelHolds["hui-root"];
+    p.panelHolds["ha-spinner"] = {};
+    p.send({ type: "whenIdle" });
+    p.advance(600);
+    assert.equal(answers(), 0, "still loading");
+    delete p.panelHolds["ha-spinner"];
+    p.panelHolds['ha-alert[alert-type="error"]'] = {};
+    p.emit("show-dialog", { dialogTag: "ha-more-info-dialog" });
+    p.advance(600);
+    assert.equal(answers(), 0, "a dialog over the error stays open");
+    p.emit("dialog-closed", {}, "ha-more-info-dialog");
+    p.advance(600);
+    assert.equal(answers(), panel === "ha-panel-energy" ? 1 : 0, panel);
+  }
+});
+
 test("Energy answers whenIdle from hui-root, after setup, dialogs, edits and the date picker close", () => {
   const p = page({ hui: true, panel: "ha-panel-energy", pathname: "/energy/electricity", search: "?historyBack=1" });
   const picker = el("ha-date-range-picker", { shadow: [] });
