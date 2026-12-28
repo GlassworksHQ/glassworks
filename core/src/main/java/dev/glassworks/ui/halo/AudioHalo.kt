@@ -40,7 +40,7 @@ private val T = Catalog("ui")
 /** Shared dashboard controls for music and audio-only links. Only an open card takes outside taps. */
 @SuppressLint("ViewConstructor")
 class AudioHalo(context: Context, private val owner: String) : FrameLayout(context) {
-    enum class Control { PLAY_PAUSE, SKIP, SEEK, PREVIOUS_NEXT, CLOSE, HIDE }
+    enum class Control { PLAY_PAUSE, SKIP, SEEK, PREVIOUS_NEXT, CLOSE }
 
     data class Content(
         val key: String,
@@ -126,7 +126,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
     private val guard = RectF()
     private val ease = PathInterpolator(0.2f, 0.8f, 0.2f, 1f)
 
-    enum class Part { SHEET, OPEN, GRAB, PLAY, BACK, FORWARD, PREVIOUS, NEXT, CLOSE, HIDE, RAIL, MUTE, VOLUME }
+    enum class Part { SHEET, OPEN, GRAB, PLAY, BACK, FORWARD, PREVIOUS, NEXT, CLOSE, RAIL, MUTE, VOLUME }
     internal val parts = java.util.EnumMap<Part, RectF>(Part::class.java)
 
     /** The panel draws locally. Touch, TalkBack and the dashboard use the same bounds in the host. */
@@ -166,7 +166,13 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             contentDescription = null
             hidden = false
             peekAt = if (c != null && !isOpen) now() else -1L
-            if (changed) cancelPress()
+            if (changed) {
+                cancelPress()
+                if (before != null && c != null) {
+                    onArtwork(false)
+                    cover = null
+                }
+            }
         }
         if (before?.playing != c?.playing || before?.controls != c?.controls) {
             cancelPress()
@@ -244,9 +250,9 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
                 return
             }
         }
-        val art = panel.visibility == VISIBLE && state != Kind.HANDLE
-        onArtwork(art)
-        if (!art) cover = null
+        // The handle can reopen the same card without another fetch or decode.
+        onArtwork(panel.visibility == VISIBLE)
+        if (panel.visibility != VISIBLE) cover = null
         if (a11yFocus != NO_NODE && Part.entries[a11yFocus] !in parts) a11yFocus = NO_NODE
         if (panel.visibility == VISIBLE && (old != state || !wasVisible)) {
             val animate = motion()
@@ -262,7 +268,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         importantForAccessibility = if (touch) IMPORTANT_FOR_ACCESSIBILITY_YES else IMPORTANT_FOR_ACCESSIBILITY_NO
         accessibilityLiveRegion = if (state == Kind.PILL || isOpen) ACCESSIBILITY_LIVE_REGION_POLITE else ACCESSIBILITY_LIVE_REGION_NONE
         contentDescription = when {
-            !art -> null
+            panel.visibility != VISIBLE || state == Kind.HANDLE -> null
             isOpen -> listOf(T("ui.halo.controls_for", "title" to n.title), n.subtitle, panel.guidance)
                 .filter { it.isNotBlank() }.joinToString(". ")
             else -> listOf(n.title, n.artist).filter { it.isNotBlank() }.joinToString(". ")
@@ -280,7 +286,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         postDelayed(finishExit, CLOSE_MS)
     }
 
-    /** One deadline for a still surface. While position moves only the small timeline child ticks. */
+    /** Only an open card monitors volume. A moving timeline invalidates its own small view. */
     private fun tick() {
         removeCallbacks(ticker)
         val n = content ?: return
@@ -302,7 +308,10 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             panel.updateTime()
             delay = minOf(delay, TICK_MS)
         }
-        if (isOpen) panel.updateVolume()
+        if (isOpen && volume != null) {
+            if (panel.updateVolume()) nodesChanged(n)
+            delay = minOf(delay, TICK_MS)
+        }
         if (delay != Long.MAX_VALUE) postDelayed(ticker, delay)
     }
 
@@ -327,7 +336,7 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
 
     /** A second tap where × was must not land on a dashboard switch or the next track. */
     private fun dismiss(stop: Boolean) {
-        rect(if (stop) Part.CLOSE else Part.HIDE)?.let {
+        rect(Part.CLOSE)?.let {
             guard.set(it)
             removeCallbacks(finishGuard)
             postDelayed(finishGuard, ViewConfiguration.getDoubleTapTimeout().toLong())
@@ -357,7 +366,10 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
 
     private fun cancelPress() {
         if (pressing) voided = true
-        scrubbing = false
+        if (scrubbing) {
+            scrubbing = false
+            if (voided) panel.updateTime()
+        }
         velocity?.recycle()
         velocity = null
     }
@@ -425,7 +437,6 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
             Part.PREVIOUS -> controls?.previous()
             Part.NEXT -> controls?.next()
             Part.CLOSE -> dismiss(true)
-            Part.HIDE -> dismiss(false)
             Part.MUTE -> volume?.let { it.mute(!it.muted); panel.updateVolume(); panel.invalidate() }
             Part.GRAB -> close()
             else -> Unit
@@ -483,7 +494,6 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         Part.OPEN -> T("ui.halo.tab", "title" to c.title)
         Part.GRAB -> T("ui.halo.close_controls")
         Part.CLOSE -> T("ui.halo.close")
-        Part.HIDE -> T("ui.halo.hide")
         Part.PLAY -> when {
             c.error -> T("ui.halo.try_again")
             c.playing || c.loading -> T("ui.halo.pause")
@@ -680,9 +690,9 @@ class AudioHalo(context: Context, private val owner: String) : FrameLayout(conte
         const val IDLE_PAUSED_MS = 20_000L
         const val SKIP_MS = 10_000L
         const val VOLUME_STEP = 0.1f
-        const val TICK_MS = 250L
+        const val TICK_MS = 500L
         private const val NO_NODE = Int.MIN_VALUE
-        private val NODE_ORDER = listOf(Part.OPEN, Part.GRAB, Part.HIDE, Part.CLOSE, Part.RAIL, Part.PREVIOUS, Part.BACK,
+        private val NODE_ORDER = listOf(Part.OPEN, Part.GRAB, Part.CLOSE, Part.RAIL, Part.PREVIOUS, Part.BACK,
             Part.PLAY, Part.FORWARD, Part.NEXT, Part.MUTE, Part.VOLUME)
 
         /** "0:42", "12:05", "1:02:09". */

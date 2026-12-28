@@ -195,12 +195,6 @@ class VideoOverlayTest {
         o.update(audio)
         assertTrue(o.halo.peeking)
         openSheet(o)
-        val hide = o.halo.rect(AudioHalo.Part.HIDE)!!
-        tap(o, hide.centerX(), hide.centerY())
-        assertEquals(0, c.closed)
-        assertEquals(null, o.halo.rect(AudioHalo.Part.OPEN))
-        o.update(audio.copy(generation = 2))
-        openSheet(o)
         val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
         tap(o, close.centerX(), close.centerY())
         assertEquals(1, c.closed)

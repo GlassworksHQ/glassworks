@@ -44,7 +44,9 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
     private val name = type(17, 600)
     private val small = type(15, 600)
     private val large = type(26, 600)
-    private val byline = type(14)
+    private val regular = type(14)
+    private val mirrorText = type(18)
+    private var byline = regular
     private val distant = type(20)
     private val skipText = type(9, 600)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -57,12 +59,16 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
     private val timeline = Timeline(context)
     private var note: StaticLayout? = null
     val guidance: CharSequence get() = note?.text ?: ""
-    private var noteY = 0f
+    val guidanceBounds = RectF()
     private var pad = 0f
     private var textX = 0f
     private var title = ""
     private var detail = ""
     private var volumeText = ""
+    var volumeLevel = Float.NaN
+        private set
+    var muted = false
+        private set
     private var retry = ""
     private var titlePaint = name
     private var subPaint = byline
@@ -116,6 +122,7 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
         })
         pad = dp(if (pill) 11 else if (mirror) 22 else if (compact) 14 else 16)
         titlePaint = if (mirror) large else if (pill) small else name
+        byline = if (mirror) mirrorText else regular
         subPaint = if (mirror) distant else byline
         titlePaint.color = look.glassInk
         subPaint.color = look.glassMu
@@ -131,14 +138,20 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
         val hint = when {
             mirror && !n.error && n.playing -> T("ui.halo.to_pause", "source" to n.controlledFrom)
             mirror && !n.error -> T("ui.halo.to_play", "source" to n.controlledFrom)
-            card && !n.error && Control.PLAY_PAUSE !in n.controls -> T("ui.halo.pause_and_skip", "source" to n.controlledFrom)
+            card && !n.error && Control.PLAY_PAUSE !in n.controls -> when {
+                transport.isEmpty() -> T("ui.halo.pause_and_skip", "source" to n.controlledFrom)
+                n.playing -> T("ui.halo.to_pause", "source" to n.controlledFrom)
+                else -> T("ui.halo.to_play", "source" to n.controlledFrom)
+            }
             else -> ""
         }
         val wrap = hint.isNotEmpty() && (mirror || transport.isNotEmpty() || byline.measureText(hint) + dp(150) + percent > w - 2 * pad)
         val noteWidth = if (wrap || !volume) w - 2 * pad else w - 2 * pad - dp(146) - percent
         note = if (hint.isEmpty()) null else StaticLayout.Builder.obtain(hint, 0, hint.length, byline, noteWidth.toInt().coerceAtLeast(1))
             .setIncludePad(false).build()
-        val extra = if (wrap) (note?.height ?: 0) + dp(8) else 0f
+        val noteGap = dp(if (mirror) 16 else 8)
+        val extra = if (wrap) (note?.height ?: 0) + noteGap else 0f
+        val controlHeight = dp(if (stack) 94 else 44)
         val artSize = dp(if (mirror) 84 else if (pill) 40 else 56)
         val header = max(artSize, titlePaint.fontSpacing + subPaint.fontSpacing)
         val top = dp(if (mirror) 20 else if (compact) 12 else 14)
@@ -147,7 +160,7 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
         val h = when (state) {
             Kind.HANDLE -> dp(44)
             Kind.PILL -> max(dp(62), header + dp(20))
-            Kind.CARD -> row + dp(44) + (if (stack) dp(50) else 0f) + extra + dp(if (compact) 10 else 12)
+            Kind.CARD -> row + controlHeight + extra + dp(if (compact) 10 else 12)
             Kind.MIRROR -> row + extra + dp(12)
         }
         wi = w.roundToInt()
@@ -178,10 +191,6 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
                     right = w - dp(52)
                     parts[Part.CLOSE] = RectF(right, dp(6), right + dp(44), dp(50))
                 }
-                if (Control.HIDE in n.controls) {
-                    right -= dp(44)
-                    parts[Part.HIDE] = RectF(right, dp(6), right + dp(44), dp(50))
-                }
                 parts[Part.GRAB] = RectF(pad, top, right, top + header - dp(8))
                 val start = if (!volume || stack) (w - rowWidth) / 2 else pad
                 for ((i, part) in transport.withIndex()) {
@@ -190,7 +199,11 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
                     parts[part] = RectF(l, row, l + size, row + dp(44))
                 }
                 if (volume) {
-                    val vy = row + (if (stack) dp(50) else 0f) + extra
+                    val vy = when {
+                        stack -> row + dp(50)
+                        transport.isEmpty() -> row + extra
+                        else -> row
+                    }
                     val left = when {
                         stack || (wrap && transport.isEmpty()) -> pad
                         transport.isEmpty() -> max(pad, (w - pad) - dp(140) - percent)
@@ -199,14 +212,22 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
                     parts[Part.MUTE] = RectF(left, vy, left + dp(44), vy + dp(44))
                     parts[Part.VOLUME] = RectF(left + dp(44), vy, w - pad - percent, vy + dp(44))
                 }
-                noteY = if (wrap) row + (if (transport.isEmpty()) 0f else dp(48)) else row + (dp(44) - (note?.height ?: 0)) / 2
             } else if (pill) {
                 if (Control.PLAY_PAUSE in n.controls && !n.error) {
                     right = w - dp(53)
                     parts[Part.PLAY] = RectF(right, cy - dp(22), right + dp(44), cy + dp(22))
                 }
                 parts[Part.OPEN] = RectF(0f, 0f, if (Part.PLAY in parts) right else w, h)
-            } else noteY = row
+            }
+            note?.let {
+                val y = when {
+                    mirror -> row + noteGap
+                    !wrap -> row + (dp(44) - it.height) / 2
+                    transport.isEmpty() -> row
+                    else -> row + controlHeight + noteGap
+                }
+                guidanceBounds.set(pad, y, pad + it.width, y + it.height)
+            }
             val room = (right - textX - dp(5)).coerceAtLeast(0f)
             title = TextUtils.ellipsize(n.title, titlePaint, room, TextUtils.TruncateAt.END).toString()
             detail = TextUtils.ellipsize(if (pill) n.artist else n.subtitle, subPaint, room, TextUtils.TruncateAt.END).toString()
@@ -251,7 +272,7 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
     }
 
     fun artworkChanged() {
-        artShader = halo.cover?.let { bmp ->
+        artShader = if (kind == Kind.HANDLE) null else halo.cover?.let { bmp ->
             val scale = max(art.width() / bmp.width, art.height() / bmp.height)
             BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                 setLocalMatrix(Matrix().apply {
@@ -265,11 +286,20 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
 
     fun fraction(x: Float) = ((x - bar.left) / bar.width().coerceAtLeast(1f)).coerceIn(0f, 1f)
 
-    fun updateVolume() {
-        if (Part.VOLUME !in parts) return
-        val v = halo.volume ?: return
-        val text = "${if (v.muted) 0 else (v.level * 100).roundToInt()}%"
-        if (text != volumeText) { volumeText = text; invalidate() }
+    /** Only mute changes also change the TalkBack button label. */
+    fun updateVolume(): Boolean {
+        if (Part.VOLUME !in parts) return false
+        val v = halo.volume ?: return false
+        val level = v.level.coerceIn(0f, 1f)
+        val isMuted = v.muted
+        val muteChanged = muted != isMuted
+        if (level != volumeLevel || muteChanged) {
+            volumeLevel = level
+            muted = isMuted
+            volumeText = "${if (muted) 0 else (level * 100).roundToInt()}%"
+            invalidate()
+        }
+        return muteChanged
     }
 
     private inner class Timeline(context: Context) : View(context) {
@@ -342,20 +372,15 @@ internal class AudioPanel(context: Context, private val halo: AudioHalo) : Frame
         val cy = art.centerY()
         c.drawText(title, textX, cy - gap / 2 - (titlePaint.ascent() + titlePaint.descent()) / 2, titlePaint)
         if (detail.isNotEmpty()) c.drawText(detail, textX, cy + titlePaint.fontSpacing / 2 - (subPaint.ascent() + subPaint.descent()) / 2, subPaint)
-        note?.let { c.save(); c.translate(pad, noteY); it.draw(c); c.restore() }
-        parts[Part.HIDE]?.let {
-            fill.color = look.glassInk
-            c.drawRoundRect(it.centerX() - dp(7), it.centerY() - d, it.centerX() + dp(7), it.centerY() + d, d, d, fill)
-        }
+        note?.let { c.save(); c.translate(guidanceBounds.left, guidanceBounds.top); it.draw(c); c.restore() }
         parts[Part.CLOSE]?.let { PlayerGlyphs.close(c, it.centerX(), it.centerY(), dp(22), look.glassInk, icon) }
         if (kind == Kind.PILL && Part.PLAY in parts) button(c, Part.PLAY, n)
         for (i in transport.indices) button(c, transport[i], n)
-        val v = halo.volume ?: return
         val mute = parts[Part.MUTE] ?: return
         val rail = parts[Part.VOLUME] ?: return
         val y = mute.centerY()
-        val level = if (v.muted) 0f else v.level.coerceIn(0f, 1f)
-        PlayerGlyphs.volume(c, mute.centerX(), y, dp(20), look.glassInk, level, v.muted, icon)
+        val level = if (muted) 0f else volumeLevel
+        PlayerGlyphs.volume(c, mute.centerX(), y, dp(20), look.glassInk, level, muted, icon)
         val l = rail.left + dp(8)
         val r = rail.right - dp(8)
         fill.color = look.track

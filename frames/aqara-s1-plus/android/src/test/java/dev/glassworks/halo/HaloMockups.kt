@@ -260,8 +260,28 @@ class HaloMockups {
         }
     }
 
+    private fun skipOnly(pick: String, w: Int, h: Int, name: String) {
+        val song = sendspin.copy(commands = setOf(MusicNow.Command.PREVIOUS, MusicNow.Command.NEXT))
+        val s = scene(pick, w, h, music = song)
+        openSheet(s)
+        save(name, s.root, s.w, s.h)
+    }
+
+    @Config(qualifiers = "w480dp-h480dp-mdpi")
+    @Test fun skipOnlyGerman() {
+        assumeTrue(Mockup.dir != null)
+        Language.setProfile("de")
+        RuntimeEnvironment.setFontScale(1.4f)
+        try {
+            skipOnly("dune/light", 480, 480, "skip-only-de")
+        } finally {
+            RuntimeEnvironment.setFontScale(1f)
+        }
+    }
+
     @Test fun s1() {
         assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        skipOnly("glassworks/dark", 1440, 720, "skip-only-en")
         scene().also { rest(it); save("halo-01-rest", it.root, it.w, it.h) }
         scene().also { save("halo-02-peek", it.root, it.w, it.h) }
         scene().also { openSheet(it); save("halo-04-sheet-music-assistant", it.root, it.w, it.h) }

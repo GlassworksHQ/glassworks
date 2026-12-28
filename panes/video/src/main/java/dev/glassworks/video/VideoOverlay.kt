@@ -162,7 +162,6 @@ class VideoOverlay(context: Context, private val hub: VideoHub) : FrameLayout(co
             durationMs = if (error) 0 else s.durationMs.coerceAtLeast(0),
             controls = buildSet {
                 add(AudioHalo.Control.PLAY_PAUSE); add(AudioHalo.Control.CLOSE)
-                add(AudioHalo.Control.HIDE) // Closing a link stops playback. Hiding it keeps the sound.
                 if (seekable) { add(AudioHalo.Control.SKIP); add(AudioHalo.Control.SEEK) }
             },
             controlledFrom = item.source.label,

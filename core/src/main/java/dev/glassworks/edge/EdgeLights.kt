@@ -17,7 +17,7 @@ import android.widget.FrameLayout
  * and audio controls listen so they can move aside or close. The dashboard hears where a
  * control takes touches through [cover]. Audio never claims a light.
  *
- * At 11 dp: over the video layer (10), under the halo's tab (11.5), the timer pills (12), notifications (14) and voice
+ * At 11 dp: over the video layer (10), under the audio controls (11.5), the timer pills (12), notifications (14) and voice
  * (16). It takes no touches. Main thread.
  */
 class EdgeLights(context: Context) : FrameLayout(context) {
@@ -99,7 +99,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
     private val uncover = Runnable { report() }
 
     /**
-     * [owner]'s control on the bottom edge (the halo's tab) takes touches at [area], in this layer's coordinates, or null
+     * [owner]'s control on the bottom edge takes touches at [area], in this layer's coordinates, or null
      * when it has none. The page hears that it's gone [UNCOVER_MS] later: until then a next track may bring it back,
      * and nothing else changes when that is.
      */
@@ -163,7 +163,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done shows: set by the timers, yielding every edge light and closing the audio halo's sheet. */
+    /** Whether a timer's Done shows: set by the timers, yielding every edge light and closing the audio card. */
     private var doneShowing = false
 
     /** A timer's Done showed or went. */
@@ -174,7 +174,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done shows now: the halo hides its tab and closes its sheet. */
+    /** Whether a timer's Done shows now: the audio controls step aside. */
     val timerDone: Boolean get() = doneShowing
 
     /** Whether [owner]'s light yields now. */

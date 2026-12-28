@@ -18,6 +18,7 @@ import android.view.ViewGroup
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import dev.glassworks.edge.EdgeLights
+import dev.glassworks.i18n.Language
 import dev.glassworks.testing.FreshFrames
 import dev.glassworks.theme.Themes
 import org.junit.Rule
@@ -34,6 +35,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
 
 /**
@@ -258,7 +260,7 @@ class AudioHaloTest {
         assertNull(halo.rect(AudioHalo.Part.PLAY))
     }
 
-    @Test fun reducedMotionSkipsTheTransitionAndMotionReleasesArtworkAfterIt() {
+    @Test fun reducedMotionSkipsTheTransitionAndTheHandleKeepsTheCover() {
         val surface = halo.getChildAt(0)
         assertEquals(1f, surface.alpha, 0f)
         assertEquals(0f, surface.translationY, 0f)
@@ -267,13 +269,101 @@ class AudioHaloTest {
         clock += AudioHalo.PEEK_MS
         halo.refresh()
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        assertNull(halo.cover)
+        assertNotNull(halo.cover)
         assertEquals(44 * d, halo.rect(AudioHalo.Part.OPEN)!!.height(), 0.5f)
         assertEquals(1f, surface.alpha, 0.01f)
         assertEquals(0f, surface.translationY, 0.01f)
     }
 
+    private class Volume : AudioHalo.Volume {
+        override var level = 0f
+        override var muted = false
+        override fun set(level: Float) { this.level = level }
+        override fun mute(on: Boolean) { muted = on }
+    }
+
+    @Test fun theCardTracksExternalVolumeEvenWhenTheTimelineIsStill() {
+        val vol = Volume()
+        halo.volume = vol
+        open()
+        val panel = halo.getChildAt(0) as AudioPanel
+        for (state in listOf(playing.copy(playing = false), playing.copy(live = true), playing.copy(durationMs = 0))) {
+            halo.update(state)
+            vol.level += 0.2f
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+            assertEquals(vol.level, panel.volumeLevel, 0f)
+        }
+    }
+
+    @Test fun muteAtZeroStillChangesTheButtonAndTheSliderStaysAtZero() {
+        val vol = Volume()
+        halo.volume = vol
+        halo.update(playing.copy(playing = false))
+        open()
+        val panel = halo.getChildAt(0) as AudioPanel
+        assertFalse(panel.muted)
+        vol.muted = true
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        assertTrue(panel.muted)
+        assertEquals(0f, panel.volumeLevel, 0f)
+        assertTrue("Unmute" in nodes())
+    }
+
+    @Config(sdk = [34])
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun cancellingAPausedScrubRestoresTheDrawnTimeWithoutSeeking() {
+        halo.update(playing.copy(playing = false))
+        open()
+        val rail = halo.rect(AudioHalo.Part.RAIL)!!
+        val x = rail.centerX()
+        val y = rail.centerY()
+        val panel = halo.getChildAt(0)
+        fun picture() = Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888).also { panel.draw(Canvas(it)) }
+        val before = picture()
+        for (cancel in listOf(MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN)) {
+            halo.onTouchEvent(ev(MotionEvent.ACTION_DOWN, x, y, 0))
+            assertFalse(before.sameAs(picture()))
+            halo.onTouchEvent(ev(cancel, x, y, 10))
+            assertTrue(before.sameAs(picture()))
+            halo.onTouchEvent(ev(MotionEvent.ACTION_UP, x, y, 20))
+            assertTrue(src.seeks.isEmpty())
+        }
+    }
+
+    @Test fun skipOnlyButtonsVolumeAndGermanHintStaySeparateAtLargeType() {
+        Language.setProfile("de")
+        try {
+            val config = android.content.res.Configuration(activity.resources.configuration).apply { fontScale = 1.6f }
+            root.removeView(halo)
+            halo = AudioHalo(activity.createConfigurationContext(config), "music").apply {
+                motion = { false }
+                volume = Volume()
+            }
+            root.addView(halo, FrameLayout.LayoutParams(-1, -1))
+            halo.update(playing.copy(controls = setOf(AudioHalo.Control.PREVIOUS_NEXT, AudioHalo.Control.CLOSE),
+                controlledFrom = "Music Assistant"))
+            layout()
+            open()
+            for (width in listOf(480, 260)) {
+                w = (width * d).toInt()
+                layout()
+                val panel = halo.getChildAt(0) as AudioPanel
+                val boxes = listOf(AudioHalo.Part.PREVIOUS, AudioHalo.Part.NEXT, AudioHalo.Part.MUTE,
+                    AudioHalo.Part.VOLUME, AudioHalo.Part.CLOSE).map { halo.parts.getValue(it) } + panel.guidanceBounds
+                assertTrue(panel.guidance.isNotBlank())
+                for ((i, box) in boxes.withIndex()) {
+                    assertTrue("inside the card at $width dp: $box", halo.parts.getValue(AudioHalo.Part.SHEET).contains(box))
+                    for (other in boxes.drop(i + 1)) assertFalse("$box and $other at $width dp", RectF.intersects(box, other))
+                }
+                assertEquals("layout at $width dp", width == 260, boxes[2].top > boxes[0].top)
+            }
+        } finally {
+            Language.reset()
+        }
+    }
+
     @Test fun theHandleDoesNoWorkAtRest() {
+        halo.volume = Volume()
         clock += AudioHalo.PEEK_MS
         halo.refresh()
         layout()

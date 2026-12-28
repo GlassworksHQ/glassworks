@@ -44,7 +44,7 @@ Tap outside the card or swipe the card down to put the controls away. That tap w
 
 To reach a dashboard button underneath, swipe the pill or handle down, tap **×** on the card, or use TalkBack's **Hide until the next track** action. Music keeps playing. The pill returns on the next track or the next time music starts. [Vitro](vitro.md) also keeps the last row of dashboard controls in reach.
 
-When you pause or stop music, the handle stays for a few seconds after the card closes. If both sources play, the card follows the one you hear. It steps aside for the Video pane, Assist and a finished timer. On a panel without touch, such as the lululemon Mirror, a larger pill appears for a few seconds and stays while paused. There's no handle.
+When you pause or stop music, the handle stays for a few seconds after the card closes. If both sources play, the card follows the one you hear. It steps aside for the Video pane, Assist and a finished timer. On a panel without touch, such as the lululemon Mirror, a larger pill appears when the track starts. It disappears six seconds after you pause or stop the music. There's no handle.
 
 For Music Assistant, the card's Play, Pause, Previous and Next control the group the panel plays in, so every speaker in it pauses or skips together. They show only when Music Assistant offers them, as Music Assistant 2.10.9 does. For AirPlay, they pause and skip the device that's playing, once the panel finds its remote control on your network, which takes a moment after a track starts. If the sender doesn't offer remote control, the card tells you where to pause and skip. A panel with no touchscreen has no buttons.
 

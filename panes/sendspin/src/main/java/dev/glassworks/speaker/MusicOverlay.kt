@@ -90,7 +90,7 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
     fun refresh() {
         removeCallbacks(ticker)
         val n = hub.now()
-        val shown = model.update(n, clock(), enabled(), covered, held = halo.isOpen || input == Input.NONE)
+        val shown = model.update(n, clock(), enabled(), covered, held = halo.isOpen)
         halo.update(shown?.let(::content))
         // Position belongs to the timeline. The only local deadline is a stopped track's linger.
         model.remaining(clock())?.let { postDelayed(ticker, it) }
@@ -113,6 +113,7 @@ class MusicOverlay(context: Context, private val hub: MusicHub) : FrameLayout(co
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         Language.addListener(languageChanged)
+        refresh()
     }
 
     override fun onDetachedFromWindow() {
