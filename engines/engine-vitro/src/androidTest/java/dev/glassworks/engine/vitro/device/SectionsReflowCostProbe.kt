@@ -5,6 +5,8 @@
 package dev.glassworks.engine.vitro.device
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Debug
 import android.util.Log
 import android.view.View
@@ -13,6 +15,8 @@ import android.view.ViewGroup
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.HistoryPoint
+import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroSession
@@ -24,31 +28,72 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.util.Locale
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
- * Measures main-thread CPU time (ms) for resizing a 12-section / 48-card sections view between 3 columns (1224 dp)
- * and 2 columns (1024 dp, matching a Shelly Wall Display XL dock toggle) on an emulator (#4784 PR B).
- * Opt in with `-e sections_reflow_cost true`.
+ * Measures main-thread CPU time (ms) — both longest single frame and total until the whole view is complete
+ * (including `draw` and any `SlicedBuild` chunks) — when toggling the docked sidebar on a multi-screen
+ * 18-section view (history graphs, markdown, entities, and tiles) at 1280×800 (2 ↔ 3 columns, Shelly Wall Display XL).
+ *
+ * Opt in with `-e sections_reflow_cost true`. Pass `-e sections_expect_reflow true` to assert 0 rebuilds.
  */
 class SectionsReflowCostProbe {
     private val ins = InstrumentationRegistry.getInstrumentation()
 
     @Test
     fun measureSectionsColumnReflow() {
-        assumeTrue("-e sections_reflow_cost true", InstrumentationRegistry.getArguments().getString("sections_reflow_cost") == "true")
+        val args = InstrumentationRegistry.getArguments()
+        assumeTrue("-e sections_reflow_cost true", args.getString("sections_reflow_cost") == "true")
+        val expectReflow = args.getString("sections_expect_reflow") == "true"
+
         val activity = ins.startActivitySync(
             Intent(ins.targetContext, ParityActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         ) as ParityActivity
+        var frameBmp: Bitmap? = null
         try {
             val store = EntityStore()
+            val history = HashMap<String, List<HistoryPoint>>()
+            val nowSec = 1764000000.0
             val sections = JSONArray()
-            for (s in 0 until 12) {
+            for (s in 0 until 18) {
+                val tId = "sensor.room_${s}_temp"
+                val hId = "sensor.room_${s}_hum"
+                val lId = "light.room_${s}_main"
+                val swId = "switch.room_${s}_fan"
+                val dId = "binary_sensor.room_${s}_door"
+                store.putLocal(EntityState(tId, "${20 + (s % 5)}.4", mapOf("friendly_name" to "Room $s Temp", "unit_of_measurement" to "°C")))
+                store.putLocal(EntityState(hId, "${45 + (s % 15)}", mapOf("friendly_name" to "Room $s Humidity", "unit_of_measurement" to "%")))
+                store.putLocal(EntityState(lId, if (s % 2 == 0) "on" else "off", mapOf("friendly_name" to "Room $s Light", "brightness" to 190)))
+                store.putLocal(EntityState(swId, if (s % 3 == 0) "on" else "off", mapOf("friendly_name" to "Room $s Fan")))
+                store.putLocal(EntityState(dId, "off", mapOf("friendly_name" to "Room $s Door", "device_class" to "door")))
+                history[tId] = (0 until 24).map { i -> HistoryPoint(nowSec - (24 - i) * 3600.0, 19.5 + (i % 6) * 0.4) }
+                history[hId] = (0 until 24).map { i -> HistoryPoint(nowSec - (24 - i) * 3600.0, 42.0 + (i % 8) * 1.5) }
+
                 val cards = JSONArray()
-                for (c in 0 until 4) {
-                    val id = "light.r${s}_c$c"
-                    store.putLocal(EntityState(id, if (c % 2 == 0) "on" else "off", mapOf("friendly_name" to "Lamp $s-$c", "brightness" to 180)))
-                    cards.put(JSONObject().put("type", "tile").put("entity", id).put("grid_options", JSONObject().put("columns", 6)))
+                when (s % 3) {
+                    0 -> cards.put(
+                        JSONObject()
+                            .put("type", "history-graph")
+                            .put("title", "Room $s Trends")
+                            .put("hours_to_show", 24)
+                            .put("entities", JSONArray().put(tId).put(hId)),
+                    )
+                    1 -> cards.put(
+                        JSONObject()
+                            .put("type", "markdown")
+                            .put("title", "Room $s Summary")
+                            .put("content", "## Status\n- **Temp:** 21.4 °C\n- *Humidity:* 48%\n- Mode: `auto`"),
+                    )
+                    else -> cards.put(
+                        JSONObject()
+                            .put("type", "entities")
+                            .put("title", "Room $s Devices")
+                            .put("entities", JSONArray().put(lId).put(swId).put(tId).put(dId)),
+                    )
                 }
+                cards.put(JSONObject().put("type", "tile").put("entity", lId).put("grid_options", JSONObject().put("columns", 6)))
+                cards.put(JSONObject().put("type", "tile").put("entity", swId).put("grid_options", JSONObject().put("columns", 6)))
                 sections.put(JSONObject().put("type", "grid").put("title", "Room $s").put("cards", cards))
             }
             val dash = LovelaceParser.parseDashboard(
@@ -63,15 +108,21 @@ class SectionsReflowCostProbe {
                     ),
                 ),
             )
-            lateinit var owner: VitroView
+            val panels = listOf(
+                SidebarPanel("lovelace", "Overview", "mdi:view-dashboard", dashboard = true, admin = false, show = true, defaultVisible = true, configured = true),
+                SidebarPanel("energy", "Energy", "mdi:lightning-bolt", dashboard = false, admin = false, show = true, defaultVisible = true, configured = true),
+            )
             val dp = activity.resources.displayMetrics.density
-            val widePx = (1224f * dp).toInt()
-            val narrowPx = (1024f * dp).toInt()
-            val heightPx = (800f * dp).toInt()
+            val winW = (1280f * dp).toInt()
+            val winH = (800f * dp).toInt()
+            val bmp = Bitmap.createBitmap(winW, winH, Bitmap.Config.ARGB_8888).also { frameBmp = it }
+            val canvas = Canvas(bmp)
+            lateinit var owner: VitroView
 
             ins.runOnMainSync {
                 owner = VitroView(activity, store, 0xFF111111.toInt()).apply {
                     darkMode = true
+                    sidebar.panels = { panels }
                     session = VitroSession(
                         haBase = "http://192.0.2.10:8123",
                         store = store,
@@ -82,18 +133,33 @@ class SectionsReflowCostProbe {
                         callService = { _, _, _, _ -> },
                         navigate = {},
                         openMoreInfo = {},
-                        fetchHistory = { _, _, _ -> },
+                        fetchHistory = { ids, _, done ->
+                            done(ids.associateWith { history[it].orEmpty() })
+                        },
                         subscribeTemplate = { _, _ -> {} },
-                        subscribeWs = { _, _, _ -> {} },
+                        subscribeWs = { msg, cb, _ ->
+                            if (msg.optString("key") == "sidebar") cb(JSONObject().put("value", JSONObject.NULL))
+                            val stop: () -> Unit = {}
+                            stop
+                        },
                         subscribeWsFresh = { _, _, _ -> {} },
-                        pageStorage = { JSONObject() },
+                        pageStorage = { JSONObject().put("dockedSidebar", "\"docked\"") },
                     )
-                    applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+                    applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":false}"""))
                 }
                 owner.setDashboard(dash, null)
-                activity.root.addView(owner, widePx, heightPx)
-                owner.measure(MeasureSpec.makeMeasureSpec(widePx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
-                owner.layout(0, 0, widePx, heightPx)
+                activity.root.addView(owner, winW, winH)
+                owner.measure(MeasureSpec.makeMeasureSpec(winW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(winH, MeasureSpec.EXACTLY))
+                owner.layout(0, 0, winW, winH)
+                owner.draw(canvas)
+            }
+            // Wait for initial sliced build to finish before timing transitions.
+            val initUntil = System.currentTimeMillis() + 15_000
+            while (System.currentTimeMillis() < initUntil) {
+                var building = true
+                ins.runOnMainSync { building = owner.scheduler.building != null }
+                if (!building) break
+                Thread.sleep(50)
             }
             ins.waitForIdleSync()
 
@@ -108,59 +174,140 @@ class SectionsReflowCostProbe {
                 return requireNotNull(walk(owner)) { "SectionsViewLayout not found" }
             }
 
-            fun measureTransition(targetW: Int, expectedCols: Int): Pair<Double, Boolean> {
-                var elapsedMs = 0.0
+            data class Sample(val maxFrameMs: Double, val totalMs: Double, val rebuilt: Boolean, val slices: Int)
+
+            fun measureDockToggle(expectedCols: Int): Sample {
+                var maxFrameMs = 0.0
+                var totalMs = 0.0
                 var rebuilt = false
-                val gate = java.util.concurrent.CountDownLatch(1)
+                var slices = 0
+                var assertionError: AssertionError? = null
+                var runtimeError: RuntimeException? = null
+                val gate = CountDownLatch(1)
+                fun failAndDone(e: AssertionError) {
+                    assertionError = e
+                    owner.scheduler.onChunk = null
+                    gate.countDown()
+                }
+                fun failAndDone(e: RuntimeException) {
+                    runtimeError = e
+                    owner.scheduler.onChunk = null
+                    gate.countDown()
+                }
                 ins.runOnMainSync {
                     val beforeFrame = findSectionsFrame()
-                    val t0 = Debug.threadCpuTimeNanos()
-                    owner.layoutParams = owner.layoutParams.apply { width = targetW; height = heightPx }
-                    owner.measure(MeasureSpec.makeMeasureSpec(targetW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
-                    owner.layout(0, 0, targetW, heightPx)
-                    // Runs on the main looper immediately after the OnLayoutChangeListener's posted reflow/rebuild.
+                    val cpuStart = Debug.threadCpuTimeNanos()
+                    owner.sidebar.toggle()
+                    owner.measure(MeasureSpec.makeMeasureSpec(winW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(winH, MeasureSpec.EXACTLY))
+                    owner.layout(0, 0, winW, winH)
+                    // Runs on the main looper right after the OnLayoutChangeListener's posted reflow/rebuild.
                     owner.post {
-                        owner.measure(MeasureSpec.makeMeasureSpec(targetW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
-                        owner.layout(0, 0, targetW, heightPx)
-                        elapsedMs = (Debug.threadCpuTimeNanos() - t0) / 1e6
-                        val afterFrame = findSectionsFrame()
-                        rebuilt = afterFrame !== beforeFrame
-                        assertEquals("columnCount at $targetW", expectedCols, afterFrame.columnCount)
-                        gate.countDown()
+                        try {
+                            owner.measure(MeasureSpec.makeMeasureSpec(winW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(winH, MeasureSpec.EXACTLY))
+                            owner.layout(0, 0, winW, winH)
+                            owner.draw(canvas)
+                            var prevCpu = Debug.threadCpuTimeNanos()
+                            val frame0 = (prevCpu - cpuStart) / 1e6
+                            maxFrameMs = frame0
+                            totalMs = frame0
+                            val finishCheck = {
+                                try {
+                                    val nowCpu = Debug.threadCpuTimeNanos()
+                                    totalMs = (nowCpu - cpuStart) / 1e6
+                                    val afterFrame = findSectionsFrame()
+                                    rebuilt = afterFrame !== beforeFrame
+                                    assertEquals("columnCount after dock toggle", expectedCols, afterFrame.columnCount)
+                                    owner.scheduler.onChunk = null
+                                    gate.countDown()
+                                } catch (e: AssertionError) {
+                                    failAndDone(e)
+                                } catch (e: RuntimeException) {
+                                    failAndDone(e)
+                                }
+                            }
+                            if (owner.scheduler.building == null) {
+                                finishCheck()
+                            } else {
+                                owner.scheduler.onChunk = {
+                                    try {
+                                        owner.measure(MeasureSpec.makeMeasureSpec(winW, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(winH, MeasureSpec.EXACTLY))
+                                        owner.layout(0, 0, winW, winH)
+                                        owner.draw(canvas)
+                                        val nowCpu = Debug.threadCpuTimeNanos()
+                                        val sliceMs = (nowCpu - prevCpu) / 1e6
+                                        prevCpu = nowCpu
+                                        if (sliceMs > maxFrameMs) maxFrameMs = sliceMs
+                                        slices++
+                                        if (owner.scheduler.building?.steps?.isEmpty() != false) {
+                                            owner.post { finishCheck() }
+                                        }
+                                    } catch (e: AssertionError) {
+                                        failAndDone(e)
+                                    } catch (e: RuntimeException) {
+                                        failAndDone(e)
+                                    }
+                                }
+                            }
+                        } catch (e: AssertionError) {
+                            failAndDone(e)
+                        } catch (e: RuntimeException) {
+                            failAndDone(e)
+                        }
                     }
                 }
-                assertTrue("transition timed out", gate.await(15, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue("dock transition timed out", gate.await(20, TimeUnit.SECONDS))
+                assertionError?.let { throw it }
+                runtimeError?.let { throw it }
                 ins.waitForIdleSync()
-                return elapsedMs to rebuilt
+                return Sample(maxFrameMs, totalMs, rebuilt, slices)
             }
 
-            // Warm up
+            // Warm up (starts docked 2 cols -> collapse 3 cols -> expand 2 cols)
             repeat(2) {
-                measureTransition(narrowPx, 2)
-                measureTransition(widePx, 3)
+                measureDockToggle(3)
+                measureDockToggle(2)
             }
 
-            val shrink = ArrayList<Double>()
-            val grow = ArrayList<Double>()
-            var shrinkRebuilds = 0
-            var growRebuilds = 0
+            val grow = ArrayList<Sample>()
+            val shrink = ArrayList<Sample>()
             repeat(10) {
-                measureTransition(narrowPx, 2).let { (ms, rebuilt) -> shrink += ms; if (rebuilt) shrinkRebuilds++ }
-                measureTransition(widePx, 3).let { (ms, rebuilt) -> grow += ms; if (rebuilt) growRebuilds++ }
+                grow += measureDockToggle(3)
+                shrink += measureDockToggle(2)
             }
 
-            fun stats(name: String, xs: List<Double>, rebuilds: Int): String {
-                val s = xs.sorted()
-                return String.format(Locale.ROOT, "%s: median=%.2f p95=%.2f max=%.2f ms (n=%d, rebuilds=%d)",
-                    name, s[s.size / 2], s[(s.size * 95) / 100], s.last(), s.size, rebuilds)
+            fun report(name: String, xs: List<Sample>) {
+                val maxFrames = xs.map { it.maxFrameMs }.sorted()
+                val totals = xs.map { it.totalMs }.sorted()
+                val slices = xs.map { it.slices }.sorted()
+                val rebuilds = xs.count { it.rebuilt }
+                Log.i(
+                    "SectionsReflowCost",
+                    String.format(
+                        Locale.ROOT,
+                        "%s: maxFrame median=%.2f max=%.2f ms | total median=%.2f max=%.2f ms (n=%d, rebuilds=%d, slices=%d..%d)",
+                        name,
+                        maxFrames[maxFrames.size / 2],
+                        maxFrames.last(),
+                        totals[totals.size / 2],
+                        totals.last(),
+                        xs.size,
+                        rebuilds,
+                        slices.first(),
+                        slices.last(),
+                    ),
+                )
+                if (expectReflow) {
+                    assertEquals("$name must reflow in place with 0 rebuilds", 0, rebuilds)
+                }
             }
-            Log.i("SectionsReflowCost", stats("shrink_3to2", shrink, shrinkRebuilds))
-            Log.i("SectionsReflowCost", stats("grow_2to3", grow, growRebuilds))
+            report("grow_2to3", grow)
+            report("shrink_3to2", shrink)
         } finally {
             ins.runOnMainSync {
                 activity.root.removeAllViews()
                 activity.finish()
             }
+            frameBmp?.recycle()
         }
     }
 }

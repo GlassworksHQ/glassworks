@@ -15,8 +15,10 @@ import org.json.JSONObject
 
 /**
  * Watches [built] for width changes that alter HA's `_maxColumns` or narrow/wide column gap. Reflows the sections grid
- * in place whenever the change cannot affect any `view_columns` condition, responsive header layout, tabbed sidebar
- * mode, pending sliced build, or multi-column section span; falls back to [VitroView.rebuildForColumns] otherwise.
+ * in place for sidebar dock width changes (window size unchanged) whenever the change cannot affect any `view_columns`
+ * condition, tabbed sidebar mode, pending sliced build, or built section span (including hidden wide sections). Any
+ * window size change (rotation, split screen) falls back to [VitroView.rebuildForColumns] so pinned `%`/full-height
+ * cards, responsive headers, and `phoneSized` chip rows rebuild cleanly.
  */
 internal fun VitroView.attachSectionsReflow(
     built: SectionsViewLayout,
@@ -28,6 +30,8 @@ internal fun VitroView.attachSectionsReflow(
     reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Int) -> Boolean)?,
 ) {
     val vars = ctx.theme.vars
+    val initialViewportW = viewport.widthPx
+    val initialViewportH = viewport.heightPx
     fun colGapPxFor(widthDp: Int): Int {
         val raw = if (widthDp <= 600) vars["ha-view-sections-narrow-column-gap"] else vars["ha-view-sections-column-gap"]
         val def = if (widthDp <= 600) 8f else 32f
@@ -47,9 +51,14 @@ internal fun VitroView.attachSectionsReflow(
         if (w <= 0 || (!headerChanged && nextMax == currentMaxColumns && nextGap == currentColGapPx)) return@addOnLayoutChangeListener
         asked = true
         post {
-            if (!built.isAttachedToWindow) return@post
+            if (!built.isAttachedToWindow) {
+                asked = false
+                built.requestLayout()
+                return@post
+            }
             val wNow = sectionsWidthDp()
             val vpPost = viewport.widthDp
+            val windowChanged = viewport.widthPx != initialViewportW || viewport.heightPx != initialViewportH
             val headerChangedNow = view.header.layout == "responsive" && (initialViewportDp >= 768) != (vpPost >= 768)
             val targetMax = if (wNow > 0) sectionsMaxColumns(view, ctx, wNow) else currentMaxColumns
             val targetGap = if (wNow > 0) colGapPxFor(wNow) else currentColGapPx
@@ -58,7 +67,8 @@ internal fun VitroView.attachSectionsReflow(
                 return@post
             }
             val tabbedModeChanged = view.sidebar?.tabbed == true && (currentMaxColumns <= 1) != (targetMax <= 1)
-            val canReflow = !headerChangedNow &&
+            val canReflow = !windowChanged &&
+                !headerChangedNow &&
                 !tabbedModeChanged &&
                 view.index == currentViewIndex &&
                 webViewIndex == null &&
@@ -76,8 +86,11 @@ internal fun VitroView.attachSectionsReflow(
                 built.singleColumn = targetMax <= 1
                 built.colGap = targetGap
                 cancelScrollRestore?.invoke()
-                cancelScrollRestore = if (scroll != null && (share > 0f || scroll.scrollY > 0)) {
-                    restoreScrollShareAfterReflow(scroll, built, share)
+                // Abort any running fling from the old layout before restoring the proportional scroll share.
+                scroll?.fling(0)
+                (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
+                cancelScrollRestore = if (scroll != null) {
+                    finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
                 } else {
                     null
                 }
@@ -183,11 +196,17 @@ private fun jsonViewColumnsStable(node: Any?, from: Int, to: Int): Boolean = whe
 }
 
 /**
- * Restores [scroll]'s proportional vertical position ([share], 0..1) once [built] finishes laying out after an
- * in-place column reflow, matching [VitroView.rebuildForColumns] pixel-for-pixel while scrolled.
+ * Finishes an in-place column reflow once [built] lays out at the new column count: aborts any fling, restores
+ * [scroll]'s proportional vertical position ([share], 0..1) when [restoreScroll] is true, updates the sticky footer,
+ * and refreshes [ViewportCull] synchronously so cards entering the viewport are never left culled on the next draw.
  * Returns a cancellation callback if a newer reflow supersedes this one before layout runs.
  */
-internal fun restoreScrollShareAfterReflow(scroll: ScrollView, built: SectionsViewLayout, share: Float): () -> Unit {
+internal fun finishReflowOnLayout(
+    scroll: ScrollView,
+    built: SectionsViewLayout,
+    share: Float,
+    restoreScroll: Boolean,
+): () -> Unit {
     fun range(s: ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
     var active = true
     val listener = object : View.OnLayoutChangeListener {
@@ -195,10 +214,17 @@ internal fun restoreScrollShareAfterReflow(scroll: ScrollView, built: SectionsVi
             if (!active) return
             active = false
             built.removeOnLayoutChangeListener(this)
-            val now = range(scroll)
-            val target = if (now > 0 && share > 0f) Math.round(share * now) else 0
-            if (scroll.scrollY != target) scroll.scrollTo(0, target)
+            if (restoreScroll) {
+                scroll.fling(0)
+                val now = range(scroll)
+                val target = if (now > 0 && share > 0f) Math.round(share * now) else 0
+                if (scroll.scrollY != target) scroll.scrollTo(0, target)
+            }
             built.updateStickyFooter()
+            (scroll as? ViewportCull.Scroller)?.cull?.let { c ->
+                c.onLayout()
+                c.update()
+            }
         }
     }
     built.addOnLayoutChangeListener(listener)

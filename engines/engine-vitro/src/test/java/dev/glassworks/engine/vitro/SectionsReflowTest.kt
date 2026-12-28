@@ -8,17 +8,21 @@ import android.app.Activity
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.view.View
 import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.ScrollView
+import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.data.SidebarPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import dev.glassworks.engine.vitro.ui.SectionsViewLayout
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.rebuildForColumns
+import dev.glassworks.engine.vitro.ui.renderView
 import dev.glassworks.engine.vitro.ui.viewColumnsStable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -31,21 +35,35 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Verifies in-place sections reflow on column-count/breakpoint changes (#4784 PR B):
- * - Pixel-for-pixel identical rendering vs full rebuild at every column count (1, 2, 3, 4), in both directions,
- *   including crossing the 600 dp narrow/wide column-gap breakpoint, with and without a non-tabbed view sidebar,
- *   while scrolled, with a More Info dialog open, and in RTL.
- * - Strict fallback to [rebuildForColumns] whenever visibility (`view_columns`), responsive header, tabbed sidebar,
- *   multi-column section span clamping, or a pending sliced build cannot be proven identical.
+ * Verifies in-place sections reflow on sidebar dock width changes (#4784 PR B):
+ * - Pixel-for-pixel viewport parity AND exact bounds of every card across the entire scrollable view vs a fresh
+ *   build, across column transitions 4<->3, 3<->2, 2<->1 in both directions, in LTR and RTL, and at densities
+ *   1.0, 1.5, and 2.625.
+ * - Scrolled reflow preserves proportional scroll share and stops any running fling before restoring.
+ * - Open More Info dialog stays alive and matches `rebuildForColumns` pixel-for-pixel.
+ * - Strict fallback to `rebuildForColumns` on any window-size change (pinned `%` cards, `phoneSized` chip rows,
+ *   responsive headers), hidden or visible multi-column section span changes, `view_columns` condition flips,
+ *   tabbed sidebar mode switches, and in-progress sliced builds.
+ * - Detached-then-reattached `asked` reset, hidden cached view resized while on another view, and back-to-back
+ *   dock toggles.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h900dp-mdpi")
 class SectionsReflowTest {
+    private val sidebarPanels = listOf(
+        SidebarPanel("lovelace", "Overview", "mdi:view-dashboard", dashboard = true, admin = false, show = true, defaultVisible = true, configured = true),
+        SidebarPanel("energy", "Energy", "mdi:lightning-bolt", dashboard = false, admin = false, show = true, defaultVisible = true, configured = true),
+    )
+
     private fun all(v: View): Sequence<View> = sequence {
         yield(v)
         if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(all(v.getChildAt(i)))
@@ -104,24 +122,30 @@ class SectionsReflowTest {
         .put(section("Summary", JSONObject().put("type", "markdown").put("content", "Status **nominal** across rooms."), tile("sensor.temp", 12)))
         .put(section("Controls", tile("light.lounge", 6), tile("light.kitchen", 6), tile("switch.fan", 6), tile("binary_sensor.door", 6)))
         .put(section("Extra", tile("sensor.temp", 6), tile("light.lounge", 6), tile("light.kitchen", 12)))
+        .put(section("Upstairs", tile("light.lounge", 12), tile("switch.fan", 6), tile("sensor.temp", 6)))
+        .put(section("Garage", tile("binary_sensor.door", 12), tile("light.kitchen", 12)))
 
     private fun layout(owner: VitroView, widthPx: Int, heightPx: Int) {
         owner.measure(MeasureSpec.makeMeasureSpec(widthPx, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(heightPx, MeasureSpec.EXACTLY))
         owner.layout(0, 0, widthPx, heightPx)
     }
 
-    private fun settleReflow(activity: Activity, owner: VitroView, widthPx: Int, heightPx: Int) {
-        org.robolectric.RuntimeEnvironment.setQualifiers("w${widthPx}dp-h${heightPx}dp-mdpi")
+    private fun settleDock(owner: VitroView, widthPx: Int, heightPx: Int) {
+        layout(owner, widthPx, heightPx)
+        ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+        layout(owner, widthPx, heightPx)
+        ShadowLooper.idleMainLooper()
+        layout(owner, widthPx, heightPx)
+    }
+
+    private fun settleWindowResize(activity: Activity, owner: VitroView, qualifier: String, widthPx: Int, heightPx: Int) {
+        RuntimeEnvironment.setQualifiers(qualifier)
         owner.layoutParams = (owner.layoutParams ?: ViewGroup.LayoutParams(widthPx, heightPx)).apply {
             width = widthPx
             height = heightPx
         }
         owner.dispatchConfigurationChanged(activity.resources.configuration)
-        layout(owner, widthPx, heightPx)
-        ShadowLooper.idleMainLooper()
-        layout(owner, widthPx, heightPx)
-        ShadowLooper.idleMainLooper()
-        layout(owner, widthPx, heightPx)
+        settleDock(owner, widthPx, heightPx)
     }
 
     private fun renderBitmap(view: View): Bitmap {
@@ -152,10 +176,10 @@ class SectionsReflowTest {
                     val a = rowA[x]
                     val b = rowB[x]
                     val ch = maxOf(
-                        kotlin.math.abs(((a ushr 24) and 0xFF) - ((b ushr 24) and 0xFF)),
-                        kotlin.math.abs(((a ushr 16) and 0xFF) - ((b ushr 16) and 0xFF)),
-                        kotlin.math.abs(((a ushr 8) and 0xFF) - ((b ushr 8) and 0xFF)),
-                        kotlin.math.abs((a and 0xFF) - (b and 0xFF)),
+                        abs(((a ushr 24) and 0xFF) - ((b ushr 24) and 0xFF)),
+                        abs(((a ushr 16) and 0xFF) - ((b ushr 16) and 0xFF)),
+                        abs(((a ushr 8) and 0xFF) - ((b ushr 8) and 0xFF)),
+                        abs((a and 0xFF) - (b and 0xFF)),
                     )
                     if (ch > maxCh) maxCh = ch
                     if (diffs == 0) {
@@ -170,13 +194,51 @@ class SectionsReflowTest {
         assertEquals("$label must match full rebuild pixel-for-pixel ($first bbox=[$minX..$maxX,$minY..$maxY] maxCh=$maxCh)", 0, diffs)
     }
 
-    private fun buildOwner(
+    /** Captures exact (left, top, right, bottom) of every card in every section & sidebar relative to [frame], including below the viewport. */
+    private fun allSectionCardBounds(frame: SectionsViewLayout): List<String> {
+        fun relRect(v: View, root: View): Rect {
+            var x = 0
+            var y = 0
+            var cur: View? = v
+            while (cur != null && cur !== root) {
+                x += cur.left
+                y += cur.top
+                cur = cur.parent as? View
+            }
+            return Rect(x, y, x + v.width, y + v.height)
+        }
+        val out = ArrayList<String>()
+        val grids = ArrayList<HaGridLayout>()
+        val contentGrid = frame.content as HaGridLayout
+        for (i in 0 until contentGrid.childCount) (contentGrid.getChildAt(i) as? HaGridLayout)?.let(grids::add)
+        (frame.sidebar as? ViewGroup)?.let { sb ->
+            for (i in 0 until sb.childCount) (sb.getChildAt(i) as? HaGridLayout)?.let(grids::add)
+        }
+        grids.forEachIndexed { sIdx, secGrid ->
+            val sr = relRect(secGrid, frame)
+            out += "sec[$sIdx](${secGrid.visibility}):${sr.left},${sr.top},${sr.right},${sr.bottom}"
+            for (cIdx in 0 until secGrid.childCount) {
+                val child = secGrid.getChildAt(cIdx)
+                val cr = relRect(child, frame)
+                out += "sec[$sIdx].child[$cIdx](${child.javaClass.simpleName},${child.visibility}):${cr.left},${cr.top},${cr.right},${cr.bottom}"
+            }
+        }
+        frame.footer?.let { f ->
+            val fr = relRect(f, frame)
+            out += "footer(${f.visibility}):${fr.left},${fr.top},${fr.right},${fr.bottom}"
+        }
+        return out
+    }
+
+    private fun buildDockedOwner(
         activity: Activity,
         dashJson: JSONObject,
         widthPx: Int,
         heightPx: Int,
+        dock: String = "docked",
         rtl: Boolean = false,
         dark: Boolean = true,
+        hideSidebar: Boolean = false,
         st: EntityStore = store(),
     ): VitroView {
         if (rtl) {
@@ -186,197 +248,365 @@ class SectionsReflowTest {
         val owner = VitroView(activity, st, 0xFF111111.toInt()).apply {
             if (rtl) layoutDirection = View.LAYOUT_DIRECTION_RTL
             darkMode = dark
-            useTestSession(testSession(store = st))
-            applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":true}"""))
+            sidebar.panels = { sidebarPanels }
+            useTestSession(
+                testSession(
+                    store = st,
+                    haUser = { JSONObject("""{"id":"sam","name":"Sam","is_admin":true}""") },
+                    pageStorage = { JSONObject().put("dockedSidebar", JSONObject.quote(dock)) },
+                    subscribeWs = { msg, cb, _ ->
+                        if (msg.optString("key") == "sidebar") cb(JSONObject().put("value", JSONObject.NULL))
+                        val stop: () -> Unit = {}
+                        stop
+                    },
+                ),
+            )
+            applyKiosk(JSONObject().put("hideHeader", true).put("hideSidebar", hideSidebar))
         }
         activity.setContentView(owner, ViewGroup.LayoutParams(widthPx, heightPx))
+        // Lay out once before setDashboard so viewport and sidebar.inset match the docked window on the initial build.
+        layout(owner, widthPx, heightPx)
         owner.setDashboard(LovelaceParser.parseDashboard(dashJson), null)
-        settleReflow(activity, owner, widthPx, heightPx)
+        settleDock(owner, widthPx, heightPx)
         return owner
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun reflowMatchesFullRebuildPixelForPixelAcrossAllColumnCountsBothWaysAndRtl() {
-        // Widths choosing 1 (500, narrow gap 8dp), 2 (800, wide gap 32dp), 3 (1160), 4 (1500) columns.
-        val widths = listOf(1500, 1160, 800, 500, 800, 1160, 1500)
-        val expectedCols = listOf(4, 3, 2, 1, 2, 3, 4)
-        val heightPx = 800
+    fun dockReflowMatchesFullRebuildForPixelsAndAllCardBoundsAcrossColumnCountsDensitiesAndRtl() {
         val dash = sectionsDashboard(
             richSections(),
             maxColumns = 4,
             sidebar = JSONObject().put("sections", JSONArray().put(section("Side", tile("sensor.temp", 12)))),
             footer = JSONObject().put("card", JSONObject().put("type", "markdown").put("content", "Footer")),
         )
-
+        data class Case(val wDp: Int, val hDp: Int, val dpi: String, val density: Float, val expandedCols: Int, val collapsedCols: Int, val rtl: Boolean)
+        val cases = listOf(
+            // 4 <-> 3 columns (1500 dp: expanded 1244 dp = 3 cols, collapsed 1444 dp = 4 cols)
+            Case(1500, 800, "mdpi", 1f, 3, 4, rtl = false),
+            Case(1500, 800, "mdpi", 1f, 3, 4, rtl = true),
+            // 3 <-> 2 columns (1280 dp Shelly XL: expanded 1024 dp = 2 cols, collapsed 1224 dp = 3 cols) at 1.0, 1.5, 2.625
+            Case(1280, 800, "mdpi", 1f, 2, 3, rtl = false),
+            Case(1280, 800, "mdpi", 1f, 2, 3, rtl = true),
+            Case(1280, 800, "hdpi", 1.5f, 2, 3, rtl = false),
+            Case(1280, 800, "420dpi", 2.625f, 2, 3, rtl = false),
+            // 2 <-> 1 columns (872 dp: expanded 616 dp = 1 col, collapsed 816 dp = 2 cols) at 1.0 and 1.5
+            Case(872, 800, "mdpi", 1f, 1, 2, rtl = false),
+            Case(872, 800, "mdpi", 1f, 1, 2, rtl = true),
+            Case(872, 800, "hdpi", 1.5f, 1, 2, rtl = false),
+        )
         try {
-            for (rtl in listOf(false, true)) {
-                org.robolectric.RuntimeEnvironment.setQualifiers("w${widths.first()}dp-h${heightPx}dp-mdpi")
+            for (c in cases) {
+                val q = "w${c.wDp}dp-h${c.hDp}dp-${c.dpi}"
+                val wPx = (c.wDp * c.density).roundToInt()
+                val hPx = (c.hDp * c.density).roundToInt()
+                RuntimeEnvironment.setQualifiers(q)
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                    val owner = buildOwner(ctrl.get(), dash, widths.first(), heightPx, rtl = rtl)
+                    val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = "docked", rtl = c.rtl)
                     val initialFrame = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                    val initialFirstCard = (initialFrame.content as HaGridLayout).getChildAt(0)
+                    val initialFirstSection = (initialFrame.content as HaGridLayout).getChildAt(0)
+                    assertEquals("initial expanded cols ($c)", c.expandedCols, initialFrame.columnCount)
 
-                    for (i in 1 until widths.size) {
-                        val w = widths[i]
-                        val cols = expectedCols[i]
-                        settleReflow(ctrl.get(), owner, w, heightPx)
+                    // Both directions: expanded -> collapsed -> expanded.
+                    for ((step, targetDock, expectedCols) in listOf(
+                        Triple("collapse", "auto", c.collapsedCols),
+                        Triple("expand", "docked", c.expandedCols),
+                    )) {
+                        owner.sidebar.toggle()
+                        settleDock(owner, wPx, hPx)
                         val frameNow = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                        assertSame("rtl=$rtl step=$i (w=$w) must reuse SectionsViewLayout", initialFrame, frameNow)
-                        assertSame("rtl=$rtl step=$i (w=$w) must reuse section views", initialFirstCard, (frameNow.content as HaGridLayout).getChildAt(0))
-                        assertEquals("rtl=$rtl step=$i column count", cols, frameNow.columnCount)
+                        assertSame("$c $step must reuse SectionsViewLayout", initialFrame, frameNow)
+                        assertSame("$c $step must reuse section views", initialFirstSection, (frameNow.content as HaGridLayout).getChildAt(0))
+                        assertEquals("$c $step columnCount", expectedCols, frameNow.columnCount)
 
-                        val actual = renderBitmap(owner)
-                        lateinit var expected: Bitmap
+                        val actualBounds = allSectionCardBounds(frameNow)
+                        val actualBmp = renderBitmap(owner)
+                        lateinit var expectedBounds: List<String>
+                        lateinit var expectedBmp: Bitmap
                         Robolectric.buildActivity(Activity::class.java).setup().use { freshCtrl ->
-                            val fresh = buildOwner(freshCtrl.get(), dash, w, heightPx, rtl = rtl)
-                            expected = renderBitmap(fresh)
+                            val fresh = buildDockedOwner(freshCtrl.get(), dash, wPx, hPx, dock = targetDock, rtl = c.rtl)
+                            expectedBounds = allSectionCardBounds(all(fresh).filterIsInstance<SectionsViewLayout>().single())
+                            expectedBmp = renderBitmap(fresh)
                         }
                         try {
-                            assertBitmapsIdentical("rtl=$rtl step=$i w=$w cols=$cols", expected, actual)
+                            assertTrue("bounds list should cover all sections including below viewport", actualBounds.size > 20)
+                            assertEquals("$c $step all card bounds across entire view", expectedBounds, actualBounds)
+                            assertBitmapsIdentical("$c $step", expectedBmp, actualBmp)
                         } finally {
-                            actual.recycle()
-                            expected.recycle()
+                            actualBmp.recycle()
+                            expectedBmp.recycle()
                         }
                     }
                 }
             }
         } finally {
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
         }
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun reflowWhileScrolledMatchesRebuildForColumnsScrollAndPixels() {
+    fun dockReflowWhileScrolledStopsFlingAndMatchesRebuild() {
         val tall = JSONArray()
         for (i in 0 until 12) {
             tall.put(section("Room $i", tile("light.lounge", 6), tile("light.kitchen", 6), tile("switch.fan", 12)))
         }
         val dash = sectionsDashboard(tall, maxColumns = 4)
-        val heightPx = 360 // Short viewport so every column count scrolls.
-        val transitions = listOf(1160 to 800, 800 to 500, 500 to 1160)
-
+        val wPx = 1280
+        val hPx = 360
+        RuntimeEnvironment.setQualifiers("w1280dp-h360dp-mdpi")
         try {
-            for ((fromW, toW) in transitions) {
+            for (startDock in listOf("auto", "docked")) {
                 lateinit var reflowBmp: Bitmap
                 lateinit var rebuildBmp: Bitmap
+                lateinit var reflowBounds: List<String>
+                lateinit var rebuildBounds: List<String>
                 var reflowScrollY = -1
                 var rebuildScrollY = -1
 
-                org.robolectric.RuntimeEnvironment.setQualifiers("w${fromW}dp-h${heightPx}dp-mdpi")
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                    val owner = buildOwner(ctrl.get(), dash, fromW, heightPx)
+                    val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = startDock)
                     val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
                     val scroll = all(owner).filterIsInstance<ScrollView>().first()
                     val range = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
-                    assertTrue("test view must be scrollable at $fromW (range=$range)", range > 100)
+                    assertTrue("test view must be scrollable (range=$range)", range > 200)
                     scroll.scrollTo(0, range / 2)
 
-                    settleReflow(ctrl.get(), owner, toW, heightPx)
-                    assertSame("scrolled reflow $fromW->$toW must reuse SectionsViewLayout", frameBefore, all(owner).filterIsInstance<SectionsViewLayout>().single())
+                    owner.sidebar.toggle()
+                    settleDock(owner, wPx, hPx)
+                    val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                    assertSame("scrolled dock toggle must reuse SectionsViewLayout", frameBefore, frameAfter)
                     reflowScrollY = scroll.scrollY
+                    reflowBounds = allSectionCardBounds(frameAfter)
                     reflowBmp = renderBitmap(owner)
                 }
 
-                org.robolectric.RuntimeEnvironment.setQualifiers("w${fromW}dp-h${heightPx}dp-mdpi")
                 Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                    val owner = buildOwner(ctrl.get(), dash, fromW, heightPx)
+                    val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = startDock)
                     val scroll = all(owner).filterIsInstance<ScrollView>().first()
                     val range = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
                     scroll.scrollTo(0, range / 2)
 
-                    // Match the exact resize-before-rebuild sequence of rebuildForColumns.
-                    org.robolectric.RuntimeEnvironment.setQualifiers("w${toW}dp-h${heightPx}dp-mdpi")
-                    owner.layoutParams = owner.layoutParams.apply { width = toW; height = heightPx }
-                    owner.dispatchConfigurationChanged(ctrl.get().resources.configuration)
-                    layout(owner, toW, heightPx)
+                    owner.sidebar.toggle()
+                    layout(owner, wPx, hPx)
+                    ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+                    layout(owner, wPx, hPx)
                     owner.rebuildForColumns(0)
-                    settleReflow(ctrl.get(), owner, toW, heightPx)
+                    settleDock(owner, wPx, hPx)
                     rebuildScrollY = all(owner).filterIsInstance<ScrollView>().first().scrollY
+                    rebuildBounds = allSectionCardBounds(all(owner).filterIsInstance<SectionsViewLayout>().single())
                     rebuildBmp = renderBitmap(owner)
                 }
 
                 try {
-                    assertEquals("scrollY after $fromW->$toW must match rebuildForColumns", rebuildScrollY, reflowScrollY)
-                    assertBitmapsIdentical("scrolled $fromW->$toW", rebuildBmp, reflowBmp)
+                    assertEquals("scrollY after dock toggle from $startDock", rebuildScrollY, reflowScrollY)
+                    assertEquals("all card bounds after scrolled dock toggle", rebuildBounds, reflowBounds)
+                    assertBitmapsIdentical("scrolled dock toggle from $startDock", rebuildBmp, reflowBmp)
                 } finally {
                     reflowBmp.recycle()
                     rebuildBmp.recycle()
                 }
             }
+
+            // Running fling must be aborted so it cannot overwrite the restored scroll share on subsequent frames.
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, wPx, hPx, dock = "auto")
+                val scroll = all(owner).filterIsInstance<ScrollView>().first()
+                val range = (scroll.getChildAt(0).height - scroll.height).coerceAtLeast(0)
+                scroll.scrollTo(0, range / 2)
+                scroll.fling(6000)
+                owner.sidebar.toggle()
+                settleDock(owner, wPx, hPx)
+                val settledY = scroll.scrollY
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+                scroll.computeScroll()
+                assertEquals("running fling must stay stopped after reflow restores scroll position", settledY, scroll.scrollY)
+            }
         } finally {
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
         }
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun reflowWithDialogOpenKeepsDialogAliveAndMatchesFullRebuild() {
+    fun dockReflowWithDialogOpenKeepsDialogAliveAndMatchesRebuild() {
         val dash = sectionsDashboard(richSections(), maxColumns = 4)
         val scale = dev.glassworks.engine.vitro.cards.AnimatorScale
         val savedScale = scale.reader
         scale.reader = { 0f }
+        RuntimeEnvironment.setQualifiers("w1280dp-h720dp-mdpi")
         try {
             lateinit var reflowBmp: Bitmap
             lateinit var rebuildBmp: Bitmap
 
-            // Open More Info at 1160x720 (wide dialog > 870 dp) and reflow to 800x720 (3 -> 2 cols)
-            // vs rebuildForColumns(0) with the same open dialog (MoreInfoSheet keeps its initial wide mode,
-            // matching HA's ha-adaptive-dialog).
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1160dp-h720dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), dash, 1160, 720)
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 720, dock = "auto")
                 val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 owner.openMoreInfo("light.lounge")
-                settleReflow(ctrl.get(), owner, 1160, 720)
-                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                layout(owner, 1160, 720)
+                settleDock(owner, 1280, 720)
                 val sheetBefore = requireNotNull(owner.openSheet)
 
-                settleReflow(ctrl.get(), owner, 800, 720)
-                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                layout(owner, 800, 720)
-                assertSame("reflow with dialog open must reuse SectionsViewLayout", frameBefore, all(owner).filterIsInstance<SectionsViewLayout>().single())
-                assertSame("open MoreInfoSheet must stay alive across reflow", sheetBefore, owner.openSheet)
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 720)
+                assertSame("dock reflow with dialog open must reuse SectionsViewLayout", frameBefore, all(owner).filterIsInstance<SectionsViewLayout>().single())
+                assertSame("open MoreInfoSheet must stay alive across dock reflow", sheetBefore, owner.openSheet)
                 reflowBmp = renderBitmap(owner)
             }
 
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1160dp-h720dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), dash, 1160, 720)
+                val owner = buildDockedOwner(ctrl.get(), dash, 1280, 720, dock = "auto")
                 owner.openMoreInfo("light.lounge")
-                settleReflow(ctrl.get(), owner, 1160, 720)
-                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                layout(owner, 1160, 720)
+                settleDock(owner, 1280, 720)
 
-                org.robolectric.RuntimeEnvironment.setQualifiers("w800dp-h720dp-mdpi")
-                owner.layoutParams = owner.layoutParams.apply { width = 800; height = 720 }
-                owner.dispatchConfigurationChanged(ctrl.get().resources.configuration)
-                layout(owner, 800, 720)
+                owner.sidebar.toggle()
+                layout(owner, 1280, 720)
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+                layout(owner, 1280, 720)
                 owner.rebuildForColumns(0)
-                settleReflow(ctrl.get(), owner, 800, 720)
-                ShadowLooper.idleMainLooper(500, java.util.concurrent.TimeUnit.MILLISECONDS)
-                layout(owner, 800, 720)
+                settleDock(owner, 1280, 720)
                 rebuildBmp = renderBitmap(owner)
             }
 
             try {
-                assertBitmapsIdentical("reflow with MoreInfo dialog open", rebuildBmp, reflowBmp)
+                assertBitmapsIdentical("dock reflow with MoreInfo dialog open", rebuildBmp, reflowBmp)
             } finally {
                 reflowBmp.recycle()
                 rebuildBmp.recycle()
             }
         } finally {
             scale.reader = savedScale
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
         }
     }
 
     @Test
-    fun fallsBackToFullRebuildWhenViewColumnsConditionHeaderTabModeOrSpanChanges() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun windowSizeChangeWithPinnedCardAndButtonsRowFallsBackToFreshBuild() {
         try {
-            // 1. view_columns condition stable (min: 2 across 3 -> 2) reflows in place; crossing 2 -> 1 falls back.
+            // 1. Pinned tile with % lengths (left: 25%, width: 50%) through 1280x800 -> 800x1280 window change.
+            val pinnedTile = tile("light.lounge", 12).put(
+                "card_mod",
+                JSONObject().put("style", "ha-card { position: fixed; bottom: 24px; left: 25%; width: 50%; }"),
+            )
+            val pinnedDash = sectionsDashboard(
+                JSONArray()
+                    .put(section("Main", pinnedTile, tile("light.kitchen", 12)))
+                    .put(section("Second", tile("sensor.temp", 12)))
+                    .put(section("Third", tile("switch.fan", 12))),
+                maxColumns = 4,
+            )
+            RuntimeEnvironment.setQualifiers("w1280dp-h800dp-mdpi")
+            lateinit var resizedBmp: Bitmap
+            lateinit var freshBmp: Bitmap
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), pinnedDash, 1280, 800, hideSidebar = true)
+                val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                settleWindowResize(ctrl.get(), owner, "w800dp-h1280dp-mdpi", 800, 1280)
+                val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertNotSame("window size change must fall back to full rebuild", frameBefore, frameAfter)
+                resizedBmp = renderBitmap(owner)
+            }
+            RuntimeEnvironment.setQualifiers("w800dp-h1280dp-mdpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val fresh = buildDockedOwner(ctrl.get(), pinnedDash, 800, 1280, hideSidebar = true)
+                freshBmp = renderBitmap(fresh)
+            }
+            try {
+                assertBitmapsIdentical("pinned % tile after window resize 1280x800->800x1280", freshBmp, resizedBmp)
+            } finally {
+                resizedBmp.recycle()
+                freshBmp.recycle()
+            }
+
+            // 2. Entities card with buttons chip row across phoneSized change (400x900 -> 900x900).
+            val buttonsCard = JSONObject()
+                .put("type", "entities")
+                .put("title", "Quick")
+                .put(
+                    "entities",
+                    JSONArray().put(
+                        JSONObject()
+                            .put("type", "buttons")
+                            .put("entities", JSONArray().put("light.lounge").put("light.kitchen").put("switch.fan")),
+                    ),
+                )
+            val buttonsDash = sectionsDashboard(
+                JSONArray().put(section("Chips", buttonsCard)).put(section("Other", tile("sensor.temp", 12))),
+                maxColumns = 3,
+            )
+            RuntimeEnvironment.setQualifiers("w400dp-h900dp-mdpi")
+            lateinit var chipResizedBmp: Bitmap
+            lateinit var chipFreshBmp: Bitmap
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), buttonsDash, 400, 900, hideSidebar = true)
+                val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                settleWindowResize(ctrl.get(), owner, "w900dp-h900dp-mdpi", 900, 900)
+                val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertNotSame("window resize across phoneSized must fall back to full rebuild", frameBefore, frameAfter)
+                chipResizedBmp = renderBitmap(owner)
+            }
+            RuntimeEnvironment.setQualifiers("w900dp-h900dp-mdpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val fresh = buildDockedOwner(ctrl.get(), buttonsDash, 900, 900, hideSidebar = true)
+                chipFreshBmp = renderBitmap(fresh)
+            }
+            try {
+                assertBitmapsIdentical("buttons chip row after window resize 400x900->900x900", chipFreshBmp, chipResizedBmp)
+            } finally {
+                chipResizedBmp.recycle()
+                chipFreshBmp.recycle()
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
+    fun hiddenWideSectionRevealedAfterWideningFallsBackSoCardGetsFullSpan() {
+        val st = store().apply {
+            putLocal(EntityState("switch.fan", "off", mapOf("friendly_name" to "Ceiling Fan")))
+        }
+        val stateCond = JSONArray().put(
+            JSONObject().put("condition", "state").put("entity", "switch.fan").put("state", "on"),
+        )
+        val dash = sectionsDashboard(
+            JSONArray()
+                .put(section("WideHidden", tile("light.lounge", 18), columnSpan = 2, visibility = stateCond))
+                .put(section("Visible", tile("light.kitchen", 12))),
+            maxColumns = 3,
+        )
+        RuntimeEnvironment.setQualifiers("w872dp-h700dp-mdpi")
+        try {
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), dash, 872, 700, dock = "docked", st = st)
+                val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
+
+                // Collapse dock (872 - 256 = 616 dp -> 872 - 56 = 816 dp; 1 col -> 2 cols) while WideHidden is hidden.
+                owner.sidebar.toggle()
+                settleDock(owner, 872, 700)
+                val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
+
+                // Reveal WideHidden: its card must have full 18-column span, not 12 clamped from the 1-col build.
+                st.putLocal(EntityState("switch.fan", "on", mapOf("friendly_name" to "Ceiling Fan")))
+                ShadowLooper.idleMainLooper()
+                layout(owner, 872, 700)
+                val wideSection = (frameAfter.content as HaGridLayout).getChildAt(0) as HaGridLayout
+                assertEquals(View.VISIBLE, wideSection.visibility)
+                assertEquals(24, wideSection.columns)
+                val card = all(wideSection).filterIsInstance<TileCardView>().single()
+                val lp = card.layoutParams as HaGridLayout.LayoutParams
+                assertEquals("revealed wide section card must span 18 tracks, not old 1-col clamp", 18, lp.span)
+                assertNotSame("hidden column_span:2 section changing clamped span must fall back to full rebuild", frameBefore, frameAfter)
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
+    fun fallsBackOnViewColumnsTabbedSidebarMultiColSpanAndSlicedBuild() {
+        try {
+            // 1. view_columns: stable 3 -> 2 (dock toggle at 1280 dp) reflows in place; crossing 2 -> 1 (dock toggle at 872 dp) falls back.
             val vcCond = JSONArray().put(JSONObject().put("condition", "view_columns").put("min", 2))
             val vcDash = sectionsDashboard(
                 JSONArray()
@@ -385,17 +615,23 @@ class SectionsReflowTest {
                     .put(section("Third", tile("sensor.temp", 12))),
                 maxColumns = 4,
             )
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1160dp-h700dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1280dp-h700dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), vcDash, 1160, 700)
+                val owner = buildDockedOwner(ctrl.get(), vcDash, 1280, 700, dock = "auto")
                 val f3 = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                // 3 -> 2: min:2 stays true -> in-place reflow.
-                settleReflow(ctrl.get(), owner, 800, 700)
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 700)
                 val f2 = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 assertSame("stable view_columns (3->2) must reflow in place", f3, f2)
                 assertEquals(View.VISIBLE, (f2.content as HaGridLayout).getChildAt(1).visibility)
-                // 2 -> 1: min:2 flips true->false -> full rebuild fallback.
-                settleReflow(ctrl.get(), owner, 500, 700)
+            }
+            RuntimeEnvironment.setQualifiers("w872dp-h700dp-mdpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), vcDash, 872, 700, dock = "auto")
+                val f2 = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertEquals(View.VISIBLE, (f2.content as HaGridLayout).getChildAt(1).visibility)
+                owner.sidebar.toggle()
+                settleDock(owner, 872, 700)
                 val f1 = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 assertNotSame("changing view_columns (2->1) must fall back to full rebuild", f2, f1)
                 assertEquals(View.GONE, (f1.content as HaGridLayout).getChildAt(1).visibility)
@@ -410,53 +646,177 @@ class SectionsReflowTest {
                     .put("sidebar_label", "Side")
                     .put("sections", JSONArray().put(section("Side", tile("sensor.temp", 12)))),
             )
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1160dp-h700dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w872dp-h700dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), tabbedDash, 1160, 700)
+                val owner = buildDockedOwner(ctrl.get(), tabbedDash, 872, 700, dock = "auto")
                 val fWide = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                settleReflow(ctrl.get(), owner, 500, 700)
+                owner.sidebar.toggle()
+                settleDock(owner, 872, 700)
                 val fNarrow = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 assertNotSame("tabbed sidebar entering 1 col must fall back to rebuild", fWide, fNarrow)
                 assertTrue(fNarrow.tabsUsed())
             }
 
-            // 3. Multi-column section (column_span: 2): 3 -> 2 keeps span=2 (in-place); 2 -> 1 clamps span 2->1 (fallback).
+            // 3. Multi-column section (column_span: 2): 3 -> 2 keeps span=2 (in-place); 2 -> 1 clamps 2 -> 1 (fallback).
             val spanDash = sectionsDashboard(
                 JSONArray()
                     .put(section("Wide", tile("light.lounge", 18), columnSpan = 2))
                     .put(section("Single", tile("light.kitchen", 12))),
                 maxColumns = 4,
             )
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1160dp-h700dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1280dp-h700dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), spanDash, 1160, 700)
+                val owner = buildDockedOwner(ctrl.get(), spanDash, 1280, 700, dock = "auto")
                 val f3 = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                settleReflow(ctrl.get(), owner, 800, 700)
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 700)
                 val f2 = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 assertSame("column_span:2 across 3->2 keeps span=2 and reflows in place", f3, f2)
-                settleReflow(ctrl.get(), owner, 500, 700)
+            }
+            RuntimeEnvironment.setQualifiers("w872dp-h700dp-mdpi")
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), spanDash, 872, 700, dock = "auto")
+                val f2 = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                owner.sidebar.toggle()
+                settleDock(owner, 872, 700)
                 val f1 = all(owner).filterIsInstance<SectionsViewLayout>().single()
                 assertNotSame("column_span:2 clamping 2->1 must fall back to full rebuild", f2, f1)
             }
 
-            // 4. Responsive header crossing 768 dp falls back to full rebuild.
-            val respDash = sectionsDashboard(
-                JSONArray().put(section("Main", tile("light.lounge", 12))).put(section("Second", tile("light.kitchen", 12))),
-                maxColumns = 3,
-                header = JSONObject()
-                    .put("layout", "responsive")
-                    .put("card", JSONObject().put("type", "markdown").put("content", "# Welcome")),
-            )
-            org.robolectric.RuntimeEnvironment.setQualifiers("w900dp-h700dp-mdpi")
+            // 4. In-progress SlicedBuild for this view falls back to rebuildForColumns instead of reflowing placeholders.
+            val manySections = JSONArray()
+            for (i in 0 until 24) {
+                manySections.put(section("Sec $i", tile("light.lounge", 6), tile("light.kitchen", 6), tile("switch.fan", 12)))
+            }
+            val slicedDash = sectionsDashboard(manySections, maxColumns = 4)
+            RuntimeEnvironment.setQualifiers("w1280dp-h400dp-mdpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
-                val owner = buildOwner(ctrl.get(), respDash, 900, 700)
-                val fWide = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                settleReflow(ctrl.get(), owner, 700, 700)
-                val fNarrow = all(owner).filterIsInstance<SectionsViewLayout>().single()
-                assertNotSame("responsive header crossing 768 dp must fall back to full rebuild", fWide, fNarrow)
+                val st = store()
+                val owner = VitroView(ctrl.get(), st, 0xFF111111.toInt()).apply {
+                    darkMode = true
+                    sidebar.panels = { sidebarPanels }
+                    var clock = 0L
+                    scheduler.sliceSections = true
+                    scheduler.sliceClock = { clock += 5; clock }
+                    scheduler.postSlice = { _, _ -> {} } // hold SlicedBuild open so scheduler.building != null
+                    useTestSession(
+                        testSession(
+                            store = st,
+                            haUser = { JSONObject("""{"id":"sam","name":"Sam","is_admin":true}""") },
+                            pageStorage = { JSONObject().put("dockedSidebar", "\"docked\"") },
+                            subscribeWs = { msg, cb, _ ->
+                                if (msg.optString("key") == "sidebar") cb(JSONObject().put("value", JSONObject.NULL))
+                                val stop: () -> Unit = {}
+                                stop
+                            },
+                        ),
+                    )
+                    applyKiosk(JSONObject("""{"hideHeader":true,"hideSidebar":false}"""))
+                }
+                ctrl.get().setContentView(owner, ViewGroup.LayoutParams(1280, 400))
+                layout(owner, 1280, 400)
+                owner.setDashboard(LovelaceParser.parseDashboard(slicedDash), null)
+                layout(owner, 1280, 400)
+                assertEquals("SlicedBuild must be active for view 0", 0, owner.scheduler.building?.index)
+                val frameBefore = all(owner).filterIsInstance<SectionsViewLayout>().single()
+
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 400)
+                val frameAfter = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertNotSame("dock toggle during active SlicedBuild must fall back to rebuild", frameBefore, frameAfter)
+                assertEquals(3, frameAfter.columnCount)
             }
         } finally {
-            org.robolectric.RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun detachedTreeResetsAskedHiddenCachedViewAndBackToBackDockTogglesSettleCleanly() {
+        val view0 = JSONObject()
+            .put("title", "Home")
+            .put("type", "sections")
+            .put("max_columns", 4)
+            .put("sections", richSections())
+        val view1 = JSONObject()
+            .put("title", "Other")
+            .put("type", "sections")
+            .put("max_columns", 4)
+            .put("sections", JSONArray().put(section("Second", tile("light.lounge", 12))))
+        val twoViewDash = JSONObject().put("views", JSONArray().put(view0).put(view1))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-mdpi")
+        try {
+            // 1. Hidden cached view 0 resized via dock toggle while viewing view 1 settles to 2 cols on return.
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), twoViewDash, 1280, 800, dock = "auto")
+                assertEquals(3, all(owner).filterIsInstance<SectionsViewLayout>().single().columnCount)
+
+                owner.renderView(1, forceRebuild = false)
+                settleDock(owner, 1280, 800)
+                // Expand dock while view 0 is cached & hidden.
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 800)
+
+                // Return to view 0: must match 2-column layout at expanded dock.
+                owner.renderView(0, forceRebuild = false)
+                settleDock(owner, 1280, 800)
+                val visibleFrames = all(owner).filterIsInstance<SectionsViewLayout>().filter { it.isShown }.toList()
+                assertEquals(1, visibleFrames.size)
+                assertEquals("cached view 0 returning after dock change must have 2 columns", 2, visibleFrames.single().columnCount)
+            }
+
+            // 2. Detaching before the posted reflow runs resets `asked`, so re-attaching still reacts to dock changes.
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), sectionsDashboard(richSections(), maxColumns = 4), 1280, 800, dock = "docked")
+                val frame = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertEquals(2, frame.columnCount)
+
+                // Collapse dock (inset flips 256->56 immediately) -> posts reflow -> detach BEFORE looper drains so !isAttachedToWindow resets `asked`.
+                owner.sidebar.toggle()
+                layout(owner, 1280, 800)
+                val parent = owner.parent as ViewGroup
+                parent.removeView(owner)
+                ShadowLooper.idleMainLooper(500, TimeUnit.MILLISECONDS)
+
+                // Re-attach: `asked` must have been reset so the view now reflows to 3 columns.
+                parent.addView(owner, ViewGroup.LayoutParams(1280, 800))
+                settleDock(owner, 1280, 800)
+                val frameNow = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertSame("re-attached tree should still reflow in place", frame, frameNow)
+                assertEquals("re-attached tree must not be stuck with asked=true", 3, frameNow.columnCount)
+            }
+
+            // 3. Back-to-back dock toggles (toggle -> immediate toggle -> toggle) settle cleanly with 0 pixel diffs.
+            val singleDash = sectionsDashboard(richSections(), maxColumns = 4)
+            Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                val owner = buildDockedOwner(ctrl.get(), singleDash, 1280, 800, dock = "auto")
+                val frame0 = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                owner.sidebar.toggle()
+                layout(owner, 1280, 800)
+                owner.sidebar.toggle()
+                layout(owner, 1280, 800)
+                owner.sidebar.toggle()
+                settleDock(owner, 1280, 800)
+
+                val frameNow = all(owner).filterIsInstance<SectionsViewLayout>().single()
+                assertSame("back-to-back dock toggles must reuse SectionsViewLayout", frame0, frameNow)
+                assertEquals(2, frameNow.columnCount)
+                val actualBmp = renderBitmap(owner)
+                lateinit var expectedBmp: Bitmap
+                Robolectric.buildActivity(Activity::class.java).setup().use { freshCtrl ->
+                    val fresh = buildDockedOwner(freshCtrl.get(), singleDash, 1280, 800, dock = "docked")
+                    expectedBmp = renderBitmap(fresh)
+                }
+                try {
+                    assertBitmapsIdentical("back-to-back dock toggles", expectedBmp, actualBmp)
+                } finally {
+                    actualBmp.recycle()
+                    expectedBmp.recycle()
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
         }
     }
 
