@@ -1912,11 +1912,11 @@ class PocketModeTest {
         assertEquals(1, loads().size)
         assertTrue(ha.asked.none { it.endsWith("/manifest.json") })
         activeHomeNetwork()
-        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
-        shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(cm.activeNetwork!!) }
-        pass(3_000)
-        await("the network returned with the socket still down") { loads().getOrNull(1) }
-        assertTrue(loads().last().startsWith("$remote/"))
+        val before = closes()
+        networkSays()
+        pass(1_500)
+        awaitBackupSwitch(before)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
     }
 
     @Test fun aBriefDisconnectStaysInPlaceAndASustainedOneKeepsTheCurrentView() = withBothAddresses {
