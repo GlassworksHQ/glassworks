@@ -32,14 +32,17 @@ import java.util.Locale
  * to say ([BubbleLook]'s `inline`), from docs/research/vitro-bubble-styles.md.
  */
 internal class BubbleStyles private constructor(private val won: Map<String, Map<String, Entry>>) {
-    private class Entry(val declaration: CssSheet.Declaration, val order: Int)
+    // A selector list shares declarations, but each selector has its own entry and resolves its own variables.
+    class Entry(val declaration: CssSheet.Declaration, val order: Int) {
+        val value get() = declaration.value
+    }
 
     val selectors: Set<String> get() = won.keys
 
-    fun declaration(selector: String, property: String): CssSheet.Declaration? = won[selector]?.get(property)?.declaration
+    fun entry(selector: String, property: String): Entry? = won[selector]?.get(property)
 
     /** The winning declaration of [property] across [selectors] on the same element: `!important` first, then later order. */
-    fun declaration(selectors: Array<out String>, property: String): CssSheet.Declaration? {
+    fun entry(selectors: Array<out String>, property: String): Entry? {
         var best: Entry? = null
         for (selector in selectors) {
             val cur = won[selector]?.get(property) ?: continue
@@ -49,7 +52,7 @@ internal class BubbleStyles private constructor(private val won: Map<String, Map
                 best = cur
             }
         }
-        return best?.declaration
+        return best
     }
 
     fun all(selector: String): Map<String, CssSheet.Declaration> = won[selector]?.mapValues { it.value.declaration }.orEmpty()
@@ -149,6 +152,10 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     /** Pop-up only: `--bubble-*` in force on `.bubble-pop-up-background` (inherits from [vars], plus its own declarations). */
     val popUpBgVars: Map<String, String>
 
+    /** A radius inherited from the shell can use its outline. One set on the background belongs to it alone. */
+    val hasBackgroundRadius = styles?.entry(BubbleStyles.POP_UP_BACKGROUND, "--bubble-pop-up-border-radius") != null ||
+        styles?.entry(BubbleStyles.POP_UP_BACKGROUND, "--bubble-border-radius") != null
+
     /** Pop-up only: `--bubble-*` in force on `.bubble-pop-up-container` (inherits from [vars], plus its own declarations). */
     val popUpContainerVars: Map<String, String>
 
@@ -156,7 +163,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
     val backdropVars: Map<String, String>
 
     /** Each color as this theme has it, worked out as the card is built: a state change only looks it up. */
-    private val outcomes = HashMap<CssSheet.Declaration, CssPaint.Outcome>()
+    private val outcomes = HashMap<BubbleStyles.Entry, CssPaint.Outcome>()
 
     private val isPopUp: Boolean = uses?.popUp ?: (
         styles?.selectors?.any { it in BubbleStyles.POP_UP_SELECTORS } == true ||
@@ -195,9 +202,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
         val containerLookup = if (isPopUp) lookupFor(popUpContainerVars, page, popUpDynamic = true) else defaultLookup
         val backdropLookup = if (isPopUp) lookupFor(backdropVars, page, popUpDynamic = false) else defaultLookup
 
-        fun resolve(d: CssSheet.Declaration?, property: String, lookup: (String) -> String?) {
+        fun resolve(d: BubbleStyles.Entry?, property: String, lookup: (String) -> String?) {
             if (d == null) return
-            val o = styles?.paint(property, d)?.let { if (it.none) CssPaint.Outcome.Unset else outcome(it.paint, lookup) } ?: return
+            val o = styles?.paint(property, d.declaration)?.let { if (it.none) CssPaint.Outcome.Unset else outcome(it.paint, lookup) } ?: return
             outcomes[d] = o
             if (o === CssPaint.Outcome.Unreadable) unreadable = true
         }
@@ -289,7 +296,9 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
             .mapKeys { it.key.removePrefix("--") }
         if (own.isEmpty()) return emptyMap()
         // One may name another of the same element's. Two that name each other end past CssPaint's depth: unreadable.
-        val inside = { name: String -> own[name]?.value ?: outside(name) }
+        // Inline values shadow inherited ones, including through an alias on this element. A local
+        // !important declaration survives the filter above and wins before the dynamic value.
+        val inside = { name: String -> own[name]?.value ?: if (name in inline) NO_COLOR else outside(name) }
         return own.mapValues { (name, d) ->
             if (LENGTHS.any(name::endsWith)) d.value else when (val o = outcome(styles?.paint(name, d)?.paint, inside)) {
                 is CssPaint.Outcome.Color -> hex(o.argb)
@@ -306,11 +315,11 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
      * The declaration of [property] that's in force, or null. [inline]: Bubble sets it on the element itself, or with a
      * longer selector, so only an `!important` one is.
      */
-    private fun given(selector: String, property: String, inline: Boolean): CssSheet.Declaration? =
-        styles?.declaration(selector, property)?.takeIf { it.important || !inline }
+    private fun given(selector: String, property: String, inline: Boolean): BubbleStyles.Entry? =
+        styles?.entry(selector, property)?.takeIf { it.declaration.important || !inline }
 
-    private fun given(selectors: Array<out String>, property: String, inline: Boolean): CssSheet.Declaration? =
-        styles?.declaration(selectors, property)?.takeIf { it.important || !inline }
+    private fun given(selectors: Array<out String>, property: String, inline: Boolean): BubbleStyles.Entry? =
+        styles?.entry(selectors, property)?.takeIf { it.declaration.important || !inline }
 
     /** A color, or null when the card gives none. [unset]: what it is when the `var()` it names has nothing behind it. */
     fun paint(selector: String, property: String, unset: Int, inline: Boolean = false): Int? {
@@ -353,7 +362,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
 
     fun border(selectors: Array<out String>, theme: Border? = null): Border? {
         val d = given(selectors, "border", inline = false) ?: return theme
-        val width = styles?.paint("border", d)?.width?.takeIf { it > 0f } ?: return null
+        val width = styles?.paint("border", d.declaration)?.width?.takeIf { it > 0f } ?: return null
         return (outcomes[d] as? CssPaint.Outcome.Color)?.let { Border(width, it.argb) }
     }
 
@@ -576,11 +585,11 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         BubbleStyles.NAME -> if (separator) raw.text("name") != null else !standalone && hasHeader && raw.optBoolean("show_name", true)
         BubbleStyles.LINE -> separator
         BubbleStyles.CONTAINER -> !standalone && !separator && !media && hasHeader
-        BubbleStyles.BUBBLE_CONTAINER -> hasHeader
+        BubbleStyles.BUBBLE_CONTAINER -> hasHeader && !hidesBubbleFrame(raw)
         BubbleStyles.BACKGROUND -> !standalone && !separator && !media && hasHeader
         BubbleStyles.CIRCLE -> !separator && icon
         BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
-        BubbleStyles.RANGE_FILL -> hasInlineSlider && hasHeader || media || (!separator && !popUp && button == "slider" && entity != null && !isColorSlider)
+        BubbleStyles.RANGE_FILL -> hasInlineSlider && hasHeader || media || (!standalone && !separator && !popUp && button == "slider" && entity != null && !isColorSlider)
         BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
         BubbleStyles.CLOSE_BUTTON, BubbleStyles.CLOSE_ICON -> showsClose
@@ -605,7 +614,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
                     standalone -> "bubble-sub-buttons"
                     else -> "bubble-button"
                 }
-                if (!(standalone && raw.optBoolean("hide_main_background", false)) && !given(BubbleStyles.CONTAINER)) add(
+                if (has(BubbleStyles.BUBBLE_CONTAINER) && !given(BubbleStyles.CONTAINER)) add(
                     if (popUp) listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
                     else listOf(type + "-main-background-color", "bubble-main-background-color"),
                 )

@@ -117,8 +117,8 @@ internal class MeteoconView(
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        // A box taller than wide by 98:96 is the header's: its picture is 128/96 of the box's width, 16/96 out on top and the sides.
-        val header = h > w * 1.01f
+        // Header icon draws at 128/96 of its box width, offset -16/96; checking aspect ratio failed at 1x w150 where 41x41 rounded square (#4908).
+        val header = !besideHeader
         val pw = if (header) w * 128f / 96f else w
         val ph = if (header) w * 128f / 96f else h
         val m = if (header) w * 16f / 96f else 0f

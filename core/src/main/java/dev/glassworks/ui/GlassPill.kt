@@ -7,6 +7,7 @@ package dev.glassworks.ui
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
@@ -58,28 +59,58 @@ class GlassPill(private val dp: Float) {
         OverlayLook.withAlpha(l.glowB, if (l.light) 0.40f else 0.36f),
     )
 
-    /** The bar along the bottom, [fraction] (0..1) of it lit: `a → b`, or [solid]. */
-    fun bar(c: Canvas, w: Float, h: Float, l: OverlayLook, fraction: Float, solid: Int? = null, alpha: Int = 255) {
-        val inset = 12 * dp
+    private val barMatrix = Matrix()
+    private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var barLook: OverlayLook? = null
+
+    enum class Fill { CENTER, LEFT }
+
+    /** A timer runs down toward the center. A live activity fills from the left, like its open card. */
+    fun bar(
+        c: Canvas, w: Float, h: Float, look: OverlayLook, fraction: Float, from: Fill,
+        hot: Boolean = false, paused: Boolean = false,
+    ) {
+        val inset = (if (hot) 16f else 14f) * dp
         val barH = 2.5f * dp
-        val top = h - 5.5f * dp - barH
-        val trackW = (w - 2 * inset).coerceAtLeast(1f)
+        val top = h - (if (hot) 7f else 5.5f) * dp - barH
+        val trackW = (w - 2f * inset).coerceAtLeast(1f)
         bar.set(inset, top, inset + trackW, top + barH)
-        fill.color = l.track
+        fill.color = look.track
         c.drawRoundRect(bar, barH / 2, barH / 2, fill)
         if (fraction <= 0f) return
-        bar.right = inset + max(trackW * fraction, barH)
-        fill.color = solid ?: Color.BLACK
-        if (solid == null) {
-            fill.shader = LinearGradient(bar.left, top, bar.right, top, l.glassProgressA, l.glassProgressB, Shader.TileMode.CLAMP)
-            fill.alpha = alpha
+        val fillW = max(trackW * fraction, barH)
+        val left = if (from == Fill.CENTER) inset + (trackW - fillW) / 2f else inset
+        bar.set(left, top, left + fillW, top + barH)
+        if (look !== barLook) {
+            barLook = look
+            val (a, b) = OverlayStage.lineColors(look.palette, look.glass)
+            barPaint.shader = LinearGradient(0f, 0f, 1f, 0f, a, b, Shader.TileMode.CLAMP)
         }
-        c.drawRoundRect(bar, barH / 2, barH / 2, fill)
-        fill.shader = null
-        fill.alpha = 255
+        barMatrix.setScale(fillW.coerceAtLeast(1f), 1f)
+        barMatrix.postTranslate(left, top)
+        barPaint.shader.setLocalMatrix(barMatrix)
+        barPaint.alpha = if (paused) 64 else 255
+        c.drawRoundRect(bar, barH / 2, barH / 2, barPaint)
     }
 
     companion object {
+        fun compact(width: Int, height: Int, dp: Float): Boolean {
+            val minSide = minOf(width, height)
+            return minSide > 0 && (minSide <= (340f * dp).toInt() || (width <= 520 && height <= 520))
+        }
+
+        const val TOP_DP = 18f
+        const val COMPACT_TOP_DP = 12f
+        const val COMPACT_HEIGHT_DP = 42f
+        const val COMPACT_RADIUS_DP = 14f
+        const val COMPACT_NAME_SP = 10f
+        const val COMPACT_NAME_SPACING = 0.13f
+        const val COMPACT_NAME_MAX_DP = 96f
+        const val COMPACT_GAP_DP = 8f
+        const val COMPACT_PAD_H_DP = 12f
+        const val COMPACT_BETWEEN_DP = 6f
+        const val COMPACT_VALUE_SP = 18f
+        const val COMPACT_VALUE_LONG_SP = 15f
         const val RADIUS_DP = 16f
         const val HEIGHT_DP = 52f
         const val PAD_H_DP = 14f

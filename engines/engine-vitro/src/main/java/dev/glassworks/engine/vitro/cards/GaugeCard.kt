@@ -330,8 +330,10 @@ internal fun gaugeExactHeightPx(widthPx: Float, borderPx: Int, nameCss: Float, d
 internal fun gaugeLineHeightPx(availableCss: Float, dp: Float): Float {
     val gauge = minOf(availableCss, GAUGE_MAX_WIDTH)
     val svg = kotlin.math.floor(gauge * 0.55 * 60 + 1e-3) / 60
-    val ascent = (ROBOTO_ASCENT * 14 * dp).roundToInt()
-    val descent = (ROBOTO_DESCENT * 14 * dp).roundToInt()
+    // GeckoView rounds FreeType's ascent and descent outward (ceil - 1/64, matching CssLineBoxSpan.normalLine):
+    // at 1.5x (20, 6) gives the same 9.8 px as round (19, 5), while at 1x (13, 4) gives 6.7 px instead of 6.2 (#4908).
+    val ascent = kotlin.math.ceil(ROBOTO_ASCENT * 14 * dp - 1f / 64f).toInt()
+    val descent = kotlin.math.ceil(ROBOTO_DESCENT * 14 * dp - 1f / 64f).toInt()
     val underSvg = (1.6f * 14 * dp - ascent - descent) / 2 + descent
     return (svg * dp).toFloat() + underSvg
 }

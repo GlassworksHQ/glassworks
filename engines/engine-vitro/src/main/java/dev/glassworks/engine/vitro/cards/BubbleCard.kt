@@ -91,7 +91,7 @@ class BubbleCardView internal constructor(
             return insets + blockCss * ctx.dp
         }
 
-    private val frame = BubbleFrame.of(ctx, bubbleType(config))
+    private val frame = BubbleFrame.of(config, ctx.theme, ctx.cardVars)
 
     /** Draws the theme's shadow round [block]. A pop-up's header leaves it to the sheet, past the header's own edges. */
     internal var castShadow: ((Canvas) -> Unit)? = null
@@ -342,7 +342,7 @@ class BubbleCardView internal constructor(
 
     /** cards/sub-buttons/create.js builds no host controls, actions or feedback. Only the bottom layer remains. */
     private fun buildStandalone() {
-        val clear = raw.optBoolean("hide_main_background", false)
+        val clear = hidesBubbleFrame(raw)
         val box = FrameLayout(ctx.context).apply { clipChildren = !clear }
         if (subs != null && subs.bottom.isNotEmpty()) {
             val grid = BubbleSubButtonLayer.Grid(null, rowSize(1f), rowHeightVar ?: 56f, rowGap)
@@ -713,6 +713,9 @@ internal const val PICTURE_RETRY_MS = 30_000L
 /** The card type in the names of a theme's variables: a pop-up's header is a button. */
 internal fun bubbleType(card: CardConfig): String = card.raw.text("card_type")?.takeIf { it == "separator" || it == "media-player" || it == "sub-buttons" } ?: "button"
 
+/** cards/sub-buttons/styles.css clears the container's background, border, corners and shadow together. */
+internal fun hidesBubbleFrame(raw: JSONObject): Boolean = raw.opt("card_type") == "sub-buttons" && raw.optBoolean("hide_main_background", false)
+
 internal object BubbleCardSpec : CardSpec(
     type = "custom:bubble-card",
     // `getGridOptions`: as many rows as the card's own `rows` say; a separator's 0.8, and with its own its height's.
@@ -722,7 +725,7 @@ internal object BubbleCardSpec : CardSpec(
         HaGridSize(12, asked?.toInt()?.coerceAtLeast(1), asked)
     },
     // A theme can hold a gradient where the card's `styles` name a color, or a border Vitro doesn't draw: a web card then.
-    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(ctx, bubbleType(card)).unreadable) island() else BubbleCardView(ctx, card, it) } },
+    build = { BubbleLook.of(ctx, card).let { if (it.unreadable || BubbleFrame.of(card, ctx.theme, ctx.cardVars).unreadable) island() else BubbleCardView(ctx, card, it) } },
     optionCheck = { listOfNotNull(BubbleSubButtons.menuReason(raw), BubbleSubButtons.shortReason(raw)).forEach { reasons += it } },
     // Bubble Card 3.4.3 (its messages are translated; these are its English ones).
     configError = {

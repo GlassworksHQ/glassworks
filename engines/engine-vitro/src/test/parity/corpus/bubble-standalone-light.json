@@ -9,6 +9,8 @@
    {
     "type": "custom:bubble-card",
     "card_type": "sub-buttons",
+    "button_type": "switch",
+    "styles": ":host { --bubble-sub-buttons-main-background-color: #abcdee; --bubble-main-background-color: #f00; --bubble-sub-buttons-border-radius: 7px; --bubble-border-radius: 20px }",
     "sub_button": {
      "main": [
       {
