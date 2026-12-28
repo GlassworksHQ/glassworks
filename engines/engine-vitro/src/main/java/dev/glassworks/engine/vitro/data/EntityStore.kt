@@ -694,7 +694,7 @@ class EntityStore {
     }
 
     /** Calls one listener without letting one throw stop the rest ([dispatch], [markSnapshot], [renotifyAll]). */
-    private fun notify(fn: (EntityState?) -> Unit, value: EntityState?) {
+    private fun <T> notify(fn: (T) -> Unit, value: T) {
         try {
             fn(value)
         } catch (e: Exception) {
@@ -712,9 +712,7 @@ class EntityStore {
                 notify(fn, value)
             }
         }
-        for (fn in anyListeners) {
-            try { fn(changed) } catch (e: Exception) { VitroFailures.report("update", null, e) }
-        }
+        for (fn in anyListeners) notify(fn, changed)
         // If a listener aborts dispatch with an Error, leave this behind so islands reseed on their next attach.
         dispatchesFinished.addAndGet(changed.size.toLong())
     }
