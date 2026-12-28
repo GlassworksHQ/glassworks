@@ -13,7 +13,7 @@ import android.os.SystemClock
 internal object PlanPng {
     private const val MAX_PIXELS = 512 * 1024
     // Each exact-size thumbnail takes at most 1 MiB in the shared 12 MiB cache.
-    private const val MAX_THUMB = 512
+    internal const val MAX_THUMB = 512
     private const val MAX_SIDE = 1440
     private const val SCRATCH = 256 * 1024L
     private const val IDAT = 0x49444154

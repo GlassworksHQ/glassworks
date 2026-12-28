@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.parity.ParityViews
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
+import dev.glassworks.i18n.Language
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -207,6 +208,25 @@ class VitroFallbackReturnTest {
         ask(page, """{"action":"assist","start_listening":true}""")
         assertEquals(listOf(false, true), requests)
         assertTrue(fb.pages.isEmpty())
+    }
+
+    @Test @Config(sdk = [23, 34])
+    fun mutedHeaderTapShowsOneTranslatedMessageAndStartsNeitherRoute() {
+        Language.setProfile("de")
+        try {
+            val fb = RecordingEngine()
+            host.assistMicMuted = true
+            host.assist = { error("Muted before asking the pane") }
+            val root = tapHeaderAssist(fb, narrow = false).view as ViewGroup
+            fun messages() = (0 until root.childCount).map(root::getChildAt).filterIsInstance<TextView>()
+            assertEquals("Mikrofon stummgeschaltet", messages().single().text.toString())
+            assertTrue(fb.pages.isEmpty())
+            assertEquals(0, org.robolectric.shadows.ShadowToast.shownToastCount())
+            after(2300)
+            assertTrue(messages().isEmpty())
+        } finally {
+            Language.reset()
+        }
     }
 
     @Test fun assistMuteAppliesBeforeEitherRouteAndBeforeTheBrowserConnects() {
@@ -775,7 +795,6 @@ class VitroFallbackReturnTest {
         assertEquals(listOf("sensor.living_room_temperature"), panel!!.shown.entityIds)
 
         // Previous: the range moves back by its length here, the page's location replaced with the panel's new URL.
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         // Idling the main looper doesn't wait for the socket. Hold the new range's statistics so the
         // disabled chip and its eventual handoff are exercised regardless of how quickly HA replies.
         val statistics = "recorder/statistics_during_period"
@@ -1221,7 +1240,6 @@ class VitroFallbackReturnTest {
         idle()
         val panel = vitroView(page).nativePanel ?: throw AssertionError("drawn natively")
         // The second's remove button leaves the living room alone.
-        fun all(v: View): List<View> = listOf(v) + ((v as? ViewGroup)?.let { g -> (0 until g.childCount).flatMap { all(g.getChildAt(it)) } } ?: emptyList())
         val remove = dev.glassworks.engine.vitro.data.HaText.ui("ui.common.remove")
         fun removes() = all(panel).filter { it.contentDescription?.toString() == remove }
         // HA disables the pane while the history loads: once it has.
@@ -3075,11 +3093,10 @@ class VitroFallbackReturnTest {
     /** The panel's Dashboard select lists what HA's frontend lists for the user, as the web engine reports it. */
     @Test fun theDashboardListLeavesOutAdminOnlyDashboardsForAUserWhoIsntAnAdministrator() {
         server.currentUser = wallUser
-        val page = readyPage(RecordingEngine())
+        readyPage(RecordingEngine())
         awaitMain("dashboards") { host.messages("dashboards").isNotEmpty() }
         val list = org.json.JSONArray(host.messages("dashboards").single().getString("json"))
         assertEquals("no admin-only", listOf("wall-test", "web-test"), (0 until list.length()).map { list.getJSONObject(it).getString("url_path") })
-        assertNotNull(page)
     }
 
     // ---- No half-native states ----

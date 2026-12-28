@@ -215,7 +215,7 @@ class VitroSessionPerPageTest {
         themedCtx.watchAllEntities()
         idle()
         assertEquals("the walk is view 0's", setOf(0), field<Set<Int>>(page, "walkedViews"))
-        assertFalse("view 1, on screen, doesn't follow every entity for it", field<Boolean>(page, "selectedFollowsAll"))
+        assertFalse("view 1, on screen, doesn't follow every entity for it", field<DashboardEntities>(page, "entities").selectedFollowsAll)
 
         // The dashboard's resources change: a report from view 0's island is about the scripts it was built with.
         val islandCard = LovelaceParser.parseCard(JSONObject("""{"type": "custom:acme-wall-card"}"""))

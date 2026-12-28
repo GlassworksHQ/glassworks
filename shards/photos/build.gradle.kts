@@ -50,6 +50,7 @@ dependencies {
 
 // The package test reads the .gwp, so the package comes first.
 tasks.withType<Test>().configureEach {
+    testLogging.exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
     systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
     dependsOn("packageShard")
     val gwp = layout.buildDirectory.file("outputs/shard/photos-1.2.0.gwp")

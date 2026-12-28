@@ -4,12 +4,16 @@ package dev.glassworks.shard.studio
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
 import android.graphics.fonts.FontStyle
+import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
 import android.widget.TextView
 import dev.glassworks.shard.ButtonKind
 import dev.glassworks.shard.ShardTheme
@@ -31,8 +35,8 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
     override val cornerRadiusPx get() = CARD_RADIUS * dp(panel)
     override val buttonHeightPx get() = button(panel, "", ButtonKind.PRIMARY).apply { measure(0, 0) }.measuredHeight
 
-    override fun title(context: Context, text: String) = label(context, text, TITLE, TEXT, 300).apply { letterSpacing = -0.02f }
-    override fun body(context: Context, text: String) = label(context, text, BODY, MUTED, 400)
+    override fun title(context: Context, text: String) = label(context, text, TITLE, TEXT, 300).apply { letterSpacing = -0.02f; setTag(ROLE, Style(this, TITLE)) }
+    override fun body(context: Context, text: String) = label(context, text, BODY, MUTED, 400).apply { setTag(ROLE, Style(this, BODY)) }
 
     override fun button(context: Context, text: String, kind: ButtonKind): TextView {
         val fill = when (kind) {
@@ -54,11 +58,77 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
             setPadding(x, y, x, y)
             isClickable = true
             isFocusable = true
+            setTag(ROLE, Style(this, BUTTON))
         }
     }
 
-    /** The small spaced capitals of a card's heading. */
-    fun heading(context: Context, text: String) = label(context, text, 11f, FAINT, 500).apply { letterSpacing = 0.2f; isAllCaps = true }
+    private class Style(view: TextView, val role: Float) {
+        val size = view.textSize
+        val face = view.typeface
+        val spacing = view.letterSpacing
+        val height = view.minimumHeight
+        val padding = Rect(view.paddingLeft, view.paddingTop, view.paddingRight, view.paddingBottom)
+        var restore: (() -> Unit)? = null
+
+        private fun matchesPadding(view: TextView) = padding.left == view.paddingLeft && padding.top == view.paddingTop &&
+            padding.right == view.paddingRight && padding.bottom == view.paddingBottom
+
+        fun compact(view: TextView, sp: Float, cardFace: Typeface) {
+            val resize = view.textSize == size
+            val reface = view.typeface === face
+            val track = role == TITLE && view.letterSpacing == spacing
+            val shorten = role == BUTTON && view.minimumHeight == height
+            val inset = role == BUTTON && matchesPadding(view)
+            if (resize) view.textSize = sp
+            if (reface) view.typeface = cardFace
+            if (track) view.letterSpacing = -0.016f
+            val dp = view.resources.displayMetrics.density
+            if (shorten) view.minimumHeight = (44 * dp).toInt()
+            if (inset) {
+                val x = (14 * dp).toInt()
+                val y = (10 * dp).toInt()
+                view.setPadding(x, y, x, y)
+            }
+            // A shard can restyle a view while it is up. Undo only our own changes.
+            val applied = Style(view, role)
+            restore = {
+                if (resize && view.textSize == applied.size) view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+                if (reface && view.typeface === applied.face) view.typeface = face
+                if (track && view.letterSpacing == applied.spacing) view.letterSpacing = spacing
+                if (shorten && view.minimumHeight == applied.height) view.minimumHeight = height
+                if (inset && applied.matchesPadding(view)) view.setPadding(padding.left, padding.top, padding.right, padding.bottom)
+            }
+        }
+    }
+
+    fun onCard(view: View) = styled(view) { label, style ->
+        val sp = if (style.role == TITLE) 18f else 14f
+        val weight = when (style.role) { TITLE -> 600; BUTTON -> 500; else -> 400 }
+        style.compact(label, sp, inter(weight, sp))
+    }
+
+    fun restore(view: View) = styled(view) { _, style ->
+        style.restore?.invoke()
+        style.restore = null
+    }
+
+    private fun styled(view: View, apply: (TextView, Style) -> Unit) {
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) styled(view.getChildAt(i), apply)
+        } else if (view is TextView) {
+            val style = view.getTag(ROLE) as? Style ?: return
+            apply(view, style)
+        }
+    }
+
+    fun heading(context: Context, text: String) = label(context, text, 14f, MUTED, 500)
+
+    fun cross(context: Context) = label(context, "×", 22f, MUTED, 300).apply {
+        gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        minimumWidth = (44 * dp(context)).toInt()
+        minimumHeight = minimumWidth
+        contentDescription = "Close"
+    }
 
     private fun label(context: Context, value: String, sp: Float, color: Int, weight: Int) = TextView(context).apply {
         text = value
@@ -69,12 +139,12 @@ internal class StudioTheme(private val panel: Context) : ShardTheme {
     }
 
     companion object {
+        private const val ROLE = 0x7f_ff_00_02
         const val CARD_RADIUS = 24f
         const val GROUND = 0xff0a0b0f.toInt()
         const val EDGE = 0x1affffff
         private const val TEXT = 0xfff4f4f5.toInt()
         private const val MUTED = 0xffa1a1aa.toInt()
-        private const val FAINT = 0xff63636b.toInt()
         private const val RAISED = 0x14ffffff
         private const val TITLE = 26f
         private const val BODY = 19f

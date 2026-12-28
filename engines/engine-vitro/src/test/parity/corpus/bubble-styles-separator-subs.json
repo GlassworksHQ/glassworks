@@ -1,0 +1,65 @@
+{
+ "title": "Bubble Card styles: separator with border and sub-buttons (#3545)",
+ "frames": [],
+ "card": {
+  "type": "vertical-stack",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "card_layout": "normal",
+    "name": "Normal bordered",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     }
+    ],
+    "styles": ".bubble-container { background: #1e293b; border: 3px solid #38bdf8; border-radius: 12px }"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "separator",
+    "card_layout": "large",
+    "name": "Large bordered",
+    "icon": "mdi:sofa",
+    "sub_button": [
+     {
+      "entity": "switch.fan",
+      "icon": "mdi:fan"
+     },
+     {
+      "entity": "switch.pump",
+      "name": "Pump",
+      "show_name": true
+     }
+    ],
+    "styles": ".bubble-container { background: #1e293b; border: 3px solid #38bdf8; border-radius: 12px !important }"
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   },
+   "switch.pump": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Pump"
+    }
+   }
+  }
+ }
+}

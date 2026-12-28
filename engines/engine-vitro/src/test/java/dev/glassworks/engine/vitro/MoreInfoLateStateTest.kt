@@ -201,6 +201,24 @@ class MoreInfoLateStateTest {
     }
 
     @Test
+    fun addingCustomMoreInfoToAnOpenLightHandsOffWithoutAFeatureChange() {
+        val light = colourLight()
+        store.putLocal(light)
+        val handedOff = mutableListOf<String>()
+        val sheet = MoreInfoSheet(ctx()) {}.apply { inFrontend = { id, view, _ -> handedOff += "$id $view" } }
+        sheet.show(LIGHT)
+        val custom = light.copy(attributes = light.attributes + ("custom_ui_more_info" to "custom-light"))
+        store.putLocal(custom)
+        store.putLocal(light)
+        idle()
+        assertTrue("a removed override must not win over the live state", handedOff.isEmpty())
+        store.putLocal(custom)
+        idle()
+        assertEquals(listOf("$LIGHT info"), handedOff)
+        sheet.dismiss()
+    }
+
+    @Test
     fun updatesWhileHistoryIsShowingDoNotHandOffOrRebuildHistory() {
         val group = "light.group"
         store.putLocal(EntityState(group, "unavailable", mapOf("friendly_name" to "Group")))

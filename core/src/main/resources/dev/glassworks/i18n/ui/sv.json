@@ -2,7 +2,7 @@
   "ui.slider": "Reglage",
   "ui.halo.tab": "Spelas nu: {title}. Öppna kontrollerna",
   "ui.halo.controls_for": "Kontroller för {title}",
-  "ui.halo.pull_up": "Dra uppåt för kontroller",
+  "ui.halo.hide": "Dölj tills vidare",
   "ui.halo.pause_and_skip": "Pausa och hoppa över från {source}",
   "ui.halo.to_pause": "Använd {source} för att pausa.",
   "ui.halo.to_play": "Använd {source} för att spela.",

@@ -25,6 +25,13 @@ import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
 
+/** Clips children together in dispatchDraw, at the column's translated bounds. */
+internal interface ClipsAtBounds {
+    val clipOffsetX: Float
+    val clipTopPx: Int
+    val clipBottomPx: Int
+}
+
 /** A plain container that draws something of its own over its children and says where, so [OutlineClip] can test that box. */
 internal interface DrawsInBox {
     /** The box it may draw in, now or once a picture comes, in its own px; null when it draws nothing. */
@@ -210,6 +217,14 @@ internal object OutlineClip {
         // A view's own drawing is clipped to its bounds: inside the rounded rect, it's fine whatever it draws.
         // Unless it's moved, scaled or casts a shadow, which reach beyond its bounds.
         if (!plainTransform(v)) return "transform " + v.javaClass.simpleName
+        if (v is ClipsAtBounds && v is ViewGroup && !v.clipChildren) {
+            // Both the column itself and its shifted/snapped clip must fit inside the rounded card.
+            val x = v.clipOffsetX
+            val ct = t + minOf(0, v.clipTopPx)
+            val cb = b + maxOf(0, v.clipBottomPx - v.height)
+            if (!box.containsRoundRect(l + minOf(0f, x), ct, r + maxOf(0f, x), cb, 0f)) return "column " + v.javaClass.simpleName
+            return null
+        }
         if (v !is ViewGroup || v.clipChildren) {
             if (box.containsRoundRect(l, t, r, b, 0f)) return null
         }

@@ -291,7 +291,6 @@ test('localize is HA\'s strings, with placeholders, plurals and selects, and "" 
   assert.equal(localize('ui.components.calendar.event.count', { count: 1200 }), '1,200 events');
   assert.equal(localize('ui.common.greeting', { name: 'Ana', day: 'sat' }), "Hello Ana, it's the weekend");
   assert.equal(localize('component.weather.entity_component._.state.partlycloudy'), '', 'a miss is empty, so the card falls back');
-  assert.equal(localize('component.weather.entity_component._.state.partlycloudy') || 'Partly cloudy', 'Partly cloudy');
   assert.equal(localize(''), '');
   // ICU's quotes: a quoted brace or # is text.
   assert.equal(localize('ui.test.quoted', { name: 'Ada' }), 'Use {name} for Ada');

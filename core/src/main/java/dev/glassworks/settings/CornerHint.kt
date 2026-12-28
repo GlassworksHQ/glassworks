@@ -57,10 +57,7 @@ class CornerHint(context: Context) : FrameLayout(context) {
 
     private val gotIt = g.text(15f, Glass.BG, Inter.MEDIUM).apply {
         gravity = Gravity.CENTER
-        // A finger has 48 dp; what's white of it is lower.
-        background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(Glass.PRIMARY) }, 0, px(5f), 0, px(5f))
         minHeight = px(48f)
-        setPadding(px(18f), px(15f), px(18f), px(15f))
         isClickable = true
         isFocusable = true
         setOnClickListener { onDismiss?.invoke() }
@@ -114,7 +111,10 @@ class CornerHint(context: Context) : FrameLayout(context) {
         heading.setTextColor(look.glassInk)
         detail.setTextColor(look.colors.mu)
         gotIt.setTextColor(look.glass)
+        // A finger has 48 dp; what's white of it is lower.
         gotIt.background = InsetDrawable(GradientDrawable().apply { cornerRadius = 999f; setColor(look.glassInk) }, 0, px(5f), 0, px(5f))
+        // An inset is a background's padding too, so the button's own comes after it, every time.
+        gotIt.setPadding(px(18f), px(15f), px(18f), px(15f))
         dots.theme(look)
     }
 

@@ -155,7 +155,7 @@ class Owners(unittest.TestCase):
     def test_the_voice_package_is_split_between_the_assist_pane_and_the_core(self):
         """#352: dev.glassworks.assist has classes in panes/assist and in core. Each counts for its module, so a
         class added to the pane must be listed in parts.json, and the core's players stay the core's."""
-        decl = re.compile(r"^(?:(?:public|internal|data|sealed|enum|abstract|open|fun|annotation)\s+)*(?:class|object|interface)\s+(\w+)", re.M)
+        decl = re.compile(r"^(?:(?:public|private|internal|data|sealed|enum|abstract|open|fun|annotation)\s+)*(?:class|object|interface)\s+(\w+)", re.M)
         top_level = re.compile(r"^(?:(?:private|internal|public)\s+)?(?:fun|val|var|const val)\s", re.M)
 
         def classes(module):

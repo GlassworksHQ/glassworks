@@ -64,7 +64,8 @@ internal class DashboardThemes(private val catalog: ThemeCatalog, private val da
         val picture = image?.let { ViewImageBackground.parseObject(it, color) }
         val spec = css?.takeIf(String::isNotBlank) ?: profile.backgroundCss
         if (picture == null && spec == profile.backgroundCss) return profile
-        val paint = picture?.let { ThemeBackground.ImageUrl(it.image, color, it) } ?: ThemeResolver.parseBackground(spec, color)
+        val paint = picture?.let { ThemeBackground.ImageUrl(it.image, color, it) }
+            ?: ThemeResolver.parseBackground(spec, color, forceAllFixed = spec != null && ThemeResolver.hasStandaloneFixed(spec))
         return profile.copy(background = paint, backgroundCss = spec)
     }
 

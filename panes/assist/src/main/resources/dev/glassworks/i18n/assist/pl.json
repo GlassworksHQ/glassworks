@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} Słowo wybudzające nie zadziała, dopóki panel nie będzie miał tego modelu. {retry}",
   "assist.mute": "Wycisz mikrofon",
   "assist.muteDetail": "Słowo wybudzające przestaje nasłuchiwać",
-  "assist.muted": "Mikrofon wyciszony",
   "assist.noAnswer": "Home Assistant nie odpowiedział",
   "assist.noSelection": "Brak",
   "assist.noWakeWord": "Bez słowa wybudzającego: uruchamiaj Assist z Home Assistant",
