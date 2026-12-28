@@ -584,6 +584,8 @@ data class RefText(
     val cut: Int? = null,
     /** Nearest vertical scrollport in slot coordinates, when the capture saw the text scroll with it. */
     val scroll: CssRect? = null,
+    /** HA's CSS text color (`rgb(...)` / `rgba(...)`), when recorded by capture.mjs (#3608). */
+    val color: String? = null,
 )
 
 /** What capture.mjs recorded for one case on one frame. */
@@ -647,7 +649,8 @@ class ParityReference(val png: File, val json: JSONObject) {
                     it.optDouble("lh").takeIf { lh -> lh.isFinite() && lh > 0 },
                     it.optInt("shown").takeIf { n -> n > 0 },
                     if (it.has("cut")) it.getInt("cut") else null,
-                    it.optJSONObject("scroll")?.let { box -> CssRect.finite(box, "text $i scrollport") })
+                    it.optJSONObject("scroll")?.let { box -> CssRect.finite(box, "text $i scrollport") },
+                    it.optString("color").ifBlank { null })
             }.filter { t -> slotRects.getOrNull(t.slot)?.let { s -> touchesOnly(t.box, s) } != true }
         }.orEmpty()
     }

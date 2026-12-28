@@ -435,6 +435,32 @@ class VitroRender(
         return Triple(x, center, first.third)
     }
 
+    /** Where `[start, last]` of [vt]'s text is drawn in [root]'s device px, or null when unmeasurable (#3608). */
+    fun rangeBoxPx(vt: VitroText, start: Int, last: Int): RectF? {
+        val layout = vt.layout ?: return null
+        val end = minOf(last + 1, layout.text.length, layout.getLineEnd(layout.lineCount - 1))
+        if (end <= start) return null
+        val bounds = horizontalBounds(vt, start, end) ?: return null
+        val firstLine = layout.getLineForOffset(start)
+        val lastLine = layout.getLineForOffset(end - 1)
+        val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
+        val d = density.toDouble()
+        val fm = vt.paint.fontMetrics
+        val ratio = textMetrics(vt, start).third.toFloat() * density / vt.paint.textSize
+        val top = vy + vt.originY + layout.getLineBaseline(firstLine) + fm.ascent * ratio
+        val bottom = vy + vt.originY + layout.getLineBaseline(lastLine) + fm.descent * ratio
+        val l = (bounds.first * d).toFloat()
+        val r = (bounds.second * d).toFloat()
+        if (r <= l || bottom <= top) return null
+        return drawn(vt.view, l, top, r, bottom, allowArbitraryRotation = true)
+    }
+
+    /** Whether any ancestor up to [slot] clips [box] (in [root]'s device px, #3608). */
+    fun isAncestorClipped(vt: VitroText, slot: View, box: RectF): Boolean {
+        val clip = ancestorClip(vt, slot) ?: return false
+        return box.left < clip.left - 0.5f || box.top < clip.top - 0.5f || box.right > clip.right + 0.5f || box.bottom > clip.bottom + 0.5f
+    }
+
     /** Where offset [o] of [vt]'s text sits (left, vertical center, CSS px, in the page) and its font size (CSS px). */
     fun textMetrics(vt: VitroText, o: Int): Triple<Double, Double, Double> {
         val (vx, vy) = ParityViews.contentOrigin(root, vt.view)
