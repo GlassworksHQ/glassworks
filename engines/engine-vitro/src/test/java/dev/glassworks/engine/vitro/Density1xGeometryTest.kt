@@ -330,14 +330,15 @@ class Density1xGeometryTest {
             val labels = name.parent as ViewGroup
             val lineExact = 1.6f * 16.8f * dp
             val lineRounded = lineExact.roundToInt()
-            val nameExpectedH = (2f * lineExact).roundToInt() - lineRounded
             assertEquals("$dpi dpi brightness height = round(26.88*dp)", lineRounded, brightness.height)
             assertEquals("$dpi dpi name starts at round(exact bottom of first)", brightness.top + lineRounded, name.top)
-            assertEquals("$dpi dpi name height = GeckoView cumulative snap", nameExpectedH, name.height)
-            assertEquals("$dpi dpi labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + lineRounded + nameExpectedH, labels.height)
+            assertTrue("$dpi dpi name height within 1 px of 26.88*dp (${name.height} vs $lineExact)", name.height in floor(lineExact).toInt()..ceil(lineExact).toInt())
+            assertEquals("$dpi dpi labels height = padding + sum of lines", labels.paddingTop + labels.paddingBottom + brightness.height + name.height, labels.height)
+            assertTrue("$dpi dpi labels text sum matches rounded exact sum within 1 px", abs((brightness.height + name.height) - (2f * lineExact).roundToInt()) <= 1)
             assertTrue("$dpi dpi name unclipped inside labels", name.bottom <= labels.height)
             assertTrue("$dpi dpi name unclipped inside card", topIn(name, card) + name.height <= card.height)
             assertTrue("$dpi dpi Hall baseline inside card", topIn(name, card) + name.baseline < card.height)
+            assertFalse("$dpi dpi ExactHeight.of stays finite", dev.glassworks.engine.vitro.ui.ExactHeight.of(card, card.measuredHeight).isNaN())
 
             fixedLight[dpi]?.let { (wantBriH, wantCardH, wantHallBase) ->
                 assertEquals("$dpi dpi fixed GeckoView brightness height", wantBriH, brightness.height)

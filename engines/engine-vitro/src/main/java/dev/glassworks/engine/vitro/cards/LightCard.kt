@@ -81,11 +81,11 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val nameMax = if (nameView.visibility == GONE) 0 else kotlin.math.ceil(nameView.paint.measureText(nameText.toString())).toInt() + ctx.px(32f)
         return maxOf(ctx.px(232f), nameMax) + paddingLeft + paddingRight
     }
-    // Both lines sit on HA's 1.6 line height (26.88 px). Rounded, not truncated via px(), so 1x keeps 27 px instead of 26 (#4908).
-    private val linePx = 1.6f * 16.8f * ctx.dp * ctx.theme.fontScale
+    // Both lines sit on HA's 1.6 line height (26.88 CSS px). Round instead of truncating via px(), so 1x keeps 27 px instead of 26 (#4908).
+    private val brightnessLinePx = 1.6f * 16.8f * ctx.dp
     private val nameView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
-        minHeight = linePx.roundToInt()
+        minHeight = (brightnessLinePx * ctx.theme.fontScale).roundToInt()
         cssWrap()
     }
     private val labels: LinearLayout
@@ -108,7 +108,7 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
     private var nameBox = -1
     private val brightnessView = extLabel(ctx, 16.8f, ctx.theme.primaryTextColor).apply {
         gravity = Gravity.CENTER
-        minHeight = linePx.roundToInt()
+        minHeight = brightnessLinePx.roundToInt()
     }
     // `--control-circular-slider-background: var(--slider-track-color)` (hui-light-card.ts), which is `--scrollbar-thumb-color`
     // where a theme doesn't say otherwise.
@@ -206,8 +206,8 @@ class LightCardView(ctx: VitroCardContext, private val config: CardConfig) : Car
         val name = (config.name(s) ?: s?.displayName ?: config.entity.orEmpty()).orNoLine()
         if (nameText.toString() != name) {
             nameView.text = name
-            // Every line of a wrapped name on HA's 1.6 line height, stacked from brightnessView's exact bottom (#4908).
-            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true, gecko = true, origin = linePx - linePx.roundToInt())
+            // Every line of a wrapped name on HA's 1.6 line height.
+            lineBox(ctx, nameView, 16.8f, 1.6f, cumulative = true)
             nameText = nameView.text
             nameBox = -1
         }
