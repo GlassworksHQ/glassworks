@@ -69,10 +69,10 @@ class NotificationsPane(
 
     private val lock = Any()
     private var center: NotificationCenter? = null
-    private var holding = false
     /** The open view that holds the screen, so a view that waited in the queue takes the hold when it opens. */
     private var heldView: Long? = null
     private var holdTimer: Future<*>? = null
+    private var holdGen = 0
     private var alertTimer: Future<*>? = null
     private var alertUntil = 0L
     private var criticalUp = false
@@ -124,7 +124,7 @@ class NotificationsPane(
 
         override fun wake(overNight: Boolean) {
             // Past night dimming only for one that asks for it; otherwise a plain wake.
-            if (overNight) synchronized(lock) { holdScreen() } else screen.wake()
+            if (overNight) synchronized(lock) { holdScreen(arrival = true) } else screen.wake()
         }
 
         override fun play(sound: Sound, critical: Boolean) {
@@ -207,16 +207,24 @@ class NotificationsPane(
 
     // --- under lock
 
-    private fun holdScreen() {
-        holdTimer?.cancel(false)
-        holdTimer = schedule(HOLD_MAX_MS) { synchronized(lock) { releaseScreen() } }
-        if (!holding) { holding = true; screen.hold() }
+    private fun holdScreen(arrival: Boolean = false) {
+        val previous = holdTimer
+        val gen = holdGen + 1
+        holdTimer = schedule(HOLD_MAX_MS) {
+            // A canceled timeout may already be waiting for this lock.
+            synchronized(lock) { if (gen == holdGen) releaseScreen() }
+        }
+        holdGen = gen
+        previous?.cancel(false)
+        // An explicit off can darken the display between arrivals without ending the hold.
+        if (arrival || previous == null) screen.hold()
     }
 
     private fun releaseScreen() {
-        holdTimer?.cancel(false)
+        val timer = holdTimer ?: return
         holdTimer = null
-        if (holding) { holding = false; screen.release() }
+        timer.cancel(false)
+        screen.release()
     }
 
     private fun startAlert(s: Sound) {

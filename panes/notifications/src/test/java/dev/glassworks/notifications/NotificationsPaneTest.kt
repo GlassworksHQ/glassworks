@@ -145,6 +145,45 @@ class NotificationsPaneTest {
     }
 
     @Test
+    fun aCriticalAlertWakesAgainDuringAnOlderHold() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high"}""")
+        // Home Assistant can switch the display off while this card still holds it.
+        holdDone = true
+        notify("Water leak", data = """{"priority":"critical"}""")
+        assertEquals(listOf("hold", "hold"), screen)
+        assertEquals(Sound.ALERT, played.last())
+        assertEquals(1, up)
+        hub.dismiss(hub.state.cards.single { it.notification.priority == Priority.CRITICAL }.id)
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals("the garage card still holds the screen", listOf("hold", "hold"), screen)
+        hub.clearAll()
+        assertEquals(listOf("hold", "hold", "release"), screen)
+        assertFalse(timers.any(::live))
+    }
+
+    @Test
+    fun anOldHoldTimeoutCannotReleaseANewerAlert() {
+        pane.start()
+        notify("Garage open", data = """{"priority":"high","tag":"garage"}""")
+        val old = timers.single { it.first == NotificationsPane.HOLD_MAX_MS }
+        t = NotificationsPane.HOLD_MAX_MS - 1
+        holdDone = true
+        notify("Smoke", data = """{"priority":"critical","tag":"garage","timeout":10}""")
+        t++
+        old.second() // already waiting for the lock when the new hold canceled it
+        assertFalse("the alert still holds the screen", "release" in screen)
+        t += 10_000
+        timers.single { it.first == 10_000L && live(it) }.second()
+        assertTrue(hub.state.cards.isEmpty())
+        assertEquals(1, screen.count { it == "release" })
+        assertEquals(1, silenced)
+        assertEquals(0, up)
+        assertEquals(listOf(true, false, true, false), claims)
+    }
+
+    @Test
     fun theCriticalAlertRepeatsUntilAnswered() {
         pane.start()
         notify("Water leak", data = """{"priority":"critical"}""")
