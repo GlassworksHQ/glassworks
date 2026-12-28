@@ -51,8 +51,9 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
         }
     }
 
-    /** The size each card was given here: the view's own passes lay it out at theirs again. */
-    private val given = WeakHashMap<View, Long>()
+    /** A card's minimum width can carry it past its slot. Remember both widths across layout passes. */
+    private data class Size(val slotWidth: Int, val cardWidth: Int, val height: Int)
+    private val given = WeakHashMap<View, Size>()
 
     /** Aligns the cards now and after each layout pass, until [stop]. */
     fun start() {
@@ -78,8 +79,7 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
         val yChanged = cy != null && cy.originFractionY != 0f
         val width = exactWidth(card)
         val wChanged = width != card.width
-        val sizeKey = (width.toLong() shl 32) or (card.height.toLong() and 0xffffffffL)
-        if (!xChanged && !yChanged && !wChanged && given[card] == sizeKey) return
+        if (!xChanged && !yChanged && given[card] == Size(width, card.width, card.height)) return
         if (cx != null) cx.originFraction = 0f
         if (cy != null) cy.originFractionY = 0f
         val markedX = xChanged || wChanged
@@ -104,11 +104,12 @@ internal class WholeTops(private val page: View, private val web: Web) : ViewTre
             // A px that's only its own height rounded isn't measured again for, unless what's in it reads the fraction.
             val rounding = own && card is ExactHeight && card.measuredHeight == height - 1 && !markedX && !readsFractionInMeasure(card)
             if (!own || card.measuredHeight != height && !rounding) measure(MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
-            card.layout(card.left, card.top, card.left + width, card.top + height)
+            // As in HaGridLayout, measure at the slot width but lay out at the card's own width.
+            card.layout(card.left, card.top, card.left + card.measuredWidth, card.top + height)
         }
         // What reads the fraction only as it lays out: a tile's icon and lines.
         ExactOrigin.layOutReaders(card)
-        given[card] = (width.toLong() shl 32) or (height.toLong() and 0xffffffffL)
+        given[card] = Size(width, card.width, card.height)
     }
 
     /** What [card] is as wide as from a whole px: its grid cell's exact width rounded from 0, else its laid width. */

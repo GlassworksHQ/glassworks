@@ -6,6 +6,7 @@ package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.PorterDuff
 import android.graphics.drawable.Drawable
 import dev.glassworks.engine.vitro.cards.CssFilter
 import kotlin.math.abs
@@ -23,7 +24,7 @@ import kotlin.math.roundToInt
  */
 internal class GlassPicture private constructor(val bitmap: Bitmap, val step: Int) {
     /** The page's background, [w] by [h] px, not blurred yet. No bitmap: it can be dropped at any time, on any thread. */
-    class Source(val px: IntArray, val w: Int, val h: Int, val step: Int)
+    class Source(val px: IntArray, val w: Int, val h: Int, val step: Int, val opaque: Boolean = true)
 
     companion object {
         /** How wide a blur is at most in the small picture, px: past it, a picture half the size can't be told apart. */
@@ -44,7 +45,7 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
          * page's own color [under]. It's drawn at twice the small size, so that a photo's detail is averaged and not skipped.
          * Null, and so no blur, for an empty page, with no memory left, and for a picture only the GPU can draw.
          */
-        fun draw(background: Drawable, under: Int, deviation: Float): Source? {
+        fun draw(background: Drawable, under: Int, deviation: Float, opaque: Boolean = true): Source? {
             val b = background.bounds
             if (b.isEmpty) return null
             val step = stepFor(deviation)
@@ -56,15 +57,15 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
                 val bitmap = Bitmap.createBitmap(w * 2, min(STRIP, h) * 2, Bitmap.Config.ARGB_8888).also { strip = it }
                 for (top in 0 until h step STRIP) {
                     Canvas(bitmap).apply {
-                        drawColor(OPAQUE or under)
+                        if (opaque) drawColor(OPAQUE or under) else drawColor(0, PorterDuff.Mode.CLEAR)
                         translate(0f, -2f * top)
                         scale(2f / step, 2f / step)
                         translate(-b.left.toFloat(), -b.top.toFloat())
                         background.draw(this)
                     }
-                    halve(bitmap, px, w, top, min(STRIP, h - top))
+                    halve(bitmap, px, w, top, min(STRIP, h - top), opaque)
                 }
-                Source(px, w, h, step)
+                Source(px, w, h, step, opaque)
             } catch (_: OutOfMemoryError) {
                 null
             } catch (_: IllegalArgumentException) {
@@ -88,8 +89,8 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
                 val px = from.px
                 color(px, bitmap, w, h, filter.before)
                 val turned = IntArray(px.size)
-                pass(px, turned, w, h, weights)
-                pass(turned, px, h, w, weights)
+                pass(px, turned, w, h, weights, from.opaque)
+                pass(turned, px, h, w, weights, from.opaque)
                 color(px, bitmap, w, h, filter.after)
                 bitmap.setPixels(px, 0, w, 0, 0, w, h)
                 GlassPicture(bitmap, from.step)
@@ -108,8 +109,8 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
             if (now !== bitmap) now.recycle()
         }
 
-        /** Each four pixels' average of [from]'s first [rows] pairs of rows, into [out] from its row [top] on. The page's background is opaque. */
-        private fun halve(from: Bitmap, out: IntArray, w: Int, top: Int, rows: Int) {
+        /** Each four pixels' average of [from]'s first [rows] pairs of rows, into [out] from its row [top] on. */
+        private fun halve(from: Bitmap, out: IntArray, w: Int, top: Int, rows: Int, opaque: Boolean) {
             val two = IntArray(w * 4)
             for (y in 0 until rows) {
                 from.getPixels(two, 0, w * 2, 0, y * 2, w * 2, 2)
@@ -118,7 +119,22 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
                     val b = two[x * 2 + 1]
                     val c = two[w * 2 + x * 2]
                     val d = two[w * 2 + x * 2 + 1]
-                    out[(top + y) * w + x] = OPAQUE or (average(a, b, c, d, 16) shl 16) or (average(a, b, c, d, 8) shl 8) or average(a, b, c, d, 0)
+                    if (opaque) {
+                        out[(top + y) * w + x] = OPAQUE or (average(a, b, c, d, 16) shl 16) or (average(a, b, c, d, 8) shl 8) or average(a, b, c, d, 0)
+                    } else {
+                        val aa = a ushr 24 and 0xFF
+                        val ba = b ushr 24 and 0xFF
+                        val ca = c ushr 24 and 0xFF
+                        val da = d ushr 24 and 0xFF
+                        val sumA = aa + ba + ca + da
+                        if (sumA == 0) {
+                            out[(top + y) * w + x] = 0
+                        } else {
+                            fun premul(shift: Int) = (((a ushr shift and 0xFF) * aa + (b ushr shift and 0xFF) * ba + (c ushr shift and 0xFF) * ca + (d ushr shift and 0xFF) * da + sumA / 2) / sumA).coerceIn(0, 255)
+                            val avgA = (sumA + 2) / 4
+                            out[(top + y) * w + x] = (avgA shl 24) or (premul(16) shl 16) or (premul(8) shl 8) or premul(0)
+                        }
+                    }
                 }
             }
         }
@@ -134,19 +150,37 @@ internal class GlassPicture private constructor(val bitmap: Bitmap, val step: In
         }
 
         /** Blurs the lines of [px], [w] by [h], mirrored at their ends, into [out], turned over its diagonal: twice is the whole blur. */
-        private fun pass(px: IntArray, out: IntArray, w: Int, h: Int, weights: FloatArray) {
+        private fun pass(px: IntArray, out: IntArray, w: Int, h: Int, weights: FloatArray, opaque: Boolean) {
             for (y in 0 until h) for (x in 0 until w) {
+                var a = 0f
                 var r = 0f
                 var g = 0f
                 var b = 0f
                 for (d in 1 - weights.size until weights.size) {
                     val c = px[y * w + mirrored(x + d, w)]
                     val k = weights[abs(d)]
-                    r += k * (c ushr 16 and 0xFF)
-                    g += k * (c ushr 8 and 0xFF)
-                    b += k * (c and 0xFF)
+                    if (opaque) {
+                        r += k * (c ushr 16 and 0xFF)
+                        g += k * (c ushr 8 and 0xFF)
+                        b += k * (c and 0xFF)
+                    } else {
+                        val ka = k * (c ushr 24 and 0xFF)
+                        a += ka
+                        r += ka * (c ushr 16 and 0xFF)
+                        g += ka * (c ushr 8 and 0xFF)
+                        b += ka * (c and 0xFF)
+                    }
                 }
-                out[x * h + y] = OPAQUE or (r.roundToInt() shl 16) or (g.roundToInt() shl 8) or b.roundToInt()
+                out[x * h + y] = if (opaque) {
+                    OPAQUE or (r.roundToInt().coerceIn(0, 255) shl 16) or (g.roundToInt().coerceIn(0, 255) shl 8) or b.roundToInt().coerceIn(0, 255)
+                } else if (a < 0.5f) {
+                    0
+                } else {
+                    (a.roundToInt().coerceIn(0, 255) shl 24) or
+                        ((r / a).roundToInt().coerceIn(0, 255) shl 16) or
+                        ((g / a).roundToInt().coerceIn(0, 255) shl 8) or
+                        (b / a).roundToInt().coerceIn(0, 255)
+                }
             }
         }
 
