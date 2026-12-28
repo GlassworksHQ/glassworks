@@ -5,6 +5,7 @@
 package dev.glassworks.ui
 
 import android.app.Activity
+import android.util.Log
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
@@ -13,10 +14,17 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
 import dev.glassworks.edge.EdgeLights
+import dev.glassworks.settings.CoreSettings
 import dev.glassworks.ui.halo.HaloMath
 
+internal fun Activity.showVitroOffNotice(prefs: KioskPrefs) {
+    if (!prefs.vitroOffNoticePending) return
+    Log.w("Glassworks", "Vitro: turned off after the app crashed at start; this start uses the browser engine")
+    panelMessage(CoreSettings.VITRO_OFF_NOTICE) { prefs.takeVitroOffNotice() }
+}
+
 /** One message above the panel's own screens, even when the settings menu covers the dashboard. */
-fun Activity.panelMessage(words: String, short: Boolean = false) {
+fun Activity.panelMessage(words: String, short: Boolean = false, onShown: () -> Unit = {}) {
     val content = findViewById<FrameLayout>(android.R.id.content)
     val root = content.getChildAt(0) as? FrameLayout ?: content
     var edge: EdgeLights? = null
@@ -26,7 +34,7 @@ fun Activity.panelMessage(words: String, short: Boolean = false) {
             is EdgeLights -> edge = child
         }
     }
-    val message = PanelMessage(this, edge, words, if (short) 2000L else 3500L)
+    val message = PanelMessage(this, edge, words, if (short) 2000L else 3500L, onShown)
     root.addView(message, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
         leftMargin = message.gap
         rightMargin = message.gap
@@ -35,7 +43,7 @@ fun Activity.panelMessage(words: String, short: Boolean = false) {
 }
 
 private class PanelMessage(
-    activity: Activity, private val edge: EdgeLights?, words: String, private val duration: Long,
+    activity: Activity, private val edge: EdgeLights?, words: String, private val duration: Long, private val onShown: () -> Unit,
 ) : TextView(activity), ViewTreeObserver.OnPreDrawListener {
     private val dp = resources.displayMetrics.density
     val gap = (12 * dp).toInt()
@@ -57,7 +65,7 @@ private class PanelMessage(
         text = words
         elevation = 28 * dp
         outlineProvider = null
-        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     override fun onAttachedToWindow() {
@@ -75,6 +83,7 @@ private class PanelMessage(
         if (offset != 0) offsetTopAndBottom(offset)
         if (first) {
             first = false
+            onShown()
             announceForAccessibility(text)
             if (Motion.animatorsOn(context)) {
                 translationY = slide

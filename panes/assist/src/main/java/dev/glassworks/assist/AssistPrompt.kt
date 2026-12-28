@@ -8,12 +8,12 @@ import android.app.Activity
 import android.app.Dialog
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.StateListDrawable
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
-import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.PathInterpolator
 import android.widget.Button
@@ -64,6 +64,7 @@ internal class AssistPrompt {
             override fun dispatchKeyEvent(event: KeyEvent) =
                 panelInput?.takesDialogKey(event) == true || super.dispatchKeyEvent(event)
         }
+        source.setTitle(assistText("assist.dialog.title"))
         source.setContentView(Question(activity) { choice ->
             if (source === dialog && source.isShowing) {
                 close()
@@ -138,9 +139,12 @@ private class Question(activity: Activity, private val answer: (Choice) -> Unit)
         addView(card, LayoutParams(-1, -2, Gravity.CENTER))
         listen.post { listen.requestFocus() }
         if (Motion.animatorsOn(context)) {
+            background.alpha = 0
             card.alpha = 0f
             card.translationY = px(8).toFloat()
-            card.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(PathInterpolator(.2f, .8f, .2f, 1f)).start()
+            // Fade just the solid veil with the card. The full-screen host never needs an alpha layer.
+            card.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(PathInterpolator(.2f, .8f, .2f, 1f))
+                .setUpdateListener { background.alpha = (card.alpha * 255).toInt() }.start()
         }
     }
 
@@ -156,17 +160,8 @@ private class Question(activity: Activity, private val answer: (Choice) -> Unit)
         minimumWidth = px(78)
         setPadding(px(18), px(6), px(18), px(6))
         val primary = action == Choice.LISTEN
-        val ink = if (primary) look.glass else look.glassInk
-        setTextColor(ink)
-        fun face(focused: Boolean) = GlassPill.quiet(look, px(22).toFloat()).apply {
-            if (primary) setColor(look.glassInk)
-            if (focused) setStroke(px(2), if (primary) look.glassAccent else ink)
-        }
-        background = StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), face(true))
-            addState(intArrayOf(android.R.attr.state_focused), face(true))
-            addState(intArrayOf(), face(false))
-        }
+        setTextColor(if (primary) look.glass else look.glassInk)
+        background = choiceBackground(look, dp, primary)
         setOnClickListener { choose(action) }
     }
 
@@ -175,15 +170,31 @@ private class Question(activity: Activity, private val answer: (Choice) -> Unit)
         closing = true
         card.animate().cancel()
         if (Motion.animatorsOn(context)) {
-            card.animate().alpha(0f).translationY(px(8).toFloat()).setDuration(180)
-                .withEndAction { setBackgroundColor(Color.TRANSPARENT) }.start()
+            card.animate().alpha(0f).translationY(px(8).toFloat()).setDuration(180).start()
         } else {
             card.visibility = View.INVISIBLE
             setBackgroundColor(Color.TRANSPARENT)
         }
         // Keep the window taking touches through a second quick tap. A page change invalidates the answer.
-        card.postDelayed({ answer(action) }, ViewConfiguration.getDoubleTapTimeout().toLong())
+        card.postDelayed({ answer(action) }, 200L)
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent) = closing || super.dispatchTouchEvent(ev)
+}
+
+internal fun choiceBackground(look: OverlayLook, dp: Float, primary: Boolean): StateListDrawable {
+    val inset = (2 * dp).toInt().coerceAtLeast(1)
+    fun face() = GlassPill.quiet(look, 22 * dp).apply { if (primary) setColor(look.glassInk) }
+    fun highlighted(): LayerDrawable {
+        val ring = GlassPill.quiet(look, 20 * dp).apply {
+            setColor(Color.TRANSPARENT)
+            setStroke(inset, if (primary) look.glass else look.glassInk)
+        }
+        return LayerDrawable(arrayOf(face(), ring)).apply { setLayerInset(1, inset, inset, inset, inset) }
+    }
+    return StateListDrawable().apply {
+        addState(intArrayOf(android.R.attr.state_pressed), highlighted())
+        addState(intArrayOf(android.R.attr.state_focused), highlighted())
+        addState(intArrayOf(), face())
+    }
 }

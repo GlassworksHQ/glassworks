@@ -381,9 +381,11 @@ class KioskPrefs(
             .putBoolean(KEY_VITRO_OFF_NOTICE, true)
             .commit()
 
-    /** Whether the panel still has to say that Vitro was turned off ([turnVitroOffAfterCrashes]), cleared as it's read. */
+    /** Stays pending until the panel draws its notice or Pocket takes it for its toast. */
+    val vitroOffNoticePending: Boolean get() = sp.getBoolean(KEY_VITRO_OFF_NOTICE, false)
+
     fun takeVitroOffNotice(): Boolean {
-        val pending = sp.getBoolean(KEY_VITRO_OFF_NOTICE, false)
+        val pending = vitroOffNoticePending
         if (pending) sp.edit().remove(KEY_VITRO_OFF_NOTICE).commit()
         return pending
     }

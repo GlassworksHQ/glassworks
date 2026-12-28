@@ -79,10 +79,9 @@ class MessageMockups {
         music.refresh()
         Mockup.idle()
         Mockup.layout(root, w, h)
-        val assist = Catalog("assist")
         val panel = Catalog("panel")
         val messages = listOf(
-            "muted" to assist("assist.muted"),
+            "muted" to panel("assist.muted"),
             "device" to Catalog("settings")("settings.device.unavailable"),
             "wifi" to panel("panel.no_wifi_settings"),
             "forget" to panel("panel.wifi_settings_forget"),

@@ -13,10 +13,10 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.KioskPrefs
 import dev.glassworks.edge.EdgeLights
 import dev.glassworks.frame.Input
 import dev.glassworks.testing.FreshFrames
-import dev.glassworks.theme.Themes
 import dev.glassworks.ui.halo.AudioHalo
 import java.time.Duration
 import org.junit.Assert.*
@@ -34,9 +34,14 @@ class PanelMessageTest {
     @get:Rule val frames = FreshFrames()
     private val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     private val announced = mutableListOf<String>()
+    private val important = mutableListOf<Boolean>()
     private val root = object : FrameLayout(activity) {
         override fun requestSendAccessibilityEvent(child: View, event: AccessibilityEvent): Boolean {
-            if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) announced += event.text.joinToString()
+            if (event.eventType == AccessibilityEvent.TYPE_ANNOUNCEMENT) {
+                announced += event.text.joinToString()
+                // AccessibilityRecord hides this flag from the public SDK.
+                important += event.javaClass.getMethod("isImportantForAccessibility").invoke(event) as Boolean
+            }
             return super.requestSendAccessibilityEvent(child, event)
         }
     }
@@ -60,12 +65,18 @@ class PanelMessageTest {
         root.viewTreeObserver.dispatchOnPreDraw()
     }
 
-    @Test fun inkOnGlassAndTheInverseOnListenReadOnEveryGround() {
-        for (r in 0..255 step 17) for (g in 0..255 step 17) for (b in 0..255 step 17) {
-            val ground = android.graphics.Color.rgb(r, g, b)
-            val look = OverlayLook(Themes.Palette(ground, ground, ground))
-            assertTrue(Themes.contrast(look.glassInk, look.glass) >= 4.5)
+    @Test fun aStartWithoutADrawLeavesTheCrashNoticeForTheNextPanel() {
+        val prefs = KioskPrefs(activity)
+        assertTrue(prefs.turnVitroOffAfterCrashes("test", 1L))
+        Robolectric.buildActivity(Activity::class.java).setup().use { previous ->
+            previous.get().showVitroOffNotice(prefs)
         }
+        assertTrue(prefs.vitroOffNoticePending)
+        activity.showVitroOffNotice(prefs)
+        assertTrue(prefs.vitroOffNoticePending)
+        layout()
+        assertFalse(prefs.vitroOffNoticePending)
+        assertEquals(dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE, message.text.toString())
     }
 
     @Test fun oneMessageAtATimeAndTheSameWordsAreSpokenAgain() {
@@ -89,6 +100,7 @@ class PanelMessageTest {
         assertEquals("Muted", message.text.toString())
         assertEquals(3, root.childCount)
         assertEquals(listOf("Muted", "Muted"), announced)
+        assertEquals(listOf(true, true), important)
         waitMs(2900)
         assertEquals(2, root.childCount)
     }

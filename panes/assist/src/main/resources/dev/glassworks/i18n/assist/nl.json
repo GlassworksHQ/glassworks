@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} Het activeringswoord werkt pas als het paneel het heeft. {retry}",
   "assist.mute": "Microfoon dempen",
   "assist.muteDetail": "Het activeringswoord luistert niet meer",
-  "assist.muted": "Microfoon gedempt",
   "assist.noAnswer": "Home Assistant antwoordde niet",
   "assist.noSelection": "Geen",
   "assist.noWakeWord": "Geen activeringswoord: start Assist vanuit Home Assistant",

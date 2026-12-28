@@ -5,11 +5,19 @@
 package dev.glassworks.assist
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Looper
+import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
 import dev.glassworks.testing.FreshFrames
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.OverlayLook
 import java.time.Duration
 import org.junit.Rule
 import org.junit.Assert.assertEquals
@@ -21,6 +29,8 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
@@ -118,16 +128,63 @@ class AssistPromptTest {
         dialog.findViewById<View>(android.R.id.button1)!!.performClick()
         dialog.findViewById<View>(android.R.id.button3)!!.performClick()
         assertTrue(dialog.isShowing)
-        settle()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(200))
         assertFalse(dialog.isShowing)
         assertEquals(1, runs)
         assertEquals(0, typed)
+    }
+
+    @Test fun veilAndCardFadeTogether() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(5))
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+        val clock = shadowOf(Looper.getMainLooper())
+        prompt.open(activity, false, { true }, {}) { true }
+        val dialog = ShadowDialog.getLatestDialog()
+        val veil = dialog.findViewById<FrameLayout>(android.R.id.content)!!.getChildAt(0) as FrameLayout
+        val card = veil.getChildAt(0)
+        val shade = veil.background as ColorDrawable
+        fun advance(ms: Int) = repeat(ms / 5) { clock.idleFor(Duration.ofMillis(5)) }
+        advance(100)
+        assertTrue("card ${card.alpha}, veil ${shade.alpha}", card.alpha > 0 && card.alpha < 1)
+        val entering = shade.alpha
+        advance(200)
+        val full = shade.alpha
+        assertTrue(entering in 1 until full)
+        dialog.findViewById<View>(android.R.id.button2)!!.performClick()
+        advance(90)
+        assertTrue(shade.alpha in 1 until full)
+        assertEquals(card.alpha, shade.alpha.toFloat() / full, .02f)
+        advance(110)
+        assertFalse(dialog.isShowing)
+    }
+
+    @Test @Config(sdk = [34]) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun listenRingReadsAgainstItsActualFillWhenPressedOrFocused() {
+        val bitmap = Bitmap.createBitmap(120, 44, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        val states = listOf(intArrayOf(android.R.attr.state_focused), intArrayOf(android.R.attr.state_pressed))
+        for (r in 0..255 step 17) for (g in 0..255 step 17) for (b in 0..255 step 17) {
+            val ground = Color.rgb(r, g, b)
+            val look = OverlayLook(Themes.Palette(ground, ground, ground))
+            val face = choiceBackground(look, 1f, primary = true)
+            face.setBounds(0, 0, bitmap.width, bitmap.height)
+            for (state in states) {
+                face.state = state
+                face.draw(canvas)
+                val ring = bitmap.getPixel(60, 3)
+                val fill = bitmap.getPixel(60, 12)
+                assertTrue(Themes.contrast(ring, fill) >= 3.0)
+                assertEquals(fill, bitmap.getPixel(60, 1))
+            }
+        }
     }
 
     @Test fun backOrATapOutsideCancelsAndTheKeyboardStartsOnTheCard() {
         open(false)
         settle()
         val first = ShadowDialog.getLatestDialog()
+        assertEquals("Assist", first.window!!.attributes.title.toString())
         assertEquals(android.R.id.button1, first.currentFocus?.id)
         for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
             first.dispatchKeyEvent(KeyEvent(action, KeyEvent.KEYCODE_BACK))

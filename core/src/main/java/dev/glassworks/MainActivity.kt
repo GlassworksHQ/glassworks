@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import dev.glassworks.ui.panelMessage
+import dev.glassworks.ui.showVitroOffNotice
 import dev.glassworks.manage.manageText
 import dev.glassworks.assist.AssistLauncher
 import dev.glassworks.engine.Page
@@ -681,10 +682,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             overlays.filter { it.aboveMenus }.forEach(::addOverlayAtStart) // never covered (the camera's dot, 30 dp)
         })
         // Show the one-time crash notice once the message has a panel to draw on.
-        if (prefs.takeVitroOffNotice()) {
-            Log.w(TAG, "Vitro: turned off after the app crashed at start; this start uses the browser engine")
-            panelMessage(dev.glassworks.settings.CoreSettings.VITRO_OFF_NOTICE)
-        }
+        showVitroOffNotice(prefs)
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
         window.decorView.post { window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(0xFF0A0B0F.toInt())) }
