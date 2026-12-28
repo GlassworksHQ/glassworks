@@ -9,7 +9,6 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
-import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.IslandLoad
@@ -25,7 +24,6 @@ import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.ownIconColors
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
 private val T = Catalog("vitro")
@@ -113,26 +111,12 @@ private fun VitroView.iconColorDecision(
     around: List<CardConfig>,
     colors: Map<String, String>,
 ): WebFallback.Decision? {
-    var theme = viewTheme(view)
-    var outer = emptyMap<String, String>()
-    var parent: CardConfig? = null
-    for (card in around) {
-        val next = if (card.theme == null) theme else themes().card(theme, card.theme, outer)
-        if (next !== theme && outer.isNotEmpty()) outer = outer - next.localRules.keys
-        val built = card.asRefused() ?: card
-        val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
-            val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
-            ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
-        } else null
-        if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
-        theme = next
-        parent = card
+    var scope = IconColorScope(viewTheme(view))
+    val resolve = themes()::card
+    for ((index, card) in around.withIndex()) {
+        scope = scope.child(card, around.getOrNull(index - 1), resolve)
     }
-    if (theme.themeDeclared.isEmpty() && outer.isEmpty()) return null
-    // A literal in auto-entities options matters only when a row matches (matchedRowsReason).
-    return colors.entries.firstOrNull { HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, outer) == null }?.let {
-        WebFallback.Decision(T("vitro.fallback.iconColor"), it.value)
-    }
+    return scope.decision(colors)
 }
 
 /**

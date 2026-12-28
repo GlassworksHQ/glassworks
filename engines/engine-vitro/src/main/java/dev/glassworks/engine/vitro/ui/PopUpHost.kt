@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.compat.IslandScripts
 import dev.glassworks.engine.vitro.compat.NewerCards
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubblePopUps
+import dev.glassworks.engine.vitro.model.LovelaceResource
 import dev.glassworks.engine.vitro.model.ViewConfig
 
 /**
@@ -34,7 +35,10 @@ internal class PopUpHost(private val owner: VitroView) {
     /** The page's address becomes the one given. */
     var onAddress: ((String) -> Unit)? = null
 
-    private class Open(val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards, val config: BubblePopUp, val icons: List<IconWebCard>)
+    private class Open(
+        val view: Int, val hash: String, val sheet: BubblePopUpSheet, val cards: PopUpCards,
+        val config: BubblePopUp, val resources: List<LovelaceResource>, val icons: List<IconWebCard>,
+    )
 
     private var open: Open? = null
 
@@ -86,7 +90,7 @@ internal class PopUpHost(private val owner: VitroView) {
         val scripts = IslandScripts.of(owner.resourcesList)
         BubbleFallback.popUpReason(popUp, scripts, BubblePopUps.hashes(view))?.let { return it }
         NewerCards.popUpReason(popUp.content, owner.session?.haConfig?.invoke())?.let { return it }
-        // One that's open stays as it is.
+        // Keep an open pop-up's route until its config or resources change.
         val iconRoute = route(popUp, scripts)
         iconRoute.fallback?.let { return it.reason }
         bubblePopUpReason(owner.viewTheme(view), popUp)?.let { return it }
@@ -205,8 +209,9 @@ internal class PopUpHost(private val owner: VitroView) {
         }
     }
 
-    private fun route(popUp: BubblePopUp, scripts: IslandScripts): IconSetRoute =
-        open?.takeIf { it.config === popUp }?.let { IconSetRoute(null, it.icons) } ?: owner.iconSetPopUpRoute(popUp, scripts)
+    private fun route(popUp: BubblePopUp, scripts: IslandScripts, previous: Open? = open): IconSetRoute =
+        previous?.takeIf { it.config === popUp && it.resources === owner.resourcesList }
+            ?.let { IconSetRoute(null, it.icons) } ?: owner.iconSetPopUpRoute(popUp, scripts)
 
     /** What the cards of [popUp] and its own parts are drawn with. */
     private fun context(view: ViewConfig, popUp: BubblePopUp, iconWeb: List<IconWebCard> = emptyList()): VitroCardContext? {
@@ -252,7 +257,7 @@ internal class PopUpHost(private val owner: VitroView) {
     private fun put(view: ViewConfig, slides: Boolean, at: Int = owner.openSheet?.let(owner::indexOfChild) ?: -1, previous: Open? = null, then: (BubblePopUpSheet, PopUpCards) -> Unit) {
         val began = SystemClock.uptimeMillis()
         val popUp = asked?.second?.let { BubblePopUps.of(view)[it] } ?: return
-        val icons = previous?.takeIf { it.config === popUp }?.icons ?: route(popUp, IslandScripts.of(owner.resourcesList)).islands
+        val icons = route(popUp, IslandScripts.of(owner.resourcesList), previous).islands
         val ctx = context(view, popUp, icons) ?: return
         // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
         val built = owner.runGuarded("build") {
@@ -260,7 +265,7 @@ internal class PopUpHost(private val owner: VitroView) {
             val cards = PopUpCards.of(owner, popUp, ctx, look)
             lateinit var made: Open
             val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset }, look = look)
-            made = Open(view.index, popUp.hash, sheet, cards, popUp, icons)
+            made = Open(view.index, popUp.hash, sheet, cards, popUp, owner.resourcesList, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()
             owner.addView(sheet, at, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT).apply { marginStart = owner.sidebar.inset })

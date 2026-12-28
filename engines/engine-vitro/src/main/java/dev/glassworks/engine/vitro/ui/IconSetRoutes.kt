@@ -18,6 +18,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.ownIconColors
+import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.i18n.Catalog
 
@@ -130,6 +131,32 @@ internal fun VitroView.iconSetPopUpRoute(popUp: BubblePopUp, scripts: IslandScri
     return iconSetCardsRoute(popUp.content.map { it to "pop-up" }, scripts, urls)
 }
 
+/** The same inherited theme and card-mod cascade on opening and on later auto-entities matches. */
+internal class IconColorScope(private val theme: ResolvedTheme, private val vars: Map<String, String> = emptyMap()) {
+    fun child(
+        card: CardConfig,
+        parent: CardConfig?,
+        resolve: ((ResolvedTheme, String, Map<String, String>) -> ResolvedTheme)?,
+    ): IconColorScope {
+        val next = card.theme?.let { resolve?.invoke(theme, it, vars) } ?: theme
+        var outer = if (next !== theme && vars.isNotEmpty()) vars - next.localRules.keys else vars
+        val built = card.asRefused() ?: card
+        if (cardModReaches(built, parent?.type == "custom:mod-card")) {
+            val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
+            val mod = ThemeResolver.cardStyleForLayout(built.raw, next.styleVars(outer), next, style?.takeUnless { "{{" in it || "{%" in it })
+            if (mod != null && mod.declarations.isNotEmpty()) outer = outer + mod.declarations
+        }
+        return if (theme === next && outer === vars) this else IconColorScope(next, outer)
+    }
+
+    fun decision(colors: Map<String, String>): WebFallback.Decision? {
+        if (theme.themeDeclared.isEmpty() && vars.isEmpty()) return null
+        return colors.entries.firstOrNull {
+            HaStateColor.badgeThemeName(it.key) != null && HaStateColor.badgeColor(theme, it.key, vars) == null
+        }?.let { WebFallback.Decision(T("vitro.fallback.iconColor"), it.value) }
+    }
+}
+
 /**
  * Checks whether [inner] (an `auto-entities` generated inner card) matches a badge icon color whose effective value is
  * unsupported in [ctx]'s theme/card_mod scope (#4876), so the open view re-evaluates fallback via `matchedNeedFrontend`.
@@ -139,28 +166,14 @@ internal fun matchedIconColorReason(inner: CardConfig, ctx: VitroCardContext): S
         card.ownIconColors().isNotEmpty() || CardRouter.producedCards(card, perEntity = false).any { hasColors(it.value) }
     if (!hasColors(inner)) return null
     val scripts = IslandScripts.of(ctx.resources)
-    fun walk(card: CardConfig, outer: Map<String, String>, parent: CardConfig?): String? {
+    fun walk(card: CardConfig, scope: IconColorScope, parent: CardConfig?): String? {
         if (card.drawsNothing || card.inIsland(scripts)) return null
-        val built = card.asRefused() ?: card
-        val mod = if (cardModReaches(built, parent?.type == "custom:mod-card")) {
-            val style = ThemeResolver.cardModStyleString(built.raw.optJSONObject("card_mod"))
-            ThemeResolver.cardStyleForLayout(built.raw, ctx.theme.styleVars(outer), ctx.theme, style?.takeUnless { "{{" in it || "{%" in it })
-        } else null
-        val nextOuter = if (mod != null && mod.declarations.isNotEmpty()) outer + mod.declarations else outer
-        val colors = card.ownIconColors()
-        if (colors.isNotEmpty()) {
-            val hasTheme = card.theme != null || ctx.theme.themeDeclared.isNotEmpty() || nextOuter.isNotEmpty()
-            if (hasTheme && colors.keys.any { k ->
-                    HaStateColor.badgeThemeName(k) != null && (card.theme != null || HaStateColor.badgeColor(ctx.theme, k, nextOuter) == null)
-                }
-            ) {
-                return T("vitro.fallback.iconColor")
-            }
-        }
+        val next = scope.child(card, parent, ctx.scope.build.cardTheme)
+        next.decision(card.ownIconColors())?.let { return it.reason }
         for (child in CardRouter.producedCards(card, perEntity = false)) {
-            walk(child.value, nextOuter, card)?.let { return it }
+            walk(child.value, next, card)?.let { return it }
         }
         return null
     }
-    return walk(inner, ctx.cardVars, null)
+    return walk(inner, IconColorScope(ctx.theme, ctx.cardVars), null)
 }
