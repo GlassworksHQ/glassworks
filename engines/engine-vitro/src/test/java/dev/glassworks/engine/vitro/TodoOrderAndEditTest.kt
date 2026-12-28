@@ -333,6 +333,29 @@ class TodoOrderAndEditTest {
     }
 
     @Test
+    fun addKeepsTheEnteredSpacesAndClearsTheField() {
+        val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
+        val input = descendants(card).filterIsInstance<android.widget.EditText>().first()
+        val add = descendants(card).first { it.contentDescription == HaText.ui("ui.panel.lovelace.cards.todo-list.add_item") }
+        for (name in listOf("", "   ", " Milk ")) {
+            wsCalls.clear()
+            input.setText(name)
+            if (name == " Milk ") input.onEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_DONE) else add.performClick()
+            idle()
+            assertEquals("", input.text.toString())
+            val calls = wsCalls.filter { it.optString("service") == "add_item" }
+            if (name.isEmpty()) {
+                assertTrue(calls.isEmpty())
+                continue
+            }
+            assertEquals("todo", calls.single().getString("domain"))
+            val data = calls.single().getJSONObject("service_data")
+            assertEquals("todo.chores", data.getString("entity_id"))
+            assertEquals(name, data.getString("item"))
+        }
+    }
+
+    @Test
     fun aPastedLineBreakIsntAddedWithAnItem() {
         val (_, card) = attachCard("""{"type":"todo-list","entity":"todo.chores"}""")
         val input = descendants(card).filterIsInstance<android.widget.EditText>().first()
