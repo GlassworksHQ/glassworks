@@ -486,6 +486,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     private var activeTouch = false
     private var pendingFontRebuild = false
     private var rebuildingForFonts = false
+    internal var fontRebuilds = 0
+        private set
     private var scrollRestore: MoreInfoScrollRestore? = null
     private val fontRebuildTask = Runnable { runFontRebuild() }
 
@@ -641,6 +643,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
             return
         }
         guarded("build") {
+            fontRebuilds++
             header.refreshFonts()
             // Live camera streams/Talk and open History/Activity views refresh text in place without re-fetching or restarting streams.
             if (child == null && (showingHistory || historyView != null || logbookView != null || id.startsWith("camera."))) {

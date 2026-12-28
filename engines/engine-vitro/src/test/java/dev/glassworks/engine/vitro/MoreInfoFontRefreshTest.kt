@@ -157,7 +157,7 @@ class MoreInfoFontRefreshTest {
                 EntityState(
                     "vacuum.bot",
                     "docked",
-                    mapOf("friendly_name" to "Bot", "supported_features" to (1 shl 15)), // CLEAN_AREA
+                    mapOf("friendly_name" to "Bot", "supported_features" to (16384 or 8192 or 4096)), // CLEAN_AREA | START | STATE
                 ),
             )
         }
@@ -167,8 +167,15 @@ class MoreInfoFontRefreshTest {
             callWs = { msg, done ->
                 if (msg.optString("type") == "config/entity_registry/get") {
                     registryCalls++
-                    val mapping = JSONObject().put("1", "kitchen").put("2", "hall")
-                    done(true, JSONObject().put("options", JSONObject().put("vacuum", JSONObject().put("area_mapping", mapping))), null)
+                    val mapping = JSONObject()
+                        .put("kitchen", JSONArray().put("seg-kitchen"))
+                        .put("hall", JSONArray().put("seg-hall"))
+                    done(
+                        true,
+                        JSONObject().put("entity_id", "vacuum.bot")
+                            .put("options", JSONObject().put("vacuum", JSONObject().put("area_mapping", mapping))),
+                        null,
+                    )
                 } else {
                     done(false, null, null)
                 }
@@ -177,15 +184,14 @@ class MoreInfoFontRefreshTest {
         val sheet = MoreInfoSheet(testContext(activity, store = store, session = session)) {}
         activity.setContentView(sheet)
         sheet.show("vacuum.bot")
-        val byArea = all(sheet).first { it is TextView && it.text.toString() == HaText.ui("ui.dialogs.more_info_control.vacuum.clean_area") }.parent as View
-        (byArea.parent as View).performClick()
+        all(sheet).last { it.isClickable && all(it).filterIsInstance<TextView>().any { tv -> tv.text.toString() == "By area" } }.performClick()
         shadowOf(Looper.getMainLooper()).idle()
 
         val viewBefore = all(sheet).filterIsInstance<VacuumCleanAreasView>().single()
         assertEquals(1, registryCalls)
         // Pick Hall first, then Kitchen.
-        all(viewBefore).first { it.isClickable && all(it).filterIsInstance<TextView>().any { tv -> tv.text.toString() == "Hall" } }.performClick()
-        all(viewBefore).first { it.isClickable && all(it).filterIsInstance<TextView>().any { tv -> tv.text.toString() == "Kitchen" } }.performClick()
+        all(viewBefore).single { it.contentDescription?.toString() == "Hall" }.performClick()
+        all(viewBefore).single { it.contentDescription?.toString() == "Kitchen" }.performClick()
         assertEquals(listOf("hall", "kitchen"), viewBefore.pickedAreas())
 
         sheet.rebuildForFonts()
@@ -240,22 +246,30 @@ class MoreInfoFontRefreshTest {
         val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
         activity.setContentView(sheet)
         sheet.show("light.desk")
+        layoutSheet(sheet)
+        shadowOf(Looper.getMainLooper()).idle()
         val stateBefore = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
+        // Touch inside the dialog panel (not the dismiss scrim).
+        val px = sheet.surface.left + sheet.surface.width / 2f
+        val py = sheet.surface.top + sheet.surface.height / 2f
 
         val now = SystemClock.uptimeMillis()
-        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 50f, 50f, 0)
+        val down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, px, py, 0)
         sheet.dispatchTouchEvent(down)
         down.recycle()
 
         sheet.rebuildForFonts()
         flushBatch()
-        assertSame("no rebuild while finger is held", stateBefore, all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" })
+        assertEquals("no rebuild while finger is held", 0, sheet.fontRebuilds)
+        assertSame("view unchanged while finger is held", stateBefore, all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" })
 
-        val up = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, 50f, 50f, 0)
+        val up = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, px, py, 0)
         sheet.dispatchTouchEvent(up)
         up.recycle()
         flushBatch()
 
+        assertTrue("sheet stayed open", !sheet.isDismissed)
+        assertEquals("rebuilt exactly once after release", 1, sheet.fontRebuilds)
         val stateAfter = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
         assertNotSame("rebuilt once finger lifted", stateBefore, stateAfter)
     }
@@ -363,15 +377,18 @@ class MoreInfoFontRefreshTest {
         val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
         activity.setContentView(sheet)
         sheet.show("light.desk")
+        shadowOf(Looper.getMainLooper()).idle()
         val before = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
 
         // Four rapid subset arrivals 10 ms apart must not rebuild until 50 ms after the last one.
-        repeat(4) {
+        repeat(4) { i ->
             sheet.rebuildForFonts()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10L))
-            assertSame("no intermediate rebuild during burst", before, all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" })
+            assertEquals("no intermediate rebuild during burst (iter=$i)", 0, sheet.fontRebuilds)
+            assertSame("view unchanged during burst (iter=$i)", before, all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" })
         }
         flushBatch()
+        assertEquals("rebuilt exactly once after burst settled", 1, sheet.fontRebuilds)
         val after = all(sheet).filterIsInstance<TextView>().first { it.text.toString() == "On" }
         assertNotSame("rebuilt once after burst settled", before, after)
     }

@@ -1669,7 +1669,7 @@ class WebFontsTest {
     /** #2642: a variable font without a CSS font-weight descriptor clamps to its own fvar wght axis and synthesizes bold above max. */
     @Test
     fun variableFontWhoseWghtAxisStopsBelow600SynthesizesBoldAt700() {
-        val raw = File(fonts, "inter-variable.ttf").readBytes()
+        val raw = File(RepoFiles.root, "core/src/main/res/font/inter.ttf").readBytes()
         val buf = ByteBuffer.wrap(raw)
         val count = buf.getShort(4).toInt() and 0xFFFF
         var patched = false
