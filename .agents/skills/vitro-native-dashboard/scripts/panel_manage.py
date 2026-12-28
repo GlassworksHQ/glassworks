@@ -23,9 +23,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+HERE = os.path.dirname(os.path.abspath(__file__))
 COMMIT_RE = re.compile(r"^[0-9a-f]{7,40}$")
 COMPAT_CACHE = os.path.join(os.path.expanduser("~"), ".cache", "glassworks-vitro-compat")
-BUNDLED_AUDITOR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "audit_vitro_dashboard.py")
+BUNDLED_AUDITOR = os.path.join(HERE, "audit_vitro_dashboard.py")
 RAW_BASE = "https://raw.githubusercontent.com/GlassworksHQ/glassworks"
 
 # The three static JSON data manifests that `audit_vitro_dashboard.py` loads. Never download executable code.

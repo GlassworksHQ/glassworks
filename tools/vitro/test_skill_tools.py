@@ -251,6 +251,18 @@ class PanelManageTest(unittest.TestCase):
                 self.assertEqual(0, panel_manage.run_local_auditor(str(good_dash), compat_dir=compat_dir))
                 self.assertEqual(1, panel_manage.run_local_auditor(str(bad_dash), compat_dir=compat_dir))
 
+            # cmd_audit works inside a checkout (no --commit / --panel) and exits cleanly outside a checkout.
+            with self.assertRaises(SystemExit) as ok_ctx, mock.patch("sys.stdout", io.StringIO()), mock.patch("sys.stderr", io.StringIO()):
+                panel_manage.main(["audit", str(good_dash)])
+            self.assertEqual(0, ok_ctx.exception.code)
+
+            with mock.patch.object(panel_manage, "_local_repo_compat_exists", return_value=False), \
+                 mock.patch("sys.stderr", io.StringIO()), \
+                 self.assertRaises(SystemExit) as ext_ctx:
+                panel_manage.main(["audit", str(good_dash)])
+            self.assertNotEqual(0, ext_ctx.exception.code)
+            self.assertIn("outside a checkout", str(ext_ctx.exception.code))
+
 
 class HaSnapshotTest(unittest.TestCase):
     def test_rest_and_mcp_sse_scrub_nested_secrets_state_urls_and_pii(self):
@@ -299,9 +311,23 @@ class HaSnapshotTest(unittest.TestCase):
                 "attributes": {
                     "friendly_name": "Phone Geocoded Location",
                     "Location": [37.1234, -122.5678],
+                    "Name": "742 Evergreen Terrace",
+                    "Postal Code": "62704",
+                    "Locality": "Springfield",
+                    "Areas Of Interest": ["HomePark"],
                     "host": "de:ad:be:ef:11:22",
-                    "note": "Bearer topsecret_bearer_999 WIFI:T:WPA;S:Net;P:wifiPass123;; mqtt://usr:p@ss@broker.local/topic",
+                    "note": "Bearer topsecret_bearer_999 WIFI:T:WPA;S:My Home;P:wifiPass123;; WIFI:P:pw\\;tail;T:WPA;S:Guest Net;; mqtt://usr:p@ss@broker.local/topic",
                     "code_format": "number",
+                },
+            },
+            {
+                "entity_id": "alarm_control_panel.home",
+                "state": "disarmed",
+                "attributes": {
+                    "friendly_name": "Home Alarm",
+                    "code_format": "number",
+                    "note": "Bearer topsecret_bearer_999 WIFI:T:WPA;S:My Home;P:wifiPass123;; WIFI:P:pw\\;tail;T:WPA;S:Guest Net;; mqtt://usr:p@ss@broker.local/topic",
+                    "host": "de:ad:be:ef:11:22",
                 },
             },
         ]
@@ -370,13 +396,19 @@ class HaSnapshotTest(unittest.TestCase):
             self.assertNotIn("PrivateHomeWiFi5G", raw_text)
             self.assertNotIn("HiddenCorpNet", raw_text)
             self.assertNotIn("742 Evergreen Terrace", raw_text)
+            self.assertNotIn("62704", raw_text)
+            self.assertNotIn("Springfield", raw_text)
+            self.assertNotIn("HomePark", raw_text)
             self.assertNotIn("37.1234", raw_text)
             self.assertNotIn("de:ad:be:ef:11:22", raw_text)
             self.assertNotIn("topsecret_bearer_999", raw_text)
+            self.assertNotIn("My Home", raw_text)
+            self.assertNotIn("Guest Net", raw_text)
             self.assertNotIn("wifiPass123", raw_text)
+            self.assertNotIn("tail", raw_text)
             self.assertNotIn("p@ss", raw_text)
             parsed_out = {e["entity_id"]: e for e in json.loads(raw_text)}
-            self.assertEqual("number", parsed_out["sensor.phone_geocoded_location"]["attributes"].get("code_format"))
+            self.assertEqual("number", parsed_out["alarm_control_panel.home"]["attributes"].get("code_format"))
             self.assertEqual(0o600, stat.S_IMODE(out_rest.stat().st_mode))
             self.assertIn("light.living", summary.read_text())
 
@@ -484,6 +516,14 @@ class VitroSimStandaloneTest(unittest.TestCase):
             self.assertEqual(["sensor.temp_extra"], reset_removed)
             terrace_diff = next(c["diff"] for c in reset_changes if c["entity_id"] == "light.terrace")
             self.assertEqual({"a": ["brightness"]}, terrace_diff.get("-"))
+
+            # Outside a checkout, _run_auditor fails closed (exit code != 0 and != 2).
+            with mock.patch.object(vitro_sim, "HERE", "/nonexistent/outside/checkout"), \
+                 mock.patch.dict(os.environ, {}, clear=False), \
+                 mock.patch("sys.stderr", io.StringIO()):
+                os.environ.pop("GLASSWORKS_VITRO_COMPAT_DIR", None)
+                rc = vitro_sim._run_auditor("unused.yaml")
+                self.assertNotIn(rc, (0, 2))
         finally:
             srv.shutdown()
             srv.server_close()

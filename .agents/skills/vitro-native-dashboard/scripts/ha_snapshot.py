@@ -26,6 +26,7 @@ SECRET_ATTR_RE = re.compile(
     re.IGNORECASE,
 )
 SAFE_ATTR_NAMES = frozenset({"code_format", "code_arm_required", "color_mode", "supported_color_modes"})
+GEOCODED_ALLOWLIST = frozenset({"friendly_name", "icon", "device_class", "unit_of_measurement"})
 SECRET_STATE_ENTITY_RE = re.compile(
     r"(?:^|[._\s-])(ssid|bssid|mac(?:_?address)?|password|passwd|secret|token|api_?key|private_?key|passcode|pin_?code|webhook|wifi_?name|wi_?fi_?connection|geocoded_?location|(?:public|external|internal|ip)_?address)(?:$|[._\s-])",
     re.IGNORECASE,
@@ -37,7 +38,6 @@ QUERY_SECRET_RE = re.compile(
 URL_USERINFO_RE = re.compile(r"([a-z][a-z0-9+.-]*://)[^\s/]+@", re.IGNORECASE)
 JWT_RE = re.compile(r"eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}")
 BEARER_RE = re.compile(r"\b(Bearer\s+)[A-Za-z0-9._~+/=-]{6,}", re.IGNORECASE)
-WIFI_QR_RE = re.compile(r"(WIFI:[^\s]*?;P:)[^;]*", re.IGNORECASE)
 MAC_ADDR_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
 CORE_DOMAINS = (
     "light", "switch", "climate", "media_player", "cover", "fan", "lock",
@@ -70,13 +70,49 @@ def _http_opener():
 _OPENER = _http_opener()
 
 
+def _scrub_wifi_qrs(text):
+    """Linear-time parser that redacts SSID (S:) and password (P:) fields in WIFI: QR payloads."""
+    out = []
+    i = 0
+    low = text.lower()
+    n = len(text)
+    while i < n:
+        pos = low.find("wifi:", i)
+        if pos < 0:
+            out.append(text[i:])
+            break
+        out.append(text[i:pos + 5])
+        j = pos + 5
+        while j < n and text[j] not in "\r\n":
+            if text[j] == ";":
+                out.append(";")
+                j += 1
+                break
+            start = j
+            while j < n and text[j] not in ";\r\n":
+                if text[j] == "\\" and j + 1 < n:
+                    j += 2
+                else:
+                    j += 1
+            field = text[start:j]
+            if len(field) >= 2 and field[1] == ":" and field[0] in "SsPp":
+                out.append(field[:2] + "REDACTED")
+            else:
+                out.append(field)
+            if j < n and text[j] == ";":
+                out.append(";")
+                j += 1
+        i = j
+    return "".join(out)
+
+
 def scrub_text(text):
     """Scrub query tokens, URL userinfo credentials, Bearer tokens, Wi-Fi QR strings, MACs, and JWTs."""
     s = QUERY_SECRET_RE.sub(r"\1REDACTED", text)
     s = URL_USERINFO_RE.sub(r"\1REDACTED@", s)
     s = JWT_RE.sub("REDACTED_JWT", s)
     s = BEARER_RE.sub(r"\1REDACTED", s)
-    s = WIFI_QR_RE.sub(r"\1REDACTED", s)
+    s = _scrub_wifi_qrs(s)
     s = MAC_ADDR_RE.sub("REDACTED_MAC", s)
     return s
 
@@ -125,10 +161,15 @@ def sanitize_states(raw_states):
             clean_state = "REDACTED"
         else:
             clean_state = scrub_text(raw_state)
+        if "geocoded_location" in eid.lower():
+            filtered = {k: v for k, v in attrs.items() if str(k).lower() in GEOCODED_ALLOWLIST}
+            clean_attrs = sanitize_value(filtered)
+        else:
+            clean_attrs = sanitize_value(attrs)
         out.append({
             "entity_id": eid,
             "state": clean_state,
-            "attributes": sanitize_value(attrs),
+            "attributes": clean_attrs,
         })
     out.sort(key=lambda x: x["entity_id"])
     return out

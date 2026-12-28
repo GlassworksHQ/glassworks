@@ -534,7 +534,10 @@ class StandaloneHandler(BaseHTTPRequestHandler):
             self.send_header("Vary", "Origin")
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except (BrokenPipeError, ConnectionResetError):
+                self.close_connection = True
 
     def _json(self, obj, code=200):
         self._send(code, json.dumps(obj).encode("utf-8"), "application/json")
@@ -791,7 +794,7 @@ def _run_auditor(dashboard_path):
                 "(run panel_manage.py audit --panel <url> or --commit <sha> to fetch compat manifests first)",
                 file=sys.stderr,
             )
-            return 2
+            return 3
     old_argv = list(sys.argv)
     try:
         sys.argv = [AUDITOR, dashboard_path]
