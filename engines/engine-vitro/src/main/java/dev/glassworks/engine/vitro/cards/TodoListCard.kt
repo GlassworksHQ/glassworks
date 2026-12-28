@@ -159,6 +159,7 @@ class TodoListCardView(ctx: VitroCardContext, private val config: CardConfig) : 
             val size = ctx.pageCssPx(PageSize.M)
             setTextSize(TypedValue.COMPLEX_UNIT_DIP, size)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+            includeFontPadding = false
             setLineSpacing((1.2f * textSize).roundToInt() - paint.getFontMetricsInt(null).toFloat(), 1f)
             setTextColor(ctx.theme.primaryTextColor)
             setHintTextColor(ctx.theme.secondaryTextColor)

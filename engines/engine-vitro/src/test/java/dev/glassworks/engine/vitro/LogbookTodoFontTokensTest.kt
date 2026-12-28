@@ -311,6 +311,10 @@ class LogbookTodoFontTokensTest {
                 assertEquals("$release $vars value", body * ctx.dp, input.textSize, 0.05f)
                 assertEquals("$release $vars line", (body * 1.2f * ctx.dp).roundToInt(), input.lineHeight)
                 assertEquals("$release $vars field", (56 * ctx.dp).roundToInt(), input.height)
+                assertEquals("$release $vars extra vertical padding", false, input.includeFontPadding)
+                if (release == "2026.12.0") {
+                    assertTextPx(texts(card), HaText.ui("ui.panel.lovelace.cards.todo-list.unchecked_items"), body * ctx.dp)
+                }
             }
         }
     }
