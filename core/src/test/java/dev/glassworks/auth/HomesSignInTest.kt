@@ -1514,12 +1514,22 @@ class HomesSignInTest {
         assertTrue(failed.await(10, TimeUnit.SECONDS))
         assertFalse("${x.asked}", x.asked.any { "code=" in it })
         assertNull(homes.signIn(a))
+        val bindings = shadowOf(approved.active!!)
+        assertEquals(0, bindings.boundSocketCount())
         net = approved
+        // Once the code exchange succeeds, loading the dashboard can bind a second socket.
+        x.slow = "/auth/token"
         back()
         posted.poll(10, TimeUnit.SECONDS)!!()
+        try {
+            assertTrue("code reached the server", x.waiting.await(10, TimeUnit.SECONDS))
+            assertEquals(1, bindings.boundSocketCount())
+        } finally {
+            x.go.countDown()
+        }
         until("signed in") { homes.signIn(a) != null }
         finished("panel-signin")
-        assertEquals(1, shadowOf(approved.active!!).boundSocketCount())
+        assertEquals(1, x.asked.count { "code=" in it })
         assertEquals("and that's the home's network", listOf("home"), homes.get(a)!!.networks)
         assertEquals(home.which, homes.get(a)!!.sure)
     }
