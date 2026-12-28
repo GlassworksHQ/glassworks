@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} Le mot d’activation ne fonctionnera pas tant que le panneau ne disposera pas du modèle. {retry}",
   "assist.mute": "Couper le micro",
   "assist.muteDetail": "La détection du mot d’activation s’arrête",
-  "assist.muted": "Microphone désactivé",
   "assist.noAnswer": "Home Assistant n’a pas répondu",
   "assist.noSelection": "Aucun",
   "assist.noWakeWord": "Aucun mot d’activation : démarre Assist depuis Home Assistant",

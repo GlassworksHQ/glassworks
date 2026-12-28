@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} La parola di attivazione non funzionerà finché il modello non sarà disponibile sul pannello. {retry}",
   "assist.mute": "Silenzia il microfono",
   "assist.muteDetail": "Il pannello smette di ascoltare la parola di attivazione",
-  "assist.muted": "Microfono disattivato",
   "assist.noAnswer": "Home Assistant non ha risposto",
   "assist.noSelection": "Nessuna selezione",
   "assist.noWakeWord": "Nessuna parola di attivazione: avvia Assist da Home Assistant",

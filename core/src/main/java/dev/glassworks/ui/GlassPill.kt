@@ -12,6 +12,7 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.GradientDrawable
 import kotlin.math.max
 
 /**
@@ -94,6 +95,13 @@ class GlassPill(private val dp: Float) {
     }
 
     companion object {
+        /** Opaque glass and a single physical pixel of ink, without the timer's wash or progress rim. */
+        fun quiet(look: OverlayLook, radius: Float) = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(look.glass)
+            setStroke(1, OverlayLook.withAlpha(look.glassInk, .22f))
+        }
+
         fun compact(width: Int, height: Int, dp: Float): Boolean {
             val minSide = minOf(width, height)
             return minSide > 0 && (minSide <= (340f * dp).toInt() || (width <= 520 && height <= 520))
