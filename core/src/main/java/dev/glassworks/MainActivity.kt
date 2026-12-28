@@ -1692,7 +1692,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
         if (setupPreview) return // the preview never changes state
         if (a != WifiStep.Action.NOT_NOW && a != WifiStep.Action.STOP && wifiSetupLocked()) return showSettings()
         when (a) {
-            WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen")
+            WifiStep.Action.ALLOW -> ImprovController.authorize("button on the setup screen", byUser = true)
             WifiStep.Action.NOT_NOW -> ImprovController.refuse("dismissed on panel")
             WifiStep.Action.STOP -> ImprovController.refuse("stopped on panel")
             WifiStep.Action.START, WifiStep.Action.RETRY -> ImprovController.startFromSetup()

@@ -329,6 +329,7 @@ object ImprovController {
         if (s.state == ImprovState.PROVISIONING && !installerJoining) wifi.cancel()
         s.stop()
         session = null
+        asked = false
         ble?.stop()
         unwatchNetwork()
         main.removeCallbacks(tick)
@@ -341,8 +342,9 @@ object ImprovController {
         notifyHost()
     }
 
-    fun authorize(source: String) {
+    fun authorize(source: String, byUser: Boolean = false) {
         val s = session ?: return
+        if (byUser) asked = true
         Log.i(TAG, "authorized by $source")
         failure = null
         failureRestored = null
@@ -756,7 +758,7 @@ object ImprovController {
                 label = T("provisioning.improv.label"),
                 title = T("provisioning.improv.ask.title"),
                 body = if (auto) T("provisioning.improv.ask.body_offline") else T("provisioning.improv.ask.body"),
-                primary = T("provisioning.improv.allow") to { authorize("button") },
+                primary = T("provisioning.improv.allow") to { authorize("button", byUser = true) },
                 secondary = T("provisioning.improv.not_now") to { stop("dismissed on panel") },
             )
             ImprovState.AUTHORIZED -> {
