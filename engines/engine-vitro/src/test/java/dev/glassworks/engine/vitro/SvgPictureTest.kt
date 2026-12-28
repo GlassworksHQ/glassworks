@@ -120,6 +120,7 @@ class SvgPictureTest {
         assertEquals("a script", SvgPicture.unsupported("""$svg<rect onclick="go()"/></svg>"""))
         assertEquals("an external reference", SvgPicture.unsupported("""$svg<use href="https://example.com/a.svg#x"/></svg>"""))
         assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill="url(other.svg#g)"/></svg>"""))
+        assertEquals("an external reference", SvgPicture.unsupported("""$svg<rect fill="UrL(other.svg#g)"/></svg>"""))
         assertEquals("letter or word spacing", SvgPicture.unsupported("""$svg<text letter-spacing="2">Hi</text></svg>"""))
         assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$svg<style>g.bars rect { fill: grey; }</style></svg>"""))
         assertEquals("a style rule on an element type with a class or state (`g.bars rect`)", SvgPicture.unsupported("""$svg<style>rect:first-child { fill: red; }</style></svg>"""))
