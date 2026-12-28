@@ -150,6 +150,8 @@ class LiveCameraFeedTest {
     /** The kinds whose factory was asked to get ready, in order. */
     private val prewarmed = ArrayList<CameraStreamKind>()
     private val prewarmThreads = ArrayList<Thread>()
+    private var preparing = false
+    private val prepared = mutableListOf<() -> Unit>()
 
     @Before
     fun setUp() = CameraVideoBudget.reset()
@@ -173,6 +175,12 @@ class LiveCameraFeedTest {
                         made += it
                         peakVideo = maxOf(peakVideo, made.count { m -> !m.closed && m.kind != MJPEG })
                     }
+                }
+
+                override fun whenPreparing(ready: () -> Unit): (() -> Unit)? {
+                    if (it != WEB_RTC || !preparing) return null
+                    prepared += ready
+                    return { prepared.remove(ready) }
                 }
 
                 override fun prewarm() {
@@ -1518,6 +1526,99 @@ class LiveCameraFeedTest {
         ms(LiveCameraFeed.ALONE_TIMEOUT_MS)
         assertEquals(listOf(WEB_RTC), f.runningKinds)
         assertEquals(WEB_RTC, f.shownKind)
+    }
+
+    @Test fun aCachedWebRtcCameraPrewarmsAgainWhenItsViewIsBuilt() {
+        val ctx = context(store())
+        feed(ctx)
+        idle()
+        prewarmed.clear()
+        feed(ctx)
+        assertEquals(listOf(WEB_RTC), prewarmed)
+        assertEquals(1, wsCalls.size)
+    }
+
+    @Test fun aStalledFactoryGivesItsDecoderToHlsAndReturnsWithoutACameraFailure() {
+        preparing = true
+        CameraVideoBudget.max = 1
+        val ctx = context(store())
+        val f = feed(ctx)
+        f.start()
+        idle()
+        val original = live(WEB_RTC)
+        ms(499)
+        assertEquals(listOf(WEB_RTC), running())
+        ms(1)
+        assertEquals(listOf(HLS), running())
+        assertTrue(original.closed)
+        live(HLS).frame()
+        ms(LiveCameraFeed.ALONE_TIMEOUT_MS)
+        assertEquals(HLS, f.shownKind)
+        preparing = false
+        prepared.single().invoke()
+        idle()
+        assertEquals(listOf(WEB_RTC), running())
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(WEB_RTC, f.shownKind)
+        assertEquals(1, peakVideo)
+    }
+
+    @Test fun aSlowFactoryUsesMjpegWithoutHlsAndBridgesUntilWebRtcDraws() {
+        preparing = true
+        capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
+        val f = feed(context(store()))
+        f.start()
+        ms(500)
+        assertEquals(listOf(MJPEG), running())
+        live(MJPEG).frame()
+        idle()
+        preparing = false
+        prepared.single().invoke()
+        idle()
+        assertEquals(listOf(MJPEG, WEB_RTC), running())
+        assertEquals(MJPEG, f.shownKind)
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(listOf(WEB_RTC), running())
+    }
+
+    @Test fun readinessBeforeTheDeadlineKeepsTheOriginalConnectionAndNormalHlsDelay() {
+        preparing = true
+        val f = feed(context(store()))
+        f.start()
+        ms(499)
+        val original = live(WEB_RTC)
+        preparing = false
+        prepared.single().invoke()
+        ms(1)
+        assertEquals(listOf(WEB_RTC), running())
+        assertFalse(original.closed)
+        ms(LiveCameraFeed.EXTRA_DELAY_MS - 500)
+        assertEquals(listOf(WEB_RTC, HLS), running())
+    }
+
+    @Test fun hidingOrStoppingCancelsTheWatchEvenAfterTheFallbackOpens() {
+        closesWhenHiddenFor += WEB_RTC
+        preparing = true
+        val f = feed(context(store()))
+        f.start()
+        idle()
+        val late = prepared.single()
+        f.setActive(false)
+        assertTrue(prepared.isEmpty())
+        late()
+        ms(500)
+        assertTrue(running().isEmpty())
+        f.setActive(true)
+        ms(500)
+        assertEquals(listOf(HLS), running())
+        val again = prepared.single()
+        f.stop()
+        assertTrue(prepared.isEmpty())
+        again()
+        idle()
+        assertTrue(running().isEmpty())
     }
 
     // ---- The first frame's levers (#799 C4)

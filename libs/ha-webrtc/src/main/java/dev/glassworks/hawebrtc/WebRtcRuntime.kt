@@ -90,25 +90,7 @@ internal object WebRtcRuntime {
         val eglBase = EglBase.create()
         var adm: JavaAudioDeviceModule? = null
         try {
-            // A camera's sound plays as media. Only an explicit talk request attaches an audio sender.
-            adm = JavaAudioDeviceModule.builder(appContext)
-                .setSamplesReadyCallback { samples ->
-                    if (samples.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) {
-                        recorder.get()?.meter?.samples(samples.data, samples.sampleRate, samples.channelCount)
-                    }
-                }
-                .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
-                    override fun onWebRtcAudioRecordInitError(error: String) = recordingError()
-                    override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode, error: String) = recordingError()
-                    override fun onWebRtcAudioRecordError(error: String) = recordingError()
-                })
-                .setUseHardwareAcousticEchoCanceler(false)
-                .setUseHardwareNoiseSuppressor(false)
-                .setAudioAttributes(
-                    AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
-                )
-                .createAudioDeviceModule()
+            adm = cameraAudio(appContext)
             val made = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
                 .setVideoDecoderFactory(CachedVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext)))
@@ -120,6 +102,28 @@ internal object WebRtcRuntime {
             runCatching { eglBase.release() }
             throw e
         }
+    }
+
+    internal fun cameraAudio(appContext: Context): JavaAudioDeviceModule {
+        // A camera's sound plays as media. Only an explicit talk request attaches an audio sender.
+        return JavaAudioDeviceModule.builder(appContext)
+            .setSamplesReadyCallback { samples ->
+                if (samples.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                    recorder.get()?.meter?.samples(samples.data, samples.sampleRate, samples.channelCount)
+                }
+            }
+            .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+                override fun onWebRtcAudioRecordInitError(error: String) = recordingError()
+                override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode, error: String) = recordingError()
+                override fun onWebRtcAudioRecordError(error: String) = recordingError()
+            })
+            .setUseHardwareAcousticEchoCanceler(false)
+            .setUseHardwareNoiseSuppressor(false)
+            .setAudioAttributes(
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
+            )
+            .createAudioDeviceModule()
     }
 
     /** The device module is shared. Only one player may take the microphone, even with several cameras visible. */
