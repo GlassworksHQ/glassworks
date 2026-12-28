@@ -859,6 +859,7 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
      * started with (#198), so a new origin restarts the app; otherwise the page loads it now.
      */
     private fun onTestDashboard() {
+        if (glassworks.screen.testDashboard != null) ImprovController.testDashboardStarted()
         if (page == null || isFinishing || isDestroyed) return
         if (runtime.engine.lockedDown && !engineHasAddress) {
             restartProcess()
