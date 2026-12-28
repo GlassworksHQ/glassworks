@@ -845,13 +845,19 @@ class VitroClarity internal constructor(
         // late up and those frames, a while.
         val done = now() + TAP_FINISH_MS
         while (onMain { taps.unfinished } && now() < done) sleep(50.0)
-        val (n, values) = onMain { taps.count to taps.times() }
-        val all = values.sorted()
+        val (n, records) = onMain { taps.count to taps.records() }
+        val all = records.map { it.ms }.sorted()
+        val byTap = JSONArray().apply {
+            for (rec in records) {
+                put(JSONObject().put("n", rec.index).put("at_ms", rec.atMs).put("ms", rec.ms.roundToInt())
+                    .put("down_ms", rec.downMs).put("up_ms", rec.upMs))
+            }
+        }
         // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
         // the run's tap is then not measured (inp_ms null), never faster than it was.
         val incomplete = n - all.size
         line(JSONObject().put("t", "input").put("stage", v.tier).put("method", METHOD_TAPS).put("taps", n)
-            .put("values", JSONArray(all.map { it.roundToInt() })).put("incomplete", incomplete)
+            .put("values", JSONArray(all.map { it.roundToInt() })).put("by_tap", byTap).put("incomplete", incomplete)
             .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL))
     }
 

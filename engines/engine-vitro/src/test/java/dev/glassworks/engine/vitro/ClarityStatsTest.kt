@@ -238,6 +238,80 @@ class ClarityStatsTest {
     }
 
     @Test
+    fun tapRecordsPreserveChronologicalIndexAndTimestamp() {
+        val taps = dev.glassworks.engine.vitro.clarity.Taps()
+        taps.start()
+        // Tap 1: slow (200 ms on up)
+        val t1 = taps.down(1000.25)!!
+        taps.downDone(t1, 1020.25)
+        taps.upDone(taps.up(1050.0)!!, 1249.4)
+        // Tap 2: cancelled (excluded, but tap 3 still keeps index 3)
+        val t2 = taps.down(2000.0)!!
+        taps.downDone(t2, 2015.0)
+        taps.cancel()
+        // Tap 3: fast (40 ms on down)
+        val t3 = taps.down(3000.74)!!
+        taps.downDone(t3, 3040.74)
+        taps.upDone(taps.up(3080.0)!!, 3095.0)
+        taps.stop()
+
+        val recs = taps.records()
+        assertEquals(2, recs.size)
+        assertEquals(1, recs[0].index)
+        assertEquals(1000.3, recs[0].atMs, 0.01)
+        assertEquals(200.0, recs[0].ms, 0.01)
+        assertEquals(20.0, recs[0].downMs, 0.01)
+        assertEquals(199.4, recs[0].upMs, 0.01)
+        assertEquals(3, recs[1].index)
+        assertEquals(3000.7, recs[1].atMs, 0.01)
+        assertEquals(40.0, recs[1].ms, 0.01)
+        assertEquals(40.0, recs[1].downMs, 0.01)
+        assertEquals(15.0, recs[1].upMs, 0.01)
+        assertEquals(listOf(200.0, 40.0), taps.times())
+    }
+
+    @Test
+    fun inputLineWithMaxTapsSplitsUnderLogcatLimitAndRoundTrips() {
+        // perfrun.py MAX_TAPS = 50: VitroClarity.line() passes every payload through ClarityStats.consoleLines,
+        // so even a 50-tap by_tap payload splits into <= 1023-byte GWPERF+ chunks instead of being cut off.
+        val taps = dev.glassworks.engine.vitro.clarity.Taps()
+        taps.start()
+        for (i in 0 until 50) {
+            val downAt = 120_000.0 + i * 1500.0
+            val t = taps.down(downAt)!!
+            taps.downDone(t, downAt + 16.0)
+            taps.upDone(taps.up(downAt + 40.0)!!, downAt + 40.0 + 48.0 + (i % 7) * 16.0)
+        }
+        taps.stop()
+        val recs = taps.records()
+        assertEquals(50, recs.size)
+        val byTap = JSONArray().apply {
+            for (r in recs) {
+                put(JSONObject().put("n", r.index).put("at_ms", r.atMs).put("ms", kotlin.math.round(r.ms).toInt())
+                    .put("down_ms", r.downMs).put("up_ms", r.upMs))
+            }
+        }
+        val payload = JSONObject().put("run", 4).put("nonce", "a1b2c3d4").put("t", "input")
+            .put("stage", "heavy").put("method", "vitro-frame").put("taps", 50)
+            .put("values", JSONArray(recs.map { kotlin.math.round(it.ms).toInt() }.sorted()))
+            .put("by_tap", byTap).put("incomplete", 0).put("inp_ms", 144).toString()
+
+        val lines = ClarityStats.consoleLines("GWPERF", "a1b2c3d4:9", payload)
+        assertTrue("50-tap input payload splits into multiple GWPERF+ lines", lines.size > 1)
+        val joined = lines.mapIndexed { k, l ->
+            assertTrue("chunk $k must fit logcat's 1023-byte cap (was ${l.toByteArray().size})", l.toByteArray().size <= 1023)
+            val m = Regex("^GWPERF\\+ a1b2c3d4:9 (\\d+)/(\\d+) (.*)$", RegexOption.DOT_MATCHES_ALL).find(l)!!
+            assertEquals(k, m.groupValues[1].toInt())
+            assertEquals(lines.size, m.groupValues[2].toInt())
+            m.groupValues[3]
+        }.joinToString("")
+        val parsed = JSONObject(joined)
+        assertEquals(50, parsed.getJSONArray("by_tap").length())
+        assertEquals(1, parsed.getJSONArray("by_tap").getJSONObject(0).getInt("n"))
+        assertEquals(50, parsed.getJSONArray("by_tap").getJSONObject(49).getInt("n"))
+    }
+
+    @Test
     fun aBlockingSpanWithDroppedFramesIsNotMeasured() {
         // CodeRabbit on #835: frames dropped to bound the list inside the span would read as one long gap.
         val frames = listOf(1016.0, 1032.0, 1048.0)

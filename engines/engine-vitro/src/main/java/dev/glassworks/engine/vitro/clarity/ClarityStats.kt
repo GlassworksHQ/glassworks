@@ -408,6 +408,20 @@ internal class Taps {
     /** Some tap counted hasn't its down and up timed yet. */
     val unfinished: Boolean get() = all.any { !it.finished }
 
+    /** Per-tap timing in chronological order (1-based tap index, page-clock down time, Event Timing ms, down/up ms). */
+    data class Record(val index: Int, val atMs: Double, val ms: Double, val downMs: Double, val upMs: Double)
+
     /** Each finished tap's time, Event Timing's way (the longer of its down and up, rounded). */
     fun times(): List<Double> = all.filter { it.finished }.map { ClarityStats.eventTimingDuration(maxOf(it.down!!, it.up!!)) }
+
+    /** Finished taps in chronological order so a slow tap can be placed on the run's timeline. */
+    fun records(): List<Record> = all.mapIndexedNotNull { i, t ->
+        if (!t.finished) null else Record(
+            index = i + 1,
+            atMs = ClarityStats.round1(t.downAt),
+            ms = ClarityStats.eventTimingDuration(maxOf(t.down!!, t.up!!)),
+            downMs = ClarityStats.round1(t.down!!),
+            upMs = ClarityStats.round1(t.up!!),
+        )
+    }
 }
