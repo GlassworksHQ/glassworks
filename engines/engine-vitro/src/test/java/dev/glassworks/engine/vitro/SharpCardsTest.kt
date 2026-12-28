@@ -873,17 +873,63 @@ class SharpCardsTest {
         }
     }
 
+    @Test fun defaultButtonBackgroundKeepsItsColorOnATightPage() {
+        val ctx = photoServer(budget = 1024)
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
+            "styles":{"card":[{"background":"url(/square)"},{"height":"100px"}]}}""")))
+        attach(card, 330)
+        drainMain(true) { backgroundOf(card) != null }
+        val bitmap = requireNotNull(backgroundOf(card))
+        assertEquals(512, bitmap.width)
+        assertEquals(Bitmap.Config.ARGB_8888, bitmap.config)
+        assertEquals(0L, ctx.session.bigPictures(activity).used)
+    }
+
+    @Test fun smallButtonRecoversColorAfterAReadBeforeLayout() {
+        val ctx = photoServer()
+        val card = CustomButtonCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"custom:button-card",
+            "styles":{"card":[{"background":"url(/square)"},{"height":"100px"},{"background-size":"100% auto"}]}}""")))
+        drainMain(true) { backgroundOf(card) != null }
+        val before = requireNotNull(backgroundOf(card))
+        assertEquals(0, card.width)
+        assertEquals(512, before.width)
+        attach(card, 330)
+        drainMain(true) { backgroundOf(card)?.config == Bitmap.Config.ARGB_8888 }
+        val after = requireNotNull(backgroundOf(card))
+        assertEquals(before.width, after.width)
+        assertEquals(Bitmap.Config.ARGB_8888, after.config)
+    }
+
+    private fun borderedButton(ctx: VitroCardContext) = CustomButtonCardView(ctx, LovelaceParser.parseCard(
+        JSONObject("""{"type":"custom:button-card","entity":"light.one","show_name":false,
+            "styles":{"card":[{"border":"1px solid red"},{"border-width":"4px 32px 8px 96px"},
+            {"height":"360px"},{"background":"url(/wide)"},{"background-size":"cover"}]},
+            "state":[{"value":"on","styles":{"card":[{"border-width":"0px"}]}}]}"""),
+    ))
+
+    @Test fun buttonBackgroundGrowsWhenOnlyTheBorderChanges() {
+        val ctx = photoServer()
+        ctx.store.putLocal(EntityState("light.one", "off", emptyMap()))
+        val card = borderedButton(ctx)
+        attach(card, 1152)
+        drainMain(true) { backgroundOf(card) != null }
+        assertEquals(1024, backgroundOf(card)?.width)
+        ctx.store.putLocal(EntityState("light.one", "on", emptyMap()))
+        drainMain(true) { backgroundOf(card)?.width == 1152 }
+        assertEquals(1152, backgroundOf(card)?.width)
+    }
+
     @Test fun buttonBackgroundsUseThePaddingBoxAndShareOnePageCharge() {
         val ctx = photoServer()
         val host = FrameLayout(activity)
-        val a = button(ctx, "cover")
+        val a = borderedButton(ctx)
         val b = button(ctx, "100% auto")
         host.addView(a)
-        host.addView(b)
+        host.addView(b, 1024, ViewGroup.LayoutParams.WRAP_CONTENT)
         attach(host, 1152)
         drainMain(true) { backgroundOf(a) != null && backgroundOf(b) != null }
         val first = requireNotNull(backgroundOf(a))
-        assertEquals(1152, first.width)
+        assertEquals("1152 minus 96 left and 32 right", 1024, first.width)
         assertTrue(first === backgroundOf(b))
         assertEquals("one bitmap plus its GPU copy", 2L * first.allocationByteCount, ctx.session.bigPictures(activity).used)
         for ((size, expected) in listOf("contain" to 640, "75%" to 896, "auto 150%" to 960, "25% 150%" to 960)) {
@@ -895,7 +941,14 @@ class SharpCardsTest {
     }
 
     @Test fun entityPictureStaysUntilTheNewStateAnswersAndClearsWithTheUrl() {
-        val ctx = photoServer()
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val ctx = photoServer { path ->
+            if (path == "/tall") {
+                started.countDown()
+                release.await(30, TimeUnit.SECONDS)
+            }
+        }
         fun picture(url: String?) = ctx.store.putLocal(EntityState("light.one", "on",
             if (url == null) emptyMap() else mapOf("entity_picture" to url)))
         picture("/wide")
@@ -905,8 +958,14 @@ class SharpCardsTest {
         attach(card, 896)
         drainMain(true) { entityOf(card) != null }
         val first = requireNotNull(entityOf(card))
-        picture("/tall")
-        assertTrue("last picture while the new URL loads", first === entityOf(card))
+        try {
+            picture("/tall")
+            drainMain { started.count == 0L }
+            assertEquals("replacement requested", 0L, started.count)
+            assertTrue("last picture while the new URL loads", first === entityOf(card))
+        } finally {
+            release.countDown()
+        }
         drainMain(true) { entityOf(card)?.let { it.height > it.width } == true }
         assertTrue(requireNotNull(entityOf(card)).height > first.height)
         picture(null)
@@ -929,12 +988,17 @@ class SharpCardsTest {
         assertEquals(0L, ctx.session.bigPictures(activity).used)
     }
 
-    private fun photoServer(budget: Long = 16L * 1024 * 1024): VitroCardContext {
+    private fun photoServer(budget: Long = 16L * 1024 * 1024, onRequest: (String) -> Unit = {}): VitroCardContext {
         val wide = photoJpeg(1920, 1080)
         val tall = photoJpeg(1080, 1920)
         val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/") { ex ->
-                val bytes = if (ex.requestURI.path == "/tall") tall else wide
+                onRequest(ex.requestURI.path)
+                val bytes = when (ex.requestURI.path) {
+                    "/square" -> photoJpeg(512, 512)
+                    "/tall" -> tall
+                    else -> wide
+                }
                 ex.responseHeaders.add("Content-Type", "image/jpeg")
                 ex.sendResponseHeaders(200, bytes.size.toLong())
                 ex.responseBody.use { it.write(bytes) }
