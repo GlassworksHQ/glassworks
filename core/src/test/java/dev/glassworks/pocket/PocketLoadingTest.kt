@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
@@ -443,6 +444,87 @@ class PocketLoadingTest {
         assertEquals("Try now", said().last())
         loading.hide()
         assertEquals(View.GONE, loading.visibility)
+    }
+
+    @Test fun deniedScreenShowsBothButtonsAndWayOutWithoutOverlap() {
+        var retried = 0
+        var switched = 0
+        withElsewhere("Open another home")
+        pass(2_000)
+        loading.stuck(
+            words = "Not allowed",
+            why = "Home Assistant isn't allowing this account: User is not active",
+            act = "Try again",
+            on = 1L,
+            secondAct = "Use another account",
+            secondThen = { switched++ },
+        ) { retried++ }
+        loading.elsewhere("Open another home", true)
+        pass(1_500)
+        val visible = said()
+        assertTrue("title visible: $visible", "Not allowed" in visible)
+        assertTrue("reason visible: $visible", "Home Assistant isn't allowing this account: User is not active" in visible)
+        val retryBtn = button("Try again")
+        val switchBtn = button("Use another account")
+        val otherBtn = button("Open another home")
+        for (b in listOf(retryBtn, switchBtn, otherBtn)) {
+            assertEquals("${b.text} visible", View.VISIBLE, b.visibility)
+            assertTrue("${b.text} opaque", b.alpha > 0.9f)
+            assertTrue("${b.text} in bounds x: ${b.left}..${b.right} of ${loading.width}", b.left >= 0 && b.right <= loading.width)
+            assertTrue("${b.text} in bounds y: ${b.bottom} <= ${loading.height}", b.bottom <= loading.height)
+        }
+        val btns = listOf(retryBtn, switchBtn, otherBtn)
+        for (i in btns.indices) for (j in i + 1 until btns.size) {
+            val a = btns[i]; val b = btns[j]
+            val overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+            assertFalse("${a.text} overlaps ${b.text}", overlap)
+        }
+        retryBtn.performClick()
+        switchBtn.performClick()
+        otherBtn.performClick()
+        assertEquals(1, retried)
+        assertEquals(1, switched)
+        assertEquals(1, left)
+        System.getProperty("s1.mockupDir")?.let { dir ->
+            File(dir).mkdirs()
+            val bmp = picture()
+            File(dir, "denied-pocket.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test @Config(qualifiers = "w280dp-h560dp-xhdpi") fun deniedLongWordsFitAt280dp() = deniedLongWords("280dp")
+    @Test fun deniedLongWordsFitAt360dp() = deniedLongWords("360dp")
+
+    /** However much Home Assistant says, and in the languages with the longest buttons, all of it is on the screen. */
+    private fun deniedLongWords(at: String) {
+        val all = dev.glassworks.i18n.Catalog("pocket")
+        fun check(what: String, reason: String) {
+            withElsewhere(all("pocket.homes.others"))
+            pass(2_000)
+            loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry(), 1L, HaAuth.deniedSwitchAccount(), {}) {}
+            loading.elsewhere(all("pocket.homes.others"), true)
+            pass(1_500)
+            System.getProperty("s1.mockupDir")?.let { dir ->
+                File(dir).mkdirs()
+                File(dir, "denied-pocket-$what-$at.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            val shown = texts().filter { it.isShown && it.alpha > 0.9f && it.text.isNotEmpty() }
+            for (words in listOf(HaAuth.deniedTitle(), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount(), all("pocket.homes.others"))) assertEquals("$what: $words", 1, shown.count { it.text.toString() == words })
+            assertEquals("$what: the reason too", 6, shown.size) // and the app's name
+            for (v in shown) assertTrue("$what: ${v.text} at ${v.left},${v.top}..${v.right},${v.bottom} of ${loading.width}x${loading.height}", v.left >= 0 && v.top >= 0 && v.right <= loading.width && v.bottom <= loading.height)
+            for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
+                assertFalse("$what: ${a.text} over ${b.text}", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            }
+        }
+        try {
+            check("long", "Denied:\n\t" + "made up words ".repeat(143))
+            for (language in listOf("de", "pl", "pt-BR")) {
+                dev.glassworks.i18n.Language.setProfile(language)
+                check(language, "User is not active")
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
     }
 
     // ---- pictures

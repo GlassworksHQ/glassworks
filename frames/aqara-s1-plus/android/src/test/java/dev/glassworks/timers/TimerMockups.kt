@@ -29,8 +29,10 @@ import dev.glassworks.TimerBoard
 import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
 import dev.glassworks.VoiceOverlay
+import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import dev.glassworks.assist.VoiceUi
+import org.junit.Rule
 import java.io.File
 import java.time.Duration
 
@@ -44,16 +46,13 @@ import java.time.Duration
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TimerMockups {
+    @get:Rule val light = LightInPlace()
 
     private val dir = System.getProperty("s1.mockupDir")
 
-    // Real frame pacing: the animation loops redraw the whole screen in software on every frame.
-    // Paused: a frame runs only when the test idles past it, so an endless animation loop can't run
-    // the clock away (unpaused, each requested frame runs at once and moves the clock on).
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
-        // Screenshots of end states: view animations (slide, fade) finish at once.
         android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 0f)
         ShadowLog.stream = System.out
         Mockup.interFromSources()
@@ -61,13 +60,12 @@ class TimerMockups {
 
     @After fun tearDown() {
         TimerBoard.reset()
-        ShadowChoreographer.setPaused(false)
+        android.animation.ValueAnimator::class.java.getMethod("setDurationScale", Float::class.javaPrimitiveType).invoke(null, 1f)
     }
 
     private fun idle(ms: Long = 800) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    /** Lets a Bakery bake (a real background thread) post its bitmaps back. */
-    private fun bakeWait() = repeat(20) { Thread.sleep(150); idle(16) }
+    private fun bakeWait() = idle(200)
 
     private fun layout(v: View) {
         v.measure(View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY))

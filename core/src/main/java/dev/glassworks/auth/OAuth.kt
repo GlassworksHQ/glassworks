@@ -319,8 +319,12 @@ sealed class TokenResult {
 
     /** OAuth error (`invalid_grant`, `invalid_request`, `access_denied`, …) or a transport problem. */
     data class Error(val code: String, val description: String, val httpStatus: Int) : TokenResult() {
-        /** HA no longer knows the refresh token / code: the panel must sign in again. */
-        val isRevoked: Boolean get() = code == "invalid_grant" || code == "access_denied"
+        /** HA 400 `invalid_grant`: the refresh token is unknown or revoked, so the sign-in is gone. */
+        val isRevoked: Boolean get() = code == "invalid_grant" && httpStatus == 400
+        /** HA 403 (`access_denied` or plain 403 from IP ban) or 400 `invalid_request` (refused client ID): keep the sign-in, show "Not allowed", cap retries. */
+        val isDenied: Boolean get() =
+            (httpStatus == 403 && (code == "access_denied" || code == "http_403")) ||
+                (httpStatus == 400 && code == "invalid_request")
         val isInvalidCode: Boolean get() = code == "invalid_request" && description.contains("code", ignoreCase = true)
     }
 
@@ -399,6 +403,13 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     /** Ends the sign-in's cache (signed out, or a sign-in stored another way): the next [generation] starts. */
     @Synchronized
     fun clear() { token = null; expiresAt = 0L; generation++ }
+}
+
+/** One atomic read of the stored sign-in: never split across two Keystore lookups. */
+sealed interface AuthRead {
+    data class Present(val auth: StoredAuth) : AuthRead
+    data object Absent : AuthRead
+    data object Unavailable : AuthRead
 }
 
 /** What is stored after a successful sign-in. Never log [refreshToken]. */

@@ -101,7 +101,10 @@ internal class EnergyFeed(
  */
 abstract class EnergyCardView internal constructor(ctx: VitroCardContext, config: CardConfig, parts: Set<EnergyPart> = emptySet()) : CardSurface(ctx), FollowsViewport {
     // A card that fails on its data mustn't keep the collection's other cards from theirs.
-    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
+    private val feed = EnergyFeed(ctx, EnergyFeed.key(ctx, config), parts, before = ::beforeSubscribe) { d -> guarded("energy") { receive(d, parts.filter { it in d.missing }) } }
+
+    /** Apply a card's defaults after reading saved choices, before the collection hands out data. */
+    protected open fun beforeSubscribe(collection: EnergyCollection) = Unit
 
     /** All the card shows is here, or what's missing is only beside it ([besides]). */
     internal abstract fun show(d: EnergyData)

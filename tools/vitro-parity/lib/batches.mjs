@@ -52,6 +52,7 @@ export const CANVAS = { width: 1080, height: 5400, density: 1.5 };
  *   - narrow (720x1280): <= 870 wide, narrow panel layout and tall bottom sheets;
  *   - compact (960x480): > 870 wide and <= 500 tall, wide panel with bottom-sheet pickers and compact bottom sheets;
  *   - wide (1080x720): > 870 wide and > 500 tall, wide panel with popover pickers and centered dialogs.
+ *   - phone-tall and wide-tall: the same widths for a whole scrolling panel, down to its last row.
  */
 export const VIEWPORTS = {
   phone: { id: 'phone', width: 480, height: 1280, density: CANVAS.density },
@@ -60,6 +61,8 @@ export const VIEWPORTS = {
   narrow: { id: 'narrow', width: 720, height: 1280, density: CANVAS.density },
   compact: { id: 'compact', width: 960, height: 480, density: CANVAS.density },
   wide: { id: 'wide', width: 1080, height: 720, density: CANVAS.density },
+  'phone-tall': { id: 'phone-tall', width: 480, height: 2400, density: CANVAS.density },
+  'wide-tall': { id: 'wide-tall', width: 1080, height: 1600, density: CANVAS.density },
 };
 
 /**
@@ -85,7 +88,7 @@ export function canvasFor(viewport, zoom = 0) {
   return { ...base, width: base.width * scale, height: base.height * scale, density: zoom };
 }
 
-const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset'];
+const VIEWPORT_ORDER = [null, 'wide', 'compact', 'square', 'narrow', 'phone', 'handset', 'wide-tall', 'phone-tall'];
 
 /**
  * Which viewport profiles [c] runs at on the device (#2122):
@@ -160,7 +163,7 @@ export function caseViewports(c) {
 
 /**
  * Groups a shard's batches by viewport ([VIEWPORT_ORDER]), preserving order within each group, so the emulator
- * performs at most four `wm size` switches per shard. The zoomed ones come last, by their zoom: GeckoView takes it as its
+ * changes `wm size` once per profile. The zoomed ones come last, by their zoom: GeckoView takes it as its
  * process starts, so each needs an app start of its own.
  */
 export function sortByViewport(batches) {
@@ -889,6 +892,7 @@ export function spillsRight(c, width) {
       if (o.type === 'custom:layout-card' && o.layout_type === 'custom:grid-layout' && Array.isArray(o.cards) && o.cards.length >= 2 && (width <= single || o.layout?.mediaquery)) spills = true;
       if (width === narrow && o.type === 'custom:mini-media-player' && o.tts) spills = true;
       if (width === narrow && o.type === 'custom:bubble-card' && o.card_type === 'separator' && Array.isArray(o.sub_button) && o.sub_button.length >= 2) spills = true;
+      if (width === narrow && o.type === 'custom:horizon-card' && o.language) spills = true;
       if (width <= single && o.type === 'timer-presets' && o.style !== 'dropdown') spills = true;
       Object.values(o).forEach(walk);
     }

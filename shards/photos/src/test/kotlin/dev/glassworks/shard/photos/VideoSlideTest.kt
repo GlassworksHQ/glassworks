@@ -97,6 +97,7 @@ class VideoSlideTest {
 
     @After fun close() {
         view.close()
+        until("let go") { open == 0 }
         ShadowMediaPlayer.resetStaticState()
     }
 
@@ -163,10 +164,16 @@ class VideoSlideTest {
     private fun staysAStill() {
         until("no video") { slide == null }
         assertTrue("its still stays", red(pixel()))
-        until("let go") { open == 0 }
-        main.idleFor(Duration.ofSeconds(59))
-        assertTrue(red(pixel()))
-        main.idleFor(Duration.ofSeconds(2))
+        until("let go") { open == 0 && released == 1 }
+        val remaining = main.nextScheduledTaskTime.toMillis() - android.os.SystemClock.uptimeMillis()
+        assertTrue("next photo scheduled about a minute out (was $remaining ms)", remaining in 58_000L..60_000L)
+        main.idleFor(Duration.ofSeconds(50))
+        val p = pixel()
+        assertTrue(
+            "still stays before the photo's time is up (pixel=#${Integer.toHexString(p)}, uptime=${android.os.SystemClock.uptimeMillis()}, next=${main.nextScheduledTaskTime.toMillis()})",
+            red(p),
+        )
+        main.idleFor(Duration.ofSeconds(11))
         until("the photo") { pixel() == Color.WHITE }
         val tries = asked.count { it.endsWith("/video/playback") }
         main.idleFor(Duration.ofSeconds(61))
@@ -183,6 +190,8 @@ class VideoSlideTest {
     }
 
     @Test fun `one the panel can't play stays a still`() {
+        // Longer than START_MS so the start timeout ends it rather than playback completion at 12 s (#4844).
+        ShadowMediaPlayer.setMediaInfoProvider { ShadowMediaPlayer.MediaInfo(60_000, 50) }
         ready()
         main.idleFor(Duration.ofMillis(100))
         // No frame ever comes.
