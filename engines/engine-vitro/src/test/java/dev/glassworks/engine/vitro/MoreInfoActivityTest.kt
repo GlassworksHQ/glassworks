@@ -21,6 +21,7 @@ import dev.glassworks.engine.vitro.data.HaDisplay
 import dev.glassworks.engine.vitro.data.HaLocale
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -141,9 +142,9 @@ class MoreInfoActivityTest {
         assertEquals(20f, size("Show more"), 0.01f)
         assertEquals(20f, size("Open"), 0.01f)
         assertEquals(13f, size(LogbookCardView.timeText(now - 60_000)), 0.01f)
-        val date = labels.single { it is dev.glassworks.engine.vitro.ui.ExactHeight }
+        val date = labels.single { it is ExactHeight }
         assertEquals(20f, date.textSize / ctx.dp, 0.01f)
-        assertEquals(48f * ctx.dp, (date as dev.glassworks.engine.vitro.ui.ExactHeight).exactHeightPx, 0.01f)
+        assertEquals(48f * ctx.dp, (date as ExactHeight).exactHeightPx, 0.01f)
     }
 
     @Test

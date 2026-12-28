@@ -115,6 +115,10 @@ class RecorderChromeTest {
             val chip = label("ui.panel.logbook.sources")
             assertEquals("$vars chip", 12.25f * 1.5f, chip.textSize, 0.01f)
             assertEquals(48, (chip.parent as View).height)
+            val field = searchField(RecorderFilterView.Kind.TYPE, "door", vars)
+            val input = descendants(field).filterIsInstance<EditText>().single()
+            assertEquals("$vars search", body * 1.5f, input.textSize, 0.01f)
+            assertEquals(60, field.height)
         }
     }
 
@@ -323,9 +327,10 @@ class RecorderChromeTest {
         assertEquals(37 to 17, (input.top + input.baseline) to magnifier.top)
     }
 
-    private fun searchField(kind: RecorderFilterView.Kind, query: String): ViewGroup {
+    private fun searchField(kind: RecorderFilterView.Kind, query: String, vars: Map<String, String> = emptyMap()): ViewGroup {
         val state = RecorderFilterView.State(kind, emptySet(), query)
-        val filter = RecorderFilterView(testContext(activity), emptyList(), state, null, false,
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = vars))
+        val filter = RecorderFilterView(ctx, emptyList(), state, null, false,
             java.util.concurrent.Executor { it.run() }, { error("Unexpected handoff") }, {})
         filter.measure(View.MeasureSpec.makeMeasureSpec(509, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY))
