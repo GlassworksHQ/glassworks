@@ -506,6 +506,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         { child }, ::buildBody,
     )
     internal val fontRebuilds get() = fontRefresher.rebuilds
+    internal fun rebuildForFonts() = fontRefresher.request()
     override fun dispatchGuardedTouch(ev: MotionEvent): Boolean =
         fontRefresher.beforeTouch(ev).let { super.dispatchGuardedTouch(ev).also { fontRefresher.resumePending() } }
 
@@ -614,8 +615,6 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
     }
 
-    internal fun rebuildForFonts() = fontRefresher.request()
-
     private fun buildBody() {
         val id = entityId ?: return
         canBindFirstState = false
@@ -657,6 +656,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         updater?.invoke(s)
     }
 
+    /** The dialog showing ([buildBody]), for [reconnected]. */
     private var binding: MoreInfoBinding? = null
 
     /** The members section under the dialog's control ([withMembersSection]), while the info view shows. */

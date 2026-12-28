@@ -44,6 +44,7 @@ internal fun refreshMoreInfoFontsInPlace(ctx: VitroCardContext, root: View) {
         when (v) {
             is MoreInfoUpdateView -> v.normalLines()
             is HaControlSelectMenu -> v.fitLines()
+            is StateInfoLabels -> v.fitLines()
             is CoverActionButton -> v.fitLabel()
             is HaAlert -> v.refreshLines()
         }
