@@ -168,7 +168,7 @@ internal class HaHorizontalSliderView(
     private var exact: Double? = null
 
     /** The scale's value the slider shows or is heading to; null without one. */
-    private fun scaleValue(): Double? = exact ?: scale?.takeIf { active }?.valueAt(shown(targetFraction))
+    private fun scaleValue(): Double? = if (dragging) scale?.valueAt(value) else exact
 
     /** Where the scale counts its steps from: [scaleValue], or the range's start. */
     private fun SliderScale.at(): Double = bounded(exact ?: valueAt(shown(targetFraction)))
@@ -270,14 +270,14 @@ internal class HaHorizontalSliderView(
      * a drag is when it's let go (HA's `keyup`); TalkBack's steps are sent at once.
      */
     private val access = dev.glassworks.engine.vitro.ui.AdjustableAccess(
-        min = { 0 }, max = { scale?.let { it.steps(it.at()) } ?: 100 }, step = { 1 },
+        min = { scale?.firstIndex ?: 0 }, max = { scale?.let { it.firstIndex + it.steps(it.at()) } ?: 100 }, step = { 1 },
         mirrored = { mirrored },
         scrollsByStep = { scale != null },
-        value = { scale?.let { it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
+        value = { scale?.let { it.firstIndex + it.index(it.at()) } ?: Math.round(shown(targetFraction) * 100f) },
         preview = { v ->
             fractionAnimator?.cancel()
             fractionAnimator = null
-            exact = scale?.moved(scaleValue(), v)
+            exact = scale?.let { it.moved(scaleValue(), v - it.firstIndex) }
             fraction = shown(exact?.let { scale?.fractionOf(it) } ?: (v / 100f))
             targetFraction = fraction
             active = fraction > 0f || keepBar
@@ -338,6 +338,7 @@ internal class HaHorizontalSliderView(
         },
         drop = { x ->
             dragTo(x, width.toFloat().coerceAtLeast(1f))
+            exact = scale?.valueAt(value)
             onSliding?.invoke(null)
             onCommit(shown(fraction))
             // TalkBack reads the value the drag left (HA's bind that follows matches it, so it says nothing).

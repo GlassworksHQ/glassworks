@@ -291,23 +291,20 @@ private fun TileCardView.buildFeatureView(
         }
         "light-brightness" -> {
             // HA's brightness feature is a 1..100 slider of brightness_pct.
-            val sb = HaHorizontalSliderView(
-                ctx = ctx,
-                accentColor = ctx.theme.activeColor("light"),
-                haGeometry = true,
-                onCommit = { frac ->
-                    val pct = (1f + frac * 99f).roundToInt().coerceIn(1, 100)
-                    if (ctx.store[entityId]?.state != "unavailable") {
-                        val bri = Math.rint(pct * 255.0 / 100.0).toInt()
-                        ctx.callOptimistic(
-                            ctx.proposed(entityId, "on", "brightness" to bri),
-                            "light",
-                            "turn_on",
-                            JSONObject().put("entity_id", entityId).put("brightness_pct", pct),
-                        )
-                    }
-                },
-            )
+            fun setBrightness(pct: Int) {
+                val light = ctx.store[entityId] ?: return
+                if (light.state == "unavailable") return
+                val bri = Math.rint(pct * 255.0 / 100.0).toInt()
+                ctx.callOptimistic(
+                    ctx.proposed(entityId, "on", "brightness" to bri),
+                    "light",
+                    "turn_on",
+                    data().put("brightness_pct", pct),
+                )
+            }
+            val sb = HaHorizontalSliderView(ctx, ctx.theme.activeColor("light"), haGeometry = true) { frac ->
+                setBrightness((1f + frac * 99f).roundToInt().coerceIn(1, 100))
+            }
             featureBinders += { s ->
                 // HA draws the feature only for a light that can dim (supportsLightBrightnessCardFeature); without
                 // it the info row takes the whole card, centred.
@@ -319,7 +316,11 @@ private fun TileCardView.buildFeatureView(
                 sb.showHandle = on
                 // HA's `.disabled=${stateObj.state === UNAVAILABLE}`: no drag, nothing sent.
                 sb.isEnabled = s?.state != "unavailable"
-                val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 1..255 }
+                sb.contentDescription = HaText.ui("ui.card.light.brightness")
+                val bri = (s?.attributes?.get("brightness") as? Number)?.toInt()?.takeIf { it in 0..255 }
+                val pct = bri?.let { brightnessPercent(it).toDouble() }
+                    ?: if (HaRelease.has(HaChange.SLIDER_UNKNOWN_VALUE, ctx.haConfig())) null else 1.0
+                sb.scale = SliderScale(1.0, 100.0, 1.0, "%", pct, firstIndex = 1) { setBrightness(it.roundToInt()) }
                 when {
                     !on -> sb.setValue(0f, active = false)
                     bri != null -> {

@@ -24,6 +24,8 @@ internal class SliderScale(
     val value: Double?,
     /** `round-value`: read as a whole number, whatever its steps are (a fan's of 33.33 %). */
     private val whole: Boolean = false,
+    /** Most controls count steps from zero. Brightness exposes its actual 1–100 percentages to Android. */
+    val firstIndex: Int = 0,
     val set: (Double) -> Unit,
 ) {
     /** The decimals its values are kept to, enough for its step, its value and where the range starts. */
