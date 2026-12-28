@@ -155,7 +155,7 @@ bytes (still checking the gzip CRC and length). All refusals happen before any o
 | no `"SEANDROIDENFORCE"` right after the last block (Samsung) | `SEANDROID` |
 | no AVB 1.0 signature right after the last block (byte `0x30`, then a byte with bit 7 set) | `AVB1` |
 | if there is an AVB footer and `"AVB0"` at its vbmeta offset, the vbmeta block ends within the image | `truncated` |
-| every byte the repack would drop is zero: from the end of the last block to the vbmeta block (or, without AVB data, to the end of the image), and from the end of the vbmeta block to the footer | `unsupported` |
+| every byte the repack would drop is zero: from the end of the last block to the vbmeta block (or, without AVB data, to the end of the image), and from the end of the vbmeta block to the footer. One exception, in the first range only: a page that starts a byte-identical copy of one of the image's own non-empty blocks (or, as the first data there, its last page or more), zero-padded to its last page, is dropped too, since the repack keeps that block (see below) | `unsupported` |
 
 **Out of scope.** Kiln patches only boot images of this shape: the S1's Allwinner image, which the
 golden tests cover, and, with `abi: 'arm64-v8a'`, the Shelly Wall Display XL's RK3566 image (header v2,
@@ -189,6 +189,25 @@ stock-old.img: gap 2048 bytes, all zero True; tail 6352256 bytes, all zero True
 ("gap" runs from the last block to the vbmeta block, and "tail" from the vbmeta block to the footer.)
 The code being replaced doesn't have this check, so no recorded vector covers it: add a test with a
 synthetic image that has non-zero bytes there.
+
+**Leftover block copies.** A firmware update that writes a shorter boot image over a longer one leaves
+the longer image's last pages behind. On a SONOFF NSPanel Pro (Gen 2) on `ns_relay_4.10.0` (**verified**
+offline on the owner's `boot` dump, 2026-12-28; install untested), the header v2 image ends at
+`0x02001800`. The 0x1E000 bytes from there are exactly the last 0x1E000 bytes of the image's own
+resource block (`second`), and a byte-identical copy of its 106,735-byte DTB follows at `0x0201F800`,
+then zeros. That is an older image whose kernel was 0x1E000 bytes longer, with the same `second` and
+DTB, which the shorter image overwrote up to 0x41600 bytes into its `second`.
+No bootloader reads past the blocks the header names, and dropping bytes the repack keeps in a block
+loses nothing, so these don't refuse the image:
+
+- a byte-identical copy of one of the image's own non-empty blocks, starting on a page boundary;
+- as the first non-zero data in the range only, the last bytes of one of those blocks, at least a page
+  of them, starting on a page boundary (the older image's first leftover block, whose start the
+  shorter image overwrote). A tail can't follow other data: after the first leftover block, an older
+  image's later blocks are whole.
+
+Each must be followed by zeros to the end of its page. Anything else there still refuses with
+`unsupported`. The repack's RSCE rebuild (replacing logos in `second`) checks the same range the same way.
 
 An AVB footer whose offset doesn't point at `"AVB0"` is ignored, and the image is treated as having
 no AVB data.

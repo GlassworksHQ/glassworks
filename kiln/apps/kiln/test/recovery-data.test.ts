@@ -95,6 +95,10 @@ describe.each(withRecovery)('%s recovery.json', (id) => {
     if (f.uart) {
       expect(inside(f.uart.at)).toBe(true);
       expect([...f.uart.pins].sort()).toEqual(['GND', 'RX', 'TX']);
+      if (f.uart.square !== undefined) {
+        expect(['supply', 'TX', 'RX', 'GND']).toContain(f.uart.square);
+        if (f.uart.square === 'supply') expect(f.uart.supply).toBeDefined();
+      }
       expect(f.uart.label).toMatch(/\S/);
       expect(f.uart.what).toMatch(/\S/);
       expect(f.uart.voltage).toBeGreaterThan(0);
@@ -277,7 +281,7 @@ it('Mirror 1.1 keeps the enclosure and uses A53_UART before USB and power, with 
   const f = data('lululemon-mirror-1.1');
   for (const key of ['body', 'cover', 'stand', 'port', 'power'] as const) expect(f[key]).toEqual(original[key]);
   expect(f.steps).toEqual(['screws', 'cover', 'uart', 'plug', 'power']);
-  expect(f.uart).toMatchObject({ label: 'A53_UART', voltage: 1.8, pins: ['TX', 'RX', 'GND'], supply: 'before' });
+  expect(f.uart).toMatchObject({ label: 'A53_UART', voltage: 1.8, pins: ['TX', 'RX', 'GND'], supply: 'before', square: 'supply' });
   expect(f.button).toBeUndefined();
   const tl = timeline(f);
   expect(tl.hold).toBeUndefined();
@@ -294,6 +298,9 @@ it('seats three jumpers in sequence, keeps them connected through power and rese
   const { start, end } = timeline(f).uart!;
   const leads = [...svg.querySelectorAll('[id^="kr-lead"]')];
   const seated = () => leads.filter((lead) => lead.getAttribute('transform') === 'translate(0 0)');
+  // Pin 1 (VCC) on both A53_UART and M4_UART is drawn as a square brass polygon matching the real PCB.
+  const squarePads = [...svg.querySelectorAll('polygon[fill="#e6bb73"]')];
+  expect(squarePads).toHaveLength(2);
   const note = svg.querySelector('#kr-uartNote')!;
   expect(note.textContent).toContain('A53_UART · 1.8 V');
   expect(note.textContent).toContain('RX → TX · TX → RX · GND → GND');

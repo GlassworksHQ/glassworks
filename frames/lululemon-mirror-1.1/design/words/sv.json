@@ -13,7 +13,7 @@
   },
   "words": {
     "the": "Mirror",
-    "photoAlt": "lululemon Studio Mirror 1.1 som kör Glassworks på sin stående skärm på 1080×1920.",
+    "photoAlt": "Närbild av kretskortet i lululemon Studio Mirror 1.1 med 1,8 V-kontakten A53_UART bredvid M4_UART, med GND, RX, TX och den oanvända fyrkantiga 1,8 V-kontakten markerade.",
     "asks": {
       "fastboot": {
         "title": "Välj Mirrorns USB-enhet",
