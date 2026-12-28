@@ -11,6 +11,7 @@ import android.os.Looper
 import dev.glassworks.KioskPrefs
 import dev.glassworks.SecretFiles
 import dev.glassworks.SignInNotStored
+import dev.glassworks.auth.AuthRead
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.OAuth
 import dev.glassworks.auth.StoredAuth
@@ -93,6 +94,10 @@ data class Home(
     val used: Boolean = false,
     /** Someone signed in to it in Pocket's setup, and it hasn't been opened yet: the setup goes on with it, or lets it go. */
     val adding: Boolean = false,
+    /** Home Assistant says this account is restricted to the home network. */
+    val localOnly: Boolean = false,
+    /** Only a signed link identified this connection. It may have been relayed, so it can't authorize an http fallback. */
+    val byLink: Boolean = false,
 ) {
     internal val isAuto: Boolean get() = dashboard.equals(KioskPrefs.AUTO, ignoreCase = true)
     internal val address: HomeAddress? get() = addresses.firstOrNull()
@@ -218,7 +223,11 @@ class Homes internal constructor(
         val home = s.home(id)
         val saved = kept != null && home != null && when {
             // Another sign-in may be another Home Assistant's: the second address has to prove itself to that one.
-            auth != null -> save(s.with(homes = s.homes.map { if (it.id == id) home.copy(used = true, other = home.other?.let { o -> if (kept[id]?.refreshToken == auth.refreshToken) o else o.copy(checked = false) }) else it }), kept + (id to auth))
+            auth != null -> {
+                val same = kept[id]?.refreshToken == auth.refreshToken
+                val signed = home.copy(used = true, localOnly = same && home.localOnly, other = if (same) home.other else home.other?.copy(checked = false))
+                save(s.with(homes = s.homes.map { if (it.id == id) signed else it }), kept + (id to auth))
+            }
             id in kept -> save(s, kept - id)
             else -> true
         }
@@ -238,7 +247,8 @@ class Homes internal constructor(
         // Signed in at the other one: that's what the home goes by now, and the one it had has to prove itself.
         else home.copy(dashboard = if (home.isAuto) home.dashboard else moved(home.dashboard, url), addresses = listOf(HomeAddress(url, source, plain = plain)),
             baseAt = where, stranger = null, other = home.base?.let { HomeAddress(it, source, plain = home.address?.plain == true) }, used = true)
-        save(s.with(homes = s.homes.map { if (it.id == id) next else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
+        val moved = if (signIn == null) next else next.copy(localOnly = false, byLink = false)
+        save(s.with(homes = s.homes.map { if (it.id == id) moved else it }), (signIn ?: kept[id]?.copy(haBase = url))?.let { kept + (id to it) })
     }
 
     /** The homes someone is signed in to, by when they were last open, the current one first. */
@@ -287,7 +297,21 @@ class Homes internal constructor(
     fun way(home: Home): HomeReach.Way = HomeReach.inUse(app, this, home)
 
     /** [home]'s sign-in as it's used now: for the address in use, whichever of the home's it was made at. Null as [signIn]. */
-    fun signInNow(home: Home): StoredAuth? = signInAt(home, (way(home) as? HomeReach.Way.At)?.url)
+    fun signInNow(home: Home): StoredAuth? = (signInState(home) as? AuthRead.Present)?.auth
+
+    /** One atomic Keystore read of [home]'s sign-in for its address in use (present, absent, or Keystore unavailable). */
+    internal fun signInState(home: Home, at: String? = (way(home) as? HomeReach.Way.At)?.url): AuthRead =
+        when (val s = sp.secret(KEY_SIGN_INS)) {
+            SecretPrefs.Secret.Unavailable -> AuthRead.Unavailable
+            SecretPrefs.Secret.Absent -> AuthRead.Absent
+            is SecretPrefs.Secret.Value -> {
+                val o = JSONObject(s.text).optJSONObject(home.id) ?: return AuthRead.Absent
+                val auth = StoredAuth(o.getString("ha_base"), o.getString("client_id"), o.getString("refresh_token"))
+                val to = at ?: reach(home) ?: return AuthRead.Present(auth)
+                val own = listOf(home.base, reach(home), home.other?.url).any { FrontendUrls.sameOrigin(auth.haBase, it) }
+                AuthRead.Present(if (own) auth.copy(haBase = to) else auth)
+            }
+        }
 
     /** As [signInNow], for [at], one of its addresses. Home Assistant takes one sign-in at each of them. */
     internal fun signInAt(home: Home, at: String?): StoredAuth? {
@@ -447,6 +471,7 @@ class Homes internal constructor(
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(h.addresses.map(::encode)))
                     .putOpt("name", h.name).putOpt("vitro", h.vitro).putOpt("colors", h.colors).putOpt("dark", h.dark)
+                    .putOpt("local_only", h.localOnly.takeIf { it }).putOpt("by_link", h.byLink.takeIf { it })
                     .putOpt("dashboards", h.dashboards.ifEmpty { null }).putOpt("other", h.other?.let(::encode)).putOpt("base_at", h.baseAt?.name?.lowercase()).putOpt("adding", h.adding.takeIf { it })
                     .putOpt("networks", h.networks.ifEmpty { null }?.let(::JSONArray)).putOpt("vpn_home", h.vpnHome.takeIf { it }).putOpt("sure", h.sure).putOpt("asked_on", h.askedOn.ifEmpty { null }?.let(::JSONArray)).putOpt("ha_id", h.haId).putOpt("stranger", h.stranger)
             }))
@@ -461,6 +486,7 @@ class Homes internal constructor(
                         id, name = h.opt("name") as? String, dashboard = h.optString("dashboard").ifBlank { KioskPrefs.AUTO },
                         addresses = h.optJSONArray("addresses").list(JSONArray::getJSONObject).map(::address), other = h.optJSONObject("other")?.let(::address),
                         baseAt = Where.entries.firstOrNull { it.name.lowercase() == h.optString("base_at") },
+                        localOnly = h.optBoolean("local_only"), byLink = h.optBoolean("by_link"),
                         networks = h.optJSONArray("networks").list(JSONArray::getString), vpnHome = h.optBoolean("vpn_home"), sure = if (h.has("sure")) h.getLong("sure") else null, askedOn = h.optJSONArray("asked_on").list(JSONArray::getString), haId = h.opt("ha_id") as? String, stranger = if (h.has("stranger")) h.getLong("stranger") else null,
                         vitro = h.opt("vitro") as? Boolean, colors = h.opt("colors") as? String, dark = h.opt("dark") as? Boolean,
                         dashboards = h.optString("dashboards"), space = h.optString("space", id), used = h.optBoolean("used"), adding = h.optBoolean("adding"),

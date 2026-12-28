@@ -818,6 +818,27 @@ class ManageApiExtendedTest {
         assertFalse("ungranted scope must not be permitted", byId["health"]!!.getBoolean("permitted"))
     }
 
+    @Test fun capabilitiesAndDiagnosticsExposeGitCommitAndDisplay() {
+        f.status = f.status.copy(
+            gitCommit = "abcdef0123456789abcdef0123456789abcdef01",
+            display = PanelDisplay(1440, 720, 2.0f, 320),
+        )
+        val (diagToken, _) = enrollDirect("Dashboard Auditor", "diagnostics")
+        val c = client(diagToken)
+
+        val capsPanel = json(c.get(ManageApi.CAPABILITIES)).getJSONObject("panel")
+        assertEquals("abcdef0123456789abcdef0123456789abcdef01", capsPanel.getString("git_commit"))
+        assertEquals(1440, capsPanel.getJSONObject("display").getInt("width"))
+        assertEquals(720, capsPanel.getJSONObject("display").getInt("height"))
+        assertEquals(2.0, capsPanel.getJSONObject("display").getDouble("density"), 0.001)
+        assertEquals(320, capsPanel.getJSONObject("display").getInt("dpi"))
+
+        val diagPanel = json(c.get(ManageApi.DIAGNOSTICS)).getJSONObject("panel")
+        assertEquals("abcdef0123456789abcdef0123456789abcdef01", diagPanel.getString("git_commit"))
+        assertEquals(1440, diagPanel.getJSONObject("display").getInt("width"))
+        assertEquals(720, diagPanel.getJSONObject("display").getInt("height"))
+    }
+
     @Test fun engineDiagnosticsReportsVitroViewsIslandsFallbacksAndRedacts() {
         val secretJwt = listOf("eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiJ2aXRybyJ9", "c2lnbmF0dXJl").joinToString(".")
         val homeView = dev.glassworks.engine.ViewDrawing(

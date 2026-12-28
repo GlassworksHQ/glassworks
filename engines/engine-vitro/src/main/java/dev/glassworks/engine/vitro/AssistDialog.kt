@@ -28,6 +28,7 @@ internal class AssistDialog(
     private val engine: Engine,
     private val container: FrameLayout,
     private val background: Int,
+    private val onCoveringChanged: (Boolean) -> Unit = {},
 ) {
     private var active: DialogHost? = null
     val showing: Boolean get() = active != null || lookup != null
@@ -103,6 +104,7 @@ internal class AssistDialog(
         // HandoffCurtain raises Vitro above its siblings. Drawing order alone cannot cover it.
         page.view.z = (0 until container.childCount).maxOfOrNull { container.getChildAt(it).z }?.plus(1f) ?: 1f
         container.addView(page.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        onCoveringChanged(true)
         page.load(address)
     }
 
@@ -117,6 +119,7 @@ internal class AssistDialog(
         dialog.stopWatching?.invoke()
         dialog.stopWatching = null
         container.removeView(dialog.page.view)
+        onCoveringChanged(false)
         dialog.page.close()
         return true
     }

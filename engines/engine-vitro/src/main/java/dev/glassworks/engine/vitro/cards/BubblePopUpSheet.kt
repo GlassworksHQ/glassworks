@@ -24,6 +24,7 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -129,7 +130,7 @@ internal class BubblePopUpSheet(
 
     private fun surface(): Int {
         val given = raw.text("bg_color")
-        val base = given?.let { v -> VAR.matchEntire(v.trim())?.let { color(it.groupValues[1]) } ?: ThemeResolver.parseColor(v) } ?: cardBackground()
+        val base = given?.let { v -> CssVarCalls.singleName(v)?.let(::color) ?: ThemeResolver.parseColor(v) } ?: cardBackground()
         val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f) / 100f
         return shade(base, opacity.coerceIn(0f, 1f), 1.02f)
     }
@@ -194,6 +195,10 @@ internal class BubblePopUpSheet(
 
     /** What waits for the sheet to stand. */
     private var whenOpen: (() -> Unit)? = null
+
+    /** True while the sheet is sliding in from below the window. */
+    internal val opening: Boolean get() = whenOpen != null
+
     private fun opened() {
         shell.animate().setListener(null)
         val then = whenOpen ?: return
@@ -328,6 +333,5 @@ internal class BubblePopUpSheet(
     internal companion object {
         const val SLIDE_MS = 300L
         private val EASE = PathInterpolator(0.25f, 0.1f, 0.25f, 1f)
-        private val VAR = Regex("""var\(--([\w-]+)\)""")
     }
 }

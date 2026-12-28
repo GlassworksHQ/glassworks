@@ -7,7 +7,7 @@
 import { cssPaint } from "./vitroCssPaint";
 import manifest from "../../public/vitro-compat.json";
 import { buttonCardReasons, expandTemplates } from "./vitroButtonCard";
-import { splitTopLevel, stripCssComments } from "./vitroCss";
+import { cssCustomPropertyName, cssDeclaredVarNames, cssVarNames, findCssVarClose, findCssVarComma, hasCssVar, indexOfCssVar, isKotlinWhitespace, splitTopLevel, startsWithCssVar, stripCssComments } from "./vitroCss";
 import { shadowKind } from "./vitroCssShadow";
 import { SIDE_BORDER_PROBLEM, readableSideBorder } from "./vitroSideBorders";
 import { TITLE_CARD, drawsTitle, findsNothing, isMushroomCard, noEffect, ownClasses, pathFindsNothing, splitTitle } from "./vitroMushroom";
@@ -891,7 +891,7 @@ function verdict(card: Obj): Verdict {
   }
   if (reasons.size > 0 && buildsOneThatOpensItself(card)) return opens;
   // A gradient behind one of them makes the card a web card, which only the panel knows (ThemedBubbles).
-  if (reasons.size === 0 && type === BUBBLE && optString(card, "styles", "").toLowerCase().includes("var(")) notes.add("colors from your theme: check on the panel");
+  if (reasons.size === 0 && type === BUBBLE && hasCssVar(optString(card, "styles", ""))) notes.add("colors from your theme: check on the panel");
   return { native: reasons.size === 0, reasons: [...reasons], notes: [...notes] };
 }
 
@@ -1214,14 +1214,26 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
       const drawable = (raw: string): boolean => {
         const v = kotlinTrim(raw);
         if (v.toLowerCase() === "currentcolor" || isPlainCssColor(v)) return true;
-        if (!v.includes("var(") || v.length > 200) return false;
+        if (!hasCssVar(v) || v.length > 200) return false;
         if (MINI_GRAPH_OF_VARIABLES.test(v)) return true;
-        const m = MINI_GRAPH_VARIABLE.exec(v);
-        return m !== null && (kotlinTrim(m[1] ?? "") === "" || drawable(m[1]));
+        if (!startsWithCssVar(v) || findCssVarClose(v, 4) !== v.length - 1) return false;
+        const comma = findCssVarComma(v, 4, v.length - 1);
+        if (cssCustomPropertyName(v, 4, comma >= 0 ? comma : v.length - 1) === null) return false;
+        if (comma < 0) return true;
+        const fallback = v.slice(comma + 1, v.length - 1);
+        return kotlinTrim(fallback) === "" || drawable(fallback);
       };
       if (colors.some((c) => !drawable(c))) reasons.add("mini-graph-card color that isn't a CSS color or a theme's variable");
-      const own = [card.card_mod, card.style].map((v) => (v == null ? "" : coerce(v))).join(" ");
-      if (colors.some((c) => [...c.matchAll(/var\([ \t\r\n]*(--[A-Za-z0-9_-]+)/g)].some((m) => own.includes(m[1])))) {
+      const ownCss: string[] = [];
+      const collectStrings = (v: unknown) => {
+        if (typeof v === "string") ownCss.push(v);
+        else if (Array.isArray(v)) for (const item of v) collectStrings(item);
+        else if (isObj(v)) for (const item of Object.values(v)) collectStrings(item);
+      };
+      collectStrings(card.card_mod);
+      collectStrings(card.style);
+      const ownNames = new Set(ownCss.flatMap(cssDeclaredVarNames));
+      if (ownNames.size > 0 && colors.some((c) => cssVarNames(c).some((name) => ownNames.has(name)))) {
         reasons.add("mini-graph-card color from a variable its own card_mod sets");
       }
       break;
@@ -1229,8 +1241,7 @@ function checkOptions(card: Obj, type: string, reasons: Set<string>) {
   }
 }
 
-/** MiniGraphCompat's patterns of the same names. */
-const MINI_GRAPH_VARIABLE = /^var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*(?:,(.+))?\)$/;
+/** MiniGraphCompat's pattern of the same name. */
 const MINI_GRAPH_OF_VARIABLES = /^(?:rgb|hsl)a?\((?:[ \t\r\n0-9.,%/]|var\([ \t\r\n]*--[A-Za-z0-9_-]+[ \t\r\n]*\))+\)$/i;
 
 /**
@@ -1408,23 +1419,6 @@ function isCssColor4Function(s: string): boolean {
   return false;
 }
 
-/** Kotlin's Char.isWhitespace() (Character.isWhitespace || Character.isSpaceChar): includes NBSP, excludes BOM and NEL. */
-function isKotlinWhitespace(c: number): boolean {
-  return (
-    c === 0x20 ||
-    (c >= 0x09 && c <= 0x0d) ||
-    (c >= 0x1c && c <= 0x1f) ||
-    c === 0xa0 ||
-    c === 0x1680 ||
-    (c >= 0x2000 && c <= 0x200a) ||
-    c === 0x2028 ||
-    c === 0x2029 ||
-    c === 0x202f ||
-    c === 0x205f ||
-    c === 0x3000
-  );
-}
-
 function kotlinTrim(s: string): string {
   let a = 0;
   let b = s.length;
@@ -1457,30 +1451,23 @@ function parseHexDouble(m: RegExpExecArray): number {
 
 function resolveVarFallback(raw: string): string {
   let s = raw;
-  for (let depth = 0; depth < 8 && s.includes("var("); depth++) {
+  for (let depth = 0; depth < 8 && hasCssVar(s); depth++) {
     let out = "";
     let i = 0;
     while (i < s.length) {
-      const at = s.indexOf("var(", i);
+      const at = indexOfCssVar(s, i);
       if (at < 0) { out += s.slice(i); break; }
       out += s.slice(i, at);
-      let d = 1;
-      let j = at + 4;
-      let comma = -1;
-      while (j < s.length && d > 0) {
-        if (s[j] === "(") d++;
-        else if (s[j] === ")") d--;
-        else if (s[j] === "," && d === 1 && comma < 0) comma = j;
-        if (d > 0) j++;
-      }
-      if (d !== 0) { out += s.slice(at); break; }
-      const name = kotlinTrim(s.slice(at + 4, comma >= 0 ? comma : j));
-      if (!name.startsWith("--")) {
-        out += s.slice(at, j + 1);
+      const close = findCssVarClose(s, at + 4);
+      if (close < 0) { out += s.slice(at); break; }
+      const comma = findCssVarComma(s, at + 4, close);
+      const name = cssCustomPropertyName(s, at + 4, comma >= 0 ? comma : close);
+      if (name === null) {
+        out += s.slice(at, close + 1);
       } else {
-        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, j)) : "";
+        out += comma >= 0 ? kotlinTrim(s.slice(comma + 1, close)) : "";
       }
-      i = j + 1;
+      i = close + 1;
     }
     if (out === s) break;
     s = out;
@@ -2209,7 +2196,7 @@ function checkDeclarations(
     // On the card itself only the placement that wins the cascade counts.
     if (host && PLACEMENT.has(name) && value !== hostPlacement[name]) continue;
     // A templated or var() value can't be checked here: the property alone decides.
-    const checkable = !value.includes(TPL) && !value.includes("var(");
+    const checkable = !value.includes(TPL) && !hasCssVar(rawValue);
     if (name.startsWith("--")) {
       if (sheet === "clockCard" && name === "--ha-clock-card-analog-face-background" && checkable) {
         const problem = value.includes("url(") || value.includes("image-set(")
@@ -2518,7 +2505,7 @@ function hasUnsupportedAnalogFaceBackground(card: Obj): boolean {
   }
   if (!last) return false;
   const lower = last.toLowerCase();
-  if (lower.includes("var(")) return false;
+  if (hasCssVar(last)) return false;
   if (lower.includes("url(") || lower.includes("image-set(") || lower.includes("conic-gradient") || lower.includes("repeating-")) return true;
   return lower.includes("gradient(") && !isSupportedStrictGradient(last);
 }
