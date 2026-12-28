@@ -131,6 +131,30 @@ class RecorderChromeTest {
         }
     }
 
+    @Test fun sourceAndRangeKeepTheirLineBoxAfterTheDateChanges() {
+        val root = panel()
+        val labels = descendants(root).filterIsInstance<TextView>().toList()
+        val sources = labels.first { it.text.toString() == HaText.ui("ui.panel.logbook.sources") }
+        val range = labels.single { " – " in it.text }
+        fun checkLabels() {
+            for (label in listOf(sources, range)) {
+                val bounds = Rect(0, 0, label.width, label.height)
+                root.offsetDescendantRectToMyCoords(label, bounds)
+                // GeckoView at 1.5x. The chip's 1.25rem line is 17.5 CSS px.
+                assertEquals(label.text.toString(), 26, label.layout.height)
+                assertEquals(label.text.toString(), 132, bounds.top + label.baseline)
+            }
+        }
+        checkLabels()
+        val before = range.text.toString()
+        descendants(root).first { it.contentDescription == HaText.ui("ui.common.previous") }.performClick()
+        root.measure(View.MeasureSpec.makeMeasureSpec(1620, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY))
+        root.layout(0, 0, 1620, 1080)
+        assertTrue(before != range.text.toString())
+        checkLabels()
+    }
+
     @Test fun theFilterCountUsesExtraSmallText() {
         val ctx = testContext(activity, theme = testTheme(false).copy(vars = mapOf("ha-font-size-xs" to "12px")))
         assertEquals(18f, filterBadge(ctx, 3).textSize, 0.01f)
