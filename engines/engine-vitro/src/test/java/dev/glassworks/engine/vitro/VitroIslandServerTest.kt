@@ -1779,6 +1779,69 @@ class VitroIslandServerTest {
     }
 
     @Test
+    fun openEndedRangeLargerThanTheProxyBudgetStreamsWithItsLength() {
+        val block = ByteArray(64 * 1024) { 42 }
+        val blocks = VitroIslandServer.MAX_PROXY_BODY * 2 / block.size + 1
+        val length = block.size * blocks
+        val media = HttpServer(0, { req ->
+            if (req.headers["range"] != "bytes=1-") return@HttpServer HttpResponse.text(400, "missing range")
+            HttpResponse(206, mapOf(
+                "Content-Type" to "video/mp4", "Content-Length" to length.toString(),
+                "Content-Range" to "bytes 1-$length/${length + 1}", "Connection" to "close",
+            ), ByteArray(0), HttpResponse.Upgrade(0) { _, out -> repeat(blocks) { out.write(block) } })
+        }, bindAddress = loopback)
+        media.start()
+        haBase = "http://127.0.0.1:${media.localPort}"
+        val c = URL("${island.ensureStarted()}${island.capPath}/api/media/movie").openConnection() as HttpURLConnection
+        try {
+            c.readTimeout = 10_000
+            c.setRequestProperty("Range", "bytes=1-")
+            assertEquals(206, c.responseCode)
+            assertEquals(length, c.contentLength)
+            assertEquals("bytes 1-$length/${length + 1}", c.getHeaderField("Content-Range"))
+            c.inputStream.use { input ->
+                var received = 0
+                val buffer = ByteArray(block.size)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n == -1) break
+                    received += n
+                }
+                assertEquals(length, received)
+            }
+        } finally {
+            c.disconnect()
+            media.stop()
+        }
+    }
+
+    @Test
+    fun aResponseWithoutALengthReachesThePageBeforeUpstreamFinishes() {
+        val finish = CountDownLatch(1)
+        val media = HttpServer(0, {
+            HttpResponse(200, mapOf("Content-Type" to "audio/ogg", "Connection" to "close"),
+                ByteArray(0), HttpResponse.Upgrade(0) { _, out ->
+                    out.write(42)
+                    out.flush()
+                    finish.await(10, TimeUnit.SECONDS)
+                })
+        }, bindAddress = loopback)
+        media.start()
+        haBase = "http://127.0.0.1:${media.localPort}"
+        val c = URL("${island.ensureStarted()}${island.capPath}/api/media/live").openConnection() as HttpURLConnection
+        try {
+            c.readTimeout = 3_000
+            assertEquals(200, c.responseCode)
+            assertEquals(-1, c.contentLength)
+            assertEquals(42, c.inputStream.read())
+        } finally {
+            finish.countDown()
+            c.disconnect()
+            media.stop()
+        }
+    }
+
+    @Test
     fun mjpegStreamDeliversFramesWithoutBufferingSurvivesSlowTimeoutsAndClosesUpstreamOnClientClose() {
         val sendFrame2 = CountDownLatch(1)
         val upstreamClosed = CountDownLatch(1)
