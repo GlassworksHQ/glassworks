@@ -23,6 +23,7 @@ import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyZones
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.model.CardConfig
+import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.EnergyPanel
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import org.json.JSONObject
@@ -353,9 +354,11 @@ class VitroSession(
      * [late] runs once they're all there after all. The returned handle ends the wait: neither runs after it. Main thread.
      */
     internal fun withStates(ids: Set<String>, then: () -> Unit, late: () -> Unit): () -> Unit {
-        fun waiting() = ids.any { store[it] == null && !store.isMissing(it) }
+        // External statistics such as source:meter never have a state or a missing-entity snapshot.
+        val entities = ids.filter(CoreRules::isCoreEntityId)
+        fun waiting() = entities.any { store[it] == null && !store.isMissing(it) }
         // Even those with a state: a dialog may have brought it, and takes it along when it closes.
-        ids.forEach(watchEntity)
+        entities.forEach(watchEntity)
         if (!waiting()) {
             then()
             return { }
@@ -378,7 +381,7 @@ class VitroSession(
             }
         }
         handles += store.subscribeSnapshot { main.post { check(false) } }
-        for (id in ids) handles += store.subscribe(id) { main.post { check(false) } }
+        for (id in entities) handles += store.subscribe(id) { main.post { check(false) } }
         main.postDelayed({ check(true) }, STATES_WAIT_MS)
         main.post { check(false) }
         return ::end

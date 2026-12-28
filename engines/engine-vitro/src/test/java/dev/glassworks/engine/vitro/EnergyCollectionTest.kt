@@ -354,6 +354,7 @@ class EnergyCollectionTest {
     }
 
     @Test fun aHistoricalPeriodAndComparisonSurviveALongVisitToNow() {
+        clock = ms("2026-11-12T22:59:59Z") // One second before midnight in Berlin.
         val dated = collection()
         val leave = dated.subscribe {}
         runDue()
@@ -367,7 +368,7 @@ class EnergyCollectionTest {
         val leaveNow = live.subscribe {}
         advanceTo(clock + EnergyCollection.UNSUB_GRACE_MS + 1)
         assertNull(dated.state)
-        assertTrue(live.start > historical)
+        assertEquals("Now follows midnight before the first statistic", ms("2026-11-12T23:00:00Z"), live.start)
         assertEquals(CompareMode.NONE, live.compare)
         leaveNow()
         val back = ArrayList<EnergyData>()
@@ -375,6 +376,37 @@ class EnergyCollectionTest {
         runDue()
         assertEquals(historical, back.single().start)
         assertEquals(CompareMode.PREVIOUS, back.single().compareMode)
+    }
+
+    @Test fun panelPreferencesOvertakeTheFirstReadWithoutLosingTheFirstStatistics() {
+        val c = collection()
+        val seen = ArrayList<EnergyData>()
+        hold = true
+        c.subscribe { seen += it }
+        assertEquals(listOf("energy/get_prefs"), types())
+        c.applyPrefs(EnergyPrefs.parse(JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.new_grid"}]}""")))
+        release()
+        assertEquals("sensor.new_grid", seen.single().prefs.sources.single().stat("stat_energy_from"))
+        assertEquals("""["sensor.new_grid"]""", statisticsCalls().single().getJSONArray("statistic_ids").toString())
+        assertEquals(seen.single().prefs, c.prefs)
+    }
+
+    @Test fun confirmedPanelPreferencesOutliveAnOlderNotFoundOnReconnect() {
+        val c = collection()
+        val seen = ArrayList<EnergyData>()
+        c.subscribe { seen += it }
+        runDue()
+        val current = seen.single().prefs
+        hold = true
+        onConnection!!.invoke(true)
+        runDue()
+        assertEquals("energy/get_prefs", held.single().first.getString("type"))
+        c.applyPrefs(current)
+        prefsNotFound = true
+        release()
+        assertEquals(current, c.prefs)
+        assertEquals(current, seen.last().prefs)
+        assertEquals(2, statisticsCalls().size)
     }
 
     @Test fun applyPrefsRefreshesOnlyWhenPreferencesActuallyChange() {

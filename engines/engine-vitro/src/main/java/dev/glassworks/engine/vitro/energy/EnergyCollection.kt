@@ -79,6 +79,7 @@ class EnergyCollection(
      * is: here a new connection reads them again, and so does the first subscriber after a teardown.
      */
     private var prefsStale = false
+    private var prefsGeneration = 0
 
     /** The data last handed out. */
     var state: EnergyData? = null
@@ -265,11 +266,13 @@ class EnergyCollection(
 
     /** Fresh preferences read by the Energy panel: update open collections when settings changed. */
     fun applyPrefs(next: EnergyPrefs) {
+        // Even unchanged settings confirm the panel's answer over an older read on reconnect.
+        prefsGeneration++
+        prefsStale = false
         val current = prefs
         if (current != null && current.sameAs(next)) return
         prefs = next
-        prefsStale = false
-        if (current == null && state == null) return
+        if (current == null && state == null && pendingRevision == revision) return
         revision++
         selectionRevision++
         if (isActive) refresh()
@@ -427,9 +430,14 @@ class EnergyCollection(
         }
         val known = prefs
         if (known != null && !prefsStale) return withPrefs(known, false)
+        val requestedPrefs = prefsGeneration
         callWs(EnergyRequests.prefs()) { ok, result, error ->
             scheduler.schedule(0) {
+                val latest = prefs
                 when {
+                    requestRevision != revision -> finish(null)
+                    // The first load still needs statistics. Continue with the settings the panel supplied.
+                    requestedPrefs != prefsGeneration && latest != null -> withPrefs(latest, false)
                     ok -> {
                         val p = EnergyPrefs.parse(result as? JSONObject)
                         // Preferences don't depend on the period.

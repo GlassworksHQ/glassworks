@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro
 import android.os.Handler
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.CardRouter
+import dev.glassworks.engine.vitro.model.CoreRules
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 
@@ -289,7 +290,7 @@ internal class DashboardEntities(
     fun watchRuntime(id: String) {
         if (disposed() || selectedFollowsAll || id in selectedRefs ||
             (!restDeferred && dashboardEntities?.contains(id) == true) ||
-            runtimeEntities.size >= MAX_RUNTIME_ENTITIES
+            runtimeEntities.size >= MAX_RUNTIME_ENTITIES || !CoreRules.isCoreEntityId(id)
         ) return
         if (!runtimeEntities.add(id) || runtimeResubscribe) return
         runtimeResubscribe = true

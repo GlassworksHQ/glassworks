@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.energy.EnergyInfo
 import dev.glassworks.engine.vitro.energy.EnergyPrefs
 import dev.glassworks.engine.vitro.energy.EnergyRequests
 import dev.glassworks.engine.vitro.energy.EnergyStatIds
+import dev.glassworks.engine.vitro.energy.EnergyTotals
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -28,13 +29,8 @@ internal object EnergyPanel {
         private val distribution = grid || solar || has("battery")
         private val usage = grid || has("battery") || has("home")
         private val electricity = distribution || usage
-        val power = sources.any {
-            when (it.type) {
-                "grid" -> it.raw.optJSONObject("power_config") != null || !it.stat("stat_rate").isNullOrEmpty()
-                "battery", "solar", "home" -> !it.stat("stat_rate").isNullOrEmpty()
-                else -> false
-            }
-        }
+        // HA Core resolves grid and battery power_config to a source stat_rate when saving preferences.
+        val power = sources.any { it.type in EnergyTotals.POWER && !it.stat("stat_rate").isNullOrEmpty() }
         private val devices = prefs.deviceConsumption
         private val gas = has("gas") || prefs.deviceConsumptionGas.isNotEmpty()
         private val water = has("water") || prefs.deviceConsumptionWater.isNotEmpty()
@@ -99,6 +95,7 @@ internal object EnergyPanel {
         val ids = LinkedHashSet<String>()
         fun add(id: String?) { if (id != null && ENTITY_ID.matches(id)) ids += id }
         EnergyRequests.metadataIds(prefs, EnergyInfo.EMPTY).forEach(::add)
+        // Reserve space even for generated cost sensors HA might not create. A partial panel would lose live updates.
         var generatedCosts = 0
         fun hasPrice(raw: JSONObject, entityKey: String, numberKey: String) =
             !(raw.opt(entityKey) as? String).isNullOrEmpty() || (raw.opt(numberKey) as? Number) != null

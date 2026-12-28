@@ -245,8 +245,15 @@ class EnergyPanelTest {
         assertEquals(listOf("entity"), deviceViews.last().getJSONArray("badges").types())
     }
 
+    @Test fun gridPowerNeedsTheRateCoreSavesOnTheSource() {
+        for (config in listOf("{}", """{"stat_rate_inverted":"sensor.grid_out"}""")) {
+            val source = JSONObject(grid).put("power_config", JSONObject(config))
+            assertEquals(listOf("electricity"), tabs(prefs(source.toString())))
+        }
+    }
+
     @Test fun everyPowerSourceKindAndAllHiddenRestoreFollowHa() {
-        val powerConfig = """{"type":"grid","stat_energy_from":"sensor.import","power_config":{"stat_rate_from":"sensor.in_w"}}"""
+        val powerConfig = """{"type":"grid","stat_energy_from":"sensor.import","power_config":{"stat_rate_inverted":"sensor.grid_out"},"stat_rate":"sensor.grid_power"}"""
         val solarRate = JSONObject(solar).put("stat_rate", "sensor.solar_w").toString()
         val batteryRate = JSONObject(battery).put("stat_rate", "sensor.bat_w").toString()
         val homeRate = JSONObject(home).put("stat_rate", "sensor.home_w").toString()
