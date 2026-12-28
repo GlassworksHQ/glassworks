@@ -19,7 +19,9 @@ import dev.glassworks.engine.vitro.cards.TileInfoStyle
 import dev.glassworks.engine.vitro.cards.cssVar
 import dev.glassworks.engine.vitro.cards.cssVarColor
 import dev.glassworks.engine.vitro.cards.cssVarFontSize
+import dev.glassworks.engine.vitro.cards.fixedTextSize
 import dev.glassworks.engine.vitro.cards.headerText
+import dev.glassworks.engine.vitro.cards.pageCssPx
 import dev.glassworks.engine.vitro.cards.pageSize
 import dev.glassworks.engine.vitro.cards.titleSize
 import dev.glassworks.engine.vitro.data.EntityState
@@ -129,6 +131,51 @@ class ThemeVarsTest {
         val both = theme + mapOf("ha-font-size-scale" to "1.3", "ha-font-size-2xl" to "20px")
         checkSizes(ctx(both), 23.4f, 42f, 31.2f, 30f)
         checkSizes(ctx(both, mapOf("ha-card-header-font-size" to "19px")), 23.4f, 42f, 31.2f, 19f)
+    }
+
+    @Test fun everyPageTokenUsesItsOwnBasisAtBothScales() {
+        val bases = listOf(10f, 12f, 14f, 16f, 20f, 24f, 28f, 32f, 40f)
+        val vars = mapOf("ha-font-size-scale" to "1.3", "vitro-font-scale" to "1.5")
+        val page = ctx(vars)
+        assertEquals(bases.size, PageSize.entries.size)
+        for ((size, base) in PageSize.entries.zip(bases)) {
+            assertEquals(size.name, base * 1.3f * 1.5f, page.pageCssPx(size), 0.001f)
+            val own = ctx(vars + (size.variable to "18px"))
+            for ((other, normal) in PageSize.entries.zip(bases)) {
+                val expected = if (other == size) 18f else normal * 1.3f
+                assertEquals("$other with $size overridden", expected * 1.5f, own.pageCssPx(other), 0.001f)
+                assertEquals("$other through scaledSp", own.pageCssPx(other), own.scaledSp(own.pageSize(other)), 0.001f)
+            }
+        }
+    }
+
+    @Test fun localLengthsCanReferToOtherPageTokensWithoutADoubleScale() {
+        val theme = mapOf("ha-font-size-scale" to "1.3", "vitro-font-scale" to "1.5", "ha-font-size-m" to "28px")
+        val c = ctx(theme, mapOf(
+            "ha-font-size-s" to "calc(var(--ha-font-size-m) * 0.5)",
+            "ha-font-size-l" to "calc(16px * var(--ha-font-size-scale))",
+            "ha-font-size-2xl" to "2rem",
+        ))
+        checkSizes(c, 21f, 42f, 31.2f, 42f)
+    }
+
+    @Test fun rootBasedLengthsFollowOnlyVitrosExplicitScale() {
+        val vars = mapOf("ha-font-size-scale" to "1.3", "ha-font-size-m" to "28px")
+        for ((extra, want) in listOf(null to 1f, "bad" to 1f, "1.5x" to 1.5f, "5" to 2.2f, "0.5" to 0.7f)) {
+            val page = ctx(if (extra == null) vars else vars + ("vitro-font-scale" to extra))
+            assertEquals("0.8rem at $extra", 11.2f * want, page.scaledSp(page.fixedTextSize(11.2f)), 0.001f)
+            assertEquals("M at $extra", 28f * want, page.pageCssPx(PageSize.M), 0.001f)
+        }
+    }
+
+    @Test fun missingOrInvalidScaleIsNeutralAndHugeTokensStayBounded() {
+        for (bad in listOf("bad", "Infinity", "-2", "NaN")) {
+            val page = ctx(mapOf("ha-font-size-scale" to bad))
+            checkSizes(page, 12f, 14f, 16f, 24f)
+        }
+        val page = ctx(mapOf("ha-font-size-scale" to "1e35", "ha-font-size-s" to "0px"))
+        assertEquals(0f, page.pageCssPx(PageSize.S), 0f)
+        assertEquals(200f, page.pageCssPx(PageSize.XXXXXL), 0f)
     }
 
     @Test fun onlyTitlesTakeTheTitleFont() {
