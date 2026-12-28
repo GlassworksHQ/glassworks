@@ -111,7 +111,7 @@ internal object WebRtcRuntime {
                 .createAudioDeviceModule()
             val made = PeerConnectionFactory.builder()
                 .setAudioDeviceModule(adm)
-                .setVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext))
+                .setVideoDecoderFactory(CachedVideoDecoderFactory(DefaultVideoDecoderFactory(eglBase.eglBaseContext)))
                 .setVideoEncoderFactory(SoftwareVideoEncoderFactory())
                 .createPeerConnectionFactory()
             return Parts(made, adm, eglBase)

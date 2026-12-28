@@ -10,6 +10,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Shader
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -54,6 +55,7 @@ internal class BubbleSliderFrame(
     private val label: () -> CharSequence?,
     /** Its number always shows (a media player's volume), not only while a finger is on it. */
     private val steady: Boolean = false,
+    private val look: BubbleLook = BubbleLook.NONE,
 ) : FrameLayout(ctx.context), DragControl {
     internal val track = Track()
     /** The number a finger slides to, `.bubble-range-value`: over the card's end while it slides. */
@@ -105,7 +107,17 @@ internal class BubbleSliderFrame(
         val wasOn = on
         state = s
         on = s != null && palette.isStateOn(s)
-        track.tint(palette.sliderFill(s, raw))
+        val base = palette.sliderFill(s, raw)
+        val fillLook = if (slider.color != null) base else {
+            // `.slider-use-*-color` sets `background-color: ... !important` while on; `.is-light .bubble-range-fill` is
+            // two classes (color and opacity). On a color slider `.is-color-slider .bubble-range-fill` is two classes
+            // with `!important` and beats any 1-class rule.
+            val isLight = s?.domain == "light" && !raw.optBoolean("use_accent_color", false)
+            val color = look.background(BubbleStyles.RANGE_FILL, inline = on || isLight) ?: base.first
+            val opacity = look.number(BubbleStyles.RANGE_FILL, "opacity", inline = isLight) ?: base.second
+            color to opacity
+        }
+        track.tint(fillLook)
         isEnabled = s != null && s.state != "unavailable"
         if (!isEnabled) cancel()
         // A key's edit goes on over a new value, but doesn't turn on what has just been turned off.
@@ -390,7 +402,17 @@ internal class BubbleSliderFrame(
         var at = 0f
             set(v) { if (field != v) { field = v; invalidate(); cursor.invalidate() } }
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val fillRadius = look.number(BubbleStyles.RANGE_FILL, "border-radius")?.times(ctx.dp) ?: 0f
         private var shaderFor: String? = null
+        private val fillPath = Path()
+        private val cardPath = Path()
+        private val shiftedPath = Path()
+        private var fillPathW = -1f
+        private var fillPathH = -1f
+        private var fillPathV = -1f
+        private var fillPathDir: Fill? = null
+
+        internal val paintedColor: Int get() = paint.color
 
         fun tint(fill: Pair<Int, Float>) {
             val (color, opacity) = fill
@@ -402,6 +424,25 @@ internal class BubbleSliderFrame(
             if (slider.color != null) return drawColors(canvas, slider.color)
             val w = width.toFloat(); val h = height.toFloat(); val v = at / 100
             if (v <= 0f) return
+            if (fillRadius > 0f) {
+                val dir = fill
+                if (w != fillPathW || h != fillPathH || v != fillPathV || dir != fillPathDir) {
+                    fillPathW = w; fillPathH = h; fillPathV = v; fillPathDir = dir
+                    cardPath.rewind()
+                    cardPath.addRoundRect(0f, 0f, w, h, radius, radius, Path.Direction.CW)
+                    shiftedPath.rewind()
+                    when (dir) {
+                        Fill.LEFT -> shiftedPath.addRoundRect(snap(w * v) - w, 0f, snap(w * v), h, fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.RIGHT -> shiftedPath.addRoundRect(snap(w - w * v), 0f, snap(w - w * v) + w, h, fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.TOP -> shiftedPath.addRoundRect(0f, snap(h * v) - h, w, snap(h * v), fillRadius, fillRadius, Path.Direction.CW)
+                        Fill.BOTTOM -> shiftedPath.addRoundRect(0f, snap(h - h * v), w, snap(h - h * v) + h, fillRadius, fillRadius, Path.Direction.CW)
+                    }
+                    fillPath.rewind()
+                    fillPath.op(cardPath, shiftedPath, Path.Op.INTERSECT)
+                }
+                canvas.drawPath(fillPath, paint)
+                return
+            }
             // Cut to the card's round ends itself: an outline clips it only on the screen's own surface.
             canvas.save()
             when (fill) {

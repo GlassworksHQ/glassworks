@@ -30,28 +30,68 @@ class HomeFactsTest {
 
     /** #4224's rule goes on: a token only ever goes over plain http where someone chose that. */
     @Test fun fromAwayOnlyASecureAddress() {
-        assertEquals("https://harbour.example:8443", facts(external = "https://harbour.example:8443/").other(local, Where.AT_HOME))
-        assertEquals("the one someone set comes first", "https://harbour.example", facts(external = "https://harbour.example", cloud = "https://made-up.ui.nabu.casa").other(local, Where.AT_HOME))
-        assertEquals("https://made-up.ui.nabu.casa", facts(external = "http://harbour.example:8123", cloud = "https://made-up.ui.nabu.casa").other(local, Where.AT_HOME))
-        assertNull("over plain http not by itself", facts(external = "http://harbour.example:8123").other(local, Where.AT_HOME))
-        assertNull("one that works at home alone is no way in", facts(external = "https://192.168.1.10:8123").other(local, Where.AT_HOME))
-        assertNull(facts(external = "not an address").other(local, Where.AT_HOME))
+        assertEquals("https://harbour.example:8443", facts(external = "https://harbour.example:8443/").learntBy(Home("a", dashboard = local)).away)
+        assertEquals("the one someone set comes first", "https://harbour.example", facts(external = "https://harbour.example", cloud = "https://made-up.ui.nabu.casa").learntBy(Home("a", dashboard = local)).away)
+        assertEquals("https://made-up.ui.nabu.casa", facts(external = "http://harbour.example:8123", cloud = "https://made-up.ui.nabu.casa").learntBy(Home("a", dashboard = local)).away)
+        assertNull("over plain http not by itself", facts(external = "http://harbour.example:8123").learntBy(Home("a", dashboard = local)).away)
+        assertNull("one that works at home alone is no way in", facts(external = "https://192.168.1.10:8123").learntBy(Home("a", dashboard = local)).away)
+        assertNull(facts(external = "not an address").learntBy(Home("a", dashboard = local)).away)
     }
 
     @Test fun signedInFromAwayTheOneAtHomeIsTheOther() {
         val away = "https://harbour.example"
-        assertEquals("http://192.168.1.10:8123", facts(external = away, internal = "http://192.168.1.10:8123/").other(away, Where.AWAY))
-        assertEquals(local, facts(internal = local).other(away, Where.AWAY))
-        assertEquals("a name that only the home's own network knows", "http://harbour.lan.example:8123", facts(internal = "http://harbour.lan.example:8123").other(away, Where.AWAY))
-        assertNull("the one it has already", facts(internal = "$away/").other(away, Where.AWAY))
+        assertEquals("http://192.168.1.10:8123", facts(external = away, internal = "http://192.168.1.10:8123/").learntBy(Home("a", dashboard = away)).atHome)
+        assertEquals(local, facts(internal = local).learntBy(Home("a", dashboard = away)).atHome)
+        assertEquals("a name that only the home's own network knows", "http://harbour.lan.example:8123", facts(internal = "http://harbour.lan.example:8123").learntBy(Home("a", dashboard = away)).atHome)
+        assertTrue("the one it has already", facts(internal = "$away/").learntBy(Home("a", dashboard = away)).alternatives.isEmpty())
+    }
+
+    @Test fun externalAndCloudKeepTheirOrderAndChecksIndependently() {
+        val first = "https://harbour.example"
+        val second = "https://cloud.example"
+        val said = facts(external = "$first/", cloud = second)
+        val h = said.learntBy(Home("a", dashboard = local))
+        assertEquals(listOf(local, first, second), h.routes.map { it.url })
+        assertTrue(h.alternatives.none { it.address.checked })
+        val tried = h.copy(alternatives = h.alternatives.map { it.checked(true) }).shift(second, -2)
+        assertEquals(tried, said.learntBy(tried))
+        val changed = said.copy(external = "https://changed.example").learntBy(tried)
+        assertEquals(listOf(second, local, "https://changed.example"), changed.routes.map { it.url })
+        assertTrue(changed.routes.first().address.checked)
+        assertFalse(changed.routes.last().address.checked)
+        assertEquals(listOf(local, first), said.copy(cloud = first).learntBy(h).routes.map { it.url })
+        val removed = tried.replaceRoute(tried.routes.first(), null).copy(hiddenSuggestions = setOf(Where.AWAY))
+        assertEquals(listOf(local, first), said.learntBy(removed).routes.map { it.url })
+        assertEquals(h.routes.map { it.url }, said.learntBy(removed.copy(hiddenSuggestions = emptySet())).routes.map { it.url })
+    }
+
+    @Test fun manualAddressesCanCoexistWithSuggestionsAndRestoreThemAfterAnEdit() {
+        val manual = manualRoute(Where.AWAY, "https://backup.example", false)
+        val advertised = "https://harbour.example"
+        val facts = facts(external = advertised)
+        val h = facts.learntBy(Home("a", dashboard = local, alternatives = listOf(manual)))
+        assertEquals(listOf(local, manual.url, advertised), h.routes.map { it.url })
+        assertFalse(h.routes.last().address.checked)
+        val typed = manualRoute(Where.AWAY, "https://typed.example", false)
+        val edited = h.replaceRoute(h.routes.last(), typed)
+        assertEquals(listOf(local, manual.url, typed.url), facts.learntBy(edited).routes.map { it.url })
+        val restored = facts.learntBy(edited.copy(hiddenSuggestions = emptySet()))
+        assertEquals(listOf(local, manual.url, typed.url, advertised), restored.routes.map { it.url })
+        assertFalse(restored.routes.last().address.checked)
+        assertEquals(restored, facts.learntBy(restored))
     }
 
     @Test fun anAccountThatOnlyWorksAtHomeGetsNoAddressForOutside() {
         val said = HomeFacts.of(JSONObject("""{"location_name":"Harbour House","internal_url":null}"""), cloud()) // as Home Assistant leaves it out
         assertTrue(said.localOnly)
-        assertNull(said.other(local, Where.AT_HOME))
-        val before = Home("a", dashboard = "$local/", other = HomeAddress("https://harbour.example", HomeFacts.SOURCE))
-        assertNull("nor keeps one from before", said.learntBy(before).other)
+        val manual = Home("typed", dashboard = "$local/", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", "manual", checked = true))))
+        val restricted = said.learntBy(manual)
+        assertTrue(restricted.localOnly)
+        assertEquals(manual.away, restricted.away)
+        assertFalse(restricted.alternatives.single().address.checked)
+        assertNull(said.learntBy(Home("a", dashboard = local)).away)
+        val before = Home("a", dashboard = "$local/", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", HomeFacts.SOURCE))))
+        assertTrue("nor keeps one from before", said.learntBy(before).alternatives.isEmpty())
         assertFalse(HomeFacts.of(JSONObject(config), null).localOnly)
     }
 
@@ -65,26 +105,26 @@ class HomeFactsTest {
         val both = HomeFacts(null, name, name, null).learntBy(home)
         assertEquals("one for both works from anywhere", name, both.away)
         assertNull(both.atHome)
-        val typed = home.copy(other = HomeAddress("http://192.168.1.10:8123", "manual"))
+        val typed = home.copy(alternatives = listOf(HomeRoute(Where.AT_HOME, HomeAddress("http://192.168.1.10:8123", "manual"))))
         assertEquals("nothing swaps under what someone typed", name, HomeFacts(null, null, name, null).learntBy(typed).away)
     }
 
     /** After a restart of Home Assistant its cloud integration takes a while. */
     @Test fun aKnownCloudAddressOutlastsACloudThatIsNotUpYet() {
         fun of(state: String, vararg components: String) = HomeFacts.of(JSONObject().put("external_url", JSONObject.NULL).put("state", state).put("components", org.json.JSONArray(components.toList())), null)
-        val home = Home("a", dashboard = "$local/", other = HomeAddress("https://made-up.ui.nabu.casa", HomeFacts.SOURCE, checked = true))
-        assertEquals(home.other, of("STARTING").learntBy(home).other)
-        assertEquals(home.other, of("RUNNING", "cloud").learntBy(home).other)
-        assertNull("there's no cloud at all", of("RUNNING", "light").learntBy(home).other)
+        val home = Home("a", dashboard = "$local/", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://made-up.ui.nabu.casa", HomeFacts.SOURCE, checked = true))))
+        assertEquals(home.alternatives, of("STARTING").learntBy(home).alternatives)
+        assertEquals(home.alternatives, of("RUNNING", "cloud").learntBy(home).alternatives)
+        assertTrue("there's no cloud at all", of("RUNNING", "light").learntBy(home).alternatives.isEmpty())
         val off = HomeFacts.of(JSONObject("""{"external_url":null,"state":"RUNNING","components":["cloud"]}"""), cloud(on = false))
-        assertNull("someone turned it off", off.learntBy(home).other)
+        assertTrue("someone turned it off", off.learntBy(home).alternatives.isEmpty())
     }
 
     @Test fun anAddressSaidAgainStaysChecked() {
         val said = HomeFacts(null, "https://harbour.example/", null, null)
-        val home = Home("a", dashboard = "$local/", other = HomeAddress("https://harbour.example", HomeFacts.SOURCE, checked = true))
-        assertEquals(home.other, said.learntBy(home).other)
-        assertFalse("another one isn't", HomeFacts(null, "https://new.example", null, null).learntBy(home).other!!.checked)
+        val home = Home("a", dashboard = "$local/", alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress("https://harbour.example", HomeFacts.SOURCE, checked = true))))
+        assertEquals(home.alternatives, said.learntBy(home).alternatives)
+        assertFalse("another one isn't", HomeFacts(null, "https://new.example", null, null).learntBy(home).alternatives.single().address.checked)
     }
 
     @Test fun someSignInsOnlyWorkWhereTheyWereMade() {
@@ -107,15 +147,16 @@ class HomeFactsTest {
         val said = HomeFacts("Harbour House", "https://harbour.example", null, null)
         val learnt = said.learntBy(home)
         assertEquals("Harbour House", learnt.name)
-        assertEquals(HomeAddress("https://harbour.example", HomeFacts.SOURCE), learnt.other)
+        assertEquals(HomeAddress("https://harbour.example", HomeFacts.SOURCE), learnt.alternatives.single().address)
         assertEquals(local, learnt.atHome)
         assertEquals("https://harbour.example", learnt.away)
-        assertNull("no longer there, no longer kept", HomeFacts(null, null, null, null).learntBy(learnt).other)
-        val typed = learnt.copy(other = HomeAddress("http://100.101.102.103:8123", "manual"))
-        assertEquals(typed.other, said.learntBy(typed).other)
+        assertTrue("no longer there, no longer kept", HomeFacts(null, null, null, null).learntBy(learnt).alternatives.isEmpty())
+        val typed = learnt.replaceRoute(learnt.alternatives.single(), HomeRoute(Where.AWAY, HomeAddress("http://100.101.102.103:8123", "manual")))
+        assertEquals(setOf(Where.AWAY), typed.hiddenSuggestions)
+        assertEquals(typed.alternatives, said.learntBy(typed).alternatives)
         val fromAway = Home("b", dashboard = "https://harbour.example/lovelace")
         assertEquals("https://harbour.example", fromAway.away)
         assertNull(fromAway.atHome)
-        assertNull("the one it has already", said.learntBy(fromAway).other)
+        assertTrue("the one it has already", said.learntBy(fromAway).alternatives.isEmpty())
     }
 }

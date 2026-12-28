@@ -9,6 +9,7 @@ import dev.glassworks.engine.vitro.compat.WebFallback
 import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.model.DashboardConfig
 import dev.glassworks.engine.vitro.model.LovelaceParser
+import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.ui.VitroView
 import dev.glassworks.engine.vitro.ui.fallbackReason
@@ -31,6 +32,8 @@ internal class EditedDashboards(
     private val at: () -> String?,
     /** Whether a URL is one of this Home Assistant's dashboards, and the user isn't there for one of HA's own actions (the pencil). */
     private val mine: (url: String) -> Boolean,
+    /** Whether HA lists this strategy panel for the user on the current connection. */
+    private val listed: (path: String) -> Boolean,
     /** Reads the config HA has for a dashboard: null when it can't be read, for good when HA has none ([none]). */
     private val fetch: (path: String?, done: (config: DashboardConfig?, none: Boolean) -> Unit) -> Unit,
     /** Whether Vitro draws what a URL opens, with that config. */
@@ -55,6 +58,7 @@ internal class EditedDashboards(
 
     /** HA saved the dashboard at [path] (null: the default one). */
     fun updated(path: String?) {
+        if (path in StrategyPanels.ALL) return // Strategy panels have no Lovelace config to edit.
         newer -= path // read before this edit
         if (at() == null) return again(path)
         failed -= path
@@ -71,7 +75,11 @@ internal class EditedDashboards(
         newer.clear()
         val url = at() ?: return
         // With a dialog open over it too: it's looked at once that closes.
-        if (mine(url)) (if (failed) this.failed else edited) += LovelaceParser.parseRoute(url).first
+        if (mine(url)) {
+            val path = LovelaceParser.parseRoute(url).first
+            if (failed) this.failed += path
+            else if (path !in StrategyPanels.ALL) edited += path
+        }
         look()
     }
 
@@ -135,6 +143,12 @@ internal class EditedDashboards(
         newer -= path.value // drawn from it now
     }
 
+    /** HA can replace the address while a retry is waiting, including a move to Energy's setup wizard. */
+    fun waitsForIdle(url: String): Boolean {
+        val path = LovelaceParser.parseRoute(url).first
+        return path in newer || path in failed
+    }
+
     /** The config of the dashboard [url] is of, as edited since Vitro last drew it, or null. HA's page says when it can go ([look]). */
     fun newer(url: String): DashboardConfig? = newer[LovelaceParser.parseRoute(url).first]
 
@@ -159,7 +173,13 @@ internal class EditedDashboards(
     private data class Path(val value: String?)
 
     /** The dashboard HA's page shows, or null while it's no time to look: not in front, not ours, or something open over it. */
-    private fun here(): Path? = at()?.takeIf { mine(it) && !FallbackReturn.inFrontendWorkflow(it) }?.let { Path(LovelaceParser.parseRoute(it).first) }
+    private fun here(): Path? {
+        val url = at()?.takeIf { mine(it) && !FallbackReturn.inFrontendWorkflow(it) } ?: return null
+        val path = LovelaceParser.parseRoute(url).first
+        // Check both before asking the page and when it answers. The connection can change in between.
+        if (path != null && path in StrategyPanels.ALL && !listed(path)) return null
+        return Path(path)
+    }
 }
 
 /** The config HA has now for the dashboard at [path], null when it can't be read, or HA has none. [done] runs on the socket's thread. */

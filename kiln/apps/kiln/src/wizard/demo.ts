@@ -7,7 +7,7 @@ import type { PanelShell } from '@glassworks/adb';
 import type { Fastboot } from '@glassworks/fastboot';
 import type { FelDevice } from '@glassworks/fel';
 import { isMagiskPatched, loadCompressor } from '@glassworks/bootpatch';
-import { Assets, BackupRefused, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
+import { Assets, BackupRefused, LOADER_PUT_BACK, WipeRefused, checkRestorable, fmtSize, type BackupFile, type BackupMeta } from '@glassworks/kiln-core';
 import { IMPROV_SOCKET } from '@glassworks/app-adb';
 import { SETUP_SOCKET, type PaneCard, type SetupState } from '@glassworks/setup-channel';
 import { PacketReader, PacketType, Rpc, State as ImprovState, frame as packet, parseResult, strings, type ByteStream } from '@glassworks/improv-serial';
@@ -21,7 +21,7 @@ import fixture from './dashboard-demo.json';
 import { Session, type SessionDeps } from './session';
 
 export const DEMOS = ['run', 'selftest', 'connect', 'connect-waiting', 'connect-found', 'wrong-device', 'ask-fastboot', 'install', 'install-loader', 'install-backup', 'install-saved', 'ask-adb', 'first-boot', 'app', 'app-update', 'app-installing', 'app-keyboard', 'wifi', 'wifi-new', 'wifi-fail', 'home-assistant', 'home-assistant-signed-in', 'dashboard', 'dashboard-many', 'shards', 'panes', 'panes-busy', 'panes-refused', 'radio', 'radio-next', 'radio-thread', 'radio-thread-old',
-  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
+  'done', 'done-old-boot', 'done-launchers', 'undo', 'undo-none', 'undo-changed', 'undo-locked', 'undo-refused', 'undo-refused-splash', 'undo-remove', 'undo-remove-factory', 'undo-removing', 'undo-apps-back', 'undo-still-on', 'undo-reset-no-usb', 'undo-unreadable', 'undo-connect', 'restore', 'undo-done', 'error', 'error-written', 'error-loader', 'error-loader-put-back', 'error-denied', 'error-denied-written', 'error-undo-backup-refused', 'error-undo-wipe-refused', 'error-undo-denied',
   'error-no-recovery', 'error-secure-boot', 'error-not-this-panel', 'error-usb-unreliable', 'error-download', 'error-release', 'error-no-release', 'error-not-started', 'error-adb-held',
   'error-backup-refused', 'error-nothing-picked', 'error-earlier', 'error-unknown', 'error-unknown-written'] as const;
 export type Demo = (typeof DEMOS)[number];
@@ -343,6 +343,14 @@ export async function enterDemo(session: Session, d: DemoFrame, which: Demo): Pr
       if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
       progress(0.07, 'backup', t('wizard.firing.backUp'), '');
       dispatch({ type: 'fail', failure: explain(new Error('transfer error'), 2, 'maybe') });
+      return;
+    case 'error-loader-put-back':
+      // stopped after the backup, before boot: the temporary loader went back on and read back as stock
+      dispatch({ type: 'start', flow: 'install', now: Date.now() - 30_000 });
+      if (frame.recipe.fel.writes) progress(0.02, 'flash', t('wizard.firing.startTemporary'), '');
+      progress(0.55, 'backup', t('wizard.firing.backUp'), '');
+      dispatch({ type: 'log', line: `10:15:00 ${LOADER_PUT_BACK}` });
+      dispatch({ type: 'fail', failure: explain(new Error('This boot image is unsupported: it has data after its last block that a repack would drop.'), 2, 'putBack') });
       return;
     case 'install':
     case 'install-saved':

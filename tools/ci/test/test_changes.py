@@ -674,7 +674,7 @@ class PrYmlFollowsTheTable(unittest.TestCase):
         """#4808 (run 52110057385): git fetch hung past GIT_HTTP_LOW_SPEED_TIME in vitro-parity-select (5 m) and
         size-generic (30+ m). Every checkout in pr.yml and size-comment.yml has a 2-minute step limit and one retry,
         and the job limit leaves room for both tries plus the job's own work."""
-        for wf in ('pr.yml', 'size-comment.yml'):
+        for wf in ('pr.yml', 'size-comment.yml', 'vitro-parity-density.yml'):
             text = (ROOT / '.github/workflows' / wf).read_text(encoding='utf-8')
             self.assertIn('  GIT_HTTP_LOW_SPEED_LIMIT: 1000\n  GIT_HTTP_LOW_SPEED_TIME: 30\n', text, wf)
             parts = re.split(r'^  ([a-z0-9-]+):\n', text.split('\njobs:\n', 1)[1], flags=re.M)
@@ -880,12 +880,20 @@ class GeneratedParityShards(unittest.TestCase):
         gradle = (ROOT / 'engines/engine-vitro/build.gradle.kts').read_text(encoding='utf-8')
         self.assertIn('if (findProperty("vitroParityShards") != "true") exclude("**/VitroParityHarnessShard*", "**/VitroA11yCorpusShard*")', gradle)
 
-    def test_no_class_the_other_vitro_jobs_leave_out_goes_unrun(self):
-        tests = self.jobs['app-tests-vitro']
-        left_out = {c for line in re.findall(r'-PvitroTestsExclude=(\S+)', tests) for c in line.split(',')}
-        self.assertEqual(len(re.findall('-PvitroTestsExclude=', tests)), 2)
-        run = set(re.findall(r'--tests (\S+)', tests)) | set(re.findall(r"--tests '([^']*)'", self.jobs['vitro-parity-generated']))
-        self.assertEqual(left_out - run, set())
+    def test_each_vitro_unit_test_has_one_runner(self):
+        # Gradle assigns each class one index. Every index must run once, with exactly the
+        # classes run separately on the parity runner left out of every numbered shard.
+        tasks = re.findall(r"^ +tasks: '([^']+)'$", self.jobs['app-tests-vitro'], re.M)
+        separate = [pattern for task in tasks for pattern in re.findall(r'--tests (\S+)', task)]
+        numbered = [task for task in tasks if '--tests ' not in task]
+        self.assertTrue(separate)
+        self.assertEqual(len(separate), len(set(separate)))
+        self.assertTrue(numbered)
+        self.assertCountEqual([re.search(r'-PvitroTestsShard=(\S+)', task)[1] for task in numbered],
+                              [f'{i}/{len(numbered)}' for i in range(len(numbered))])
+        for task in numbered:
+            excluded = re.search(r'-PvitroTestsExclude=(\S+)', task)[1].split(',')
+            self.assertCountEqual(excluded, separate)
 
     def test_coverage_counts_the_shards_there_are(self):
         n = re.search(r'const val SHARDS = (\d+)\n', (self.KT / 'ParityModel.kt').read_text(encoding='utf-8'))[1]
@@ -900,7 +908,7 @@ class GradleJobsForgetMisses(unittest.TestCase):
     def test_every_gradle_job_ends_by_dropping_dependency_metadata_on_failure(self):
         last = ("      - name: Forget Gradle's dependency metadata after a failure\n        if: failure()\n"
                 "        run: rm -rf ~/.gradle/caches/modules-2/metadata-*\n")
-        for name in ('pr.yml', 'core-emulators.yml'):
+        for name in ('pr.yml', 'core-emulators.yml', 'vitro-parity-density.yml'):
             jobs = re.split(r'^  [a-z0-9-]+:\n', (ROOT / '.github/workflows' / name).read_text().split('\njobs:\n', 1)[1], flags=re.M)
             gradle = [j for j in jobs if 'gradle/actions/setup-gradle@' in j]
             self.assertTrue(gradle, name)
@@ -1193,7 +1201,8 @@ class PrYmlSpeedUps(unittest.TestCase):
 class EmulatorsRunOnMainAndNightly(unittest.TestCase):
     """The maintainer's call (2026-11-19, #536): emulator tests run on main, nightly and by hand, in core-emulators.yml.
     One exception, the maintainer's decision 2026-11-29: CI minutes are free; device parity on PRs (pr.yml's
-    vitro-parity, behind the changes job like every PR job). Nothing else starts an emulator."""
+    vitro-parity, behind the changes job like every PR job). The device parity run at another density
+    (vitro-parity-density.yml) starts only by hand. Nothing else starts an emulator."""
     workflows = ROOT / '.github/workflows'
     yml = (workflows / 'core-emulators.yml').read_text()
     on = yml.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
@@ -1210,9 +1219,54 @@ class EmulatorsRunOnMainAndNightly(unittest.TestCase):
 
     def test_no_other_workflow_runs_an_emulator(self):
         for f in sorted(self.workflows.glob('*.yml')):
-            if f.name not in ('core-emulators.yml', 'pr.yml'):
+            if f.name not in ('core-emulators.yml', 'pr.yml', 'vitro-parity-density.yml'):
                 for launcher in self.launchers:
                     self.assertNotIn(launcher, f.read_text(), f.name)
+
+    density = (workflows / 'vitro-parity-density.yml').read_text()
+
+    def test_the_draw_at_another_density_starts_by_hand_and_keeps_to_itself(self):
+        on = self.density.split('\non:\n', 1)[1].split('\npermissions:\n', 1)[0]
+        self.assertEqual(re.findall(r'^  ([a-z_]+):', on, re.M), ['workflow_dispatch'])
+        self.assertNotIn(': write', self.density)
+        # No stored pictures read or written, no cache entry saved, no artifact pr.yml's jobs would take for theirs.
+        self.assertNotRegex(self.density, r'WEB_CACHE|web-pictures|webset|actions/cache(/save)?@')
+        self.assertEqual(self.density.count('actions/cache/restore@'), 2)
+        self.assertEqual(self.density.count('gradle/actions/setup-gradle@'), self.density.count('cache-read-only: true'))
+        self.assertLess(self.density.index('tools/ci/draw-turn.sh'), self.density.index('tools/vitro-parity/select-ci.sh'))
+
+    def test_the_draw_at_another_density_has_pr_ymls_steps(self):
+        """Its shards set the machine up as pr.yml's do: a step changed there changes here too."""
+        def steps(body):
+            return re.split(r'(?m)^(?=      - )', re.sub(r'(?m)^ *#.*\n', '', body))[1:]
+        own = dict(zip(*[iter(re.split(r'^  ([a-z0-9-]+):\n', self.density.split('\njobs:\n', 1)[1], flags=re.M)[1:])] * 2))
+        for name, theirs, differ in (('apk', 'vitro-parity-apk', 0), ('draw', 'vitro-parity', 3)):
+            known = [s.strip() for s in steps(PrYmlFollowsTheTable.jobs[theirs])]
+            new = [s for s in steps(own[name]) if s.strip() not in known]
+            self.assertEqual(len(new), differ, new)  # the draw, Compare and the upload
+
+    @unittest.skipUnless(shutil.which('bash') and os.name == 'posix', 'runs the script')
+    def test_the_draw_at_another_density_waits_its_turn(self):
+        def turn(runs=(), full='', jobs='', gh=0):
+            with tempfile.TemporaryDirectory() as tmp:
+                stub = os.path.join(tmp, 'stub.bash')
+                listed = '\n'.join(runs)
+                with open(stub, 'w', encoding='utf-8') as f:
+                    f.write(f'gh() {{ case "$*" in *status=in_progress*) echo {listed!r} ;; *status=*) ;; "pr list"*) echo {full!r} ;; *)'
+                            f' echo {jobs!r} ;; esac; return {gh}; }}\n'.replace('\\n', "'$'\\n''"))
+                p = subprocess.run(['bash', os.path.join(ROOT, 'tools/ci/draw-turn.sh')], capture_output=True, text=True,
+                                   env={**os.environ, 'BASH_ENV': stub, 'REPO': 'o/r'})
+                return p.returncode, p.stdout
+        self.assertEqual(turn()[0], 0)
+        self.assertEqual(turn(['1 push abc'], jobs='app')[0], 0)
+        self.assertEqual(turn(['1 pull_request abc'], full='def', jobs='vitro-parity (3 of 9)')[0], 0)
+        for runs, full, jobs, why in ((['7 schedule abc'], '', '', 'the nightly (run 7)'), (['7 workflow_dispatch abc'], '', '', 'a manual run (run 7)'),
+                                      (['1 push x', '7 pull_request abc'], 'abc', 'app', 'a full draw (device-full) (run 7)'),
+                                      (['7 pull_request abc'], '', 'vitro-parity (3 of 16)', 'a big draw (run 7)')):
+            code, out = turn(runs, full, jobs)
+            self.assertEqual(code, 1, why)
+            self.assertIn(f'Still running: {why}.', out)
+        self.assertNotEqual(turn(gh=1)[0], 0)  # it can't tell
 
     def test_on_pull_requests_only_device_parity_runs_an_emulator(self):
         users = [job for job, body in PrYmlFollowsTheTable.jobs.items()

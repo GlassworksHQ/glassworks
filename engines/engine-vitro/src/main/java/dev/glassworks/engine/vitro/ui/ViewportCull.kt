@@ -14,6 +14,7 @@ import dev.glassworks.engine.vitro.cards.AreaCamera
 import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.PictureImageElement
+import dev.glassworks.engine.vitro.cards.SwipeCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 
 /**
@@ -152,7 +153,7 @@ internal class ViewportCull(private val scroll: ScrollView) {
                 val before = child.getTag(R.id.vitro_cull_state) as? Drawing
                 val after = when {
                     !outside -> if (before == Drawing.SKIP) Drawing.DRAW else before
-                    before == Drawing.KEEP || (before == null && owner.mustDraw(child)) -> Drawing.KEEP
+                    before == Drawing.KEEP || (before == null && mustDraw(child)) -> Drawing.KEEP
                     else -> Drawing.SKIP
                 }
                 if (after != Drawing.SKIP) all = false
@@ -269,17 +270,9 @@ internal class ViewportCull(private val scroll: ScrollView) {
         return if (p === content) y else DETACHED
     }
 
-    private fun mustDraw(v: View): Boolean {
-        if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
-        if (v is PictureCardView && v.hasLiveCamera) return true
-        if (v is PictureImageElement && v.hasLiveCamera) return true
-        if (v is SurfaceView || v is TextureView || v is WebIslandCardView || v is IframeCardView) return true
-        if (v is ViewGroup) for (i in 0 until v.childCount) if (mustDraw(v.getChildAt(i))) return true
-        return false
-    }
-
     private fun setCulled(v: View, culled: Boolean) {
         if (v is CardSurface) v.setCulled(culled)
+        if (v is SwipeCardView) v.setOuterPagerHidden(scroll, culled)
         if (v is ViewGroup) for (i in 0 until v.childCount) setCulled(v.getChildAt(i), culled)
     }
 
@@ -288,12 +281,24 @@ internal class ViewportCull(private val scroll: ScrollView) {
     companion object {
         private const val DETACHED = Int.MIN_VALUE
 
+        /** True when [v] or a descendant holds a live surface, camera, web island or iframe that must always draw. */
+        internal fun mustDraw(v: View): Boolean {
+            if (v is AreaCamera && v.hasLiveCamera) return true // The player surface can arrive after this decision is cached.
+            if (v is PictureCardView && v.hasLiveCamera) return true
+            if (v is PictureImageElement && v.hasLiveCamera) return true
+            if (v is SurfaceView || v is TextureView || v is WebIslandCardView || v is IframeCardView) return true
+            if (v is ViewGroup) for (i in 0 until v.childCount) if (mustDraw(v.getChildAt(i))) return true
+            return false
+        }
+
         /**
-         * [card] replaced its content ([contentChanged]): tells the culling of the view it's in, if any. Main thread.
+         * [card] replaced its content ([contentChanged]): tells any enclosing swipe pager and the culling of the view
+         * it's in, if any. Main thread.
          */
         fun contentChanged(card: View) {
             var p = card.parent
             while (p is View) {
+                if (p is SwipeCardView) p.syncHiddenSlide(card)
                 if (p is CullableContainer && p.cullsChildren) {
                     p.cull?.owner?.contentChanged(card)
                     return

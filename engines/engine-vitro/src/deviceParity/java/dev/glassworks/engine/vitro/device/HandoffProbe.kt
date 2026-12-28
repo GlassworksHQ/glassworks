@@ -37,6 +37,23 @@ internal class HandoffProbe(private val batch: JSONObject, private val control: 
     }
 
     companion object {
+        private val ISLAND_PATH = Regex("""/__vitro/island/[A-Za-z0-9]+$""")
+
+        /**
+         * Adds `gw_control` to a loopback Vitro island URL (`/__vitro/island/<id>`) so the parity extension can report
+         * island readiness even when earlier screens reused cached web pictures and no live HA page has stored
+         * `gw_control` yet (#4901). Non-island URLs are returned unchanged.
+         */
+        fun tagIsland(url: String, control: String): String {
+            if (control.isBlank()) return url
+            val page = Uri.parse(url)
+            if (page.scheme != "http" || page.host != "127.0.0.1") return url
+            val path = page.encodedPath ?: return url
+            if (!ISLAND_PATH.containsMatchIn(path)) return url
+            if (page.getQueryParameter("gw_control") != null) return url
+            return page.buildUpon().appendQueryParameter("gw_control", control).build().toString()
+        }
+
         /** The report expects the Vitro side's slot, text and named region boxes in screen pixels, including web-backed dialogs. */
         fun toScreenPixels(dump: JSONObject) {
             val scale = dump.getDouble("dpr")

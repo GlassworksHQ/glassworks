@@ -87,7 +87,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -169,7 +169,7 @@ describe("the published compatibility manifest", () => {
 // the panel can't disagree about one, nor word its first reason differently.
 describe("the strict compat rule, case for case with the engine", () => {
   const FRONTEND = "Home Assistant's frontend draws this view: ";
-  type Case = { what: string; route: string; reason?: string; templates?: unknown };
+  type Case = { what: string; route: string; reason?: string; templates?: unknown; nativePopUp?: string };
   const routeOf = (input: unknown): [string, string | null] => {
     const r = auditDashboard(JSON.stringify(input));
     expect(r.ok, r.error).toBe(true);
@@ -183,6 +183,7 @@ describe("the strict compat rule, case for case with the engine", () => {
     const [route, reason] = routeOf(input);
     expect(route, `${c.what}: ${reason}`).toBe(c.route);
     if (c.reason !== undefined) expect(reason, c.what).toBe(c.reason);
+    if (c.nativePopUp) expect(auditDashboard(JSON.stringify(input)).warnings, c.what).toEqual([]);
   };
 
   it("routes every card case as the engine does", () => {
@@ -1171,6 +1172,19 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("checks only visible standalone menus and keeps a fixed footer with the whole view", () => {
+    const main = [{ entity: "select.mode", content_layout: "icon-top" }];
+    const card = { type: "custom:bubble-card", card_type: "sub-buttons", sub_button: { main, bottom: [{ entity: "scene.movie" }] } };
+    native(card);
+    native({ ...card, sub_button: main });
+    island({ ...card, sub_button: { bottom: main } }, "squeezes the arrow");
+    island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
+    const footer = { ...card, footer_mode: true };
+    frontend(footer, "footer");
+    frontend({ type: "vertical-stack", cards: [footer] }, "footer");
+    frontend({ type: "custom:auto-entities", card: footer, filter: {} }, "footer");
+  });
+
   it("names both reasons of a Bubble card's sub-buttons", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
     island(card, "squeezes the arrow");
@@ -1482,6 +1496,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("sends Horizon Card --hc-* card_mod overrides and null defaults to the island", () => {
+    native({ type: "custom:horizon-card" });
+    native({ type: "custom:horizon-card", language: "sv" });
+    native({ type: "custom:horizon-card", language: null });
+    island({ type: "custom:horizon-card", moon: null }, "`moon`");
+    island({ type: "custom:horizon-card", now: null }, "`now`");
+    island({ type: "custom:horizon-card", title: null }, "`title`");
+    island({ type: "custom:horizon-card", time_zone: null }, "`time_zone`");
+    island(
+      { type: "custom:horizon-card", card_mod: { style: "ha-card { --hc-card-padding: 0; --hc-day-color: red; }" } },
+      "--hc-card-padding",
+    );
   });
 
   it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {

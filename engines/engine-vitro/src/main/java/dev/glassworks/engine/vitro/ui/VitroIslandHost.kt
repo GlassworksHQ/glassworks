@@ -10,7 +10,9 @@ import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
 import dev.glassworks.engine.vitro.cards.HaStateColor
+import dev.glassworks.engine.vitro.cards.IframeCardView
 import dev.glassworks.engine.vitro.cards.IslandCard
+import dev.glassworks.engine.vitro.cards.IslandLoad
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.AttributeValues
@@ -221,8 +223,33 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
     return trees
 }
 
+/**
+ * Covers live, visible islands on the active view ahead of a rebuild so their native covers paint before
+ * [dropBuiltViews] detaches their surfaces. Returns false when no uncovered island is live on screen
+ * (native-only views, detached views, behind HA's frontend, or all islands already covered).
+ */
+internal fun VitroView.coverLiveIslandsForRebuild(): Boolean {
+    if (!isAttachedToWindow || !dashboardShown || !activityShown || webViewIndex != null) return false
+    val active = ArrayList<IslandLoad>()
+    fun collect(root: View?) {
+        if (root == null || root.visibility != VISIBLE) return
+        for (island in islandsIn(root)) {
+            if (!visibleWithin(island as View, root)) continue
+            val pv = (island as? WebIslandCardView)?.islandPageView ?: (island as? IframeCardView)?.islandPageView ?: continue
+            IslandLoad.of(pv)?.let { active += it }
+        }
+    }
+    collect(viewCache[currentViewIndex])
+    collect(viewCache.overlayFrames[currentViewIndex])
+    collect(popUps.content)
+    if (active.none { it.isLiveUncovered() }) return false
+    active.forEach { it.coverForRebuild() }
+    return true
+}
+
 /** Drops every built view and the pinned cards. */
 internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+    scheduler.cancelDeferredRebuild()
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     scheduler.cancelBuild(dropPartial = false)

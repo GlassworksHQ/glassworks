@@ -7,7 +7,6 @@ package dev.glassworks.engine.vitro
 import android.app.Activity
 import android.app.Application
 import android.graphics.Typeface
-import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
@@ -180,17 +179,6 @@ class CoreParityTest {
         return out.firstOrNull { it.contentDescription?.toString() == text }
             ?: throw AssertionError("no view described '$text'")
     }
-
-    // ---- Markdown blocks ----
-
-    // ---- Markdown inline ----
-
-    private inline fun <reified T : Any> Spanned.spansOf(): List<T> =
-        getSpans(0, length, T::class.java).sortedBy { getSpanStart(it) }
-
-    private fun Spanned.covered(span: Any): String = subSequence(getSpanStart(span), getSpanEnd(span)).toString()
-
-    // ---- Markdown card ----
 
     // ---- Mushroom template card ----
 

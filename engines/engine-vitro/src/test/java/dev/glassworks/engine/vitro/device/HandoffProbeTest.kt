@@ -102,4 +102,19 @@ class HandoffProbeTest {
         assertEquals(listOf(0, 222, 1080, 608), listOf("x", "y", "w", "h").map { dump.getJSONObject("cameraBox").getInt(it) })
         assertEquals(listOf(0, 222, 1080, 608), ScreenReadiness.streamBox(dump, cssPage = false)?.toList())
     }
+
+    @Test fun islandUrlsReceiveTheControlEndpointBeforeAnyLiveWebPageLoads() {
+        // #4901: cached-web shards open an island before any live HA page sets browser.storage.local.gw_control.
+        val island = "http://127.0.0.1:41234/0123456789abcdef/__vitro/island/s0abc"
+        val tagged = Uri.parse(HandoffProbe.tagIsland(island, control))
+        assertEquals(control, tagged.getQueryParameter("gw_control"))
+        assertEquals("/0123456789abcdef/__vitro/island/s0abc", tagged.encodedPath)
+        assertEquals("idempotent when already tagged", tagged.toString(), HandoffProbe.tagIsland(tagged.toString(), control))
+        for (other in listOf(
+            "http://127.0.0.1:8123/vitro-harness/b000",
+            "https://127.0.0.1:41234/0123456789abcdef/__vitro/island/s0abc",
+            "http://homeassistant.local:41234/0123456789abcdef/__vitro/island/s0abc",
+            "http://127.0.0.1:41234/0123456789abcdef/__vitro/ws/s0abc",
+        )) assertEquals(other, HandoffProbe.tagIsland(other, control))
+    }
 }

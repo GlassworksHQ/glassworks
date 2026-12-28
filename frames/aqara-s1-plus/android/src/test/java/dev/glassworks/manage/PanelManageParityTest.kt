@@ -146,8 +146,9 @@ class PanelManageParityTest {
             proxyTwin.containsAll(listOf("Listening for Home Assistant", "Connections", "of 3", "Listen only", "Listen and connect")))
     }
 
-    /** #269: with no base mounted, the wall base page's "what a base adds" is on both too. */
+    /** #269: with no base mounted, the wall base page's "what a base adds" is on both too. With a theme picked, so are its light and dark. */
     @Test fun withoutAWallBaseToo() {
+        KioskPrefs(app).overlayTheme = "aurora/light"
         val natives = parity(listOf(panes.wallBase(attached = false)))
         assertTrue(natives.toString(), "wall-base" in natives)
     }
@@ -190,6 +191,12 @@ class PanelManageParityTest {
                 assertTrue("${sec.id}: its on/off on the page", page.contains("name=\"key\" value=\"${SettingsChange.MASTER}\""))
             }
             walkTwins(sec.items) { item, key, inTwin ->
+                // A switch that has nothing to do now (Home Assistant's own colors bring their own light and dark) is on neither.
+                if (item is SettingsItem.Switch && !item.shown()) {
+                    assertTrue("${sec.id}: the panel hides \"${item.title}\"", item.title !in shownTexts(o))
+                    assertTrue("${sec.id}: the Manage page hides \"${item.title}\"", !page.contains(esc(item.title)))
+                    return@walkTwins
+                }
                 for (w in words(item)) {
                     if (!(inTwin && twinOwn(sec.id, w)) && !manageOwn(sec.id, w)) assertTrue("${sec.id}: the panel shows \"$w\"", onPanel(w))
                     assertTrue("${sec.id}: the Manage page shows \"$w\"", page.contains(esc(w)))

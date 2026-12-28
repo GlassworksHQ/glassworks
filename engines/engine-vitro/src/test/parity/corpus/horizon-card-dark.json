@@ -1,0 +1,11 @@
+{
+ "title": "horizon-card: default sun and moon graph, dark",
+ "frames": [],
+ "card": {
+  "type": "custom:horizon-card"
+ },
+ "fixture": {
+  "states": {},
+  "entities": []
+ }
+}

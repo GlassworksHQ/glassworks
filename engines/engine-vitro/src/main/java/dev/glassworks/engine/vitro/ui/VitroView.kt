@@ -108,7 +108,7 @@ class VitroView(
 
     internal val bottomCover = BottomCover(this) { applyBottomCover(it) }
     internal val insetViews = listOf(backdrop, shell, overlayLayer, statusLabel)
-    private var moreInfo: MoreInfoSheet? = null
+    internal var moreInfo: MoreInfoSheet? = null
 
     /** The entity the open More Info sheet shows (to open it again in a new language). */
     private var moreInfoEntityId: String? = null
@@ -351,6 +351,7 @@ class VitroView(
      * uses it, so the arrow and the host's back key walk the same history. Null on a view with no page.
      */
     var pageBack: (() -> Boolean)? = null
+    internal var hasPageBack: () -> Boolean = { false }
 
     /** The dashboard's root path on its Home Assistant (`/wall-test`, HA's `route.prefix`): [subviewBack]'s fallback. */
     var dashboardRoot: () -> String? = { null }
@@ -703,10 +704,7 @@ class VitroView(
         themeBackdropOnly = false
         viewBackStack.clear()
         // An island whose card is in the new config the same as before keeps its page.
-        dropBuiltViews(keepIslands = true)
-        val idx = resolveViewIndex(config, initialViewPath)
-        header.clear()
-        renderView(idx, forceRebuild = true)
+        rebuildDashboard(resolveViewIndex(config, initialViewPath))
     }
 
     fun navigateToView(viewPath: String?): Boolean {
@@ -785,6 +783,7 @@ class VitroView(
         val sheet = moreInfo ?: return false
         moreInfo = null
         sheet.dismiss()
+        updateCamerasCovered()
         return true
     }
 
@@ -914,9 +913,9 @@ class VitroView(
                 }
             }
             // Keys stay in the sheet, as in HA's modal dialog: nothing behind it takes focus while it's open.
+            moreInfo = sheet
             blockDashboardFocus(true)
             sheet.show(entityId, details)
-            moreInfo = sheet
             addView(sheet, LayoutParams(MATCH_PARENT, MATCH_PARENT))
         } catch (e: Exception) {
             dev.glassworks.engine.vitro.VitroFailures.report("build", dev.glassworks.engine.vitro.cards.MoreInfoGuardFrame.TYPE, e)
@@ -959,9 +958,8 @@ class VitroView(
 
     internal fun applyKiosk(config: org.json.JSONObject) {
         header.hideSidebar = config.optBoolean("hideSidebar", true)
-        sidebar.refresh()
         hideHeader = config.optBoolean("hideHeader", true)
-        header.requestLayout()
+        refreshHeader()
     }
 
     internal fun refreshHeader(selectionOnly: Boolean = false) {
@@ -969,7 +967,7 @@ class VitroView(
         header.menu.close()
         val prevVis = header.visibility
         val cfg = dashboard
-        if (cfg == null || (hideHeader && !header.hasBackArrow)) {
+        if (cfg == null || (hideHeader && !header.isEnergyPanel)) {
             if (prevVis != GONE) header.visibility = GONE
         } else {
             header.requestLayout()
@@ -977,8 +975,8 @@ class VitroView(
             header.show(cfg, currentViewIndex, headerTheme())
         }
         if (!selectionOnly || prevVis != header.visibility) contentHost.requestLayout()
-        (viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0)?.requestLayout()
-        (contentHost.getChildAt(0) as? SubviewToolbar)?.requestLayout()
+        ((viewCache[currentViewIndex] as? SubviewFrame)?.getChildAt(0) as? SubviewToolbar)?.refresh()
+        (contentHost.getChildAt(0) as? SubviewToolbar)?.refresh()
     }
 
     // hui-root.ts (20261125.1) sets the view theme on hui-view-container, a sibling of .header.
@@ -1024,7 +1022,7 @@ class VitroView(
      * ([SlicedBuild]). The page counts it ready then.
      */
     val currentViewBuilt: Boolean
-        get() = scheduler.resourceHold == null && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
+        get() = scheduler.resourceHold == null && !scheduler.hasDeferredRebuild && viewCache[currentViewIndex] != null && scheduler.building?.index != currentViewIndex
 
     /**
      * True when the view on screen has a tree on screen, its cards all added or still being added ([SlicedBuild]):
@@ -1207,13 +1205,14 @@ class VitroView(
         scheduleTick()
         // Back on screen after fonts changed elsewhere, or after another dashboard took the font loader (which drops
         // the loads this view was waiting for, with no notice): build again, taking the loader back.
+        scheduler.onAttached()
         val retired = fontsFor?.let { !WebFonts.isConfiguredFor(it.first, it.second) } == true
         if (fontsStale || retired) rebuildForFonts()
     }
 
     override fun onDetachedFromWindow() {
         backdropController.releaseForDetach()
-        scheduler.routeLog.invalidate(replan = false)
+        scheduler.onDetached()
         surfaceRecovery.detach()
         viewTreeObserver.removeOnPreDrawListener(drawTogether)
         cardShadows.detach()
@@ -1221,19 +1220,6 @@ class VitroView(
         super.onDetachedFromWindow()
         // A detach can cut a sheet's exit short (its animation is cancelled, so it never calls back): finish it here.
         tidyMoreInfo()
-    }
-
-    /**
-     * Removes every More Info sheet that's closed or closing and sets the dashboard's focus and TalkBack state from
-     * whether a live sheet is still open. Safe to run any number of times.
-     */
-    private fun tidyMoreInfo() {
-        if (moreInfo?.isDismissed == true) moreInfo = null
-        for (i in childCount - 1 downTo 0) {
-            val child = getChildAt(i)
-            if (child is MoreInfoSheet && child !== moreInfo && child.isDismissed) removeViewAt(i)
-        }
-        blockDashboardFocus(moreInfo != null)
     }
 
     companion object {

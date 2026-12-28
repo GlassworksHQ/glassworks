@@ -202,6 +202,8 @@ internal class HistoryPanelView(
     override fun load() {
         val gen = generation
         val ids = sourceIds
+        // The sources list every picked entity by its name and icon, also one the filters leave out of the query.
+        (query.entityIds - ids.toSet()).filterNot(HaHistory::isExternal).forEach(ctx.watchEntity)
         if (ids.isEmpty()) return showEmpty(hasTargets = query.targetCount > 0)
         val entities = ids.filterNot(HaHistory::isExternal)
         followTargets(entities)

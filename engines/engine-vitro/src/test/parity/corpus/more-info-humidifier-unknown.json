@@ -1,0 +1,30 @@
+{
+ "title": "More Info of a humidifier with unknown state and no current reading (#1893)",
+ "frames": [
+  "s1",
+  "tablet",
+  "mirror"
+ ],
+ "view_config": {
+  "type": "sections",
+  "sections": []
+ },
+ "more_info": "humidifier.bedroom",
+ "expect": {
+  "humidifier.bedroom": "unknown"
+ },
+ "fixture": {
+  "admin": false,
+  "states": {
+   "humidifier.bedroom": {
+    "state": "unknown",
+    "last_changed": -2700,
+    "attributes": {
+     "friendly_name": "Bedroom",
+     "humidity": 60,
+     "supported_features": 0
+    }
+   }
+  }
+ }
+}

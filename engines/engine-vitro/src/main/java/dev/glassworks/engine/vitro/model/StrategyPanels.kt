@@ -11,13 +11,12 @@ import org.json.JSONObject
 
 /**
  * The single-view panels use their own view strategy. Energy generates the entire dashboard.
- * HA puts the panel title in its header (`ha-top-app-bar-fixed`). Opening it with `?historyBack`
- * from Home adds a back arrow (`goBack()`).
- * Without `historyBack` the header holds the sidebar's menu button, which Vitro doesn't draw: that page stays HA's
- * ([webOnly]).
+ * HA puts the panel title in its header (`ha-top-app-bar-fixed`). Opening with `?historyBack` from
+ * Home shows a back arrow (`goBack()`). Without `historyBack`, the header shows the sidebar's menu
+ * button (`ha-menu-button`, hidden next to a docked sidebar or in a sidebar-free kiosk).
  *
- * The single-view panels use a subview toolbar. Energy uses the normal dashboard header with a
- * Back arrow and retains the selected tab and search string in its URL.
+ * The single-view panels use a subview toolbar. Energy uses the normal dashboard header (with a
+ * Back arrow when `?historyBack` is present) and retains the selected tab and search string in its URL.
  */
 object StrategyPanels {
     /** Panels that draw one subview and have no view path in their URL. */
@@ -46,11 +45,11 @@ object StrategyPanels {
     fun unlisted(urlPath: String?, panels: Map<String, String>?): Boolean = urlPath in ALL && panels?.get(urlPath) != urlPath
 
     /**
-     * Leave sidebar visits and older releases of Energy in HA, on both entry and return.
+     * Leave older releases of Energy in HA, on both entry and return.
      */
     fun webOnly(url: String, haConfig: JSONObject? = null): Boolean {
         val panel = LovelaceParser.parseRoute(url).first
-        return panel in ALL && (!historyBack(url) || panel == EnergyPanel.PANEL && !energySupported(haConfig))
+        return panel == EnergyPanel.PANEL && !energySupported(haConfig)
     }
 
     internal fun energySupported(config: JSONObject?): Boolean =

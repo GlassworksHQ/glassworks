@@ -1,0 +1,45 @@
+{
+ "title": "Bubble Card pop-up styles: header background reads --bubble-pop-up-main-background-color over theme/button vars (#3545)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "narrow"
+ ],
+ "popup": "#hdr",
+ "theme_vars": {
+  "bubble-main-background-color": "#ff00ff"
+ },
+ "view_config": {
+  "title": "Pop-up header vars",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#hdr",
+    "name": "Header vars",
+    "icon": "mdi:fridge",
+    "styles": ":host { --bubble-button-main-background-color: #00ff00 } .bubble-pop-up { --bubble-pop-up-main-background-color: #ffff00 }",
+    "cards": [
+     {
+      "type": "custom:bubble-card",
+      "card_type": "button",
+      "entity": "switch.fan",
+      "name": "Inner off button"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "switch.fan": {
+    "state": "off",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Fan"
+    }
+   }
+  }
+ }
+}

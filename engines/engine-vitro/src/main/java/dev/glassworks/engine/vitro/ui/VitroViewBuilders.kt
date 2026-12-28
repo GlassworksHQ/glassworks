@@ -4,7 +4,6 @@
 
 package dev.glassworks.engine.vitro.ui
 
-import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.View.GONE
@@ -19,25 +18,20 @@ import dev.glassworks.engine.vitro.cards.CardStates
 import dev.glassworks.engine.vitro.cards.CardSpecs
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.LayoutCardView
-import dev.glassworks.engine.vitro.cards.MushroomTitleCardView
 import dev.glassworks.engine.vitro.cards.WebIslandCardView
 import dev.glassworks.engine.vitro.compat.IslandCardSizes
 import dev.glassworks.engine.vitro.compat.PinnedPlacement
-import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.HaCardSize
 import dev.glassworks.engine.vitro.model.SectionConfig
-import dev.glassworks.engine.vitro.model.StrategyPanels
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
 import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.CardModStyle
-import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.FIRST_SCREEN_SHARE
 import dev.glassworks.engine.vitro.ui.VitroView.Companion.playsLiveVideo
 import dev.glassworks.ui.Inter
-import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.min
@@ -153,125 +147,6 @@ internal fun VitroView.buildPanelView(view: ViewConfig, ctx: VitroCardContext): 
 }
 
 /**
- * A subview's toolbar, as HA's `hui-root` draws it (frontend 20261125.1): its back arrow, which goes the way HA's does
- * ([subviewBack]), and the view's title. It shows with the kiosk's header hidden too (#1001): the kiosk's CSS keeps
- * HA's subview toolbar for the same reason (engine-gecko's content.js, `HUI_CSS`), so a panel that opens a subview can
- * always leave it. The kiosk hides the action items. Otherwise the row has the same actions as the main toolbar.
- *
- * HA's geometry: `.toolbar` is `--header-height` (56 px) tall with 12 px padding (4 px when narrow, a viewport up to
- * 870 px wide), on `--app-header-background-color` in `--app-header-text-color`, with its `--app-header-border-bottom`
- * (HA's theme: `1px solid var(--divider-color)`) inside those 56 px (`box-sizing: border-box`); the arrow is a 48 px
- * `ha-icon-button` around a 24 px `mdi:arrow-left`; `.main-title` starts `--ha-space-6` (24 px; narrow `--ha-space-2`,
- * 8 px) after it, in the body font at `--ha-font-size-xl` (20 px), weight 400, on one line with an ellipsis.
- *
- * HA's native summary panels ([StrategyPanels]) draw their view as a subview, whose toolbar is the panel's `ha-top-app-bar-fixed`
- * header: the same geometry, but its `.section` keeps its 12 px (`--ha-space-3`) padding when narrow. Its `.scrolled`
- * shadow, once the view scrolls, isn't drawn (#1893).
- */
-internal fun VitroView.subviewBackRow(view: ViewConfig, ctx: VitroCardContext): View {
-    val theme = headerTheme()
-    val panel = drawnDashboard() in StrategyPanels.SINGLE
-    val color = theme.headerText(panel)
-    val height = ThemeResolver.parseDimensionDp(theme.vars["header-height"], 56f)
-    val (borderCssPx, borderColor) = headerBorder(theme.vars["app-header-border-bottom"], theme.vars["divider-color"])
-    val border = if (borderCssPx > 0f) (borderCssPx * dp).toInt().coerceAtLeast(1) else 0
-    val toolbar = SubviewToolbar(this, panel, border, borderColor, px(height)).apply {
-        orientation = LinearLayout.HORIZONTAL
-        gravity = Gravity.CENTER_VERTICAL
-        setBackgroundColor(headerBackground(theme))
-    }
-    toolbar.addView(MdiIconView(context).apply {
-        setIcon("mdi:arrow-left", color)
-        setPadding(px(12f), px(12f), px(12f), px(12f))
-        contentDescription = HaText.ui("ui.common.back").ifEmpty { "Back" }
-        isClickable = true
-        setOnClickListener { subviewBack(ctx.navigateReplace) }
-    }, LinearLayout.LayoutParams(px(48f), px(48f)))
-    val size = if (panel) 20f else theme.headerSize(true)
-    val title = TextView(context).apply {
-        text = view.title
-        textSize = size
-        setTextColor(color)
-        cssTypeface = VitroFonts.typeface(context, 400, size, fontFamily = VitroFonts.familyFor(theme))
-        gravity = Gravity.CENTER_VERTICAL or Gravity.START
-        isSingleLine = true
-        ellipsize = TextUtils.TruncateAt.END
-        includeFontPadding = false
-    }
-    toolbar.addView(title, LinearLayout.LayoutParams(0, (title.textSize * 1.6f).roundToInt(), 1f))
-    if (!panel) toolbar.addView(HeaderButtons(this, theme), LinearLayout.LayoutParams(WRAP_CONTENT, px(48f)))
-    return toolbar
-}
-
-/**
- * `--app-header-border-bottom` as a width in CSS px and a color: `<width>px solid <color>`, else none (0). HA's theme
- * sets it to `1px solid var(--divider-color)`, which a theme that doesn't name it gets ([divider]: `--divider-color`).
- */
-internal fun headerBorder(raw: String?, divider: String?): Pair<Float, Int> {
-    val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: "1px solid var(--divider-color)"
-    val m = HEADER_BORDER.find(value) ?: return 0f to 0
-    val colorText = m.groupValues[2].trim()
-    val color = ThemeResolver.parseColor(if (CssVarCalls.nameAt(colorText) == "divider-color") divider else colorText)
-    return if (color == null) 0f to 0 else m.groupValues[1].toFloat() to color
-}
-
-private val HEADER_BORDER = Regex("""^(\d+(?:\.\d+)?)px\s+solid\s+(.+)$""")
-
-// Android floors a centered child's top. Gecko snaps a half-pixel top up, so reserve only
-// whole pairs of divider pixels for centering. Both toolbar implementations draw the full rule.
-internal fun toolbarBottomPadding(border: Int) = border - border % 2
-
-/**
- * HA's `.toolbar`, its bottom border ([border] device px of [borderColor]) drawn inside its height ([headerPx],
- * `--header-height`). A subview's keeps hui-root's `.header` below the top inset (`padding-top: inset-top`) and is
- * taller by it (#2973 review), as the safe area [VitroView.contentHost] holds; a strategy panel's waits for the panels'
- * own (#2957).
- */
-internal class SubviewToolbar(
-    private val owner: VitroView, private val panel: Boolean, private val border: Int, borderColor: Int, private val headerPx: Int,
-) : LinearLayout(owner.context) {
-    private val paint = android.graphics.Paint().apply { color = borderColor }
-
-    /** The top inset this was last measured with. */
-    private var insetTop = 0
-
-    init {
-        minimumHeight = headerPx
-        setWillNotDraw(border <= 0)
-        // A strategy panel has fixed insets, even when rebuilt behind another page before layout.
-        if (panel) setPaddingRelative(owner.px(12f), 0, owner.px(12f), toolbarBottomPadding(border))
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val narrow = (MeasureSpec.getSize(widthMeasureSpec) + owner.sidebar.inset) / owner.dp <= 870f
-        if (!panel) {
-            val side = owner.px(if (narrow) 4f else 12f)
-            insetTop = owner.contentHost.safe.top
-            setPaddingRelative(side, insetTop, side, toolbarBottomPadding(border))
-            // setMinimumHeight asks for a layout every time: only on a change.
-            if (minimumHeight != headerPx + insetTop) minimumHeight = headerPx + insetTop
-        }
-        (getChildAt(1).layoutParams as LayoutParams).apply {
-            marginStart = owner.px(if (narrow) 8f else 24f)
-            resolveLayoutDirection(this@SubviewToolbar.layoutDirection)
-        }
-        (getChildAt(2) as? HeaderButtons)?.bind(narrow)
-        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
-    }
-
-    // A safe area that changes while this is shown: measured again (one built later reads it when it's measured).
-    override fun onApplyWindowInsets(insets: android.view.WindowInsets): android.view.WindowInsets {
-        if (!panel && SafeArea.of(insets, this).top != insetTop) requestLayout()
-        return super.onApplyWindowInsets(insets)
-    }
-
-    override fun onDraw(canvas: android.graphics.Canvas) {
-        super.onDraw(canvas)
-        if (border > 0) canvas.drawRect(0f, (height - border).toFloat(), width.toFloat(), height.toFloat(), paint)
-    }
-}
-
-/**
  * A subview's tree: its toolbar ([subviewBackRow]) over the view's scroller. HA's header is `position: fixed`, so the
  * toolbar stays while the cards scroll under it; [VitroView.currentScroll] finds [scroll] inside, and the bottom inset
  * goes to it (#2957).
@@ -339,18 +214,21 @@ internal fun VitroView.buildSectionsLayout(
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
     extraSteps: List<Pair<Int, CardStep>> = emptyList(),
+    onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean) -> Unit)? = null,
 ): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
     val narrow = widthDp <= 600
     val colGap = if (narrow) dim("ha-view-sections-narrow-column-gap", 8f) else dim("ha-view-sections-column-gap", 32f)
     val rowGap = dim("ha-view-sections-row-gap", 24f)
-    val maxColumns = sectionsMaxColumns(view, ctx, widthDp)
+    var maxColumns = sectionsMaxColumns(view, ctx, widthDp)
     // HA: `max(min(columns that fit, sections' span + the sidebar's), 1)`, the span of the sections that show.
-    fun totalFor(shownSpan: Long) = minOf(maxColumns.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
-    fun columnsFor(shownSpan: Long) = totalFor(shownSpan).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
-    var cols = columnsFor(view.sections.sumOf { it.columnSpan.toLong() })
-    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
+    fun totalFor(shownSpan: Long, limit: Int = maxColumns) = minOf(limit.toLong(), shownSpan + if (sidebarShown()) 1L else 0L).coerceAtLeast(1L).toInt()
+    fun columnsFor(shownSpan: Long, limit: Int = maxColumns) = totalFor(shownSpan, limit).let { if (sidebarShown()) (it - 1).coerceAtLeast(1) else it }
+    val allSpan = view.sections.sumOf { it.columnSpan.toLong() }
+    var cols = columnsFor(allSpan)
+    val builtSpans = IntArray(view.sections.size) { i -> view.sections[i].columnSpan.coerceIn(1, cols) }
+    val grid = HaGridLayout(context, cols, colGap * dp, px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
@@ -359,7 +237,7 @@ internal fun VitroView.buildSectionsLayout(
     // Clarity follows CardRouter.viewRoots order, even when chunks from adjacent sections interleave.
     var cardOffset = 0
     for ((i, sec) in view.sections.withIndex()) {
-        val span = sec.columnSpan.coerceIn(1, cols)
+        val span = builtSpans[i]
         val inner = buildSection(sec, ctx, span, cardOffset, slices?.get(i), steps)
         cardOffset += sec.cards.size
         var recheck: ((Boolean) -> Unit)? = null
@@ -404,6 +282,11 @@ internal fun VitroView.buildSectionsLayout(
     }
     applyColumns()
     grid.onChildVisibilityChanged = { applyColumns() }
+    onReflowReady?.invoke { nextMax, nextColGapPx ->
+        val nextBuildCols = columnsFor(allSpan, nextMax)
+        if (view.sections.indices.any { i -> builtSpans[i] != view.sections[i].columnSpan.coerceIn(1, nextBuildCols) }) return@invoke false
+        maxColumns = nextMax; grid.colGap = nextColGapPx; applyColumns(); true
+    }
     // A section the plan placed that hid itself as it built: the cards below it come up, and those on the first screen now.
     if (slices != null) settleHiddenSections(view, ctx, { columnsFor(it.toLong()) }, rowGap, sectionViews, slices, steps)
     // Down the view, not section by section: a section beside a long one gets its cards as their rows come, not after
@@ -463,7 +346,7 @@ internal fun VitroView.buildSection(
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = HaGridLayout(context, columns, colGap * dp, px(rowGap), stretch = true).apply { cullsChildren = true }
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.
@@ -500,7 +383,7 @@ internal fun VitroView.buildSection(
         HaGridLayout.LayoutParams.slot(size.columns?.coerceAtMost(columns) ?: columns, heightCss(size.rowSize), dp, size.rows ?: 1, full = size.columns == null)
 
     /** Build the card at [k] with the layout params and listeners its slot needs. */
-    fun slotCard(k: Int): View {
+    fun slotCard(k: Int, earlyCameras: Boolean): View {
         val card = section.cards[k]
         // An island in the slot is told its layout and height, as hui-card tells its card. A Mushroom card with
         // collapsible controls has a row more while its entity is active (`getGridOptions`), which HA's grid redraws
@@ -529,7 +412,7 @@ internal fun VitroView.buildSection(
         clarity?.cardBuilt(viewIndex, cardOffset + k, card, cardView)
         slotIndices[cardView] = k
         cacheCardAsLayer(cardView, card, ctx)
-        startCamerasEarly(cardView)
+        if (earlyCameras) startCamerasEarly(cardView)
         val lp = slotParams(size)
         cardView.layoutParams = lp
         // An island's own card answers getGridOptions, as HA's grid section asks hui-card on each render: its slot
@@ -575,7 +458,7 @@ internal fun VitroView.buildSection(
         val later = steps != null && slices != null && slices.later[k]
         // A card hidden by its conditions is hidden built or not: only a card shown now may turn out hidden by itself.
         if (!later || forcedRow || (!oneShows && mayHideItself(card) && shownNow(card, ctx))) {
-            val v = slotCard(k)
+            val v = slotCard(k, earlyCameras = slices == null || slices.earlyCamera[k])
             grid.addView(v)
             if (v.visibility != GONE) oneShows = true
             forcedRow = later && slices!!.joinsNext[k]
@@ -592,7 +475,7 @@ internal fun VitroView.buildSection(
         grid.addView(held)
         // Shown now, and it can't hide itself: the section shows.
         if (held.visibility != GONE && !mayHideItself(card)) oneShows = true
-        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(k) }, { v ->
+        steps!! += slices!!.queueAt[k] to CardStep(card, { slotCard(k, earlyCameras = slices.earlyCamera[k]) }, { v ->
             val at = grid.indexOfChild(held)
             if (at < 0) {
                 // Its section is gone from the tree: the card never shows, and lets go of what it opened.
@@ -676,11 +559,11 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
     rebuildWhenOther(row, viewIndex) {
         min(HaMasonry.available(viewport.widthDp, sidebar.docked), placed.size)
     }
-    fun make(configIndex: Int, card: CardConfig): View {
+    fun make(configIndex: Int, card: CardConfig, earlyCameras: Boolean): View {
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(viewIndex, configIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
-        startCamerasEarly(v)
+        if (earlyCameras) startCamerasEarly(v)
         return v
     }
     val deferred = scheduler.pendingSteps
@@ -701,14 +584,14 @@ internal fun VitroView.buildMasonryLayout(cards: List<CardConfig>, ctx: VitroCar
         val column = columns[placement[k]]
         val top = tops[placement[k]]
         if (shownNow(card, ctx)) tops[placement[k]] += HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
-        // A live camera below the first screen is made and attached now all the same, in its place: its stream
-        // starts with the view, as in a build in one go.
+        // A live camera below the first screen is made and attached in its place, without opening a stream early;
+        // after first layout it prefetches a snapshot and defers streaming until scrolled into the wake band.
         if (deferred == null || top < firstScreenDp || playsLiveVideo(card)) {
-            column.addView(make(configIndex, card), cardMarginParams(ctx))
+            column.addView(make(configIndex, card, earlyCameras = top < viewportDp), cardMarginParams(ctx))
         } else {
             val slot = View(context).apply { visibility = GONE }
             column.addView(slot, cardMarginParams(ctx))
-            deferred += CardStep(card, { make(configIndex, card) }, { v ->
+            deferred += CardStep(card, { make(configIndex, card, earlyCameras = false) }, { v ->
                 val at = column.indexOfChild(slot)
                 column.removeViewAt(at)
                 column.addView(v, at, cardMarginParams(ctx))
@@ -727,14 +610,24 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
     val main = cardColumn(ctx)
     val split = widthDp >= 760
     val side = if (split) cardColumn(ctx) else main
+    val states = CardStates(store, ::stateForBuild)
+    val margin = cardMargin(ctx)
+    val viewportDp = (viewport.heightPx / dp).toDouble()
+    var mainTop = 4.0
+    var sideTop = 4.0
     for ((cardIndex, card) in cards.withIndex()) {
         if (pinIfFixed(card, ctx)) continue
         val inSidebar = card.raw.optJSONObject("view_layout")?.optString("position") == "sidebar"
         val column = if (inSidebar) side else main
+        val top = if (inSidebar && split) sideTop else mainTop
+        if (shownNow(card, ctx)) {
+            val step = HaCardSize.of(card, { shownNow(it, ctx) }, states) * 50.0 + margin[0] + margin[2]
+            if (inSidebar && split) sideTop += step else mainTop += step
+        }
         val v = wrapVisibility(card, buildCard(card, ctx, fillViewport = false), ctx)
         clarity?.cardBuilt(scheduler.buildingIndex, cardIndex, card, v)
         cacheCardAsLayer(v, card, ctx)
-        startCamerasEarly(v)
+        if (top < viewportDp) startCamerasEarly(v)
         column.addView(v, cardMarginParams(ctx))
     }
     if (!split) {
@@ -744,48 +637,4 @@ internal fun VitroView.buildSidebarLayout(cards: List<CardConfig>, ctx: VitroCar
         }
     }
     return SidebarColumnsLayout(context, main, side).apply { applyViewPadding(this, ctx) }
-}
-
-/** `:host { padding-top: 4px }` and `margin: 0 4px` round the columns, or the theme's `--masonry-view-padding`. */
-internal fun VitroView.applyViewPadding(v: View, ctx: VitroCardContext) {
-    val own = (ctx.theme.vars["masonry-view-padding"] ?: ctx.theme.vars["vitro-view-padding"])?.let { px(ctx.theme.viewPaddingDp) }
-    if (own != null) v.setPadding(own, own, own, own) else v.setPadding(px(4f), px(4f), px(4f), 0)
-}
-
-/** The view's `--masonry-view-card-margin` (4px 4px 8px), top, right, bottom, left in dp. */
-internal fun VitroView.cardMargin(ctx: VitroCardContext): FloatArray =
-    dev.glassworks.engine.vitro.theme.CssLength.parseBox(
-        ctx.theme.vars["masonry-view-card-margin"],
-        allowNegative = true,
-        allowPercent = false,
-    )?.toDp(emFontDp = dev.glassworks.engine.vitro.theme.CssLength.HA_ROOT_FONT_PX * ctx.theme.fontScale)
-        ?: floatArrayOf(4f, 4f, 8f, 4f)
-
-/**
- * A masonry or sidebar column ([CardColumn]): the first card it shows has the top margin, the ones after it the
- * collapsed gap (the larger of the bottom and top margins).
- */
-internal fun VitroView.cardColumn(ctx: VitroCardContext): CardColumn {
-    val m = cardMargin(ctx)
-    val collapsed = dev.glassworks.engine.vitro.theme.CssLength.collapsedMargin(m[2], m[0])
-    return CardColumn(context, px(m[0]), px(collapsed) - px(m[2]))
-}
-
-/**
- * `margin: var(--masonry-view-card-margin, 4px 4px 8px)`, at every width: HA's `max-width: 500px` rule that would take
- * the side margins off is on `.column > *`, which loses to the margin's own `.column > *:not([hidden])` (#3567).
- */
-internal fun VitroView.cardMarginParams(ctx: VitroCardContext): LinearLayout.LayoutParams {
-    val m = cardMargin(ctx)
-    return LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply {
-        setMargins(px(m[3]), px(m[0]), px(m[1]), px(m[2]))
-    }
-}
-
-/** A layout-card view as the card [LayoutCardView] draws: its `type` as `layout_type`, its `layout` and cards. */
-internal fun VitroView.layoutViewCard(view: ViewConfig): CardConfig {
-    val raw = JSONObject().put("type", "custom:layout-card").put("layout_type", view.type)
-    view.raw.optJSONObject("layout")?.let { raw.put("layout", it) }
-    raw.put("cards", view.raw.optJSONArray("cards") ?: JSONArray())
-    return CardConfig(type = "custom:layout-card", raw = raw, childCards = view.cards)
 }

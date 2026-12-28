@@ -164,6 +164,7 @@ export const UNSWEPT = {
   "card:custom:clock-weather-card": "hand-written clock-weather-card* cases cover its options (source not extracted yet)",
   "card:custom:bar-card": "hand-written bar-card* cases cover its options (source not extracted yet)",
   "card:custom:gap-card": "the hand-written layout-card-gap-in-stack case shows its height, the only option it draws",
+  "card:custom:horizon-card": "hand-written horizon-card* cases and HorizonCardTest cover its options (source not extracted yet)",
   "card:custom:layout-break": "it has no options and draws nothing; layout-card-gap-in-stack has one",
   "card:custom:mini-graph-card": "hand-written mini-graph-card* cases cover its options (source not extracted yet)",
   "card:custom:modern-circular-gauge": "hand-written modern-circular-gauge* cases cover its options (source not extracted yet)",
@@ -193,9 +194,9 @@ export const UNTYPED_FIELDS = {
   "feature:climate-hvac-modes": ["style"],
   "feature:select-options": ["style"],
 };
-/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up and media player, drawn natively (#3362). */
+/** A pure-JS card's files whose config reads are its fields: Bubble Card's pop-up, media player and standalone sub-buttons. */
 const JS_CARD_FILES = {
-  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player)|components\/slider)\//,
+  "custom:bubble-card": /^src\/(cards\/(pop-up|media-player|sub-buttons)|components\/slider)\//,
 };
 /** Cards whose file doesn't follow hui-<type>-card.ts. */
 const CARD_FILES = {

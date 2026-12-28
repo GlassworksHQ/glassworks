@@ -7,12 +7,15 @@ package dev.glassworks.engine.vitro.ui
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
-import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import org.json.JSONObject
 
 /** ha-menu-button.ts and data/persistent_notification.ts (frontend 20261125.1). */
-internal class SidebarToggle(private val owner: VitroView, theme: ResolvedTheme) : FrameLayout(owner.context) {
+internal class SidebarToggle(
+    private val owner: VitroView,
+    theme: ResolvedTheme,
+    panel: Boolean = false,
+) : MirrorFrameLayout(owner.context) {
     private val dot = View(context).apply {
         visibility = GONE
         background = GradientDrawable().apply {
@@ -26,7 +29,7 @@ internal class SidebarToggle(private val owner: VitroView, theme: ResolvedTheme)
     private var generation = 0
 
     init {
-        addView(owner.headerButton(HeaderAction.SIDEBAR, theme) { owner.header.invokeAction(HeaderAction.SIDEBAR) },
+        addView(owner.headerButton(HeaderAction.SIDEBAR, theme, panel) { owner.header.invokeAction(HeaderAction.SIDEBAR) },
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         addView(dot, LayoutParams(owner.px(16f), owner.px(16f), Gravity.TOP or Gravity.END).apply {
             topMargin = owner.px(9f)
