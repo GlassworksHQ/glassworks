@@ -15,14 +15,18 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Looper
 import android.text.Spanned
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.sun.net.httpserver.HttpServer
+import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.CssCorners
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
 import dev.glassworks.engine.vitro.cards.MarkdownRenderer
@@ -40,6 +44,7 @@ import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BigPictures
+import dev.glassworks.engine.vitro.ui.CardPictureDrawable
 import dev.glassworks.engine.vitro.ui.ImageBody
 import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.PictureBox
@@ -813,6 +818,58 @@ class SharpCardsTest {
             dm.widthPixels = oldW
             dm.heightPixels = oldH
         }
+    }
+
+    private fun button(ctx: VitroCardContext, size: String? = null, icon: String? = null): CustomButtonCardView {
+        val json = JSONObject("""{"type":"custom:button-card","entity":"light.one","show_name":false,
+            "styles":{"card":[{"border":"none"},{"padding":"0px"},{"height":"360px"}]}}""")
+        if (size != null) json.getJSONObject("styles").getJSONArray("card")
+            .put(JSONObject().put("background-image", "url(/wide)")).put(JSONObject().put("background-size", size))
+        if (icon != null) json.put("show_entity_picture", true).put("entity_picture", "/wide").put("size", icon)
+        return CustomButtonCardView(ctx, LovelaceParser.parseCard(json))
+    }
+
+    private fun backgroundOf(button: CustomButtonCardView): Bitmap? {
+        val bg = button.getChildAt(0).background
+        return ((bg as? LayerDrawable)?.getDrawable(0) ?: bg as? CardPictureDrawable).let { (it as? CardPictureDrawable)?.bitmap }
+    }
+
+    private fun entityOf(button: CustomButtonCardView): Bitmap? =
+        allViews(button).filterIsInstance<ImageView>().mapNotNull { (it.drawable as? BitmapDrawable)?.bitmap }.firstOrNull()
+
+    @Test fun buttonBackgroundsUseThePaddingBoxAndShareOnePageCharge() {
+        val ctx = photoServer()
+        val host = FrameLayout(activity)
+        val a = button(ctx, "cover")
+        val b = button(ctx, "100% auto")
+        host.addView(a)
+        host.addView(b)
+        attach(host, 1152)
+        drainMain(true) { backgroundOf(a) != null && backgroundOf(b) != null }
+        val first = requireNotNull(backgroundOf(a))
+        assertEquals(1152, first.width)
+        assertTrue(first === backgroundOf(b))
+        assertEquals(first.allocationByteCount.toLong(), ctx.session.bigPictures(activity).used)
+        for ((size, expected) in listOf("contain" to 640, "75%" to 896, "auto 150%" to 960, "25% 150%" to 960)) {
+            val v = button(ctx, size)
+            attach(v, 1152)
+            drainMain(true) { backgroundOf(v) != null }
+            assertEquals(size, expected, backgroundOf(v)?.width)
+        }
+    }
+
+    @Test fun buttonEntityPicturesUseTheirOwnWidthAndSmallOnesStaySmall() {
+        val ctx = photoServer()
+        val large = button(ctx, icon = "100%")
+        attach(large, 1152)
+        drainMain(true) { entityOf(large) != null }
+        assertEquals(1152, entityOf(large)?.width)
+        assertTrue(ctx.session.bigPictures(activity).used > 0L)
+        val tiny = button(ctx, icon = "48px")
+        attach(tiny, 1152)
+        drainMain(true) { entityOf(tiny) != null }
+        assertTrue(requireNotNull(entityOf(tiny)).width in 48..96)
+        assertEquals(0L, ctx.session.bigPictures(activity).used)
     }
 
     private fun photoServer(budget: Long = 16L * 1024 * 1024): VitroCardContext {
