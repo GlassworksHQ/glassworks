@@ -405,7 +405,8 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
                 // On a hardware layer while it runs: the panel's content is recorded once and each frame only moves
                 // (or fades) the layer, rather than drawing the whole sheet again over the dashboard's live cameras.
                 // The layer goes when the entrance ends.
-                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter).withLayer()
+                val anim = panel.animate().setDuration(duration).setInterpolator(scrim.enter)
+                if (!hasLayerUnsafeChild(panel)) anim.withLayer()
                 if (wide) anim.alpha(1f).scaleX(1f).scaleY(1f) else anim.translationY(0f)
                 trace?.let { t ->
                     // As the sheet runs it: Android's "Animator duration scale" (0 with "Remove animations").
@@ -453,6 +454,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
         }
         cancelMotion()
         val anim = panel.animate().setDuration(scrim.durationMs).setInterpolator(scrim.exit)
+        if (!hasLayerUnsafeChild(panel)) anim.withLayer()
         if (wide) {
             anim.alpha(0f).scaleX(ENTER_SCALE).scaleY(ENTER_SCALE)
         } else {
@@ -524,7 +526,7 @@ class MoreInfoSheet(private val ctx: VitroCardContext, private val onDismiss: ()
     }
 
     /** HA's shadow under the centred dialog (`--ha-box-shadow-l`), drawn behind it ([DialogShadow]). */
-    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide)) }
+    private val dialogShadow by lazy { DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp) }
 
     private val drawerShadow = if (wide) null else DrawerShadow(theme.dark, ctx.dp)
 
