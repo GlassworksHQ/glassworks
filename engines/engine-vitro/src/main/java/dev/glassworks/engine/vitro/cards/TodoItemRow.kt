@@ -282,7 +282,12 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         }
         lines { view, lineTop ->
             if (view is TextView) {
-                place(view, (lineTop + above(view)).roundToInt() - view.baseline)
+                // Restore Gecko's app-unit precision before snapping. After several fractional rows,
+                // a half pixel can land just below the tie in Float (834.5 at M20 and 1.5x).
+                val baseline = lineTop + above(view)
+                val dp = resources.displayMetrics.density
+                val snapped = if (oldLinePx == null) GeckoSnap.snap(GeckoSnap.au(baseline, dp), dp) else baseline.roundToInt()
+                place(view, snapped - view.baseline)
                 // Flex centers the clock on the entire time block, including any wrapped lines.
                 if (view === due) clock?.let {
                     val timeHeight = view.lineCount * linePx(view)
