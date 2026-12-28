@@ -60,11 +60,14 @@ class ShardOverlays {
         kiosk = runCatching { KioskPrefs(parent.context) }.getOrNull()?.also { it.registerListener(themeChanged) }
     }
 
-    /** Re-applies the active overlay theme to every shard card currently shown. */
+    /**
+     * The overlays' theme changed: the cards whose words are the panel's take it now. A card with a shard's own view
+     * keeps its colors until the shard hands it a new one, as that view's ink was made for the ground it's on.
+     */
     fun applyTheme() {
         val parent = layer ?: return
         val look = OverlayLook(currentPick(parent.context).palette)
-        active.values.forEach { it.applyLook(look) }
+        active.values.filter { it.textOnly }.forEach { it.applyLook(look) }
     }
 
     /** Back follows drawing order, including cards that appeared late after Do not disturb. */
@@ -162,6 +165,8 @@ class ShardOverlays {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
+        var textOnly = false
+            private set
         var textTitle: TextView? = null
         var textBody: TextView? = null
         private val content = FrameLayout(parent.context)
@@ -223,7 +228,9 @@ class ShardOverlays {
             if (view.parent !== content) {
                 content.removeAllViews()
                 content.addView(view)
+                applyLook(OverlayLook(currentPick(parent.context).palette))
             }
+            this.textOnly = textOnly
             this.options = options
             close.visibility = if (!textOnly && options.ownDismiss) View.GONE else View.VISIBLE
             options.timeoutMs?.let {

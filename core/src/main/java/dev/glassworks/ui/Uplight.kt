@@ -79,10 +79,12 @@ data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
         /**
          * Keeps two overlay lights from mixing into mud when their hues are more than 70° apart (like Home Assistant's
          * default blue and orange): derives the second light from [a], and ensures it reaches 3:1 against [ground] on
-         * light grounds. Close hues, equal hues, and grays stay as they are.
+         * light grounds. Close hues, equal hues, and grays stay as they are, and so does [b] next to an [a] too dark to
+         * glow: the light is all [b]'s then, with nothing to mix into mud.
          */
         internal fun harmonizeSecond(a: Int, b: Int, ground: Int): Int {
             if (!hasHue(a) || !hasHue(b)) return b
+            if (!SetupLight.glows(a) && SetupLight.glows(b)) return b
             val gap = abs(UplightMath.hue(a) - UplightMath.hue(b)).let { min(it, 360f - it) }
             if (gap <= 70f) return b
             val derived = UplightMath.deepened(Themes.mix(a, SetupLight.middle(a, b), 0.45f), 1.45)
