@@ -209,6 +209,17 @@ internal class TodoHeaderRow(context: Context) : TodoRow(context) {
         private set
     private val blockTop get() = middle - lines * title.textSize * 1.6f / 2
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        // A weighted LinearLayout child can shrink past its longest word. HA's h2 is a flex item:
+        // let it push the menu into the end padding before breaking a word, but keep breaks between words.
+        if (title.lineCount <= 1) return
+        val minimum = PlantReadingsRow.minContent(title).toInt()
+        if (minimum > title.measuredWidth) {
+            title.measure(MeasureSpec.makeMeasureSpec(minimum, MeasureSpec.EXACTLY), MeasureSpec.UNSPECIFIED)
+        }
+    }
+
     fun updateLines(): Boolean {
         val count = title.lineCount.coerceAtLeast(1)
         if (count == lines) return false

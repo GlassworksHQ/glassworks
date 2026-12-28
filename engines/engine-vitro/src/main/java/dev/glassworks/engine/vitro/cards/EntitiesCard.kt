@@ -242,9 +242,18 @@ class EntitiesCardView(
                     // bottom padding gives the pixel back, so the header keeps its height.
                     header.setPadding(header.paddingLeft, header.paddingTop, header.paddingRight, (header.minimumHeight - header.paddingTop - ceil(nameLinePx() - 0.01f).toInt()).coerceAtLeast(0))
                 }
-                // Beside an icon taller than its line a small title sits above the middle, where the row puts it.
-                if (headerIcon != null) (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
-                    iconLine().let { ((it.height - it.line) / 2f - it.textDown).roundToInt().coerceAtLeast(0) }
+                if (headerIcon != null) {
+                    val line = iconLine()
+                    (name.layoutParams as LinearLayout.LayoutParams).bottomMargin =
+                        ((line.height - line.line) / 2f - line.textDown).roundToInt().coerceAtLeast(0)
+                    // At 1x use the inline middle of the title's font even for an icon alone. Centering in
+                    // the rounded header instead loses the distance between the x-height and the line's middle.
+                    if (ctx.dp == 1f) {
+                        val icon = header.getChildAt(0).layoutParams as LinearLayout.LayoutParams
+                        icon.gravity = Gravity.TOP
+                        icon.topMargin = line.iconDown.roundToInt()
+                    }
+                }
             }
             fitTitle()
             if (masterSwitch != null) {
