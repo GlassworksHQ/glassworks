@@ -137,6 +137,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
 
     init {
         if (c.group) dropSurface()
+        clipToPadding = false // .mmp__bg and .mmp__container cover ha-card's padding.
         nameView.cssTypeface = VitroFonts.typeface(ctx.context, look.nameWeight, fontCss)
         art.backdropUrl = c.background
         addView(art)
@@ -570,8 +571,10 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             val css = (ExactOrigin.exactWidthOf(this) ?: return Float.NaN) / ctx.dp
             val i = input ?: return Float.NaN
             // The layout the measure made, when the cell is as wide as its whole px.
-            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: MmpLayout(unit, borderCss, c.group, measurer).layout(i.at(css))).height * ctx.dp
+            return (result?.takeIf { css == measuredWidth / ctx.dp } ?: playerLayout().layout(i.at(css))).height * ctx.dp
         }
+
+    private fun playerLayout() = MmpLayout(unit, borderCss, c.group, measurer, activeCardMod.paddingInsets)
 
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val wPx = MeasureSpec.getSize(widthMeasureSpec)
@@ -587,8 +590,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
             render(last)
         }
         val i = input ?: return setMeasuredDimension(wPx, 0)
-        val layout = MmpLayout(unit, borderCss, c.group, measurer)
-        val r = layout.layout(i.at(widthCss))
+        val r = playerLayout().layout(i.at(widthCss))
         result = r
         val hPx = px(r.height)
         for (k in 0 until childCount) {
@@ -697,6 +699,7 @@ class MiniMediaPlayerCardView(ctx: VitroCardContext, private val config: CardCon
         val radius = (if (c.group) 0f else ctx.theme.cardBorderRadiusDp) * ctx.dp
         art.radiusPx = radius
         val border = borderCss
+        art.playerPadding = activeCardMod.paddingInsets
         art.playerTop = (r.player.y - border) * ctx.dp
         // The player's box ends where the card does (`align-self: flex-end`), a px down in a card a px taller too.
         art.playerBottom = (r.player.bottom - border) * ctx.dp + (bottom - top - measuredHeight).coerceAtLeast(0)

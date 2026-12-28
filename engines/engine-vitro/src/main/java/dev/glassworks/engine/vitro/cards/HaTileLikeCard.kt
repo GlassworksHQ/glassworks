@@ -133,13 +133,16 @@ abstract class HaTileLikeCardView(ctx: VitroCardContext, protected val vertical:
             return (paddingTop + paddingBottom + content * ctx.dp + 2 * containerOver + borderPastTopPx(BORDER_BOTTOM)).takeIf { it < measuredHeight + 1.5f } ?: Float.NaN
         }
 
+    // ha-tile-container's .content keeps its own padding inside a padded ha-card.
+    override fun clearDefaultInnerPadding() = Unit
+
     override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         placeContainer()
         super.measureCard(widthMeasureSpec, heightMeasureSpec)
         // A box that changed asks for a layout of the lines: they measure again with it.
         if (exactLineBoxes(widthMeasureSpec)) super.measureCard(widthMeasureSpec, heightMeasureSpec)
         // As [FeatureColumn]'s info.
-        if (containerLinesExact) row.keepMinimumHeight()
+        row.keepMinimumHeight()
     }
 
     /**
