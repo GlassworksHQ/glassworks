@@ -45,7 +45,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.PageParagraph
 import dev.glassworks.engine.vitro.ui.Typed
 import dev.glassworks.engine.vitro.ui.TypedField
@@ -175,10 +174,9 @@ internal object EntityRowControls {
         view: TextView? = null,
     ): TextView =
         (view ?: if (cut) GeckoCutText(ctx.context) else TextView(ctx.context)).apply {
-            val sp = ctx.scaledSp(cssPx)
-            textSize = sp
+            textSize = ctx.scaledSp(cssPx)
             setTextColor(color)
-            cssTypeface = VitroFonts.typeface(ctx.context, weight, sp)
+            pageFont(ctx, weight)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -752,9 +750,8 @@ internal object EntityRowControls {
         val input = TypingField(ctx.context).apply {
             background = null
             setPadding(0, 0, 0, 0)
-            val sp = ctx.scaledSp(ctx.pageSize(PageSize.M))
-            textSize = sp
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
+            textSize = ctx.pageCssPx(PageSize.M)
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             setTextColor(ctx.primaryInk)
             ctx.onColors(this) { setTextColor(ctx.primaryInk) }

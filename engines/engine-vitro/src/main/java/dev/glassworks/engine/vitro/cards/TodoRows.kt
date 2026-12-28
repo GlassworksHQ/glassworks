@@ -24,8 +24,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.span
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.ui.Inter
 import kotlin.math.roundToInt
@@ -172,15 +170,13 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     }
 
     fun todoLabel(size: Float, color: Int, weight: Int = Inter.REGULAR, cut: Boolean = false): TextView =
-        extLabel(ctx, size, color, weight, cut).apply {
-            if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale)
-        }
+        if (modern) cssLabel(ctx, size, color, weight, cut) else extLabel(ctx, size, color, weight, cut)
 
     /** A text that wraps between words, as [todoLabel] is drawn. */
     private fun wrapLabel(size: Float, color: Int): TodoText = TodoText(ctx.context).apply {
         if (modern) setTextSize(TypedValue.COMPLEX_UNIT_DIP, size * ctx.theme.fontScale) else textSize = size
         setTextColor(color)
-        cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, size)
+        pageFont(ctx, Inter.REGULAR)
         includeFontPadding = false
         todoSpacing(modern, size)
         cssWrap()

@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} Das Aktivierungswort funktioniert erst, wenn das Modell auf dem Panel ist. {retry}",
   "assist.mute": "Mikrofon stummschalten",
   "assist.muteDetail": "Das Panel hört nicht mehr auf das Aktivierungswort",
-  "assist.muted": "Mikrofon stummgeschaltet",
   "assist.noAnswer": "Home Assistant hat nicht geantwortet",
   "assist.noSelection": "Keines",
   "assist.noWakeWord": "Kein Aktivierungswort. Starte Assist in Home Assistant",

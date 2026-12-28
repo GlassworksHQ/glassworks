@@ -21,8 +21,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.ui.Inter
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -343,7 +341,7 @@ internal class FanSpeedSelect(private val ctx: VitroCardContext, private val onP
             val label = TextView(ctx.context).apply {
                 text = if (numbered) HaFormat.formatNumber(speed) else FanSpeeds.label(s, speed)
                 textSize = ctx.scaledSp(14f)
-                cssTypeface = VitroFonts.typeface(ctx.context, Inter.MEDIUM, ctx.scaledSp(14f))
+                pageFont(ctx, Inter.MEDIUM)
                 includeFontPadding = false
                 gravity = Gravity.CENTER
             }

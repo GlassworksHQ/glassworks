@@ -10,7 +10,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import android.widget.Toast
+import dev.glassworks.ui.panelMessage
 import dev.glassworks.dock.DockRow
 import dev.glassworks.frame.friendlyName
 import dev.glassworks.frame.openSystemSettings
@@ -65,7 +65,7 @@ object S1Settings {
             prefs, version,
             status = { runtime.screen.status(hardware) },
             deviceSettings = if (!deviceSettings) null else SettingsItem.Link(SettingsMenu.deviceSettingsTitle(frame), SettingsMenu.deviceSettingsDetail(frame)) { c ->
-                if (!frame.openSystemSettings(c)) Toast.makeText(c, settingsText("settings.device.unavailable"), Toast.LENGTH_LONG).show()
+                if (!frame.openSystemSettings(c)) (c as? Activity)?.panelMessage(settingsText("settings.device.unavailable"))
             },
             licences = SettingsItem.Link(CoreSettings.LICENCES_TITLE, "") { c -> (c as? Activity)?.let(Licences::show) },
             live = CoreSettings.Live(

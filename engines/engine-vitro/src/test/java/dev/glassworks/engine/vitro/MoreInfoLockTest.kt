@@ -141,6 +141,21 @@ class MoreInfoLockTest {
     }
 
     @Test
+    fun aLateFontKeepsTheCodePromptConnectedToTheLock() {
+        val sheet = open("locked", "code_format" to "^\\d{4}$")
+        sheet.switch().performClick()
+        idle()
+        val prompt = HaCodeDialog.lastView!!
+        prompt.codeInput.setText("1234")
+        sheet.rebuildForFonts()
+        ShadowLooper.idleMainLooper(100, java.util.concurrent.TimeUnit.MILLISECONDS)
+        assertTrue(calls.isEmpty())
+        prompt.submitButton!!.performClick()
+        idle()
+        assertEquals(listOf("""lock.unlock {"entity_id":"$LOCK","code":"1234"}"""), sent())
+    }
+
+    @Test
     fun aCodePromptFromAReplacedSheetCannotSendItsAction() {
         val sheet = open("locked", "code_format" to "^\\d{4}$")
         sheet.switch().performClick()

@@ -39,7 +39,6 @@ import dev.glassworks.engine.vitro.ui.MirrorLinearLayout
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.span
-import dev.glassworks.engine.vitro.ui.VitroFonts
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.pageRtl
 import dev.glassworks.engine.vitro.ui.plainCardColor
@@ -207,7 +206,7 @@ internal class LogbookDetailView(
             f.before?.let {
                 append(it)
                 setSpan(ForegroundColorSpan(theme.secondaryTextColor), 0, length, 0)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, Inter.REGULAR, bodySize)), 0, length, 0)
+                setSpan(MdTypefaceSpan(ctx, PageFont.of(Inter.REGULAR), ctx.pageCssPx(PageSize.M)), 0, length, 0)
                 val at = length
                 append(if (HaFrontend.isRtl(HaLocale.current.language)) "\u2190" else "\u2192")
                 setSpan(PaddedSpan(ctx.span(0f, 4f), theme.color("disabled-color")), at, length, 0)

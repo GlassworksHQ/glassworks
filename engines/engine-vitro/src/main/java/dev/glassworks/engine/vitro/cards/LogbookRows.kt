@@ -25,8 +25,6 @@ import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
-import dev.glassworks.engine.vitro.ui.VitroFonts
-import dev.glassworks.engine.vitro.ui.cssTypeface
 import dev.glassworks.engine.vitro.ui.nextChevron
 import dev.glassworks.engine.vitro.ui.rtlByHand
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
@@ -63,12 +61,11 @@ internal class LogbookRows(
     }
 
     private fun label(css: Float, color: Int, cut: Boolean = false) =
-        extLabel(ctx, css, color, cut = cut).apply { sizeForTheme(css) }
+        cssLabel(ctx, css, color, cut = cut)
 
     /** `.date`: a day's header, `--ha-font-size-m` / 500 on 1.6 lines, 16 px in and above. */
     fun dateView(text: String): TextView = LogbookDate(ctx.context, 1.6f * primaryCss * ctx.dp).apply {
         setTextColor(ctx.theme.primaryTextColor)
-        cssTypeface = VitroFonts.typeface(ctx.context, nameWeight, primarySize)
         includeFontPadding = false
         setDate(this, text)
         setPadding(ctx.px(16f), ctx.px(16f), ctx.px(16f), 0)
@@ -80,6 +77,7 @@ internal class LogbookRows(
      */
     fun setDate(tv: TextView, text: String) {
         tv.sizeForTheme(primarySize)
+        tv.pageFont(ctx, nameWeight)
         tv.text = text
         lineBox(ctx, tv, primarySize, 1.6f, cumulative = true)
     }
@@ -158,7 +156,7 @@ internal class LogbookRows(
         val subjectView = ClippedNameText(ctx.context, ctx.dp).apply {
             sizeForTheme(primarySize)
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, nameWeight, primarySize)
+            pageFont(ctx, nameWeight)
             includeFontPadding = false
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
@@ -201,7 +199,7 @@ internal class LogbookRows(
         val primary = LogbookValueText(ctx.context).apply {
             sizeForTheme(primarySize)
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, primarySize)
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             // `overflow-wrap: anywhere`: a word too long for the line breaks where it must.
             text = value
@@ -293,7 +291,7 @@ internal class LogbookRows(
                 val at = length
                 append(c.name)
                 setSpan(android.text.style.ForegroundColorSpan(ctx.theme.primaryTextColor), at, length, 0)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, nameWeight, secondarySize)), at, length, 0)
+                setSpan(MdTypefaceSpan(ctx, PageFont.of(nameWeight), secondaryCss), at, length, 0)
             }
         } else {
             HaLogbook.causePhrase(c)
@@ -341,12 +339,12 @@ internal class LogbookRows(
         val primary = LogbookValueText(ctx.context).apply {
             sizeForTheme(primarySize)
             setTextColor(ctx.theme.primaryTextColor)
-            cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, primarySize)
+            pageFont(ctx, Inter.REGULAR)
             includeFontPadding = false
             cssWrap()
             text = android.text.SpannableStringBuilder().apply {
                 append(subject)
-                setSpan(MdTypefaceSpan(VitroFonts.typeface(ctx.context, nameWeight, primarySize)), 0, length, 0)
+                setSpan(MdTypefaceSpan(ctx, PageFont.of(nameWeight), primaryCss), 0, length, 0)
                 if (value.isNotEmpty()) {
                     if (said?.isState == true) {
                         // `.arrow`: the disabled color, 2 px either side; it points the language's way.

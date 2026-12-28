@@ -4,6 +4,7 @@
 
 package dev.glassworks.notifications
 
+import dev.glassworks.ui.dismissAction
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color

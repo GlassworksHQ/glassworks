@@ -9,7 +9,7 @@ import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.BubblePopUp
 import dev.glassworks.engine.vitro.model.BubbleSubButtons
 import dev.glassworks.engine.vitro.model.text
-import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.CssVariables
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -32,7 +31,6 @@ import dev.glassworks.engine.vitro.ui.VitroAccess
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.displayHeightPx
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -49,18 +47,55 @@ internal class BubblePopUpSheet(
     private val onClose: () -> Unit, private val onClosed: () -> Unit,
     /** What a sidebar beside it takes of the window, px. */
     private val aside: () -> Int = { 0 },
+    private val look: BubbleLook = BubbleLook.of(ctx, popUp.card),
 ) : MoreInfoGuardFrame(ctx.context) {
     private val raw = popUp.card.raw
-    private val vars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
+    private val scriptColors = BubblePopUpColors(ctx.bubblePageTheme, raw)
+    private val cardVars = if (ctx.cardVars.isEmpty()) ctx.theme.vars else CssVariables(ctx.theme.vars, ctx.cardVars)
+    private val vars = if (look.vars.isEmpty()) cardVars else CssVariables(cardVars, look.vars)
+    private val bgVars = if (look.popUpBgVars.isEmpty()) vars else CssVariables(cardVars, look.popUpBgVars)
+    private val backdropVars = if (look.backdropVars.isEmpty()) cardVars else CssVariables(cardVars, look.backdropVars)
     private fun dpx(v: Float): Int = (v * ctx.dp).roundToInt()
 
-    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card) else null
+    internal val header: BubbleCardView? = if (hasHeader()) BubbleCardView(ctx, popUp.card, look) else null
+    internal val closeIcon = MdiIconView(ctx.context).apply {
+        setIcon("mdi:close", look.paint(BubbleStyles.CLOSE_ICON, "color", unset = ctx.theme.primaryTextColor) ?: ctx.theme.primaryTextColor)
+        alpha = look.number(BubbleStyles.CLOSE_ICON, "opacity") ?: 1f
+    }
     internal val closeButton = closeButton()
-    private val scroller = FadingScroller(ctx.context).apply { addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)) }
+    internal val scroller: ScrollView = FadingScroller(ctx.context).apply {
+        look.background(BubbleStyles.POP_UP_CONTAINER)?.let { containerBackground = it }
+        look.number(BubbleStyles.POP_UP_CONTAINER, "opacity")?.let { alpha = it }
+        addView(content, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    }
+    private val fadingScroller get() = scroller as FadingScroller
+    internal val containerBackgroundColor: Int? get() = fadingScroller.containerBackground
 
     /** The bar Bubble draws at the top of a pop-up without a header (`.no-header > .bubble-header-container::before`). */
     internal val handle: View? = if (raw.optBoolean("show_header", true)) null else View(ctx.context).apply {
         background = GradientDrawable().apply { cornerRadius = 2f * ctx.dp; setColor(ctx.theme.dividerColor) }
+        VitroAccess.notAControl(this)
+    }
+
+    private val shellBg = look.background(BubbleStyles.POP_UP)
+    private val shellBorder = look.border(BubbleStyles.POP_UP, null)
+    private val shellBorderPx = shellBorder?.widthPx(ctx.dp) ?: 0
+    private val shellOwnRadius = look.number(BubbleStyles.POP_UP, "border-radius")?.times(ctx.dp)
+    private val bgOwnRadius = look.number(BubbleStyles.POP_UP_BACKGROUND, "border-radius")?.times(ctx.dp)
+    private val bgOpacity = look.number(BubbleStyles.POP_UP_BACKGROUND, "opacity") ?: 1f
+    private val separateBackground = shellBg != null || shellBorder != null || bgOwnRadius != null || look.hasBackgroundRadius || bgOpacity != 1f
+
+    private fun popUpBackgroundDrawable(): android.graphics.drawable.Drawable {
+        val r = (px(bgVars, "bubble-pop-up-border-radius") ?: px(bgVars, "bubble-border-radius") ?: 42f) * ctx.dp
+        val corners = BubbleCorners(bgOwnRadius ?: r, topOnly = bgOwnRadius == null)
+        val border = look.border(BubbleStyles.POP_UP_BACKGROUND, BubbleFrame.of(ctx, "pop-up").border)
+        return corners.background(popUpBackgroundColor(), border, ctx.dp)
+    }
+
+    /** `.bubble-pop-up-background`: inset 0 behind the header and scroller (`styles.css:555`), or [shell] itself when both share one layer. */
+    private val bgLayer: View? = if (!separateBackground) null else View(ctx.context).apply {
+        background = popUpBackgroundDrawable()
+        alpha = bgOpacity
         VitroAccess.notAControl(this)
     }
 
@@ -77,12 +112,19 @@ internal class BubblePopUpSheet(
             return super.drawChild(canvas, child, drawingTime)
         }
     }.apply {
-        val r = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp
-        val round: GradientDrawable.() -> Unit = { cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f) }
-        val fill = GradientDrawable().apply { round(); setColor(color("bubble-pop-up-main-background-color") ?: surface()) }
-        // Over the sheet's background and under its content, which keeps its place.
-        background = BubbleFrame.of(ctx, "pop-up").border?.over(fill, ctx.dp, round) ?: fill
-        clipToOutline = true
+        if (separateBackground) {
+            val r = (px(vars, "bubble-pop-up-border-radius") ?: px(vars, "bubble-border-radius") ?: 42f) * ctx.dp
+            val corners = BubbleCorners(shellOwnRadius ?: r, topOnly = shellOwnRadius == null)
+            background = corners.background(shellBg ?: 0, shellBorder, ctx.dp)
+            if (shellBorderPx > 0) setPadding(shellBorderPx, shellBorderPx, shellBorderPx, shellBorderPx)
+            // `.bubble-pop-up` has no `overflow: hidden` in CSS, so its radius never clips `.bubble-pop-up-background` or content.
+            clipToOutline = false
+            bgLayer?.let { addView(it, LayoutParams(MATCH_PARENT, MATCH_PARENT)) }
+        } else {
+            background = popUpBackgroundDrawable()
+            clipToOutline = true
+        }
+        alpha = look.number(BubbleStyles.POP_UP, "opacity") ?: 1f
         isClickable = true // a tap on it isn't one outside
         VitroAccess.notAControl(this)
         addView(scroller)
@@ -90,9 +132,16 @@ internal class BubblePopUpSheet(
         addView(closeButton)
         handle?.let(::addView)
     }
-    private val scrim = View(ctx.context).apply {
+
+    internal val popUpBackground: View get() = bgLayer ?: shell
+    private val scrimAlpha = look.number(BubbleStyles.BACKDROP, "opacity") ?: 1f
+    internal val scrim = View(ctx.context).apply {
         // `backdrop.js`: the theme's card background at 60% of its lightness, 80% opaque.
-        background = ColorDrawable(paint("bubble-backdrop-background-color") ?: shade(cardBackground(), 0.8f, 0.6f))
+        val bg = look.background(BubbleStyles.BACKDROP)
+            ?: paint(backdropVars, "bubble-backdrop-background-color")
+            ?: scriptColors.backdrop
+        background = ColorDrawable(bg)
+        alpha = scrimAlpha
         visibility = if (raw.optBoolean("hide_backdrop")) GONE else VISIBLE
         VitroAccess.notAControl(this)
     }
@@ -119,40 +168,38 @@ internal class BubblePopUpSheet(
 
     // ---- colors (tools/style.js `convertToRGBA`, and the shell's custom properties)
 
-    private fun value(name: String): String? = vars[name]?.trim()?.takeIf { it.isNotEmpty() }
-    private fun color(name: String): Int? = ThemeResolver.parseColor(value(name))
+    private fun value(map: Map<String, String>, name: String): String? = map[name]?.trim()?.takeIf { it.isNotEmpty() }
+    private fun color(map: Map<String, String>, name: String): Int? = ThemeResolver.parseColor(value(map, name))
+    private fun color(name: String): Int? = color(vars, name)
 
     /** A `background-color` of [name]: none where the theme has something there that's no color (#3676). */
-    private fun paint(name: String): Int? = color(name) ?: value(name)?.let { if (BubbleColors.UNREAD.containsMatchIn(it)) null else BubbleColors.NONE }
-    private fun px(name: String): Float? = value(name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
+    private fun paint(map: Map<String, String>, name: String): Int? =
+        color(map, name) ?: value(map, name)?.let { if (BubbleColors.UNREAD.containsMatchIn(it)) null else BubbleColors.NONE }
+    private fun px(map: Map<String, String>, name: String): Float? = value(map, name)?.removeSuffix("px")?.trim()?.toFloatOrNull()
 
-    private fun cardBackground(): Int = color("ha-card-background") ?: color("card-background-color") ?: ctx.theme.secondaryBackgroundColor
-
-    private fun surface(): Int {
-        val given = raw.text("bg_color")
-        val base = given?.let { v -> CssVarCalls.singleName(v)?.let(::color) ?: ThemeResolver.parseColor(v) } ?: cardBackground()
-        val opacity = (raw.opt("bg_opacity")?.toString()?.toFloatOrNull() ?: 88f) / 100f
-        return shade(base, opacity.coerceIn(0f, 1f), 1.02f)
-    }
-
-    /** [c]'s channels times [light], capped at 255, at [opacity]. */
-    private fun shade(c: Int, opacity: Float, light: Float): Int {
-        fun channel(v: Int) = min(255f, v * light).roundToInt()
-        return Color.argb((opacity * 255f).roundToInt(), channel(Color.red(c)), channel(Color.green(c)), channel(Color.blue(c)))
+    /** `.bubble-pop-up-background` fill (`styles.css:555`): direct override, `--bubble-pop-up-main-background-color`, overridden `--bubble-pop-up-background-color`, else inline `surface()`. */
+    private fun popUpBackgroundColor(): Int {
+        look.background(BubbleStyles.POP_UP_BACKGROUND)?.let { return it }
+        color(bgVars, "bubble-pop-up-main-background-color")?.let { return it }
+        if ("bubble-pop-up-background-color" in look.popUpBgVars) {
+            color(bgVars, "bubble-pop-up-background-color")?.let { return it }
+            return color(bgVars, "bubble-secondary-background-color") ?: color(bgVars, "background-color") ?: ctx.theme.secondaryBackgroundColor
+        }
+        return scriptColors.surface
     }
 
     private fun closeButton(): View = FrameLayout(ctx.context).apply {
-        val round: GradientDrawable.() -> Unit = { cornerRadius = (px("bubble-pop-up-border-radius") ?: px("bubble-border-radius") ?: 42f) * ctx.dp }
-        val fill = GradientDrawable().apply {
-            round()
-            setColor(
-                color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
-                    ?: ctx.theme.secondaryBackgroundColor,
-            )
-        }
-        background = BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border?.over(fill, ctx.dp, round) ?: fill
+        val givenRadius = look.radius(BubbleStyles.CLOSE_BUTTON)
+        val defaultRadius = (px(vars, "bubble-pop-up-border-radius") ?: px(vars, "bubble-border-radius") ?: 42f) * ctx.dp
+        val corners = BubbleCorners(givenRadius?.times(ctx.dp) ?: defaultRadius, oval = givenRadius == BubbleLook.ROUND)
+        val bg = look.background(BubbleStyles.CLOSE_BUTTON)
+            ?: color("bubble-pop-up-main-background-color") ?: color("bubble-secondary-background-color") ?: color("background-color")
+            ?: ctx.theme.secondaryBackgroundColor
+        val border = look.border(BubbleStyles.CLOSE_BUTTON, BubbleFrame.ofCloseButton(ctx.theme, ctx.cardVars).border)
+        background = corners.background(bg, border, ctx.dp)
+        alpha = look.number(BubbleStyles.CLOSE_BUTTON, "opacity") ?: 1f
         clipToOutline = true
-        addView(MdiIconView(ctx.context).apply { setIcon("mdi:close", ctx.theme.primaryTextColor) }, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
+        addView(closeIcon, LayoutParams(dpx(24f), dpx(24f), Gravity.CENTER))
         contentDescription = HaText.ui("ui.common.close")
         setGuardedClickListener { if (!dismissed) onClose() }
     }
@@ -170,8 +217,16 @@ internal class BubblePopUpSheet(
     private fun place(w: Float, h: Float) {
         header?.measure(MeasureSpec.makeMeasureSpec(dpx(w), MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
         val button = if (bubbleIsLarge(ctx, raw, pinned = false)) bubbleRowHeight(ctx) ?: 56f else 50f
-        val s = BubblePopUpShape(raw, popUp.old, w, h, headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp)
+        val contentGap = look.popUpGap(old = false) ?: BubblePopUpShape.CONTENT_GAP
+        val s = BubblePopUpShape(
+            raw, popUp.old, w, h,
+            headerHeight = header?.let { it.measuredHeight / ctx.dp } ?: button, button = button, aside = aside() / ctx.dp,
+            contentGap = contentGap,
+            containerGap = look.popUpGap(old = true) ?: contentGap,
+        )
         shape = s
+        val inset = shellBorderPx / ctx.dp
+        val innerW = (s.popUpWidth - 2 * inset).coerceAtLeast(0f)
         fun put(v: View, x: Float, y: Float, width: Float, height: Float) {
             val left = dpx(x); val top = dpx(y)
             val lp = (v.layoutParams as? LayoutParams) ?: LayoutParams(0, 0)
@@ -181,13 +236,13 @@ internal class BubblePopUpSheet(
             v.layoutParams = lp
         }
         put(shell, s.left, s.top, s.popUpWidth, s.popUpHeight)
-        // In the shell's own coordinates.
-        header?.let { put(it, s.headerLeft - s.left, s.headerTop - s.top, s.headerWidth, it.measuredHeight / ctx.dp) }
+        // In the shell's own coordinates (FrameLayout adds shell's border padding to margins).
+        header?.let { put(it, s.headerLeft - s.left, s.headerTop - s.top, (s.headerWidth - 2 * inset).coerceAtLeast(0f), it.measuredHeight / ctx.dp) }
         closeButton.visibility = if (s.showsClose) VISIBLE else GONE
-        put(closeButton, s.closeLeft - s.left, s.headerTop - s.top, button, button)
-        handle?.let { put(it, (s.popUpWidth - 40f) / 2f, 6f, 40f, 4f) }
-        put(scroller, 0f, s.containerTop - s.top, s.popUpWidth, s.containerHeight)
-        scroller.fades = s::fades
+        put(closeButton, (s.closeLeft - s.left - if (s.closeLeft > s.headerLeft) 2 * inset else 0f).coerceAtLeast(0f), s.headerTop - s.top, button, button)
+        handle?.let { put(it, (innerW - 40f) / 2f, 6f, 40f, 4f) }
+        put(scroller, 0f, s.containerTop - s.top, innerW, (s.containerHeight - 2 * inset).coerceAtLeast(0f))
+        fadingScroller.fades = s::fades
         scroller.getChildAt(0).setPadding(dpx(BubblePopUpShape.PADDING), dpx(s.paddingTop), dpx(BubblePopUpShape.PADDING), dpx(s.paddingBottom))
     }
 
@@ -214,7 +269,7 @@ internal class BubblePopUpSheet(
         // A listener, not an end action: a finger or a detach that stops the slide ends it too.
         shell.animate().setListener(object : AnimatorListenerAdapter() { override fun onAnimationEnd(animation: Animator) = opened() })
             .translationY(0f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
-        scrim.animate().alpha(1f).setDuration(SLIDE_MS).setInterpolator(EASE).start()
+        scrim.animate().alpha(scrimAlpha).setDuration(SLIDE_MS).setInterpolator(EASE).start()
     }
 
     fun dismiss() {
@@ -252,7 +307,7 @@ internal class BubblePopUpSheet(
         opened() // a slide that hadn't started yet says nothing
         super.onDetachedFromWindow()
         // Posted: the window may be in the middle of taking its views away.
-        if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = 1f }
+        if (dismissed) ctx.main.post(::finish) else { shell.translationY = 0f; scrim.alpha = scrimAlpha }
     }
 
     // ---- touches
@@ -316,11 +371,26 @@ internal class BubblePopUpSheet(
      */
     private inner class FadingScroller(context: Context) : ScrollView(context) {
         var fades: (scrolls: Boolean) -> Pair<Float, Float> = { 0f to 0f }
+        private val bgPaint = Paint()
+        var containerBackground: Int? = null
+            set(value) {
+                field = value
+                if (value != null) setWillNotDraw(false)
+            }
 
         init {
             isVerticalScrollBarEnabled = false
             isVerticalFadingEdgeEnabled = true
             overScrollMode = OVER_SCROLL_NEVER
+        }
+
+        /** Drawn inside `onDraw` rather than as `background`, so Android's fading-edge layers fade it with the content (`mask-image`). */
+        override fun onDraw(canvas: Canvas) {
+            containerBackground?.let { c ->
+                bgPaint.color = c
+                canvas.drawRect(scrollX.toFloat(), scrollY.toFloat(), (scrollX + width).toFloat(), (scrollY + height).toFloat(), bgPaint)
+            }
+            super.onDraw(canvas)
         }
 
         private fun now() = fades((getChildAt(0)?.height ?: 0) > height)
