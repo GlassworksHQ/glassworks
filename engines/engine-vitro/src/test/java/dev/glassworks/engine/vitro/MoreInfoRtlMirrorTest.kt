@@ -443,7 +443,7 @@ class MoreInfoRtlMirrorTest {
         }
     }
 
-    @Test fun setLabelAfterUnmatchedValueKeeps14pxLabelHeightInRtl() {
+    @Test fun setLabelAfterUnmatchedValueKeepsButtonFontInRtl() {
         val c = ctx("he")
         val menu = HaControlSelectMenu(c, "mdi:thermostat", "מצב")
         menu.bind(listOf("cool" to "קירור"), "unmatched", true)
@@ -453,8 +453,9 @@ class MoreInfoRtlMirrorTest {
         activity.setContentView(host)
         layout(host, c.px(120f), c.px(48f))
         val labelText = all(menu).filterIsInstance<GeckoCutText>()[0]
-        // At 1.5x, unmatched value puts label at 14 CSS px (Noto Sans Hebrew height 30 px, not 12 CSS px / 26 px).
-        assertEquals(30, labelText.height)
+        // Gecko's button font is 10 pt. At 1.5x that's 20 device px, with 22 above and 6 below in Noto Sans Hebrew.
+        assertEquals(20f, labelText.textSize, 0.01f)
+        assertEquals(28, labelText.height)
     }
 
     @Test fun nonHebrewRtlTextUsesFallbackLineSpacingInsteadOfHebrewMetrics() {

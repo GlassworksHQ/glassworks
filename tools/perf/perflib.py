@@ -354,7 +354,8 @@ class PageLines:
 
     PART_RE = re.compile(r"(\S+) (\d+)/(\d+) (.*)$", re.S)
 
-    def __init__(self):
+    def __init__(self, tag="GWPERF"):
+        self.whole, self.part = tag + " ", tag + "+ "
         self.parts, self.bad = {}, 0
 
     def _parse(self, text):
@@ -366,9 +367,9 @@ class PageLines:
         return pl if isinstance(pl, dict) else None
 
     def feed(self, msg):
-        i = msg.find("GWPERF+ ")
+        i = msg.find(self.part)
         if i >= 0:
-            m = self.PART_RE.match(msg[i + 8:])
+            m = self.PART_RE.match(msg[i + len(self.part):])
             if not m:
                 self.bad += 1
                 return None
@@ -379,8 +380,8 @@ class PageLines:
                 return None
             del self.parts[key]
             return self._parse("".join(got[j] for j in range(n))) if all(j in got for j in range(n)) else None
-        i = msg.find("GWPERF ")
-        return self._parse(msg[i + 7:]) if i >= 0 else None
+        i = msg.find(self.whole)
+        return self._parse(msg[i + len(self.whole):]) if i >= 0 else None
 
     def close(self, nonce):
         """The page `nonce` is done: a line of its whose parts never all arrived is lost. Counted in

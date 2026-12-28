@@ -232,13 +232,13 @@ class VitroClarity internal constructor(
     private var seq = 0
 
     /** One page line, as the web harness logs it (`GWPERF {json}`, split past 900 bytes). */
-    private fun line(obj: JSONObject) {
+    private fun line(obj: JSONObject, tag: String = "GWPERF") {
         val cmd = v
         val o = JSONObject().put("run", cmd.run).put("nonce", cmd.nonce)
         for (k in obj.keys()) o.put(k, obj.get(k))
         synchronized(this) {
             seq++
-            for (l in ClarityStats.consoleLines("GWPERF", "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
+            for (l in ClarityStats.consoleLines(tag, "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
         }
     }
 
@@ -845,14 +845,9 @@ class VitroClarity internal constructor(
         // late up and those frames, a while.
         val done = now() + TAP_FINISH_MS
         while (onMain { taps.unfinished } && now() < done) sleep(50.0)
-        val (n, values) = onMain { taps.count to taps.times() }
-        val all = values.sorted()
-        // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
-        // the run's tap is then not measured (inp_ms null), never faster than it was.
-        val incomplete = n - all.size
-        line(JSONObject().put("t", "input").put("stage", v.tier).put("method", METHOD_TAPS).put("taps", n)
-            .put("values", JSONArray(all.map { it.roundToInt() })).put("incomplete", incomplete)
-            .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL))
+        val (n, records) = onMain { taps.count to taps.records() }
+        line(ClarityStats.input(v.tier, METHOD_TAPS, n, records))
+        line(ClarityStats.tapDetails(records), "GWTAPS")
     }
 
     // ---- scroll: the same flick down from the top, during the live updates

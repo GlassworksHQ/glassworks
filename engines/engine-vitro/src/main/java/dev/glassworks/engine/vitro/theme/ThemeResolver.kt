@@ -13,18 +13,25 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Background description parsed from HA's `lovelace-background` / `primary-background-color`. */
+/** Background description parsed from HA's `lovelace-background` / `ha-panel-background` / `primary-background-color`. */
 sealed class ThemeBackground {
     data class Solid(val color: Int) : ThemeBackground()
     /** CSS `linear-gradient(...)`: the angle plus every parsed color stop, in order. */
-    data class LinearGradient(val angleDeg: Float, val colors: IntArray, val stops: List<CssBackground.Stop>? = null) : ThemeBackground()
-
+    data class LinearGradient(val angleDeg: Float, val colors: IntArray, val stops: List<CssBackground.Stop>? = null, val fixed: Boolean = false) : ThemeBackground()
     /** CSS `radial-gradient(...)`: every parsed color stop, center to edge. Shape and position keywords are ignored. */
-    data class RadialGradient(val colors: IntArray) : ThemeBackground()
+    data class RadialGradient(val colors: IntArray, val fixed: Boolean = false) : ThemeBackground()
     data class ImageUrl(val url: String, val fallbackColor: Int, val style: ViewImageBackground = ViewImageBackground(url, fallbackColor)) : ThemeBackground()
-
-    /** Several gradient layers, or a radial one with a size or position: painted as the browser stacks them. */
+    /** Several layers (gradients and/or pictures), or a radial one with a size or position: painted as the browser stacks them. */
     data class Layers(val css: CssBackground, val fallbackColor: Int) : ThemeBackground()
+
+    /** True when at least one drawable layer scrolls with the view's content (#4423). */
+    val hasScrollingLayers: Boolean get() = when (this) {
+        is Solid -> false
+        is LinearGradient -> !fixed
+        is RadialGradient -> !fixed
+        is ImageUrl -> !style.fixed
+        is Layers -> css.splitByAttachment().second != null
+    }
 }
 
 /** CSS box insets (in dp), matching 1/2/3/4-value shorthand and per-side properties. */
@@ -426,8 +433,6 @@ data class ThemeCatalog(
  * CSS gradients, background URLs, and basic `card-mod-card` container rules) into [ResolvedTheme].
  */
 object ThemeResolver {
-    private val LINEAR_GRADIENT_PATTERN = Regex("""linear-gradient\(\s*(?:([\d.]+)deg\s*,)?\s*(.+)\)""", RegexOption.IGNORE_CASE)
-    private val RADIAL_GRADIENT_PATTERN = Regex("""radial-gradient\(\s*(.+)\)""", RegexOption.IGNORE_CASE)
     // HA's var(--primary-text-color, …) fallback on the root differs from the light theme's own color.
     private const val PAGE_TEXT_LIGHT = 0xFF212121.toInt()
     private const val PAGE_TEXT_DARK = 0xFFE1E1E1.toInt()
@@ -450,8 +455,6 @@ object ThemeResolver {
     const val INITIAL_FONT_FAMILY = "serif"
     private val LETTER_SPACING = Regex("""(-?[\d.]+)\s*(em|px|rem)?""", RegexOption.IGNORE_CASE)
     private val TRANSLATE = Regex("""translate\(([^,)]+)(?:,([^)]+))?\)""")
-    private val STOP_PERCENT = Regex("""\s+[\d.]+%$""")
-    private val STOP_POSITION = Regex("""\s+[\d.]+(?:%|px)$""")
     private val JINJA_PATTERN = Regex("""\{%.*?%\}|\{\{.*?\}\}|\{#.*?#\}""", RegexOption.DOT_MATCHES_ALL)
 
     /**
@@ -624,6 +627,7 @@ object ThemeResolver {
         overrideTheme: String? = null,
         viewBackground: String? = null,
         viewBackgroundObject: org.json.JSONObject? = null,
+        viewTheme: Boolean = false,
     ): ResolvedTheme {
         // HA's own variables for the mode ([HaRootVars], as its frontend declares them).
         val ha = HaRootVars.of(dark)
@@ -681,13 +685,14 @@ object ThemeResolver {
         }
 
         return finish(pickedName, dark, resolved, themeDeclared, themeVars.keys, emptyMap(),
-            scope, viewBackground, viewBackgroundObject)
+            scope, viewBackground, viewBackgroundObject, viewTheme = viewTheme)
     }
 
     internal fun finish(
         pickedName: String, dark: Boolean, resolved: Map<String, String>, themeDeclared: Map<String, String>,
         names: Set<String>, local: Map<String, String>, scope: Map<String, String>,
         viewBackground: String?, viewBackgroundObject: JSONObject?, inheritedText: Int? = null,
+        viewTheme: Boolean = false,
     ): ResolvedTheme {
         // On HA's page a cycle leaves the variable unset, so the root takes its var() fallback (#3093).
         // An invalid color after substitution inherits. Only the document root takes initial black.
@@ -724,8 +729,23 @@ object ThemeResolver {
             ?: colorOf("divider-color")
 
         val objBg = viewBackgroundObject?.let { ViewImageBackground.parseObject(it, bg) }
-        val bgSpec = viewBackground?.takeIf { it.isNotBlank() } ?: resolved["lovelace-background"]
-        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg)
+        val viewBgSpec = viewBackground?.takeIf { it.isNotBlank() }
+        val lovelaceBg = resolved["lovelace-background"]?.takeIf { it.isNotBlank() }
+        val panelBg = resolved["ha-panel-background"]?.takeIf { it.isNotBlank() }
+        val bgSpec = viewBgSpec ?: lovelaceBg ?: panelBg
+        // HA 20261125.5 hui-view-background.ts:86-114 sets `:host([fixed-background]) { position: fixed;
+        // background-attachment: scroll !important; }` whenever view.background or the global/profile theme's
+        // --lovelace-background/--ha-panel-background has a standalone `"fixed"` token (`split(" ").includes("fixed")`),
+        // locking all layers to the viewport. View-level `theme:` updates hui-view-container without notifying
+        // hui-view-background, so a background declared by the view's own theme keeps per-layer attachment, while a
+        // background inherited from the profile/default theme stays locked.
+        val fromViewTheme = viewBgSpec == null && (
+            viewTheme ||
+                (lovelaceBg != null && "lovelace-background" in local) ||
+                (lovelaceBg == null && panelBg != null && "ha-panel-background" in local)
+            )
+        val allFixed = bgSpec != null && !fromViewTheme && hasStandaloneFixed(bgSpec)
+        val background = objBg?.let { ThemeBackground.ImageUrl(it.image, bg, it) } ?: parseBackground(bgSpec, bg, allFixed)
 
         val cardGap = (resolved["masonry-view-card-margin"] ?: resolved["ha-view-sections-column-gap"])
             ?.let { parseDimensionDp(it, 8f) }?.coerceIn(4f, 24f) ?: 8f
@@ -765,6 +785,8 @@ object ThemeResolver {
             fontScale = fontScale,
         )
     }
+
+    internal fun hasStandaloneFixed(spec: String): Boolean = CssBackground.hasStandaloneFixed(spec)
 
     /**
      * Reads the theme's text scale: `--vitro-font-scale` (a plain multiplier such as `1.25`), else HA's
@@ -945,45 +967,8 @@ object ThemeResolver {
         }
     }
 
-    fun parseBackground(spec: String?, fallbackColor: Int): ThemeBackground {
-        if (spec.isNullOrBlank()) return ThemeBackground.Solid(fallbackColor)
-        ViewImageBackground.parseCssOrUrl(spec, fallbackColor)?.let { parsed ->
-            return ThemeBackground.ImageUrl(parsed.image, fallbackColor, parsed)
-        }
-        val css = CssBackground.parse(spec)
-        css?.takeIf { it.layers.size > 1 || it.color != null || it.layers[0] is CssBackground.Radial }
-            ?.let { return ThemeBackground.Layers(it, fallbackColor) }
-        // One linear layer: the parsed one, with its angle (`.25turn`, `to top right`) and stops (`10px`), which the
-        // plain pattern below can't read.
-        (css?.layers?.singleOrNull() as? CssBackground.Linear)?.let { l ->
-            // A corner keyword's angle depends on the box: painted from the layer itself.
-            if (l.corner != null) return ThemeBackground.Layers(css, fallbackColor)
-            return ThemeBackground.LinearGradient(l.angleDeg, l.stops.map { it.color }.toIntArray(), l.stops)
-        }
-        LINEAR_GRADIENT_PATTERN.find(spec)?.let { m ->
-            val parts = splitTopLevelCommas(m.groupValues[2])
-            // CSS side keywords (`to right`, `to bottom left`) become their angle; a plain list defaults to 180deg.
-            val sideAngle = parts.firstOrNull()?.trim()?.lowercase(Locale.ROOT)
-                ?.takeIf { it.startsWith("to ") }?.let(::sideToAngle)
-            val angle = m.groupValues[1].toFloatOrNull() ?: sideAngle ?: 180f
-            val stopParts = if (sideAngle != null) parts.drop(1) else parts
-            val stops = stopParts.mapNotNull { stop ->
-                val cleaned = stop.trim().replace(STOP_PERCENT, "")
-                parseColor(cleaned)
-            }
-            // Keep the parsed stops (with their positions) for painting; `colors` stays the plain list.
-            if (stops.size >= 2) return ThemeBackground.LinearGradient(angle, stops.toIntArray(), (css?.layers?.singleOrNull() as? CssBackground.Linear)?.stops)
-        }
-        RADIAL_GRADIENT_PATTERN.find(spec)?.let { m ->
-            val stops = splitTopLevelCommas(m.groupValues[1]).mapNotNull { stop ->
-                parseColor(stop.trim().replace(STOP_POSITION, ""))
-            }
-            if (stops.size >= 2) return ThemeBackground.RadialGradient(stops.toIntArray())
-        }
-        // No layer Vitro draws, or none at all: the last one's color is the page's.
-        (parseColor(spec) ?: CssBackground.lastColor(spec))?.let { return ThemeBackground.Solid(it) }
-        return ThemeBackground.Solid(fallbackColor)
-    }
+    fun parseBackground(spec: String?, fallbackColor: Int, forceAllFixed: Boolean = false): ThemeBackground =
+        CssBackground.parseThemeBackground(spec, fallbackColor, forceAllFixed)
 
     /** Extracts safe container CSS properties from `card-mod-card` and flags complex rules. [theme]: all the theme's variables. */
     fun parseCardMod(vars: Map<String, String>, theme: Map<String, String> = vars): CardModStyle {
@@ -1667,25 +1652,6 @@ object ThemeResolver {
             return ms.toLong().coerceIn(0L, 3000L)
         }
         return null
-    }
-
-    private fun sideToAngle(side: String): Float? {
-        val words = side.removePrefix("to ").trim().split(WHITESPACE).toSet()
-        val top = "top" in words
-        val bottom = "bottom" in words
-        val left = "left" in words
-        val right = "right" in words
-        return when {
-            top && right -> 45f
-            bottom && right -> 135f
-            bottom && left -> 225f
-            top && left -> 315f
-            top -> 0f
-            right -> 90f
-            bottom -> 180f
-            left -> 270f
-            else -> null
-        }
     }
 
     internal fun splitTopLevelSpaces(s: String): List<String> {

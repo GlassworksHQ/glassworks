@@ -388,7 +388,6 @@ class EnergyOracleTest {
                 else -> error("${f.name}: a fixture's name starts with sums-, format-, period-, ranges-, graph-, sankey- or badges-")
             }
             difference(canon(fx.get("expected")), canon(actual))?.let { throw AssertionError("${f.name}$it") }
-            assertEquals(f.name, canon(fx.get("expected")), canon(actual))
         }
     }
 }

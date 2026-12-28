@@ -64,7 +64,7 @@ class VitroClipPathRatchetTest {
             "cards/LightModeButton.kt" to (1 to DIALOG),
             "cards/MeteoconSvg.kt" to (1 to "a clip the picture's own file asks for"),
             "cards/MiniMediaPlayerParts.kt" to (1 to "a cover that's contained (full-cover-fit), one in a card"),
-            "cards/MoreInfoControls.kt" to (3 to DIALOG),
+            "cards/MoreInfoControls.kt" to (2 to DIALOG),
             "cards/MoreInfoCover.kt" to (1 to DIALOG),
             "cards/MoreInfoUpdate.kt" to (1 to DIALOG),
             "cards/PictureStateBadge.kt" to (1 to "a picture in the badge's circle, for badges that have one"),
