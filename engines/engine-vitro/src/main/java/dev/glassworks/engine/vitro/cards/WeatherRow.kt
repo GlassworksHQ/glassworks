@@ -45,17 +45,17 @@ import kotlin.math.roundToInt
  */
 @SuppressLint("ViewConstructor")
 internal class WeatherRow(private val ctx: VitroCardContext, private val row: EntityRowConfig) : ViewGroup(ctx.context), FractionalHeight {
-    internal val picture = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.theme.primaryTextColor }
+    internal val picture = WeatherIconView(ctx.context).apply { themeVars = ctx.theme.vars; fallbackColor = ctx.cardInk }
 
     /** `ha-state-icon`, for a state HA has no weather picture or glyph for ("unavailable"). */
     internal val glyph = MdiIconView(ctx.context)
-    internal val name = cutTextView(ctx, 14f, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+    internal val name = cutTextView(ctx, 14f, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     internal val secondary = if (!EntityRowSupport.hasSecondaryLine(row)) null else
-        cutTextView(ctx, 14f, ctx.theme.secondaryTextColor, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        cutTextView(ctx, 14f, ctx.secondaryInk, Inter.REGULAR).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
     private val labels = secondary?.let { TwoLineLabels(ctx, name, it, 0) }
     private val info: View = labels ?: name
-    internal val temperature = endText(ctx.theme.primaryTextColor)
-    internal val extra = endText(ctx.theme.secondaryTextColor)
+    internal val temperature = endText(ctx.cardInk)
+    internal val extra = endText(ctx.secondaryInk)
     internal val extraIcon = MdiIconView(ctx.context)
 
     private var state: EntityState? = null
@@ -92,6 +92,16 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         setGuardedClickListener { ctx.performAction(row.tapAction ?: ActionConfig("more-info"), row.entity) }
         bindHoldAction(ctx, row.holdAction ?: ActionConfig("none"), row.entity)
         bindDoubleTapAction(ctx, row.doubleTapAction, row.entity)
+        ctx.onColors(this) {
+            val ink = ctx.cardInk
+            val sec = ctx.secondaryInk
+            picture.fallbackColor = ink
+            glyph.tintColor = ink
+            name.setTextColor(ink)
+            temperature.setTextColor(ink)
+            secondary?.setTextColor(sec)
+            extra.setTextColor(sec)
+        }
     }
 
     private fun endText(color: Int) = textView(ctx, 14f, color, Inter.REGULAR).apply {
@@ -106,7 +116,7 @@ internal class WeatherRow(private val ctx: VitroCardContext, private val row: En
         val drawn = s != null && (s.state in HaWeatherSvg.CONDITIONS || s.state == "exceptional")
         picture.visibility = if (drawn) VISIBLE else GONE
         glyph.visibility = if (drawn) GONE else VISIBLE
-        if (drawn) picture.setCondition(s!!.state) else glyph.setIcon(MdiIcons.resolveIconName(null, s), ctx.theme.primaryTextColor)
+        if (drawn) picture.setCondition(s!!.state) else glyph.setIcon(MdiIcons.resolveIconName(null, s), ctx.cardInk)
         name.setTextIfChanged(row.nameFor(s) ?: s?.displayName ?: row.entity)
         secondary?.let {
             val spec = row.secondaryInfoSpec ?: row.secondaryInfo
