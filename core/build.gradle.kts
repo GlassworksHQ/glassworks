@@ -64,6 +64,42 @@ val shardCatalogResource = tasks.register<ShardCatalogResource>("shardCatalogRes
     catalog.set(rootProject.layout.projectDirectory.file("shards/catalog.json"))
 }
 
+// The Git commit SHA this build came from, exposed on Manage's authenticated API so tools (like the Vitro
+// dashboard skill) can audit against the exact Vitro rules running on this panel even for dev builds from main.
+abstract class BuildCommitResource : DefaultTask() {
+    @get:Input
+    abstract val commit: Property<String>
+
+    @get:OutputDirectory
+    abstract val output: DirectoryProperty
+
+    @TaskAction
+    fun write() {
+        val dir = output.get().dir("dev/glassworks").asFile
+        dir.mkdirs()
+        File(dir, "build-commit.txt").writeText(commit.get())
+    }
+}
+
+val resolvedGitCommit: Provider<String> = providers.gradleProperty("glassworks.gitCommit")
+    .orElse(providers.environmentVariable("GITHUB_SHA"))
+    .orElse(providers.environmentVariable("S1_TEST_BUILD"))
+    .orElse(
+        providers.exec {
+            commandLine("git", "rev-parse", "HEAD")
+            workingDir = rootProject.projectDir
+            isIgnoreExitValue = true
+        }.standardOutput.asText,
+    )
+    .map { raw ->
+        val s = raw.trim().lowercase()
+        if (Regex("^[0-9a-f]{7,40}$").matches(s)) s else ""
+    }
+
+val buildCommitResource = tasks.register<BuildCommitResource>("buildCommitResource") {
+    commit.set(resolvedGitCommit)
+}
+
 // The official shards compiled into the Google Play build (#2483): Photos, Intercom, Gestures, Now Playing and MCP Server from their own folders, built as
 // the app's own code (src/play/.../BuiltInShards.kt names them). Their words and assets go in as resources, with an
 // index of the languages and asset paths each has; Intercom's native libraries (shards/intercom/native/build.sh's
@@ -162,6 +198,9 @@ val builtInShardJni = tasks.register<BuiltInShardJni>("builtInShardJni") {
 }
 
 androidComponents {
+    onVariants {
+        it.sources.resources?.addGeneratedSourceDirectory(buildCommitResource, BuildCommitResource::output)
+    }
     onVariants(selector().withBuildType("play")) {
         it.sources.resources?.addGeneratedSourceDirectory(builtInShardFiles, BuiltInShardFiles::output)
         it.sources.jniLibs?.addGeneratedSourceDirectory(builtInShardJni, BuiltInShardJni::output)

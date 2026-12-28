@@ -39,6 +39,7 @@ import dev.glassworks.pane.SettingsSection
 import dev.glassworks.pane.copyKey
 import dev.glassworks.pane.shown
 import dev.glassworks.platform.PanelAddress
+import dev.glassworks.platform.BuildCommit
 import dev.glassworks.platform.Platform
 import dev.glassworks.platform.UsbDebugging
 import dev.glassworks.frame.Input
@@ -276,6 +277,12 @@ open class AppManage(
                 // Links in a new tab here: nothing opens on the panel.
                 blueprints = { id -> blueprints.item(id) {} }, context = app)
             val panes = model.sections.filter { it.id in model.panes }
+            val dm = app.resources.displayMetrics
+            val display = if (dm.widthPixels > 0 && dm.heightPixels > 0) {
+                PanelDisplay(dm.widthPixels, dm.heightPixels, dm.density, dm.densityDpi)
+            } else {
+                null
+            }
             return PanelStatus(
                 name = name,
                 frame = model.frame,
@@ -297,7 +304,9 @@ open class AppManage(
                 ),
                 legacy = runtime.engine.lockedDown,
                 theme = prefs.overlayPick.theme,
-                aspect = app.resources.displayMetrics.let { if (it.heightPixels > 0) it.widthPixels / it.heightPixels.toFloat() else PanelStatus.WIDE },
+                aspect = if (dm.heightPixels > 0) dm.widthPixels / dm.heightPixels.toFloat() else PanelStatus.WIDE,
+                gitCommit = BuildCommit.sha.ifEmpty { runtime.build.testBuild },
+                display = display,
             )
         }
 

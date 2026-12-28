@@ -561,20 +561,21 @@ class ManageApi(
             existing.put("catalog_working", card.working())
         }
 
+        val panelCap = JSONObject()
+            .put("name", status.name)
+            .put("frame", status.frame)
+            .put("model", host.model)
+            .put("version", status.version)
+            .put("uptime_ms", status.uptimeMs)
+            .put("ha_configured", !status.haBase.isNullOrBlank())
+            .put("legacy", status.legacy)
+        ManageFleet.normalizedCommit(status.gitCommit)?.let { panelCap.put("git_commit", it) }
+        status.display?.let { panelCap.put("display", ManageFleet.displayJson(it)) }
+
         return JSONObject()
             .put("api", VERSION)
             .put("schema_version", SCHEMA_VERSION)
-            .put(
-                "panel",
-                JSONObject()
-                    .put("name", status.name)
-                    .put("frame", status.frame)
-                    .put("model", host.model)
-                    .put("version", status.version)
-                    .put("uptime_ms", status.uptimeMs)
-                    .put("ha_configured", !status.haBase.isNullOrBlank())
-                    .put("legacy", status.legacy),
-            )
+            .put("panel", panelCap)
             .put("auth", caller.authJson())
             .put(
                 "features",
@@ -620,22 +621,23 @@ class ManageApi(
 
         val logEntries = if (logLimit == 0) emptyList() else readLogs(logLevel, logSource, logQuery, logLimit, sinceMs = null)
 
+        val panelDiag = JSONObject()
+            .put("name", status.name)
+            .put("frame", status.frame)
+            .put("model", host.model)
+            .put("version", status.version)
+            .put("uptime_ms", status.uptimeMs)
+            .put("ha_configured", !status.haBase.isNullOrBlank())
+            .put("ha_connected", haConnected)
+            .put("legacy", status.legacy)
+        ManageFleet.normalizedCommit(status.gitCommit)?.let { panelDiag.put("git_commit", it) }
+        status.display?.let { panelDiag.put("display", ManageFleet.displayJson(it)) }
+
         val out = JSONObject()
             .put("api", VERSION)
             .put("schema_version", SCHEMA_VERSION)
             .put("generated_at", isoUtc(now))
-            .put(
-                "panel",
-                JSONObject()
-                    .put("name", status.name)
-                    .put("frame", status.frame)
-                    .put("model", host.model)
-                    .put("version", status.version)
-                    .put("uptime_ms", status.uptimeMs)
-                    .put("ha_configured", !status.haBase.isNullOrBlank())
-                    .put("ha_connected", haConnected)
-                    .put("legacy", status.legacy),
-            )
+            .put("panel", panelDiag)
             .put("tiles", tiles)
             .put("panes", JSONArray(status.panes.map(::paneJson)))
             .put("shards", JSONArray(shardList))
