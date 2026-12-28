@@ -179,11 +179,11 @@ internal class IslandLoad private constructor(
         private set
     val blocksInput get() = covered || tile != null
     private val fallbackVisible get() = surfaces?.fallbackVisible == true
-    private val needsCover get() = !timedOut && (!painted || framedGen < surfaceGen || compositePending || fallbackVisible)
+    private val needsCover get() = !timedOut && (!painted || rebuilding || framedGen < surfaceGen || compositePending || fallbackVisible)
 
     fun surface() {
         val host = owner ?: return
-        if (host.drawsCoverFill) page.setSurfaceColor(host.coverSurfaceColor)
+        page.setSurfaceColor(host.coverSurfaceColor)
         if (covered && host.drawsCoverFill) {
             fill = IslandFill(host.coverFillColor)
             host.invalidateCover()
@@ -268,7 +268,6 @@ internal class IslandLoad private constructor(
         rebuilding = true
         reattaching = true
         oneFrame = false
-        surfaceGen++
         growing = false
         targetHeight = 0
         requestedGen = 0
@@ -674,7 +673,8 @@ internal class IslandLoad private constructor(
             reattaching = true
             oneFrame = false
             targetHeight = 0
-            if (painted || growing) {
+            // Web islands restyle over their JS bridge and wait for a frame; iframes rely on surfaceDestroyed/onFirstComposite.
+            if (host?.requestsFrame == true && (painted || growing)) {
                 surfaceGen++
                 wsFramedGen = 0
                 resetBudget()

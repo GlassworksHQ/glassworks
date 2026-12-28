@@ -3,6 +3,7 @@
  * MushroomTitleCss.kt, which say why; the lists come from VitroSupport.kt through public/vitro-compat.json.
  */
 import manifest from "../../public/vitro-compat.json";
+import { hasCssVar } from "./vitroCss";
 
 const CARD = new Set<string>(manifest.mushroomCardParts);
 const TEMPLATE = new Set<string>(manifest.mushroomTemplateParts);
@@ -147,7 +148,7 @@ export function drawsTitle(d: TitleDecl, selectors: (list: string) => string[], 
   const value = d.value.trim().toLowerCase();
   const reads = (v: string) => readsLength(v, selectors);
   if (!d.important && d.weight <= ownWeight(d.part, d.name)) return true;
-  const open = value.includes("var(") || value.includes(TPL);
+  const open = hasCssVar(d.value) || value.includes(TPL);
   if (d.part === "card") {
     if (d.name === "gap" || d.name === "border-radius") return true;
     // A share is of the card's width: the web view works it out.
