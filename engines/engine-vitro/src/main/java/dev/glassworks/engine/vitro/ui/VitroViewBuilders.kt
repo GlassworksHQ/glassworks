@@ -57,6 +57,20 @@ internal fun VitroView.pinIfFixed(
     return true
 }
 
+/** Fixed lengths are converted once. Percentages follow the viewport, including through a tab's overlay box. */
+private class PinnedLength(private val pixels: Int = 0, private val fraction: Float = 0f) {
+    fun at(extent: Int): Int = pixels + (fraction * extent).toInt()
+}
+
+internal class PinnedLayoutParams(gravity: Int, private val resolve: FrameLayout.LayoutParams.() -> Boolean) :
+    FrameLayout.LayoutParams(0, 0, gravity) {
+    init {
+        refresh()
+    }
+
+    fun refresh() = resolve()
+}
+
 /**
  * Overlay [FrameLayout.LayoutParams] for a pinned card: gravity from its offsets/transform, margins in dp. Its
  * height is the card-mod `height`, else, for `position: fixed` on a card whose own `ha-card` is `height: 100%`
@@ -65,18 +79,16 @@ internal fun VitroView.pinIfFixed(
  * content centered). Otherwise the card's own height.
  */
 internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolean = false): FrameLayout.LayoutParams {
-    val viewportW = viewport.widthPx
-    val viewportH = viewport.heightPx
-    fun length(raw: String?, extent: Int): Int? {
+    fun length(raw: String?): PinnedLength? {
         val v = raw?.trim()?.lowercase() ?: return null
         Regex("""^(-?[\d.]+)%$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { (it / 100f * extent).toInt() }
+            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(fraction = it / 100f) }
         }
         Regex("""^(-?[\d.]+)(px|dp)?$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { px(it) }
+            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(px(it)) }
         }
         Regex("""^(-?[\d.]+)r?em$""").matchEntire(v)?.let { m ->
-            return m.groupValues[1].toFloatOrNull()?.let { px(it * 16f) }
+            return m.groupValues[1].toFloatOrNull()?.let { PinnedLength(px(it * 16f)) }
         }
         return null
     }
@@ -93,18 +105,32 @@ internal fun VitroView.pinnedLayoutParams(mod: CardModStyle, fillsHeight: Boolea
     }
     // `left` and `right` alone stretch it between them (CSS 2.2 §10.3.7), and it follows the page's width.
     val stretched = mod.fixedLeft != null && mod.fixedRight != null && mod.fixedWidth.let { it == null || it.trim().lowercase() in PinnedPlacement.UNSET }
-    val w = length(mod.fixedWidth, viewportW)?.takeIf { it > 0 } ?: if (stretched) MATCH_PARENT else WRAP_CONTENT
-    val h = length(mod.fixedHeight, viewportH)?.takeIf { it > 0 }
-        ?: if (fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto") viewportH else WRAP_CONTENT
-    return FrameLayout.LayoutParams(w, h, horizontal or vertical).apply {
-        if (!mod.fixedCenterY) {
-            topMargin = length(mod.fixedTop, viewportH) ?: 0
-            bottomMargin = length(mod.fixedBottom, viewportH) ?: 0
-        }
-        if (!mod.fixedCenterX) {
-            marginStart = length(mod.fixedLeft, viewportW) ?: 0
-            marginEnd = length(mod.fixedRight, viewportW) ?: 0
-        }
+    val fullHeight = fillsHeight && mod.fixedToViewport && mod.fixedHeight?.trim()?.lowercase() != "auto"
+    val fixedWidth = length(mod.fixedWidth)
+    val fixedHeight = length(mod.fixedHeight)
+    val top = length(mod.fixedTop.takeUnless { mod.fixedCenterY })
+    val bottom = length(mod.fixedBottom.takeUnless { mod.fixedCenterY })
+    val start = length(mod.fixedLeft.takeUnless { mod.fixedCenterX })
+    val end = length(mod.fixedRight.takeUnless { mod.fixedCenterX })
+    return PinnedLayoutParams(horizontal or vertical) {
+        val w = viewport.widthPx
+        val h = viewport.heightPx
+        val nextWidth = fixedWidth?.at(w)?.takeIf { it > 0 } ?: if (stretched) MATCH_PARENT else WRAP_CONTENT
+        val nextHeight = fixedHeight?.at(h)?.takeIf { it > 0 } ?: if (fullHeight) h else WRAP_CONTENT
+        val t = top?.at(h) ?: 0
+        val b = bottom?.at(h) ?: 0
+        val l = start?.at(w) ?: 0
+        val r = end?.at(w) ?: 0
+        if (width == nextWidth && height == nextHeight && topMargin == t && bottomMargin == b &&
+            marginStart == l && marginEnd == r
+        ) return@PinnedLayoutParams false
+        width = nextWidth
+        height = nextHeight
+        topMargin = t
+        bottomMargin = b
+        marginStart = l
+        marginEnd = r
+        true
     }
 }
 

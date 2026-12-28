@@ -19,7 +19,7 @@ import org.json.JSONObject
  * in place for sidebar dock width changes (window size unchanged) whenever the change cannot affect any `view_columns`
  * condition, layout-card sidebar filter, tabbed sidebar mode, pending sliced build, or built section span (including
  * hidden wide sections). If a window resize changes the column limit, gap or responsive header, rebuild the view
- * so pinned cards and chip rows pick up the new viewport. Other window resizes keep their existing behavior.
+ * for its new layout. Pinned cards and button rows follow their own viewport even if the grid stays the same.
  */
 internal fun VitroView.attachSectionsReflow(
     built: SectionsViewLayout,
@@ -42,79 +42,79 @@ internal fun VitroView.attachSectionsReflow(
     var currentColGapPx = initialColGapPx
     var asked = false
     var cancelScrollRestore: (() -> Unit)? = null
+    var settledWidth = sectionsWidthDp()
+    fun fits(apply: Boolean): Boolean {
+        val width = sectionsWidthDp()
+        val headerChanged = view.header.layout == "responsive" && (initialViewportDp >= 768) != (viewport.widthDp >= 768)
+        if (width <= 0 || width == settledWidth && !headerChanged) return true
+        val targetMax = sectionsMaxColumns(view, ctx, width)
+        val targetGap = colGapPxFor(width)
+        if (!headerChanged && targetMax == currentMaxColumns && targetGap == currentColGapPx) {
+            settledWidth = width
+            return true
+        }
+        if (!apply) return false
+        val windowChanged = viewport.widthPx != initialViewportW || viewport.heightPx != initialViewportH
+        val tabbedModeChanged = view.sidebar?.tabbed == true && (currentMaxColumns <= 1) != (targetMax <= 1)
+        val canReflow = !windowChanged &&
+            !headerChanged &&
+            !tabbedModeChanged &&
+            view.index == currentViewIndex &&
+            webViewIndex == null &&
+            scheduler.building?.index != view.index &&
+            view.viewColumnsStable(currentMaxColumns, targetMax)
+        val grid = built.content as? HaGridLayout
+        val oldColumns = grid?.columns
+        val oldTotal = built.columnCount
+        if (!canReflow || grid == null || reflowGrid?.invoke(targetMax, targetGap) != true) return false
+        settledWidth = width
+        currentMaxColumns = targetMax
+        currentColGapPx = targetGap
+        ctx.scope.viewColumns = targetMax
+
+        // More columns may fit than there are sections. Without a layout, a pending scroll restore
+        // would run on an unrelated later layout and undo the user's scrolling.
+        val single = targetMax <= 1
+        if (grid.columns == oldColumns && built.columnCount == oldTotal &&
+            built.singleColumn == single && built.colGap == targetGap
+        ) return true
+
+        built.singleColumn = single
+        built.colGap = targetGap
+        // The grid has requested layout, but its height still describes the old scroll range.
+        val scroll = generateSequence(built.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
+        val share = if (scroll != null) {
+            val range = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
+            if (range > 0) scroll.scrollY.toFloat() / range else 0f
+        } else 0f
+        cancelScrollRestore?.invoke()
+        // Abort any running fling from the old layout before restoring the proportional scroll share.
+        scroll?.let { s ->
+            s.fling(0)
+            s.computeScroll()
+        }
+        (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
+        cancelScrollRestore = if (scroll != null) {
+            finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
+        } else {
+            null
+        }
+        recheckLayers(built)
+        return true
+    }
+
+    // A cached view can return before a posted reflow or even before the sidebar's next layout.
+    built.prepareToShow = { fits(apply = true) }
     built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        if (asked) return@addOnLayoutChangeListener
-        val w = sectionsWidthDp()
-        val vpNow = viewport.widthDp
-        val headerChanged = view.header.layout == "responsive" && (initialViewportDp >= 768) != (vpNow >= 768)
-        val nextMax = if (w > 0) sectionsMaxColumns(view, ctx, w) else currentMaxColumns
-        val nextGap = if (w > 0) colGapPxFor(w) else currentColGapPx
-        if (w <= 0 || (!headerChanged && nextMax == currentMaxColumns && nextGap == currentColGapPx)) return@addOnLayoutChangeListener
+        if (asked || fits(apply = false)) return@addOnLayoutChangeListener
         asked = true
         post {
+            asked = false
             if (!built.isAttachedToWindow) {
-                asked = false
                 built.requestLayout()
                 return@post
             }
-            val wNow = sectionsWidthDp()
-            val vpPost = viewport.widthDp
-            val windowChanged = viewport.widthPx != initialViewportW || viewport.heightPx != initialViewportH
-            val headerChangedNow = view.header.layout == "responsive" && (initialViewportDp >= 768) != (vpPost >= 768)
-            val targetMax = if (wNow > 0) sectionsMaxColumns(view, ctx, wNow) else currentMaxColumns
-            val targetGap = if (wNow > 0) colGapPxFor(wNow) else currentColGapPx
-            if (wNow <= 0 || (!headerChangedNow && targetMax == currentMaxColumns && targetGap == currentColGapPx)) {
-                asked = false
-                return@post
-            }
-            val tabbedModeChanged = view.sidebar?.tabbed == true && (currentMaxColumns <= 1) != (targetMax <= 1)
-            val canReflow = !windowChanged &&
-                !headerChangedNow &&
-                !tabbedModeChanged &&
-                view.index == currentViewIndex &&
-                webViewIndex == null &&
-                scheduler.building?.index != view.index &&
-                view.viewColumnsStable(currentMaxColumns, targetMax)
-            val grid = built.content as? HaGridLayout
-            val oldColumns = grid?.columns
-            val oldTotal = built.columnCount
-            if (!canReflow || grid == null || reflowGrid?.invoke(targetMax, targetGap) != true) {
-                rebuildForColumns(view.index)
-                return@post
-            }
-            currentMaxColumns = targetMax
-            currentColGapPx = targetGap
-            ctx.scope.viewColumns = targetMax
-            asked = false
-
-            // More columns may fit than there are sections. Without a layout, a pending scroll restore
-            // would run on an unrelated later layout and undo the user's scrolling.
-            val single = targetMax <= 1
-            if (grid.columns == oldColumns && built.columnCount == oldTotal &&
-                built.singleColumn == single && built.colGap == targetGap
-            ) return@post
-
-            built.singleColumn = single
-            built.colGap = targetGap
-            // The grid has requested layout, but its height still describes the old scroll range.
-            val scroll = generateSequence(built.parent) { it.parent }.filterIsInstance<ScrollView>().firstOrNull()
-            val share = if (scroll != null) {
-                val range = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
-                if (range > 0) scroll.scrollY.toFloat() / range else 0f
-            } else 0f
-            cancelScrollRestore?.invoke()
-            // Abort any running fling from the old layout before restoring the proportional scroll share.
-            scroll?.let { s ->
-                s.fling(0)
-                s.computeScroll()
-            }
-            (scroll as? ViewportCull.Scroller)?.cull?.onLayout()
-            cancelScrollRestore = if (scroll != null) {
-                finishReflowOnLayout(scroll, built, share, restoreScroll = share > 0f || scroll.scrollY > 0)
-            } else {
-                null
-            }
-            recheckLayers(built)
+            if (!fits(apply = true)) rebuildForColumns(view.index)
         }
     }
 }

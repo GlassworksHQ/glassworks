@@ -381,7 +381,9 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     VitroFonts.family = VitroFonts.familyFor(theme)
     val scrollBg = theme.background.hasScrollingLayers
     if (!scrollBg) applyBackdrop(theme)
-    val cached = if (!forceRebuild && index !in viewCache.staleViews) viewCache[index] else null
+    val cached = if (forceRebuild || index in viewCache.staleViews) null else viewCache[index]?.takeIf {
+        sectionsIn(it)?.prepareToShow?.invoke() != false
+    }
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false
     if (cached == null) session?.let {

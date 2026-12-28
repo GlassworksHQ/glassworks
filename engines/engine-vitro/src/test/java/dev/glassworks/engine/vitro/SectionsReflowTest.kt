@@ -59,6 +59,36 @@ import kotlin.math.roundToInt
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w1600dp-h900dp-mdpi")
 class SectionsReflowTest {
+    @Test
+    fun switchingBeforeTheNextLayoutUsesTheCollapsedDockOnTheFirstFrame() {
+        val dash = sectionsDashboard(richSections(), maxColumns = 4)
+        dash.getJSONArray("views").put(JSONObject().put("title", "Other").put("type", "sections")
+            .put("max_columns", 4).put("sections", richSections()))
+        RuntimeEnvironment.setQualifiers("w1280dp-h800dp-mdpi")
+        try {
+            for (cached in listOf(false, true)) {
+                Robolectric.buildActivity(Activity::class.java).setup().use { ctrl ->
+                    val owner = buildDockedOwner(ctrl.get(), dash, 1280, 800, dock = "docked")
+                    if (cached) {
+                        owner.renderView(1, forceRebuild = false)
+                        settleDock(owner, 1280, 800)
+                        owner.renderView(0, forceRebuild = false)
+                        settleDock(owner, 1280, 800)
+                    }
+                    fun columns() = all(owner).filterIsInstance<SectionsViewLayout>().single { it.isShown }.columnCount
+                    assertEquals(2, columns())
+                    owner.sidebar.toggle()
+                    owner.renderView(1, forceRebuild = false)
+                    layout(owner, 1280, 800)
+                    assertEquals(56, owner.sidebar.inset)
+                    assertEquals("first frame, cached=$cached", 3, columns())
+                }
+            }
+        } finally {
+            RuntimeEnvironment.setQualifiers("w1600dp-h900dp-mdpi")
+        }
+    }
+
     private val sidebarPanels = listOf(
         SidebarPanel("lovelace", "Overview", "mdi:view-dashboard", dashboard = true, admin = false, show = true, defaultVisible = true, configured = true),
         SidebarPanel("energy", "Energy", "mdi:lightning-bolt", dashboard = false, admin = false, show = true, defaultVisible = true, configured = true),
