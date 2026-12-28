@@ -106,9 +106,11 @@ class Catalog(unittest.TestCase):
             self.check(e)
 
     def test_panel_text_and_official_count_caps_are_enforced(self):
-        with self.assertRaisesRegex(ValueError, "at most 80 characters"):
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
             self.check(ENTRY | {"name": "A" * 81})
-        with self.assertRaisesRegex(ValueError, "at most 300 characters"):
+        with self.assertRaisesRegex(ValueError, "at most 80 UTF-16 code units"):
+            self.check(ENTRY | {"name": "\U0001f3b5" * 41})  # 41 code points = 82 UTF-16 units
+        with self.assertRaisesRegex(ValueError, "at most 300 UTF-16 code units"):
             self.check(ENTRY | {"description": "D" * 301})
         with Repo() as repo:
             too_many = [ENTRY | {"id": f"s{i}"} for i in range(c.MAX_OFFICIAL + 1)]

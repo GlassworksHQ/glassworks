@@ -101,7 +101,7 @@ class CommunityCatalogs(
                     Triple(bytes.toString(Charsets.UTF_8), f.etag, f.lastModified)
                 }
             } catch (e: IOException) {
-                EspHomeLog.w("Custom shard catalog ${hostOf(url)} fetch failed: ${e.message}")
+                EspHomeLog.w("Custom shard catalog ${hostOf(url)} fetch failed: ${e.javaClass.simpleName}")
                 return AddResult.Refused(AddResult.Kind.FETCH)
             } catch (e: RuntimeException) {
                 EspHomeLog.w("Custom shard catalog ${hostOf(url)} fetch failed: ${e.javaClass.simpleName}")
@@ -285,7 +285,7 @@ class CommunityCatalogs(
         } catch (e: ShardIndex.Refused) {
             EspHomeLog.w("Custom shard catalog ${hostOf(url)} refused: ${e.message}")
         } catch (e: IOException) {
-            EspHomeLog.w("Custom shard catalog ${hostOf(url)} refresh failed: ${e.message}")
+            EspHomeLog.w("Custom shard catalog ${hostOf(url)} refresh failed: ${e.javaClass.simpleName}")
         } catch (e: RuntimeException) {
             EspHomeLog.w("Custom shard catalog ${hostOf(url)} refresh failed: ${e.javaClass.simpleName}")
         } finally {
@@ -314,7 +314,7 @@ class CommunityCatalogs(
                 officialKey = officialKey,
             ).community
         } catch (e: ShardIndex.Refused) {
-            EspHomeLog.w("Cached custom shard catalog ${redactUrl(url)} left out: ${e.message}")
+            EspHomeLog.w("Cached custom shard catalog ${hostOf(url)} left out: ${e.message}")
             emptyList()
         }
         synchronized(lock) {

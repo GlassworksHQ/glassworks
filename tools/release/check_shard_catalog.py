@@ -137,8 +137,9 @@ def check_entry(entry, root, keys):
         if not isinstance(entry[k], str) or not entry[k].strip():
             raise ValueError(f"{sid}: {k} must be a string")
         limit = MAX_TEXT.get(k)
-        if limit is not None and len(entry[k].strip()) > limit:
-            raise ValueError(f"{sid}: {k} must be at most {limit} characters")
+        # Count UTF-16 code units to match Kotlin/Android String.length in ShardIndex.kt.
+        if limit is not None and len(entry[k].strip().encode("utf-16-le")) // 2 > limit:
+            raise ValueError(f"{sid}: {k} must be at most {limit} UTF-16 code units")
     if not isinstance(entry["version"], str) or not SEMVER.match(entry["version"]):
         raise ValueError(f"{sid}: version must be MAJOR.MINOR.PATCH")
     for k in ("apiVersion", "minSdk"):

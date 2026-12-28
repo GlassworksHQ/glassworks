@@ -127,7 +127,7 @@ class ShardIndex(
                 if (isOfficial) {
                     if (!allowOfficial || official.size >= MAX_OFFICIAL) continue
                     val parsed = try {
-                        parseOfficial(o, officialKey, packageUrl, artworkUrl)
+                        parseOfficial(o, i, officialKey, packageUrl, artworkUrl)
                     } catch (e: Refused) {
                         EspHomeLog.w("Official shard entry skipped: ${e.message}")
                         continue
@@ -136,7 +136,7 @@ class ShardIndex(
                 } else {
                     if (!allowCommunity) continue
                     val parsed = try {
-                        parseCommunity(o, officialKey)
+                        parseCommunity(o, i, officialKey)
                     } catch (e: Refused) {
                         EspHomeLog.w("Community shard entry skipped: ${e.message}")
                         continue
@@ -150,11 +150,12 @@ class ShardIndex(
 
         private fun parseOfficial(
             o: JSONObject,
+            index: Int,
             officialKey: (String) -> Boolean,
             packageUrl: (String, String, String) -> Boolean,
             artworkUrl: (String, String) -> Boolean,
         ): Official {
-            val where = (o.opt("id") as? String)?.take(40) ?: "entry"
+            val where = "entry $index"
             fun formatError(what: String): Nothing = throw Refused("$where: $what")
             val id = reqStr(o, "id", 32, ::formatError).takeIf(ID::matches) ?: formatError("id must be 2 to 32 lowercase letters and digits")
             val version = reqStr(o, "version", 32, ::formatError).takeIf(SEMVER::matches) ?: formatError("version must be MAJOR.MINOR.PATCH")
@@ -162,7 +163,7 @@ class ShardIndex(
             val requires = reqList(o, "requires", OfficialCatalog.REQUIRES, ::formatError)
             if (!uses.containsAll(requires)) formatError("requires names hardware it doesn't use")
             val key = reqStr(o, "key", 128, ::formatError)
-            if (!officialKey(key)) formatError("key $key isn't one of Glassworks' own")
+            if (!officialKey(key)) formatError("key isn't one of Glassworks' own")
             val g: Any? = o.opt("gwp")
             val gwp = when (g) {
                 null, JSONObject.NULL -> null
@@ -189,8 +190,8 @@ class ShardIndex(
             return Official(entry, art)
         }
 
-        private fun parseCommunity(o: JSONObject, officialKey: (String) -> Boolean): Community {
-            val where = (o.opt("id") as? String)?.take(40) ?: "entry"
+        private fun parseCommunity(o: JSONObject, index: Int, officialKey: (String) -> Boolean): Community {
+            val where = "entry $index"
             fun formatError(what: String): Nothing = throw Refused("$where: $what")
             val id = reqStr(o, "id", 32, ::formatError).takeIf(ID::matches) ?: formatError("id must be 2 to 32 lowercase letters and digits")
             val version = reqStr(o, "version", 32, ::formatError).takeIf(SEMVER::matches) ?: formatError("version must be MAJOR.MINOR.PATCH")
