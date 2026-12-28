@@ -51,7 +51,7 @@ private class PanelMessage(
     private var first = true
 
     init {
-        val look = OverlayLook(KioskPrefs(activity).overlayPick.palette)
+        val look = OverlayLook.now(activity)
         background = GlassPill.quiet(look, 32 * dp)
         gravity = Gravity.CENTER
         minHeight = (46 * dp).toInt()

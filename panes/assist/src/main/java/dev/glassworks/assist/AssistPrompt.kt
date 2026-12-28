@@ -20,7 +20,6 @@ import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import dev.glassworks.KioskPrefs
 import dev.glassworks.assist.VoiceTexts.assistText
 import dev.glassworks.engine.DialogInput
 import dev.glassworks.engine.showForPanel
@@ -95,7 +94,7 @@ private enum class Choice(val id: Int) {
 private class Question(activity: Activity, private val answer: (Choice) -> Unit) : FrameLayout(activity) {
     private val dp = activity.resources.displayMetrics.density
     private fun px(n: Int) = (n * dp).toInt()
-    private val look = OverlayLook(KioskPrefs(activity).overlayPick.palette)
+    private val look = OverlayLook.now(activity)
     private val card = object : ScrollView(context) {
         override fun onMeasure(w: Int, h: Int) {
             val width = minOf(px(420), MeasureSpec.getSize(w))
