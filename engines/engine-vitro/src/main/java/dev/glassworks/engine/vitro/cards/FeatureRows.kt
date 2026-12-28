@@ -45,8 +45,23 @@ internal class FeatureColumn(context: Context, private val row: View) : CssColum
     var keepsInfoHeight = true
     private var taken = false
 
-    /** The info row before the column rounded its margins and the features below it. */
-    val infoHeightPx: Double get() = exactOf(row)
+    /**
+     * The exact room available to the info row inside this column before [View.keepMinimumHeight] clamping or rounding
+     * its margins and the features below it. Uses this column's actual laid-out [height] so a grid slot laid out 1 px
+     * shorter than [row]'s minimum height (e.g. 74 px at 213 dpi when `56 * dp = 74.55`) never double-counts that px
+     * with `exactCard - card.height`.
+     */
+    val infoHeightPx: Double get() {
+        if (!stretched) return exactOf(row)
+        var taken = paddingTop + paddingBottom
+        for (i in 0 until childCount) {
+            val c = getChildAt(i)
+            if (c === row || c.visibility == GONE) continue
+            val lp = c.layoutParams as MarginLayoutParams
+            taken += c.measuredHeight + lp.topMargin + lp.bottomMargin
+        }
+        return (height - taken) - lostPx(except = row)
+    }
 
     /**
      * The info is never less than its `min-height` (`.content`): what a slot of fixed height has no room for, inside a border

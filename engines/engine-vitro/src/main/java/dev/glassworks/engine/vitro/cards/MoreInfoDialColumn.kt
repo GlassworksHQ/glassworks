@@ -14,7 +14,9 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.data.EntityState
+import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaDisplay
+import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -25,13 +27,16 @@ import dev.glassworks.ui.Inter
 import org.json.JSONObject
 
 /** The current readings, centered dials, optional toggle and wrapping menus of HA's More Info controls. */
-internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), MoreInfoBinding {
+internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, protected val entityId: String) : LinearLayout(ctx.context), LateStateBinding {
     protected var unit = ThermostatCardView.temperatureUnit(ctx)
         private set
     protected val current = LinearLayout(ctx.context).apply { orientation = HORIZONTAL }
     private val controls = LinearLayout(ctx.context).apply {
         orientation = VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
+        // Let the dial's radial glow (120% of its box, matching HA's ::after) extend past the dial view.
+        clipChildren = false
+        clipToPadding = false
     }
     private val selects = SelectFlow(ctx)
     private val frames = mutableListOf<Triple<FrameLayout, ThermostatDialView, LinearLayout>>()
@@ -39,13 +44,25 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     private val gapAbove: View
     private val gapBelow: View
     private val stepsMargin = ctx.px(10f)
+    // The single-target dialogs wait for a service answer outside the optimistic entity store.
+    private var pendingTarget: DialTarget? = null
     private val pending = HashMap<HaControlSelectMenu, Pick>()
     private var released = false
     private var pickedVersion = -1L
     private var unsubEqual: (() -> Unit)? = null
+    private var clipBody: Triple<android.view.ViewGroup, Boolean, Boolean>? = null
+
+    /** Lets the dial's radial glow extend across the sheet body's 24 dp inset, restoring clipping on [release]. */
+    internal fun unclipBody(body: android.view.ViewGroup) {
+        clipBody = Triple(body, body.clipChildren, body.clipToPadding)
+        body.clipChildren = false
+        body.clipToPadding = false
+    }
 
     init {
         orientation = VERTICAL
+        clipChildren = false
+        clipToPadding = false
         addView(current, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { bottomMargin = ctx.px(40f) })
         gapAbove = MoreInfoFlex.addGap(this)
         addView(controls, LayoutParams(MATCH_PARENT, WRAP_CONTENT))
@@ -61,13 +78,17 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                 val side = MeasureSpec.makeMeasureSpec(size, MeasureSpec.EXACTLY)
                 super.onMeasure(side, side)
             }
+        }.apply {
+            clipChildren = false
+            clipToPadding = false
         }
         frame.addView(dial, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         frame.addView(steps, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
             bottomMargin = stepsMargin
         })
         dial.refresh = {
-            bind(ctx.store[entityId])
+            live(dial)?.let(::bind)
+            dial.discardOutOfRangeSteps()
         }
         dial.currentVersion = { ctx.store.deliveredVersion(entityId) }
         frames += Triple(frame, dial, steps)
@@ -100,13 +121,14 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
         val nextUnit = ThermostatCardView.temperatureUnit(ctx)
         if (unit != nextUnit) {
             unit = nextUnit
+            pendingTarget?.unitChanged()
             frames.forEach { (_, dial) -> if (!dial.humidifier) dial.changeUnit(unit) }
         }
         visibility = if (state == null) GONE else VISIBLE
         if (state == null) {
             HaSelectMenuBox.closeOptionsUnder(this)
             frames.forEach { (_, dial) -> dial.clearControl() }
-            onMissing()
+            pendingTarget?.reset()
         } else {
             show(state)
             frames.forEach { (_, dial) -> dial.discardOutOfRangeSteps() }
@@ -116,39 +138,60 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
     override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {
         if (released) return
         if (state == null || state.state == "off" || state.state == "unavailable") {
-            frames.forEach { (_, dial) -> dial.cancelStepsBefore(seenVersion, liveVersion, removed = state == null) }
+            val endGesture = state == null || state.state == "unavailable"
+            frames.forEach { (_, dial) -> dial.cancelEditsBefore(seenVersion, liveVersion, removed = state == null, endGesture = endGesture) }
+            if (endGesture) pendingTarget?.onSuperseded(state, seenVersion, liveVersion)
         }
     }
 
-    protected open fun onMissing() {}
-
     /** Check the live store even when its posted bind has not arrived yet. */
-    protected fun live(dial: ThermostatDialView): EntityState? {
+    protected fun live(dial: ThermostatDialView): EntityState? = liveWithVersion(dial)?.first
+
+    private fun liveWithVersion(dial: ThermostatDialView): Pair<EntityState, Long>? {
         if (released) return null
-        val state = ctx.store[entityId]
+        val (raw, version) = ctx.store.stateWithVersion(entityId)
+        val state = raw?.takeUnless { pendingTarget?.handsOff(it) == true }
         if (state == null || !dial.humidifier && unit != ThermostatCardView.temperatureUnit(ctx)) {
             bind(state)
             return null
         }
-        return state
+        return state to version
+    }
+
+    private fun updateEqualWatch() {
+        val need = !released && (pending.isNotEmpty() || pendingTarget?.hasPending == true)
+        if (need && unsubEqual == null) {
+            unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) {
+                ctx.main.post { if (!released) bind(ctx.store[entityId]) }
+            }
+        } else if (!need) {
+            unsubEqual?.invoke()
+            unsubEqual = null
+        }
     }
 
     private fun clearPicks() {
         pending.values.forEach { ctx.main.removeCallbacks(it) }
         pending.clear()
         pickedVersion = -1L
-        unsubEqual?.invoke()
-        unsubEqual = null
+        updateEqualWatch()
     }
 
     override fun release() {
         if (released) return
         frames.forEach { (_, dial) -> dial.finishEdits() }
         released = true
+        clipBody?.let { (body, children, padding) ->
+            body.clipChildren = children
+            body.clipToPadding = padding
+            clipBody = null
+        }
+        pendingTarget?.reset()
         clearPicks()
     }
 
     override fun onDetachedFromWindow() {
+        pendingTarget?.reset()
         clearPicks()
         super.onDetachedFromWindow()
     }
@@ -171,34 +214,131 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
 
     protected abstract fun show(s: EntityState)
 
-    /** HA's _callServiceHelper keeps the selection until a fresh state or two seconds after success. */
+    /**
+     * HA's _callServiceHelper keeps the selection until a fresh state or two seconds after success.
+     * A pick that turns the device off drops waiting +/- steps; any other pick sends waiting steps first so Home
+     * Assistant receives both commands in the order the user made them. An active drag or held key ends without sending.
+     */
     protected fun pick(
         menu: HaControlSelectMenu,
         current: (EntityState) -> Any?,
         offered: (EntityState, String) -> Boolean,
+        turnsOff: (String) -> Boolean = { false },
         command: (String, JSONObject) -> String,
     ) {
         menu.onPick = choose@{ value ->
             if (released) return@choose
             val (s, version) = ctx.store.stateWithVersion(entityId)
-            if (s == null) return@choose
+            if (s == null || pendingTarget?.handsOff(s) == true) return@choose
             val fresh = syncPicks(version)
             if (s.state == "unavailable" || (picked(menu) ?: current(s)) == value || !offered(s, value)) {
                 if (fresh) bind(s)
                 return@choose
             }
+            if (turnsOff(value)) {
+                frames.forEach { (_, dial) -> dial.cancelEdits() }
+            } else {
+                frames.forEach { (_, dial) -> dial.finishEdits() }
+            }
+            val (after, afterVersion) = ctx.store.stateWithVersion(entityId)
+            if (released || after == null || pendingTarget?.handsOff(after) == true ||
+                after.state == "unavailable" || !offered(after, value)) {
+                if (after != null) bind(after)
+                return@choose
+            }
             val data = JSONObject().put("entity_id", entityId)
             val service = command(value, data)
             val request = Pick(menu, value)
-            pickedVersion = version
-            if (unsubEqual == null) {
-                unsubEqual = ctx.store.subscribeEqualSnapshot(entityId) {
-                    ctx.main.post { if (!released) bind(ctx.store[entityId]) }
+            pickedVersion = afterVersion
+            pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
+            updateEqualWatch()
+            bind(after)
+            ctx.callServiceThen(after.domain, service, data, null, request::answered)
+        }
+    }
+
+    /**
+     * ha-state-control-humidifier-humidity.ts:54–104 (October), 62–130 (November and December).
+     * ha-state-control-water_heater-temperature.ts:64–116 (October), 65–136 (November and December).
+     * DialSteps owns the one-second debounce. From November, keep the sent value as well, until the
+     * latest call fails or HA reports a state after it succeeds. A missing target is never writable.
+     */
+    protected inner class DialTarget(
+        private val dial: ThermostatDialView,
+        private val presenter: MoreInfoPresenter,
+        private val limits: (EntityState) -> ClosedFloatingPointRange<Double>?,
+        private val attribute: String,
+        service: String,
+        private val sliderLabel: String? = null,
+        private val read: (EntityState) -> Number?,
+    ) {
+        private val guarded = HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())
+        private val sync = PendingValueSync()
+        private var latest: Double? = null
+        private var reportedVersion = -1L
+
+        val hasPending get() = latest != null
+
+        fun reset() {
+            sync.reset()
+            latest = null
+            reportedVersion = -1L
+            updateEqualWatch()
+        }
+
+        fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) {
+            if (latest == null) return
+            val stale = if (state == null) reportedVersion != liveVersion else seenVersion == 0L || reportedVersion < seenVersion
+            if (stale) reset()
+        }
+
+        fun handsOff(s: EntityState) = presenter.handOff(entityId, s) != null
+
+        fun unitChanged() {
+            if (!dial.humidifier) reset()
+        }
+
+        init {
+            pendingTarget = this
+            dial.onCommit = commit@{ next ->
+                val (s, version) = liveWithVersion(dial) ?: return@commit
+                val bounds = limits(s)
+                if (s.state == "unavailable" || read(s) == null || bounds == null || next !in bounds) {
+                    bind(s)
+                    return@commit
+                }
+                val value: Number = if (next % 1.0 == 0.0) next.toInt() else next
+                val data = JSONObject().put("entity_id", entityId).put(attribute, value)
+                reportedVersion = version
+                latest = next
+                updateEqualWatch()
+                sync.run({ answer ->
+                    // A canceled drag restores the bound target. A key release compares against it.
+                    bind(s)
+                    ctx.callServiceThen(s.domain, service, data, null, answer)
+                }) {
+                    latest = null
+                    updateEqualWatch()
+                    bind(ctx.store[entityId])
                 }
             }
-            pending.put(menu, request)?.let { ctx.main.removeCallbacks(it) }
-            bind(s)
-            ctx.callServiceThen(s.domain, service, data, null, request::answered)
+        }
+
+        fun value(s: EntityState): Double? {
+            val target = read(s)?.toDouble()?.takeUnless { s.state == "unavailable" }
+            val version = ctx.store.deliveredVersion(entityId)
+            val fresh = reportedVersion >= 0L && version != reportedVersion
+            if (target == null) sync.reset()
+            // Only a state delivered by Home Assistant clears a settled target. Queued +/- steps stay what the user pressed.
+            if (target == null || fresh && (!guarded || sync.synced)) {
+                latest = null
+                updateEqualWatch()
+            }
+            reportedVersion = version
+            dial.sliderDescription = if (guarded && target != null) { number ->
+                (sliderLabel ?: HaDisplay.attributeName(s, attribute)) + ", " + HaStateDisplay.attributeValue(s, attribute, number, config())
+            } else null
+            return latest ?: target
         }
     }
 
@@ -330,8 +470,15 @@ internal abstract class MoreInfoDialColumn(protected val ctx: VitroCardContext, 
                     FrameLayout.LayoutParams(ctx.px(24f), ctx.px(24f), Gravity.CENTER))
                 isClickable = true
                 applyHaRipple(this, 999f, ctx.theme.dark)
-                if (humidityKeys) {
-                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                if (!humidityKeys) {
+                    contentDescription = HaText.ui(if (sign > 0) "ui.components.climate-control.temperature_up" else "ui.components.climate-control.temperature_down")
+                } else {
+                    contentDescription = if (HaRelease.has(HaChange.MORE_INFO_DIAL_SYNC, ctx.haConfig())) {
+                        HaText.ui(if (sign > 0) "ui.components.climate-control.humidity_up" else "ui.components.climate-control.humidity_down")
+                    } else {
+                        // October has no dedicated humidity labels. Keep both buttons named for TalkBack.
+                        HaText.ui(if (sign > 0) "ui.components.number-buttons.increment" else "ui.components.number-buttons.decrement")
+                    }
                 }
                 setOnGuardedClick { dial.nudge(sign) }
             }

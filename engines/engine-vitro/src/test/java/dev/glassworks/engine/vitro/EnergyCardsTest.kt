@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.cards.HaButton
 import dev.glassworks.engine.vitro.cards.TileCardView
 import dev.glassworks.engine.vitro.data.EntityState
 import dev.glassworks.engine.vitro.data.EntityStore
+import dev.glassworks.engine.vitro.device.WholeTops
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -193,6 +194,13 @@ class EnergyCardsTest {
             activity.setContentView(LinearLayout(activity).apply { addView(host, LinearLayout.LayoutParams(2 * cell, ViewGroup.LayoutParams.WRAP_CONTENT)) })
             idle()
             views.forEach { assertEquals(315, it.width) }
+            if (host is HaGridLayout) {
+                val alignment = WholeTops(host, WholeTops.Web.NONE)
+                views.forEach { v ->
+                    alignment.align(v)
+                    assertEquals("alignment keeps the card's 210 px minimum width", 315, v.width)
+                }
+            }
             return views.map { v ->
                 val x = left(v, host)
                 // The device report measures both sides from the cell.

@@ -136,7 +136,7 @@ internal object LayoutCardTracks {
         emFontDp: Float = CssLength.HA_ROOT_FONT_PX,
     ): List<LayoutCardView.Track> {
         val out = ArrayList<LayoutCardView.Track>()
-        for (tok in splitTop(template.trim())) {
+        for (tok in splitTop(template.trim().lowercase())) {
             val repeat = Regex("""^repeat\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)
             if (repeat != null) {
                 val count = repeat.groupValues[1].trim()
@@ -167,7 +167,7 @@ internal object LayoutCardTracks {
                 else -> lo
             }
         }
-        if (tok.equals("auto", ignoreCase = true)) return LayoutCardView.Track(0f, 0f, autoMin = true, autoMax = true)
+        if (tok == "auto") return LayoutCardView.Track(0f, 0f, autoMin = true, autoMax = true)
         val fr = Regex("""^(\d+(?:\.\d+)?)fr$""").find(tok)?.groupValues?.get(1)?.toFloatOrNull()
         if (fr != null) return LayoutCardView.Track(fr, 0f, autoMin = true)
         if (Regex("""^0(?:\.0+)?$""").matches(tok)) return LayoutCardView.Track(0f, 0f)

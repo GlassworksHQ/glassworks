@@ -164,7 +164,7 @@ object NativeOptions {
 
     /** What a reason about a view's own config is about. */
     private const val VIEW = "the view"
-    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""")
+    private val AREA_REPEAT = Regex("""^repeat\(\s*([1-9]|1[0-9]|2[0-4])\s*,\s*(.+)\)$""", RegexOption.IGNORE_CASE)
 
     /**
      * Why a layout-card grid of [cards] (a view's own for a null [type]) isn't drawn natively in the window [layout] is for

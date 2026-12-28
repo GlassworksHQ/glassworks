@@ -97,7 +97,7 @@ internal class HaDropdown(
     private val size = sourceUnit?.times(.35f) ?: theme.headerSize(false)
     private val itemInset = px(if (sourceUnit == null) size else 10f)
     private val itemRadius = (styled?.rowRadius ?: if (sourceUnit == null) 4f else 6f) * dp
-    private val shadow = DialogShadow(theme.dark, dp, radius, fill, medium = true)
+    private val shadow = DialogShadow(theme.dark, dp, radius, medium = true)
     private val rows = OptionList(context).apply {
         orientation = LinearLayout.VERTICAL
         clipChildren = false

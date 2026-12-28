@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.ui
 import dev.glassworks.engine.vitro.compat.DataImages
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.text
+import dev.glassworks.engine.vitro.theme.CssBackground
 import dev.glassworks.engine.vitro.theme.ViewImageBackground
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,12 +58,14 @@ object SvgFallback {
     /** A view background is loaded directly, without a picture card. */
     internal fun backgroundReason(view: JSONObject): String? {
         if (!hasInline) return null
-        val image = when (val background = view.opt("background")) {
-            is JSONObject -> background.opt("image")
-            is String -> ViewImageBackground.parseCssOrUrl(background, 0)?.image
+        val why = when (val background = view.opt("background")) {
+            is JSONObject -> inlineSource(background.opt("image"))
+            is String -> CssBackground.parse(background, allowImages = true)?.layers
+                ?.firstNotNullOfOrNull { (it as? CssBackground.Image)?.let { img -> inlineSource(img.style.image) } }
+                ?: inlineSource(ViewImageBackground.parseCssOrUrl(background, 0)?.image)
             else -> null
         }
-        return inlineSource(image)?.let { describe("view", "background.image", it) }
+        return why?.let { describe("view", "background.image", it) }
     }
 
     private fun describe(type: String, where: String, why: String) =

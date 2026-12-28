@@ -937,15 +937,24 @@ class CardModAndOverlayTest {
 
     @Test
     fun pictureBackdropIsItsOwnCachedLayer() {
-        // A gradient backdrop is drawn by its own view on a hardware layer (rasterized once, composited per frame),
-        // in place of the root's color; a solid one stays the root's color.
-        val gradient = vitroView(EntityStore(), """{"views": [{"title": "Home", "type": "sections",
-            "background": "radial-gradient(circle at 20% 10%, #123456, transparent 40%), #000000",
+        // A fixed gradient backdrop is drawn by its own view on a hardware layer (rasterized once, composited per
+        // frame) in place of the root's color; a scrolling gradient paints on the view's scroll content (#4423), and
+        // a solid one stays the root's color.
+        val fixed = vitroView(EntityStore(), """{"views": [{"title": "Home", "type": "sections",
+            "background": "radial-gradient(circle at 20% 10%, #123456, transparent 40%), #000000 fixed",
             "sections": [{"type": "grid", "cards": []}]}]}""")
-        val backdrop = gradient.getChildAt(0)
+        val backdrop = fixed.getChildAt(0)
         assertTrue(backdrop.background is dev.glassworks.engine.vitro.ui.CssBackgroundDrawable)
         assertEquals(View.LAYER_TYPE_HARDWARE, backdrop.layerType)
-        assertEquals(null, gradient.background)
+        assertEquals(null, fixed.background)
+
+        val scrolling = vitroView(EntityStore(), """{"views": [{"title": "Home", "type": "sections",
+            "background": "radial-gradient(circle at 20% 10%, #123456, transparent 40%), #000000",
+            "sections": [{"type": "grid", "cards": []}]}]}""")
+        assertEquals(null, scrolling.getChildAt(0).background)
+        val scroll = (scrolling.viewCache[0] as android.widget.ScrollView).getChildAt(0)
+        assertTrue(scroll.background is dev.glassworks.engine.vitro.ui.CssBackgroundDrawable)
+
         val solid = vitroView(EntityStore(), """{"views": [{"title": "Home", "type": "sections",
             "background": "#102030", "sections": [{"type": "grid", "cards": []}]}]}""")
         assertEquals(null, solid.getChildAt(0).background)

@@ -106,7 +106,7 @@ private fun paintsPopUpButton(theme: ResolvedTheme, look: BubbleLook? = null): B
     if (look?.background(BubbleStyles.CLOSE_BUTTON) != null) return false
     return listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color", "secondary-background-color")
         .firstNotNullOfOrNull { n -> (look?.vars?.get(n) ?: theme.vars[n])?.trim()?.takeIf { it.isNotEmpty() } }
-        ?.let { "gradient(" in it || it.startsWith("url(") } == true
+        ?.let { it.contains("gradient(", ignoreCase = true) || it.startsWith("url(", ignoreCase = true) } == true
 }
 
 /** Why a pop-up opens in Home Assistant's frontend with [theme]: a border of its own, a style variable Vitro doesn't read, or a background or border of its parts that Vitro doesn't draw. */

@@ -34,7 +34,7 @@ import kotlin.math.floor
 internal class HaGridLayout(
     context: Context,
     columns: Int,
-    private val colGap: Float,
+    colGap: Float,
     private val rowGap: Int,
     private val stretch: Boolean,
 ) : ViewGroup(context), CullableContainer, ExactHeight, HandsOnOriginY {
@@ -97,6 +97,15 @@ internal class HaGridLayout(
             }
         }
 
+    /** Horizontal gap between columns, px; updated in place when a sections view crosses the narrow (600 dp) breakpoint. */
+    internal var colGap: Float = colGap
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
     /** `dense_section_placement`: a later section fills a hole before it ([HaCssGrid.place]). Set before the first layout. */
     var dense = false
 
@@ -131,6 +140,10 @@ internal class HaGridLayout(
         /** How far the cell's exact top is from its whole px ([ExactOrigin.ofY]), set as the grid measures it (#3007 review). */
         override var originFractionY = 0f
 
+        /** Exact height the grid stretches this cell to (fixed slot or exact row span), device px; NaN otherwise. */
+        override var exactHeightPx = Float.NaN
+            internal set
+
         /** The width spec the child last measured at without a height, and the heights it took then (-1: none yet). */
         internal var naturalWidthSpec = 0
         internal var naturalHeight = -1
@@ -139,6 +152,9 @@ internal class HaGridLayout(
 
         /** A new fraction its cached measure didn't lay out: [onLayout] lays its readers out again ([ExactOrigin.layOutReaders]). */
         internal var layOutAgainY = false
+
+        /** A new stretched exact height with the same bounds and fraction: [onLayout] lays stretched readers out again. */
+        internal var layOutHeightAgainY = false
 
         /**
          * The height the cell is laid out at when it isn't its measured one (-1: it is): a card whose row is only the
@@ -542,12 +558,26 @@ internal class HaGridLayout(
             if (++passes > shown.size) break
         }
         unreported.clear()
+        fun exactAreaHeight(row: Int, span: Int): Float {
+            if (row + span > exactPrefix) return Float.NaN
+            var h = 0.0
+            for (r in row until row + span) h += rowExactHeight[r]
+            return (h + (span - 1).coerceAtLeast(0) * rowGap).toFloat()
+        }
+        fun setCellExactHeight(child: View, lp: LayoutParams?, exactH: Float) {
+            if (lp == null) return
+            val changed = lp.exactHeightPx != exactH && !(lp.exactHeightPx.isNaN() && exactH.isNaN())
+            if (!changed) return
+            lp.exactHeightPx = exactH
+            if (child.isLaidOut && !lp.layOutAgainY) lp.layOutHeightAgainY = true
+        }
         if (stretch) {
             for (i in shown) {
                 val child = getChildAt(i)
                 val lp = child.layoutParams as? LayoutParams
                 val area = areaHeight(rowOf[i], rowSpanOf[i])
                 if (lp?.fixedHeight != null) {
+                    setCellExactHeight(child, lp, lp.fixedExact)
                     // A fixed slot a fraction of a row tall drawn over the px its exact edges snap to: measured at them, so
                     // what's in it fills them (a card-mod margin's frame lays its card out at the card's measured height).
                     val want = fixedSlotHeight(lp, rowOf[i], fy)
@@ -559,6 +589,12 @@ internal class HaGridLayout(
                 }
                 // Its own height, as it last measured without one (its measured height, unless it's stretched now).
                 val natural = lp?.naturalHeight?.takeIf { it >= 0 } ?: child.measuredHeight
+                val exactH = when {
+                    exactRows && rowOf[i] + rowSpanOf[i] <= exactPrefix -> exactAreaHeight(rowOf[i], rowSpanOf[i])
+                    !exactRows && rowOf[i] + rowSpanOf[i] <= exactPrefix && area > natural -> area.toFloat()
+                    else -> Float.NaN
+                }
+                setCellExactHeight(child, lp, exactH)
                 val ws = lp?.naturalWidthSpec ?: MeasureSpec.makeMeasureSpec(child.measuredWidth, MeasureSpec.EXACTLY)
                 lp?.laidHeight = -1
                 // A px taller only for its own exact height rounded (a 1551.4 px card's row drawn over 1552 px, as
@@ -583,6 +619,12 @@ internal class HaGridLayout(
                         child.measure(ws, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
                     }
                 }
+            }
+        } else {
+            for (i in shown) {
+                val child = getChildAt(i)
+                val lp = child.layoutParams as? LayoutParams
+                setCellExactHeight(child, lp, if (lp?.fixedHeight != null) lp.fixedExact else Float.NaN)
             }
         }
         // The parent's height constraint holds (EXACTLY, AT_MOST); UNSPECIFIED (a scroller) gets the whole content.
@@ -615,7 +657,11 @@ internal class HaGridLayout(
                 val lp = child.layoutParams as? LayoutParams
                 if (lp?.layOutAgainY == true) {
                     lp.layOutAgainY = false
-                    ExactOrigin.layOutReaders(child)
+                    lp.layOutHeightAgainY = false
+                    ExactOrigin.layOutReaders(child, heightOnly = false)
+                } else if (lp?.layOutHeightAgainY == true) {
+                    lp.layOutHeightAgainY = false
+                    ExactOrigin.layOutReaders(child, heightOnly = true)
                 }
             }
         }

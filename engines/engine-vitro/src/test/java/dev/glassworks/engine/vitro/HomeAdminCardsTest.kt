@@ -97,12 +97,6 @@ class HomeAdminCardsTest {
     /** HA answered `auth/current_user` again (VitroEngine's onCurrentUser tells [VitroCardContext.watchToken]). */
     private fun userArrives() { userWatchers.forEach { it() }; ShadowLooper.idleMainLooper() }
 
-    /** org.json reads a JSON null as Android's does on a panel: `optString` gives "null". */
-    private class AndroidJson : JSONObject() {
-        override fun optString(name: String, fallback: String): String = if (has(name) && isNull(name)) "null" else super.optString(name, fallback)
-        override fun optString(name: String): String = optString(name, "")
-    }
-
     @org.junit.After fun forgetRegistry() = dev.glassworks.engine.vitro.data.HaDisplay.reset()
 
     @Test fun anAdministratorsUpdatesCardCountsOnHasSideNotAnEntityAtATime() {

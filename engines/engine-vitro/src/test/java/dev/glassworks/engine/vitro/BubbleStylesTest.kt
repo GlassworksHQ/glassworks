@@ -464,9 +464,7 @@ class BubbleStylesTest {
     @Test fun aGradientInOneModeOnlyCountsInThatMode() {
         val styled = card("ha-card { --bubble-button-main-background-color: var(--my-glow) }", """"entity": "switch.fan",""")
         val view = LovelaceParser.parseView(0, JSONObject("""{"cards": [$styled]}"""))
-        val host = VitroView(activity, store, android.graphics.Color.BLACK)
         for ((dark, web) in listOf(true to true, false to false)) {
-            host.setThemes(themes("my-glow" to "#123456", dark = mapOf("my-glow" to gradient)))
             val theme = ThemeResolver.resolve(themes("my-glow" to "#123456", dark = mapOf("my-glow" to gradient)), dark, "mine")
             assertEquals("dark $dark", web, BubbleLook.of(BubbleStyles.of(view.cards[0]), theme).unreadable)
         }

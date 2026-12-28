@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Er belt iemand",
   "intercom.calling.title": "Bellen",
-  "intercom.in_call": "In gesprek · {time}",
+  "intercom.in_call": "In gesprek",
   "intercom.answer": "Opnemen",
   "intercom.decline": "Weigeren",
   "intercom.hang_up": "Ophangen",
