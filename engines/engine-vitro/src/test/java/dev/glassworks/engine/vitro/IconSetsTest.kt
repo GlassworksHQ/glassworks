@@ -794,16 +794,20 @@ class IconSetsTest {
         assertEquals(listOf("MarkdownRenderer.kt"), spans.map { it.name }.toList())
     }
 
-    @Test fun openingAndReturningToACachedViewSkipIconRoutingWithoutUnreadableSets() {
+    @Test fun noIconWalkForAnUnnamedOrUnknownSetEvenOnACacheHit() {
         val view = VitroView(activity, EntityStore().apply { putLocal(EntityState("light.desk", "on", emptyMap())) }, 0)
-        view.useTestSession(haBase = server())
+        file("/set.js", set)
+        val page = Page(server(), listOf("/set.js"))
+        view.useTestSession(haBase = page.base)
+        view.resourcesList = listOf(LovelaceResource("/set.js", "module"))
         view.onWebView = { _, reason -> error(reason.toString()) }
         var walks = 0
         view.viewCache.onIconWalk = { walks++ }
-        view.setDashboard(views(
+        val dash = views(
             """{"type":"tile","entity":"light.desk"}""",
-            """{"type":"tile","entity":"light.desk","icon":"tst:wide"}""",
-        ), null)
+            """{"type":"tile","entity":"light.desk","icon":"kuf:lamp"}""",
+        )
+        view.setDashboard(dash, null)
         activity.setContentView(view)
         shadowOf(Looper.getMainLooper()).idle()
         val first = checkNotNull(view.viewCache[0])
@@ -811,6 +815,14 @@ class IconSetsTest {
         view.navigateToView("0")
         assertTrue(first === view.viewCache[0])
         assertEquals(0, walks)
+
+        // The same cached config does require a walk once the set is known to be unreadable.
+        follow(page)
+        MdiIcons.pathFor("kuf:lamp")
+        pass(40)
+        assertEquals("kuf", IconSets.unread(setOf("kuf:lamp"), page.scripts))
+        assertTrue(view.fallbackReason(dash.views[1]) != null)
+        assertEquals(1, walks)
     }
 
     @Test fun customCardWithUnreadableIconSetBecomesAnIslandInsteadOfFallingBackTheWholeView() {
@@ -943,6 +955,13 @@ class IconSetsTest {
         assertTrue("pop-up opened", popContent != null)
         val islands = all(popContent!!).filterIsInstance<dev.glassworks.engine.vitro.cards.WebIslandCardView>()
         assertEquals(listOf("custom:mini-media-player"), islands.map { it.config.type })
+
+        // The missing-set verdict belonged to the old list of resources. The new list has not been searched yet.
+        view.resourcesList = listOf(setScript, bubbleScript, mmpScript, LovelaceResource("/added.js", "module"))
+        shadowOf(Looper.getMainLooper()).idle()
+        val rebuilt = checkNotNull(view.popUps.content)
+        assertTrue(rebuilt !== popContent)
+        assertTrue(all(rebuilt).none { it is dev.glassworks.engine.vitro.cards.WebIslandCardView })
     }
 
     private companion object {

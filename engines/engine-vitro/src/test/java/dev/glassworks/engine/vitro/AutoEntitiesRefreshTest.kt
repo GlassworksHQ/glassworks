@@ -431,7 +431,7 @@ class AutoEntitiesRefreshTest {
         }
     }
 
-    @Test fun routingOnlyEvaluatesAColorlessFilterForTheNormalMatchedRowsCheck() {
+    @Test fun fallbackEvaluatesEachFilterOnceWithOrWithoutAnIconColor() {
         val st = EntityStore().apply { putLocal(EntityState("switch.a", "on", emptyMap())) }
         val view = dev.glassworks.engine.vitro.ui.VitroView(activity, st, android.graphics.Color.BLACK)
         view.useTestSession(testSession(store = st))
@@ -446,6 +446,57 @@ class AutoEntitiesRefreshTest {
             } finally {
                 AutoEntitiesFilter.onEvaluate = null
             }
+        }
+    }
+
+    @Test fun generatedCardsInheritTheirStacksThemeWhenTheFirstMatchArrives() =
+        themedStack(staticChild = false)
+
+    @Test fun theFirstMatchShowsTheStaticColoredChildOfAThemedStack() =
+        themedStack(staticChild = true)
+
+    @Test fun supportedThemedMatchesNeverRequestAFullViewCheck() =
+        themedStack(staticChild = false, supported = true)
+
+    private fun themedStack(staticChild: Boolean, supported: Boolean = false) {
+        val view = dev.glassworks.engine.vitro.ui.VitroView(activity, store, android.graphics.Color.BLACK)
+        var checks = 0
+        view.useTestSession(testSession(store = store, matchedNeedFrontend = { c, r ->
+            checks++
+            view.matchedNeedFrontend(c, r)
+        }))
+        val color = if (supported) "#ffa000" else "oklch(0.7 0.1 150)"
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"X":{"amber-color":"$color"}}}""")))
+        val row = JSONObject("""{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}""")
+        if (supported) row.put("theme", "X")
+        val inner = JSONObject("""{"type":"vertical-stack","theme":"X"}""")
+        val rule = JSONObject("""{"domain":"switch","state":"on"}""")
+        if (staticChild) inner.append("cards", row) else rule.put("options", row)
+        val dash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"cards":[
+            {"type":"custom:auto-entities","show_empty":false,"card":$inner,"card_param":"cards",
+             "filter":{"include":[$rule]}}]}]}"""))
+        val left = ArrayList<Int>()
+        view.onWebView = { v, _ -> left += v.index }
+        store.putLocal(EntityState("switch.a", "off", emptyMap()))
+        view.setDashboard(dash, null)
+        activity.setContentView(view)
+        ShadowLooper.idleMainLooper()
+        assertEquals(emptyList<Int>(), left)
+        fun update(id: String, state: String) {
+            store.putLocal(EntityState(id, state, emptyMap()))
+            ShadowLooper.idleMainLooper(AutoEntitiesCardView.REFRESH_COOLDOWN_MS, TimeUnit.MILLISECONDS)
+            ShadowLooper.idleMainLooper()
+        }
+        update("switch.a", "on")
+        if (supported) {
+            update("switch.b", "on")
+            update("switch.a", "off")
+            update("switch.a", "on")
+            assertEquals(emptyList<Int>(), left)
+            assertEquals(0, checks)
+        } else {
+            assertEquals("entities", view.fallbackDecision(dash.views.single())?.cardType)
+            assertEquals(listOf(0), left)
         }
     }
 
