@@ -391,9 +391,9 @@ internal object EntityRowSupport {
     fun buildRowValueView(ctx: VitroCardContext, alignStart: Boolean = false, link: Boolean = false): TextView {
         val body = ctx.pageSize(PageSize.M)
         val tv = if (link) {
-            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, body, ctx.primaryInk, Inter.REGULAR) }
+            GeckoUnderlineText(ctx.context).apply { cssStyle(ctx, body, ctx.cardInk, Inter.REGULAR) }
         } else if (alignStart) {
-            textView(ctx, body, ctx.primaryInk, Inter.REGULAR)
+            textView(ctx, body, ctx.cardInk, Inter.REGULAR)
         } else {
             // hui-generic-entity-row.ts:221-223: `.value { direction: ltr }` + `.state { text-align: var(--float-end) }`.
             // Android maps Gravity.END directly to ALIGN_OPPOSITE (right for LTR text), so set physical LEFT in a
@@ -406,7 +406,7 @@ internal object EntityRowSupport {
             }.apply {
                 val scaled = ctx.scaledSp(body)
                 textSize = scaled
-                setTextColor(ctx.primaryInk)
+                setTextColor(ctx.cardInk)
                 cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, scaled)
                 includeFontPadding = false
             }
@@ -514,8 +514,8 @@ internal object EntityRowSupport {
         val inputRow = isInputRowDomain(rowCfg.entity)
         val prefixText = if (inputRow) prefixRaw?.trim()?.takeIf { it.isNotEmpty() } else prefixRaw
         val suffixText = if (inputRow) suffixRaw?.trim()?.takeIf { it.isNotEmpty() } else suffixRaw
-        val valView = textView(ctx, ctx.pageSize(PageSize.M), ctx.primaryInk, Inter.REGULAR).apply { maxLines = 1 }
-        ctx.onColors(valView) { valView.setTextColor(ctx.primaryInk) }
+        val valView = textView(ctx, ctx.pageSize(PageSize.M), ctx.cardInk, Inter.REGULAR).apply { maxLines = 1 }
+        ctx.onColors(valView) { valView.setTextColor(ctx.cardInk) }
         val spacePx = valView.paint.measureText(" ").roundToInt()
         val box = AttributeAffixBox(ctx, prefixText, valView, suffixText, inputRow, spacePx)
         val ticker: (EntityState, Long) -> String? = { st, nowMs ->
@@ -677,9 +677,9 @@ internal object EntityRowSupport {
             val natural = paint.getFontMetricsInt(null)
             if (linePx > natural) setLineSpacing(linePx - natural, 1f)
         }
-        val whenView = eventText(ctx.primaryInk)
+        val whenView = eventText(ctx.cardInk)
         val whatView = eventText(ctx.secondaryInk)
-        ctx.onColors(whenView) { whenView.setTextColor(ctx.primaryInk) }
+        ctx.onColors(whenView) { whenView.setTextColor(ctx.cardInk) }
         ctx.onColors(whatView) { whatView.setTextColor(ctx.secondaryInk) }
         val box = EventEndBox(ctx, whenView, whatView)
         val relativeWhen: (EntityState, Long) -> String? = { st, nowMs ->

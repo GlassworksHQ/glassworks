@@ -43,7 +43,6 @@ internal fun copyKeys(section: String): Map<String, String> = when (section) {
         settingsText("settings.appearance.accent") to "Accent",
         settingsText("settings.appearance.second") to "Second accent",
         settingsText("settings.appearance.background") to "Background",
-        settingsText("settings.appearance.assist") to "Assist",
     )
     else -> emptyMap()
 }

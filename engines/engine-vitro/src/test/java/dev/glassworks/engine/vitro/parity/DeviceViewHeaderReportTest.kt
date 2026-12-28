@@ -67,7 +67,7 @@ class DeviceViewHeaderReportTest {
         val sectionsContainer = HaGridLayout(activity, columns = 1, colGap = 0, rowGap = 0, stretch = false).apply {
             addView(sectionGrid)
         }
-        val layout = SectionsViewLayout(activity, colGap = 16, rowGap = 24, columnMaxPx = 500f, content = sectionsContainer, header = header, sidebar = null)
+        val layout = SectionsViewLayout(activity, colGap = 16f, rowGap = 24, columnMaxPx = 500f, content = sectionsContainer, header = header, sidebar = null)
         vv.addView(layout)
         activity.setContentView(vv)
         val wSpec = View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY)
@@ -236,7 +236,7 @@ class DeviceViewHeaderReportTest {
             }
             ViewFooterLayout(activity, card = card, maxWidthPx = 480, padV = 8, fitHeightPx = 56, viewportHeightPx = { 400 })
         } else null
-        val layout = SectionsViewLayout(activity, colGap = 16, rowGap = 24, columnMaxPx = 500f, content = sectionsContainer, header = null, sidebar = null, footer = footer)
+        val layout = SectionsViewLayout(activity, colGap = 16f, rowGap = 24, columnMaxPx = 500f, content = sectionsContainer, header = null, sidebar = null, footer = footer)
         vv.addView(layout)
         activity.setContentView(vv)
         vv.measure(View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY))

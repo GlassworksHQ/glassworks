@@ -882,7 +882,7 @@ internal class EntityRowView(
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, dm)
             cssTypeface = VitroFonts.typeface(ctx.context, Inter.REGULAR, sp)
             isElegantTextHeight = false
-            color = ctx.primaryInk
+            color = ctx.cardInk
         }
     }
 }

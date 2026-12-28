@@ -4,29 +4,26 @@
 
 package dev.glassworks.assist
 
-import dev.glassworks.EdgeGlowOverlay
 import dev.glassworks.VoiceOverlay
 
 /**
- * One "a voice run is on screen" signal from both Assist looks (#691): the orb and the edge glow each report their
- * own, and [out] hears true while either shows and false once neither does. The timers hold a voice-set timer while
- * it is true, so a switch of look mid-run (one look coming, the other going) doesn't let them go early. Main thread.
+ * Coordinates the single Assist overlay's visibility signal for the timers, edge lights, and screen policy, firing
+ * [onReveal] once when a voice run comes onto the screen (to hide any open settings menu) without firing it again
+ * mid-run. Main thread.
  */
 class VoiceShowing(private val onReveal: () -> Unit = {}, private val out: (Boolean) -> Unit) {
-    private var orb = false
-    private var glow = false
+    private var showing = false
 
-    fun orb(showing: Boolean) { orb = showing; send() }
+    fun showing(now: Boolean) {
+        if (now == showing) return
+        val reveal = now && !showing
+        showing = now
+        out(now)
+        if (reveal) onReveal()
+    }
 
-    fun glow(showing: Boolean) { glow = showing; send() }
-
-    private fun send() = out(orb || glow)
-
-    /** Compare both looks together so changing the look mid-run doesn't reveal the same run again. */
-    fun update(voice: VoiceOverlay, spark: EdgeGlowOverlay, ui: VoiceUi, enabled: Boolean, edge: Boolean) {
-        val wasShowing = orb || glow
-        voice.update(ui, enabled && !edge)
-        spark.update(ui, enabled && edge)
-        if (!wasShowing && (orb || glow)) onReveal()
+    /** Updates [voice]; [onReveal] fires through [showing] only on the false -> true transition. */
+    fun update(voice: VoiceOverlay, ui: VoiceUi, enabled: Boolean) {
+        voice.update(ui, enabled)
     }
 }

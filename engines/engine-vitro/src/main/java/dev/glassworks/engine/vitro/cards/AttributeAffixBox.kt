@@ -34,7 +34,8 @@ internal class AttributeAffixBox(
         if (!inputRow) layoutDirection = LAYOUT_DIRECTION_LTR
         val body = ctx.pageSize(PageSize.M)
         prefixText?.let { p ->
-            val pv = textView(ctx, body, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = p }
+            val pv = textView(ctx, body, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = p }
+            ctx.onColors(pv) { pv.setTextColor(ctx.cardInk) }
             views += pv
             addView(pv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 if (!inputRow && !p.last().isWhitespace()) marginEnd = spacePx
@@ -43,7 +44,8 @@ internal class AttributeAffixBox(
         views += valView
         addView(valView, LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         suffixText?.let { sf ->
-            val sv = textView(ctx, body, ctx.theme.primaryTextColor, Inter.REGULAR).apply { maxLines = 1; text = sf }
+            val sv = textView(ctx, body, ctx.cardInk, Inter.REGULAR).apply { maxLines = 1; text = sf }
+            ctx.onColors(sv) { sv.setTextColor(ctx.cardInk) }
             views += sv
             addView(sv, LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 if (!inputRow && !sf.first().isWhitespace()) marginStart = spacePx

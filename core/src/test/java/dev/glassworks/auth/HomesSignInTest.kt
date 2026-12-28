@@ -15,11 +15,13 @@ import dev.glassworks.page.PageAuth
 import dev.glassworks.page.PageMessages
 import dev.glassworks.pocket.HomeAddress
 import dev.glassworks.pocket.HomeFacts
+import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeProof
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.HomesMove
 import dev.glassworks.pocket.Where
+import dev.glassworks.testing.LoopbackNetwork
 import dev.glassworks.web.HaPageData
 import dev.glassworks.web.HaPageStorage
 import dev.glassworks.web.HttpResponse
@@ -45,6 +47,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowLog
+import org.robolectric.shadows.ShadowNetwork
 
 /**
  * Glassworks Pocket's homes and their tokens: each goes to the Home Assistant that issued it, and what one home still had
@@ -107,6 +110,7 @@ class HomesSignInTest {
     private val homes get() = prefs.homes!!
     private val dashboards = HaAuth.dashboardClient
     private val http = HaAuth.http
+    private val posts = CopyOnWriteArrayList<String>()
 
     /** [x] behind a certificate: what goes to it over https reaches the same server. */
     private val secure = "https://x.example"
@@ -142,7 +146,10 @@ class HomesSignInTest {
         val plain = UrlConnectionPoster()
         HaAuth.http = object : HttpPoster {
             private fun at(url: String) = url.replace(secure, x.base).replace(stranger, y.base)
-            override fun postForm(url: String, body: String) = plain.postForm(at(url), body)
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                posts += url
+                return plain.postForm(at(url), body)
+            }
             override fun get(url: String, maxBytes: Int) = plain.get(at(url), maxBytes)
         }
         Dashboards.clear()
@@ -1013,6 +1020,42 @@ class HomesSignInTest {
         }
     }
 
+    @Test fun savingALocalAddressDoesNotConfirmTheWifiThatRelayedItsLink() {
+        val (a, _) = two(secured("one"))
+        homes.change(a) { it.copy(networks = listOf("home")) }
+        y.relays = x
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        homes.change(a) { it.copy(other = HomeAddress(y.base, "manual", checked = true)) }
+        HaAuth.addressKept(a, y.base)
+        assertTrue(homes.get(a)!!.byLink)
+        assertEquals(y.base, (look() as HomeReach.Way.At).url)
+        // Editing the same local address from the page that's now open cannot clear that restriction.
+        assertEquals(HaAuth.Checked.Same(y.base), check(a, y.base))
+        HaAuth.addressKept(a, y.base)
+        val h = homes.get(a)!!
+        assertTrue(h.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HomeReach.silent(app, homes, h))
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        assertTrue("can confirm if the outside address also fails", HomeReach.mayBeHome(app, homes, h))
+        assertTrue(HaAuth.imHome(net))
+        assertFalse(homes.get(a)!!.byLink)
+        assertFalse(HomeReach.mayBeHome(app, homes, homes.get(a)!!))
+        y.gotNoSignIn()
+    }
+
+    @Test fun savingAnAddressChecksTheWholeNetworkIncludingTheVpnRoutes() {
+        val (a, _) = two()
+        token()
+        homes.change(a) { it.copy(sure = null) }
+        net = home.copy(vpn = true, routes = listOf(HomeNetwork.Route("192.0.2.0", 24)))
+        assertEquals(HaAuth.Checked.Same(x.base), check(a, x.base))
+        net = net.copy(routes = emptyList())
+        HaAuth.addressKept(a, x.base)
+        assertNull(homes.get(a)!!.sure)
+    }
+
     /** Anyone can answer "200, welcome" to every request, and send someone on to where the link is taken. */
     @Test fun aStrangerThatTakesEverythingIsNotTheHomes() {
         val (a, _) = two()
@@ -1198,8 +1241,92 @@ class HomesSignInTest {
         val a = homes.add(x.base, "manual", signIn = x.signIn("one"))!!.id
         homes.change(a) { it.copy(other = HomeAddress(secure, source, checked = true)) }
         assertTrue(HaAuth.openHome(a))
-        homes.change(a) { it.copy(sure = home.which) }
+        homes.change(a) { it.copy(sure = home.which, networks = listOf("home")) }
         return a
+    }
+
+    @Test fun localDashboardRefreshAndSignOutUseTheVerifiedHttpsAddress() {
+        val a = twoWays()
+        homes.change(a) { it.copy(networks = emptyList()) }
+        assertEquals(x.base, (look() as HomeReach.Way.At).url)
+        val fresh = ask().get() as HaAuth.Access.Ok
+        assertEquals(x.base, fresh.base)
+        assertEquals("x for x-one", fresh.accessToken)
+        assertTrue(fresh.connection != null)
+        assertTrue(HaAuth.stillFor(fresh, x.base))
+        assertFalse(HaAuth.stillFor(fresh, secure))
+        val cached = ask().get() as HaAuth.Access.Ok
+        assertEquals(fresh.base, cached.base)
+        assertTrue(cached.connection != null)
+        assertEquals("no local knowledge from a remote refresh", emptyList<String>(), homes.get(a)!!.networks)
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        assertEquals(listOf("$secure/auth/token"), posts.toList())
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") }
+        assertEquals(listOf("$secure/auth/token", "$secure/auth/revoke"), posts.toList())
+    }
+
+    @Test fun anAnnouncedHomeKeepsItsLongLivedSignInOffTheLookalikeWifi() {
+        val (first, second) = two(secured("one"), secured("two"))
+        homes.change(second) { it.copy(networks = listOf("home"), other = HomeAddress(y.base, "manual", checked = true)) }
+        y.relays = x
+        val next = requireNotNull(HomeNear.here(homes.signedIn, homes.get(first), net, setOf(second)))
+        assertTrue(next.open)
+        assertEquals(second, next.home.id)
+        assertTrue(HaAuth.openHome(second))
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        HaAuth.lookAround()
+        until("the signed link answered") { homes.get(second)!!.byLink }
+        assertEquals(y.base, (look() as HomeReach.Way.At).url)
+        val access = ask(force = true).get() as HaAuth.Access.Ok
+        assertEquals("x for x-two", access.accessToken)
+        assertEquals(y.base, access.base)
+        assertTrue(HaAuth.openHome(first))
+        assertTrue(HaAuth.removeHome(second))
+        x.await { it.startsWith("/auth/revoke") && "x-two" in it }
+        assertEquals(listOf("$secure/auth/token", "$secure/auth/token", "$secure/auth/revoke"), posts.toList())
+        y.gotNoSignIn()
+    }
+
+    @Test fun aRefusalFromThePreferredAddressNeverTriesHttpOrEndsTheLocalSignIn() {
+        val a = twoWays()
+        look()
+        x.ended += "x-one"
+        assertEquals(HaAuth.Access.Failed("invalid_grant", signedOut = false), ask().get())
+        assertEquals(listOf("$secure/auth/token"), posts.toList())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        assertTrue("the recovery question stays available", HaAuth.homeRefused)
+        assertTrue(homes.get(a)!!.other!!.checked)
+        HaAuth.onNetworkChanged()
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
+    }
+
+    @Test fun aDeniedHttpsRefreshKeepsRetriesAndSignOutOnHttps() {
+        val a = twoWays()
+        assertEquals(x.base, (look() as HomeReach.Way.At).url)
+        for (denial in listOf(403 to "access_denied", 400 to "invalid_request", 401 to "unauthorized")) {
+            posts.clear()
+            x.refusal = denial
+            assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+            x.refusal = null
+            val retry = ask(force = true).get()
+            assertEquals("wait before trying again", listOf("$secure/auth/token"), posts.toList())
+            assertTrue(retry is HaAuth.Access.Failed)
+            assertTrue(homes.get(a)!!.other!!.checked)
+            assertTrue(HaAuth.retryNow())
+            assertEquals(x.base, (ask(force = true).get() as HaAuth.Access.Ok).base)
+            assertEquals(listOf("$secure/auth/token", "$secure/auth/token"), posts.toList())
+        }
+        x.refusal = 403 to "access_denied"
+        assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
+        val done = CountDownLatch(1)
+        HaAuth.signOut("test") { done.countDown() }
+        assertTrue(done.await(10, TimeUnit.SECONDS))
+        x.await { it.startsWith("/auth/revoke") }
+        assertEquals("$secure/auth/revoke", posts.last())
     }
 
     /** As the app does when it comes to the front. */
@@ -1271,7 +1398,7 @@ class HomesSignInTest {
         HaAuth.dashboardClient = { base, _ -> sent += "dashboards $base"; null }
         HaAuth.homeFactsClient = { base, _ -> sent += "facts $base"; null }
         val proof = HaAuth.homeProofClient
-        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; proof(base, token) }
+        HaAuth.homeProofClient = { base, token -> sent += "proof $base"; requireNotNull(proof)(base, token) }
         fun gone() { net = away; look(); assertEquals(secure, prefs.haBase) }
         look()
         x.slow = "x-one"
@@ -1304,7 +1431,9 @@ class HomesSignInTest {
     }
 
     /** Who someone is, and whether the home has a Thread network: asked at home, and the phone is elsewhere once the token is there and before the question goes out. */
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun whatSetupAsksGoesOutOnlyWhereItsTokenMay() {
+        net = home.copy(active = ShadowNetwork.newInstance(7))
         two()
         token()
         val threads = setOf("ha-greeting", "ha-thread-known")
@@ -1317,12 +1446,51 @@ class HomesSignInTest {
             return x.asked.count { it.startsWith("/api/websocket") }
         }
         assertEquals("at home both go out: ${x.asked}", 2, askBoth())
-        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else home }
+        assertEquals(2, shadowOf(net.active!!).boundSocketCount())
+        HomeNetwork.read = { if (Thread.currentThread().name in threads) away else net }
         assertEquals("and here neither does: ${x.asked}", 0, askBoth())
     }
 
+    @Test fun aLoginThatStartedOnAnotherNetworkCannotTradeItsCodeEvenOverHttps() {
+        val a = homes.add(secure, "manual")!!.id
+        assertTrue(HaAuth.openHome(a))
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        val login = page.loginPage()!!
+        val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+        net = away
+        assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=made-up&state=${OAuth.enc(state)}"))
+        until("the new login page") { "failed" in host.said }
+        assertTrue(posts.isEmpty())
+        assertNull(homes.signIn(a))
+    }
+
+    @Test fun retryingAHttpsLoginAtANewAddressUsesTheNewPagesNetwork() {
+        val (a, _) = two()
+        val host = Around()
+        val page = PageAuth(prefs, host).apply { pageOpened() }
+        fun back(login: String) {
+            val state = OAuth.parseQuery(java.net.URI(login).rawQuery).getValue("state")
+            assertEquals("about:blank", page.redirect("$secure/glassworks/callback?code=code&state=${OAuth.enc(state)}"))
+        }
+        val first = page.loginPageAt(secure, Where.AWAY, plain = false)
+        net = away
+        back(first)
+        until("a fresh page on the new network") { host.retry != null }
+        assertTrue(posts.isEmpty())
+        assertEquals(x.signIn("one"), homes.signIn(a))
+        back(requireNotNull(host.retry))
+        until("the retry signed in") { homes.signIn(a)?.haBase == secure }
+        finished("panel-signin")
+        assertEquals("x-new", homes.signIn(a)!!.refreshToken)
+    }
+
     /** The login page sent someone back at home, and the phone was on another network before the code went out. */
+    @Config(shadows = [LoopbackNetwork::class])
     @Test fun aCodeIsTradedOnlyOnTheNetworkItCameBackOn() {
+        val approved = home.copy(active = ShadowNetwork.newInstance(7))
+        net = approved
+        HaAuth.http = UrlConnectionPoster()
         val a = homes.add(x.base, "manual")!!.id
         assertTrue(HaAuth.openHome(a))
         val posted = LinkedBlockingQueue<() -> Unit>()
@@ -1332,7 +1500,10 @@ class HomesSignInTest {
             override val alive = true
             override fun stopWaiting(reason: String) {}
             override fun signInFinishing(url: String) {}
-            override fun signInFailed(loginPage: String?) { failed.countDown() }
+            override fun signInFailed(loginPage: String?) {
+                assertNull("no automatic reload of the old http login page on the new Wi-Fi", loginPage)
+                failed.countDown()
+            }
         })
         page.pageOpened()
         fun back() = page.redirect("${x.base}/glassworks/callback?code=made-up&state=${OAuth.enc(OAuth.parseQuery(java.net.URI(page.loginPage()!!).rawQuery).getValue("state"))}")
@@ -1343,11 +1514,22 @@ class HomesSignInTest {
         assertTrue(failed.await(10, TimeUnit.SECONDS))
         assertFalse("${x.asked}", x.asked.any { "code=" in it })
         assertNull(homes.signIn(a))
-        net = home
+        val bindings = shadowOf(approved.active!!)
+        assertEquals(0, bindings.boundSocketCount())
+        net = approved
+        // Once the code exchange succeeds, loading the dashboard can bind a second socket.
+        x.slow = "/auth/token"
         back()
         posted.poll(10, TimeUnit.SECONDS)!!()
+        try {
+            assertTrue("code reached the server", x.waiting.await(10, TimeUnit.SECONDS))
+            assertEquals(1, bindings.boundSocketCount())
+        } finally {
+            x.go.countDown()
+        }
         until("signed in") { homes.signIn(a) != null }
         finished("panel-signin")
+        assertEquals(1, x.asked.count { "code=" in it })
         assertEquals("and that's the home's network", listOf("home"), homes.get(a)!!.networks)
         assertEquals(home.which, homes.get(a)!!.sure)
     }
@@ -1771,7 +1953,8 @@ class HomesSignInTest {
         val said = CopyOnWriteArrayList<String>()
         override fun stopWaiting(reason: String) { said += reason }
         override fun signInFinishing(url: String) { said += "finishing" }
-        override fun signInFailed(loginPage: String?) { said += "failed" }
+        @Volatile var retry: String? = null
+        override fun signInFailed(loginPage: String?) { retry = loginPage; said += "failed" }
         override fun state() = JSONObject()
         override fun config() = JSONObject()
         override val keepsPageStorage = true
@@ -2274,6 +2457,248 @@ class HomesSignInTest {
         } finally {
             HaAuth.http = realHttp
             HaAuth.clock = realClock
+        }
+    }
+
+    @Test fun accessDeniedStateNotifiesCarriesReasonInBackoffAndClearsOnRecoverySignInOrHomeSwitch() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val realPost = HaAuth.postMain
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.postMain = { it() }
+        val mode = java.util.concurrent.atomic.AtomicReference("403_reason")
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> = when (mode.get()) {
+                "403_reason" -> 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+                "403_plain" -> 403 to "<html>403 Forbidden</html>"
+                else -> 200 to """{"access_token":"back-ok","expires_in":1800}"""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        val events = CopyOnWriteArrayList<String?>()
+        val listener: (String?) -> Unit = { events += it }
+        HaAuth.addDeniedListener(listener)
+        try {
+            val auth1 = x.signIn("denied-1")
+            val auth2 = y.signIn("denied-2")
+            val h1 = homes.add(auth1.haBase, "manual", signIn = auth1)!!.id
+            val h2 = homes.add(auth2.haBase, "manual", signIn = auth2)!!.id
+            assertTrue(HaAuth.openHome(h1))
+
+            // 1. 403 access_denied sets accessDenied with description, keeps sign-in, notifies listener.
+            val r1 = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("403 must not sign out", r1.signedOut)
+            assertEquals("User is not active", r1.deniedReason)
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertEquals(listOf<String?>("User is not active"), events.toList())
+
+            // 2. Subsequent call during backoff still carries deniedReason so Vitro stops retrying.
+            val blocked = ask(force = false).get() as HaAuth.Access.Failed
+            assertFalse(blocked.signedOut)
+            assertEquals("User is not active", blocked.deniedReason)
+
+            // 3. Plain 403 sets empty string (never raw HTML) and notifies.
+            mode.set("403_plain")
+            assertTrue(HaAuth.retryNow())
+            val r2 = ask(force = true).get() as HaAuth.Access.Failed
+            assertEquals("", r2.deniedReason)
+            assertEquals("", HaAuth.accessDenied)
+            assertEquals(listOf<String?>("User is not active", ""), events.toList())
+
+            // 4. Recovery (200 OK) clears accessDenied and notifies null.
+            mode.set("ok")
+            assertTrue(HaAuth.retryNow())
+            val ok = ask(force = true).get() as HaAuth.Access.Ok
+            assertEquals("back-ok", ok.accessToken)
+            assertNull(HaAuth.accessDenied)
+            assertEquals(listOf("User is not active", "", null), events.toList())
+
+            // 5. Switching homes clears accessDenied and notifies null.
+            mode.set("403_reason")
+            ask(force = true).get()
+            assertEquals("User is not active", HaAuth.accessDenied)
+            assertTrue(HaAuth.openHome(h2))
+            assertNull(HaAuth.accessDenied)
+            assertNull(events.last())
+        } finally {
+            HaAuth.removeDeniedListener(listener)
+            HaAuth.postMain = realPost
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test fun manualAndWakeTriesNeverEatAutomaticTriesAndExhausted5xxDoesNotRestartPolling() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        val calls = java.util.concurrent.atomic.AtomicInteger(0)
+        val response = java.util.concurrent.atomic.AtomicReference(
+            403 to """{"error":"access_denied","error_description":"User is not active"}"""
+        )
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                calls.incrementAndGet()
+                return response.get()
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val auth = x.signIn("taps-preserve-auto")
+            val h = homes.add(auth.haBase, "manual", signIn = auth)!!.id
+            assertTrue(HaAuth.openHome(h))
+
+            // Initial automatic 403 starts the 5 min wait.
+            assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+            assertEquals(1, calls.get())
+            assertEquals(HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+
+            // Three explicit "Try again" taps and a wake retry MUST NOT consume any of the 3 automatic tries.
+            repeat(3) {
+                assertTrue(HaAuth.retryNow())
+                assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+            }
+            HaAuth.lookAgain()
+            assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+            assertEquals(5, calls.get())
+            assertEquals("5 min wait preserved after taps and wake", HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+
+            // All 3 automatic retries still run at 5 min, 30 min, and 2 h.
+            for ((idx, waitMs) in HaAuth.AUTH_ERROR_WAITS_MS.withIndex()) {
+                nowMs += waitMs
+                val before = calls.get()
+                assertEquals("access_denied", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+                assertEquals("auto retry ${idx + 1} still ran", before + 1, calls.get())
+            }
+            assertEquals("exhausted after 3 automatic tries", Long.MAX_VALUE, HaAuth.nextRetryWaitMs())
+
+            // A manual tap hitting 502 while exhausted must NOT overwrite Long.MAX_VALUE and restart automatic polling.
+            response.set(502 to "<html>502</html>")
+            assertTrue(HaAuth.retryNow())
+            assertEquals("http_502", (ask(force = true).get() as HaAuth.Access.Failed).reason)
+            assertEquals("exhausted stays exhausted after 502", Long.MAX_VALUE, HaAuth.nextRetryWaitMs())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    /** A panel sleeps past its wait: its screen and its activity both ask as it wakes, and Home Assistant counts each refusal toward an IP ban. */
+    @Test fun oneWakeIsOneRefusedTryAndLeavesTheAutomaticOnes() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        var nowMs = 10_000L
+        var calls = 0
+        HaAuth.clock = { nowMs }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> { calls++; return 403 to """{"error":"access_denied"}""" }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            val auth = x.signIn("one-wake")
+            assertTrue(HaAuth.openHome(homes.add(auth.haBase, "manual", signIn = auth)!!.id))
+            ask(force = true).get()
+            nowMs += 60 * 60_000L
+            repeat(2) { HaAuth.lookAgain(); ask(force = true).get() }
+            assertEquals("the first one and the wake's", 2, calls)
+            assertEquals("the wait starts over, and isn't a longer one", HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+            for (wait in HaAuth.AUTH_ERROR_WAITS_MS) { nowMs += wait; ask(force = true).get() }
+            assertEquals("all three automatic tries still come", 5, calls)
+            assertEquals(Long.MAX_VALUE, HaAuth.nextRetryWaitMs())
+        } finally {
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test fun invalidRequest400SetsSanitizedAccessDeniedAndCapsRetries() {
+        val realClock = HaAuth.clock
+        val realHttp = HaAuth.http
+        val realPost = HaAuth.postMain
+        var nowMs = 10_000L
+        HaAuth.clock = { nowMs }
+        HaAuth.postMain = { it() }
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String) =
+                400 to """{"error":"invalid_request","error_description":"  Invalid\r\n\tclient_id\u0000  for\u0007host  "}"""
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        val events = CopyOnWriteArrayList<String?>()
+        val listener: (String?) -> Unit = { events += it }
+        HaAuth.addDeniedListener(listener)
+        try {
+            val auth = x.signIn("invalid-req-ui")
+            val h = homes.add(auth.haBase, "manual", signIn = auth)!!.id
+            assertTrue(HaAuth.openHome(h))
+
+            val res = ask(force = true).get() as HaAuth.Access.Failed
+            assertFalse("400 invalid_request keeps sign-in", res.signedOut)
+            assertEquals("invalid_request", res.reason)
+            assertEquals("Invalid client_id for host", res.deniedReason)
+            assertEquals("Invalid client_id for host", HaAuth.accessDenied)
+            assertEquals(listOf<String?>("Invalid client_id for host"), events.toList())
+            assertEquals(HaAuth.AUTH_ERROR_WAITS_MS[0], HaAuth.nextRetryWaitMs())
+
+            // Sanitizer collapses whitespace/controls and cuts cleanly on a Unicode code-point boundary at 160 chars.
+            val emojiAtBoundary = "a".repeat(159) + "\uD83D\uDE00" + "trailing"
+            val sanitized = HaAuth.sanitizeDeniedReason(emojiAtBoundary)
+            assertEquals(159, sanitized.length)
+            assertFalse("must not leave an unpaired high surrogate", Character.isHighSurrogate(sanitized.last()))
+            val huge = "word\r\n\t\u0000 ".repeat(400)
+            val cut = HaAuth.sanitizeDeniedReason(huge)
+            assertTrue("capped at 160 chars: ${cut.length}", cut.length <= HaAuth.DENIED_REASON_MAX_CHARS)
+            assertFalse("no control chars remain", cut.any { Character.isISOControl(it) })
+            assertFalse("no double spaces remain", "  " in cut)
+        } finally {
+            HaAuth.removeDeniedListener(listener)
+            HaAuth.postMain = realPost
+            HaAuth.http = realHttp
+            HaAuth.clock = realClock
+        }
+    }
+
+    @Test fun storeSignInRevokesReplacedTokenAfterStoringAndNeverRevokesSameToken() {
+        val realHttp = HaAuth.http
+        val revoked = CopyOnWriteArrayList<String>()
+        HaAuth.http = object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                if (url.endsWith("/auth/revoke")) revoked += body
+                return 200 to ""
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        }
+        try {
+            // Wall-panel mode (home = null): replacing rt-old with rt-new revokes rt-old; same token never revokes.
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", false).commit()
+            val panelPrefs = KioskPrefs(app)
+            panelPrefs.setHaUrl(x.base, "manual")
+            HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, panelPrefs)
+            val oldAuth = StoredAuth(x.base, "http://192.0.2.20:8099/", "rt-old-panel")
+            val newAuth = StoredAuth(x.base, "http://192.0.2.20:8099/", "rt-new-panel")
+            HaAuth.storeSignIn(oldAuth, "first", notify = false, target = panelPrefs)
+            assertTrue("initial store revokes nothing", revoked.isEmpty())
+
+            // Re-storing the exact same refresh token must NEVER revoke it.
+            HaAuth.storeSignIn(oldAuth, "same", notify = false, target = panelPrefs)
+            val drain1 = CountDownLatch(1)
+            HaAuth.accessToken(force = false) { drain1.countDown() }
+            assertTrue(drain1.await(5, TimeUnit.SECONDS))
+            assertTrue("same refresh token never revoked: $revoked", revoked.isEmpty())
+
+            // Replacing with a new refresh token revokes the old one after storing the new one.
+            HaAuth.storeSignIn(newAuth, "replace", notify = false, target = panelPrefs)
+            val drain2 = CountDownLatch(1)
+            HaAuth.accessToken(force = false) { drain2.countDown() }
+            assertTrue(drain2.await(5, TimeUnit.SECONDS))
+            assertEquals("new sign-in stored", newAuth, panelPrefs.auth)
+            assertTrue("old refresh token revoked: $revoked", revoked.any { "rt-old-panel" in it })
+            assertTrue("new refresh token never revoked: $revoked", revoked.none { "rt-new-panel" in it })
+        } finally {
+            app.getSharedPreferences("kiosk", 0).edit().putBoolean("pocket", true).commit()
+            HaAuth::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(HaAuth, prefs)
+            HaAuth.http = realHttp
         }
     }
 }

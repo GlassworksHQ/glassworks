@@ -31,7 +31,6 @@ import dev.glassworks.VitroSentinel
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
 import dev.glassworks.auth.HaSocket
-import dev.glassworks.auth.HaTokenClient
 import dev.glassworks.auth.HttpPoster
 import dev.glassworks.auth.PanelSignIn
 import dev.glassworks.auth.StoredAuth
@@ -48,6 +47,7 @@ import dev.glassworks.i18n.Language
 import dev.glassworks.platform.Platform
 import dev.glassworks.pocket.FirstRun
 import dev.glassworks.pocket.Home
+import dev.glassworks.pocket.HomeConnection
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.Homes
 import dev.glassworks.pocket.PocketActivity
@@ -85,8 +85,8 @@ class PocketSetupActivity : Activity() {
     /** For what comes back from [work]. Never cleared: a sign-in that comes as this activity goes still has to end. */
     private val answers = Handler(Looper.getMainLooper())
     private val work = Executors.newSingleThreadExecutor { r -> Thread(r, "pocket-setup").apply { isDaemon = true } }
-    private val tokens = HaTokenClient(http(10_000))
-    private val signIn = PanelSignIn(tokens)
+    private val loginHttp = http(10_000)
+    private val signIn = PanelSignIn.pocket(loginHttp)
     private lateinit var stage: SetupStage
     private lateinit var scenes: SetupScenes
     private lateinit var sheet: SignInSheet
@@ -493,7 +493,14 @@ class PocketSetupActivity : Activity() {
     }
 
     /** Ends a sign-in made here, [on] that network, that nobody will use, and that nothing has kept. On another one nobody is told, as its token would go there. */
-    private fun giveUp(auth: StoredAuth, on: HomeNetwork?) { Thread({ if (!auth.haBase.startsWith("http://") || stillOn(on)) SetupHome.revoke(auth) }, "setup-revoke").apply { isDaemon = true }.start() }
+    private fun giveUp(auth: StoredAuth, on: HomeNetwork?) {
+        Thread({
+            val net = HomeNetwork.now(this)
+            if (net.any && (auth.haBase.startsWith("https://") || net == on)) {
+                SetupHome.revoke(auth, HomeConnection(this, auth.haBase, net))
+            }
+        }, "setup-revoke").apply { isDaemon = true }.start()
+    }
 
     // ---- who you are
 
@@ -524,7 +531,7 @@ class PocketSetupActivity : Activity() {
     /** The network the login page came up on, and its watch: on another one an http page there is somebody else's, and gets no password. */
     private var loginOn: HomeNetwork? = null
     private val network by lazy { HomeNetwork.Watch(this, now = ::leaveNetwork, changed = {}) }
-    private fun stillOn(on: HomeNetwork?) = on == null || HomeNetwork.now(this).which == on.which
+    private fun stillOn(on: HomeNetwork?) = on != null && on == HomeNetwork.now(this)
 
     private fun leaveNetwork() {
         if (page == null || step != Step.SIGN || finishing || home?.url?.startsWith("http://") != true || !HomeNetwork.now(this).any || stillOn(loginOn)) return
@@ -566,7 +573,11 @@ class PocketSetupActivity : Activity() {
         finishing = true
         sheet.finishing()
         val on = loginOn
-        ask({ if (url.startsWith("http://") && !stillOn(on)) PanelSignIn.Outcome.Failed("another_network") else signIn.finish(url) }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth, on) } }) { outcome ->
+        val base = home?.url
+        ask({
+            if (base == null || on == null || !on.any || !stillOn(on)) PanelSignIn.Outcome.Failed("another_network")
+            else signIn.finish(url, HomeConnection(this, base, on))
+        }, late = { (it as? PanelSignIn.Outcome.SignedIn)?.let { made -> giveUp(made.auth, on) } }) { outcome ->
             when (outcome) {
                 is PanelSignIn.Outcome.Failed -> {
                     Log.w(TAG, "Pocket setup: the sign-in failed: ${outcome.reason}")
@@ -595,7 +606,7 @@ class PocketSetupActivity : Activity() {
 
     private fun hello() {
         val at = home
-        val auth = at?.auth ?: return go(Step.SIGN)
+        if (at?.auth == null) return go(Step.SIGN)
         account?.let { return greet(it) }
         stage.show(scenes.waiting(), Pose.HELLO)
         val first = token
@@ -605,11 +616,14 @@ class PocketSetupActivity : Activity() {
         ask({
             var signedOut = false
             // Asked again right before each goes: this may have waited its turn, and the phone gone somewhere else.
-            val access = first ?: if (!SetupHome.mayAsk(this, at)) null else when (val r = tokens.refresh(auth)) {
+            val access = first ?: when (val r = SetupHome.refresh(this, loginHttp, at)) {
                 is TokenResult.Ok -> r.accessToken
                 is TokenResult.Error -> { signedOut = r.isRevoked; null }
+                null -> null
             }
-            Asked(access?.takeIf { SetupHome.mayAsk(this, at) }?.let { HomeAccount.ask(at.url, it, dark, connect) }, signedOut)
+            val connection = SetupHome.connection(this, at)
+            val account = if (access == null || connection == null) null else HomeAccount.ask(at.url, access, dark) { url -> connect(url, connection) }
+            Asked(account, signedOut)
         }) { a ->
             when {
                 // Whoever answers here now may be another house's: with other homes around, [PocketActivity] asks.
@@ -865,7 +879,7 @@ class PocketSetupActivity : Activity() {
 
         /** Home Assistant over the network, with this many ms to answer. Tests have one of their own. */
         internal var http: (Int) -> HttpPoster = { UrlConnectionPoster(timeoutMs = it) }
-        internal var connect: (String) -> HaSocket = { WsHaSocket.connect(it) }
+        internal var connect: (String, HomeConnection) -> HaSocket = { url, connection -> WsHaSocket.connect(url, connection) }
 
         /** Ends this process ([restart]); tests see it instead. */
         internal var exit: () -> Unit = { exitProcess(0) }

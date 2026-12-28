@@ -1,3 +1,7 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 package dev.glassworks.timers
 
 import android.app.Activity
@@ -25,7 +29,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** #691: with three or more timers the group is one board that lists them; fewer stay rings. */
+/** With three or more timers the group becomes one quiet opaque glass board; fewer stay pills. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h480dp-land-hdpi")
 class TimerBoardViewTest {
@@ -60,7 +64,6 @@ class TimerBoardViewTest {
 
     private fun board(t: TimerOverlay) = find(t, BoardView::class.java).single()
     private fun shownPills(t: TimerOverlay) = find(t, EdgePillView::class.java).filter { it.visibility == View.VISIBLE }
-    private fun shownRings(t: TimerOverlay) = find(t, RingView::class.java).filter { it.visibility == View.VISIBLE }
 
     private fun timers(n: Int) = (1..n).map { Entry("t$it", "Timer $it", 600 * it, 500 * it, true) }
 
@@ -69,11 +72,9 @@ class TimerBoardViewTest {
         TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.GONE, board(t).visibility)
         assertEquals(2, shownPills(t).size)
-        assertEquals(0, shownRings(t).size)
 
         TimerBoard.update(timers(3)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.VISIBLE, board(t).visibility)
-        assertTrue(board(t).edgeStyle)
         assertEquals(0, shownPills(t).size)
         assertEquals(3, board(t).timers.size)
         val dp = t.resources.displayMetrics.density
@@ -82,23 +83,6 @@ class TimerBoardViewTest {
         TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
         assertEquals(View.GONE, board(t).visibility)
         assertEquals(2, shownPills(t).size)
-    }
-
-    @Test fun inOrbModeTwoTimersAreRingsThreeAreABoardAndBack() {
-        val t = overlay().apply { assistLook = { dev.glassworks.KioskPrefs.ASSIST_ORB }; applyTheme() }
-        TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
-        assertEquals(View.GONE, board(t).visibility)
-        assertEquals(2, shownRings(t).size)
-
-        TimerBoard.update(timers(3)); t.refresh(); layout(t.rootView); idle()
-        assertEquals(View.VISIBLE, board(t).visibility)
-        assertFalse(board(t).edgeStyle)
-        assertEquals(0, shownRings(t).size)
-        assertEquals(3, board(t).timers.size)
-
-        TimerBoard.update(timers(2)); t.refresh(); layout(t.rootView); idle()
-        assertEquals(View.GONE, board(t).visibility)
-        assertEquals(2, shownRings(t).size)
     }
 
     @Test fun manyTimersListFiveAndSayHowManyMore() {
@@ -121,7 +105,7 @@ class TimerBoardViewTest {
         dock.dispatchTouchEvent(MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0))
         dock.dispatchTouchEvent(MotionEvent.obtain(now, now + 50, MotionEvent.ACTION_UP, x, y, 0))
         idle()
-        assertEquals("hidden: the half orb at the edge shows", View.VISIBLE, t.getChildAt(3).visibility)
+        assertEquals("hidden: the compact edge chip shows", View.VISIBLE, t.getChildAt(3).visibility)
     }
 
     @Test fun withoutTouchTheBoardOffersNoHide() {
@@ -135,7 +119,6 @@ class TimerBoardViewTest {
     @Test fun aRunningTimerThatPassesPausedOnesMovesUpAsItDraws() {
         val b = BoardView(org.robolectric.RuntimeEnvironment.getApplication())
         val now = SystemClock.elapsedRealtime()
-        // Five paused at 60 s and one running at 120 s, listed as at the last update; 61 s later it has 59 s left.
         val paused = (1..5).map { TimerBoard.Shown("p$it", "Paused $it", 0, active = false, pausedLeft = 60, totalSeconds = 600) }
         val running = TimerBoard.Shown("r", "Running", now - 61_000 + 120_000, active = true, pausedLeft = 120, totalSeconds = 600)
         b.timers = paused + running

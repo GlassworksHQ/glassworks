@@ -177,6 +177,7 @@ internal class ClarityCameras(private val now: () -> Double) {
     fun window(
         viewIndex: Int, cameras: List<String>, expected: Int, path: CameraStreamKind,
         nav: Double, t0: Double, t1: Double, fps: Double,
+        deferred: Set<String> = emptySet(), scrollAts: List<Double> = emptyList(),
     ): JSONObject {
         val rs = ofView(viewIndex, nav, t1)
         val dur = t1 - t0
@@ -202,8 +203,20 @@ internal class ClarityCameras(private val now: () -> Double) {
                 val gaps = if (path == CameraStreamKind.WEB_RTC) ClarityStats.freezeGaps(times, t0, t1)
                 else ClarityStats.videoGaps(times, t0, t1)
                 val frames = times.count { it in t0..t1 }
+                val rec = graded.firstOrNull { first in it.firstFrames }
+                // A camera deferred off screen at navigation opens only once scrolled toward view (by positionLive or
+                // cameraWindow): grade wake-to-first-frame from that scroll and report nav-relative time separately.
+                val wakeScroll = if (entity != null && entity in deferred && rec != null) scrollAts.lastOrNull { it <= rec.openedAt } else null
+                val isDeferred = wakeScroll != null
+                val origin = wakeScroll ?: nav
                 out.put("found", true)
-                    .put("first_frame_ms", ClarityStats.round1(first - nav))
+                    .put("first_frame_ms", ClarityStats.round1((first - origin).coerceAtLeast(0.0)))
+                    .also { o ->
+                        if (isDeferred) {
+                            o.put("deferred", true)
+                                .put("first_frame_from_nav_ms", ClarityStats.round1(first - nav))
+                        }
+                    }
                     // The stream's own time to that same first picture (one at or before t1, whatever came after).
                     // WebRTC's counts its player's set-up too (libwebrtc's shared parts and the renderer, made while
                     // HA's client configuration is asked for, since #989): across that change compare first_frame_ms
@@ -212,11 +225,8 @@ internal class ClarityCameras(private val now: () -> Double) {
                         ?: JSONObject.NULL)
                     // When that stream was made and started, from nav: what passed before the stream's own clock ran
                     // (the view's build up to the card, capabilities). A player's own set-up comes after its start.
-                    .let { o ->
-                        val rec = graded.firstOrNull { first in it.firstFrames }
-                        o.put("opened_ms", rec?.let { ClarityStats.round1(it.openedAt - nav) } ?: JSONObject.NULL)
-                            .put("started_ms", rec?.startedAt?.let { ClarityStats.round1(it - nav) } ?: JSONObject.NULL)
-                    }
+                    .put("opened_ms", rec?.let { ClarityStats.round1(it.openedAt - nav) } ?: JSONObject.NULL)
+                    .put("started_ms", rec?.startedAt?.let { ClarityStats.round1(it - nav) } ?: JSONObject.NULL)
                     .put("frames", frames)
                     .put("shown_pct", ClarityStats.round1(min(100.0, 100.0 * frames / (fps * dur / 1000))))
                     .put("max_gap_ms", ClarityStats.round1(gaps.maxGapMs))
@@ -328,6 +338,13 @@ internal class ClarityCameras(private val now: () -> Double) {
             }
             for ((_, card) in cards) walk(card)
             return out
+        }
+
+        /** The live cameras of [entities] whose card currently intersects the window (or has no card view yet). */
+        fun onScreenOf(cards: Collection<Pair<CardConfig, View>>, entities: List<String>): List<String> {
+            val built = cardsOf(cards, entities)
+            val rect = android.graphics.Rect()
+            return entities.filter { id -> built[id]?.let { it.isShown && it.getGlobalVisibleRect(rect) } ?: true }
         }
 
         /** harness.js camCount: the cameras tiers.json gives the view (a list in it is a grid of them). */

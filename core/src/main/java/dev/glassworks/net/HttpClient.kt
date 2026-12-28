@@ -26,7 +26,7 @@ import javax.net.ssl.SSLSocket
  * there). No redirects, no compression, no proxy. Pure JVM.
  */
 class HttpClient(
-    private val connector: HappyEyeballs = HappyEyeballs(),
+    private val connector: SocketConnector = HappyEyeballs(),
     private val connectTimeoutMs: Int = 10_000,
     private val readTimeoutMs: Int = 10_000,
 ) {
@@ -49,6 +49,7 @@ class HttpClient(
         maxBytes: Int = 64 * 1024,
         bodyIf: (status: Int) -> Boolean = { true },
         withinMs: Int = 0,
+        beforeSend: (() -> Unit)? = null,
     ): Response {
         val end = System.nanoTime() + withinMs * 1_000_000L
         val uri = try { URI(url) } catch (e: URISyntaxException) { throw IOException("not a URL: ${e.message}") }
@@ -74,6 +75,7 @@ class HttpClient(
             if (lines.none { it.first.equals("Accept-Encoding", ignoreCase = true) }) head.append("Accept-Encoding: identity\r\n")
             for ((k, v) in lines) head.append(k).append(": ").append(v).append("\r\n")
             head.append("\r\n")
+            beforeSend?.invoke()
             socket.getOutputStream().apply {
                 write(head.toString().toByteArray(Charsets.UTF_8))
                 if (body != null) write(body)

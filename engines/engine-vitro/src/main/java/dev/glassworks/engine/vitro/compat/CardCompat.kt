@@ -672,6 +672,10 @@ object CardCompat {
             // A templated or var() value can't be checked here: the property alone decides.
             val checkable = TPL !in value && !CssVarCalls.contains(rawValue)
             if (name.startsWith("--")) {
+                if (type == "custom:horizon-card" && name.startsWith("--hc-")) {
+                    reasons += unsupportedHere(key, shown())
+                    continue
+                }
                 val undrawn = checkable && when (name) {
                     "--ha-card-background" -> backgroundProblem(value, allowGradient = true) != null
                     else -> CardVariables.undrawnShape(name, value)
