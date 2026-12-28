@@ -95,7 +95,12 @@ internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.d
 
 /** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
 private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
-    val suspect = view.iconColors.generated.any { iconColorDecision(view, it.cards, it.colors) != null }
+    val suspect = view.iconColors.generated.any {
+        // A template can be incomplete until it has its rows. asRefused would strip the card_mod
+        // of an entities card with no entities yet. Check that style on the actual matches instead.
+        it.cards.any { card -> CardRouter.generatesCards(card) } ||
+            it.cards.last().asRefused() != null || iconColorDecision(view, it.cards, it.colors) != null
+    }
     val inspect: ((List<CardConfig>) -> WebFallback.Decision?)? = if (!suspect) null else { path ->
         val colors = path.last().ownIconColors()
         if (colors.isEmpty()) null else iconColorDecision(view, path, colors)

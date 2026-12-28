@@ -503,6 +503,12 @@ class AutoEntitiesRefreshTest {
         assertEquals("matched rule falls back to HA frontend", "entities", view.fallbackDecision(stackModDash.views.single())?.cardType)
         assertEquals("late match hands open view to HA frontend", listOf(0), left)
 
+        val typed = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},
+             "cards":[{"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+                 "filter":{"include":[{"type":"entities","entities":[{"entity":"switch.a","color":"amber"}]}]}}]}]}"""))
+        assertEquals("a typed include is itself the generated card", "entities", view.fallbackDecision(typed)?.cardType)
+
         // card_param: cards generating an entities card follows the same matched-only rule.
         st.putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
         val cardsParamDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[

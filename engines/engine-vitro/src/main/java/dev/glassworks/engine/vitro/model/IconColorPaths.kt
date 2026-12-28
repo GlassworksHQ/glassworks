@@ -49,7 +49,7 @@ internal fun CardConfig.ownIconColors(source: CardConfig? = null): Map<String, S
         val rules = source.raw.optJSONObject("filter")?.optJSONArray("include")
         if (rules != null) for (i in 0 until rules.length()) {
             val rule = rules.optJSONObject(i)
-            val options = if (rule?.has("type") == true) rule else rule?.optJSONObject("options")
+            val options = if (rule != null && !rule.isNull("type")) rule else rule?.optJSONObject("options")
             record(options?.let(EntityRowConfig::explicitStateColor) ?: default)
             options?.optJSONObject("row")?.let { EntityRowConfig.parse(it)?.let(::row) }
         }

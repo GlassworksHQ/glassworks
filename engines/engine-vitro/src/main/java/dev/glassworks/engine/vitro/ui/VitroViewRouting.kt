@@ -337,7 +337,7 @@ internal fun VitroView.showView(
 internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
     if (scheduler.hasDeferredRebuild) {
         keptViews.rememberAll()
-        dropBuiltViews(keepIslands = true)
+        dropBuiltViews(keepIslands = true, rebuilding = inPlace)
         header.clear()
     }
     // Nothing to build: no island a rebuild gave up waits for it.
