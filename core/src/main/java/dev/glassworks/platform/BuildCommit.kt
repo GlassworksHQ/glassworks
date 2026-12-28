@@ -17,9 +17,11 @@ object BuildCommit {
         val raw = BuildCommit::class.java.getResourceAsStream(RESOURCE)
             ?.bufferedReader(Charsets.UTF_8)
             ?.use { it.readText() }
-            ?.trim()
-            ?.lowercase()
-            .orEmpty()
-        if (HEX.matches(raw)) raw else ""
+        parse(raw)
+    }
+
+    internal fun parse(raw: String?): String {
+        val normalized = raw?.trim()?.lowercase().orEmpty()
+        return if (HEX.matches(normalized)) normalized else ""
     }
 }

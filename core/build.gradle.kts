@@ -81,20 +81,23 @@ abstract class BuildCommitResource : DefaultTask() {
     }
 }
 
+val gitCommitHex = Regex("^[0-9a-f]{7,40}$")
+fun normalizeGitCommit(raw: String?): String = raw?.trim()?.lowercase()?.takeIf(gitCommitHex::matches).orEmpty()
+
 val resolvedGitCommit: Provider<String> = providers.gradleProperty("glassworks.gitCommit")
-    .orElse(providers.environmentVariable("GITHUB_SHA"))
-    .orElse(providers.environmentVariable("S1_TEST_BUILD"))
+    .map(::normalizeGitCommit)
     .orElse(
         providers.exec {
             commandLine("git", "rev-parse", "HEAD")
             workingDir = rootProject.projectDir
             isIgnoreExitValue = true
-        }.standardOutput.asText,
+        }.standardOutput.asText.map(::normalizeGitCommit).zip(
+            providers.environmentVariable("GITHUB_SHA")
+                .orElse(providers.environmentVariable("S1_TEST_BUILD"))
+                .orElse("")
+                .map(::normalizeGitCommit),
+        ) { head, env -> head.ifEmpty { env } },
     )
-    .map { raw ->
-        val s = raw.trim().lowercase()
-        if (Regex("^[0-9a-f]{7,40}$").matches(s)) s else ""
-    }
 
 val buildCommitResource = tasks.register<BuildCommitResource>("buildCommitResource") {
     commit.set(resolvedGitCommit)
