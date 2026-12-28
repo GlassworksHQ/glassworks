@@ -221,6 +221,9 @@ class ManageFixture(
     /** Structured shard diagnostics exposed via [ManageHost.shardDiagnostics]. */
     var shardDiagnosticsList: List<ShardDiagnostic> = emptyList()
 
+    /** Structured engine & Vitro diagnostics exposed via [ManageHost.engineDiagnostics]. */
+    var engineDiagnostic: EngineDiagnostic? = null
+
     /** Settings changes the server ran through [ManageHost.onMain]. */
     var onMainCalls = 0
 
@@ -239,6 +242,7 @@ class ManageFixture(
             return "Home Assistant: http://192.0.2.10:8123\naccess_token=$syntheticJwt\nnoise key: AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
         }
         override fun shardDiagnostics() = shardDiagnosticsList
+        override fun engineDiagnostics() = engineDiagnostic
     }
 
     val server = ManageServer(

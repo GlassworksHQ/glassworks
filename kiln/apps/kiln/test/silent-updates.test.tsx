@@ -58,16 +58,16 @@ describe('the S1', () => {
 
   it('Done: a tap each on a boot image from before the service, and how to add it', async () => {
     await s1('done-old-boot');
-    expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates.');
+    expect(block()).toBe('Silent updatesA tap eachEach update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates.');
   });
 
   it('Done names another app that may take the screen, and says nothing of it when there is none', async () => {
     await s1('done-launchers');
-    expect(screen.getByText('Another app may cover Glassworks')).toBeTruthy();
-    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it as it is.');
+    expect(screen.getByText('Another app may open over Glassworks')).toBeTruthy();
+    expect(screen.getByText('com.example.kiosk').closest('.note')?.textContent).toContain('Kiln left it untouched.');
     cleanup();
     await s1('done');
-    expect(screen.queryByText('Another app may cover Glassworks')).toBeNull();
+    expect(screen.queryByText('Another app may open over Glassworks')).toBeNull();
   });
 
   it("Done in German: the frame's own word for the read-back, in the block and the live region", async () => {
@@ -174,7 +174,7 @@ describe('the Mirror', () => {
     await s.install();
     await setUp();
     await done(standard());
-    expect(block()).toBe('Silent updatesNot confirmedKiln couldn\'t read this back — check Settings → Device on the Mirror to see its status.');
+    expect(block()).toBe('Silent updatesNot confirmedKiln couldn\'t check this automatically — look under Settings → Device on the Mirror.');
     cleanup();
     render(<AppFlow session={await appDemo(mirrorEntry, 'undo-done', true)} />);
     expect(block()).toBeUndefined();
