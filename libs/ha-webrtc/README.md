@@ -141,7 +141,9 @@ available. Only one player can record at a time. Call `setMicrophoneEnabled(fals
 requires another tap to talk. Call `close()` when done.
 
 `player.muted = true` silences the camera at once, without a new connection, and holds for the connections after it.
-While no player is heard, no audio output is open. `hasSound`, and `onSound` when it changes, say whether the camera
+While no player is heard, no audio output is open. After the camera confirms sound and the player asks
+to hear it, a background check gives Android 500 ms to report its media output rate. If it fails or
+times out, video continues silently. Mute and unmute to retry. `hasSound`, and `onSound` when it changes, say whether the camera
 sends any, for a mute button that's only there when it does.
 
 Like HA frontend 20261125.1's [microphone toggle](https://github.com/home-assistant/frontend/blob/20261125.1/src/components/ha-web-rtc-player.ts#L133-L199),
@@ -171,6 +173,13 @@ of the same release:
 connection on a thread of its own. libwebrtc's factory and its EGL context are shared by every player in the
 process and freed 30 s after the last one closes, so a player opened again soon (a view rebuilt, a dialog opened) doesn't make them again. `HaWebRtcPlayer.prewarm(context)` makes them ahead of a player. `close()` frees the peer connection, HA's session, the decoder, the render
 thread and the player's thread, and no listener call comes after it.
+
+The shared setup worker builds the audio module and factory while each player requests HA's client
+configuration. The pinned SDK's builder probes hardware microphone effects even with both effects
+disabled. The player uses the same record and track with both flags off directly. Native factory setup
+can still wait on Android for buffer sizes. `HaWebRtcPlayer.whenPreparing(ready)` lets an app show
+another stream during a slow start and try WebRTC again when setup finishes. It returns null when
+setup is idle. Otherwise cancel the returned subscription when leaving the view.
 
 `HaWebRtcStream` runs on the thread of the `StreamScheduler` you give it, and `HaWebRtcSignaling` on any thread.
 

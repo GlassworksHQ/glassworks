@@ -8,6 +8,7 @@ import livekit.org.webrtc.EglBase
 import livekit.org.webrtc.PeerConnectionFactory
 import livekit.org.webrtc.SoftwareVideoEncoderFactory
 import livekit.org.webrtc.audio.JavaAudioDeviceModule
+import livekit.org.webrtc.audio.cameraAudioModule
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -60,28 +61,19 @@ internal object WebRtcRuntime {
     @Synchronized
     fun release() = parts.release()
 
-    /** A [prewarm] runs: another one meanwhile does nothing. */
-    private val warming = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val setup = SharedPreparation<Handle>(SharedPreparation.worker("ha-webrtc-warm")) { release() }
 
-    /**
-     * Makes the parts on a short-lived thread of its own, and gives them back at once: they linger for a player. One
-     * at a time, and none while the parts are kept already (several cameras ask at once).
-     */
+    /** Even a cold start without prewarm builds off the signaling thread. A player takes its own
+     * reference while the warm one is still held. No waiter holds the lock used to make the factory. */
+    fun prepare(context: Context, done: (Result<Handle>) -> Unit): StreamScheduler.Cancellable =
+        setup.start({ acquire(context) }) { result -> done(result.map { acquire(context) }) }
+
     fun prewarm(context: Context) {
-        // Neither check waits for the lock a make holds: the main thread asks, once per camera, while the first
-        // camera's prewarm is making the parts (a 77-88 ms wait on the S1, 2026-11-28).
-        if (warming.get() || parts.alive || !warming.compareAndSet(false, true)) return
-        Thread({
-            try {
-                runCatching {
-                    acquire(context)
-                    release()
-                }
-            } finally {
-                warming.set(false)
-            }
-        }, "ha-webrtc-warm").apply { isDaemon = true }.start()
+        if (!parts.alive) setup.start({ acquire(context) })
     }
+
+    fun whenPreparing(done: () -> Unit): StreamScheduler.Cancellable? =
+        if (parts.alive) null else setup.watch { done() }
 
     private fun make(): Parts {
         val appContext = requireNotNull(app)
@@ -106,24 +98,36 @@ internal object WebRtcRuntime {
 
     internal fun cameraAudio(appContext: Context): JavaAudioDeviceModule {
         // A camera's sound plays as media. Only an explicit talk request attaches an audio sender.
-        return JavaAudioDeviceModule.builder(appContext)
-            .setSamplesReadyCallback { samples ->
-                if (samples.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) {
-                    recorder.get()?.meter?.samples(samples.data, samples.sampleRate, samples.channelCount)
-                }
+        val attributes = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+            .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build()
+        val samples = JavaAudioDeviceModule.SamplesReadyCallback {
+            if (it.audioFormat == android.media.AudioFormat.ENCODING_PCM_16BIT) {
+                recorder.get()?.meter?.samples(it.data, it.sampleRate, it.channelCount)
             }
-            .setAudioRecordErrorCallback(object : JavaAudioDeviceModule.AudioRecordErrorCallback {
-                override fun onWebRtcAudioRecordInitError(error: String) = recordingError()
-                override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode, error: String) = recordingError()
-                override fun onWebRtcAudioRecordError(error: String) = recordingError()
-            })
+        }
+        val errors = object : JavaAudioDeviceModule.AudioRecordErrorCallback {
+            override fun onWebRtcAudioRecordInitError(error: String) = recordingError()
+            override fun onWebRtcAudioRecordStartError(code: JavaAudioDeviceModule.AudioRecordStartErrorCode, error: String) = recordingError()
+            override fun onWebRtcAudioRecordError(error: String) = recordingError()
+        }
+        // A consumer with a different WebRTC version may lack M150's constructor. The ordinary
+        // builder can still run on the shared worker and is subject to the same fallback deadline.
+        fun standard() = JavaAudioDeviceModule.builder(appContext)
+            .setSamplesReadyCallback(samples)
+            .setAudioRecordErrorCallback(errors)
             .setUseHardwareAcousticEchoCanceler(false)
             .setUseHardwareNoiseSuppressor(false)
-            .setAudioAttributes(
-                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE).build(),
-            )
+            .setAudioAttributes(attributes)
             .createAudioDeviceModule()
+        return try {
+            cameraAudioModule(appContext, attributes, samples, errors)
+        } catch (_: ReflectiveOperationException) {
+            standard()
+        } catch (_: SecurityException) {
+            standard()
+        } catch (_: LinkageError) {
+            standard()
+        }
     }
 
     /** The device module is shared. Only one player may take the microphone, even with several cameras visible. */

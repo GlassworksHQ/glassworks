@@ -1564,6 +1564,25 @@ class LiveCameraFeedTest {
         assertEquals(1, peakVideo)
     }
 
+    @Test fun withASpareDecoderTheTemporaryHlsPictureStaysUntilWebRtcDraws() {
+        preparing = true
+        CameraVideoBudget.max = 2
+        val f = feed(context(store()))
+        f.start()
+        ms(500)
+        live(HLS).frame()
+        idle()
+        preparing = false
+        prepared.single().invoke()
+        idle()
+        assertEquals(listOf(HLS, WEB_RTC), running())
+        assertEquals(HLS, f.shownKind)
+        live(WEB_RTC).frame()
+        idle()
+        assertEquals(listOf(WEB_RTC), running())
+        assertEquals(WEB_RTC, f.shownKind)
+    }
+
     @Test fun aSlowFactoryUsesMjpegWithoutHlsAndBridgesUntilWebRtcDraws() {
         preparing = true
         capabilities = JSONObject().put("frontend_stream_types", JSONArray().put("web_rtc"))
