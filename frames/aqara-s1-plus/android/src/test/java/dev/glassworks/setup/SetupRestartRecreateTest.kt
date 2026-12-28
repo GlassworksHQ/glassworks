@@ -53,9 +53,11 @@ class SetupRestartRecreateTest {
         advance(500)
     }
 
-    private fun setupTexts(a: android.app.Activity): List<String> {
+    /** What the setup screen says, nothing while it is hidden. One that was never built is hidden only where none is [expected]. */
+    private fun setupTexts(a: android.app.Activity, expected: Boolean = true): List<String> {
         val root = a.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as ViewGroup
-        val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().single()
+        val s = (0 until root.childCount).map { root.getChildAt(it) }.filterIsInstance<SetupOverlay>().singleOrNull()
+            ?: if (expected) throw AssertionError("no setup screen in the activity") else return emptyList()
         return if (!s.isShowing) emptyList() else views(s).filterIsInstance<TextView>().filter { it.isShown }.map { it.text.toString() }.toList()
     }
 
@@ -226,10 +228,34 @@ class SetupRestartRecreateTest {
         val restored = Robolectric.buildActivity(h.activity.javaClass).setup(saved)
         try {
             h.advance(2_000)
-            assertFalse("restored in another process: ${setupTexts(restored.get())}", "Connecting to Home Assistant" in setupTexts(restored.get()))
+            val texts = setupTexts(restored.get(), expected = false)
+            assertFalse("restored in another process: $texts", "Connecting to Home Assistant" in texts)
         } finally {
             restored.pause().stop().destroy()
             h.controller.resume()
+        }
+    }
+
+    /** A Wi-Fi change on its way when the activity goes: it arrives after onDestroy, and there's no screen left to set anything up on. */
+    @Test fun aWifiChangePostedBeforeTheActivityGoesBuildsNoSetupAfterIt() {
+        val h = GeckoPinHarness(prefs = { online(); it.urlSetting = "http://192.0.2.10:8123/lovelace/0"; it.haSeen = true; it.haSetupSkipped = true })
+        val field = dev.glassworks.MainActivity::class.java.getDeclaredField("setupOverlay").apply { isAccessible = true }
+        val activity = h.activity
+        val cm = h.app.getSystemService(ConnectivityManager::class.java)
+        var open = true
+        try {
+            // Signed in, or Sign in would ask at once.
+            h.signIn("http://192.0.2.10:8123")
+            h.advance(100)
+            assertEquals("set up: no setup screen", null, field.get(activity))
+            dev.glassworks.KioskPrefs(h.app).urlSetting = "" // from here every look at setup wants the screen
+            shadowOf(cm).networkCallbacks.toList().forEach { it.onAvailable(checkNotNull(cm.activeNetwork)) }
+            open = false
+            h.controller.pause().stop().destroy()
+            h.idle()
+            assertEquals("none on a destroyed activity", null, field.get(activity))
+        } finally {
+            if (open) h.close() else GeckoPinHarness.haAuthPrefs()?.auth = null
         }
     }
 

@@ -128,7 +128,7 @@ class NotReadyStaysOnTest {
         idle20s { it.urlSetting = dash; it.haSeen = true }.use { h ->
             h.progress.onPageStart(h.session, dash)
             h.advance(120_000)
-            assertFalse("set up: no setup screen", h.setup().isShowing)
+            assertFalse("set up: no setup screen", h.rootChildren().filterIsInstance<SetupOverlay>().any { it.isShowing })
             assertTrue("still connecting", h.loading.isShowing)
             assertEquals(emptyList<String>(), h.sleeps())
 

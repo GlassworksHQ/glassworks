@@ -99,12 +99,12 @@ class GeckoBehaviourPinTest {
     fun `the page view is the bottom layer under the overlays and fills the window`() = harness().use { h ->
         val views = h.rootChildren()
         assertEquals(
-            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "SetupOverlay", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
+            listOf("TypingGeckoView", "PageHold", "LoadingOverlay", "LoadingBar", "ShardLayer", "EdgeLights", "TimerOverlay", "NotificationOverlay", "VoiceOverlay", "ThreadJoinOverlay", "CameraDot"),
             views.map { it.javaClass.simpleName },
         )
         val layers = views.associateBy { it.javaClass.simpleName }
         val shards = layers.getValue("ShardLayer")
-        for (name in listOf("SetupOverlay", "TimerOverlay", "VoiceOverlay")) {
+        for (name in listOf("TimerOverlay", "VoiceOverlay")) {
             assertTrue(name, shards.elevation < layers.getValue(name).elevation)
         }
         assertEquals(-1, views[0].layoutParams.width)
@@ -666,6 +666,8 @@ class GeckoBehaviourPinTest {
     @Test
     fun `the panel login loads Home Assistant's login page for the panel's own sign-in wherever the page is`() = harness().use { h ->
         // #633: from the dashboard (a session the page had) it loaded the dashboard, and nothing was stored.
+        h.newIntent(Intent().putExtra("show_signin", true))
+        h.newIntent(Intent().putExtra("show_setup", false))
         val setup = h.rootChildren().filterIsInstance<dev.glassworks.setup.SetupOverlay>().single()
         val login = "s1.load $base/auth/authorize?response_type=code&client_id=" + java.net.URLEncoder.encode("$base/glassworks/", "UTF-8")
         for (at in listOf("$base/auth/authorize?client_id=x", dash)) {
