@@ -6,6 +6,8 @@ package dev.glassworks.engine.vitro
 
 import android.app.Activity
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
 import android.text.Spanned
@@ -16,6 +18,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.TextView
 import dev.glassworks.engine.vitro.cards.HaAlert
 import dev.glassworks.engine.vitro.cards.MarkdownCardView
+import dev.glassworks.engine.vitro.cards.MdCheckboxSpan
 import dev.glassworks.engine.vitro.cards.MdLinkSpan
 import dev.glassworks.engine.vitro.cards.MdListSymbol
 import dev.glassworks.engine.vitro.data.EntityStore
@@ -370,6 +373,32 @@ class MarkdownActionsTest {
         assertEquals(emptyList<String>(), navigated)
         assertEquals(emptyList<String>(), moreInfo)
         assertEquals(emptyList<String>(), services)
+    }
+
+    @Test
+    fun mixedTaskListsKeepOrdinaryBulletsNestedCheckboxesAndClickableLinks() {
+        val card = alertCard("- Groceries\n- [ ] [Filters](/filters)\n  - [x] Bulbs\n  - Tape\n- Soap")
+        val views = allViews(card)
+        val markers = views.filterIsInstance<MdListSymbol>()
+        assertEquals("only ordinary entries have bullets", 3, markers.size)
+        // The task hides its own marker. Tape, an ordinary nested item, has Gecko's hollow circle.
+        val tape = markers[1]
+        val image = Bitmap.createBitmap(tape.width, tape.height, Bitmap.Config.ARGB_8888)
+        tape.draw(Canvas(image))
+        assertTrue("Tape has a ring with a clear center", (0 until image.height).any { y ->
+            val ink = (0 until image.width).filter { x -> image.getPixel(x, y) != 0 }
+            ink.isNotEmpty() && image.getPixel((ink.first() + ink.last()) / 2, y) == 0
+        })
+        val texts = views.filterIsInstance<TextView>()
+        fun checked(label: String): Boolean {
+            val s = texts.single { it.text.contains(label) }.text as Spanned
+            return s.getSpans(0, s.length, MdCheckboxSpan::class.java).single().checked
+        }
+        assertFalse(checked("Filters"))
+        assertTrue(checked("Bulbs"))
+        val link = texts.single { it.text.contains("Filters") }
+        link.tapMarkdownAt(link.text.indexOf("Filters") + 2)
+        assertEquals(listOf("/filters"), navigated)
     }
 
     @Test
