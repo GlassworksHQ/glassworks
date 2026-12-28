@@ -1800,7 +1800,7 @@
           "background": "@bubbleBackground", "background-color": "@bubblePaint", "border": "@bubbleBorder",
           "border-radius": "@bubblePx", "opacity": "@bubbleOpacity", "box-shadow": {"values": ["none"]}, "cursor": "@bubbleCursor",
           "--bubble-pop-up-main-background-color": "@bubblePaint", "--bubble-pop-up-background-color": "@bubblePaint",
-          "--bubble-pop-up-border-radius": "@bubblePx"
+          "--bubble-pop-up-border-radius": "@bubblePx", "--bubble-border-radius": "@bubblePx"
         }},
         ".bubble-pop-up-container": {"keys": {
           "background": "@bubbleBackground", "background-color": "@bubblePaint", "gap": "@bubblePx",

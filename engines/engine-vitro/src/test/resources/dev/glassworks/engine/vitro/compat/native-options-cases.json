@@ -2400,6 +2400,9 @@
   "views": [
     { "what": "a badge with an empty color", "route": "native",
       "view": { "badges": [{ "type": "entity", "entity": "sensor.a", "color": "" }], "cards": [{ "type": "tile", "entity": "light.a" }] } },
+    { "what": "#3545: pop-up background owns its corners, shell alias and shared selector list", "route": "native", "nativePopUp": "#room",
+      "view": { "cards": [{ "type": "custom:bubble-card", "card_type": "pop-up", "hash": "#room", "name": "Room", "cards": [],
+        "styles": ".bubble-pop-up { --bubble-pop-up-background-color: #00f !important; --bubble-pop-up-main-background-color: var(--bubble-pop-up-background-color) } .bubble-pop-up-background { --bubble-border-radius: 30px; --bubble-pop-up-main-background-color: #f00 } .bubble-close-button, .bubble-pop-up-background { background: var(--bubble-pop-up-main-background-color) }" }] } },
     { "what": "links to the view's own pop-ups, in either format and in another section", "route": "native",
       "view": { "type": "sections", "sections": [
         { "type": "grid", "cards": [{ "type": "tile", "entity": "light.desk", "tap_action": { "action": "navigate", "navigation_path": "#kitchen" } },

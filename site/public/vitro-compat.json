@@ -8269,7 +8269,8 @@
               "cursor": "@bubbleCursor",
               "--bubble-pop-up-main-background-color": "@bubblePaint",
               "--bubble-pop-up-background-color": "@bubblePaint",
-              "--bubble-pop-up-border-radius": "@bubblePx"
+              "--bubble-pop-up-border-radius": "@bubblePx",
+              "--bubble-border-radius": "@bubblePx"
             }
           },
           ".bubble-pop-up-container": {

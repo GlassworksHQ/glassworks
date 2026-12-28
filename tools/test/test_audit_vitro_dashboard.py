@@ -367,6 +367,8 @@ class AuditVitroDashboardTest(unittest.TestCase):
                 self.assertEqual(rc, 0 if case["route"] == "native" else 1, out)
                 self.assertEqual("[HA FRONTEND]" in out, case["route"] == "frontend", out)
                 self.assertIn(case.get("reason", ""), out)
+                if case.get("nativePopUp"):
+                    self.assertNotIn("the pop-up opens in Home Assistant's frontend", out)
 
     def test_a_pop_up_vitro_cannot_draw_is_named_but_leaves_its_view_native(self):
         pop_up = {"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#kitchen", "cards": [{"type": "tile", "entity": "light.a"}]}

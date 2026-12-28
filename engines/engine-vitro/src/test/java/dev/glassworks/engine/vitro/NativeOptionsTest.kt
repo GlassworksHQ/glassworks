@@ -61,6 +61,11 @@ class NativeOptionsTest {
         val (route, reason) = route(viewRaw)
         assertEquals("$what: $reason", case.getString("route"), route)
         if (case.has("reason")) assertEquals(what, case.getString("reason"), reason)
+        // The view itself can stay native even when opening its pop-up needs Home Assistant.
+        if (case.has("nativePopUp")) {
+            val popup = LovelaceParser.parseView(0, viewRaw).popUps.getValue(case.getString("nativePopUp"))
+            assertTrue("$what: ${popup.card.unsupportedOptions}", popup.card.unsupportedOptions.isEmpty())
+        }
     }
 
     /**

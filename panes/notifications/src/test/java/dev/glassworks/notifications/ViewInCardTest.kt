@@ -445,6 +445,27 @@ class ViewInCardTest {
     }
 
     @Test
+    fun theHeaderCanStillBeSwipedAfterScrollingTheViewUnderIt() {
+        post()
+        asks.single().answer(thermostat(2_000), null)
+        later(300)
+        val scroll = views(overlay).filterIsInstance<android.widget.ScrollView>().first { it.canScrollVertically(1) }
+        scroll.scrollTo(0, 360)
+        val header = views(overlay).filterIsInstance<TextView>().first { it.text.startsWith("Home Assistant") }
+        val at = android.graphics.Rect().also { header.getDrawingRect(it); overlay.offsetDescendantRectToMyCoords(header, it) }
+        fun send(action: Int, dx: Float) {
+            val e = MotionEvent.obtain(0, 10, action, at.exactCenterX() + dx, at.exactCenterY(), 0)
+            overlay.dispatchTouchEvent(e)
+            e.recycle()
+        }
+        send(MotionEvent.ACTION_DOWN, 0f)
+        send(MotionEvent.ACTION_MOVE, 100f)
+        send(MotionEvent.ACTION_UP, 100f)
+        later(300)
+        assertTrue(hub.state.cards.isEmpty())
+    }
+
+    @Test
     fun aTallViewScrollsInTheCard() {
         post(""","actions":[{"action":"boost","title":"Boost"}]""")
         val view = thermostat(2_000)

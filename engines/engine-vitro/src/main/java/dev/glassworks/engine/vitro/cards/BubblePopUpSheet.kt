@@ -83,7 +83,7 @@ internal class BubblePopUpSheet(
     private val shellOwnRadius = look.number(BubbleStyles.POP_UP, "border-radius")?.times(ctx.dp)
     private val bgOwnRadius = look.number(BubbleStyles.POP_UP_BACKGROUND, "border-radius")?.times(ctx.dp)
     private val bgOpacity = look.number(BubbleStyles.POP_UP_BACKGROUND, "opacity") ?: 1f
-    private val separateBackground = shellBg != null || shellBorder != null || bgOwnRadius != null || bgOpacity != 1f
+    private val separateBackground = shellBg != null || shellBorder != null || bgOwnRadius != null || look.hasBackgroundRadius || bgOpacity != 1f
 
     private fun popUpBackgroundDrawable(): android.graphics.drawable.Drawable {
         val r = (px(bgVars, "bubble-pop-up-border-radius") ?: px(bgVars, "bubble-border-radius") ?: 42f) * ctx.dp

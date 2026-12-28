@@ -1092,6 +1092,61 @@ class BubbleStylesTest {
         assertNull("plain color stays native even without script", plainHost.popUps.reason(plainView, plainView.popUps.getValue("#p")))
     }
 
+    @Test fun onlyRadiusVariablesDeclaredOnThePopUpBackgroundSeparateItsCorners() {
+        fun sheet(css: String): BubblePopUpSheet {
+            val raw = JSONObject(card(css, """"hash":"#p","name":"Room",""", "pop-up"))
+            return BubblePopUpSheet(context(theme()), BubblePopUp(LovelaceParser.parseCard(raw), "#p", emptyList(), old = false),
+                View(activity), onClose = {}, onClosed = {})
+        }
+        for (variable in listOf("--bubble-pop-up-border-radius", "--bubble-border-radius")) {
+            val inherited = sheet(".bubble-pop-up { $variable: 28px }")
+            assertSame(inherited.shell, inherited.popUpBackground)
+            val local = sheet(".bubble-pop-up-background { $variable: 28px }")
+            assertFalse("$variable must not clip the header or close button", local.shell.clipToOutline)
+            assertTrue(local.shell !== local.popUpBackground)
+            assertEquals(28f, (local.popUpBackground.background as GradientDrawable).cornerRadii!![0], 0f)
+        }
+    }
+
+    @Test fun shellAliasSeesTheInlineBackgroundBeforeTheHostAndBeforeItsFallback() {
+        for (host in listOf("", ":host { --bubble-pop-up-background-color: #00f }")) {
+            fun alias(extra: String) = look("""
+                $host
+                .bubble-pop-up { --bubble-pop-up-main-background-color: var(--bubble-pop-up-background-color, #0f0); $extra }
+                .bubble-close-button { background: var(--bubble-pop-up-main-background-color) }
+            """.trimIndent())
+            assertTrue("dynamic inline color, $host", alias("").unreadable)
+            assertTrue(alias("--bubble-pop-up-background-color: #00f").unreadable)
+            val fixed = alias("--bubble-pop-up-background-color: #f00 !important")
+            assertFalse(fixed.unreadable)
+            assertEquals(RED, fixed.background(BubbleStyles.CLOSE_BUTTON))
+        }
+    }
+
+    @Test fun selectorListsResolveColorsAndBordersOnEachElement() {
+        val css = """
+            .bubble-pop-up { --bubble-pop-up-main-background-color: #00f }
+            .bubble-pop-up-background { --bubble-pop-up-main-background-color: #f00 }
+            .bubble-container, .bubble-sub-button-1, .bubble-close-button, .bubble-pop-up-background {
+                background: var(--bubble-pop-up-main-background-color);
+                border: 2px solid var(--bubble-pop-up-main-background-color);
+            }
+        """.trimIndent()
+        val raw = JSONObject(card(css, """"hash":"#p","name":"Room","sub_button":[{"icon":"mdi:lamp"}],""", "pop-up"))
+        val button = arrayOf(BubbleStyles.SUB_BUTTON, BubbleStyles.subButton(1))
+        for (style in listOf(look(css), BubbleLook.of(LovelaceParser.parseCard(raw), theme()))) {
+            assertFalse(style.unreadable)
+            assertEquals(RED, style.background(BubbleStyles.POP_UP_BACKGROUND))
+            assertEquals(BLUE, style.background(BubbleStyles.CLOSE_BUTTON))
+            assertEquals(RED, style.border(BubbleStyles.POP_UP_BACKGROUND)?.color)
+            assertEquals(BLUE, style.border(BubbleStyles.CLOSE_BUTTON)?.color)
+            for (part in listOf(BubbleStyles.BUTTON_CONTAINERS, button)) {
+                assertEquals(BLUE, style.background(part))
+                assertEquals(BLUE, style.border(part)?.color)
+            }
+        }
+    }
+
     @Test fun popUpShellBorderRadiusAloneDoesNotClipSheetOrChangeCorners() {
         for (r in listOf("20px", "60px")) {
             val raw = JSONObject("""{"type": "custom:bubble-card", "card_type": "pop-up", "hash": "#p", "name": "Room", "styles": ".bubble-pop-up { border-radius: $r }"}""")
