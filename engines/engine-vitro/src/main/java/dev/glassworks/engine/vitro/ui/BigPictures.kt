@@ -311,7 +311,8 @@ internal class BigPictures(private val limit: Long) {
         if (reusing != null) return total(nearer, listOf(reusing), allowDim = true) <= limit
         // Prefetch leaves every other picture sharp. A visible photo may displace a more distant one.
         val keep = if (away > 0) holds.values else nearer
-        if (total(keep, allowDim = true) + cost(bytes) > limit) return false
+        val inFlight = if (away > 0) reservedCost(owner) else 0L
+        if (total(keep, allowDim = true) + inFlight + cost(bytes) > limit) return false
         // Let the worker make space before starting another decode. copiedFrom wakes the waiting photo.
         if (used + cost(bytes) > limit && (holds.values.any { it.dimming } || dimOne())) return false
         return true
@@ -355,7 +356,8 @@ internal class BigPictures(private val limit: Long) {
             waiting.removeAll { !it.view.isAttachedToWindow }
             dull.removeAll { it !in holds }
             leaveBehind()
-            for (owner in waiting.toList()) {
+            // Sharpen on-screen pictures ahead of off-screen prefetch so visible cards claim budget first.
+            for ((owner, _) in waiting.map { it to it.away() }.sortedBy { it.second }) {
                 if (!owner.view.isAttachedToWindow || !owner.due()) continue
                 waiting -= owner
                 owner.sharpen()

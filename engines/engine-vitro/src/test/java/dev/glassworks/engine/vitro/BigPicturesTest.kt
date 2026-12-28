@@ -134,6 +134,23 @@ class BigPicturesTest {
         assertEquals("the ones above stayed sharp without dropping to small", listOf(listOf(1440), listOf(1440), listOf(1440)), seen.take(3).map { it.distinct() })
     }
 
+    /** Same data: URI across multiple cards is never shared in cache; scrolling near must not over-reserve full color and dim the newly sharpened cards. */
+    @Test fun dataUriPrefetchDoesNotOversubscribeOrDeliverTwiceWhenSettled() = page { scroll, rows ->
+        val pictures = rows[0].picturesForTests
+        val seen = List(rows.size) { ArrayList<Int>() }
+        rows.forEachIndexed { i, row -> row.load(large) { b -> seen[i] += b!!.width } }
+        until { seen.all { it.isNotEmpty() } && !pictures.releasing }
+        scroll.scrollTo(0, 2 * 720)
+        org.robolectric.util.ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        until { seen[3].size >= 2 && seen[4].size >= 2 && !pictures.releasing }
+        // Advance main looper so any posted dim() callback runs deterministically (matching a slower CI runner).
+        repeat(5) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(100, TimeUnit.MILLISECONDS)
+            until { !pictures.releasing }
+        }
+        assertEquals("each newly near data: photo delivers once at 1440 without dimming", listOf(listOf(480, 1440), listOf(480, 1440), listOf(480)), seen.drop(3).map { it.toList() })
+    }
+
     /**
      * Room for one photo, three near each other: the one on screen is the sharp one, wherever the page goes, though there was no room
      * for it when it was asked for. None is read just to be refused again.
@@ -545,6 +562,67 @@ class BigPicturesTest {
         assertEquals(listOf(false, false, false, true, true, true), rows.map { it.near() })
         rows[5].view.visibility = View.GONE
         assertFalse("one that doesn't show isn't near", rows[5].near())
+    }
+
+    /** Nested scrollers: away() respects every enclosing ScrollView and the window, while near()/leftBehind() use the page scroller's height. */
+    @Test fun nestedScrollerDistanceRespectsAllEnclosingScrollersAndPageScreenHeight() = Robolectric.buildActivity(Activity::class.java).setup().use { a ->
+        val ctx = testContext(a.get(), EntityStore())
+        // 1. Inner ScrollView inside a card 5 screens down the outer page ScrollView (picture visible in inner box, far off page).
+        val outer = ScrollView(a.get())
+        val pageCol = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
+        val topInner = ScrollView(a.get())
+        val topInnerCol = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
+        val inTop = View(a.get())
+        val belowTopInner = View(a.get())
+        topInnerCol.addView(inTop, LinearLayout.LayoutParams(720, 100))
+        topInnerCol.addView(View(a.get()), LinearLayout.LayoutParams(720, 200))
+        topInnerCol.addView(belowTopInner, LinearLayout.LayoutParams(720, 100))
+        topInner.addView(topInnerCol)
+        pageCol.addView(topInner, LinearLayout.LayoutParams(720, 100))
+        pageCol.addView(View(a.get()), LinearLayout.LayoutParams(720, 4000))
+        val farInner = ScrollView(a.get())
+        val farView = View(a.get())
+        farInner.addView(farView, LinearLayout.LayoutParams(720, 120))
+        pageCol.addView(farInner, LinearLayout.LayoutParams(720, 120))
+        outer.addView(pageCol)
+        a.get().setContentView(outer)
+        outer.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 720, 800)
+        }
+        val boxOf: (View) -> (() -> PictureBox) = { v -> { PictureBox(v.width, v.height, true, 1440) } }
+        val spInTop = SizedPicture(ctx, inTop, box = boxOf(inTop))
+        val spBelowTopInner = SizedPicture(ctx, belowTopInner, box = boxOf(belowTopInner))
+        val spFar = SizedPicture(ctx, farView, box = boxOf(farView))
+
+        assertEquals("visible inside on-screen inner scroller", 0, spInTop.away())
+        assertTrue("scrolled below 100px inner scroller is not 0 even though inside outer page", spBelowTopInner.away() > 0)
+        assertEquals("exact distance below 100px inner scroller", 201, spBelowTopInner.away())
+        assertTrue("near() uses the page scroller's height (~736 px), not the 100 px inner box", spBelowTopInner.near())
+        assertFalse("not leftBehind at 201 px from a 736 px page", spBelowTopInner.leftBehind())
+        assertTrue("visible inside inner scroller 5 screens down the outer page must stay far (${spFar.away()})", spFar.away() > 3000)
+        assertFalse("far nested scroller picture is not near", spFar.near())
+        assertTrue("far nested scroller picture is leftBehind", spFar.leftBehind())
+
+        // 2. No ScrollView at all: distance and near/leftBehind measure against the window as before.
+        val plain = LinearLayout(a.get()).apply { orientation = LinearLayout.VERTICAL }
+        val vOn = View(a.get())
+        val vOff = View(a.get())
+        plain.addView(vOn, LinearLayout.LayoutParams(720, 200))
+        plain.addView(View(a.get()), LinearLayout.LayoutParams(720, 2000))
+        plain.addView(vOff, LinearLayout.LayoutParams(720, 200))
+        a.get().setContentView(plain)
+        plain.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 720, 800)
+        }
+        val spOn = SizedPicture(ctx, vOn, box = boxOf(vOn))
+        val spOff = SizedPicture(ctx, vOff, box = boxOf(vOff))
+        assertEquals(0, spOn.away())
+        assertTrue(spOn.near())
+        assertTrue("no ScrollView: off-window view stays far (${spOff.away()})", spOff.away() > 800)
+        assertFalse(spOff.near())
+        assertTrue(spOff.leftBehind())
     }
 
     private companion object {

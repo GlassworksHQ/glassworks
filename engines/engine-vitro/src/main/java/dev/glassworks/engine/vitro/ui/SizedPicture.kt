@@ -5,9 +5,10 @@
 package dev.glassworks.engine.vitro.ui
 
 import android.graphics.Bitmap
-import android.graphics.Rect
 import android.os.Handler
+import android.os.SystemClock
 import android.view.View
+import android.widget.ScrollView
 import kotlin.math.max
 import kotlin.math.min
 
@@ -91,6 +92,32 @@ internal class SizedPicture(
     /** Generation token for the active full-color reservation so an older callback can't clear a newer one. */
     private var reserving = 0
 
+    /** Non-zero while a [sharpen] load is in flight; prevents duplicate concurrent loads for one card. */
+    private var sharpening = 0
+    private var sharpenSeq = 0
+
+    /** Backoff after failed or no-larger [sharpen] attempts for [failedBox], reset on URL, box, or connection change. */
+    private var sharpenFails = 0
+    private var sharpenRetryAt = 0L
+    private var failedBox: PictureBox? = null
+    private var failedEpoch = -1L
+
+    private fun resetSharpenFails() {
+        sharpenFails = 0
+        sharpenRetryAt = 0L
+        failedBox = null
+        failedEpoch = -1L
+    }
+
+    private fun sharpenBlocked(at: PictureBox): Boolean {
+        if (sharpenFails == 0) return false
+        if (at != failedBox || ctx.session.picturesAgain.epoch != failedEpoch) {
+            resetSharpenFails()
+            return false
+        }
+        return sharpenFails >= MAX_SHARPEN_FAILS || SystemClock.uptimeMillis() < sharpenRetryAt
+    }
+
     /** Loads [url] and hands it to [done], as [VitroCardContext.loadImage] does with this view, and again, sharper, when that's due. */
     fun load(url: String, refused: () -> Unit = {}, done: (Bitmap?) -> Unit) {
         val ask = ++asked
@@ -106,6 +133,8 @@ internal class SizedPicture(
         shrinking = null
         dull = false
         pale = false
+        sharpening = 0
+        resetSharpenFails()
         pictures.drop(this)
         unlisten()
         view.addOnLayoutChangeListener(this)
@@ -125,6 +154,8 @@ internal class SizedPicture(
         first = null
         held = null
         shrinking = null
+        sharpening = 0
+        resetSharpenFails()
         SharpPictures.forget(this)
         unlisten()
         pictures.drop(this)
@@ -153,7 +184,7 @@ internal class SizedPicture(
         4L * estPx
     }
 
-    private fun fullKey(at: PictureBox?): String? = if (url != null && at != null) "$url|$public|$at" else null
+    private fun fullKey(at: PictureBox?): String? = if (at != null) smallKey()?.let { "$it|$at" } else null
 
     private fun canTakeFull(at: PictureBox): Boolean = fullBytes(at)?.let { pictures.canTakeFull(this, fullKey(at), it) } == true
 
@@ -313,9 +344,10 @@ internal class SizedPicture(
 
     /** Whether to read it sharp now: it's near, its box needs it, and it would stay. */
     fun due(): Boolean {
-        if (!near() || !wants()) return false
+        if (sharpening != 0 || !near() || !wants()) return false
         shrinking?.let { return pictures.fits(this, it.allocationByteCount.toLong(), it) }
         val at = box() ?: return false
+        if (sharpenBlocked(at)) return false
         svg?.let { ratio ->
             val (w, h) = at.drawn(ratio) ?: return false
             return max(w, h) <= VitroCardContext.MAX_IMAGE_DIM || pictures.fits(this, least.toLong() * w * h)
@@ -418,7 +450,7 @@ internal class SizedPicture(
             // Reclaim a shrinking SVG only if it still matches the box. Otherwise redraw after the copy lands.
             return if (shrinking != null) target == size else target != size && target != tried
         }
-        if (plan) {
+        if (plan && at.filterPng) {
             if (resizing) return false
             PlanPng.size(at, w, h)?.let { return shrinking == null && it != size && it != tried }
         }
@@ -442,7 +474,7 @@ internal class SizedPicture(
     fun sharpen() {
         val url = url ?: return
         val at = box() ?: return
-        if (!wants()) return
+        if (sharpening != 0 || !wants() || sharpenBlocked(at)) return
         shrinking?.let { bitmap ->
             if (hold(bitmap)) {
                 step++
@@ -462,10 +494,13 @@ internal class SizedPicture(
         val ask = asked
         val target = svg?.let(at::drawn) ?: planSize(at)
         tried = target
+        val req = ++sharpenSeq
+        sharpening = req
         ctx.loadImage(url, view, public = public, fullColor = full, box = at) { sharper ->
             if (ask != asked) return@loadImage
+            if (sharpening == req) sharpening = 0
             releaseFull(token)
-            if (plan && (resizing || at != box())) {
+            if (plan && (target != null || planSize(box()) != null) && (resizing || at != box())) {
                 if (sharper != null && !sharper.isRecycled && isBig(sharper, full)) {
                     SharpPictures.unused(sharper, view)
                 }
@@ -473,13 +508,17 @@ internal class SizedPicture(
                 if (!resizing && wants()) whenDue()
                 return@loadImage
             }
-            if (sharper != null) {
-                if (target != null || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888)) {
-                    got(ask, sharper, full)
-                }
-            } else if (!plan && target != null && tried === target) {
-                // Only this attempt failed. Wait for a scroll or layout, as for a small photo.
-                tried = null
+            if (sharper != null && (target != null || max(sharper.width, sharper.height) > shown || (pale && sharper.config == Bitmap.Config.ARGB_8888))) {
+                resetSharpenFails()
+                got(ask, sharper, full)
+            } else {
+                // Failed or no-larger sharpen attempt: allow one quick retry on the next scroll/layout, then back off
+                // (10 s, 20 s) and stop after MAX_SHARPEN_FAILS until the box, URL, or HA connection changes.
+                if (!plan && target != null && tried === target) tried = null
+                val fails = ++sharpenFails
+                failedBox = at
+                failedEpoch = ctx.session.picturesAgain.epoch
+                sharpenRetryAt = if (fails == 1) 0L else SystemClock.uptimeMillis() + (SHARPEN_BACKOFF_MS shl (fails - 2).coerceAtMost(3))
                 if (view.isAttachedToWindow && wants()) pictures.await(this)
             }
         }
@@ -488,19 +527,45 @@ internal class SizedPicture(
     /** A camera's still: it changes by itself and is read again and again, at the usual size, as the camera cards' own are. */
     private fun isCamera(url: String) = VitroCardContext.isLive(url) || "/api/camera_proxy" in url
 
-    /** How far off screen, px down or up, 0 for one that's on it; the farthest for one that isn't shown. */
+    /** Vertical distance of [top]..[bottom] outside [boundsTop]..[boundsBottom], 0 when overlapping. */
+    private fun outside(top: Int, bottom: Int, boundsTop: Int, boundsBottom: Int): Int =
+        max(0, max(top - boundsBottom, boundsTop - bottom) + 1)
+
+    /** Height of the page's scroller (outermost enclosing [ScrollView]), or the window when none encloses [view]. */
+    private fun pageHeight(): Int {
+        var outer = 0
+        var p = view.parent
+        while (p is View) {
+            if (p is ScrollView && p.height > 0) outer = p.height
+            p = p.parent
+        }
+        return if (outer > 0) outer else view.rootView.height
+    }
+
+    /** How far off screen, px down or up, 0 for one that's on it; largest distance across the window and every enclosing [ScrollView]. */
     fun away(): Int {
         if (!view.isAttachedToWindow || !view.isShown) return Int.MAX_VALUE
         val at = IntArray(2).also(view::getLocationInWindow)
-        val window = Rect(0, 0, view.rootView.width, view.rootView.height)
-        return max(0, max(at[1] - window.bottom, -(at[1] + view.height)) + 1)
+        val top = at[1]
+        val bottom = top + view.height
+        var dist = outside(top, bottom, 0, view.rootView.height)
+        val loc = IntArray(2)
+        var p = view.parent
+        while (p is View) {
+            if (p is ScrollView && p.height > 0) {
+                p.getLocationInWindow(loc)
+                dist = max(dist, outside(top, bottom, loc[1], loc[1] + p.height))
+            }
+            p = p.parent
+        }
+        return dist
     }
 
     /** Farther off screen than [near], by half a screen: one at the edge doesn't come and go. */
-    fun leftBehind(): Boolean = away() > view.rootView.height * 3 / 2
+    fun leftBehind(): Boolean = away() > pageHeight() * 3 / 2
 
     /** On screen, or within one screen of it. */
-    fun near(): Boolean = away() <= view.rootView.height + 1
+    fun near(): Boolean = away() <= pageHeight() + 1
 
     /** A card that left the page (its view rebuilt) counts for nothing there, and isn't kept for its picture. */
     override fun onViewDetachedFromWindow(v: View) = pictures.drop(this)
@@ -520,7 +585,7 @@ internal class SizedPicture(
     override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
         first?.let { first = null; it(); return }
         if (r - l == or - ol && b - t == ob - ot) return
-        if (plan) {
+        if (plan && box()?.filterPng == true) {
             resizing = true
             ctx.main.removeCallbacks(resized)
             ctx.main.postDelayed(resized, 150L)
@@ -528,6 +593,9 @@ internal class SizedPicture(
     }
 
     companion object {
+        private const val SHARPEN_BACKOFF_MS = 10_000L
+        private const val MAX_SHARPEN_FAILS = 4
+
         /** The copies in 16 bits by the picture they're of, so that cards with the same picture share one, and who waits for one. Main thread. */
         private val DIMMED = java.util.WeakHashMap<Bitmap, java.lang.ref.WeakReference<Bitmap>>()
         private val DIMMING = java.util.IdentityHashMap<Bitmap, MutableList<(Bitmap?) -> Boolean>>()

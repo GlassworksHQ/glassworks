@@ -41,6 +41,7 @@ import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.ui.BigPictures
 import dev.glassworks.engine.vitro.ui.ImageBody
+import dev.glassworks.engine.vitro.ui.ImageLoads
 import dev.glassworks.engine.vitro.ui.PictureBox
 import dev.glassworks.engine.vitro.ui.PictureColors
 import dev.glassworks.engine.vitro.ui.SharpPictures
@@ -1109,5 +1110,308 @@ class SharpCardsTest {
         assertEquals(1280, boxFlat.width)
         assertEquals(Bitmap.Config.ARGB_8888, boxFlat.config)
         assertTrue("box flat RGBA PNG canDim", PictureColors.canDim(boxFlat))
+    }
+
+    @Test
+    fun cardClippedAboveScrollViewportDoesNotStealBudgetFromVisibleCardWhenAnswersReorder() {
+        val started = System.nanoTime()
+        val pngs = List(16) { translucentPng(1024, 1024) }
+        val fetches12 = java.util.concurrent.atomic.AtomicInteger(0)
+        val sharpen12Entered = CountDownLatch(1)
+        val release12 = CountDownLatch(1)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = java.util.concurrent.Executors.newCachedThreadPool()
+            for (i in pngs.indices) {
+                createContext("/local/r$i.png") { ex ->
+                    if (i == 12 && fetches12.incrementAndGet() >= 2) {
+                        sharpen12Entered.countDown()
+                        release12.await(10, TimeUnit.SECONDS)
+                    }
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, pngs[i].size.toLong())
+                    ex.responseBody.use { it.write(pngs[i]) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val budget = 8L * 1024 * 1024
+        val ctx = makeCtx(srv.address.port, budget = budget)
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val hosts = List(16) { i ->
+            LinearLayout(activity).also { host ->
+                MarkdownRenderer(ctx).render(
+                    "![r$i](/local/r$i.png)",
+                    host,
+                    sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+                )
+                column.addView(host, LinearLayout.LayoutParams(700, 700))
+            }
+        }
+        // Top header bar above ScrollView (mirrors VitroView header + ScrollView): root height 860 guarantees card 11
+        // is 100% clipped above ScrollView while still inside rootView, card 12 fills ScrollView, and card 13 peeks at bottom.
+        val frame = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val header = View(activity)
+        val scroll = android.widget.ScrollView(activity).apply { addView(column) }
+        frame.addView(header, LinearLayout.LayoutParams(700, 40))
+        frame.addView(scroll, LinearLayout.LayoutParams(700, ViewGroup.LayoutParams.MATCH_PARENT))
+        activity.setContentView(frame)
+        frame.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(860, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 860)
+        }
+        val views = hosts.map { allViews(it).filterIsInstance<MdImageView>().single() }
+        val pictures = ctx.session.bigPictures(activity)
+        drainMain { views.all { it.shownBitmapForTests != null } && !pictures.releasing }
+        // Re-layout now that every MdImageView has its 1:1 intrinsic aspect ratio (700x700 instead of pre-load 700x150),
+        // so card 11 sits immediately above ScrollView (bottom == scrollTop) and card 12 fills the viewport.
+        frame.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(860, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 860)
+        }
+        drainMain { !pictures.releasing && ImageLoads.startedSince(started) == 0 }
+
+        // Scroll to card 12: card 11 is completely clipped above ScrollView (behind header), card 12 fills 0..700, card 13 peeks below.
+        scroll.scrollTo(0, 12 * 700)
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        val waitStart = System.currentTimeMillis() + 10_000
+        while (sharpen12Entered.count > 0 && System.currentTimeMillis() < waitStart) {
+            shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        try {
+            assertTrue("card 12 started sharpen", sharpen12Entered.await(5, TimeUnit.SECONDS))
+            // Trigger another scroll pass while card 12's sharpen is in flight to verify no duplicate sharpen fetch starts,
+            // and wait until clipped card 11 and any other triggered sharpen loads finish, leaving only card 12 in flight
+            // (a first boxed load holds 2 ImageLoads entries: ShapeFirst + fetchImage).
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+            val waitOthers = System.currentTimeMillis() + 5_000
+            while (((views[11].shownBitmapForTests?.width ?: 0) < 704 || ImageLoads.startedSince(started) > 2 || pictures.releasing) && System.currentTimeMillis() < waitOthers) {
+                shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+                Thread.sleep(5)
+            }
+            assertTrue(
+                "other sharpen loads finished while card 12 waited (w11=${views[11].shownBitmapForTests?.width} h11=${views[11].height} w13=${views[13].shownBitmapForTests?.width} own=${ImageLoads.startedSince(started)} rel=${pictures.releasing} used=${pictures.used} f12=${fetches12.get()} open=${ImageLoads.describe()})",
+                System.currentTimeMillis() < waitOthers,
+            )
+        } finally {
+            // Release card 12 now that every other sharpen load has already completed.
+            release12.countDown()
+        }
+        val wait12 = System.currentTimeMillis() + 10_000
+        while (((views[12].shownBitmapForTests?.width ?: 0) < 704 || pictures.releasing) && System.currentTimeMillis() < wait12) {
+            shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals(
+            "visible card 12 must sharpen to 704 (used=${pictures.used}, releasing=${pictures.releasing}, fetches12=${fetches12.get()})",
+            704,
+            views[12].shownBitmapForTests?.width,
+        )
+        assertEquals("in-flight sharpen must not launch duplicate fetches", 2, fetches12.get())
+        assertTrue("budget respected", pictures.used <= budget)
+    }
+
+    @Test
+    fun failedSharpenAttemptRequeuesCardForNextScroll() {
+        val started = System.nanoTime()
+        val png = translucentPng(1024, 1024)
+        val fetches = java.util.concurrent.atomic.AtomicInteger(0)
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/flaky.png") { ex ->
+                // First fetch (initial small 512) succeeds; second fetch (first sharpen attempt) fails 500; third succeeds.
+                if (fetches.incrementAndGet() == 2) {
+                    ex.sendResponseHeaders(500, -1)
+                    ex.close()
+                } else {
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, png.size.toLong())
+                    ex.responseBody.use { it.write(png) }
+                }
+            }
+            start()
+        }
+        server = srv
+        val ctx = makeCtx(srv.address.port, budget = 8L * 1024 * 1024)
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(View(activity), LinearLayout.LayoutParams(700, 4 * 700))
+        val host = LinearLayout(activity).also { h ->
+            MarkdownRenderer(ctx).render(
+                "![flaky](/local/flaky.png)",
+                h,
+                sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+            )
+            column.addView(h, LinearLayout.LayoutParams(700, 700))
+        }
+        val scroll = android.widget.ScrollView(activity).apply { addView(column) }
+        activity.setContentView(scroll)
+        scroll.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 800)
+        }
+        val view = allViews(host).filterIsInstance<MdImageView>().single()
+        drainMain { view.shownBitmapForTests != null }
+        // Let the post-load resize debounce settle before scrolling down.
+        shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS)
+        assertEquals(512, view.shownBitmapForTests?.width)
+
+        // Scroll to the card: first sharpen hits 500 and must stay queued in BigPictures.waiting.
+        scroll.scrollTo(0, 4 * 700)
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        val failEnd = System.currentTimeMillis() + 5_000
+        while ((fetches.get() < 2 || ImageLoads.startedSince(started) > 0) && System.currentTimeMillis() < failEnd) {
+            shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("failed sharpen left small copy on screen", 512, view.shownBitmapForTests?.width)
+
+        // Next scroll retries and sharpens to 704 instead of staying permanently soft.
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll.viewTreeObserver, "dispatchOnScrollChanged")
+        val okEnd = System.currentTimeMillis() + 10_000
+        while ((view.shownBitmapForTests?.width ?: 0) < 704 && System.currentTimeMillis() < okEnd) {
+            shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("card sharpens on next scroll after transient sharpen failure", 704, view.shownBitmapForTests?.width)
+        assertEquals(3, fetches.get())
+    }
+
+    @Test
+    fun persistentSharpenFailureAndSameSizeFallbackBackOffAndStopOverSixtySeconds() {
+        val started = System.nanoTime()
+        val png = translucentPng(1024, 1024)
+        val png512 = translucentPng(512, 512)
+        val failFetches = java.util.concurrent.atomic.AtomicInteger(0)
+        val sameFetches = java.util.concurrent.atomic.AtomicInteger(0)
+        var failSharpen = true
+        val srv = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            createContext("/local/always-fail.png") { ex ->
+                val n = failFetches.incrementAndGet()
+                if (n == 1 || !failSharpen) {
+                    ex.responseHeaders.add("Content-Type", "image/png")
+                    ex.sendResponseHeaders(200, png.size.toLong())
+                    ex.responseBody.use { it.write(png) }
+                } else {
+                    ex.sendResponseHeaders(500, -1)
+                    ex.close()
+                }
+            }
+            createContext("/local/same-size.png") { ex ->
+                val body = if (sameFetches.incrementAndGet() == 1) png else png512
+                ex.responseHeaders.add("Content-Type", "image/png")
+                ex.sendResponseHeaders(200, body.size.toLong())
+                ex.responseBody.use { it.write(body) }
+            }
+            start()
+        }
+        server = srv
+        var connEpoch = 0L
+        val store = EntityStore()
+        val session = VitroSession(
+            haBase = "http://127.0.0.1:${srv.address.port}",
+            store = store,
+            accessToken = { "tok" },
+            callService = { _, _, _, _ -> },
+            callWs = { _, done -> done(false, null, null) },
+            navigate = {},
+            openMoreInfo = {},
+            fetchHistory = { _, _, done -> done(emptyMap()) },
+            subscribeTemplate = { _, _ -> {} },
+            haConnectionEpoch = { connEpoch },
+        ).apply {
+            big = BigPictures(8L * 1024 * 1024)
+        }
+        val ctx = testContext(activity, store, session = session)
+
+        // 1. Always-failing sharpen (HTTP 500): over 60 s of global layouts (every 500 ms), backs off and stops after ~3 retries.
+        val col1 = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col1.addView(View(activity), LinearLayout.LayoutParams(700, 4 * 700))
+        val host1 = LinearLayout(activity).also { h ->
+            MarkdownRenderer(ctx).render(
+                "![fail](/local/always-fail.png)",
+                h,
+                sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+            )
+            col1.addView(h, LinearLayout.LayoutParams(700, 700))
+        }
+        val scroll1 = android.widget.ScrollView(activity).apply { addView(col1) }
+        activity.setContentView(scroll1)
+        scroll1.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 800)
+        }
+        val view1 = allViews(host1).filterIsInstance<MdImageView>().single()
+        drainMain { view1.shownBitmapForTests != null && ImageLoads.startedSince(started) == 0 }
+        assertEquals(1, failFetches.get())
+
+        scroll1.scrollTo(0, 4 * 700)
+        repeat(120) {
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll1.viewTreeObserver, "dispatchOnGlobalLayout")
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+            val wait = System.currentTimeMillis() + 2_000
+            while (ImageLoads.startedSince(started) > 0 && System.currentTimeMillis() < wait) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(2)
+            }
+        }
+        val failAfter60s = failFetches.get()
+        assertTrue("always-failing sharpen must back off and stop within 5 fetches over 60 s (got $failAfter60s)", failAfter60s in 2..5)
+        // Further layouts after stopping trigger zero additional fetches until connection/box/URL changes.
+        repeat(20) {
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll1.viewTreeObserver, "dispatchOnGlobalLayout")
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        }
+        assertEquals("stopped after max retries while layouts continue", failAfter60s, failFetches.get())
+        // Connection change resets the stop and sharpens once the server recovers.
+        failSharpen = false
+        connEpoch++
+        ReflectionHelpers.callInstanceMethod<Unit>(scroll1.viewTreeObserver, "dispatchOnGlobalLayout")
+        val recEnd = System.currentTimeMillis() + 5_000
+        while ((view1.shownBitmapForTests?.width ?: 0) < 704 && System.currentTimeMillis() < recEnd) {
+            shadowOf(Looper.getMainLooper()).idleFor(20, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
+        }
+        assertEquals("connection change clears sharpen stop and sharpens to 704", 704, view1.shownBitmapForTests?.width)
+
+        // 2. Always-same-size answer (server caps response at 512x512 when card wants 704): backs off and stops over 60 s.
+        val col2 = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        col2.addView(View(activity), LinearLayout.LayoutParams(700, 4 * 700))
+        val host2 = LinearLayout(activity).also { h ->
+            MarkdownRenderer(ctx).render(
+                "![same](/local/same-size.png)",
+                h,
+                sheet = MdSheet.parse("ha-markdown-element img { display: block; width: 100% }"),
+            )
+            col2.addView(h, LinearLayout.LayoutParams(700, 700))
+        }
+        val scroll2 = android.widget.ScrollView(activity).apply { addView(col2) }
+        activity.setContentView(scroll2)
+        scroll2.rootView.run {
+            measure(View.MeasureSpec.makeMeasureSpec(700, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(800, View.MeasureSpec.EXACTLY))
+            layout(0, 0, 700, 800)
+        }
+        val view2 = allViews(host2).filterIsInstance<MdImageView>().single()
+        drainMain { view2.shownBitmapForTests != null && ImageLoads.startedSince(started) == 0 }
+        assertEquals(1, sameFetches.get())
+
+        scroll2.scrollTo(0, 4 * 700)
+        repeat(120) {
+            VitroImageCache.clear()
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll2.viewTreeObserver, "dispatchOnGlobalLayout")
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+            val wait = System.currentTimeMillis() + 2_000
+            while (ImageLoads.startedSince(started) > 0 && System.currentTimeMillis() < wait) {
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(2)
+            }
+        }
+        val sameAfter60s = sameFetches.get()
+        assertTrue("always-same-size sharpen must back off and stop within 5 fetches over 60 s (got $sameAfter60s)", sameAfter60s in 2..5)
+        repeat(20) {
+            VitroImageCache.clear()
+            ReflectionHelpers.callInstanceMethod<Unit>(scroll2.viewTreeObserver, "dispatchOnGlobalLayout")
+            shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+        }
+        assertEquals("same-size sharpen stays stopped while layouts continue", sameAfter60s, sameFetches.get())
     }
 }
