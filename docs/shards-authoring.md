@@ -363,7 +363,7 @@ On the main thread, use `context.overlays.showText(title, message, OverlayOption
 short message. For a custom view, such as live video with Answer and Hang up buttons, use the same host.
 
 Ordinary views and every `showText` message appear at the top right, 16 dp from the edges. The card is
-380 dp wide with 344 dp for your view, or narrower if the screen needs it. On panels up to 520 dp in
+360 dp wide with 324 dp for your view, or narrower if the screen needs it. On panels up to 520 dp in
 both directions, it leaves 12 dp on each side and 14 dp of padding inside (428 dp for your view on a
 480 dp square). Use `MATCH_PARENT` width and let text wrap. Core sizes default theme titles and body
 text to 18 and 14 sp on cards and keeps your custom sizes. Tall content scrolls. A wider fixed-width

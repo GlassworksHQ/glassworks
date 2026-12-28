@@ -142,7 +142,7 @@ internal class ShardCard(
         val margin = g.px(if (square) 12f else 16f)
         val side = g.px(if (square) 14f else 18f)
         val gap = g.px(8f)
-        val width = minOf(w - 2 * margin, if (square) w else g.px(380f)).coerceAtLeast(1)
+        val width = minOf(w - 2 * margin, if (square) w else g.px(360f)).coerceAtLeast(1)
         glass.cornerRadius = g.px(if (square) 18f else 22f).toFloat()
         val hasCross = cross.visibility == VISIBLE
         setPadding(side, g.px(if (hasCross) 3f else 14f), side, g.px(if (square) 12f else 16f))

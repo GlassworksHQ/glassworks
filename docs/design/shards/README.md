@@ -171,7 +171,7 @@ An urgent custom view takes the whole screen in the home’s colors. Core center
 to 520 dp wide unless its height is `MATCH_PARENT`, which gives it the full space inside the margins and
 header. A determinate `ProgressBar` with ID `android.R.id.progress` can [set the light’s level](../../shards-authoring.md#show-an-overlay).
 Ordinary overlays and all `showText` messages sit at the top right with 16 dp margins. Cards are at most
-380 dp wide (344 dp of content). On screens up to 520 dp in both directions they span the width minus
+360 dp wide (324 dp of content). On screens up to 520 dp in both directions they span the width minus
 12 dp per side, with 14 dp of inner padding. They avoid timers and live activities and fit below the
 notification column, to its left, or behind it until it clears. Tall content scrolls vertically. Fixed-width Android
 children that exceed the available width can scroll sideways. Shards handle overflow inside Compose.

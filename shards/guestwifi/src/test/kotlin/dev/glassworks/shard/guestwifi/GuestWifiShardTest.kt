@@ -61,12 +61,12 @@ class GuestWifiShardTest {
     @Test fun `a phone reads the network off the card, on a wide panel and a narrow one`() = panel.runShard(GuestWifiShard()) { shard ->
         panel.prefs.values += mapOf("network" to "Café \"Guests\"; 2,4", "hidden" to true)
         panel.secrets.values["password"] = "a\\b:c;d,e\"f"
-        for (width in listOf(280, 344, 520)) {
+        for (width in listOf(280, 324, 520)) {
             val card = show(shard)!! as ViewGroup
             val wifi = scan(card, width)
             val code = card.getChildAt(0)
             assertTrue(code.width in 96..152)
-            if (width == 344) {
+            if (width == 324) {
                 assertEquals(152, code.width)
                 assertTrue(card.getChildAt(1).left > code.right)
             }

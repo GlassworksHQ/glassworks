@@ -140,7 +140,7 @@ class StudioTest {
     }
 
     @Test fun `card previews use the panel content width at the top right`() {
-        for ((width, height, expected) in listOf(Triple(1440, 720, 344), Triple(480, 480, 428), Triple(360, 640, 292))) {
+        for ((width, height, expected) in listOf(Triple(1440, 720, 324), Triple(480, 480, 428), Triple(360, 640, 292))) {
             val screen = StudioScreen(PanelShape("panel", "Panel", width, height, 160), "Hello") {}
             val view = android.widget.TextView(screen.context).apply { text = "Hello" }
             val handle = screen.overlays.show(view, dev.glassworks.shard.OverlayOptions(5000))

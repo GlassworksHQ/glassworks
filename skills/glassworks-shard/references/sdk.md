@@ -663,7 +663,7 @@ Call on the main thread. Supply your own view, or let the panel draw text. The p
 the shard name, close control and timing. A new overlay replaces this shard's previous one. A refusal
 (rate limit or no screen) returns a dismissed handle.
 Ordinary views and all text messages sit at the top right, clear of timers, live activities and
-notifications when space allows. Allow 344 dp of content in a 380 dp card, less on narrow screens.
+notifications when space allows. Allow 324 dp of content in a 360 dp card, less on narrow screens.
 Up to 520 dp in both dimensions the card fills the width with 12 dp margins and 14 dp inner padding.
 Prefer a flexible width and wrapping text. Tall content scrolls. A wider fixed-width child
 in the Android view hierarchy makes the card scroll sideways. Handle overflow inside Compose

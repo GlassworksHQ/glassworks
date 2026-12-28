@@ -97,9 +97,9 @@ class ShardOverlaysTest {
         val view = View(app).apply { minimumHeight = 600 }
         val handle = host.show(view, OverlayOptions(5000))
         val card = place()
-        assertEquals(1044, card.left)
+        assertEquals(1064, card.left)
         manager.keepClear(RectF(1064f, 16f, 1424f, 210f), null, null)
-        assertEquals(676, place().left)
+        assertEquals(696, place().left)
         manager.keepClear(RectF(12f, 12f, 468f, 210f), null, null)
         assertEquals(View.INVISIBLE, place(480, 480).visibility)
         manager.keepClear(null, RectF(170f, 12f, 310f, 58f), RectF(110f, 66f, 370f, 112f))

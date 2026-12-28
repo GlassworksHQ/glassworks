@@ -188,7 +188,7 @@ internal class StudioScreen(val shape: PanelShape, private val shardName: String
         private val down = ScrollView(activity).apply { addView(across, -1, -2) }
         private val frame = object : FrameLayout(activity) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {
-                val w = (shape.width - 2 * margin).coerceIn(1, if (square) shape.width else px(380f))
+                val w = (shape.width - 2 * margin).coerceIn(1, if (square) shape.width else px(360f))
                 val h = (shape.height - 2 * margin).coerceAtLeast(1)
                 super.onMeasure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
             }
