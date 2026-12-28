@@ -6,7 +6,10 @@ package dev.glassworks.engine.vitro.cards
 
 import android.graphics.Color
 import android.graphics.Rect
+import android.text.SpannableString
+import android.text.Spanned
 import android.text.TextUtils
+import android.text.style.LineHeightSpan
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -302,10 +305,19 @@ internal class MoreInfoLogbookView(
         val value = valueText(e)
         val primary = cssText(ctx, 14f, theme.primaryTextColor).apply {
             // overflow-wrap: anywhere; a long value wraps (the row grows past its 40 px).
-            text = value
             (this as? GeckoCutText)?.pageParagraph = true
+            // The row centers a 1.6em line box, but a single text run occupies only the font bounds.
+            // Keep its leading outside the run so it doesn't cross the sheet edge before the text does.
+            val line = 1.6f * textSize
+            minHeight = Math.round(line)
+            gravity = Gravity.CENTER_VERTICAL
+            val above = CssLineBoxSpan.geckoAbove(-paint.ascent(), paint.descent(), textSize, line)
+            val lines = CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, baselineAbove = above)
+            val wrapped = LineHeightSpan { text, start, end, spanTop, top, metrics ->
+                if (start != 0 || end != text.length) lines.chooseHeight(text, start, end, spanTop, top, metrics)
+            }
+            text = SpannableString(value).apply { setSpan(wrapped, 0, length, Spanned.SPAN_INCLUSIVE_INCLUSIVE) }
         }
-        lineBox(ctx, primary, 14f, 1.6f, gecko = true)
         val line = object : MirrorLinearLayout(ctx.context) {
             override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
                 super.onLayout(changed, l, t, r, b)
