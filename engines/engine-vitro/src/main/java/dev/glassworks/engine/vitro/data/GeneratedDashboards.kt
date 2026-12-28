@@ -114,9 +114,9 @@ internal class GeneratedDashboards(
      */
     @Volatile private var titlesLoaded = false
 
-    /** Last delivered Home/strategy JSON for this [start], and the strategy panel currently drawn across reconnects. */
+    /** The Home panel's dashboard this [start] delivered last, as JSON text: the same one again isn't delivered. */
     private var delivered: String? = null
-    private var shownPanel: String? = null
+    private val shownPanel = ShownStrategyPanel()
     private var energy: HomeEnergy? = null
 
     // The deadline and the socket can finish Home on different threads. The first one drains
@@ -172,7 +172,8 @@ internal class GeneratedDashboards(
 
     /** The confirmed user or role changed: drop cached area, registry and security copies from the previous user. */
     fun userChanged() = lock.locked {
-        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; shownPanel = null; homeRead = null
+        lastAreas = null; registries = null; securitySeen = UNREAD; securityValue = null; delivered = null; homeRead = null
+        shownPanel.clear()
     }
 
     /** The connection dropped: transport cleared its subscriptions, so followed alert states are no longer live. */
@@ -200,9 +201,6 @@ internal class GeneratedDashboards(
      * generation read: [configChanged] with the same is none.
      */
     private var homeRead: Any? = null
-
-    /** Wait for this connection's panel list and, on Energy, its config. The answer calls [configChanged]. */
-    private var awaitingPanels = false
 
     private fun readNow(config: JSONObject, panelsNow: Map<String, String>?) =
         listOf(canonical(config), panelsNow, HaText.version, SENSOR_NAMES.map { HaDisplay.deviceClassName("sensor", it) })
@@ -327,8 +325,7 @@ internal class GeneratedDashboards(
         // Before the first read, nothing was generated yet: the generation on its way reads them as they are. Unless
         // it waited for the panels: their answer runs it, the same panels or not.
         val run = lock.locked {
-            val waited = awaitingPanels && inputsKnown(livePath)
-            if (waited) awaitingPanels = false
+            val waited = shownPanel.takeWait(livePath, panelsKnown(), core.answer != null)
             // Starting and recovery need no overview inputs. Don't queue them behind an unfinished read.
             if (livePath == HomeDashboardStrategy.PANEL && HomeOverviewRead.statusOnly(config) && (running || now != homeRead)) {
                 energy?.cancel()
@@ -365,7 +362,8 @@ internal class GeneratedDashboards(
             energy = null
             running = false
             again = false
-            delivered = null; if (StrategyPanels.of(raw, urlPath) != shownPanel) shownPanel = null
+            delivered = null
+            shownPanel.starting(StrategyPanels.of(raw, urlPath))
             dropped = false
             old = unwatch.also { unwatch = null }
             val e = epoch
@@ -375,7 +373,6 @@ internal class GeneratedDashboards(
             securitySeen = UNREAD
             securityValue = null
             homeRead = null
-            awaitingPanels = false
             generatedPaths += urlPath
             // Home and its summary panels also follow Home Assistant's config and panels (its start:
             // [configChanged]); the Home panel its `security` system data too.
@@ -405,7 +402,9 @@ internal class GeneratedDashboards(
             energy = null
             running = false
             again = false
-            livePath = null; liveRun = null; shownPanel = null
+            livePath = null
+            liveRun = null
+            shownPanel.stop()
             unwatch.also { unwatch = null }
         }
         handle?.invoke()
@@ -445,14 +444,17 @@ internal class GeneratedDashboards(
                 again.also { again = false }
             }
             when {
-                error != null -> { lock.locked { if (epoch == mine && panel != null) shownPanel = null }; if (stillShown()) fail(error) }
+                error != null -> {
+                    lock.locked { if (epoch == mine) shownPanel.failed(panel) }
+                    if (stillShown()) fail(error)
+                }
                 config != null && !same && !stillShown() -> lock.locked { if (epoch == mine) dropped = true }
                 config != null && !same -> {
                     // Only a dashboard that went out counts as delivered: one the page didn't take doesn't hold the next back.
                     if (home) lock.locked {
                         if (epoch != mine || read?.active == false) return
                         delivered = text
-                        if (panel != null) shownPanel = panel
+                        shownPanel.delivered(panel)
                     }
                     if (read != null) beforeHomeDelivery?.invoke()
                     val parsed = LovelaceParser.parseDashboard(config, text)
@@ -629,22 +631,18 @@ internal class GeneratedDashboards(
             COMPONENT_NAME.matchEntire(key)?.let { m -> HaDisplay.deviceClassName(m.groupValues[1], m.groupValues[2]) }.orEmpty()
         }
 
-    private fun inputsKnown(panel: String?) = panelsKnown() && (panel != EnergyPanel.PANEL || core.answer != null)
-
     private fun panelListed(panel: String, mine: Int, panelsNow: Map<String, String>?, done: (JSONObject?, String?) -> Unit): Boolean {
         // The check and the wait are one step under [lock], which [configChanged] decides under too: the panels' answer,
         // set before its [configChanged], either is seen here or sees the wait there, never between.
         val known = lock.locked {
-            inputsKnown(panel).also { known -> if (!known) { betweenPanelsCheck?.invoke(); if (epoch == mine) awaitingPanels = true } }
+            shownPanel.checkKnown(panel, panelsKnown(), core.answer != null, epoch == mine, betweenPanelsCheck)
         }
         if (!known) {
             done(null, null)
             return false
         }
         if (StrategyPanels.unlisted(panel, panelsNow)) {
-            val starting = core.answer?.optString("state", "RUNNING")?.let { it != "RUNNING" } ?: false
-            val onScreen = lock.locked { (shownPanel == panel && (starting || core.answer == null)).also { if (it && epoch == mine) awaitingPanels = true } }
-            done(null, when { onScreen -> null; starting -> "starting"; else -> HaDashboardClient.CONFIG_NOT_FOUND })
+            done(null, lock.locked { shownPanel.unlistedError(panel, core.answer, epoch == mine) })
             return false
         }
         return true
