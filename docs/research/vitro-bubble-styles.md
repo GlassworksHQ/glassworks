@@ -23,31 +23,54 @@ None of the properties below is `!important` in Bubble's rules.
 
 | Selector | Element | On |
 |---|---|---|
-| `ha-card`, `:host` | the card, and the element around it | both |
-| `.bubble-button-card-container` | the main container, also `.bubble-container` (added "for backward compatibility", `cards/button/create.js`) | buttons |
-| `.bubble-button-background` | the layer over it, also `.bubble-background` | buttons |
-| `.bubble-icon-container` | the icon's circle | buttons |
-| `.bubble-icon` | the `ha-icon`, also `.bubble-main-icon` on a button | both |
-| `.bubble-name` | the name | both |
-| `.bubble-state` | the state line | buttons |
+| `ha-card`, `:host` | the card, and the element around it (`ha-card` is detached on pop-ups) | buttons, separators, media players (`:host` on pop-ups too) |
+| `.bubble-button-card-container` | the main container | buttons, pop-up headers |
+| `.bubble-container` | the main container (same element as `.bubble-button-card-container` on buttons) | buttons, separators, media players, pop-up headers |
+| `.bubble-button-background` | the layer over it, also `.bubble-background` | buttons, pop-up headers |
+| `.bubble-icon-container` | the icon's circle | buttons, media players, pop-up headers |
+| `.bubble-icon` | the `ha-icon`, also `.bubble-main-icon` on a button | all |
+| `.bubble-name` | the name | all |
+| `.bubble-state` | the state line | buttons, pop-up headers |
 | `.bubble-line` | the line | separators |
+| `.bubble-range-fill` | the slider fill bar (`components/slider/styles.css`) | slider buttons, media-player volume sliders |
+| `.bubble-sub-button`, `.bubble-sub-button-1`…`-N` | sub-buttons (`components/sub-button/changes.js` 1-based numbering) | all with `sub_button` |
+| `.bubble-pop-up` | the pop-up shell (`cards/pop-up/create.js`, `styles.css`) | pop-ups |
+| `.bubble-pop-up-background` | the absolute fill layer inside the shell (`z-index: 0`) | pop-ups |
+| `.bubble-pop-up-container` | the scrollable content container | pop-ups |
+| `.bubble-close-button`, `.bubble-close-icon` | the header close button and its `span.bubble-header-action-icon` | pop-ups with header + close button |
+| `.bubble-backdrop` | the scrim (in its own shadow root `backdropHostElement`) | pop-ups without `hide_backdrop` |
 
 ## What wins without `!important`
+
+On a **pop-up**, `confineCssToPopupChrome` (`tools/style-processor.js:177`) appends `:not(.bubble-cards-grid-container, .bubble-cards-grid-container *)` to every selector except `:host` / `:root`. That adds `(0,1,0)` specificity, raising every 1-class selector in a pop-up's `styles` to `(0,2,0)` after Bubble's stylesheets.
 
 | Property | Bubble's own | The card's wins without `!important` |
 |---|---|---|
 | `.bubble-icon` `color` | inline, on every update (`changeIcon`; `inherit` while off) | on a separator only |
-| `.bubble-icon` `opacity` | `.is-off .bubble-main-icon` 0.6, `.is-on .bubble-main-icon` 1 | on a separator, or where the card has neither class (no state, a degree unit) |
+| `.bubble-icon` `opacity` | `.is-off .bubble-main-icon` 0.6, `.is-on .bubble-main-icon` 1 `(0,2,0)` | on a separator, where the card has neither class, or on a pop-up header (confined to `(0,2,0)`) |
 | `.bubble-icon` `--mdc-icon-size` | `.large .bubble-icon-container` sets 24 px on its parent | yes: a value on the element itself beats an inherited one |
 | `.bubble-name`, `.bubble-state` text | `.bubble-name`, `.bubble-state`, `.state-without-name` | yes |
 | `.bubble-line` all | `.bubble-line` | yes |
-| `.bubble-button-card-container` `background` | `.bubble-container` | yes |
-| `.bubble-button-card-container` `border`, `box-shadow` | `.bubble-container` | yes |
-| `.bubble-button-card-container` `border-radius` | `.bubble-container`, and `.large .bubble-container` | in the `normal` layout only |
+| `.bubble-button-card-container`, `.bubble-container` `background`, `border`, `box-shadow` | `.bubble-container` `(0,1,0)` | yes |
+| `.bubble-button-card-container`, `.bubble-container` `border-radius` | `.bubble-container` `(0,1,0)`, and `.large .bubble-container` `(0,2,0)` | in `normal` layout, or on a pop-up header (confined to `(0,2,0)`) |
 | `.bubble-icon-container` `background`, `border-radius`, `opacity` | `.bubble-icon-container` | yes |
 | `.bubble-button-background` `background` | `.bubble-background` | yes |
 | `.bubble-button-background` `opacity` | inline (`applyColorChange`: 1, .7 or .5) on a switch, slider or state button, nothing on a `name` one | on a `name` button only |
-| `ha-card` `--bubble-*` | nothing on the card but `--bubble-button-background-color`, inline | yes |
+| `.bubble-range-fill` `background` | `.slider-use-light-color` / `.slider-use-accent-color` `!important` while on; `.is-light .bubble-range-fill` `(0,2,0)` on lights; `.is-color-slider .bubble-range-fill` `(0,2,0) !important` on hue/saturation/white_temp | only when off on a non-light slider (color sliders never accept 1-class overrides) |
+| `.bubble-range-fill` `opacity` | `.slider-use-accent-color` `(0,1,0)`; `.is-light .bubble-range-fill` `(0,2,0)`; `.is-color-slider .bubble-range-fill` `(0,2,0) !important` | on non-light sliders (color sliders never) |
+| `.bubble-range-fill` `border-radius` | none | yes |
+| `.bubble-sub-button` / `-N` `background` | `.background-on` / `.background-off` `(0,1,0)`; `.bubble-sub-button.is-select.background-on` `(0,3,0)` | everywhere except an active menu (`is-select` + on) |
+| `.bubble-sub-button` / `-N` `color`, `opacity`, `border`, `border-radius`, text | `.bubble-sub-button`, `.bright-background`, `.dark-background` `(0,1,0)` | yes |
+| `.bubble-pop-up` `background`, `border`, `border-radius`, `box-shadow`, `opacity` | `.bubble-pop-up` `(0,1,0)`, `.is-popup-opened` `(0,1,0)` | yes (confined to `(0,2,0)`); `.bubble-pop-up-background` paints over `.bubble-pop-up` |
+| `.bubble-pop-up` `--bubble-pop-up-background-color` | inline on `.bubble-pop-up` (`create.js:356`) | never on `:host`; only with `!important` on `.bubble-pop-up`; without `!important` on `.bubble-pop-up-background` |
+| `.bubble-pop-up-background` all | `.bubble-pop-up-background` `(0,1,0)` | yes |
+| `.bubble-pop-up-container` `background`, `gap`, `opacity`, `--bubble-pop-up-gap` | `.bubble-pop-up-container` `(0,1,0)` | yes (`gap` spaces legacy stack cards; `--bubble-pop-up-gap` sets standalone top reserve) |
+| `.bubble-close-button` `background`, `border`, `border-radius`, `opacity`, `box-shadow` | `.bubble-header-action-button` `(0,1,0)` | yes (`.bubble-close-button { color }` doesn't reach `.bubble-header-action-icon`, which sets its own `color`) |
+| `.bubble-close-icon` `color`, `opacity` | `.bubble-header-action-icon` `(0,1,0)` | yes |
+| `.bubble-backdrop` `background`, `opacity` | `.bubble-backdrop` `(0,1,0)`, `.bubble-backdrop.is-visible` `(0,2,0)` | yes: `handleCustomStyles` confines `.bubble-backdrop` to `(0,2,0)` after `backdrop.css` |
+| `:host` / `.bubble-backdrop` `--bubble-backdrop-background-color` | none inline (`.bubble-backdrop` lives in `backdropHostElement`'s shadow root) | yes on `:host` and `.bubble-backdrop`; `.bubble-pop-up` does not reach it |
+| `ha-card` `--bubble-*` | nothing on the card but `--bubble-button-background-color`, inline | yes (not on pop-ups, where `ha-card` is detached) |
+| `cursor` (any listed selector) | pointer / resize / default | no-op on touch panels |
 
 ## Between two rules of the card's own
 

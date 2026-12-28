@@ -747,9 +747,12 @@ class _Walk:
             return problem
         for selectors, declarations in rules:
             for selector in selectors:
-                if selector not in lists:
+                entry = None if selector == ".bubble-sub-button-*" else lists.get(selector)
+                if entry is None and re.fullmatch(r"\.bubble-sub-button-[1-9][0-9]{0,3}", selector):
+                    entry = lists.get(".bubble-sub-button-*")
+                if entry is None:
                     return _named("selector", selector)
-                properties = self.resolve(lists[selector])["keys"]
+                properties = self.resolve(entry)["keys"]
                 for name, given in declarations:
                     if name not in properties:
                         return _named("property", name)
@@ -3038,7 +3041,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         warnings.append(f"  WARN  {loc}: no type, so Vitro draws it as an entities card")
 
     trigger = f"  TIER 3 [HA FRONTEND]  {loc}: type='{ctype}': a Bubble Card pop-up that opens itself (`trigger`)"
-    if pop_ups_of(card):
+    pop_ups = pop_ups_of(card)
+    if pop_ups:
         if opens_itself(card):
             counts["tier3"] += 1
             triggers.append(trigger)
@@ -3048,6 +3052,8 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
         why = pop_up_reason(card)
         if why:
             warnings.append(f"  WARN  {loc}: the pop-up opens in Home Assistant's frontend: {why}")
+        elif any("var(" in str(p.get("styles") or "").lower() for p in pop_ups):
+            warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
         return
 
     # A type HA has no card for is its error card (VitroSupport.isUnknownBuiltIn): nothing else in its config is read.
@@ -3126,7 +3132,7 @@ def walk_card(card: dict, loc: str, counts: dict[str, int], triggers: list[str],
 
     if ctype == "entities":
         warnings += [f"  WARN  {loc}: {note}" for note in confirmation_notes(card)]
-    if ctype == "custom:bubble-card" and card.get("card_type") != "pop-up" and "var(" in str(card.get("styles") or "").lower():
+    if ctype == "custom:bubble-card" and "var(" in str(card.get("styles") or "").lower():
         warnings.append(f"  WARN  {loc}: {THEME_COLORS_NOTE}")
     # The engine expands a button-card's templates before it looks.
     if names_icon(expand_button_card(card, TEMPLATES) or card if ctype == "custom:button-card" else card):
