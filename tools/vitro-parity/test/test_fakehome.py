@@ -739,7 +739,7 @@ class Conditions(unittest.TestCase):
     class Conn(Conn):
         def __init__(self, hub):
             super().__init__()
-            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, [], {}, {}
+            self.hub, self.entity_subs, self.event_subs, self.webrtc = hub, {}, {}, {}
             hub.conns.add(self)
 
     def setUp(self):
@@ -766,10 +766,34 @@ class Conditions(unittest.TestCase):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
         self.assertEqual(self.conditions(), [(1, {"result": False})])
 
+    def test_transition_filters_additions_and_removals_for_each_subscription(self):
+        import fakeha
+        subscribe = fakeha.HANDLERS["subscribe_entities"]
+        subscribe(self.c, {"id": 3, "entity_ids": ["light.lamp", "switch.new"]})
+        subscribe(self.c, {"id": 4, "entity_ids": ["sensor.temp"]})
+        subscribe(self.c, {"id": 5})
+        subscribe(self.c, {"id": 6, "entity_ids": []})
+
+        def events():
+            sent = [(o["id"], list(o["event"].get("a", {})), o["event"].get("r", []))
+                    for o in self.c.out if o["type"] == "event"]
+            self.c.out.clear()
+            return sent
+
+        self.assertEqual(events(), [(3, ["light.lamp"], []), (4, ["sensor.temp"], []),
+                                    (5, ["light.lamp", "sensor.temp"], []), (6, ["light.lamp", "sensor.temp"], [])])
+        H.transition({"light.lamp": None, "switch.new": {"state": "on"}, "sensor.temp": {"state": "22"}}, self.hub)
+        self.assertEqual(events(), [(3, ["switch.new"], ["light.lamp"]), (4, ["sensor.temp"], []),
+                                    (5, ["switch.new", "sensor.temp"], ["light.lamp"]),
+                                    (6, ["switch.new", "sensor.temp"], ["light.lamp"])])
+        H.HANDLERS["unsubscribe_events"](self.c, {"id": 7, "subscription": 3})
+        H.transition({"switch.new": None}, self.hub)
+        self.assertEqual(events(), [(5, [], ["switch.new"]), (6, [], ["switch.new"])])
+
     def test_a_transition_that_flips_the_condition_sends_the_new_answer(self):
         self.subscribe(1, {"condition": "state", "entity_id": "light.lamp", "state": "on"})
         self.subscribe(2, {"condition": "numeric_state", "entity_id": "sensor.temp", "above": 20})
-        self.c.entity_subs.append(9)
+        self.c.entity_subs[9] = frozenset()
         H.transition({"light.lamp": {"state": "off"}, "sensor.temp": {"state": "unavailable"}}, self.hub)
         self.assertEqual(self.conditions(), [(1, {"result": True}), (2, {"result": True}),
                                              (1, {"result": False}), (2, {"result": False})])

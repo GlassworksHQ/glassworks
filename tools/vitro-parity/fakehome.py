@@ -221,7 +221,7 @@ def states():
 
 def transition(changes, hub):
     """A transition case's change (its `transition.states`): each entity id to its new state as a fixture writes
-    one, or None to remove it. Applied to the served states and pushed to every subscribe_entities subscriber as HA
+    one, or None to remove it. Applied to the served states and pushed to matching subscribe_entities subscribers as HA
     does: a changed or added entity in full (`a`), a removed one by id (`r`); then each open subscribe_condition is
     checked again and told when its answer changed."""
     import fakeha
@@ -240,17 +240,20 @@ def transition(changes, hub):
             added[eid] = fakeha.compressed(hub.states[eid])
         conns = list(hub.conns)
         after = {e: dict(s) for e, s in hub.states.items()}
-    event = {}
-    if added:
-        event["a"] = added
-    if removed:
-        event["r"] = removed
-    for c in conns:
-        for mid in list(c.entity_subs):
-            try:
-                c.event(mid, event)
-            except OSError:
-                pass
+        for c in conns:
+            for mid, wanted in c.entity_subs.items():
+                additions = fakeha.selected_entities(added, wanted)
+                removals = [eid for eid in removed if not wanted or eid in wanted]
+                event = {}
+                if additions:
+                    event["a"] = additions
+                if removals:
+                    event["r"] = removals
+                if event:
+                    try:
+                        c.event(mid, event)
+                    except OSError:
+                        pass
     # Core re-checks every subscribed condition on the change (handle_subscribe_condition), after the state event.
     recheck_conditions(conns, after)
     return {"added": sorted(added), "removed": removed}
