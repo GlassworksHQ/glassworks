@@ -339,7 +339,7 @@ internal fun VitroView.buildSectionsLayout(
     sidebarShown: () -> Boolean = { false },
     onColumns: (Int) -> Unit = {},
     extraSteps: List<Pair<Int, CardStep>> = emptyList(),
-    onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Int) -> Boolean) -> Unit)? = null,
+    onReflowReady: (((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean) -> Unit)? = null,
 ): HaGridLayout {
     val vars = ctx.theme.vars
     fun dim(name: String, def: Float) = ThemeResolver.parseDimensionDp(vars[name], def)
@@ -353,7 +353,7 @@ internal fun VitroView.buildSectionsLayout(
     val allSpan = view.sections.sumOf { it.columnSpan.toLong() }
     var cols = columnsFor(allSpan)
     val builtSpans = IntArray(view.sections.size) { i -> view.sections[i].columnSpan.coerceIn(1, cols) }
-    val grid = HaGridLayout(context, cols, px(colGap), px(rowGap), stretch = false).apply { dense = view.denseSections }
+    val grid = HaGridLayout(context, cols, colGap * dp, px(rowGap), stretch = false).apply { dense = view.denseSections }
     // Which cards wait for a chunk: only in a view build, which collects them ([BuildScheduler.pendingSteps]).
     val slices = if (scheduler.pendingSteps != null && scheduler.sliceSections) sectionSlices(view, ctx, { columnsFor(it.toLong()) }, rowGap) else null
     // The cards left for later, each with its band's planned top ([SectionSlices.queueAt]).
@@ -471,7 +471,7 @@ internal fun VitroView.buildSection(
     val rowHeight = dim("ha-section-grid-row-height", 56f)
     val columns = 12 * span
     // Its cards are drawn only near the viewport ([ViewportCull]).
-    val grid = HaGridLayout(context, columns, px(colGap), px(rowGap), stretch = true).apply { cullsChildren = true }
+    val grid = HaGridLayout(context, columns, colGap * dp, px(rowGap), stretch = true).apply { cullsChildren = true }
     if (drawBackground) section.background?.let { bg -> applySectionBackground(grid, bg, ctx) }
     // A card that throws past its own guards (CardSurface's, or the ContainedCard round every other card) still
     // becomes HA's error card in its slot: the grid is the last line.

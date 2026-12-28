@@ -369,7 +369,8 @@ internal object SpecialRows {
         // `.flex div`: cut at its own box, without a lone ellipsis, as GeckoView draws it ([CutNameText]). `.flex`
         // spaces the name and the button with `justify-content: space-between` and no margin, so the name's box
         // runs to the button's edge.
-        val name = text(ctx, 14f, ctx.theme.primaryTextColor, view = CutNameText(ctx.context).apply { pageParagraph = true })
+        val name = text(ctx, 14f, ctx.cardInk, view = CutNameText(ctx.context).apply { pageParagraph = true })
+        ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         // `action_name ? action_name : localize(…run)`: a truthy check, so a key left empty (JSON null) is "Run" too.
@@ -458,14 +459,16 @@ internal object SpecialRows {
         // 324 px by a fraction where Android's fit it, so HA shows "Bins go out tonig…" and Vitro the whole sentence
         // (s-row-text-icon-mdi-lamp), within the device gate's slack.
         val name = GeckoCutText(ctx.context)
-        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.strut = name
         val value = EndText(ctx)
-        text(ctx, 14f, ctx.theme.primaryTextColor, view = value).apply {
+        text(ctx, 14f, ctx.cardInk, view = value).apply {
             text = row.raw?.optString("text", "").orEmpty()
             gravity = Gravity.END
         }
+        ctx.onColors(value) { value.setTextColor(ctx.cardInk) }
         layout.addView(value, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         layout.halves = listOf(name, value)
         for (half in layout.halves) half.pageParagraph = true
@@ -517,10 +520,11 @@ internal object SpecialRows {
         row.icon?.let { icon.setIcon(it, ctx.theme.stateIconColor) }
         showIcon(ctx, layout, icon, row.icon != null, (14f * 1.6f * ctx.dp).roundToInt())
         val name = GeckoCutText(ctx.context).apply { pageParagraph = true }
-        text(ctx, 14f, ctx.theme.primaryTextColor, view = name).text = row.name
+        text(ctx, 14f, ctx.cardInk, view = name).text = row.name
+        ctx.onColors(name) { name.setTextColor(ctx.cardInk) }
         layout.addView(name, LinearLayout.LayoutParams(0, WRAP_CONTENT))
         layout.strut = name
-        val why = text(ctx, 14f, ctx.theme.primaryTextColor).apply {
+        val why = text(ctx, 14f, ctx.cardInk).apply {
             maxLines = Int.MAX_VALUE
             ellipsize = null
             gravity = if (rtlByHand(layout)) Gravity.RIGHT else Gravity.LEFT
@@ -531,6 +535,7 @@ internal object SpecialRows {
                 setSpan(CssLineBoxSpan(emptyList(), CssLineBoxSpan.Run(0, 0, above, line - above), cumulative = true, snapsBaselines = true), 0, length, android.text.Spanned.SPAN_INCLUSIVE_INCLUSIVE)
             }
         }
+        ctx.onColors(why) { why.setTextColor(ctx.cardInk) }
         layout.addView(why, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
         layout.end = why
         return layout

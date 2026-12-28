@@ -273,6 +273,8 @@ internal class HaWsTransport(
                     lastHeard = System.nanoTime()
                     handleIncoming(JSONObject(raw))
                 }
+            } catch (_: AccessDenied) {
+                return
             } catch (e: NoSignIn) {
                 if (!closed.get()) events.onAuthRequired()
                 return
@@ -616,10 +618,14 @@ internal class HaWsTransport(
         is HaToken.Withheld -> ""
         is HaToken.Transient -> throw IOException("No Home Assistant token for now: ${token.reason}")
         is HaToken.SignedOut -> throw NoSignIn(token.reason)
+        is HaToken.Denied -> throw AccessDenied(token.reason)
     }
 
     /** The panel has no sign-in for this Home Assistant ([HaToken.SignedOut]): the reader stops and hands off. */
     private class NoSignIn(reason: String) : Exception(reason)
+
+    /** Home Assistant returned 403 ([HaToken.Denied]): stop the reader without opening sign-in. */
+    private class AccessDenied(reason: String) : Exception(reason)
 
     companion object {
         /**

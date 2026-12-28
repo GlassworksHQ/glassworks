@@ -13,7 +13,6 @@
   "timers.done.length": "Temporizador de {length}",
   "timers.done.lengths": "Temporizadores de {lengths}",
   "timers.done.still_running": "Aún en marcha",
-  "timers.done.tap_to_dismiss": "Pulsa en cualquier lugar para cerrar",
   "timers.done.closes_by_itself": "Se cierra solo después de un minuto",
   "timers.running": "{name} {time}",
   "timers.running.paused": "{name} {time} pausado",
@@ -24,5 +23,6 @@
   "timers.board.paused": "Pausado",
   "timers.board.hide": "Ocultar",
   "timers.chip.hide": "Ocultar temporizadores",
-  "timers.chip.drag": "Arrastra para mover"
+  "timers.chip.drag": "Arrastra para mover",
+  "timers.done.stop": "Detener"
 }

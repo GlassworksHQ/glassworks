@@ -68,6 +68,7 @@ open class VitroParityHarnessTest {
         if (unknown.isNotEmpty() || badCases.isNotEmpty() || staleOpen.isNotEmpty()) fail("Vitro parity: " + (unknown + badCases + staleOpen).joinToString("; "))
         val frames = allFrames.filter { ParityFiles.onlyFrames == null || it.id in ParityFiles.onlyFrames!! }
         val outDir = shard?.let { File(ParityFiles.out, "shard-$it") } ?: ParityFiles.out
+        HostTextColor.stats.reset()
         val tz = TimeZone.getDefault()
         val locale = Locale.getDefault()
         val results = ArrayList<ParityResult>()
@@ -116,6 +117,7 @@ open class VitroParityHarnessTest {
         if (!ParityFiles.collect) ParityReportWriter.write(outDir, results, haVersion)
         println("Vitro parity: ${results.count { it.status == ParityStatus.MATCH }} match, " +
             "${results.count { it.status == ParityStatus.DRIFT }} known drift, ${results.count { it.status == ParityStatus.OPEN }} open (open.json), ${fatalResults(results, false).size} failing; report: ${File(outDir, "index.html")}")
+        println("Vitro host text color: ${HostTextColor.stats.summary()}")
         // A baseline update (and a collect run) accepts visual drift, never a case it couldn't measure.
         val fatal = fatalResults(results, acceptDrift = ParityFiles.collect || ParityFiles.updateBaseline)
             .map { r -> "${r.key} [${r.corpus}]: ${r.status.label}: ${(r.reasons + r.notes).joinToString("; ")}" }
@@ -252,19 +254,35 @@ internal object ParityHarnessCase {
             // A color one side lacks is judged where the structure matches: a card a row taller has its fills elsewhere.
             // On CI, clean matches never upload or display side-by-side PNGs (the device run judges how a card looks), so
             // the color is read alone. Any regression, drift, open bug, or local run still generates the full strip.
-            val quick = if (onCi && over.isEmpty() && known == null && !isOpen) colors.judge(case.id, ParityCompare.measureColor(case, frame, ref, render)) else null
-            val needVisual = quick == null || quick.wrong != null
+            val quickPair = if (onCi && over.isEmpty() && known == null && !isOpen) {
+                ParityCompare.measureColors(case, frame, ref, render, structural.textColorEntries)
+            } else null
+            val quick = quickPair?.let { colors.judge(case.id, it.first) }
+            val quickText = quickPair?.second
+            val needVisual = quick == null || quick.wrong != null || quickText != null
             var color = quick
+            var textColor = quickText
             val m: ParityMeasure
             val img: String?
             if (needVisual) {
-                val (pixel, side) = ParityCompare.measureVisual(case, frame, ref, render)
-                if (over.isEmpty()) color = colors.judge(case.id, pixel.stray)
-                m = structural.copy(pixel = pixel, strayColor = color?.failure)
+                val (pixel, side, tc) = ParityCompare.measureVisualWithTextColor(
+                    case, frame, ref, render, if (over.isEmpty()) structural.textColorEntries else emptyList(),
+                )
+                if (over.isEmpty()) {
+                    color = colors.judge(case.id, pixel.stray)
+                    textColor = tc
+                }
+                m = structural.copy(
+                    pixel = pixel,
+                    strayColor = color?.failure,
+                    textColor = textColor?.why,
+                    textColorDelta = textColor?.delta,
+                    textColorEntries = emptyList(),
+                )
                 img = "img/$label/${frame.id}/${case.id}.png"
                 writeStrip(File(outDir, img), pixel, side)
             } else {
-                m = structural
+                m = structural.copy(textColorEntries = emptyList())
                 img = null
             }
             open.judge("${frame.id}/${case.id}", over, known != null, m, case.threshold)?.let { (status, why) ->
@@ -277,8 +295,10 @@ internal object ParityHarnessCase {
                 return ParityResult(label, frame, case, status, m, why, notes, img)
             }
             when {
-                over.isEmpty() && color?.failure != null ->
-                    ParityResult(label, frame, case, ParityStatus.REGRESSION, m, listOf(color.failure, ColorCheck.HINT), notes, img)
+                over.isEmpty() && (color?.failure != null || textColor != null) -> {
+                    val colorReasons = listOfNotNull(color?.failure, textColor?.why) + ColorCheck.HINT
+                    ParityResult(label, frame, case, ParityStatus.REGRESSION, m, colorReasons, notes, img)
+                }
                 over.isEmpty() && color?.wrong != null ->
                     ParityResult(label, frame, case, ParityStatus.DRIFT, m, listOf(color.wrong), notes, img)
                 over.isEmpty() -> {

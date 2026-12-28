@@ -9,6 +9,7 @@ import android.widget.ScrollView
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.ViewConfig
 import dev.glassworks.engine.vitro.model.VisibilityCondition
+import dev.glassworks.engine.vitro.model.text
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,16 +27,16 @@ internal fun VitroView.attachSectionsReflow(
     ctx: VitroCardContext,
     initialViewportDp: Int,
     initialMaxColumns: Int,
-    initialColGapPx: Int,
-    reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Int) -> Boolean)?,
+    initialColGapPx: Float,
+    reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean)?,
 ) {
     val vars = ctx.theme.vars
     val initialViewportW = viewport.widthPx
     val initialViewportH = viewport.heightPx
-    fun colGapPxFor(widthDp: Int): Int {
+    fun colGapPxFor(widthDp: Int): Float {
         val raw = if (widthDp <= 600) vars["ha-view-sections-narrow-column-gap"] else vars["ha-view-sections-column-gap"]
         val def = if (widthDp <= 600) 8f else 32f
-        return px(ThemeResolver.parseDimensionDp(raw, def))
+        return ThemeResolver.parseDimensionDp(raw, def) * dp
     }
     var currentMaxColumns = initialMaxColumns
     var currentColGapPx = initialColGapPx
@@ -164,7 +165,7 @@ private fun conditionsViewColumnsStable(conditions: List<VisibilityCondition>, f
 
 private fun jsonViewColumnsStable(node: Any?, from: Int, to: Int): Boolean = when (node) {
     is JSONObject -> {
-        if (node.optString("condition") == "view_columns") {
+        if (node.text("condition") == "view_columns") {
             val parsed = VisibilityCondition.parse(node)
             if (parsed !is VisibilityCondition.ViewColumns) {
                 false

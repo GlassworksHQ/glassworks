@@ -951,6 +951,6 @@ class HacsParityWaveTest {
         assertEquals(1, tiers[CardTier.WEB_ISLAND])
         assertTrue(CardRouter.followsAllEntities(view))
         assertTrue("lock.a" in CardRouter.referencedEntities(view))
-        assertEquals(33, CardRouter.NATIVE_HACS_TYPES.size)
+        assertEquals(34, CardRouter.NATIVE_HACS_TYPES.size)
     }
 }
