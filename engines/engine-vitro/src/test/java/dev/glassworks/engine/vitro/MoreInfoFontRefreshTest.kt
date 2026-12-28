@@ -24,7 +24,6 @@ import dev.glassworks.engine.vitro.camera.CameraTalkPage
 import dev.glassworks.engine.vitro.cards.CameraTalkRow
 import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoDetails
-import dev.glassworks.engine.vitro.cards.MORE_INFO_FONT_REBUILD_BATCH_MS
 import dev.glassworks.engine.vitro.cards.MoreInfoDetailsView
 import dev.glassworks.engine.vitro.cards.MoreInfoHistoryView
 import dev.glassworks.engine.vitro.cards.MoreInfoSheet
@@ -84,6 +83,21 @@ class MoreInfoFontRefreshTest {
     }
 
     /** (a1) Typed text in More Info body fields (e.g. timer duration inputs) survives a font rebuild. */
+    @Test
+    fun clearingAllDurationFieldsIsAnEditToo() {
+        val store = EntityStore().apply { putLocal(EntityState("timer.oven", "idle", mapOf("duration" to "0:10:00"))) }
+        val sheet = MoreInfoSheet(testContext(activity, store = store)) {}
+        activity.setContentView(sheet)
+        sheet.show("timer.oven")
+        fun inputs() = all(sheet).filterIsInstance<EditText>()
+        inputs().last().requestFocus()
+        inputs().forEach { it.text.clear() }
+        sheet.rebuildForFonts()
+        flushBatch()
+        assertEquals(listOf("", "", ""), inputs().map { it.text.toString() })
+        assertTrue(inputs().last().isFocused)
+    }
+
     @Test
     fun typedInputInBodySurvivesFontRebuild() {
         val store = EntityStore().apply {
