@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://www.glassworks.dev/shards/mcp">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://www.glassworks.dev/brand/banner-shard-mcp-on-dark.svg">
+      <img alt="MCP Server, a Glassworks shard" src="https://www.glassworks.dev/brand/banner-shard-mcp-on-light.svg" width="640">
+    </picture>
+  </a>
+</p>
+
 <h1 align="center">MCP Server</h1>
 
 <p align="center">
