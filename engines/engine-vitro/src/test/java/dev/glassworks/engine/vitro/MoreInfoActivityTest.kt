@@ -65,9 +65,10 @@ class MoreInfoActivityTest {
 
     private fun context(
         store: EntityStore, admin: Boolean = false, components: List<String>? = null, fontScale: Float = 1f,
+        vars: Map<String, String> = emptyMap(),
     ) = VitroCardContext(
         context = activity, haBase = FakeHaServer.BASE, store = store,
-        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale),
+        theme = ThemeResolver.resolve(ThemeCatalog(), true).copy(fontScale = fontScale, vars = vars),
         resources = emptyList(), accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> },
         navigate = { navigated += it }, openMoreInfo = {}, fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} },
         haConfig = { if (components == null) JSONObject() else JSONObject().put("components", JSONArray(components)) },
@@ -122,6 +123,28 @@ class MoreInfoActivityTest {
     private fun MoreInfoSheet.activityView() = all(this).filterIsInstance<MoreInfoLogbookView>().single()
 
     // ---- Where it shows ----
+
+    @Test
+    fun activityUsesSeparateHeadingBodyAndTimeSizes() {
+        val vars = mapOf("ha-font-size-m" to "20px", "ha-font-size-xl" to "23px", "ha-font-size-s" to "13px")
+        val ctx = context(store(door()), fontScale = 20f / 14f, vars = vars)
+        val sheet = MoreInfoSheet(ctx) {}
+        activity.setContentView(sheet)
+        sheet.show(DOOR)
+        idle()
+        logbook().onEvent(message(row(DOOR, "on", 60.0)), true)
+        idle()
+        val view = sheet.activityView()
+        val labels = all(view).filterIsInstance<TextView>()
+        fun size(text: String) = labels.single { it.text.toString() == text }.textSize / ctx.dp
+        assertEquals(23f, size("Activity"), 0.01f)
+        assertEquals(20f, size("Show more"), 0.01f)
+        assertEquals(20f, size("Open"), 0.01f)
+        assertEquals(13f, size(LogbookCardView.timeText(now - 60_000)), 0.01f)
+        val date = labels.single { it is dev.glassworks.engine.vitro.ui.ExactHeight }
+        assertEquals(20f, date.textSize / ctx.dp, 0.01f)
+        assertEquals(48f * ctx.dp, (date as dev.glassworks.engine.vitro.ui.ExactHeight).exactHeightPx, 0.01f)
+    }
 
     @Test
     fun aBinarySensorsDefaultDialogHasTheActivitySectionAfterItsHistory() {

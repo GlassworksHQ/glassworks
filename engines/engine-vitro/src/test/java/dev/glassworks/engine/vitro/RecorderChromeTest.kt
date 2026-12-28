@@ -100,6 +100,29 @@ class RecorderChromeTest {
         }
     }
 
+    @Test fun recorderSizesKeepTheHeaderAndChipsFixedInHeight() {
+        for ((vars, xl, body) in listOf(
+            Triple(mapOf("ha-font-size-m" to "20px"), 20f, 20f),
+            Triple(mapOf("ha-font-size-scale" to "1.25"), 25f, 17.5f),
+        )) {
+            val root = panel(vars = vars)
+            val labels = descendants(root).filterIsInstance<TextView>().toList()
+            fun label(key: String) = labels.first { it.text.toString() == HaText.ui(key) }
+            val title = label("panel.logbook")
+            assertEquals("$vars heading", xl * 1.5f, title.textSize, 0.01f)
+            assertEquals(84, title.height)
+            assertEquals("$vars description", body * 1.5f, label("ui.panel.logbook.no_targets").textSize, 0.01f)
+            val chip = label("ui.panel.logbook.sources")
+            assertEquals("$vars chip", 12.25f * 1.5f, chip.textSize, 0.01f)
+            assertEquals(48, (chip.parent as View).height)
+        }
+    }
+
+    @Test fun theFilterCountUsesExtraSmallText() {
+        val ctx = testContext(activity, theme = testTheme(false).copy(vars = mapOf("ha-font-size-xs" to "12px")))
+        assertEquals(18f, filterBadge(ctx, 3).textSize, 0.01f)
+    }
+
     @Test fun activityTitleAlignsWithTheMenu() {
         assertEquals(listOf(52), baselines("panel.logbook"))
     }
