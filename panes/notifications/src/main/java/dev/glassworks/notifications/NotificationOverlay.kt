@@ -72,7 +72,8 @@ class NotificationOverlay(
     private val images: NotificationImages?,
     internal val now: () -> Long = SystemClock::elapsedRealtime,
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
-    override val interruptsIdle: Boolean get() = listOpen || state.page != null || state.cards.isNotEmpty()
+    // Folded cards stay in the store. Only the front card (including its preview) interrupts idle.
+    override val interruptsIdle: Boolean get() = listOpen || state.page != null || stage.visibility != GONE || front != null
 
     override fun takesTouchOverIdle(x: Float, y: Float) = live.hits(x, y)
 
