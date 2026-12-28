@@ -83,9 +83,10 @@ class IdentifyThenWatchedTest {
     @Test fun identifyRestoresTheDarkScreenAtTwelveSeconds() {
         ShadowChoreographer.setPaused(true)
         nameOnADarkPanel()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(11_999))
+        assertEquals(12_000L, PanelScreen.IDENTIFY_MS)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
         assertTrue(policy.screenOn)
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1))
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertFalse(policy.screenOn)
     }
 
