@@ -1,0 +1,261 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
+package dev.glassworks.s1
+
+import android.view.View
+import dev.glassworks.TimerOverlay
+import dev.glassworks.edge.EdgeLights
+import dev.glassworks.engine.gecko.GeckoPinHarness
+import dev.glassworks.engine.gecko.GeckoShadows
+import dev.glassworks.glassworks
+import dev.glassworks.setup.SetupOverlay
+import dev.glassworks.setup.ThreadJoinOverlay
+import dev.glassworks.speaker.MusicNow
+import dev.glassworks.speaker.MusicOverlay
+import dev.glassworks.speaker.SendspinPrefs
+import dev.glassworks.video.Phase
+import dev.glassworks.video.VideoControls
+import dev.glassworks.video.VideoItem
+import dev.glassworks.video.VideoOverlay
+import dev.glassworks.video.VideoState
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Cold-start Part 2: [VideoOverlay] and [MusicOverlay] are built on demand when something actually plays (and for
+ * music, when "Show what's playing" is enabled), preserving their exact slot and z-order in [MainActivity]'s root.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    sdk = [34],
+    application = KioskApp::class,
+    qualifiers = "w960dp-h480dp-land-hdpi",
+    instrumentedPackages = ["org.mozilla.geckoview"],
+    shadows = [
+        GeckoShadows.ShadowRuntime::class, GeckoShadows.ShadowExtensionController::class,
+        GeckoShadows.ShadowSessionController::class, GeckoShadows.ShadowSession::class, GeckoShadows.ShadowView::class,
+    ],
+)
+class LazyMediaOverlaysTest {
+    private val dash = "http://homeassistant.local:8123/lovelace/0"
+    private val item = VideoItem("https://example.com/clip.mp4", "Clip")
+    private val playingVideo = VideoState(item, Phase.PLAYING, generation = 1, durationMs = 60_000, videoWidth = 1280, videoHeight = 720)
+    private val playingMusic = MusicNow(
+        source = MusicNow.Source.SENDSPIN,
+        playing = true,
+        title = "Track",
+        artist = "Artist",
+        durationMs = 180_000,
+        positionMs = 10_000,
+    )
+
+    private fun harness() = GeckoPinHarness(prefs = { it.urlSetting = dash })
+    private fun panes(h: GeckoPinHarness): S1Panes = (h.app as KioskApp).glassworks.app as S1Panes
+    private fun videoOrNull(h: GeckoPinHarness): VideoOverlay? = h.rootChildren().filterIsInstance<VideoOverlay>().singleOrNull()
+    private fun musicOrNull(h: GeckoPinHarness): MusicOverlay? = h.rootChildren().filterIsInstance<MusicOverlay>().singleOrNull()
+
+    private class FakeControls : VideoControls {
+        var closed = 0
+        var pausedPicture = 0
+        override fun toggle() {}
+        override fun pausePicture() { pausedPicture++ }
+        override fun seekBy(deltaMs: Long) {}
+        override fun seekTo(ms: Long) {}
+        override fun setSpeed(speed: Float) {}
+        override fun retry() {}
+        override fun close() { closed++ }
+        override fun positionMs() = 0L
+        override fun bufferedMs() = 0L
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun coldStartBuildsNeitherVideoNorMusicOverlay() = harness().use { h ->
+        assertNull("VideoOverlay not built at cold start", videoOrNull(h))
+        assertNull("MusicOverlay not built at cold start", musicOrNull(h))
+        h.activity.onBackPressed()
+        h.idle()
+        assertNull("Back does not build VideoOverlay", videoOrNull(h))
+        assertNull("Back does not build MusicOverlay", musicOrNull(h))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun videoBuildsOnFirstPlayAtExactSlotAndHandlesBack() = harness().use { h ->
+        val p = panes(h)
+        val controls = FakeControls()
+        p.video.attach(controls)
+        try {
+            assertNull(videoOrNull(h))
+            p.video.publish(playingVideo)
+            h.idle()
+
+            val video = videoOrNull(h)
+            assertNotNull("VideoOverlay built when video plays", video)
+            assertEquals(View.VISIBLE, video!!.visibility)
+            val kids = h.rootChildren()
+            val setupIdx = kids.indexOfFirst { it is SetupOverlay }
+            val videoIdx = kids.indexOf(video)
+            val lightsIdx = kids.indexOfFirst { it is EdgeLights }
+            assertTrue("VideoOverlay sits between SetupOverlay and EdgeLights", videoIdx in (setupIdx + 1) until lightsIdx)
+            val timers = kids.filterIsInstance<TimerOverlay>().single()
+            val threadJoin = kids.filterIsInstance<ThreadJoinOverlay>().single()
+            assertTrue("VideoOverlay sits below TimerOverlay by elevation", video.elevation < timers.elevation)
+            assertTrue("VideoOverlay sits below ThreadJoinOverlay by elevation", video.elevation < threadJoin.elevation)
+
+            h.activity.onBackPressed()
+            h.idle()
+            assertEquals("Back closes full-screen video", 1, controls.closed)
+        } finally {
+            p.video.publish(VideoState())
+            p.video.detach(controls)
+        }
+    }
+
+    @Test
+    fun musicStaysUnbuiltWhenCardIsOffAndBuildsWhenEnabled() = harness().use { h ->
+        val p = panes(h)
+        val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+        sendspinPrefs.card = false
+        val src = { playingMusic }
+        p.music.attach(src)
+        try {
+            h.idle()
+            assertNull("MusicOverlay stays unbuilt while 'Show what's playing' is off", musicOrNull(h))
+
+            sendspinPrefs.card = true
+            p.music.changed()
+            h.idle()
+
+            val music = musicOrNull(h)
+            assertNotNull("MusicOverlay built once card is enabled while playing", music)
+            assertEquals(View.VISIBLE, music!!.visibility)
+            val kids = h.rootChildren()
+            val setupIdx = kids.indexOfFirst { it is SetupOverlay }
+            val musicIdx = kids.indexOf(music)
+            val lightsIdx = kids.indexOfFirst { it is EdgeLights }
+            assertTrue("MusicOverlay sits between SetupOverlay and EdgeLights", musicIdx in (setupIdx + 1) until lightsIdx)
+        } finally {
+            p.music.detach(src)
+            sendspinPrefs.card = false
+        }
+    }
+
+    @Test
+    fun mountOrderMatchesDeclaredOrderWhicheverPlaysFirst() {
+        // Order A: Music plays first, then Video plays -> Music hides while covered, then returns when Video stops.
+        harness().use { h ->
+            val p = panes(h)
+            val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+            sendspinPrefs.card = true
+            val src = { playingMusic }
+            try {
+                p.music.attach(src)
+                h.idle()
+                val music = musicOrNull(h)!!
+                assertEquals(View.VISIBLE, music.visibility)
+
+                p.video.publish(playingVideo)
+                h.idle()
+                val video = videoOrNull(h)!!
+                assertEquals("Music hides while Video covers it", View.GONE, music.visibility)
+
+                val kids = h.rootChildren()
+                assertTrue("Music comes before Video", kids.indexOf(music) < kids.indexOf(video))
+                assertTrue("Video comes before EdgeLights", kids.indexOf(video) < kids.indexOfFirst { it is EdgeLights })
+
+                p.video.publish(VideoState(generation = 1))
+                h.idle()
+                assertEquals("Music shows again once Video is idle", View.VISIBLE, music.visibility)
+            } finally {
+                p.video.publish(VideoState())
+                p.music.detach(src)
+                sendspinPrefs.card = false
+            }
+        }
+
+        // Order B: Video plays first, then Music starts while covered (stays unbuilt), then Video stops -> Music builds
+        // directly before VideoOverlay in root.
+        harness().use { h ->
+            val p = panes(h)
+            val sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin"))
+            sendspinPrefs.card = true
+            val src = { playingMusic }
+            try {
+                p.video.publish(playingVideo)
+                h.idle()
+                val video = videoOrNull(h)!!
+
+                p.music.attach(src)
+                h.idle()
+                assertNull("Music stays unbuilt while covered by Video", musicOrNull(h))
+
+                p.video.publish(VideoState(generation = 1))
+                h.idle()
+                val music = musicOrNull(h)!!
+                assertEquals(View.VISIBLE, music.visibility)
+
+                val kids = h.rootChildren()
+                val setupIdx = kids.indexOfFirst { it is SetupOverlay }
+                val lightsIdx = kids.indexOfFirst { it is EdgeLights }
+                assertTrue(
+                    "Even when Video mounted first, Music sits before Video and EdgeLights",
+                    setupIdx < kids.indexOf(music) && kids.indexOf(music) < kids.indexOf(video) && kids.indexOf(video) < lightsIdx,
+                )
+            } finally {
+                p.video.publish(VideoState())
+                p.music.detach(src)
+                sendspinPrefs.card = false
+            }
+        }
+    }
+
+    @Test
+    fun alreadyPlayingBeforeCreateBuildsImmediately() {
+        // Seed VideoHub before starting the activity (as happens across activity recreation).
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as KioskApp
+        val p = app.glassworks.app as S1Panes
+        p.video.publish(playingVideo)
+        try {
+            harness().use { h ->
+                val video = videoOrNull(h)!!
+                assertEquals(View.VISIBLE, video.visibility)
+                val kids = h.rootChildren()
+                assertTrue(kids.indexOf(video) < kids.indexOfFirst { it is EdgeLights })
+            }
+        } finally {
+            p.video.publish(VideoState())
+        }
+    }
+
+    @Test
+    fun destroyedActivityIgnoresLatePlaybackEvents() {
+        var panesRef: S1Panes? = null
+        var sendspinPrefs: SendspinPrefs? = null
+        val src = { playingMusic }
+        harness().use { h ->
+            panesRef = panes(h)
+            sendspinPrefs = SendspinPrefs(PanePrefs(h.app).paneFile("sendspin")).apply { card = true }
+            assertNull(videoOrNull(h))
+            assertNull(musicOrNull(h))
+        }
+        // Activity is now destroyed: late hub events must not throw or build overlays.
+        try {
+            panesRef!!.video.publish(playingVideo)
+            panesRef!!.music.attach(src)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+        } finally {
+            panesRef!!.video.publish(VideoState())
+            panesRef!!.music.detach(src)
+            sendspinPrefs!!.card = false
+        }
+    }
+}

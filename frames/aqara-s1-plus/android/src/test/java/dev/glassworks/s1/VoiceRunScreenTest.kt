@@ -98,7 +98,7 @@ class VoiceRunScreenTest {
             override fun post(block: () -> Unit) { main.post(block) }
         })
         val root = FrameLayout(activity)
-        overlays.forEach { root.addView(it.view, it.layoutParams) }
+        overlays.forEach { o -> o.view?.let { root.addView(it, o.layoutParams) } }
         root.addView(menu, FrameLayout.LayoutParams(-1, -1))
         activity.setContentView(root, ViewGroup.LayoutParams(-1, -1))
         runtime.screen.start(app)
@@ -117,7 +117,7 @@ class VoiceRunScreenTest {
         try {
             panel(KioskPrefs.ASSIST_ORB, runtime = noMic)
             advance(5_000)
-            val views = overlays.map { it.view }
+            val views = overlays.mapNotNull { it.view }
             val timer = views.filterIsInstance<TimerOverlay>().single()
             val done = (0 until timer.childCount).map(timer::getChildAt).filterIsInstance<TimerDoneView>().single()
             val orbs = listOf(views.filterIsInstance<VoiceOverlay>().single(), done)

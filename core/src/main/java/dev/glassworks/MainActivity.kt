@@ -512,10 +512,10 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             }, page = shardPage)
             addView(setupOverlay, android.widget.FrameLayout.LayoutParams(-1, -1))
             // Z order (elevation): setup 20 dp > the panes' layers (the S1's: voice 16 dp, notifications 14 dp, timers 12 dp) > page.
-            overlays.filterNot { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) }
+            overlays.filterNot { it.aboveMenus }.forEach(::addOverlayAtStart)
             // settingsOverlay (24 dp) is built on first opening and inserted directly below threadJoinOverlay.
             addView(threadJoinOverlay, android.widget.FrameLayout.LayoutParams(-1, -1)) // 26 dp
-            overlays.filter { it.aboveMenus }.forEach { addView(it.view, it.layoutParams) } // never covered (the camera's dot, 30 dp)
+            overlays.filter { it.aboveMenus }.forEach(::addOverlayAtStart) // never covered (the camera's dot, 30 dp)
         })
         // The launch backdrop (res/drawable/launch_backdrop.xml) covers the cold start; once our own
         // views have drawn, a plain colour behind them costs the GPU nothing on every later frame.
@@ -710,6 +710,29 @@ open class MainActivity : Activity(), dev.glassworks.engine.DialogInput {
             page?.post(JSONObject().put("type", "moreInfo").put("entityId", entityId).put("base", prefs.haBase))
         }
         override fun post(block: () -> Unit) { handler.post(block) }
+    }
+
+    /** Adds an eager overlay now, or gives an on-demand overlay its slot in [root] for when it first shows. */
+    private fun addOverlayAtStart(overlay: PaneOverlay) {
+        val existing = overlay.view
+        if (existing != null) root.addView(existing, overlay.layoutParams)
+        else overlay.attach { view, params -> addOverlayView(overlay, view, params) }
+    }
+
+    /** Inserts an on-demand overlay into [root] at its declared position among [overlays]. */
+    private fun addOverlayView(overlay: PaneOverlay, view: android.view.View, params: android.widget.FrameLayout.LayoutParams) {
+        if (isDestroyed || !::root.isInitialized || view.parent != null) return
+        val group = overlays.filter { it.aboveMenus == overlay.aboveMenus }
+        val pos = group.indexOf(overlay)
+        val before = if (pos >= 0) group.drop(pos + 1).firstNotNullOfOrNull { o -> o.view?.takeIf { it.parent === root } } else null
+        val index = when {
+            before != null -> root.indexOfChild(before)
+            !overlay.aboveMenus -> listOfNotNull(settingsOverlay, threadJoinOverlay)
+                .firstOrNull { it.parent === root }
+                ?.let(root::indexOfChild) ?: root.childCount
+            else -> root.childCount
+        }
+        root.addView(view, index, params)
     }
 
     /** The dashboard, for what a shard may ask of it (#2489): its address, a view in place, a voice turn. */
