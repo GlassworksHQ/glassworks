@@ -779,15 +779,16 @@ object ParityGates {
      * Vertical cut differences across paired one-line runs (#4675): when either side cuts into a line's glyphs
      * (`cut == true`), both sides' top and bottom cut amounts (device px) must stay within [MAX_CUT_DIFF_PX].
      * Catches Vitro showing a cut line whole or cutting it 2 px higher or lower than Home Assistant.
+     * [rows]: how many rows of a pair look different where it's cut ([CutInk]). Under [MAX_CUT_DIFF_PX] nobody sees it.
      */
-    fun cutProblems(pairs: List<TextPair>): List<String> = buildList {
+    fun cutProblems(pairs: List<TextPair>, rows: (TextPair) -> Int = { Int.MAX_VALUE }): List<String> = buildList {
         for (p in pairs) {
             val v = p.vitro ?: continue
             if (p.problems.isNotEmpty() || !samePairedText(p)) continue
             if (!p.web.cut && !v.cut) continue
             val dt = abs(p.web.cutTop - v.cutTop)
             val db = abs(p.web.cutBottom - v.cutBottom)
-            if (dt >= MAX_CUT_DIFF_PX || db >= MAX_CUT_DIFF_PX) {
+            if ((dt >= MAX_CUT_DIFF_PX || db >= MAX_CUT_DIFF_PX) && rows(p) >= MAX_CUT_DIFF_PX) {
                 val edge = if (dt >= db) "top" else "bottom"
                 val wPx = if (dt >= db) p.web.cutTop else p.web.cutBottom
                 val vPx = if (dt >= db) v.cutTop else v.cutBottom
