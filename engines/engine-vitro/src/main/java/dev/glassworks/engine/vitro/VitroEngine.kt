@@ -112,6 +112,8 @@ class VitroEngine(
     },
     /** The Home Assistant the panel's sign-in is for ([HaAuth.signedInBase]): its token goes to that origin only. */
     private val signedInBase: () -> String? = { dev.glassworks.auth.HaAuth.signedInBase },
+    /** Process-wide monotonic sign-in number (`HaAuth.signInGeneration`); null only for synthetic test providers. */
+    private val signInNumber: (() -> Long)? = if (tokenProvider === HaToken.panel) ({ dev.glassworks.auth.HaAuth.signInGeneration }) else null,
 ) : Engine {
 
     @Volatile private var activeInProcess: Boolean? = null
@@ -141,25 +143,18 @@ class VitroEngine(
      */
     fun renewIslandSession(done: (Pair<String?, String?>) -> Unit) {
         val page = activePage ?: return done(null to null)
-        page.renewIslandSession(done)
+        page.renewIslandSession { s -> done(s.first to s.second) }
     }
 
-    /**
-     * The loopback server for Tier 3 islands, one per process and started on first use ([VitroIslandServer.ensureStarted]
-     * picks the port once). It reads the active page's Home Assistant origin, token and Lovelace resources on every
-     * request. The legacy engine (a locked-down [fallback]) is held to the dashboard's origin, so [islandOrigin] gives
-     * it this one up front as well.
-     */
     val islandServer: VitroIslandServer = VitroIslandServer(
         session = { activePage?.islandSession() ?: (null to null) },
         log = { msg -> Log.d(logTag, "island: ${forLog(msg)}") },
         resources = { activePage?.resourceUrls().orEmpty() },
         portMemory = IslandPort { appContext },
-        // A request Home Assistant refused (401) is tried once more with the token this renews.
         renewSession = { done -> renewIslandSession(done) },
-        // The Inter Vitro's own cards draw, for the island page's `@font-face` (a theme that names Inter): from the copy
-        // those cards' typefaces read, not the file again.
         fonts = { name -> if (name == "inter.ttf") appContext?.let { dev.glassworks.ui.Inter.fileBytes(it) } else null },
+        sessionId = { activePage?.islandAuthSession() ?: Triple(null, null, null) },
+        renewSessionId = { done -> activePage?.renewIslandSession(done) ?: done(Triple(null, null, null)) },
     )
 
     /**
@@ -248,13 +243,17 @@ class VitroEngine(
             fallback.open(activity, it, android.graphics.Color.TRANSPARENT)
         }
         private val container = FrameLayout(activity).apply { setBackgroundColor(backgroundColor) }
-        private val assist = AssistDialog(activity, host, fallback, container, backgroundColor)
+        private val assist = AssistDialog(activity, host, fallback, container, backgroundColor) { vitroView.cover.assistCovering = it }
         private val touchScreen = activity.touchScreen()
         private val store = EntityStore()
         private val vitroView = VitroView(dev.glassworks.engine.vitro.ui.dashboardContext(activity, startedSettings), store, backgroundColor).also(dev.glassworks.engine.vitro.ui.OpenWindows::page)
         private val cameraTalk = CameraTalkPage(host, vitroView.cover) { main.post(it) }
         private var fallbackPage: Page? = null
         @Volatile private var client: HaDashboardClient? = null
+        private fun clientFor(signIn: Long?): HaDashboardClient? =
+            client?.takeIf { signIn == null || (it.signIn == signIn && (signInNumber == null || signInNumber.invoke() == signIn)) }
+        private fun sameSignIn(signIn: Long?): Boolean =
+            signIn == null || (pageSignIn == signIn && (signInNumber == null || signInNumber.invoke() == signIn))
         private val signIn = VitroSignIn(main)
 
         /** Tokens HA refused, kept across the page's sign-in retries ([signInRetry]): any other load forgets them. */
@@ -632,9 +631,6 @@ class VitroEngine(
         /** What the page's dialogs follow while they're open, on the current client. */
         private val follows = EntityFollows(main)
 
-        /** What the page's session asks of the current client. */
-        private val requests = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { client }
-
         /** The islands' registry feed, on the current client ([IslandRegistryFeed]). */
         private val registryFeed = IslandRegistryFeed(main, { disposed }, { client })
 
@@ -714,13 +710,9 @@ class VitroEngine(
             stopPageCallbacks?.invoke()
             stopPageCallbacks = null
             networkWake.stop()
-            // An action's confirmation still open (or still looking its words up) goes with the page: its OK would
-            // run against a page that's gone, and its window would leak.
-            dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity)
-            dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity) // and a code dialog, forgetting what was typed
-            dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView)
-            dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
-            islandSurfaces.forget()
+            // Dialogs and pop-up windows belong to this page/sign-in and go with it.
+            closeDialogs()
+            islandSurfaces.forget(clearFallback = true)
             fallbackSurfaces.forget()
             signIn.cancel()
             retireClient()
@@ -735,116 +727,93 @@ class VitroEngine(
         @Volatile private var pendingViewPath: String? = null
         @Volatile var cachedToken: String? = null
 
-        /** The token with the origin it was issued for, published as one value. */
-        @Volatile private var cachedSession: Pair<String, String>? = null
+        /** Origin, token, and process-wide sign-in number published as one value so 401 retries never cross sign-ins. */
+        @Volatile private var pageSignIn: Long? = null
+        @Volatile private var cachedSession: Triple<String, String, Long>? = null
 
-        /** The URLs of the Lovelace resources the dashboard on screen loaded: the island proxy forwards their folders. */
         fun resourceUrls(): List<String> = vitroView.resourcesList.map { it.url }
 
-        /** The island proxy's origin and its token: the token only when it was issued for that very origin. */
-        fun islandSession(): Pair<String?, String?> {
+        fun islandSession(): Pair<String?, String?> = islandAuthSession().let { it.first to it.second }
+
+        fun islandAuthSession(): Triple<String?, String?, Long?> {
             val origin = proxyOrigin
-            return origin to tokenFor(origin)
+            val s = cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) }
+            return Triple(origin, s?.second, s?.third ?: signInNumber?.invoke())
         }
 
-        /**
-         * A fresh token for the island proxy, for a request Home Assistant refused with the one [islandSession] gave
-         * (a 401): the provider is asked with force, every consumer gets the new token as with any other ([tokenWatchers]),
-         * and [done] gets the session after it, on any thread. With no connection it gets the session as it is.
-         */
-        fun renewIslandSession(done: (Pair<String?, String?>) -> Unit) {
-            val c = client ?: return done(islandSession())
-            c.refreshToken(force = true) { done(islandSession()) }
+        fun renewIslandSession(done: (Triple<String?, String?, Long?>) -> Unit) {
+            val c = client ?: return done(islandAuthSession())
+            c.refreshToken(force = true) { done(islandAuthSession()) }
         }
 
-        /**
-         * The token for [origin], read when a request goes out: only one issued for that origin. An image or stream
-         * queued for the old Home Assistant never gets the next one's token.
-         */
-        fun tokenFor(origin: String?): String? =
-            cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) }?.second
+        @JvmOverloads
+        fun tokenFor(origin: String?, signIn: Long? = null): String? =
+            cachedSession?.takeIf { VitroCardContext.sameOrigin(it.first, origin) && (signIn == null || it.third == signIn) }?.second
 
         /**
-         * The page's [VitroSession] for the Home Assistant at [haBase] ("" while none): what every card of every view
-         * shares. Its per-view hooks act on the view a card was built for ([dev.glassworks.engine.vitro.ui.ViewBuildTag]), so one serves them all;
-         * what is bound to the origin (the token, the page storage, the camera players) is why [load] makes a new one
-         * when the origin changes.
+         * The page's [VitroSession] for the Home Assistant at [haBase] and [sessionSignIn]: every call resolves its
+         * client and sign-in number together once, at the point it is sent, so a stale bridge or delayed error toast
+         * can never act on or show over a replacement sign-in (#4789).
          */
-        private fun sessionFor(haBase: String): VitroSession = VitroSession(
-            haBase = haBase,
-            store = store,
-            accessToken = { tokenFor(haBase) },
-            haConfig = { client?.haConfig ?: JSONObject() },
-            pageUrl = { lastNativeUrl ?: currentUrl },
-            watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
-            cardModPanel = { view -> cardModPanel(view.viewIndex) },
-            haUser = { client?.currentUser ?: JSONObject() }, knownUserId = { client?.knownUserId },
-            callService = { domain, service, data, target -> callService(domain, service, data, target) {} },
-            watchEntity = { id -> main.post { watchRuntimeEntity(id) } }, loadDisplay = { ids -> client?.loadDisplayFor(ids) ?: false },
-            // The walk and the view are the build's: a walk reported after a new config, or for a view not on screen, is
-            // the engine's to drop.
-            watchAllEntities = { view -> main.post { followAllForIsland(view.viewIndex, view.walkGen) } },
-            watchRegistries = { onChange -> registryFeed.watch(onChange) },
-            watchToken = { onChange ->
-                tokenWatchers += onChange
-                ({ tokenWatchers -= onChange })
-            },
-            callServiceThen = { domain, service, data, target, done ->
-                callService(domain, service, data, target) { done(it == ServiceCallOutcome.ACCEPTED) }
-            },
-            callServiceWithOutcome = ::callService,
-            callServiceWithError = ::callServiceWithError,
-            followWhile = follows::follow,
-            callWs = requests::call, connection = requests::connection,
-            navigate = { path -> navigateInPlace(path) },
-            navigateReplace = { path -> navigateInPlace(path, replace = true) },
-            openMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId)) },
-            replaceMoreInfo = { entityId -> openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
-            fetchHistory = { ids, hours, done -> client?.fetchHistory(ids, hours, done) },
-            fetchHistoryUntil = { ids, hours, endMs, done -> client?.fetchHistoryUntil(ids, hours, endMs, done) },
-            fetchStateHistory = { id, hours, endMs, value, done -> client?.fetchStateHistory(id, hours, endMs, value, done) },
-            subscribeForecast = { id, kind, onForecast -> client?.subscribeForecast(id, kind, onForecast) ?: {} },
-            subscribeWs = requests::subscribe,
-            subscribeWsFresh = requests::subscribeFresh,
-            subscribeTemplate = { tpl, onRendered ->
-                client?.subscribeTemplate(tpl, onRendered) ?: {}
-            },
-            subscribeWsStarted = requests::subscribeStarted,
-            // One set of players for the page and this Home Assistant: each kind's player is looked up as a camera asks,
-            // so WebRTC's counts once it registers.
-            cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase) }, { client }, store),
-            islandServer = islandServer,
-            openIslandPage = { _ ->
-                // Tier 3 islands always run through the wrapped fallback Engine (GeckoView)
-                // for consistent modern CSS/ES2020 support across Android 6, 10, and 15+.
-                val islandHost = islandPages.Host()
-                runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
-                    ?.also { islandHost.page = it }
-                    // A view rebuilt behind the fallback (a theme change): its islands stay hidden until it shows.
-                    ?.also { if (fallbackInFront()) islandSurfaces.hide(it.view) }
-            },
-            touch = touchScreen,
-            // The resources the card's view was built with: a report that lands after the dashboard changed is about those.
-            needsFrontend = { view, card, tags, owners -> vitroView.cardNeedsFrontend(card, tags, owners, view.resources) },
-            // The Home Assistant the card's view was built for: a size one reports after another took its place is dropped.
-            islandCardSize = { view, card, size -> vitroView.islandCardSize(card, size, view.serverGen) },
-            islandFailed = { view, card, reason -> vitroView.cardFailedInIsland(card, reason, view.resources) },
-            matchedNeedFrontend = { card, reason -> vitroView.matchedNeedFrontend(card, reason) },
-            svgNeedsFrontend = { url, reason -> vitroView.svgNeedsFrontend(url, reason) },
-            haConnected = { haConnected },
-            haConnectionEpoch = { connectionEpoch },
-            watchConnection = { onChange ->
-                connectionWatchers += onChange
-                ({ connectionWatchers -= onChange })
-            },
-            watchConfig = { onChange ->
-                configWatchers += onChange
-                ({ configWatchers -= onChange })
-            },
-            pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
-            showToast = { toast -> vitroView.showToast(toast) },
-            openAssist = vitroView::openAssist,
-        ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
+        private fun sessionFor(haBase: String, sessionSignIn: Long? = signInNumber?.invoke()): VitroSession {
+            val reqs = ClientRequests({ vitroView.session?.stateDraws?.acted() }) { clientFor(sessionSignIn) }
+            return VitroSession(
+                haBase = haBase,
+                store = store,
+                accessToken = { tokenFor(haBase, sessionSignIn) },
+                haConfig = { clientFor(sessionSignIn)?.haConfig ?: JSONObject() },
+                pageUrl = { lastNativeUrl ?: currentUrl },
+                watchPage = { onChange -> pageWatchers += onChange; ({ pageWatchers -= onChange }) },
+                cardModPanel = { view -> cardModPanel(view.viewIndex) },
+                haUser = { clientFor(sessionSignIn)?.currentUser ?: JSONObject() }, knownUserId = { clientFor(sessionSignIn)?.knownUserId },
+                callService = { d, s, data, target -> callServiceWithError(d, s, data, target, sessionSignIn) { _, _ -> } },
+                watchEntity = { id -> main.post { if (sameSignIn(sessionSignIn)) watchRuntimeEntity(id) } },
+                loadDisplay = { ids -> clientFor(sessionSignIn)?.loadDisplayFor(ids) ?: false },
+                watchAllEntities = { view -> main.post { if (sameSignIn(sessionSignIn)) followAllForIsland(view.viewIndex, view.walkGen) } },
+                watchRegistries = { onChange -> registryFeed.watch(onChange) },
+                watchToken = { onChange -> tokenWatchers += onChange; ({ tokenWatchers -= onChange }) },
+                callServiceThen = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o == ServiceCallOutcome.ACCEPTED) } },
+                callServiceWithOutcome = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn) { o, _ -> done(o) } },
+                callServiceWithError = { d, s, data, target, done -> callServiceWithError(d, s, data, target, sessionSignIn, done) },
+                followWhile = follows::follow,
+                callWs = reqs::call, connection = reqs::connection,
+                navigate = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path) },
+                navigateReplace = { path -> if (sameSignIn(sessionSignIn)) navigateInPlace(path, replace = true) },
+                openMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId)) },
+                replaceMoreInfo = { entityId -> if (sameSignIn(sessionSignIn)) openMoreInfoInFront(moreInfo(haBase, entityId), vitroView::replaceMoreInfo) },
+                fetchHistory = { ids, hours, done -> clientFor(sessionSignIn)?.fetchHistory(ids, hours, done) },
+                fetchHistoryUntil = { ids, hours, endMs, done -> clientFor(sessionSignIn)?.fetchHistoryUntil(ids, hours, endMs, done) },
+                fetchStateHistory = { id, hours, endMs, value, done -> clientFor(sessionSignIn)?.fetchStateHistory(id, hours, endMs, value, done) },
+                subscribeForecast = { id, kind, onForecast -> clientFor(sessionSignIn)?.subscribeForecast(id, kind, onForecast) ?: {} },
+                subscribeWs = reqs::subscribe, subscribeWsFresh = reqs::subscribeFresh,
+                subscribeTemplate = { tpl, onRendered -> clientFor(sessionSignIn)?.subscribeTemplate(tpl, onRendered) ?: {} },
+                subscribeTemplateWithError = { tpl, onRendered, onError ->
+                    clientFor(sessionSignIn)?.subscribeTemplate(tpl, onRendered, onError) ?: run { onError(null); {} }
+                },
+                subscribeWsStarted = reqs::subscribeStarted,
+                cameraPlayers = pageCameraPlayers(activity, main, haBase, { tokenFor(haBase, sessionSignIn) }, { clientFor(sessionSignIn) }, store),
+                islandServer = islandServer,
+                openIslandPage = { _ ->
+                    val islandHost = islandPages.Host()
+                    runCatching { fallback.open(activity, islandHost, android.graphics.Color.TRANSPARENT) }.getOrNull()
+                        ?.also { islandHost.page = it }
+                        ?.also { islandSurfaces.prepare(it.view, hide = fallbackInFront() || curtain.returning) }
+                },
+                touch = touchScreen,
+                needsFrontend = { view, card, tags, owners -> vitroView.cardNeedsFrontend(card, tags, owners, view.resources) },
+                islandCardSize = { view, card, size -> vitroView.islandCardSize(card, size, view.serverGen) },
+                islandFailed = { view, card, reason -> vitroView.cardFailedInIsland(card, reason, view.resources) },
+                matchedNeedFrontend = { card, reason -> vitroView.matchedNeedFrontend(card, reason) },
+                svgNeedsFrontend = { url, reason -> vitroView.svgNeedsFrontend(url, reason) },
+                haConnected = { haConnected }, haConnectionEpoch = { connectionEpoch },
+                watchConnection = { onChange -> connectionWatchers += onChange; ({ connectionWatchers -= onChange }) },
+                watchConfig = { onChange -> configWatchers += onChange; ({ configWatchers -= onChange }) },
+                pageStorage = { HaPageStorage.of(activity).items(haBase.ifEmpty { null }) },
+                showToast = { toast -> if (!disposed && sameSignIn(sessionSignIn)) vitroView.showToast(toast) },
+                openAssist = { listen, pipe -> if (sameSignIn(sessionSignIn)) vitroView.openAssist(listen, pipe) },
+                signIn = sessionSignIn,
+            ).also { it.cameraTalk = cameraTalk; it.page = vitroView.pageControls() }
+        }
 
         private val history = ArrayDeque<String>()
 
@@ -1057,7 +1026,7 @@ class VitroEngine(
             host.onPageStart(pageUrl)
             host.onLocationChange(pageUrl)
 
-            // The core loads the dashboard again after a new sign-in: the client's token check sees it ([signInChanged]).
+            // A new sign-in on the same origin is seen by the token check ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
             // Edited while HA's page was up: from what HA answered then, never the views from before it.
             edited.newer(url)?.takeIf { origin == currentOrigin && client != null }?.let { newer ->
@@ -1088,12 +1057,13 @@ class VitroEngine(
                 return
             }
 
-            // New HA origin: start (or restart) the native WebSocket data plane, and drop the old server's views.
+            // New HA origin or new sign-in: start (or restart) the native WebSocket data plane, and drop the old views.
+            val nextSignIn = signInNumber?.invoke()
             if (origin != currentOrigin) {
-                // The page's session for this Home Assistant comes first, so nothing the reset below runs can make a
-                // context on the last Home Assistant's. A restart on the same origin doesn't come here, and keeps its own.
-                if (vitroView.session?.haBase != origin) vitroView.session = sessionFor(origin)
+                if (vitroView.session?.haBase != origin || vitroView.session?.signIn != nextSignIn) vitroView.session = sessionFor(origin, nextSignIn)
                 forgetServer()
+            } else if (vitroView.session?.signIn != nextSignIn) {
+                vitroView.session = sessionFor(origin, nextSignIn)
             }
             currentOrigin = origin
             // The sizes this Home Assistant's island cards gave before: the first masonry build places them once.
@@ -1103,54 +1073,40 @@ class VitroEngine(
             vitroView.showStatus("Connecting to Home Assistant…")
             client?.close()
             val generation = retireClient()
+            pageSignIn = nextSignIn
             // Said once per client: the client asks for its token again every 30 s.
             val withheldLogged = java.util.concurrent.atomic.AtomicBoolean(false)
-            val signInWatch = VitroSignIn.Watch()
+            val signInWatch = if (signInNumber == null) VitroSignIn.Watch() else null
             if (!signInRetry) refused.forget()
             val refusals = refused.Client()
             val listener = WsListener(generation, origin, dashPath, refusals)
             val wsClient = HaDashboardClient(
                 haBase = origin,
-                tokenProvider = { force, done ->
-                    // The panel's token is for the Home Assistant it is set to: never hand it to another origin.
-                    if (!tokenAllowed(origin)) {
-                        if (withheldLogged.compareAndSet(false, true)) {
-                            Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's")
+                tokenProvider = VitroSignIn.clientTokens(
+                    origin = origin, provider = refusals.wrap(tokenProvider), tokenAllowed = { tokenAllowed(origin) },
+                    onWithheld = { if (withheldLogged.compareAndSet(false, true)) Log.w(logTag, "Not sending the Home Assistant token to a dashboard on another origin than the panel's") },
+                    onMovedAway = { Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant") },
+                    isCurrent = { generation == clientGeneration }, signInNumber = signInNumber, watch = signInWatch, clientSignIn = nextSignIn, warm = listener.warm,
+                    onValid = { tok, sn ->
+                        VitroCardContext.noteToken(tok)
+                        val changed = cachedSession?.first != origin || cachedSession?.second != tok || cachedSession?.third != sn
+                        cachedToken = tok; cachedSession = Triple(origin, tok, sn)
+                        if (changed) tokenWatchers.forEach { runCatching { it() } }
+                    },
+                    onClearSession = { cachedToken = null; cachedSession = null },
+                    onSignInChanged = { main.post { if (generation == clientGeneration && !disposed) signInChanged() } },
+                    onSignedOut = { sn ->
+                        main.post {
+                            if (generation == clientGeneration && !disposed && (signInNumber == null || sn == null || sn == signInNumber.invoke())) signedOut(origin)
                         }
-                        done(HaToken.Withheld("another origin than the panel's"))
-                    } else {
-                        refusals.wrap(tokenProvider)(force) given@{ result ->
-                            // Checked again on delivery: the panel's Home Assistant may have changed while the token
-                            // was on its way, and then this token is the next one's, not this client's.
-                            if (!tokenAllowed(origin)) {
-                                Log.w(logTag, "Dropping a token that arrived after the panel moved to another Home Assistant")
-                                done(HaToken.SignedOut("the panel moved to another Home Assistant"))
-                                return@given
-                            }
-                            if (result is HaToken.Ok && generation == clientGeneration) {
-                                val tok = result.token
-                                // Another sign-in than the cached images were fetched with: they go before it is used.
-                                VitroCardContext.noteToken(tok)
-                                val changed = cachedSession != (origin to tok)
-                                cachedToken = tok
-                                cachedSession = origin to tok
-                                // Islands whose page stays (a kept dashboard after a reconnect, or a token refreshed
-                                // on a live connection: the client asks for it every 30 s) get it now. The same token
-                                // again (the provider's cached one) tells nobody.
-                                if (changed) tokenWatchers.forEach { runCatching { it() } }
-                                if (signInWatch.changed(result)) main.post { if (generation == clientGeneration && !disposed) signInChanged() }
-                            }
-                            // The warm start's sign-in: a token, or none once signed out (a Transient failure isn't a sign-out).
-                            if (generation == clientGeneration && result !is HaToken.Transient) listener.warm.token((result as? HaToken.Ok)?.token)
-                            done(result)
-                        }
-                    }
-                },
+                    },
+                ),
                 store = store,
                 connect = socketFactory,
                 listener = listener,
                 keepAliveMs = keepAliveMs,
                 configRetryMs = configRetryMs,
+                signIn = nextSignIn,
             )
             listener.ownClient = wsClient
             client = wsClient
@@ -1372,7 +1328,7 @@ class VitroEngine(
 
         private fun clearTransientState() {
             cachedToken = null; cachedSession = null
-            islandSurfaces.forget() // the last server's islands' surfaces: theirs, not to be kept or shown again
+            islandSurfaces.forget(clearFallback = fallbackPage?.view?.visibility != View.VISIBLE) // the last server's islands' surfaces: theirs, not to be kept or shown again
             store.clear()
             VitroCardContext.clearImageCache()
             frontendDashboards.clear(); overviewHome = null; edited.forget()
@@ -1386,28 +1342,53 @@ class VitroEngine(
             clearTransientState()
         }
 
-        /**
-         * The panel signed in again ([VitroSignIn.Watch]): the old user's states and views go, then it reconnects. The
-         * History panel on screen goes with the old client, and its URL loads again: HA's frontend shows it, with the
-         * new sign-in (the native panel opens only on a connected client).
-         */
-        private fun signInChanged() {
-            Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
-            val history = NativePanels.isOpen(vitroView)
-            dropClient(currentOrigin ?: return)
-            forgetServer()
-            if (nativeActive || history) currentUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
+        override fun onSignedOut() { if (!disposed) clearForSignOut(currentOrigin) }
+
+        override fun onSignInChanged() {
+            if (!disposed && pageSignIn != null && (signInNumber == null || pageSignIn != signInNumber.invoke())) clearForSignOut(currentOrigin)
         }
 
-        /** With no client the request could never be sent. Report it immediately with HA's toast. */
-        private fun callService(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome) -> Unit) =
-            callServiceWithError(domain, service, data, target) { outcome, _ -> done(outcome) }
+        private fun closeDialogs() {
+            dev.glassworks.engine.vitro.cards.HaConfirmDialog.closeFor(activity); dev.glassworks.engine.vitro.cards.HaCodeDialog.closeFor(activity)
+            dev.glassworks.engine.vitro.ui.OpenWindows.leave(vitroView); dev.glassworks.engine.vitro.cards.LogbookDetailDialog.closeFor(activity)
+        }
 
-        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
-            vitroView.session?.stateDraws?.acted() // TalkBack and a web card act without a touch: what comes next may be the answer
-            client?.let { return it.callServiceWithError(domain, service, data, target, done) }
+        /** Drops the active session, views, Assist, fallback, dialogs and back history on sign-out (#4789). */
+        private fun clearForSignOut(base: String?) {
+            pageSignIn = null
+            handBack.clear(); linkState.clear(); history.clear(); toolbarVisit = null; lastNativeUrl = null; currentUrl = null
+            assist.close(); readyOnBuild = null; clarity.stop(); curtain.finish(runSettle = false)
+            fallbackPage?.let { fp -> LoadWhenSized.cancel(fp.view); fp.close(); container.removeView(fp.view) }
+            fallbackPage = null; fallbackFront = false; fallbackLocation = null; fallbackFresh = true
+            vitroView.visibility = View.VISIBLE; vitroView.dashboardShown = false
+            closeDialogs()
+            if (base != null) dropClient(base) else { follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null }
+            forgetServer(); displayedDashboard = null; currentOrigin = null
+        }
+
+        /** The panel signed in again: tear down through the single [clearForSignOut] path, then reconnect. */
+        private fun signInChanged() {
+            Log.i(logTag, "The panel signed in again; connecting to Home Assistant with the new sign-in")
+            val historyPanel = NativePanels.isOpen(vitroView); val reloadUrl = currentUrl
+            if (currentOrigin == null) return
+            clearForSignOut(currentOrigin)
+            if (nativeActive || historyPanel) reloadUrl?.let { loadPage(it, PageVisit.LOAD, keepPending = true) }
+        }
+
+        /** Periodic check saw SignedOut while connected (#4789): clear everything and hand off to sign-in. */
+        private fun signedOut(base: String) {
+            if (fallbackInFront() && FrontendUrls.isAuthorizePage(fallbackLocation ?: currentUrl, base)) {
+                follows.settle(); retireClient(); registryFeed.detach(); client?.close(); client = null
+                return
+            }
+            clearForSignOut(base); host.onLocationChange("$base/auth/authorize")
+        }
+
+        private fun callServiceWithError(domain: String, service: String, data: JSONObject?, target: JSONObject?, signIn: Long?, done: (ServiceCallOutcome, JSONObject?) -> Unit) {
+            vitroView.session?.stateDraws?.acted()
+            clientFor(signIn)?.let { return it.callServiceWithError(domain, service, data, target, done) }
             done(ServiceCallOutcome.REFUSED, null)
-            if (!disposed) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
+            if (!disposed && sameSignIn(signIn)) vitroView.showToast(dev.glassworks.engine.vitro.ui.HaToast(ServiceCallFailure.message(domain, service, null, null), durationMs = ServiceCallFailure.TOAST_MS))
         }
 
         /**
@@ -1444,7 +1425,7 @@ class VitroEngine(
             vitroView.apply { visibility = View.VISIBLE; dashboardShown = true }
             // The native view fades in over HA's page, which goes once it's in; then its islands' surfaces, which can't
             // fade with it, show again.
-            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show() }
+            val fp = fallbackPage ?: return curtain.finish().also { islandSurfaces.show(); islandSurfaces.fallbackHidden() }
             LoadWhenSized.cancel(fp.view) // not loaded during the fade back over a page the curtain gave up on (#2884)
             trip.back(left && fp.view.visibility == View.VISIBLE) {
                 islandSurfaces.show()
@@ -1455,6 +1436,7 @@ class VitroEngine(
                         fp.view.visibility = View.GONE
                         if (!fallbackFresh) fp.restart()
                         fallbackFresh = true
+                        islandSurfaces.fallbackHidden()
                     }
                 }
             }
@@ -1492,6 +1474,7 @@ class VitroEngine(
                 vitroView.dashboardShown = false
                 islandSurfaces.hide(vitroView)
             }
+            islandSurfaces.fallbackShowing()
             fp.view.visibility = View.VISIBLE
             fallbackSurfaces.show()
             // Each page Vitro sends the fallback starts with no history: Back goes through this page's own, then Vitro's.
@@ -1575,7 +1558,7 @@ class VitroEngine(
                 cache = if (warmStart) WarmDashboardCache.of(activity) else null, origin = origin, firstPath = firstPath,
                 view = vitroView, current = { generation == clientGeneration && !disposed }, client = { ownClient }, post = ::post,
                 viewPath = { pendingViewPath }, follow = { path, config -> ownClient?.let { followFirstView(it, path, config) } },
-                show = { path, config -> showConfig(path, config, kept = true) },
+                show = { path, config -> showConfig(path, config, kept = true) }, currentSignIn = signInNumber,
             )
 
             private fun dropStaleHome() {

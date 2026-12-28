@@ -6,6 +6,7 @@ package dev.glassworks.settings
 
 import dev.glassworks.pane.SettingsItem
 import dev.glassworks.pane.keyed
+import java.io.InputStream
 
 internal class ShardCatalogRows(
     val intro: SettingsItem.Note,
@@ -22,6 +23,7 @@ internal class ShardCatalogRows(
         val description: SettingsItem.Note,
         val uses: SettingsItem.Info,
         val state: SettingsItem,
+        private val artworkProvider: () -> InputStream? = { bundledArtwork(id) },
         /** The panel is installing it now. */
         val working: () -> Boolean = { false },
     ) {
@@ -33,8 +35,13 @@ internal class ShardCatalogRows(
             else -> null
         }
 
-        fun artwork() = when (id) {
-            "photos", "intercom" -> javaClass.getResourceAsStream("/dev/glassworks/shards/$id.png")
+        fun artwork(): InputStream? = artworkProvider()
+    }
+
+    companion object {
+        internal fun bundledArtwork(id: String): InputStream? = when (id) {
+            "photos", "intercom", "nowplaying", "gestures", "mcp" ->
+                ShardCatalogRows::class.java.getResourceAsStream("/dev/glassworks/shards/$id.webp")
             else -> null
         }
     }

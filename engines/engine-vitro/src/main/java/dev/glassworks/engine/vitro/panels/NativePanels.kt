@@ -12,7 +12,6 @@ import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaText
 import dev.glassworks.engine.vitro.model.ViewConfig
-import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroView
 
@@ -106,7 +105,7 @@ internal fun VitroView.showRecorderPanel(
     worker: java.util.concurrent.Executor = LogbookPanelView.WORKER,
     saveSources: (RecorderEdit, (RecorderPreferences?) -> Unit) -> Unit = { _, done -> done(null) },
 ): Boolean {
-    val ctx: VitroCardContext = cardContext(ThemeResolver.resolve(themeCatalog, darkMode, userThemeName), viewIndex = -1) ?: return false
+    val ctx: VitroCardContext = cardContext(headerTheme(), viewIndex = -1) ?: return false
     closeNativePanel()
     closeMoreInfo()
     popUps.reset()
@@ -115,7 +114,7 @@ internal fun VitroView.showRecorderPanel(
     panel.saveSources = saveSources
     addView(panel, indexOfChild(sidebar), FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
     panel.applyBottomCover(bottomCover.area)
-    sidebar.refresh()
+    sidebar.selectionChanged()
     return true
 }
 
@@ -124,6 +123,6 @@ internal fun VitroView.closeNativePanel(): Boolean {
     val panel = nativePanel ?: return false
     panel.stop()
     removeView(panel as View)
-    sidebar.refresh()
+    sidebar.selectionChanged()
     return true
 }

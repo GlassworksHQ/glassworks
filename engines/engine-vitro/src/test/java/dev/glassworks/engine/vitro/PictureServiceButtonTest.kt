@@ -23,6 +23,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,6 +40,8 @@ import java.util.concurrent.TimeUnit
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class PictureServiceButtonTest {
+    @get:Rule val pictures = PictureLoads()
+
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val calls = mutableListOf<String>()
@@ -49,7 +52,7 @@ class PictureServiceButtonTest {
     private fun card(elements: String): PictureElementsCardView {
         val ctx = testContext(activity, store, session = testSession(store,
             callServiceThen = { domain, service, data, target, done -> calls += "$domain.$service $data $target"; pending += done }))
-        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "image": "/x.png", "elements": [$elements]}""")))
+        val card = PictureElementsCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type": "picture-elements", "camera_image": "camera.floor_plan", "elements": [$elements]}""")))
         activity.setContentView(card)
         idleMainLooper()
         return card

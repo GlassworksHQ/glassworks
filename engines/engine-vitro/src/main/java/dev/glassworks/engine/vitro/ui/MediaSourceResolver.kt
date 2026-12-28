@@ -405,7 +405,10 @@ internal object MediaSourceResolver {
                         diagnosticLabel,
                         draw,
                         { got ->
-                            deliver(got?.let { DecodedBitmap(it, it.width, it.height) })
+                            deliver(got?.let {
+                                val (natW, natH) = VitroImageCache.naturalSize(it) ?: (it.width to it.height)
+                                DecodedBitmap(it, natW, natH)
+                            })
                         },
                     ) { url, why -> ctx.main.post { ctx.session.svgNeedsFrontend(url, why) } }
                     else -> {

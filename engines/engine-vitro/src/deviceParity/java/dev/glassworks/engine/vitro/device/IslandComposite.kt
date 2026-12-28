@@ -107,6 +107,56 @@ internal object IslandComposite {
         }
     }
 
+    /**
+     * Whether the rect [x], [y], [w] x [h] of [px] (a screenshot [stride] px wide and [height] tall) is one flat fill:
+     * every third pixel within 24 RGB levels of the first (an island page not drawn yet, matching DeviceParityRun's
+     * `flat` and DeviceParityReportTest's `flatFill`).
+     */
+    fun isFlat(px: IntArray, stride: Int, height: Int, x: Int, y: Int, w: Int, h: Int): Boolean {
+        if (w <= 0 || h <= 0 || stride <= 0 || height <= 0) return false
+        val x0 = x.coerceIn(0, stride - 1); val y0 = y.coerceIn(0, height - 1)
+        val x1 = (x + w).coerceIn(x0 + 1, stride); val y1 = (y + h).coerceIn(y0 + 1, height)
+        val first = px[y0 * stride + x0]
+        val r0 = first shr 16 and 0xff; val g0 = first shr 8 and 0xff; val b0 = first and 0xff
+        for (yy in y0 until y1 step 3) {
+            var xx = x0
+            while (xx < x1) {
+                val p = px[yy * stride + xx]
+                val dr = kotlin.math.abs((p shr 16 and 0xff) - r0)
+                val dg = kotlin.math.abs((p shr 8 and 0xff) - g0)
+                val db = kotlin.math.abs((p and 0xff) - b0)
+                if (dr + dg + db > 24) return false
+                xx += 3
+            }
+        }
+        return true
+    }
+
+    /**
+     * Whether any island of a card ([islands], each its own screen rect) is still one flat fill inside [inset] on every
+     * side, falling back to the card's whole [slot] rect only when [islands] is empty (#4840).
+     *
+     * Checking the whole slot missed a blank island whenever a stack slot also held a drawn native sibling (such as a
+     * `vertical-stack` with a native tile above a web island) or a lit gap between two islands: the whole slot wasn't
+     * flat, so `waitForIslands` counted the slot drawn, let the no-report fallback end early, and left `undrawnIslands`
+     * empty. A rect wholly off the capture (a swipe-card's next page) or thinner than `2 * inset` is not looked at.
+     */
+    fun slotFlat(
+        screenW: Int, screenH: Int, slot: IntArray, islands: List<IntArray>, inset: Int,
+        pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
+    ): Boolean = (islands.ifEmpty { listOf(slot) }).any { r -> rectFlat(screenW, screenH, r, inset, pixels) }
+
+    private fun rectFlat(
+        screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
+    ): Boolean {
+        if (r[2] - 2 * inset <= 0 || r[3] - 2 * inset <= 0 || screenW <= 0 || screenH <= 0) return false
+        val x0 = maxOf(r[0] + inset, 0); val y0 = maxOf(r[1] + inset, 0)
+        val x1 = minOf(r[0] + r[2] - inset, screenW); val y1 = minOf(r[1] + r[3] - inset, screenH)
+        if (x1 <= x0 || y1 <= y0) return false
+        val w = x1 - x0; val h = y1 - y0
+        return isFlat(pixels(x0, y0, w, h), w, h, 0, 0, w, h)
+    }
+
     private fun rectPartlyComposited(
         screenW: Int, screenH: Int, r: IntArray, inset: Int, pixels: (x: Int, y: Int, w: Int, h: Int) -> IntArray,
     ): Boolean {

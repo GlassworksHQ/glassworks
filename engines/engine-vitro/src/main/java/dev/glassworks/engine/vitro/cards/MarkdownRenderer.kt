@@ -874,7 +874,7 @@ class MarkdownRenderer(private val ctx: VitroCardContext) {
         }
         color = ctx.theme.primaryTextColor
         // Clock and Markdown inherit custom properties through the cards around them, before their own sheets.
-        custom = ctx.cardVars
+        custom = if (ctx.cardVars.isEmpty()) emptyMap() else ctx.cardVars.mapValues { (_, v) -> v.takeUnless { it.equals("initial", true) } }
     }
 
     /**

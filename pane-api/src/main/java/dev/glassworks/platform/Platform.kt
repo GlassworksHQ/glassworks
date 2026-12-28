@@ -198,6 +198,14 @@ open class PlatformApi(
     val hasRenderNode: Boolean get() = apiLevel >= 29
 
     /**
+     * `SurfaceView` hides its SurfaceControl automatically when an ancestor stops drawing it
+     * (`RenderNode.PositionUpdateListener.positionLost`, Android 10). Below Android 10 (verified on API 23, 26, 27, 28
+     * emulators; clean from API 29, 30, 34), a `VISIBLE` `SurfaceView` inside a `GONE` cached view stays live in
+     * SurfaceFlinger and punches through another view's `SurfaceView` hole (#4799).
+     */
+    val surfaceViewHidesWithParent: Boolean get() = apiLevel >= 29
+
+    /**
      * A view tree tells when a drawn frame reached the screen (`ViewTreeObserver.registerFrameCommitCallback`,
      * Android 10). Below it, a frame drawn is all a window can know of (Vitro's surface recovery goes by draws there).
      */
@@ -340,19 +348,22 @@ open class PlatformApi(
     val hasTextReplacement: Boolean get() = apiLevel >= 34
 
     /** Enter immersive mode on Android 11 and up. False leaves the window to its caller's legacy flags. */
-    fun hideSystemBarsWithInsets(window: Window): Boolean {
+    fun hideSystemBarsWithInsets(window: Window, edgeToEdge: Boolean = true): Boolean {
         if (!hasWindowInsetsController) return false
-        Api30.hideSystemBars(window)
+        Api30.hideSystemBars(window, edgeToEdge)
         return true
     }
 
-    /** Copy the owner's hidden bars. True only if the dialog now handles its own insets. */
-    fun matchSystemBarsWithInsets(window: Window, owner: Window): Boolean {
+    /** Hide system bars on an attached popup root view (Android 11+). False leaves it to legacy flags. */
+    fun hideViewSystemBars(view: View): Boolean {
         if (!hasWindowInsetsController) return false
-        val immersive = Api30.hideSystemBars(window, owner)
-        // Android 15 enforces edge-to-edge for non-floating dialogs targeting 35+, even with visible bars.
-        return immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
+        Api30.hideViewSystemBars(view)
+        return true
     }
+
+    /** True when [window] draws behind the soft keyboard and must pad its own content (`onKeyboardCovers`). */
+    fun edgeToEdgeBehindKeyboard(window: Window, immersive: Boolean): Boolean =
+        immersive || (apiLevel >= 35 && window.context.applicationInfo.targetSdkVersion >= 35 && !window.isFloating)
 
     /** Android's navigation buttons are dark, for something light under them, or light again (Android 8). */
     @Suppress("DEPRECATION")
@@ -770,26 +781,24 @@ open class PlatformApi(
             return intArrayOf(b.left, b.top, b.right, b.bottom)
         }
 
-        fun hideSystemBars(window: Window, owner: Window? = null): Boolean {
+        fun hideSystemBars(window: Window, edgeToEdge: Boolean = true): Boolean {
             // Keep the SDK check next to the calls so legacy NewApi lint can verify the boundary too.
             if (Build.VERSION.SDK_INT < 30) return false
-            val status = WindowInsets.Type.statusBars()
-            val navigation = WindowInsets.Type.navigationBars()
-            val both = status or navigation
-            var hidden = both
-            if (owner != null) {
-                val insets = owner.decorView.rootWindowInsets ?: return false
-                if (insets.isVisible(status)) hidden = hidden and status.inv()
-                if (insets.isVisible(navigation)) hidden = hidden and navigation.inv()
-            }
-            if (hidden == 0) return false
-            val edgeToEdge = hidden == both
             if (edgeToEdge) window.setDecorFitsSystemWindows(false)
             window.insetsController?.let {
-                it.hide(hidden)
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
                 it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
             return edgeToEdge
+        }
+
+        fun hideViewSystemBars(view: View): Boolean {
+            if (Build.VERSION.SDK_INT < 30) return false
+            view.windowInsetsController?.let {
+                it.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+            return true
         }
 
         fun lastExitReason(context: Context, processName: String): Int? {

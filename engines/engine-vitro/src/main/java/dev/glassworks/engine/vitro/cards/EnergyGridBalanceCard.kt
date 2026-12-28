@@ -25,6 +25,7 @@ import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.truthyText
 import dev.glassworks.engine.vitro.ui.A11yRole
 import dev.glassworks.engine.vitro.ui.CssColumn
+import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.GeckoCutText
 import dev.glassworks.engine.vitro.ui.MdiIconView
@@ -43,11 +44,22 @@ import kotlin.math.max
  * HA's grid balance (hui-energy-grid-balance-card.ts, frontend 20261125.5): what came from the grid less what went back,
  * and a bar of the two from its middle out, the larger one full, with the difference in full color on its side.
  */
-class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config) {
+class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, config: CardConfig) : EnergyCardView(ctx, config), ExactHeight {
     private val loading: TextView = energyMessage(ctx, HaText.ui("ui.panel.lovelace.cards.energy.loading"))
     private val column = CssColumn(ctx.context)
     private val equation = Wrapping()
     private val bar = Bar()
+
+    override var exactHeightPx = Float.NaN
+        private set
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+        exactHeightPx = Float.NaN
+        if (column.visibility != VISIBLE || MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) return
+        exactHeightPx = paddingTop + column.exactHeightPx + equation.remainder + paddingBottom
+        setMeasuredDimension(measuredWidth, resolveSize(Math.round(exactHeightPx), heightMeasureSpec))
+    }
 
     init {
         val pad = ctx.px(12f)
@@ -168,10 +180,17 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             return if (childCount == 0) 0 else n + 1
         }
 
+        /** The fraction lost when the title and the equation are measured as whole lines. */
+        var remainder = 0f
+            private set
+
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
             val w = MeasureSpec.getSize(widthMeasureSpec)
             for (i in 0 until childCount) getChildAt(i).measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            setMeasuredDimension(w, lineTop(place(w) { _, _, _ -> }))
+            val lines = place(w) { _, _, _ -> }
+            val height = above + lines * line
+            remainder = if (height > ctx.px(36f)) height - Math.round(height) else 0f
+            setMeasuredDimension(w, lineTop(lines))
         }
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
@@ -192,7 +211,11 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
     @SuppressLint("ViewConstructor")
     private inner class Bar : ViewGroup(ctx.context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private var shares = floatArrayOf(0f, 0f, 0f)
+        private val shares = FloatArray(3)
+        private val outlines = Array(2) { Path() }
+        private val fills = Array(3) { Path() }
+        private val parts = Array(3) { RectF() }
+        private var rtl = false
         private var into = true
         private val sold = ctx.theme.color("energy-grid-return-color")
         private val bought = ctx.theme.color("energy-grid-consumption-color")
@@ -201,8 +224,13 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
 
         /** The shares of the half [exported] and [imported] take, and [net] on the side it's on; what a tap on each says. */
         fun show(exported: Float, imported: Float, net: Float, into: Boolean, said: List<String>) {
-            shares = floatArrayOf(exported, imported, net)
-            this.into = into
+            if (shares[0] != exported || shares[1] != imported || shares[2] != net || this.into != into) {
+                shares[0] = exported
+                shares[1] = imported
+                shares[2] = net
+                this.into = into
+                if (width > 0) prepare()
+            }
             removeAllViews()
             // Nothing to see of their own: where a tap says what the bar under it is.
             for (words in said) addView(View(ctx.context).apply {
@@ -232,11 +260,12 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             return if (k == 0) RectF(inner.right - w, inner.top, inner.right, inner.bottom) else RectF(inner.left, inner.top, inner.left + w, inner.bottom)
         }
 
-        private val parts get() = listOf(part(0, shares[0]), part(1, shares[1]), part(if (into) 1 else 0, shares[2]))
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) = prepare()
 
         override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) = setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.getSize(heightMeasureSpec))
 
         override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+            if (rtl != pageRtl(this)) prepare()
             if (childCount == 3) parts.forEachIndexed { i, p -> getChildAt(i).layout(Math.round(p.left), Math.round(p.top), Math.round(p.right), Math.round(p.bottom)) }
         }
 
@@ -249,15 +278,34 @@ class EnergyGridBalanceCardView internal constructor(ctx: VitroCardContext, conf
             return Path().apply { addRoundRect(box, corners, Path.Direction.CW) }
         }
 
+        /** The paths and their tap targets change together, only for new values, bounds or direction. */
+        private fun prepare() {
+            rtl = pageRtl(this)
+            for (k in 0..1) {
+                val clip = shape(k, line)
+                outlines[k].op(shape(k, 0f), clip, Path.Op.DIFFERENCE)
+                fun fill(index: Int) {
+                    parts[index].set(part(k, shares[index]))
+                    val path = fills[index]
+                    path.rewind()
+                    path.addRect(parts[index], Path.Direction.CW)
+                    path.op(clip, Path.Op.INTERSECT)
+                }
+                fill(k)
+                if (k == (if (into) 1 else 0)) fill(2)
+            }
+        }
+
         override fun onDraw(canvas: Canvas) {
-            fun fill(path: Path, color: Int) { paint.color = color; canvas.drawPath(path, paint) }
-            fun Path.within(k: Int) = apply { op(shape(k, line), Path.Op.INTERSECT) }
-            val all = parts
             for (k in 0..1) {
                 val color = if (k == 0) sold else bought
-                fill(shape(k, 0f).apply { op(shape(k, line), Path.Op.DIFFERENCE) }, withAlpha(color, 0.3f))
-                fill(Path().apply { addRect(all[k], Path.Direction.CW) }.within(k), withAlpha(color, 0.3f))
-                if (k == (if (into) 1 else 0)) fill(Path().apply { addRect(all[2], Path.Direction.CW) }.within(k), color)
+                paint.color = withAlpha(color, 0.3f)
+                canvas.drawPath(outlines[k], paint)
+                canvas.drawPath(fills[k], paint)
+                if (k == (if (into) 1 else 0)) {
+                    paint.color = color
+                    canvas.drawPath(fills[2], paint)
+                }
             }
             val w = 2f * ctx.dp
             paint.color = ctx.theme.primaryTextColor

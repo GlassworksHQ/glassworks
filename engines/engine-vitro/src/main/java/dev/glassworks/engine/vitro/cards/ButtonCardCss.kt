@@ -9,6 +9,7 @@ package dev.glassworks.engine.vitro.cards
 import dev.glassworks.engine.vitro.compat.VitroSupport
 import dev.glassworks.engine.vitro.theme.CssColors
 import dev.glassworks.engine.vitro.theme.CssShadow
+import dev.glassworks.engine.vitro.theme.CssVarCalls
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
@@ -258,7 +259,7 @@ object ButtonCardCss {
         if (lv in GLOBAL_KEYWORDS && name !in INHERITING) return null
         val allowed = VitroSupport.BUTTON_CARD_STYLE_PROPERTIES[part] ?: return "a style part Vitro doesn't draw natively"
         if (name !in allowed) return "`${propertyName(name)}`, which Vitro doesn't draw natively"
-        if ("var(" in lv) return null
+        if (CssVarCalls.contains(v)) return null
         val ok = when (name) {
             "color", "background-color", "border-color" -> colorLike(v)
             "background" -> colorLike(v) || lv == "none" || backgroundOk(lv) || part == "card" && ButtonCardPicture.url(v) != null

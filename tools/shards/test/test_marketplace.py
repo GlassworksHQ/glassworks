@@ -17,7 +17,7 @@ scratch_git.leave_the_real_one()
 PUBLIC = 'a1' * 32 + ' ' + 'b2' * 32
 BYTES = b'a package'
 ENTRY = {
-    'id': 'doorbell', 'name': 'Doorbell', 'description': 'Rings.', 'category': 'doorbell', 'version': '1.0.0', 'publisher': 'Ada', 'apiVersion': 1, 'minApp': '1.2.0',
+    'id': 'doorbell', 'name': 'Doorbell', 'description': 'Rings.', 'category': 'doorbell', 'version': '1.0.0', 'publisher': 'Ada', 'apiVersion': 1,
     'minSdk': 26, 'abis': [], 'uses': ['speaker'], 'requires': [], 'key': m.fingerprint(*PUBLIC.split(' ')), 'publicKey': PUBLIC, 'license': 'MIT',
     'source': 'https://github.com/ada/doorbell-shard',
     'gwp': {'url': 'https://github.com/ada/doorbell-shard/releases/download/v1.0.0/doorbell-1.0.0.gwp', 'sha256': hashlib.sha256(BYTES).hexdigest(), 'size': len(BYTES)},
@@ -166,6 +166,13 @@ class PullRequests(unittest.TestCase):
         problems = self.run_check()[0]
         self.assertIn('only <id>.json', problems['x'])
         self.assertIn('not valid JSON', problems['broken'])
+
+    def test_combined_catalog_cap_matches_panel_limit(self):
+        (self.root / 'shards/catalog.json').write_text(
+            json.dumps({'shards': [{'id': f'o{i}', 'name': f'Official {i}'} for i in range(m.MAX_TOTAL)]}),
+        )
+        problems = m.run(self.root)[0]
+        self.assertIn('exceeds panel limit', problems['_catalog'])
 
 
 if __name__ == '__main__':

@@ -144,9 +144,9 @@ class CoreSettings(
         SettingsPlace.SOUND to SettingsSection(SOUND, SOUND_TITLE, volume?.let(::sound).orEmpty()),
         // The panel's own screens over the dashboard (#691): voice, timers, notifications and setup.
         SettingsPlace.APPEARANCE to SettingsSection(APPEARANCE, APPEARANCE_TITLE, appearance()),
-        // Wi-Fi after setup (#660): the Manage page asks for the panel's code before a change.
+        // Wi-Fi after setup (#660): Manage re-checks HA admin status (or asks for a panel code on offline sessions).
         SettingsPlace.NETWORK to SettingsSection(NETWORK, NETWORK_TITLE, wifi),
-        // What needs someone at the panel (#33's drawing 07): the Manage page asks for the code the panel shows first.
+        // Security actions (#33's drawing 07): Manage re-checks HA admin status (or asks for a panel code on offline sessions).
         SettingsPlace.SECURITY to SettingsSection(SECURITY, settingsText("settings.security.title"), pin?.let(::pinRows).orEmpty() + listOfNotNull(
             setupOverNetwork(),
             if (prefs.lanSetupArmed) closeSetup() else null,
@@ -600,17 +600,17 @@ class CoreSettings(
     ) = SettingsItem.Text(title, hint, kind, value, shown = shown, restartsApp = restartsApp, perPanel = perPanel, save = { v, done -> save(v.trim()); done(null) })
 
     /**
-     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Glassworks, dark is the default.
+     * The theme picker (#691): on the panel and on the Manage page a lamp per theme ([LampThemes]). Home Assistant is the default when nothing is saved.
      */
     private fun theme() = SettingsItem.Choice(
         THEME_TITLE,
         // A saved custom theme (#691's Custom themes) is one more lamp, and shows as picked when it is.
         value = { prefs.overlayPick.id },
-        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is one once the
-        // dashboard has shown its colors: one orb, light or dark as HA is.
+        // Custom is always a lamp: Glassworks' colors until some are picked below. Home Assistant's is always one
+        // too (neutral gray until the dashboard sends its colors): one lamp, light or dark as HA is.
         options = {
             val custom = custom()
-            val ha = prefs.haTheme
+            val ha = prefs.overlayHaTheme
             Themes.options(custom, ha).map { (id, _) ->
                 val pick = Themes.pick(id, custom, ha)
                 val name = themeName(pick.theme)
@@ -622,9 +622,9 @@ class CoreSettings(
             }
         },
         swatch = { id ->
-            val p = Themes.pick(id, custom(), prefs.haTheme)
+            val p = Themes.pick(id, custom(), prefs.overlayHaTheme)
             val ha = p.theme.id == Themes.HA
-            val note = when { p.theme === Themes.GLASSWORKS -> settingsText("settings.appearance.default"); ha -> HA_THEME_NOTE; else -> "" }
+            val note = if (ha) HA_THEME_NOTE else ""
             SettingsItem.Swatch(themeName(p.theme), note, p.dark, p.palette.a, p.palette.b, p.palette.ground, auto = ha)
         },
     ) { v, done ->
@@ -648,11 +648,15 @@ class CoreSettings(
 
     /**
      * The picked theme turns light or dark with Home Assistant (#691): the variant follows the dashboard's dark mode, as
-     * the kiosk extension reads it. The picker then rings the variant shown now.
+     * the kiosk extension reads it. The picker then rings the variant shown now. Hidden while Home Assistant itself is picked.
      */
-    private fun followHaDark() = switch(FOLLOW_HA_DARK, "", { prefs.followHaDark }) {
-        prefs.followHaDark = it
+    private fun followHaDark() = SettingsItem.Switch(
+        FOLLOW_HA_DARK, "", { prefs.followHaDark },
+        shown = { prefs.overlayPick.theme.id != Themes.HA },
+    ) { v, done ->
+        prefs.followHaDark = v
         live.theme()
+        done(null)
     }
 
     private fun themeName(theme: Themes.Theme) =

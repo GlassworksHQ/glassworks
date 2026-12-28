@@ -99,6 +99,9 @@ class VitroIslandServer(
      * island page's `@font-face` asks for at `/__vitro/font/<name>`. Read once per name. Null (tests) serves none.
      */
     private val fonts: ((String) -> ByteArray?)? = null,
+    private val sessionId: () -> Triple<String?, String?, Long?> = { session().let { Triple(it.first, it.second, null) } },
+    private val renewSessionId: ((done: (Triple<String?, String?, Long?>) -> Unit) -> Unit)? = renewSession?.let { r -> { d -> r { p -> d(Triple(p.first, p.second, null)) } } },
+    private val workers: Int = 16,
 ) {
     constructor(haBase: () -> String?, accessToken: () -> String?, log: (String) -> Unit = {}) :
         this({ haBase() to accessToken() }, log)
@@ -224,11 +227,12 @@ class VitroIslandServer(
             maxBody = 256 * 1024,
             // HTML, icons, assets and API calls. Bridge sockets run on threads of their own (below), so however many
             // islands are open, these workers stay free for requests.
-            workers = 16,
+            workers = workers,
             queued = 64,
             // Open bridges at once (one per island on screen, a replacement may overlap its old socket); past it a
             // bridge is refused with 503 and the island retries.
             upgradeThreads = MAX_BRIDGES,
+            acceptTag = { sessionId().third ?: -1L },
         )
 
     @Synchronized
@@ -466,7 +470,8 @@ class VitroIslandServer(
      */
     private fun proxyToHa(req: HttpRequest, path: String, target: String): HttpResponse {
         // Only what the islands load: anything else isn't forwarded with the panel's token.
-        val (origin, firstToken) = session()
+        val (origin, firstToken, firstSignIn) = sessionId()
+        if (firstSignIn != null && req.acceptedTag != firstSignIn) return HttpResponse.text(401, HttpServer.reason(401))
         var token = firstToken
         if (!proxied(path) && !underResource(path, origin)) {
             log("refused: not a proxied path (${req.method} ${firstSegment(path)})")
@@ -506,8 +511,8 @@ class VitroIslandServer(
                     // for the same Home Assistant. Its answer, whatever it is, goes to the page.
                     if (code == 401 && !renewed && !token.isNullOrEmpty()) {
                         renewed = true
-                        val fresh = renewedSession(token)
-                        if (fresh != null && sameBase(fresh.first, base) && !fresh.second.isNullOrEmpty() && fresh.second != token) {
+                        val fresh = renewedSession(token, firstSignIn)
+                        if (fresh != null && sameBase(fresh.first, base) && fresh.third == firstSignIn && !fresh.second.isNullOrEmpty() && fresh.second != token) {
                             log("retrying a request Home Assistant refused, with a renewed token (${firstSegment(path)})")
                             token = fresh.second
                             targetUrl = base + target
@@ -564,11 +569,13 @@ class VitroIslandServer(
      * The session to retry with after Home Assistant refused [refused]: the current one when another request renewed
      * it already, else what [renewSession] gives within [renewTimeoutMs]. Null when nothing renews it.
      */
-    private fun renewedSession(refused: String?): Pair<String?, String?>? {
-        session().takeIf { it.second != null && it.second != refused }?.let { return it }
-        val renew = renewSession ?: return null
+    private fun renewedSession(refused: String?, signIn: Long?): Triple<String?, String?, Long?>? {
+        val now = sessionId()
+        if (now.third != signIn) return null
+        if (now.second != null && now.second != refused) return now
+        val renew = renewSessionId ?: return null
         val latch = java.util.concurrent.CountDownLatch(1)
-        val got = java.util.concurrent.atomic.AtomicReference<Pair<String?, String?>?>(null)
+        val got = java.util.concurrent.atomic.AtomicReference<Triple<String?, String?, Long?>?>(null)
         runCatching { renew { s -> got.set(s); latch.countDown() } }.onFailure { return null }
         return if (latch.await(renewTimeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) got.get() else null
     }
@@ -716,7 +723,7 @@ class VitroIslandServer(
         internal fun publicAsset(path: String): Boolean = PUBLIC_PREFIXES.any { path.startsWith(it) }
 
         /** First path segments a resource never opens: HA's sign-in and this server's own routes. */
-        private val NEVER_RESOURCE = setOf("", "auth", "__vitro")
+        internal val NEVER_RESOURCE = setOf("", "auth", "__vitro")
 
         /**
          * What the proxy forwards for the Lovelace resources [urls] on [haOrigin]: a resource at `/<folder>/…` opens
@@ -747,9 +754,9 @@ class VitroIslandServer(
         }
 
         /** [url]'s scheme, host and effective port (`https://ha.example` and `https://ha.example:443` are one), or null. */
-        private fun originKey(url: String): String? = runCatching { originKey(URL(url)) }.getOrNull()
+        internal fun originKey(url: String): String? = runCatching { originKey(URL(url)) }.getOrNull()
 
-        private fun originKey(url: URL): String? {
+        internal fun originKey(url: URL): String? {
             val scheme = url.protocol?.lowercase()?.takeIf { it == "http" || it == "https" } ?: return null
             val host = url.host?.lowercase()?.takeIf { it.isNotEmpty() } ?: return null
             return "$scheme://$host:${if (url.port < 0) url.defaultPort else url.port}"

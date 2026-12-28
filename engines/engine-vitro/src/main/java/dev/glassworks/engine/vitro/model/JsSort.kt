@@ -90,11 +90,17 @@ class HaStringCompare(
      * uses. Null before API 24, where [approximate] stands in.
      */
     private val icu: Comparator<Any>? = runCatching {
-        if (dev.glassworks.platform.Platform.hasIcuCollator) icuCollator(locale, caseInsensitive, numeric) else null
+        if (dev.glassworks.platform.Platform.hasIcuCollator) cachedIcu(locale, caseInsensitive, numeric) else null
         // A plain JVM (a host test) has no Android platform to ask: the approximation, as on Android 6.
     }.getOrNull()
-    private val primary = Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
-    private val full = Collator.getInstance(locale).apply { strength = if (caseInsensitive) Collator.SECONDARY else Collator.TERTIARY }
+    private val primary: Collator by lazy {
+        javaCollatorsBuilt++
+        Collator.getInstance(locale).apply { strength = Collator.PRIMARY }
+    }
+    private val full: Collator by lazy {
+        javaCollatorsBuilt++
+        Collator.getInstance(locale).apply { strength = if (caseInsensitive) Collator.SECONDARY else Collator.TERTIARY }
+    }
 
     init {
         built++
@@ -148,16 +154,31 @@ class HaStringCompare(
     }
 
     companion object {
+        private data class IcuKey(val locale: Locale, val caseInsensitive: Boolean, val numeric: Boolean)
+
+        private const val MAX_CACHED_COLLATORS = 64
+        private val icuCache = java.util.concurrent.ConcurrentHashMap<IcuKey, Comparator<Any>>()
+
         /** How many have been built (tests: a sort builds one, not one per comparison). */
         @Volatile internal var built = 0
             private set
 
-        /** API 24: called only behind [dev.glassworks.platform.Platform.hasIcuCollator] (tools/legacy/api23-baseline.txt). */
-        private fun icuCollator(locale: Locale, caseInsensitive: Boolean, numeric: Boolean): Comparator<Any> =
-            (android.icu.text.Collator.getInstance(android.icu.util.ULocale.forLocale(locale)) as android.icu.text.RuleBasedCollator)
-                .apply {
-                    numericCollation = numeric
-                    if (caseInsensitive) strength = android.icu.text.Collator.SECONDARY
-                }
+        /** How many frozen ICU collators have been built across cache misses (tests and benchmarks). */
+        @Volatile internal var icuBuilt = 0
+            private set
+
+        /** How many `java.text.Collator` fallbacks have been built lazily (tests and benchmarks). */
+        @Volatile internal var javaCollatorsBuilt = 0
+            private set
+
+        private fun cachedIcu(locale: Locale, caseInsensitive: Boolean, numeric: Boolean): Comparator<Any>? {
+            val key = IcuKey(locale, caseInsensitive, numeric)
+            icuCache[key]?.let { return it }
+            val created = dev.glassworks.platform.IcuCollatorCompat.create(locale, caseInsensitive, numeric) ?: return null
+            if (icuCache.size >= MAX_CACHED_COLLATORS) icuCache.clear()
+            val existing = icuCache.putIfAbsent(key, created)
+            if (existing == null) icuBuilt++
+            return existing ?: created
+        }
     }
 }

@@ -28,6 +28,26 @@ class ShardManifestTest {
         assertEquals(
             """
             {
+              "format": 2,
+              "id": "hello",
+              "name": "Hello",
+              "version": "1.0.0",
+              "publisher": "Example",
+              "main": "com.example.hello.HelloShard",
+              "apiVersion": 1,
+              "minSdk": 26,
+              "abis": [],
+              "uses": ["speaker"]
+            }
+            """.trimIndent() + "\n",
+            json,
+        )
+        assertEquals("shard_hello_", good.entityPrefix)
+    }
+
+    @Test fun `format 1 manifests with minApp still parse, and format 2 refuses minApp`() {
+        val v1 = """
+            {
               "format": 1,
               "id": "hello",
               "name": "Hello",
@@ -40,10 +60,13 @@ class ShardManifestTest {
               "abis": [],
               "uses": ["speaker"]
             }
-            """.trimIndent() + "\n",
-            json,
-        )
-        assertEquals("shard_hello_", good.entityPrefix)
+        """.trimIndent()
+        assertEquals(good, ShardManifest.parse(v1))
+        rejects("minApp must be a string", v1.replace("  \"minApp\": \"1.2.0\",\n", ""))
+        rejects("minApp must be a string", v1.replace("\"minApp\": \"1.2.0\"", "\"minApp\": 120"))
+        rejects("minApp must be MAJOR.MINOR.PATCH", v1.replace("\"minApp\": \"1.2.0\"", "\"minApp\": \"1.2\""))
+        rejects("an unknown field \"sandbox\"", v1.replace("\"format\": 1,", "\"format\": 1, \"sandbox\": true,"))
+        rejects("an unknown field \"minApp\"", good.toJson().replace("\"apiVersion\": 1,", "\"apiVersion\": 1, \"minApp\": \"1.2.0\","))
     }
 
     @Test fun `the id is lowercase letters and digits, without underscores`() {
@@ -63,7 +86,6 @@ class ShardManifestTest {
         rejects("apiVersion must be 1 or more", with("apiVersion", "0"))
         // A newer SDK's shard still reads: the panel then says it needs a newer Glassworks (installableOn), not "broken".
         assertEquals(ShardManifest.API_VERSION + 1, ShardManifest.parse(with("apiVersion", "${ShardManifest.API_VERSION + 1}")).apiVersion)
-        rejects("minApp must be MAJOR.MINOR.PATCH", with("minApp", "\"1.2\""))
         rejects("minSdk must be 26", with("minSdk", "25"))
         rejects("abis may only name", with("abis", "[\"mips\"]"))
         rejects("abis names an ABI twice", with("abis", "[\"x86\", \"x86\"]"))
@@ -77,10 +99,10 @@ class ShardManifestTest {
         rejects("not valid JSON", "{")
         rejects("not a JSON object", "[]")
         rejects("the key \\\"id\\\" twice".replace("\\\"", "\""), good.toJson().replace("\"id\": \"hello\",", "\"id\": \"hello\", \"id\": \"evil\","))
-        rejects("an unknown field \"sandbox\"", good.toJson().replace("\"format\": 1,", "\"format\": 1, \"sandbox\": true,"))
+        rejects("an unknown field \"sandbox\"", good.toJson().replace("\"format\": 2,", "\"format\": 2, \"sandbox\": true,"))
         rejects("text after the JSON value", good.toJson() + "{}")
-        rejects("no format", good.toJson().replace("\"format\": 1,", ""))
-        rejects("format 2, but this panel reads format 1", with("format", "2"))
+        rejects("no format", good.toJson().replace("\"format\": 2,", ""))
+        rejects("format 3, but this panel reads format 2", with("format", "3"))
         rejects("id must be a string", with("id", "null"))
     }
 

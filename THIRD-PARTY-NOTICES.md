@@ -465,6 +465,12 @@ so they could never run. Passkey sign-in is therefore not available in the kiosk
   - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
   - Copyright: Home Assistant contributors
   - Upstream: https://github.com/home-assistant/frontend (tag `20261125.1`)
+- `dev/glassworks/engine/vitro/theme/ha-element-vars.json` (a Java resource in APKs with Vitro) records the
+  **Home Assistant frontend** CSS variables that a theme sets on a view or card in light and dark mode.
+  `tools/vitro-parity/ha-element-vars.mjs` records the declarations for each supported frontend.
+  - Licence: Apache-2.0 (`LICENSES/Apache-2.0.txt`)
+  - Copyright: Home Assistant contributors
+  - Upstream: https://github.com/home-assistant/frontend (tags `20260930.5`, `20261028.8`, `20261125.5`)
 - `dev/glassworks/engine/vitro/ui/HaBrandIcons.kt` (in APKs that carry the Vitro engine): the **Home Assistant
   frontend**'s five icon paths that its `ha-icon` draws in place of Material Design Icons' (`home-assistant`,
   `music-assistant`, `esphome`, `matter`, `mqtt`), the path data of `src/resources/*-logo-svg.ts` at frontend

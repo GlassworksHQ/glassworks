@@ -582,6 +582,14 @@ class ParityGatesTest {
         assertEquals(uncoveredSide.weight, coveredSide.weight, 1e-9)
     }
 
+    @Test fun aMissingTotalOnTheLowerHalfOfATallPanelStillFails() {
+        val web = org.json.JSONObject("""{"texts":[{"slot":0,"text":"Totals","visible":"Totals","box":{"y":1717}}]}""")
+        val rows = DeviceTextRuns.read(web, 0, emptyList()) { intArrayOf(48, it.getInt("y"), 84, 28) }
+        val missing = ParityGates.matchTexts(rows, emptyList()).single()
+        assertTrue(missing.problems.single().startsWith("not in Vitro"))
+        assertTrue(ParityGates.matchTexts(rows, rows).single().problems.isEmpty())
+    }
+
     private fun run(visible: String, text: String = visible.removeSuffix("…"), lines: Int = 1) =
         ParityGates.Run(visible, text, lines, null, 14.0, 400)
 
@@ -1145,6 +1153,38 @@ class ParityGatesTest {
         assertEquals(emptyList<String>(), problems(34, 29, x = 13))
         assertEquals(cut, problems(34, 29, x = 14))
         assertEquals(cut, problems(50, 18, peak = 130))
+    }
+
+    @Test
+    fun aFaintLastRowSplitOverTwoSubpixelsIsNotCutOff() {
+        // #4883 (wide/zoom-small-chrome-sidebar-dark, "Notifications", run 52179000780):
+        // background 28, peak 197 (225); web draws 34/60/34 (6+32+6 = 44) at x 87..89,
+        // Vitro draws 44/44/28 (16+16+0 = 32) at a shifted subpixel place so the best single pixel is exactly half.
+        fun gray(level: Int) = black or (level * 0x010101)
+        fun run(y: Int) = ParityGates.Run("Notifications", "Notifications", 1, intArrayOf(70, y, 40, 20), 14.0, 500, gray(225))
+        val pair = ParityGates.TextPair(run(1), run(5), emptyList())
+        fun image(top: Int, row12: Map<Int, Int>) = IntArray(120 * 30) { i ->
+            val x = i % 120
+            val y = i / 120 - top
+            gray(when {
+                y == 12 && x in row12 -> row12.getValue(x)
+                x in 74..105 && y in 3..11 -> 225
+                else -> 28
+            })
+        }
+        val web = image(1, mapOf(87 to 34, 88 to 60, 89 to 34))
+        fun problems(vitroRow: Map<Int, Int>) = ParityGates.placeProblems(
+            listOf(pair), web, 120, 30, 1, image(5, vitroRow), 120, 30, 5, 0.75f,
+        )
+        val cut = listOf("cut off at the bottom: “Notifications” ends 1 device px above the web's")
+        // Issue #4883 exact pixels: 16+16 against 6+32+6 (2*32 = 64 > 44) passes.
+        assertEquals(emptyList<String>(), problems(mapOf(87 to 44, 88 to 44, 89 to 28)))
+        assertEquals(emptyList<String>(), problems(mapOf(87 to 44, 88 to 44, 89 to 30)))
+        // Exactly half summed (11+11 = 22 vs 44) and truly cut (0) still fail.
+        assertEquals(cut, problems(mapOf(87 to 39, 88 to 39, 89 to 28)))
+        assertEquals(cut, problems(emptyMap()))
+        // Shifted 2 px outside the stroke's ±1 window still fails.
+        assertEquals(cut, problems(mapOf(90 to 44, 91 to 44)))
     }
 
     @Test

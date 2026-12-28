@@ -319,8 +319,10 @@ sealed class TokenResult {
 
     /** OAuth error (`invalid_grant`, `invalid_request`, `access_denied`, …) or a transport problem. */
     data class Error(val code: String, val description: String, val httpStatus: Int) : TokenResult() {
-        /** HA no longer knows the refresh token / code: the panel must sign in again. */
-        val isRevoked: Boolean get() = code == "invalid_grant" || code == "access_denied"
+        /** HA 400 `invalid_grant`: the refresh token is unknown or revoked, so the sign-in is gone. */
+        val isRevoked: Boolean get() = code == "invalid_grant" && httpStatus == 400
+        /** HA 403 `access_denied` (disabled or local-only user) or plain 403 (IP ban): keep the sign-in, cap retries. */
+        val isDenied: Boolean get() = httpStatus == 403 && (code == "access_denied" || code == "http_403")
         val isInvalidCode: Boolean get() = code == "invalid_request" && description.contains("code", ignoreCase = true)
     }
 
@@ -353,10 +355,10 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     /**
      * The sign-in the cached token is for: a new one starts with [replace], and [clear] ends one. A refresh reads it
      * before it reads the sign-in it refreshes, and caches its answer only while it still holds ([putIf]).
+     * Volatile so cross-component callers can read the current sign-in number without taking any lock.
      */
-    private var generation = 0L
+    @Volatile private var generation = 0L
 
-    @Synchronized
     fun generation(): Long = generation
 
     @Synchronized
@@ -399,6 +401,13 @@ class AccessTokenCache(private val marginMs: Long = 60_000L, private val clock: 
     /** Ends the sign-in's cache (signed out, or a sign-in stored another way): the next [generation] starts. */
     @Synchronized
     fun clear() { token = null; expiresAt = 0L; generation++ }
+}
+
+/** One atomic read of the stored sign-in: never split across two Keystore lookups. */
+sealed interface AuthRead {
+    data class Present(val auth: StoredAuth) : AuthRead
+    data object Absent : AuthRead
+    data object Unavailable : AuthRead
 }
 
 /** What is stored after a successful sign-in. Never log [refreshToken]. */

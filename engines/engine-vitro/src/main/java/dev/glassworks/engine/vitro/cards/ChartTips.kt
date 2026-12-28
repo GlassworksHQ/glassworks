@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.PopupWindow
+import dev.glassworks.engine.showForPanel
 import dev.glassworks.engine.vitro.ui.BoxShadow
 import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
@@ -174,7 +175,7 @@ internal object ChartTips {
         }
         window.setOnDismissListener { if (shown === window) forget() }
         runCatching {
-            window.showAtLocation(chart, Gravity.TOP or Gravity.LEFT, px, py)
+            window.showForPanel(ctx.context) { showAtLocation(chart, Gravity.TOP or Gravity.LEFT, px, py) }
             shown = window
             over(window)
             @Suppress("DEPRECATION")

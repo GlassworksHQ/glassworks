@@ -33,6 +33,9 @@ internal class StageClock {
     var time = 0f
         private set
 
+    /** How often it was cleared: a callback that does that ends the [advance] it's called from. */
+    private var clears = 0
+
     /** Nothing takes any time: animations are off, or nobody can see it. */
     var still = false
 
@@ -68,14 +71,27 @@ internal class StageClock {
 
     fun clear(tag: Int) { later.removeAll { it.tag == tag } }
 
+    /** Stops every move, drops everything waiting without firing callbacks, and rewinds the clock. */
+    fun clear() {
+        moving.forEach { it.moves = false; it.end = null }
+        moving.clear()
+        later.clear()
+        time = 0f
+        still = false
+        clears++
+    }
+
     /** [ms] go by. What's due on the way happens at its own time, so a long frame changes nothing but how often it's drawn. */
     fun advance(ms: Float) {
         val until = time + ms
+        val was = clears
         while (true) {
             val next = later.filter { it.at <= until }.minByOrNull { it.at } ?: break
             later -= next
             step(maxOf(time, next.at))
+            if (clears != was) return
             next.run()
+            if (clears != was) return
         }
         step(until)
     }

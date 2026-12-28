@@ -35,7 +35,7 @@ OFFICIAL = "core/src/withShards/java/dev/glassworks/shards/OfficialShards.kt"
 REPO = "GlassworksHQ/glassworks"
 
 FORMAT = 1
-FIELDS = ["id", "name", "description", "version", "publisher", "apiVersion", "minApp", "minSdk", "abis", "uses",
+FIELDS = ["id", "name", "description", "version", "publisher", "apiVersion", "minSdk", "abis", "uses",
           "requires", "key", "license", "source", "gwp"]
 GWP_FIELDS = ["url", "sha256", "size"]
 # As ShardManifest: what a shard may use and run on, and what a panel can need of the hardware.
@@ -44,8 +44,12 @@ ABIS = {"armeabi-v7a", "arm64-v8a", "x86", "x86_64"}
 REQUIRES = {"microphone", "speaker", "camera"}
 # ShardPackage.MAX_ZIP: MAX_TOTAL (96 MiB) and 8 MiB of zip overhead.
 MAX_ZIP = 104 * 1024 * 1024
+# Match ShardIndex.kt panel caps so CI catches entries that panels would silently drop.
+MAX_OFFICIAL = 32
+MAX_TOTAL = 200
+MAX_TEXT = {"name": 80, "description": 300, "publisher": 80, "license": 80}
 # The manifest fields an entry repeats, which a released .gwp's manifest.json must match.
-MANIFEST_FIELDS = ["id", "name", "version", "publisher", "apiVersion", "minApp", "minSdk", "abis", "uses"]
+MANIFEST_FIELDS = ["id", "name", "version", "publisher", "apiVersion", "minSdk", "abis", "uses"]
 # Tags no release that panels or Kiln read may have: an official shard's, and a throwaway test one's.
 SHARD_TAGS = ("shards/", "shards-test/")
 
@@ -132,9 +136,12 @@ def check_entry(entry, root, keys):
     for k in ("name", "description", "publisher", "license", "key", "source"):
         if not isinstance(entry[k], str) or not entry[k].strip():
             raise ValueError(f"{sid}: {k} must be a string")
-    for k in ("version", "minApp"):
-        if not isinstance(entry[k], str) or not SEMVER.match(entry[k]):
-            raise ValueError(f"{sid}: {k} must be MAJOR.MINOR.PATCH")
+        limit = MAX_TEXT.get(k)
+        # Count UTF-16 code units to match Kotlin/Android String.length in ShardIndex.kt.
+        if limit is not None and len(entry[k].strip().encode("utf-16-le")) // 2 > limit:
+            raise ValueError(f"{sid}: {k} must be at most {limit} UTF-16 code units")
+    if not isinstance(entry["version"], str) or not SEMVER.match(entry["version"]):
+        raise ValueError(f"{sid}: version must be MAJOR.MINOR.PATCH")
     for k in ("apiVersion", "minSdk"):
         if not isinstance(entry[k], int) or isinstance(entry[k], bool) or entry[k] < 1:
             raise ValueError(f"{sid}: {k} must be a whole number")
@@ -192,6 +199,8 @@ def check_catalog(catalog, root, keys):
     entries = catalog["shards"]
     if not isinstance(entries, list) or not entries:
         raise ValueError("shards must be a list with at least one entry")
+    if len(entries) > MAX_OFFICIAL:
+        raise ValueError(f"at most {MAX_OFFICIAL} official shards are allowed (found {len(entries)})")
     for entry in entries:
         check_entry(entry, root, keys)
     ids = [e["id"] for e in entries]

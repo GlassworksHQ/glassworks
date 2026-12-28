@@ -72,9 +72,17 @@ class ManagePageMockups {
         save("06-log", b.get("/log"))
         save("06b-log-warnings", b.get("/log?level=warning"))
         save("07-security", b.get("/security"))
-        b.post("/action/reboot", mapOf("csrf" to b.csrf()))
-        save("07b-reboot-code", b.get("/confirm/reboot"))
-        // #33: the Security section's rows (the app's CoreSettings has the same), then the reset's question and its code.
+        save("07b-reboot-confirm", b.post("/action/reboot", mapOf("csrf" to b.csrf())))
+        val codeBrowser = f.Browser(remote = "192.0.2.78").apply {
+            get("/")
+            f.now += 31_000
+            post("/manage/code", mapOf("next" to "/"))
+            post("/manage/code", mapOf("next" to "/", "code" to f.shown.last()!!.code))
+            f.now += 31_000
+        }
+        codeBrowser.post("/action/reboot", mapOf("csrf" to codeBrowser.csrf()))
+        save("07b-reboot-code", codeBrowser.get("/confirm/reboot"))
+        // #33: the Security section's rows (the app's CoreSettings has the same), then the reset's question and its code (for an offline code session).
         val security = SettingsSection(ManagePages.SECURITY, "Security", listOf(
             SettingsItem.Action(dev.glassworks.settings.CoreSettings.SETUP_OVER_NETWORK, { "Open until 10:12. Open http://192.0.2.40:8099/setup on a computer on this network." }, "Allow", needsCode = true) { d -> d(null) },
             SettingsItem.Action(dev.glassworks.settings.CoreSettings.CLOSE_SETUP, { "Open until 10:12. Closing it ends setup on any computer that paired." }, "Close", needsCode = true) { d -> d(null) },
@@ -85,11 +93,11 @@ class ManagePageMockups {
         f.statusFn = { f.status.copy(sections = f.status.sections + security) }
         save("07c-security-actions", b.get("/security"))
         f.now += 31_000
-        fun reset(extra: Map<String, String> = emptyMap()) = b.post("/settings", mapOf("csrf" to b.csrf(), "section" to security.id,
+        fun reset(browser: ManageFixture.Browser, extra: Map<String, String> = emptyMap()) = browser.post("/settings", mapOf("csrf" to browser.csrf(), "section" to security.id,
             "key" to dev.glassworks.pane.SettingsChange.changeable(security).first { it.second === security.items[2] }.first, "value" to SettingsItem.Action.RUN) + extra)
-        val question = reset()
+        val question = reset(codeBrowser)
         save("07d-reset-question", question)
-        save("07e-reset-code", reset(mapOf("answer" to question.answer()!!)))
+        save("07e-reset-code", reset(codeBrowser, mapOf("answer" to question.answer()!!)))
         f.statusFn = null
         save("08-about", b.get("/about"))
         save("09-wall-base", b.get("/wall-base"))

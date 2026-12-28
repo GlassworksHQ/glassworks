@@ -14,7 +14,7 @@ describe('diagnostic summaries', () => {
     failed.error = 'private error details';
     image.state.log.push('private log details');
     const code = imageDiagnostic(image.state);
-    expect(code && DIAGNOSTICS[code]).toBe('The image download failed before Kiln could verify the file.');
+    expect(code && DIAGNOSTICS[code]).toBe('The image download stopped before Kiln could check the file.');
     await image.download();
     expect(imageDiagnostic(image.state)).toBe('verified');
   });

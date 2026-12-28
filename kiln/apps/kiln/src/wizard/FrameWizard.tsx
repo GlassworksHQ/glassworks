@@ -42,7 +42,7 @@ function realSession(frame: KilnFrame): Session {
 function create(frame: KilnFrame, demoFrame: DemoFrame | undefined, base: string, withDemo: boolean): Entry {
   const d = withDemo ? new URLSearchParams(location.search).get('demo') : null;
   const demo = DEMO_ON && demoFrame && DEMOS.includes(d as Demo) ? (d as Demo) : undefined;
-  return { base, name: frame.name, session: demo && demoFrame ? demoSession(demoFrame, demo) : realSession(frame), demo };
+  return { base, name: frame.name, session: demo && demoFrame ? demoSession(demoFrame, demo) : realSession(frame), demo, frame };
 }
 
 /**

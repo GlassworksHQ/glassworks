@@ -886,6 +886,32 @@
    }
   },
   {
+   "name": "lovelace-horizon-card",
+   "repo": "rejuvenate/lovelace-horizon-card",
+   "version": "v1.5.3",
+   "license": "MIT",
+   "main": "lovelace-horizon-card.js",
+   "files": {
+    "lovelace-horizon-card.js": {
+     "url": "https://github.com/rejuvenate/lovelace-horizon-card/releases/download/v1.5.3/lovelace-horizon-card.js",
+     "sha256": "765f6a0d5cc87e5ea5561010aff1155ad62e531866653f5092605f2ce9345433"
+    }
+   }
+  },
+  {
+   "name": "simple-thermostat",
+   "repo": "nervetattoo/simple-thermostat",
+   "version": "v2.5.0",
+   "license": "MIT",
+   "main": "simple-thermostat.js",
+   "files": {
+    "simple-thermostat.js": {
+     "url": "https://github.com/nervetattoo/simple-thermostat/releases/download/v2.5.0/simple-thermostat.js",
+     "sha256": "982effe8cb15acb90d82496ce950c06828074f3c399e8615f9539e0b2eb2f97a"
+    }
+   }
+  },
+  {
    "name": "better-thermostat-ui-card",
    "repo": "KartoffelToby/better-thermostat-ui-card",
    "version": "3.4.0",

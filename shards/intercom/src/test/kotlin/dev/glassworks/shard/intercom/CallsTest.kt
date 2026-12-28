@@ -689,6 +689,60 @@ class CallsTest {
         assertEquals(Calls.NO_CALL, calls.mute(true))
     }
 
+    @Test fun `video diagnostics distinguish missing offer, zero packets, dropped packets, display failure and first frame`() {
+        // Missing video offer.
+        sip.send(SipEvent.Incoming("c-audio", "sip:door@192.0.2.10", "Door"))
+        sip.send(SipEvent.Established("c-audio", media = Media.NONE))
+        assertEquals("no_video_offer", calls.diagnostics.diagnosis)
+        assertFalse(calls.diagnostics.videoOffered)
+        sip.send(SipEvent.Closed("c-audio", ""))
+        assertEquals("last", calls.diagnostics.scope)
+        assertEquals("no_video_offer", calls.diagnostics.diagnosis)
+
+        // Video offered, 0 packets received.
+        sip.send(SipEvent.Incoming("c-vid", "sip:door@192.0.2.10", "Door", media = RECEIVING))
+        sip.send(SipEvent.Established("c-vid", media = RECEIVING))
+        assertEquals("no_packets_received", calls.diagnostics.diagnosis)
+        assertTrue(calls.diagnostics.isProblem)
+
+        // Packets arrive before surface attaches -> surface_not_attached.
+        sip.send(SipEvent.VideoStats("c-vid", packetsReceived = 10, packetsDropped = 0))
+        assertEquals("surface_not_attached", calls.diagnostics.diagnosis)
+
+        // Surface attaches, packets received with 0 drops, no frame yet -> display_failed.
+        val display = Surface(null)
+        screenVideo!!.attach(display)
+        settle()
+        assertEquals("display_failed", calls.diagnostics.diagnosis)
+
+        // Packets dropped without a displayed frame -> packets_dropped.
+        sip.send(SipEvent.VideoStats("c-vid", packetsReceived = 25, packetsDropped = 25))
+        assertEquals("packets_dropped", calls.diagnostics.diagnosis)
+
+        // First frame displayed -> displayed.
+        sip.send(SipEvent.VideoSize("c-vid", 640, 480))
+        sip.send(SipEvent.VideoFrameDisplayed("c-vid"))
+        assertEquals("displayed", calls.diagnostics.diagnosis)
+        assertFalse(calls.diagnostics.isProblem)
+        assertEquals(640, calls.diagnostics.width)
+        assertEquals(480, calls.diagnostics.height)
+
+        // Decoder reconfiguration resets firstFrameDisplayed; surface detach clears surfaceAttached.
+        sip.send(SipEvent.VideoSize("c-vid", 1280, 720))
+        assertFalse(calls.diagnostics.firstFrameDisplayed)
+        screenVideo!!.detach(display)
+        settle()
+        assertFalse(calls.diagnostics.surfaceAttached)
+        assertEquals("surface_not_attached", calls.diagnostics.diagnosis)
+
+        // Trailing decoder_close video stats after Closed still update the retained last-call snapshot.
+        sip.send(SipEvent.Closed("c-vid", ""))
+        assertEquals("last", calls.diagnostics.scope)
+        sip.send(SipEvent.VideoStats("c-vid", packetsReceived = 50, packetsDropped = 25))
+        assertEquals(50L, calls.diagnostics.packetsReceived)
+        display.release()
+    }
+
     private companion object {
         /** The other side's picture only: a door station. */
         val RECEIVING = Media.parse("r 307200")

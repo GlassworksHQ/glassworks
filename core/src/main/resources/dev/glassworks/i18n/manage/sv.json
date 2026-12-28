@@ -369,8 +369,6 @@
   "manage.shards.abi": "Den innehåller ingen inbyggd kod för den här panelen.",
   "manage.shards.available": "Version {version} finns tillgänglig.",
   "manage.shards.busy": "En annan shard laddas redan upp eller ner. Försök igen när det är klart.",
-  "manage.shards.codeLabel": "Installera {name}",
-  "manage.shards.codeUpdate": "Uppdatera {name}",
   "manage.shards.cut": "Uppladdningen blev inte klar. Försök igen.",
   "manage.shards.expired": "Installationsskärmen har gått ut. Hämta paketet igen.",
   "manage.shards.failed": "Sharden kunde inte installeras. Försök igen.",

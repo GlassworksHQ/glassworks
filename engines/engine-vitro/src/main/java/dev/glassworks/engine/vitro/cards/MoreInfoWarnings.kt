@@ -31,6 +31,9 @@ internal fun withWarnings(ctx: VitroCardContext, body: MoreInfoBody, entityId: S
 
         override fun onReconnected() = mounted.onReconnected()
 
+        override fun onSuperseded(state: EntityState?, seenVersion: Long, liveVersion: Long) =
+            mounted.onSuperseded(state, seenVersion, liveVersion)
+
         override fun release() {
             warnings.release()
             mounted.release()

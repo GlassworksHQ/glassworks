@@ -3210,6 +3210,40 @@ class HaDashboardClientTest {
         server.energyPrefs = JSONObject("""{"energy_sources":[{"type":"grid","stat_energy_from":"sensor.import"}],"device_consumption":[]}""")
     }
 
+    @Test fun energyGroupsNestedMetersFromTheFirstRegistrySnapshotBeforeDisplayCatchesUp() {
+        gridEnergy()
+        server.entityRegistryDisplay = JSONObject("""{"entities":[{"ei":"sensor.parent","ai":"hall"},{"ei":"sensor.child","di":"plug"}]}""")
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"kitchen"}]""")
+        server.energyPrefs!!.put("device_consumption", JSONArray("""[
+            {"stat_consumption":"sensor.parent"},{"stat_consumption":"sensor.child","included_in_stat":"sensor.parent"}
+        ]"""))
+        // Leave the display read outstanding while the panel's registry feed gets a complete answer.
+        val command = "config/device_registry/list"
+        server.holdTypes += command
+        val c = connected()
+        c.roundTrip()
+        assertEquals(1, server.commands(command).size)
+        server.holdTypes -= command
+        c.fetchDashboard("energy")
+        awaitCondition("the device charts and flow") { listener.configs.any { it.first == "energy" } }
+        assertNull(HaDisplay.areaOf("sensor.child"))
+        server.release(command)
+        c.roundTrip()
+        assertEquals("kitchen", HaDisplay.areaOf("sensor.child"))
+        fun flows() = listener.configs.filter { it.first == "energy" }.map { (_, config) ->
+            val flow = config.views.single().sections.last().cards.single { it.type == "energy-sankey" }
+            flow.raw.getBoolean("group_by_area") to flow.raw.getBoolean("group_by_floor")
+        }
+        assertEquals(listOf(false to false), flows())
+
+        // Move the plug next to its parent meter. The display update and feed share one refetch.
+        server.deviceRegistry = JSONArray("""[{"id":"plug","area_id":"hall"}]""")
+        server.pushEvent(server.eventSubscriptionId("device_registry_updated")!!, JSONObject().put("event_type", "device_registry_updated"))
+        awaitCondition("the new room reaches the flow") { flows().size >= 2 }
+        c.roundTrip()
+        assertEquals(listOf(false to false, true to true), flows())
+    }
+
     @Test fun coldEnergyWaitsForConfigBeforeDecidingWhetherItCanDraw() {
         gridEnergy()
         server.holdTypes += "get_config"
@@ -5055,6 +5089,31 @@ class HaDashboardClientTest {
         awaitConnection(2, "entities subscribed again") { server.commands("subscribe_entities").size == 2 }
         Thread.sleep(200)
         assertEquals(1, server.commands("acme/unknown_subscribe").size)
+        assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun aRefusedTemplateSubscriptionReportsErrorOnceAndIsNotSentAgain() {
+        val c = connected()
+        val rendered = LinkedBlockingQueue<String>()
+        val errors = CopyOnWriteArrayList<JSONObject?>()
+        // A transient disconnect does not trigger onError.
+        val stopGood = c.subscribeTemplate("{{ now() }}", { rendered.put(it) }, { errors += it })
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        server.dropConnection()
+        awaitConnection(2)
+        assertEquals("21.5 °C", rendered.poll(10, TimeUnit.SECONDS))
+        assertTrue("disconnect is not a template error", errors.isEmpty())
+        stopGood()
+        // A server refusal reports onError once and is not resent after a later reconnect.
+        server.failTemplate = true
+        c.subscribeTemplate("{{ bad() }}", { rendered.put(it) }, { errors += it })
+        awaitCondition("refused template") { errors.size == 1 }
+        assertEquals("template_error", errors.single()?.optString("code"))
+        server.dropConnection()
+        awaitConnection(3, "entities subscribed again") { server.commands("subscribe_entities").size == 3 }
+        Thread.sleep(200)
+        assertEquals(1, server.commands("render_template").count { it.optString("template") == "{{ bad() }}" })
         assertEquals(1, errors.size)
     }
 

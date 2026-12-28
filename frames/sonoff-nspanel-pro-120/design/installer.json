@@ -132,13 +132,13 @@
     "photoAlt": "NSPanel Pro 120 V1.2 board with UBOOT and GND circled on either side of RST, and the internal micro-USB socket outlined.",
     "asks": {
       "fastboot": {
-        "title": "One click to continue",
+        "title": "One quick click to keep going",
         "body": "The panel restarted into Kiln's temporary installer, with its screen black. If Rockchip Loader isn't listed, unplug the micro-USB cable, bridge UBOOT and GND, plug the cable back in, then remove the bridge after 3–5 seconds.",
         "pick": "Rockchip Loader (2207:330d)"
       },
       "adb": {
-        "title": "One last click",
-        "body": "The panel is starting its new software. Leave its screen alone for a moment while it finishes booting.",
+        "title": "One last click and we're in",
+        "body": "Your panel is starting its new software. Leave its screen alone while it finishes starting up.",
         "pick": "px30_evb (2207:0001)"
       },
       "connect": {
@@ -170,9 +170,9 @@
     ],
     "felPick": "Rockchip Loader (2207:330d)",
     "drivers": {
-      "win": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), use Zadig to give it the WinUSB driver once, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
+      "win": "If Rockchip Loader (2207:330d) doesn't show up or won't open, use Zadig to give it the WinUSB driver once, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
       "winHelp": "Once the screen stays dark in recovery mode, open Zadig (zadig.akeo.ie), turn on Options → List All Devices, pick USB ID 2207 330D, choose WinUSB, and click Install Driver (or Replace Driver). Then, with the rear power box detached, unplug micro-USB and bridge UBOOT and GND while plugging it back in. That replaces Rockchip's driver, so RKDevTool stops seeing the panel until you roll it back.",
-      "linux": "Try finding the panel first: click Connect and look for Rockchip Loader (2207:330d). If it doesn't appear (or won't open), add a udev rule once for 2207:330d, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in."
+      "linux": "If Rockchip Loader (2207:330d) doesn't show up or won't open, add a one-time udev rule for 2207:330d, then (with the rear power box detached) unplug micro-USB and bridge UBOOT and GND while plugging it back in."
     },
     "help": {
       "recovery": "https://github.com/GlassworksHQ/glassworks/blob/main/frames/sonoff-nspanel-pro-120/README.md#troubleshooting",
@@ -193,7 +193,7 @@
         "restored": "Your panel is restarting with SONOFF's original software and eWeLink as the home screen. Your data and settings were kept. If the boot logo stays on screen for more than two minutes, unplug the micro-USB cable and plug it back in."
       },
       "giveBack": {
-        "lede": "Leave the panel powered on and connected. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
+        "lede": "Keep your panel powered on and plugged in. Kiln removes Glassworks and lets eWeLink take the home screen back before restoring your backup.",
         "giving": "Removing Glassworks",
         "back": "Glassworks is removed and eWeLink is back on",
         "stillOn": "eWeLink is back on, but Glassworks is still active"
@@ -208,12 +208,12 @@
       "missing": {
         "word": "A tap each",
         "tone": "n",
-        "line": "Each update asks for a tap on the panel. Run Kiln again anytime to enable automatic updates."
+        "line": "Each update asks for a tap on your panel. Run Kiln again anytime to turn on automatic updates."
       },
       "unknown": {
         "word": "Not confirmed",
         "tone": "n",
-        "line": "Kiln couldn't read this back. Check Settings → Device on the panel to see its status."
+        "line": "Kiln couldn't check this automatically — look under Settings → Device on your panel."
       }
     }
   },
@@ -224,7 +224,7 @@
       "A small piece of bare metal, such as a bent paper clip, to bridge UBOOT and GND",
       "Mains disconnected: power the open board from USB only"
     ],
-    "wayBack": "Kiln backs up the boot image, both U-Boot copies and recovery before writing anything, and Undo restores them.",
+    "wayBack": "Kiln saves a backup of your panel's startup software before writing anything, and Undo puts it back.",
     "why": "The picker's What you'll need bar, as research/hardware.md found the way in (the internal micro-USB and the UBOOT pad; the case opens). Its time line comes from words.time.total"
   }
 }

@@ -95,6 +95,9 @@ public interface ShardContext {
     /** The shard's one status line on the Shards page, on the panel and on Manage. Cleared when the shard stops. */
     public val status: ShardStatus
 
+    /** Structured, redacted diagnostics this shard contributes to the Manage API ([ShardDiagnostics]). Since `apiVersion` 2. */
+    public val diagnostics: ShardDiagnostics
+
     /**
      * An entity object id in this shard's namespace: `shard_<id>_<name>`. [name] is lowercase letters, digits and
      * underscores.

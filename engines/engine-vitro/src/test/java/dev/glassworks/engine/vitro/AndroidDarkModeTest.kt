@@ -14,7 +14,7 @@ import android.widget.EditText
 import dev.glassworks.engine.vitro.cards.HaCodeDialog
 import dev.glassworks.engine.vitro.cards.HaConfirmDialog
 import dev.glassworks.engine.vitro.cards.HeadingCardView
-import dev.glassworks.engine.vitro.cards.keepPanelFullscreen
+import dev.glassworks.engine.vitro.cards.showPanelDialog
 import dev.glassworks.engine.vitro.data.EntityStore
 import dev.glassworks.engine.vitro.model.LovelaceParser
 import dev.glassworks.engine.vitro.panels.closeNativePanel
@@ -150,7 +150,7 @@ class AndroidDarkModeTest {
     @Test fun whateverIsOpenStaysOpen() = withView { owner, android ->
         waits(owner, android, "More Info") { owner.openMoreInfo("light.porch"); { owner.closeMoreInfo() } }
         waits(owner, android, "a dialog") {
-            val dialog = Dialog(owner.context).apply { window!!.keepPanelFullscreen(owner.context); show() };
+            val dialog = Dialog(owner.context).apply { showPanelDialog(owner.context) };
             { dialog.dismiss() }
         }
         val ctx = testContext(owner.context as Activity, EntityStore())
@@ -177,7 +177,7 @@ class AndroidDarkModeTest {
 
     @Test fun aDialogOfAnotherActivityHoldsNothingUp() = withView { owner, android ->
         val other = Robolectric.buildActivity(Activity::class.java).setup().get()
-        val dialog = Dialog(other).apply { window!!.keepPanelFullscreen(other); show() }
+        val dialog = Dialog(other).apply { showPanelDialog(other) }
         android(true)
         assertTrue(owner.darkMode)
         dialog.dismiss()
