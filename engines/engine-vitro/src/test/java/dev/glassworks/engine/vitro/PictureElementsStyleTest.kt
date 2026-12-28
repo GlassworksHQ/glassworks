@@ -538,6 +538,14 @@ class PictureElementsStyleTest {
         assertEquals("74", drawn)
         val node = View::class.java.getDeclaredField("mRenderNode").apply { isAccessible = true }
         val recorded = (node.get(badge) as android.graphics.RenderNode).hasDisplayList()
+        // A late entity picture invalidates just the badge, without a layout pass.
+        drawn = null
+        badge.invalidate()
+        hardwareFrame(card, idle = false) {
+            assertTrue("a late picture needs a live badge or a freshly recorded floor",
+                recorded || (badge.parent as View).isInvalidated())
+        }
+        assertEquals("the badge drew after an invalidate without layout", "74", drawn)
         reading("75")
         hardwareFrame(card) {
             // A display list created only on the second frame cannot update an inlined first frame.
