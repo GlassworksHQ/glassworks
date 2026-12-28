@@ -192,13 +192,10 @@ export async function pageProbe(opts, topLevelViewCards) {
           const t = a.effect && a.effect.getComputedTiming();
           if (t && t.iterations === Infinity) {
             if (marqueeMs > 0 && a.animationName === 'bubble-scroll') {
-              // Bubble Card v3.4.3 sets animationDuration from textWidth on first layout and half-span width after a
-              // resize. Hold at the exact 16 CSS px/s offset so both sides sit at the same scroll position (#4025).
+              // Hold Bubble's marquee at the raw marqueeMs offset: Vitro matches Bubble Card v3.4.3's two-pass
+              // duration (`textWidth / 16` on first layout, `half / 16` after a resize or text change, #4025).
               a.pause();
-              const dur = Number(t.duration);
-              const target = a.effect && a.effect.target;
-              const half = target && target.getBoundingClientRect ? target.getBoundingClientRect().width / 2 : 0;
-              a.currentTime = dur > 0 && half > 0 ? (((marqueeMs / 1000) * 16 % half) / half) * dur : marqueeMs;
+              a.currentTime = marqueeMs;
             } else {
               a.cancel();
             }

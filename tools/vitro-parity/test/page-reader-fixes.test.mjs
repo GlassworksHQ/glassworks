@@ -223,25 +223,22 @@ test('Energy panel clips texts at the viewport bottom and covers texts behind it
 });
 
 test('freeze with marqueeMs pauses bubble-scroll at that offset while cancelling other loops (#4025)', async () => {
-  const mkAnim = (name, duration = 0, spanWidth = 0) => ({
+  const mkAnim = (name, duration = 0) => ({
     animationName: name,
-    effect: {
-      getComputedTiming: () => ({ iterations: Infinity, duration }),
-      target: spanWidth > 0 ? { getBoundingClientRect: () => ({ width: spanWidth }) } : null,
-    },
+    effect: { getComputedTiming: () => ({ iterations: Infinity, duration }) },
     paused: false, cancelled: false, currentTime: 0,
     pause() { this.paused = true; },
     cancel() { this.cancelled = true; },
     finish() {},
   });
-  // First-pass Bubble duration (textWidth/16 = 12.5s for 200px text + 20px sep -> half=220px): normalized to 16 px/s.
-  const scroll = mkAnim('bubble-scroll', 12500, 440);
+  // Holds at the raw marqueeMs offset so HA and Vitro match Bubble's actual animationDuration (#4025).
+  const scroll = mkAnim('bubble-scroll', 12500);
   const pulse = mkAnim('pulse');
   await withFakeDom([], { animations: [scroll, pulse] }, async () => {
     await pageProbe({ freeze: true, marqueeMs: 3500 });
     assert.equal(scroll.paused, true);
     assert.equal(scroll.cancelled, false);
-    assert.ok(Math.abs(scroll.currentTime - ((56 / 220) * 12500)) < 1e-6);
+    assert.equal(scroll.currentTime, 3500);
     assert.equal(pulse.cancelled, true);
   });
   const scroll0 = mkAnim('bubble-scroll');
