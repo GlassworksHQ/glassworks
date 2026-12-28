@@ -9,11 +9,13 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** A list item's content sets the height of its hanging bullet, even inside a table cell of fixed height. */
 internal class MdListFrame(val content: MdBox) : FrameLayout(content.context) {
@@ -24,6 +26,13 @@ internal class MdListFrame(val content: MdBox) : FrameLayout(content.context) {
     }
 
     override fun measureChildWithMargins(child: View, widthSpec: Int, widthUsed: Int, heightSpec: Int, heightUsed: Int) {
+        if (child is TextView) {
+            // Gecko's decimal suffix is ". " (CounterStyleManager.cpp). The dot is in the label.
+            // Measure its trailing space again if a web font replaces the fallback.
+            val lp = child.layoutParams as LayoutParams
+            val margin = -lp.width - child.paint.measureText(" ").roundToInt()
+            if (lp.gravity == Gravity.RIGHT) lp.rightMargin = margin else lp.leftMargin = margin
+        }
         // The content is measured first. A plain View takes the entire AT_MOST height, so the first bullet would
         // otherwise take all the room in a table cell and leave the following items zero height (#3300).
         val height = if (child is MdListSymbol) MeasureSpec.makeMeasureSpec(content.measuredHeight, MeasureSpec.EXACTLY) else heightSpec
