@@ -23,6 +23,7 @@ import android.widget.TextView
 import dev.glassworks.assist.AudioLevel
 import dev.glassworks.assist.Fader
 import dev.glassworks.assist.LevelSmoother
+import dev.glassworks.assist.TextFade
 import dev.glassworks.assist.VoiceLevels
 import dev.glassworks.assist.VoiceTexts
 import dev.glassworks.assist.VoiceTexts.assistText
@@ -30,9 +31,9 @@ import dev.glassworks.assist.VoiceUi
 import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
-import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayStage
+import dev.glassworks.ui.Soft
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -62,9 +63,6 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     /** The overlays' theme now: read when attached, when shown, and when settings change. */
     var theme: () -> Themes.Pick = { KioskPrefs(context).overlayPick }
-
-    /** Optional lamp light override (for callers supplying a neutral gray fallback or custom lamp). */
-    var lightOverride: (() -> LampLight?)? = null
 
     private enum class Phase { WAKE, LISTENING, THINKING, SPEAKING, DONE, ERROR }
 
@@ -118,11 +116,22 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         visibility = View.GONE
     }
+    private val mainSlot = FrameLayout(context).apply {
+        clipChildren = false
+        clipToPadding = false
+    }
+    private val mainOut = TextView(context).apply {
+        includeFontPadding = false
+        gravity = Gravity.CENTER_HORIZONTAL
+        hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = View.GONE
+    }
     private val main = TextView(context).apply {
         includeFontPadding = false
         gravity = Gravity.CENTER_HORIZONTAL
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
     }
     private val errorSub = TextView(context).apply {
         includeFontPadding = false
@@ -153,8 +162,25 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     private var lastW = 0
     private var lastH = 0
     private var currentMainText = ""
+    private var fadingText = false
+    private var textFadeStart = 0L
 
-    private val vis = Fader(260f, 320f)
+    private var lampReady = false
+    private var curScaleY = 0f
+    private var curGlowAlpha = 0f
+    private var curSlitAlpha = 0f
+    private var curSlitFrac = 1f
+    private var curBarAlpha = 1f
+
+    private var easingPhase = false
+    private var easeStart = 0L
+    private var fromScaleY = 0f
+    private var fromGlowAlpha = 0f
+    private var fromSlitAlpha = 0f
+    private var fromSlitFrac = 1f
+    private var fromBarAlpha = 1f
+
+    private val vis = Fader(260f, 180f)
     private val level = LevelSmoother()
 
     private val holdEnd = Runnable { hide() }
@@ -165,6 +191,12 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     /** Bytes currently held by the stage's lamp bitmaps (for memory tests/measurements). */
     val lampBytes: Int get() = stage.lampBytes
+
+    /** Current on-screen lamp height, glow alpha, and animation state (for tests). */
+    val lampScaleYNow: Float get() = curScaleY
+    val lampGlowAlphaNow: Float get() = curGlowAlpha
+    val isLooping: Boolean get() = looping
+    val isFadingText: Boolean get() = fadingText
 
     init {
         clipChildren = false
@@ -177,8 +209,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         setOnClickListener { onTap() }
 
         addView(stage, LayoutParams(-1, -1))
+        mainSlot.addView(mainOut, LayoutParams(-2, -2, Gravity.CENTER))
+        mainSlot.addView(main, LayoutParams(-2, -2, Gravity.CENTER))
         mainRow.addView(errorDot, LinearLayout.LayoutParams(px(7f), px(7f)).apply { marginEnd = px(10f) })
-        mainRow.addView(main, LinearLayout.LayoutParams(-2, -2))
+        mainRow.addView(mainSlot, LinearLayout.LayoutParams(-2, -2))
 
         column.addView(eyebrow, LinearLayout.LayoutParams(-1, -2))
         column.addView(echo, LinearLayout.LayoutParams(-1, -2))
@@ -248,11 +282,10 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
 
     private fun applyTheme() {
         val p = runCatching { theme() }.getOrDefault(Themes.DEFAULT)
-        val override = lightOverride?.invoke()
-        if (pick?.id == p.id && palette == p.palette && override == null) return
+        if (pick?.id == p.id && palette == p.palette) return
         pick = p
         palette = p.palette
-        val look = stage.applyTheme(palette, light = override)
+        val look = stage.applyTheme(palette)
         applyStageLook(look)
     }
 
@@ -260,6 +293,7 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         eyebrow.setTextColor(look.mu)
         echo.setTextColor(look.mu)
         main.setTextColor(look.ink)
+        mainOut.setTextColor(look.ink)
         errorSub.setTextColor(look.mu)
         hint.setTextColor(look.hint)
         errorDotBg.setColor(look.rose)
@@ -305,10 +339,32 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         if (active) applyTexts()
     }
 
+    private fun lampGroup(p: Phase): Int = when (p) {
+        Phase.WAKE, Phase.LISTENING -> 0
+        Phase.THINKING -> 1
+        Phase.SPEAKING -> 2
+        Phase.DONE -> 3
+        Phase.ERROR -> 4
+    }
+
     private fun enter(p: Phase, now: Long) {
         val entering = !active
+        val prev = phase
         show(now)
         phase = p
+        if (!entering && lampReady && lampGroup(prev) != lampGroup(p)) {
+            if (animates()) {
+                fromScaleY = curScaleY
+                fromGlowAlpha = curGlowAlpha
+                fromSlitAlpha = curSlitAlpha
+                fromSlitFrac = curSlitFrac
+                fromBarAlpha = curBarAlpha
+                easeStart = now
+                easingPhase = true
+            } else {
+                easingPhase = false
+            }
+        }
         if (entering || !animates()) render(now, schedule = animates())
         else startLoop()
     }
@@ -364,6 +420,14 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         stage.setPresence(0f)
         stage.clearTextOver()
         stage.releaseLamp()
+        lampReady = false
+        easingPhase = false
+        fadingText = false
+        mainOut.visibility = View.GONE
+        mainOut.text = ""
+        mainOut.alpha = 0f
+        main.alpha = 1f
+        main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         currentMainText = ""
         isLongReply = false
     }
@@ -493,9 +557,41 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val wasLong = isLongReply
         isLongReply = (phase == Phase.SPEAKING || phase == Phase.DONE) && mainText.length > 68
         if (wasLong != isLongReply && lastW > 0 && lastH > 0) layoutMetrics(lastW, lastH)
-        currentMainText = mainText
-        fitMainText(mainText)
-        main.text = mainText
+
+        // Announce answers and errors via TalkBack; keep listening/partial transcripts and thinking quiet.
+        val announce = phase == Phase.SPEAKING || phase == Phase.DONE || phase == Phase.ERROR
+        main.accessibilityLiveRegion = if (announce) View.ACCESSIBILITY_LIVE_REGION_POLITE else View.ACCESSIBILITY_LIVE_REGION_NONE
+
+        val changed = mainText != currentMainText
+        val livePartial = (phase == Phase.WAKE || phase == Phase.LISTENING) && ui.heard.isNotBlank()
+        if (changed) {
+            if (currentMainText.isNotEmpty() && mainText.isNotEmpty() && animates() && !livePartial) {
+                mainOut.text = currentMainText
+                mainOut.typeface = main.typeface
+                mainOut.setTextSize(TypedValue.COMPLEX_UNIT_PX, main.textSize)
+                mainOut.letterSpacing = main.letterSpacing
+                mainOut.setLineSpacing(main.lineSpacingExtra, main.lineSpacingMultiplier)
+                mainOut.maxLines = main.maxLines
+                mainOut.ellipsize = main.ellipsize
+                mainOut.setTextColor(stage.look.ink)
+                mainOut.visibility = View.VISIBLE
+                mainOut.alpha = 1f
+                main.alpha = 0f
+                textFadeStart = SystemClock.uptimeMillis()
+                fadingText = true
+                startLoop()
+            } else {
+                fadingText = false
+                mainOut.visibility = View.GONE
+                mainOut.alpha = 0f
+                main.alpha = 1f
+            }
+            currentMainText = mainText
+            fitMainText(mainText)
+            if (main.text?.toString() != mainText) main.text = mainText
+        } else if (wasLong != isLongReply) {
+            fitMainText(mainText)
+        }
         if (lastW > 0 && lastH > 0) {
             layoutMetrics(lastW, lastH)
             requestLayout()
@@ -566,57 +662,117 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
         val tSec = (now - shownAt) / 1000f
         var needsNext = !vis.settled
 
-        when (phase) {
-            Phase.WAKE, Phase.LISTENING -> {
-                if (animated && active) {
-                    val raw = max(VoiceLevels.mic, AudioLevel.LISTENING_FLOOR)
-                    val smoothed = level.step(voiceCurve(raw), dt)
-                    val env = (0.18f + 0.82f * smoothed).coerceIn(0.18f, 1f)
-                    val sy = 0.54f + env * 0.30f
-                    val op = 0.78f + env * 0.22f
-                    val sf = if (isLight) 0.45f + env * 0.55f else 1f
-                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = sf, barAlpha = 1f)
-                    needsNext = true
-                } else {
-                    val sy = if (ui.heard.isNotBlank()) 0.76f else 0.72f
-                    val op = if (ui.heard.isNotBlank()) 0.98f else 0.96f
-                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = 1f, barAlpha = 1f)
+        if (active) {
+            val tSy: Float
+            val tGlow: Float
+            val tSlit: Float
+            val tSlitFrac: Float
+            val tBar: Float
+            when (phase) {
+                Phase.WAKE, Phase.LISTENING -> {
+                    if (animated) {
+                        val raw = max(VoiceLevels.mic, AudioLevel.LISTENING_FLOOR)
+                        val smoothed = level.step(voiceCurve(raw), dt)
+                        val env = (0.18f + 0.82f * smoothed).coerceIn(0.18f, 1f)
+                        tSy = 0.54f + env * 0.30f
+                        tGlow = 0.78f + env * 0.22f
+                        tSlit = 1f
+                        tSlitFrac = if (isLight) 0.45f + env * 0.55f else 1f
+                        tBar = 1f
+                        needsNext = true
+                    } else {
+                        tSy = if (ui.heard.isNotBlank()) 0.76f else 0.72f
+                        tGlow = if (ui.heard.isNotBlank()) 0.98f else 0.96f
+                        tSlit = 1f
+                        tSlitFrac = 1f
+                        tBar = 1f
+                    }
+                }
+                Phase.THINKING -> {
+                    if (animated) {
+                        val b = 0.5f + 0.5f * sin(tSec * 1.9f)
+                        tSy = 0.40f + b * 0.08f
+                        tGlow = 0.54f + b * 0.14f
+                        tSlit = 0.78f
+                        tSlitFrac = if (isLight) 0.55f + b * 0.15f else 1f
+                        tBar = 1f
+                        needsNext = true
+                    } else {
+                        tSy = 0.44f
+                        tGlow = 0.62f
+                        tSlit = 0.78f
+                        tSlitFrac = if (isLight) 0.62f else 1f
+                        tBar = 1f
+                    }
+                }
+                Phase.SPEAKING -> {
+                    if (animated) {
+                        val target = if (VoiceLevels.ttsPlaying) AudioLevel.ttsPulse((now - shownAt).toDouble()) else 0.18f
+                        val env = level.step(target, dt).coerceIn(0.18f, 1f)
+                        val base = if (isLongReply) 0.46f else 0.54f
+                        val span = if (isLongReply) 0.22f else 0.30f
+                        tSy = base + env * span
+                        tGlow = 0.78f + env * 0.22f
+                        tSlit = 1f
+                        tSlitFrac = if (isLight) 0.45f + env * 0.55f else 1f
+                        tBar = 1f
+                        needsNext = true
+                    } else {
+                        tSy = if (isLongReply) 0.62f else 0.74f
+                        tGlow = if (isLongReply) 0.90f else 0.96f
+                        tSlit = 1f
+                        tSlitFrac = 1f
+                        tBar = 1f
+                    }
+                }
+                Phase.DONE -> {
+                    tSy = 0.44f
+                    tGlow = 0.55f
+                    tSlit = 0.78f
+                    tSlitFrac = if (isLight) 0.62f else 1f
+                    tBar = 1f
+                }
+                Phase.ERROR -> {
+                    tSy = 0.24f
+                    tGlow = 0.14f
+                    tSlit = 0.65f
+                    tSlitFrac = if (isLight) 0.16f else 1f
+                    tBar = 0.14f
                 }
             }
-            Phase.THINKING -> {
-                if (animated && active) {
-                    val b = 0.5f + 0.5f * sin(tSec * 1.9f)
-                    val sy = 0.40f + b * 0.08f
-                    val op = 0.54f + b * 0.14f
-                    val sf = if (isLight) 0.55f + b * 0.15f else 1f
-                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 0.78f, slitFrac = sf, barAlpha = 1f)
-                    needsNext = true
-                } else {
-                    stage.setLamp(scaleY = 0.44f, glowAlpha = 0.62f, slitAlpha = 0.78f, slitFrac = if (isLight) 0.62f else 1f, barAlpha = 1f)
-                }
+
+            if (!lampReady || !animated || !easingPhase) {
+                curScaleY = tSy
+                curGlowAlpha = tGlow
+                curSlitAlpha = tSlit
+                curSlitFrac = tSlitFrac
+                curBarAlpha = tBar
+                lampReady = true
+                easingPhase = false
+            } else {
+                val k = ((now - easeStart) / PHASE_EASE_MS).coerceIn(0f, 1f)
+                val ek = Soft.easeInOutCubic(k)
+                curScaleY = fromScaleY + (tSy - fromScaleY) * ek
+                curGlowAlpha = fromGlowAlpha + (tGlow - fromGlowAlpha) * ek
+                curSlitAlpha = fromSlitAlpha + (tSlit - fromSlitAlpha) * ek
+                curSlitFrac = fromSlitFrac + (tSlitFrac - fromSlitFrac) * ek
+                curBarAlpha = fromBarAlpha + (tBar - fromBarAlpha) * ek
+                if (k >= 1f) easingPhase = false else needsNext = true
             }
-            Phase.SPEAKING -> {
-                if (animated && active) {
-                    val target = if (VoiceLevels.ttsPlaying) AudioLevel.ttsPulse((now - shownAt).toDouble()) else 0.18f
-                    val env = level.step(target, dt).coerceIn(0.18f, 1f)
-                    val base = if (isLongReply) 0.46f else 0.54f
-                    val span = if (isLongReply) 0.22f else 0.30f
-                    val sy = base + env * span
-                    val op = 0.78f + env * 0.22f
-                    val sf = if (isLight) 0.45f + env * 0.55f else 1f
-                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = sf, barAlpha = 1f)
-                    needsNext = true
-                } else {
-                    val sy = if (isLongReply) 0.62f else 0.74f
-                    val op = if (isLongReply) 0.90f else 0.96f
-                    stage.setLamp(scaleY = sy, glowAlpha = op, slitAlpha = 1f, slitFrac = 1f, barAlpha = 1f)
-                }
-            }
-            Phase.DONE -> {
-                stage.setLamp(scaleY = 0.44f, glowAlpha = 0.55f, slitAlpha = 0.78f, slitFrac = if (isLight) 0.62f else 1f, barAlpha = 1f)
-            }
-            Phase.ERROR -> {
-                stage.setLamp(scaleY = 0.24f, glowAlpha = 0.14f, slitAlpha = 0.65f, slitFrac = if (isLight) 0.16f else 1f, barAlpha = 0.14f)
+            stage.setLamp(scaleY = curScaleY, glowAlpha = curGlowAlpha, slitAlpha = curSlitAlpha, slitFrac = curSlitFrac, barAlpha = curBarAlpha)
+        }
+
+        if (fadingText) {
+            val k = ((now - textFadeStart) / TEXT_FADE_MS).coerceIn(0f, 1f)
+            if (k >= 1f || !animated) {
+                fadingText = false
+                mainOut.visibility = View.GONE
+                mainOut.alpha = 0f
+                main.alpha = 1f
+            } else {
+                mainOut.alpha = TextFade.outgoingAlpha(k, Soft::easeInOutCubic)
+                main.alpha = TextFade.incomingAlpha(k, Soft::easeInOutCubic)
+                needsNext = true
             }
         }
 
@@ -630,6 +786,8 @@ class VoiceOverlay(context: Context) : FrameLayout(context) {
     companion object {
         const val DONE_HOLD_MS = 1_000L
         const val ERROR_HOLD_MS = 2_800L
+        internal const val PHASE_EASE_MS = 500f
+        internal const val TEXT_FADE_MS = 200f
 
         /** Opens up the real mic speech band (0.06..0.55) into 0..1 so the lamp answers normal speech clearly. */
         internal fun voiceCurve(level: Float): Float {

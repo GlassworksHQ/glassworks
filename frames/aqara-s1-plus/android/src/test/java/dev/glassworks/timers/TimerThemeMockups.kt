@@ -21,6 +21,7 @@ import dev.glassworks.TimerBoard.Entry
 import dev.glassworks.TimerOverlay
 import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
 import org.junit.After
@@ -81,9 +82,9 @@ class TimerThemeMockups {
     }
 
     private fun haPick(dark: Boolean): Themes.Pick {
-        val p = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val raw = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
         else Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        return Themes.Pick(Themes.ha(p), dark)
+        return Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(raw)), dark)
     }
 
     private fun scene(pick: Themes.Pick, w: Int, h: Int, touch: Boolean = true): Pair<FrameLayout, TimerOverlay> {
@@ -156,6 +157,15 @@ class TimerThemeMockups {
         shootTheme("s1", "ha-light", haPick(dark = false), 1440, 720, touch = true, allStates = true)
         shootTheme("s1", "aurora-dark", Themes.pick("aurora/dark"), 1440, 720, touch = true, allStates = false)
         shootTheme("s1", "graphite-dark", Themes.pick("graphite/dark"), 1440, 720, touch = true, allStates = false)
+
+        // Finished timer without touch (sentence-case self-closing hint).
+        val (root, timers) = scene(haPick(dark = true), 1440, 720, touch = false)
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 271, true), Entry("e", "Eggs", 420, 0, true)))
+        TimerBoard.finished("Eggs")
+        TimerBoard.update(listOf(Entry("p", "Pasta", 600, 271, true)))
+        timers.refresh(); idle(600)
+        save("timers-s1-ha-dark-done-notouch", root, 1440, 720)
+        TimerBoard.dismissFinished(); TimerBoard.reset()
     }
 
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi")

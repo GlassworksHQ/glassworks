@@ -13,8 +13,6 @@ import android.graphics.Shader
 import android.view.View
 import android.widget.FrameLayout
 import dev.glassworks.theme.Themes
-import kotlin.math.abs
-import kotlin.math.min
 
 /**
  * The one shared full-screen stage for overlays that take the panel for a moment: Assist, finished timers, and future
@@ -24,8 +22,8 @@ import kotlin.math.min
  * the caller's words and controls stand in [content]. On light homes the lamp bakes and draws no glow: only a crisp
  * 2 px accent line and a subtle 4–6% bottom tint in the theme's accent.
  *
- * Callers can pass an explicit [LampLight] (and optional gain) to [applyTheme], or omit it to derive the light from
- * the theme's palette (including the neutral white fallback when the palette has no hue). Main thread only.
+ * Colors and neutral fallbacks come from [LampLight.forOverlay] (the single overlay color rule); callers may also pass
+ * an explicit [LampLight] to [applyTheme]. Main thread only.
  */
 class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout(context) {
 
@@ -37,11 +35,8 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         FULL,
     }
 
-    /** A resolved lamp light, its [gain] (0.72 for neutral white, 1.0 otherwise), and whether it fell back to neutral. */
-    data class Light(val lamp: LampLight, val gain: Float = 1f, val neutral: Boolean = false)
-
     /** Theme-derived stage colors verified for WCAG contrast on the theme's own ground. */
-    class StageLook(val palette: Themes.Palette, val light: Light) {
+    class StageLook(val palette: Themes.Palette, val light: LampLight = LampLight.forOverlay(palette)) {
         val isLight = !palette.darkGround
         val ground = palette.ground
         val overlay = OverlayLook(palette)
@@ -78,7 +73,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     }
 
     /** The stage's resolved look now. */
-    var look: StageLook = StageLook(Themes.DEFAULT.palette, deriveLight(Themes.DEFAULT.palette))
+    var look: StageLook = StageLook(Themes.DEFAULT.palette)
         private set
 
     private var presence = 1f
@@ -105,18 +100,11 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     }
 
     /**
-     * Applies [palette] to the veil and bottom lamp. Passing [light] lets a caller (such as a neutral gray fallback)
-     * override the lamp colors directly; omitting it derives them via [deriveLight].
+     * Applies [palette] to the veil and bottom lamp. Uses [LampLight.forOverlay] by default, or an explicit [light]
+     * when a caller supplies one.
      */
-    fun applyTheme(palette: Themes.Palette, light: LampLight? = null, gain: Float? = null): StageLook {
-        val resolved = if (light != null) {
-            val g = gain ?: 1f
-            Light(light, g, neutral = g < 0.9f)
-        } else {
-            val d = deriveLight(palette)
-            if (gain != null) d.copy(gain = gain) else d
-        }
-        val next = StageLook(palette, resolved)
+    fun applyTheme(palette: Themes.Palette, light: LampLight = LampLight.forOverlay(palette)): StageLook {
+        val next = StageLook(palette, light)
         if (next.palette == look.palette && next.light == look.light) return look
         look = next
         applyLook(next)
@@ -126,8 +114,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
     private fun applyLook(l: StageLook) {
         veil.look = l
         lamp.stage(
-            color = l.light.lamp,
-            gain = l.light.gain,
+            color = l.light,
             lightMode = l.isLight,
             dayA = l.dayLineA,
             dayB = l.dayLineB,
@@ -272,48 +259,12 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         private const val ROSE = 0xfffb7185.toInt()
         private const val DEEP_ROSE = 0xffe11d48.toInt()
 
-        /** Neutral white lamp for monochrome / gray themes (never Glassworks sky and violet). */
-        val NEUTRAL_LIGHT = Light(LampLight(0xffd8dce4.toInt(), 0xff949aa6.toInt()), gain = 0.72f, neutral = true)
-
         /**
-         * Derives the stage lamp light from [palette] using [SetupLight] and [UplightMath]:
-         * - Monochrome / gray palettes (where [SetupLight.fromColors] returns null) get [NEUTRAL_LIGHT].
-         * - Opposite hues (> 70° apart, like HA blue + orange) stay in the deepened primary family so they never mix mud.
-         * - Identical primary and accent colors (like warm amber) deepen slightly as the light climbs.
+         * Two contrast-verified accent colors on [surface] (used for the light-mode 2 px accent line and quiet timer
+         * progress bars). Home Assistant's palette is already harmonized by `KioskPrefs.overlayHaTheme`, so custom
+         * themes keep both colors the user picked.
          */
-        fun deriveLight(palette: Themes.Palette): Light {
-            val sl = SetupLight.fromColors(palette.a, palette.b) ?: return NEUTRAL_LIGHT
-            val first = OverlayLook.readableOn(lit(sl.a), palette.ground, 3.0)
-            val secondRaw = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
-            val gap = hueGap(first, secondRaw)
-            val second = when {
-                gap > 70f -> UplightMath.deepened(Themes.mix(first, sl.middle, 0.45f), 1.45)
-                gap < 8f && abs(Color.red(first) - Color.red(secondRaw)) < 6 -> UplightMath.deepened(first, 1.35)
-                else -> secondRaw
-            }
-            return Light(LampLight(first, second), gain = 1f, neutral = false)
-        }
-
-        /**
-         * Two contrast-verified accent colors on [surface] (used for the light-mode 2 px line and quiet timer progress
-         * bars). Keeps opposite hues from turning muddy by routing the second end through [SetupLight.middle].
-         */
-        fun lineColors(palette: Themes.Palette, surface: Int): Pair<Int, Int> {
-            val sl = SetupLight.fromColors(palette.a, palette.b)
-            val a = OverlayLook.readableOn(palette.a, surface, 3.0)
-            val rawB = if (sl != null && hueGap(palette.a, palette.b) > 70f) sl.middle else palette.b
-            val b = OverlayLook.readableOn(rawB, surface, 3.0)
-            return a to b
-        }
-
-        private fun lit(c: Int): Int {
-            val g = UplightMath.asLight(c) ?: return c
-            return if (g == c) c else Themes.mix(g, c, 0.55f)
-        }
-
-        private fun hueGap(a: Int, b: Int): Float {
-            val d = abs(UplightMath.hue(a) - UplightMath.hue(b))
-            return min(d, 360f - d)
-        }
+        fun lineColors(palette: Themes.Palette, surface: Int): Pair<Int, Int> =
+            OverlayLook.readableOn(palette.a, surface, 3.0) to OverlayLook.readableOn(palette.b, surface, 3.0)
     }
 }

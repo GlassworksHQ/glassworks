@@ -42,7 +42,7 @@ import kotlin.math.sqrt
  * The two colors of a lamp: [a] at its foot, [b] as the light climbs. A theme's lights ([of]), Glassworks' sky and violet by
  * default. Everything between them and the pale core is mixed from the two. Pure.
  */
-data class LampLight(val a: Int, val b: Int) {
+data class LampLight(val a: Int, val b: Int, val gain: Float = 1f) {
     /** [a] towards white: 0 is the color itself. */
     fun paleA(k: Float) = Themes.mix(a, WHITE, k)
     fun paleB(k: Float) = Themes.mix(b, WHITE, k)
@@ -54,6 +54,8 @@ data class LampLight(val a: Int, val b: Int) {
         private const val WHITE = 0xffffffff.toInt()
         private val NIGHT = Themes.GLASSWORKS.dark.ground
         val GLASSWORKS = LampLight(Themes.GLASSWORKS.dark.a, Themes.GLASSWORKS.dark.b)
+        /** Soft neutral white light for overlays on white or gray homes, and before the home has sent its colors. */
+        val NEUTRAL = LampLight(0xffd8dce4.toInt(), 0xff949aa6.toInt(), gain = 0.72f)
 
         /**
          * A picked theme's lights. The panel's own screens are always night, so a light variant gives its dark one's, and a
@@ -65,6 +67,48 @@ data class LampLight(val a: Int, val b: Int) {
         fun of(a: Int, b: Int): LampLight {
             val night = Themes.Palette(a, b, NIGHT)
             return LampLight(night.readable(night.a), night.readable(night.b))
+        }
+
+        /** Whether [c] has enough chroma to carry a hue (grays have none). */
+        private fun hasHue(c: Int): Boolean {
+            val r = (c shr 16) and 0xff; val g = (c shr 8) and 0xff; val b = c and 0xff
+            val high = maxOf(r, g, b)
+            return high > 0 && (high - minOf(r, g, b)).toFloat() / high >= 0.12f
+        }
+
+        /**
+         * Keeps two overlay lights from mixing into mud when their hues are more than 70° apart (like Home Assistant's
+         * default blue and orange): derives the second light from [a], and ensures it reaches 3:1 against [ground] on
+         * light grounds. Close hues, equal hues, and grays stay as they are.
+         */
+        internal fun harmonizeSecond(a: Int, b: Int, ground: Int): Int {
+            if (!hasHue(a) || !hasHue(b)) return b
+            val gap = abs(UplightMath.hue(a) - UplightMath.hue(b)).let { min(it, 360f - it) }
+            if (gap <= 70f) return b
+            val derived = UplightMath.deepened(Themes.mix(a, SetupLight.middle(a, b), 0.45f), 1.45)
+            return if (Themes.Palette(a, derived, ground).darkGround) derived else OverlayLook.readableOn(derived, ground, 3.0)
+        }
+
+        /** Harmonizes Home Assistant's overlay palette once so every overlay and the Appearance lamp share the same two lights. */
+        fun harmonizeOverlay(palette: Themes.Palette): Themes.Palette {
+            val b = harmonizeSecond(palette.a, palette.b, palette.ground)
+            return if (b == palette.b) palette else Themes.Palette(palette.a, b, palette.ground)
+        }
+
+        /**
+         * An overlay's lamp for [palette]: uses the home's colors when either can glow ([SetupLight.fromColors]),
+         * shares [harmonizeSecond] to guard against opposite-hue mud (blue + orange), and turns white or gray homes
+         * into [NEUTRAL] instead of sky and violet. Setup itself keeps [SetupLight.of].
+         */
+        fun forOverlay(palette: Themes.Palette): LampLight {
+            val sl = SetupLight.fromColors(palette.a, palette.b) ?: return NEUTRAL
+            fun lit(c: Int): Int {
+                val glows = UplightMath.asLight(c) ?: return c
+                return if (glows == c) c else Themes.mix(glows, c, 0.55f)
+            }
+            val first = OverlayLook.readableOn(lit(sl.a), palette.ground, 3.0)
+            val secondRaw = OverlayLook.readableOn(lit(sl.b), palette.ground, 3.0)
+            return LampLight(first, harmonizeSecond(first, secondRaw, palette.ground))
         }
     }
 }
@@ -122,21 +166,28 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     private var reach = 1f
-    private var reachIs: List<Any>? = null
+    private var reachOver: Over? = null
+    private var reachColor: LampLight? = null
+    private var reachW = 0f
+    private var reachH = 0f
+    private var reachStage = false
 
     /** The share of its height the light in [color] keeps, for [over]. The picture is only drawn lower, not baked again. */
-    private fun reach(color: LampLight, gain: Float = 1f): Float {
+    private fun reach(color: LampLight): Float {
         val text = over
         if (text == null || (!stageMode && (lamps.size != 1 || stacked))) return 1f
         val w = if (stageMode) stageWidth() else lightWidth()
         val h = if (stageMode) stageHeight() else lightHeight()
-        val now = listOf(text, color, gain, w, h)
-        if (reachIs != now) {
-            reachIs = now
+        if (reachOver != text || reachColor != color || reachW != w || reachH != h || reachStage != stageMode) {
+            reachOver = text
+            reachColor = color
+            reachW = w
+            reachH = h
+            reachStage = stageMode
             val cx = if (stageMode) width / 2f else centre(0)
             val fy = if (stageMode) height.toFloat() else foot(0)
             fun share(x: Float) = (x - cx) / w + 0.5f
-            val dark = UplightMath(color, gain).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
+            val dark = UplightMath(color).readsAbove(text.ink, OVER_CONTRAST, share(text.left) - DRIFT, share(text.right) + DRIFT)
             reach = ((fy - text.bottom) / (h * dark)).coerceIn(LEAST_REACH, 1f)
         }
         return reach
@@ -166,7 +217,7 @@ class Uplight(context: Context) : View(context) {
         set(v) { if (field != v) { field = v; invalidate() } }
 
     /** A light as baked: its size and its colors. */
-    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?, val gain: Float = 1f)
+    internal data class Key(val w: Int, val h: Int, val color: LampLight, val wash: UplightMath.Wash?)
 
     /** The room, and what the lamp throws on it: baked together, so they change together. */
     internal class Baked(val key: Key, val room: Bitmap, val cast: Bitmap?) {
@@ -228,9 +279,9 @@ class Uplight(context: Context) : View(context) {
         if (front != null && was != (this.alpha < 1f)) invalidate()
     }
 
-    private class SlitLook(val light: LampLight, val forWash: Boolean, val softHalo: Boolean = false) {
-        val haloA = halo(light.a, if (forWash) 52 else if (softHalo) 86 else 120)
-        val haloB = halo(light.b, if (forWash) 48 else if (softHalo) 86 else 120)
+    private class SlitLook(val light: LampLight, val forWash: Boolean) {
+        val haloA = halo(light.a, ((if (forWash) 52 else 120) * light.gain).roundToInt())
+        val haloB = halo(light.b, ((if (forWash) 48 else 120) * light.gain).roundToInt())
         val line = LinearGradient(0f, 0f, 1f, 0f, intArrayOf(light.paleA(0.65f), Color.WHITE, light.paleB(0.6f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
     }
 
@@ -318,7 +369,6 @@ class Uplight(context: Context) : View(context) {
             wash = null
             stageMode = false
             stageLightMode = false
-            stageGain = 1f
             color = LampLight.GLASSWORKS
         }
         lamps.forEach { it.stop() }
@@ -336,7 +386,6 @@ class Uplight(context: Context) : View(context) {
      */
     fun stage(
         color: LampLight,
-        gain: Float = 1f,
         lightMode: Boolean = false,
         dayA: Int = color.a,
         dayB: Int = color.b,
@@ -351,10 +400,9 @@ class Uplight(context: Context) : View(context) {
         stageMode = true
         if (lamps.size != 1) lamps = listOf(Lamp(true))
         if (lightMode && (light != null || sketch != null || baking != null)) release()
-        val changed = !wasStage || this.color != color || stageGain != gain || stageLightMode != lightMode ||
+        val changed = !wasStage || this.color != color || stageLightMode != lightMode ||
             stageDayA != dayA || stageDayB != dayB || stageTrack != trackColor
         this.color = color
-        stageGain = gain
         stageLightMode = lightMode
         stageDayA = dayA
         stageDayB = dayB
@@ -412,7 +460,6 @@ class Uplight(context: Context) : View(context) {
             release()
             stageMode = false
             stageLightMode = false
-            stageGain = 1f
         }
         if (this.wash == null) {
             if (lamps.isNotEmpty()) release()
@@ -460,13 +507,13 @@ class Uplight(context: Context) : View(context) {
 
     /** The colors for rings and rims, including while the home's colors spread across the glass. */
     val colorNow: LampLight get() = front?.let {
-        LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress))
+        LampLight(Themes.mix(it.from.a, color.a, it.progress), Themes.mix(it.from.b, color.b, it.progress),
+            it.from.gain + (color.gain - it.from.gain) * it.progress)
     } ?: color
 
     private var wash: UplightMath.Wash? = null
     private var stageMode = false
     private var stageLightMode = false
-    private var stageGain = 1f
     private var stageScaleY = 1f
     private var stageGlowAlpha = 1f
     private var stageSlitAlpha = 1f
@@ -476,7 +523,8 @@ class Uplight(context: Context) : View(context) {
     private var stageDayB = 0
     private var stageTrack = TRACK
     private var stageDayLine: LinearGradient? = null
-    private var stageDayColors = 0 to 0
+    private var stageDayCachedA = 0
+    private var stageDayCachedB = 0
     // The dimmer and the switch fade independently. Even at its lowest level the lamp is still lit.
     private val washLevel = Lamp(true)
     private var lampX = 0f
@@ -854,7 +902,7 @@ class Uplight(context: Context) : View(context) {
         val w = (fullW * scale).toInt()
         val h = (fullH * scale).toInt()
         if (w < 2 || h < 2) return null
-        return Key(w, h, wash?.color ?: color, wash, if (stageMode) stageGain else 1f)
+        return Key(w, h, wash?.color ?: color, wash)
     }
 
     /** While a new picture is baking, keep the old one if it fits. Otherwise there's a [sketch] of the new one first. */
@@ -930,7 +978,7 @@ class Uplight(context: Context) : View(context) {
         val h = (key.h / part).coerceAtLeast(2)
         val even = part > 1
         return try {
-            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color, key.gain).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
+            Baked(key, picture(w, h, key.wash?.bake(w, h, even) ?: UplightMath(key.color).bake(w, h, Dither(amount = if (even) 0f else 1f))), key.wash?.lamp?.let { cast(it, part, even) })
         } catch (e: OutOfMemoryError) {
             Log.w("Glassworks", "no memory for the light of ${w}x$h", e) // the slits alone, then, or the sketch
             null
@@ -966,7 +1014,7 @@ class Uplight(context: Context) : View(context) {
             val bmp = light()
             if (bmp != null) {
                 val w = stageWidth()
-                val h = stageHeight() * reach(bmp.key.color, bmp.key.gain) * stageScaleY
+                val h = stageHeight() * reach(bmp.key.color) * stageScaleY
                 box.set(cx - w / 2f, height - h, cx + w / 2f, height.toFloat())
                 smooth.alpha = (stageGlowAlpha * 255f).roundToInt().coerceIn(0, 255)
                 c.drawBitmap(bmp.room, null, box, smooth)
@@ -987,18 +1035,17 @@ class Uplight(context: Context) : View(context) {
             if (barAlpha > 0 && stageSlitFrac > 0f) {
                 val bw = sw * stageSlitFrac
                 box.set(cx - bw / 2f, y, cx + bw / 2f, y + sh)
-                val pair = stageDayA to stageDayB
-                if (stageDayColors != pair || stageDayLine == null) {
-                    stageDayColors = pair
+                if (stageDayCachedA != stageDayA || stageDayCachedB != stageDayB || stageDayLine == null) {
+                    stageDayCachedA = stageDayA
+                    stageDayCachedB = stageDayB
                     stageDayLine = LinearGradient(0f, 0f, 1f, 0f, stageDayA, stageDayB, Shader.TileMode.CLAMP)
                 }
                 drawSlitLine(c, stageDayLine!!, bw, sh, barAlpha, lit)
             }
             return
         }
-        val soft = stageGain < 0.9f
-        val look = slitLook?.takeIf { it.light == color && !it.forWash && it.softHalo == soft }
-            ?: SlitLook(color, forWash = false, softHalo = soft).also { slitLook = it }
+        val look = slitLook?.takeIf { it.light == color && !it.forWash }
+            ?: SlitLook(color, forWash = false).also { slitLook = it }
         val haloAlpha = (stageSlitAlpha * stageBarAlpha * 255f).roundToInt().coerceIn(0, 255)
         if (stageBarAlpha > 0.2f && haloAlpha > 0) {
             glow(c, look.haloA, cx - sw * 0.14f, y + sh / 2f, sw * 0.56f, haloAlpha, halo)
@@ -1059,7 +1106,8 @@ class Uplight(context: Context) : View(context) {
                 toAlpha <= 0 -> drawBar(c, t, from, level)
                 fromAlpha <= 0 -> drawBar(c, t, to, level)
                 translucent() -> {
-                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p),
+                        from.light.gain + (to.light.gain - from.light.gain) * p)
                     val look = barLook?.takeIf { it.light == mixed } ?: BarLook(mixed).also { barLook = it }
                     drawBar(c, t, look, level)
                 }
@@ -1138,7 +1186,8 @@ class Uplight(context: Context) : View(context) {
                 toAlpha <= 0 -> from
                 fromAlpha <= 0 -> to
                 else -> {
-                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p))
+                    val mixed = LampLight(Themes.mix(from.light.a, to.light.a, p), Themes.mix(from.light.b, to.light.b, p),
+                        from.light.gain + (to.light.gain - from.light.gain) * p)
                     slitLook?.takeIf { it.light == mixed && it.forWash } ?: SlitLook(mixed, forWash = true).also { slitLook = it }
                 }
             }

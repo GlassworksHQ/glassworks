@@ -223,9 +223,140 @@ class VoiceOverlayTest {
         assertEquals(0, cancels)
     }
 
-    @Test fun talkBackLiveRegionIsPoliteOnMainText() {
+    @Test fun talkBackStaysQuietDuringListeningPartialsAndAnnouncesAnswersAndErrors() {
         val (_, voice) = stage()
-        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, field(voice, "main").accessibilityLiveRegion)
+        val main = field(voice, "main") as TextView
+
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+
+        // Live partial transcripts update without triggering TalkBack per word.
+        ui = ui.on(VoiceEvent.Heard("turn"))
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+        ui = ui.on(VoiceEvent.Heard("turn off the lights"))
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+
+        ui = ui.on(VoiceEvent.Thinking)
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, main.accessibilityLiveRegion)
+
+        // Answers and errors are announced politely.
+        ui = ui.on(VoiceEvent.Reply("Done.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
+
+        ui = ui.on(VoiceEvent.Idle)
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
+
+        ui = ui.on(VoiceEvent.Error("Home Assistant is not connected", local = false))
+        voice.update(ui, enabled = true)
+        assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
+    }
+
+    @Test fun lampHeightEasesSmoothlyAcrossEveryPhaseChangeAndStopsAtRest() {
+        val (_, voice) = stage()
+        // Max analytical 16 ms step of cubic ease-in-out over 500 ms on the largest 0.84 -> 0.24 drop is ~0.058.
+        val maxStep = 0.06f
+
+        fun stepFrames(frames: Int, label: String) {
+            var prev = voice.lampScaleYNow
+            repeat(frames) { i ->
+                idle(16)
+                val now = voice.lampScaleYNow
+                val delta = kotlin.math.abs(now - prev)
+                assertTrue("$label frame $i jumped by $delta ($prev -> $now)", delta <= maxStep)
+                prev = now
+            }
+        }
+
+        // Listening with loud mic (reaches ~0.84)
+        VoiceLevels.mic = 0.55f
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        repeat(30) { idle(16) }
+        assertTrue("listening rises high: ${voice.lampScaleYNow}", voice.lampScaleYNow > 0.78f)
+
+        // Listening -> Thinking (eases down to ~0.44 over ~460 ms)
+        ui = ui.on(VoiceEvent.Heard("turn off the lights")).on(VoiceEvent.Thinking)
+        voice.update(ui, enabled = true)
+        stepFrames(35, "listening->thinking")
+        assertTrue("thinking settles around 0.44: ${voice.lampScaleYNow}", voice.lampScaleYNow in 0.39f..0.49f)
+
+        // Thinking -> Speaking (eases up with live TTS level on top)
+        VoiceLevels.ttsPlaying = true
+        ui = ui.on(VoiceEvent.Reply("Lights are off.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        stepFrames(10, "thinking->speaking (first half)")
+
+        // Mid-ease phase change: Speaking -> Done (no jump when interrupted mid-ease!)
+        ui = ui.on(VoiceEvent.Idle)
+        voice.update(ui, enabled = true)
+        stepFrames(35, "mid-ease speaking->done")
+        assertEquals(0.44f, voice.lampScaleYNow, 0.01f)
+        assertFalse("loop stops at rest in DONE", voice.isLooping)
+
+        // Done -> Listening (follow-up) -> Error -> stops at rest at 0.24
+        VoiceLevels.mic = 0.55f
+        ui = ui.on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        stepFrames(35, "done->listening")
+        ui = ui.on(VoiceEvent.Error("Home Assistant is not connected", local = false))
+        voice.update(ui, enabled = true)
+        stepFrames(35, "listening->error")
+        assertEquals(0.24f, voice.lampScaleYNow, 0.01f)
+        assertFalse("loop stops at rest in ERROR", voice.isLooping)
+    }
+
+    @Test fun mainWordsCrossFadeOnChangeButStayStillForSameWordsAndPartials() {
+        val (_, voice) = stage()
+        val main = field(voice, "main") as TextView
+        val mainOut = field(voice, "mainOut") as TextView
+
+        // Start listening
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening)
+        voice.update(ui, enabled = true)
+        idle(300)
+        assertFalse("initial show does not cross-fade", voice.isFadingText)
+        assertEquals(View.GONE, mainOut.visibility)
+        assertEquals(1f, main.alpha, 0.001f)
+
+        // Live partial transcripts update directly without a fade per word.
+        ui = ui.on(VoiceEvent.Heard("turn"))
+        voice.update(ui, enabled = true)
+        assertFalse("partial word does not cross-fade", voice.isFadingText)
+        assertEquals(View.GONE, mainOut.visibility)
+        assertEquals(1f, main.alpha, 0.001f)
+
+        ui = ui.on(VoiceEvent.Heard("turn off the lights"))
+        voice.update(ui, enabled = true)
+        assertFalse("growing partial does not cross-fade", voice.isFadingText)
+        assertEquals(View.GONE, mainOut.visibility)
+        assertEquals(1f, main.alpha, 0.001f)
+
+        // Heard -> Thinking keeps the same words: nothing moves or fades.
+        ui = ui.on(VoiceEvent.Thinking)
+        voice.update(ui, enabled = true)
+        assertFalse("same words from heard to thinking do not fade", voice.isFadingText)
+        assertEquals(View.GONE, mainOut.visibility)
+        assertEquals(1f, main.alpha, 0.001f)
+
+        // Thinking -> Speaking changes to different words: cross-fades over ~200 ms.
+        ui = ui.on(VoiceEvent.Reply("Turned off 3 lights.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        assertTrue("new answer starts cross-fade", voice.isFadingText)
+        assertEquals(View.VISIBLE, mainOut.visibility)
+        assertEquals("Turn off the lights", mainOut.text.toString())
+        idle(100)
+        assertTrue("mid-fade outgoing alpha drops: ${mainOut.alpha}", mainOut.alpha < 0.5f)
+        assertTrue("mid-fade incoming alpha rises: ${main.alpha}", main.alpha > 0f && main.alpha < 1f)
+        idle(150)
+        assertFalse("cross-fade finishes by 250 ms", voice.isFadingText)
+        assertEquals(View.GONE, mainOut.visibility)
+        assertEquals(1f, main.alpha, 0.001f)
     }
 
     @Test fun reducedMotionSnapsImmediatelyWithZeroLooping() {
@@ -251,16 +382,15 @@ class VoiceOverlayTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun darkHomeDrawsSingleLampAndRespondsToMicLevelAndLightOverride() {
+    fun darkHomeDrawsSingleLampAndRespondsToMicLevel() {
         val (root, voice) = stage()
-        voice.lightOverride = { LampLight(0xff44eeaa.toInt(), 0xff118866.toInt()) }
         VoiceLevels.mic = 0.45f
         voice.update(VoiceUi("listening", seq = 1), enabled = true)
         idle(400)
         val bmp = Bitmap.createBitmap(1440, 720, Bitmap.Config.ARGB_8888)
         root.draw(Canvas(bmp))
         assertTrue("dark home bakes lamp", voice.lampBytes > 0)
-        assertEquals(LampLight(0xff44eeaa.toInt(), 0xff118866.toInt()), voice.stage.look.light.lamp)
+        assertEquals(LampLight.forOverlay(Themes.DEFAULT.palette), voice.stage.look.light)
     }
 
     @Test @Config(sdk = [34], qualifiers = "w480dp-h480dp-mdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -274,12 +404,12 @@ class VoiceOverlayTest {
         repeat(3) { Mockup.layout(root, 480, 480); idle(200) }
 
         val echo = field(voice, "echo") as TextView
-        val main = field(voice, "main") as TextView
+        val mainRow = field(voice, "mainRow")
         val hint = field(voice, "hint") as TextView
         assertEquals(View.VISIBLE, echo.visibility)
         assertEquals(View.VISIBLE, hint.visibility)
-        assertTrue("echo above main", echo.bottom <= (main.parent as View).top)
-        assertTrue("main above hint", (main.parent as View).bottom <= hint.top)
+        assertTrue("echo above main", echo.bottom <= mainRow.top)
+        assertTrue("main above hint", mainRow.bottom <= hint.top)
         val col = field(voice, "column")
         assertTrue("all text stays inside 480×480 height", col.top >= 0 && col.bottom <= 480)
         assertEquals("hint not ellipsized in German: ${hint.text}", 0, hint.layout!!.getEllipsisCount(0))

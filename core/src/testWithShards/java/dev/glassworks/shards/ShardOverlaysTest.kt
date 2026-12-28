@@ -261,4 +261,20 @@ class ShardOverlaysTest {
         assertTrue(screen.menuTouches > 0)
         screen.overlays.detach(screen.shards)
     }
+
+    @Test fun aShowingCardUpdatesLiveWhenHomeAssistantColorsArrive() {
+        val prefs = dev.glassworks.KioskPrefs(app)
+        app.getSharedPreferences("kiosk", 0).edit().clear().commit()
+        val overlay = host.showText("Guest Wi-Fi", "Scan to join", OverlayOptions(5_000))
+        assertTrue(overlay.isShowing)
+        val title = texts(layer).single { it.text.toString() == "Guest Wi-Fi" }
+        assertEquals("starts neutral dark before HA sends colors", dev.glassworks.theme.Themes.INK_LIGHT, title.currentTextColor)
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        loop.idle()
+        assertEquals("switches live to light HA ink", dev.glassworks.theme.Themes.INK_DARK, title.currentTextColor)
+        prefs.haColors = dev.glassworks.theme.Themes.Palette(0xfff5ae5c.toInt(), 0xfff5ae5c.toInt(), 0xff08161e.toInt())
+        loop.idle()
+        assertEquals("switches live back to dark HA ink", dev.glassworks.theme.Themes.INK_LIGHT, title.currentTextColor)
+        overlay.dismiss()
+    }
 }

@@ -50,7 +50,16 @@ internal object AttributeValues {
         return out
     }
 
-    fun isLink(value: Any?): Boolean = value is String && LINK.containsMatchIn(value)
+    /** How many times [isLink] ran its [LINK] regex (tests and benchmarks). */
+    @Volatile internal var linkRegexCalls = 0
+        private set
+
+    fun isLink(value: Any?): Boolean {
+        if (value !is String) return false
+        if (!value.startsWith("http:") && !value.startsWith("https:")) return false
+        linkRegexCalls++
+        return LINK.containsMatchIn(value)
+    }
 
     fun isObject(value: Any?): Boolean = when (value) {
         is Map<*, *> -> true

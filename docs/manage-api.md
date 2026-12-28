@@ -75,13 +75,13 @@ Both `application/x-www-form-urlencoded` and `application/json` request bodies a
 | Method & Path | Scope | Purpose |
 |---|---|---|
 | `GET /manage/api/hello` | Public | Minimal panel identity (`api`, `glassworks`, `model`) |
-| `GET /manage/api/capabilities` | `diagnostics` | Panel metadata, caller auth/scopes, feature flags, operation matrix, all panes, installed & offered shards |
+| `GET /manage/api/capabilities` | `diagnostics` | Panel metadata (including `git_commit` and `display` pixels/density when available), caller auth/scopes, feature flags, operation matrix, all panes, installed & offered shards |
 | `GET /manage/api/settings` | `diagnostics` | Settings sections and items with types, allowed values, `writable`, `write_only`, `local_only`. Optional `?section=<id>&key=<key>` filters |
 | `POST /manage/api/settings/preview` | `diagnostics` | Non-mutating validation & preview through Core's `SettingsChange.validate`. Reports `current`, `proposed`, `changed`, `restarts`, `requires_confirmation`, `panel_step_required`, `reason_code` |
 | `POST /manage/api/settings` | `settings` | Apply a setting change with optional `Idempotency-Key` header / `request_id` and confirmation `answer` |
-| `GET /manage/api/diagnostics` | `diagnostics` | Redacted, bounded panel tiles, panes, shard diagnostics (`?shard=<id>`), recent logs (`?log_limit=0..200&log_level=...`), optional text report (`?include_report=1`) |
+| `GET /manage/api/diagnostics` | `diagnostics` | Redacted, bounded panel metadata (including `git_commit` and `display`), tiles, panes, engine/Vitro view & browser-island breakdown, shard diagnostics (`?shard=<id>`), recent logs (`?log_limit=0..200&log_level=...`), optional text report (`?include_report=1`) |
 | `GET /manage/api/logs` | `diagnostics` | Redacted, bounded log entries (`?level=info\|warning\|error&source=...&q=...&limit=1..200&since_ms=...`) |
-| `GET /manage/api/health` | `diagnostics` | Compact panel health, tiles, problem panes, updates, offered shards, actions |
+| `GET /manage/api/health` | `diagnostics` | Compact panel health, `git_commit`, `display` (`width`, `height`, `density`, `dpi`), tiles, problem panes, updates, offered shards, actions |
 | `GET /manage/api/backup` | `diagnostics` | Redacted settings backup JSON |
 | `POST /manage/api/action` | `actions` / `software` / HA Admin | `reload`, `restart`, `reboot` (`actions`); `update`, `install`, `install-frame` (`software`); `open-setup`, `close-setup` (HA admin only) |
 | `POST /manage/api/identify` | `actions` | Briefly show panel name on screen |
@@ -128,6 +128,41 @@ Every JSON error includes a stable `code` alongside the localized `problem` stri
 - **Validation & policy:** `invalid_json`, `invalid_request`, `setting_missing`, `too_long`, `invalid_characters`, `not_available`, `invalid_number`, `invalid_color`, `invalid_decimal`, `invalid_boolean`, `out_of_range`, `invalid_option`, `invalid_time_range`, `unsupported_item`, `per_panel_protected`, `write_only_credential`, `physical_approval_required`, `local_only`, `confirmation_required`, `approval_expired`, `approval_mismatch`, `idempotency_conflict`, `apply_failed`
 - **Enrollment:** `enrollment_pending`, `enrollment_denied`, `enrollment_expired`, `client_not_found`, `invalid_client_name`, `invalid_scope`, `invalid_service`, `invalid_ttl`
 - **Fleet & screen:** `action_not_found`, `action_unavailable`, `shard_not_offered`, `shard_offer_changed`, `shards_unavailable`, `screen_unavailable`, `screen_busy`, `screen_dark`, `screen_private`, `screen_empty`, `screen_timeout`
+
+## Engine & Vitro diagnostics
+
+When the panel reports engine state, `GET /manage/api/diagnostics` includes an `engine` object (also returned by the MCP shard's `panel_diagnostics` tool) with live Vitro rendering details:
+
+```json
+{
+  "engine": {
+    "name": "Vitro",
+    "vitro_enabled": true,
+    "vitro_active": true,
+    "sentinel_disabled": false,
+    "shown": {
+      "name": "Home",
+      "mode": "mixed",
+      "island_count": 1,
+      "islands": [
+        {
+          "where": "home › section 2 › card 3 (custom:mushroom-media-player-card)",
+          "why": "custom card"
+        }
+      ]
+    },
+    "views": [
+      { "name": "Home", "mode": "mixed", "island_count": 1, "islands": [ ... ] },
+      { "name": "Map", "mode": "frontend", "fallback_reason": "a `map` card", "island_count": 0, "islands": [] }
+    ],
+    "unread_icon_sets": ["phu"]
+  }
+}
+```
+
+- `mode` is `"native"` (all Vitro), `"mixed"` (Vitro with one or more browser-view islands), or `"frontend"` (full Home Assistant frontend fallback, with `fallback_reason`).
+- All strings pass through `Redact.text`, and `views` (64), `islands` per view (32), and `unread_icon_sets` (32) are bounded with `*_truncated: true` when capped.
+- When Vitro is disabled or inactive (`vitro_active: false`), `shown` is omitted and `views` / `unread_icon_sets` are empty.
 
 ## Shard diagnostics contract & Intercom example
 

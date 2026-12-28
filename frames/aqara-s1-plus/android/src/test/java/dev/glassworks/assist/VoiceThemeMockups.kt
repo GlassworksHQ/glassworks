@@ -7,9 +7,11 @@ package dev.glassworks.assist
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -17,8 +19,13 @@ import android.widget.FrameLayout
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.i18n.Language
 import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Inter
+import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.LightInPlace
 import dev.glassworks.ui.Mockup
+import dev.glassworks.voice.VoiceEvent
+import java.io.File
+import java.util.Locale
 import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -116,9 +123,104 @@ class VoiceThemeMockups {
     }
 
     private fun haPick(dark: Boolean): Themes.Pick {
-        val p = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
+        val raw = if (dark) Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
         else Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
-        return Themes.Pick(Themes.ha(p), dark)
+        return Themes.Pick(Themes.ha(LampLight.harmonizeOverlay(raw)), dark)
+    }
+
+    /** 6-frame strip showing smooth lamp easing and word cross-fade across listening -> thinking -> answer. */
+    @Test fun transitionStrip() {
+        assumeTrue("set -Ps1MockupDir=<dir> to write the mock-ups", Mockup.dir != null)
+        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val w = 1440
+        val h = 720
+        val pick = haPick(dark = true)
+        val root = FrameLayout(a)
+        root.addView(Dashboard(a, dark = true), FrameLayout.LayoutParams(-1, -1))
+        val voice = VoiceOverlay(a).apply {
+            onCancel = {}
+            theme = { pick }
+            touch = { true }
+        }
+        root.addView(voice, FrameLayout.LayoutParams(-1, -1))
+        a.setContentView(root, ViewGroup.LayoutParams(-1, -1))
+
+        fun snap(): Bitmap {
+            Mockup.layout(root, w, h)
+            return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { root.draw(Canvas(it)) }
+        }
+        fun step(ms: Long) {
+            var left = ms
+            while (left > 0L) {
+                val d = minOf(16L, left)
+                idle(d)
+                left -= d
+            }
+        }
+
+        val frames = ArrayList<Pair<String, Bitmap>>()
+        VoiceLevels.mic = 0.55f
+        var ui = VoiceUi("idle").on(VoiceEvent.Listening).on(VoiceEvent.Heard("turn off the kitchen lights"))
+        voice.update(ui, enabled = true)
+        step(480)
+        frames += String.format(Locale.US, "1. Listening (height %.2f)", voice.lampScaleYNow) to snap()
+
+        ui = ui.on(VoiceEvent.Thinking)
+        voice.update(ui, enabled = true)
+        step(160)
+        frames += String.format(Locale.US, "2. Thinking +160 ms (height %.2f)", voice.lampScaleYNow) to snap()
+
+        step(320)
+        frames += String.format(Locale.US, "3. Thinking +480 ms (height %.2f)", voice.lampScaleYNow) to snap()
+
+        VoiceLevels.ttsPlaying = true
+        ui = ui.on(VoiceEvent.Reply("Turned off 3 lights in the kitchen.", announcement = false)).on(VoiceEvent.Speaking)
+        voice.update(ui, enabled = true)
+        step(96)
+        frames += String.format(Locale.US, "4. Answer +96 ms (cross-fade, height %.2f)", voice.lampScaleYNow) to snap()
+
+        step(144)
+        frames += String.format(Locale.US, "5. Answer +240 ms (height %.2f)", voice.lampScaleYNow) to snap()
+
+        step(260)
+        frames += String.format(Locale.US, "6. Answer +500 ms (height %.2f)", voice.lampScaleYNow) to snap()
+
+        val tw = 640
+        val th = 320
+        val labelH = 34
+        val pad = 16
+        val cols = 3
+        val rows = 2
+        val outW = pad + cols * (tw + pad)
+        val outH = pad + rows * (th + labelH + pad)
+        val strip = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(strip)
+        canvas.drawColor(Color.rgb(12, 13, 16))
+        val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 2f
+            color = Color.argb(64, 255, 255, 255)
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(228, 232, 240)
+            textSize = 20f
+            typeface = Inter.typeface(a, Inter.MEDIUM, 14f)
+        }
+        val srcRect = Rect(0, 0, w, h)
+        for ((idx, entry) in frames.withIndex()) {
+            val col = idx % cols
+            val row = idx / cols
+            val x = pad + col * (tw + pad)
+            val y = pad + row * (th + labelH + pad)
+            canvas.drawText(entry.first, x.toFloat(), (y + 22).toFloat(), textPaint)
+            val dst = Rect(x, y + labelH, x + tw, y + labelH + th)
+            canvas.drawBitmap(entry.second, srcRect, dst, imgPaint)
+            canvas.drawRect(dst, borderPaint)
+        }
+        File(File(Mockup.dir!!).apply { mkdirs() }, "assist-transition-strip.png").outputStream().use {
+            strip.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
     }
 
     @Test fun s1() {

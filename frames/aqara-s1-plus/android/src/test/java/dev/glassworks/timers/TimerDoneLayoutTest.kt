@@ -20,6 +20,7 @@ import dev.glassworks.ui.Mockup
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -205,5 +206,59 @@ class TimerDoneLayoutTest {
         v.refresh()
         assertEquals(View.GONE, v.visibility)
         assertEquals(0, v.lampBytes)
+    }
+
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test fun stopButtonMeets48dpTargetAndSelfHintUsesSentenceStyle() {
+        val v = done(1440, 720, touch = true)
+        val dp = v.resources.displayMetrics.density
+        val stop = field(v, "stopButton") as TextView
+        assertTrue("stop button minHeight >= 48 dp (${stop.minHeight} vs ${48 * dp})", stop.minHeight >= (48f * dp).toInt())
+        assertTrue("stop button measured height >= 48 dp (${stop.height} vs ${48 * dp})", stop.height >= (48f * dp).toInt())
+
+        v.touch = false
+        Mockup.layout(v.parent as View, 1440, 720)
+        val hint = field(v, "selfHint") as TextView
+        assertNull("self-close sentence is not all-caps", hint.transformationMethod)
+        assertEquals("self-close sentence has normal letter spacing", 0f, hint.letterSpacing, 0.001f)
+    }
+
+    @Config(qualifiers = "w960dp-h480dp-land-hdpi")
+    @Test fun talkBackAnnouncesOnceOnOpenAndOnNewFinishNotEverySecondTick() {
+        val root = Mockup.show(FrameLayout(Mockup.activity()))
+        val v = TimerDoneView(root.context)
+        root.addView(v, FrameLayout.LayoutParams(-1, -1))
+        val t0 = 100_000L
+        TimerBoard.update(listOf(
+            TimerBoard.Entry("p", "Pasta", 600, 0, true),
+            TimerBoard.Entry("b", "Bread", 600, 252, true),
+        ), now = t0)
+        TimerBoard.finished("Pasta", now = t0)
+        TimerBoard.update(listOf(TimerBoard.Entry("b", "Bread", 600, 252, true)), now = t0)
+        v.refresh(now = t0)
+        idle()
+
+        val main = field(v, "main") as TextView
+        val rest = field(v, "rest") as TextView
+        assertEquals("root is not a live region (avoids subtree ticks)", View.ACCESSIBILITY_LIVE_REGION_NONE, v.accessibilityLiveRegion)
+        assertEquals("main announces finished timers politely", View.ACCESSIBILITY_LIVE_REGION_POLITE, main.accessibilityLiveRegion)
+        assertEquals("running countdown is not a live region", View.ACCESSIBILITY_LIVE_REGION_NONE, rest.accessibilityLiveRegion)
+
+        val opened = main.contentDescription.toString()
+        assertTrue("announcement names finished timer: $opened", opened.contains("Pasta"))
+        assertFalse("announcement excludes ticking countdown: $opened", opened.contains("Bread") || opened.contains("4:12"))
+        assertEquals(opened, v.contentDescription.toString())
+
+        // 1-second tick updates the running countdown pill, NOT the announcement.
+        v.refresh(now = t0 + 1_000L)
+        assertTrue("running countdown ticked", rest.text.toString().contains("4:11"))
+        assertEquals("announcement unchanged across ticks", opened, main.contentDescription.toString())
+
+        // A second timer finishes: announcement updates once for the new finish.
+        TimerBoard.finished("Bread", now = t0 + 2_000L)
+        TimerBoard.update(emptyList(), now = t0 + 2_000L)
+        v.refresh(now = t0 + 2_000L)
+        val second = main.contentDescription.toString()
+        assertTrue("second finish updates announcement: $second", second != opened && second.contains("Bread"))
     }
 }

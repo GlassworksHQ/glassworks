@@ -467,10 +467,10 @@ Technical benchmarks and implementation notes live in [research/microwakeword.md
 
 Home Assistant owns all timer state, and the panel renders active timers natively (`TimerOverlay`, `TimerBoard`, `panes/timers`):
 
-- **Running & paused timers:** Start at the top center as quiet theme-tinted glass pills with a thin progress line in your **Appearance** theme's colors. Three or more timers gather into a single quiet board; the final 10 seconds enlarge the pill and digits in the theme's own ink without flashing the edges.
+- **Running & paused timers:** Start at the top center as quiet tinted glass pills with a thin progress line in your home's colors (or your picked **Appearance** theme). Three or more timers gather into a single quiet board; the final 10 seconds enlarge the pill and digits in the same calm colors without flashing the edges.
 - **Drag to reposition:** Drag timers to any of the eight edge/corner anchor positions; saved in preferences.
 - **Hide & restore:** Tap a timer → **Hide timers** to tuck them into a compact edge chip; tap to restore. Automatically reappears for the final 10 seconds or when a new timer starts.
-- **Completion screen:** Wakes the display, rises over the dashboard in the theme's ground and bottom-edge lamp (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
+- **Completion screen:** Wakes the display and fades in over the dashboard with a soft light along the bottom edge (or a thin accent line on light themes), groups simultaneous finishes, shows a **Stop** button (or a self-closing note on screens without touch), and chimes three times (~3 seconds apart). Tap **Stop** or anywhere on the screen to dismiss, or it closes automatically after 60 seconds.
 
 ### Announce on every panel
 

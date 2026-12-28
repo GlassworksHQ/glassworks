@@ -6,6 +6,8 @@ package dev.glassworks.shards
 
 import android.app.NotificationManager
 import android.content.Context
+import android.content.SharedPreferences
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -14,11 +16,15 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
+import dev.glassworks.KioskPrefs
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.shard.Overlay
 import dev.glassworks.shard.OverlayHost
 import dev.glassworks.shard.OverlayOptions
+import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
+import dev.glassworks.ui.OverlayLook
 
 private val panelText = Catalog("panel")
 
@@ -32,9 +38,18 @@ class ShardOverlays {
     private var quiet = { false }
     private var wake: () -> Unit = {}
     private var urgentShown: () -> Unit = {}
+    private var kiosk: KioskPrefs? = null
+    /** The overlays' theme now: reads [KioskPrefs.overlayPick] by default; a test can supply its own. */
+    var theme: (() -> Themes.Pick)? = null
     private val active = mutableMapOf<String, Entry>()
     private val admissions = mutableMapOf<String, ArrayDeque<Long>>()
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key in KioskPrefs.THEME_KEYS) main.post { applyTheme() }
+    }
+
+    private fun currentPick(context: Context): Themes.Pick =
+        runCatching { theme?.invoke() ?: KioskPrefs(context).overlayPick }.getOrDefault(Themes.DEFAULT)
 
     fun attach(parent: FrameLayout, doNotDisturb: () -> Boolean, wakeScreen: () -> Unit, urgentShown: () -> Unit = {}) {
         layer?.let(::detach)
@@ -42,6 +57,14 @@ class ShardOverlays {
         quiet = doNotDisturb
         wake = wakeScreen
         this.urgentShown = urgentShown
+        kiosk = runCatching { KioskPrefs(parent.context) }.getOrNull()?.also { it.registerListener(themeChanged) }
+    }
+
+    /** Re-applies the active overlay theme to every shard card currently shown. */
+    fun applyTheme() {
+        val parent = layer ?: return
+        val look = OverlayLook(currentPick(parent.context).palette)
+        active.values.forEach { it.applyLook(look) }
     }
 
     /** Back follows drawing order, including cards that appeared late after Do not disturb. */
@@ -69,6 +92,8 @@ class ShardOverlays {
 
     fun detach(parent: FrameLayout) {
         if (layer !== parent) return
+        kiosk?.unregisterListener(themeChanged)
+        kiosk = null
         layer = null
         quiet = { false }
         wake = {}
@@ -88,29 +113,34 @@ class ShardOverlays {
             if (Looper.myLooper() == main.looper) close.run() else main.post(close)
         }
 
-        override fun show(view: View, options: OverlayOptions): Overlay = present(options) { view }
+        override fun show(view: View, options: OverlayOptions): Overlay = present(options) { _, _ -> view }
 
-        override fun showText(title: String, message: String, options: OverlayOptions): Overlay = present(options, textOnly = true) { g ->
-            val theme = PanelShardTheme(g.context)
+        override fun showText(title: String, message: String, options: OverlayOptions): Overlay = present(options, textOnly = true) { g, entry ->
+            val shardTheme = PanelShardTheme(g.context) { currentPick(g.context) }
+            val heading = shardTheme.title(g.context, title)
+            val body = shardTheme.body(g.context, message).apply { setPadding(0, g.px(8f), 0, 0) }
+            entry.textTitle = heading
+            entry.textBody = body
             LinearLayout(g.context).apply {
                 orientation = LinearLayout.VERTICAL
-                addView(theme.title(context, title))
-                addView(theme.body(context, message).apply { setPadding(0, g.px(8f), 0, 0) })
+                addView(heading)
+                addView(body)
             }
         }
 
-        private fun present(options: OverlayOptions, textOnly: Boolean = false, view: (Glass) -> View): Overlay {
+        private fun present(options: OverlayOptions, textOnly: Boolean = false, view: (Glass, Entry) -> View): Overlay {
             check(Looper.myLooper() == main.looper)
             val parent = layer
             if (stopped || parent == null || !admit(id)) {
                 main.post { dismissed(options.onDismissed) }
                 return Refused
             }
-            val g = Glass(parent.context)
-            val content = view(g)
+            val look = OverlayLook(currentPick(parent.context).palette)
+            val g = Glass(parent.context, look.colors)
             active[id]?.dismiss()
+            val entry = Entry(this, parent, g, look)
+            val content = view(g, entry)
             if (content.parent != null) throw IllegalArgumentException("Overlay view already attached")
-            val entry = Entry(this, parent, g)
             active[id] = entry
             entry.bind(content, options, textOnly)
             return entry
@@ -126,25 +156,41 @@ class ShardOverlays {
         return true
     }
 
-    private inner class Entry(val host: Host, val parent: FrameLayout, g: Glass) : Overlay {
+    private inner class Entry(val host: Host, val parent: FrameLayout, private val g: Glass, initial: OverlayLook) : Overlay {
         val close = g.ghost(panelText("panel.close")).apply { setOnClickListener { dismiss() } }
+        private val headerLabel = g.label(host.name).apply {
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        var textTitle: TextView? = null
+        var textBody: TextView? = null
         private val content = FrameLayout(parent.context)
         private val card = LinearLayout(parent.context).apply {
             orientation = LinearLayout.VERTICAL
-            background = g.surface(PanelShardTheme.CARD_RADIUS_DP, Glass.BG)
+            background = g.surface(PanelShardTheme.CARD_RADIUS_DP, initial.glass, initial.edge)
             isClickable = true
             val inset = g.px(20f)
             setPadding(inset, g.px(12f), inset, inset)
             addView(LinearLayout(context).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, 0, 0, g.px(12f))
-                addView(g.label(host.name).apply {
-                    maxLines = 2
-                    ellipsize = TextUtils.TruncateAt.END
-                }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = g.px(8f) })
+                addView(headerLabel, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = g.px(8f) })
                 addView(close)
             }, -1, -2)
             addView(content, -1, -2)
+        }
+
+        fun applyLook(look: OverlayLook) {
+            card.background = g.surface(PanelShardTheme.CARD_RADIUS_DP, look.glass, look.edge)
+            headerLabel.setTextColor(look.colors.fa)
+            close.setTextColor(look.colors.tx)
+            close.background = GradientDrawable().apply {
+                cornerRadius = 999f
+                setColor(look.colors.s2)
+                setStroke(g.px(1f).coerceAtLeast(1), look.colors.bd)
+            }
+            textTitle?.setTextColor(look.glassInk)
+            textBody?.setTextColor(look.colors.mu)
         }
         val frame = object : FrameLayout(parent.context) {
             override fun onMeasure(widthSpec: Int, heightSpec: Int) {

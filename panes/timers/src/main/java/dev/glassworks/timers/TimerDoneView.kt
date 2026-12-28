@@ -24,7 +24,6 @@ import dev.glassworks.assist.Fader
 import dev.glassworks.i18n.Catalog
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Inter
-import dev.glassworks.ui.LampLight
 import dev.glassworks.ui.Motion
 import dev.glassworks.ui.OverlayStage
 
@@ -46,9 +45,6 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
 
     /** Fires when this stage starts showing (true) or finishes hiding (false). */
     var onShowingChanged: ((Boolean) -> Unit)? = null
-
-    /** Optional lamp color override (e.g. from theme-level neutral fallback); null derives from the palette. */
-    var lightOverride: (() -> LampLight?)? = null
 
     private val dp = resources.displayMetrics.density
     private fun px(v: Float) = (v * dp + 0.5f).toInt()
@@ -79,11 +75,12 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
     private val pillBg = GradientDrawable().apply { cornerRadius = 999f * dp }
     private val buttonBg = GradientDrawable().apply { cornerRadius = 999f * dp }
 
-    private val vis = Fader(320f, 420f)
+    private val vis = Fader(260f, 180f)
     private var pick: Themes.Pick? = null
     private var active = false
     private var looping = false
     private var lastTexts: TimerTexts.DoneTexts? = null
+    private var lastAnnounced = ""
     private var columnPx = px(COLUMN_DP)
     private var compact = false
     private var portrait = false
@@ -114,7 +111,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         clipToPadding = false
         outlineProvider = null
         isClickable = false
-        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_NONE
         setOnClickListener { if (active && touch) dismiss() }
 
         addView(stage, LayoutParams(-1, -1))
@@ -125,6 +122,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
 
         main.gravity = Gravity.CENTER_HORIZONTAL
         main.letterSpacing = -0.028f
+        main.accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
 
         sub.gravity = Gravity.CENTER_HORIZONTAL
         sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
@@ -155,16 +153,21 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stopButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         stopButton.setSingleLine(true)
         stopButton.ellipsize = TextUtils.TruncateAt.END
-        stopButton.minHeight = px(46f)
+        stopButton.minHeight = px(48f)
         stopButton.minWidth = px(112f)
-        stopButton.setPadding(px(28f), px(11f), px(28f), px(11f))
+        stopButton.setPadding(px(28f), px(12f), px(28f), px(12f))
         stopButton.isClickable = true
         stopButton.isFocusable = true
         stopButton.text = STOP_LABEL
         stopButton.setOnClickListener { if (active) dismiss() }
 
-        styleEyebrow(selfHint)
-        selfHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+        selfHint.gravity = Gravity.CENTER_HORIZONTAL
+        selfHint.setSingleLine(true)
+        selfHint.ellipsize = TextUtils.TruncateAt.END
+        selfHint.isAllCaps = false
+        selfHint.letterSpacing = 0f
+        selfHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+        selfHint.typeface = Inter.typeface(context, Inter.REGULAR, 12.5f)
         selfHint.text = SELF_HINT
 
         column.addView(label, LinearLayout.LayoutParams(-1, -2))
@@ -222,6 +225,9 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
             (stopButton.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 14f else 22f)
             (selfHint.layoutParams as LinearLayout.LayoutParams).topMargin = px(if (isCompact) 12f else 20f)
             sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (isCompact) 14.5f else 16f)
+            val hintSp = if (isCompact) 11.5f else 12.5f
+            selfHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, hintSp)
+            selfHint.typeface = Inter.typeface(context, Inter.REGULAR, hintSp)
             lastTexts?.let { styleMain(main, it.main, col, isCompact) }
         }
     }
@@ -255,10 +261,12 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
 
     private fun apply(t: TimerTexts.DoneTexts) {
         lastTexts = t
-        label.text = t.label
-        styleMain(main, t.main, columnPx, compact)
-        main.text = t.main
-        sub.text = t.sub
+        if (label.text?.toString() != t.label) label.text = t.label
+        if (main.text?.toString() != t.main) {
+            styleMain(main, t.main, columnPx, compact)
+            main.text = t.main
+        }
+        if (sub.text?.toString() != t.sub) sub.text = t.sub
         sub.visibility = if (t.sub.isEmpty()) View.GONE else View.VISIBLE
         restHead.text = T("timers.done.still_running")
         rest.text = t.rest
@@ -266,7 +274,13 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stopButton.text = STOP_LABEL
         selfHint.text = SELF_HINT
         syncTouchUi()
-        contentDescription = listOf(t.label, t.main, t.sub, t.rest).filter { it.isNotEmpty() }.joinToString(". ")
+        // Announce once on open and again only when another timer finishes; keep ticking running-timer time out.
+        val announcement = listOf(t.label, t.main, t.sub).filter { it.isNotEmpty() }.joinToString(". ")
+        if (announcement != lastAnnounced) {
+            lastAnnounced = announcement
+            main.contentDescription = announcement
+            contentDescription = announcement
+        }
         updateTextOver()
     }
 
@@ -322,6 +336,7 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
         stage.releaseLamp()
         visibility = View.GONE
         lastTexts = null
+        lastAnnounced = ""
     }
 
     private fun startLoop() {
@@ -349,10 +364,9 @@ class TimerDoneView(context: Context) : FrameLayout(context) {
 
     /** Takes [p]'s colors onto the shared stage (theme ground veil, bottom lamp, and contrast-checked text/controls). */
     fun theme(p: Themes.Pick) {
-        val customLight = lightOverride?.invoke()
-        if (pick?.id == p.id && pick?.palette == p.palette && customLight == null) return
+        if (pick?.id == p.id && pick?.palette == p.palette) return
         pick = p
-        val look = stage.applyTheme(p.palette, light = customLight)
+        val look = stage.applyTheme(p.palette)
         applyLook(look)
     }
 

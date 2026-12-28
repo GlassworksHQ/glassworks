@@ -67,44 +67,48 @@ class OverlayStageTest {
 
     @Test fun grayHomesGetNeutralWhiteLightInsteadOfGlassworksSkyAndViolet() {
         val gray = Themes.Palette(0xff9ca3af.toInt(), 0xff6b7280.toInt(), 0xff111214.toInt())
-        val derived = OverlayStage.deriveLight(gray)
-        assertTrue("neutral fallback", derived.neutral)
-        assertEquals(OverlayStage.NEUTRAL_LIGHT, derived)
+        val derived = LampLight.forOverlay(gray)
+        assertEquals(LampLight.NEUTRAL, derived)
         assertEquals(0.72f, derived.gain, 0.001f)
 
-        val graphite = OverlayStage.deriveLight(Themes.GRAPHITE.dark)
-        assertTrue("Graphite dark is monochrome", graphite.neutral)
-        assertEquals(OverlayStage.NEUTRAL_LIGHT, graphite)
+        val graphite = LampLight.forOverlay(Themes.GRAPHITE.dark)
+        assertEquals(LampLight.NEUTRAL, graphite)
     }
 
-    @Test fun oppositeHuesStayInOneCleanFamilyWithoutMud() {
-        // Home Assistant dark: blue primary + orange accent (~165° apart).
+    @Test fun oppositeHuesHarmonizeForHaWhileCustomThemesKeepPickedColors() {
+        // Home Assistant dark: blue primary + orange accent (~165° apart), harmonized by KioskPrefs.overlayHaTheme.
         val haDark = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xff111111.toInt())
-        val derived = OverlayStage.deriveLight(haDark)
-        assertFalse(derived.neutral)
+        val haHarmonized = LampLight.harmonizeOverlay(haDark)
+        val derived = LampLight.forOverlay(haHarmonized)
         assertEquals(1f, derived.gain, 0.001f)
-        assertTrue("lamp stays in one hue family: gap=${hueGap(derived.lamp.a, derived.lamp.b)}", hueGap(derived.lamp.a, derived.lamp.b) < 45f)
+        assertTrue("HA lamp stays in one hue family: gap=${hueGap(derived.a, derived.b)}", hueGap(derived.a, derived.b) < 45f)
 
-        val (lineA, lineB) = OverlayStage.lineColors(haDark, haDark.ground)
-        assertTrue("line avoids blue-orange mud: gap=${hueGap(lineA, lineB)}", hueGap(lineA, lineB) < 70f)
-        assertTrue(Themes.contrast(lineA, haDark.ground) >= 3.0)
-        assertTrue(Themes.contrast(lineB, haDark.ground) >= 3.0)
+        val (haLineA, haLineB) = OverlayStage.lineColors(haHarmonized, haHarmonized.ground)
+        assertTrue("HA line avoids blue-orange mud: gap=${hueGap(haLineA, haLineB)}", hueGap(haLineA, haLineB) < 70f)
+        assertTrue(Themes.contrast(haLineA, haHarmonized.ground) >= 3.0)
+        assertTrue(Themes.contrast(haLineB, haHarmonized.ground) >= 3.0)
+
+        // Custom theme with opposite hues: lineColors only adjusts contrast and keeps both hues the person picked.
+        val customLight = Themes.Palette(0xff03a9f4.toInt(), 0xffff9800.toInt(), 0xfffafafa.toInt())
+        val (customA, customB) = OverlayStage.lineColors(customLight, customLight.ground)
+        assertTrue("custom opposite hues stay opposite: gap=${hueGap(customA, customB)}", hueGap(customA, customB) > 100f)
+        assertTrue(Themes.contrast(customA, customLight.ground) >= 3.0)
+        assertTrue(Themes.contrast(customB, customLight.ground) >= 3.0)
     }
 
-    @Test fun identicalAccentColorsDeepenAsLightClimbs() {
+    @Test fun identicalAccentColorsStayInOneWarmFamily() {
         val warm = Themes.Palette(0xfff59e0b.toInt(), 0xfff59e0b.toInt(), 0xff14110e.toInt())
-        val derived = OverlayStage.deriveLight(warm)
-        assertFalse(derived.neutral)
-        assertTrue("second stop deepens instead of staying flat", derived.lamp.a != derived.lamp.b)
+        val derived = LampLight.forOverlay(warm)
+        assertEquals(1f, derived.gain, 0.001f)
+        assertEquals(warm.a, derived.a)
     }
 
     @Test fun explicitLightParameterOverridesDerivedLight() {
         val stage = OverlayStage(RuntimeEnvironment.getApplication(), OverlayStage.Veil.ASSIST)
-        val custom = LampLight(0xff44eeaa.toInt(), 0xff118866.toInt())
-        val look = stage.applyTheme(Themes.GRAPHITE.dark, light = custom, gain = 0.85f)
-        assertEquals(custom, look.light.lamp)
+        val custom = LampLight(0xff44eeaa.toInt(), 0xff118866.toInt(), gain = 0.85f)
+        val look = stage.applyTheme(Themes.GRAPHITE.dark, light = custom)
+        assertEquals(custom, look.light)
         assertEquals(0.85f, look.light.gain, 0.001f)
-        assertTrue(look.light.neutral)
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -156,7 +160,7 @@ class OverlayStageTest {
         )
         val all = Themes.ALL.flatMap { listOf(it.dark, it.light) } + extras
         for (p in all) {
-            val l = OverlayStage.StageLook(p, OverlayStage.deriveLight(p))
+            val l = OverlayStage.StageLook(p)
             val tag = Themes.hex(p.ground)
             assertTrue("$tag ink on ground", Themes.contrast(l.ink, l.ground) >= 4.5)
             assertTrue("$tag muted on ground", Themes.contrast(l.mu, l.ground) >= 4.5)
