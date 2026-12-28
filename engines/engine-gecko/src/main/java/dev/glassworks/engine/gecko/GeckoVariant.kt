@@ -21,8 +21,42 @@ internal object GeckoVariant {
 
     fun guard(logTag: String): PageGuard? = null
 
-    /** Prefs for this panel's own hardware: none here. */
-    fun devicePrefs(context: Context, logTag: String): Map<String, Any> = emptyMap()
+    /**
+     * Prefs for this panel's own hardware.
+     *
+     * Panels whose vendor ROM sets `debug.hwui.use_partial_updates=false` (e.g. Rockchip RK3326-S / Mali-G31 `g2p0`
+     * on Shelly Wall Display X2i) turn HWUI partial redraws off because the EGL driver's `EGL_KHR_partial_update`
+     * corrupts partial-updated tiles/frames (1024 px solid black strips on fast flings). GeckoView's WebRender ignores
+     * that HWUI property and uses partial present anyway, so we turn WebRender partial present off to match.
+     */
+    fun devicePrefs(context: Context, logTag: String): Map<String, Any> {
+        val raw = systemProperty(HWUI_PARTIAL_UPDATES)
+        return partialUpdatePrefs(raw).also {
+            if (it.isNotEmpty()) {
+                Log.i(logTag, "HWUI partial updates are off ($HWUI_PARTIAL_UPDATES=${raw?.trim()}): disabling WebRender partial present")
+            }
+        }
+    }
+
+    internal const val HWUI_PARTIAL_UPDATES = "debug.hwui.use_partial_updates"
+
+    internal fun partialUpdatePrefs(hwuiPartialUpdates: String?): Map<String, Any> {
+        val v = hwuiPartialUpdates?.trim()?.lowercase(java.util.Locale.ROOT)
+        return if (v == "false" || v == "0") {
+            mapOf(
+                "gfx.webrender.max-partial-present-rects" to 0,
+                "gfx.webrender.allow-partial-present-buffer-age" to false,
+            )
+        } else {
+            emptyMap()
+        }
+    }
+
+    private fun systemProperty(name: String): String? = runCatching {
+        Class.forName("android.os.SystemProperties")
+            .getMethod("get", String::class.java)
+            .invoke(null, name) as? String
+    }.getOrNull()
 
     /** Which hosts Gecko treats as secure contexts, while it runs. Null in the legacy engine, which stays with the ones it started with. */
     fun secureHosts(logTag: String): SecureHosts? = LiveSecureHosts(logTag)

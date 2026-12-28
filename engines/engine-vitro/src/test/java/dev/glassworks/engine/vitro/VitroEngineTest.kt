@@ -1964,7 +1964,7 @@ class VitroEngineTest {
         // Normal resources keep their kind.
         assertTrue(html.contains("rel=\"stylesheet\" href="))
         assertTrue(html.contains("island.css"))
-        assertTrue(html.contains("<script type=\"module\" src="))
+        assertTrue(html.contains("<script type=\"module\" async src="))
         assertTrue(html.contains("acme-card.js"))
         assertTrue(html.contains("<script src="))
         assertTrue(html.contains("legacy.js"))
@@ -1978,7 +1978,7 @@ class VitroEngineTest {
             LovelaceResource("/local/a.css?v=1&b=\"x\"", "css"),
         )
         val html = WebIslandCardView.buildIslandHtml(cardContext(resources = resources), islandCard())
-        assertTrue(html.contains("<script type=\"module\" src=\"/local/custom-card.js\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"/local/custom-card.js\"></script>"))
         assertTrue(html.contains("<script src=\"/local/legacy.js\"></script>"))
         assertTrue(html.contains("href=\"/local/a.css?v=1&amp;b=&quot;x&quot;\""))
         assertFalse(html.contains("\\/local\\/"))
@@ -2004,8 +2004,8 @@ class VitroEngineTest {
         assertTrue(html.contains("<meta name=\"referrer\" content=\"same-origin\">"))
         assertTrue(html.contains("const VITRO_BASE = \"$cap\";"))
         // Card resources on Home Assistant: under the capability.
-        assertTrue(html.contains("<script type=\"module\" src=\"$cap/local/custom-card.js\"></script>"))
-        assertTrue(html.contains("<script type=\"module\" src=\"$cap/hacsfiles/acme/acme-card.js?hacstag=1\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"$cap/local/custom-card.js\"></script>"))
+        assertTrue(html.contains("<script type=\"module\" async src=\"$cap/hacsfiles/acme/acme-card.js?hacstag=1\"></script>"))
         assertTrue(html.contains("<script src=\"$cap/local/legacy.js\"></script>"))
         assertTrue(html.contains("<link rel=\"stylesheet\" href=\"$cap/local/island.css\">"))
         // On another site: as written (the capability never goes there).
@@ -2032,7 +2032,7 @@ class VitroEngineTest {
         // Without a server (tests, the page before it starts): the paths as they were.
         val plain = WebIslandCardView.buildIslandHtml(cardContext(resources = resources), islandCard())
         assertTrue(plain.contains("const VITRO_BASE = \"\";"))
-        assertTrue(plain.contains("<script type=\"module\" src=\"/local/custom-card.js\"></script>"))
+        assertTrue(plain.contains("<script type=\"module\" async src=\"/local/custom-card.js\"></script>"))
     }
 
     @Test

@@ -21,4 +21,17 @@ class GeckoVariantTest {
         val engine = GeckoEngine(settings = { error("not opened") }, extension = GeckoEngine.Extension("", "", ""), logTag = "test", generatedBy = "test")
         assertFalse(engine.lockedDown)
     }
+
+    @Test fun `disables WebRender partial present when ROM disables HWUI partial updates`() {
+        val expected = mapOf<String, Any>(
+            "gfx.webrender.max-partial-present-rects" to 0,
+            "gfx.webrender.allow-partial-present-buffer-age" to false,
+        )
+        assertEquals(expected, GeckoVariant.partialUpdatePrefs("false"))
+        assertEquals(expected, GeckoVariant.partialUpdatePrefs("FALSE"))
+        assertEquals(expected, GeckoVariant.partialUpdatePrefs(" 0 "))
+        for (other in listOf(null, "", "true", "1", "yes")) {
+            assertEquals("value=$other", emptyMap<String, Any>(), GeckoVariant.partialUpdatePrefs(other))
+        }
+    }
 }
