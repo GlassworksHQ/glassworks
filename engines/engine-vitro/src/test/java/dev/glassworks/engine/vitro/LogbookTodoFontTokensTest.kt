@@ -36,6 +36,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Logbook and Todo views read their real HA typography tokens (`--ha-font-size-*`) while cause-avatar 1-2 letter initials stay fixed at 9 px (#4804). */
 @RunWith(RobolectricTestRunner::class)
@@ -254,11 +255,12 @@ class LogbookTodoFontTokensTest {
 
     @Test
     @Config(qualifiers = "hdpi")
-    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun firstCompletedTaskSnapsTheHalfPixelAfterThreeDatedTasks() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
             val ctx = makeCtx(controller.get(), mapOf("ha-font-size-m" to "20px"))
             val card = sampleTodo(ctx)
+            controller.get().setContentView(card)
             card.setItemsForTest((1..4).map { TodoItem("$it", "Task $it", it == 4, due = "2030-01-15") })
             layout(card)
             val task = texts(card).single { normalize(it.text) == "Task 4" }
@@ -299,6 +301,7 @@ class LogbookTodoFontTokensTest {
                 modernConfig.put("version", release)
                 val ctx = makeCtx(controller.get(), vars)
                 val card = sampleTodo(ctx)
+                controller.get().setContentView(card)
                 layout(card)
                 val input = texts(card).filterIsInstance<EditText>().single()
                 assertEquals(HaText.ui("ui.panel.lovelace.cards.todo-list.add_item"), input.hint.toString())
