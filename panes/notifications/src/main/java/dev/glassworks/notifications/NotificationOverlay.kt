@@ -22,7 +22,6 @@ import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
@@ -42,15 +41,11 @@ import android.widget.TextView
 import dev.glassworks.engine.PageCapture
 import dev.glassworks.frame.Input
 import dev.glassworks.notifications.NotificationStore.Entry
-import dev.glassworks.setup.Backdrop
 import dev.glassworks.theme.Themes
 import dev.glassworks.ui.Glass
 import dev.glassworks.ui.Inter
 import dev.glassworks.ui.OverlayLook
-import dev.glassworks.assist.OrbArt
 import dev.glassworks.KioskPrefs
-import dev.glassworks.assist.OrbBakes
-import dev.glassworks.assist.ThemedBackdrop
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -58,7 +53,7 @@ import kotlin.math.ceil
 /**
  * The notifications over the dashboard (#118, the approved design): cards at top right, the stack and
  * its "N notifications · Show all" pill, Do not disturb's pill, the list as a sheet from the right, the
- * critical alert on the timer-done stage, and a notification's view: full screen with its bar, or half
+ * critical alert on the shared full-screen stage, and a notification's view: full screen with its bar, or half
  * screen as a dialog over a still picture of the dashboard (#230). A small one sits in its card ([ViewInCard]).
  *
  * It draws what [NotificationsHub] holds ([update]) and sends taps back to it. Which cards are in view
@@ -71,8 +66,6 @@ class NotificationOverlay(
     internal val hub: NotificationsHub,
     private val images: NotificationImages?,
     internal val now: () -> Long = SystemClock::elapsedRealtime,
-    /** The orb layers the critical alert shares with the timer-done stage. */
-    orbs: OrbBakes = OrbBakes(),
 ) : FrameLayout(context), dev.glassworks.IdleInterruption {
     override val interruptsIdle: Boolean get() = listOpen || state.page != null || state.cards.isNotEmpty()
 
@@ -130,8 +123,6 @@ class NotificationOverlay(
     internal var g = Glass(context, look.colors)
         private set
 
-    /** The critical alert's stage: on the theme's ground, with rose for the alarm in every theme. */
-    private var stageGlass = Glass(context, look.groundColors)
     private val dp = g.dp
     internal fun px(v: Float) = g.px(v)
     private val main = Handler(Looper.getMainLooper())
@@ -175,14 +166,8 @@ class NotificationOverlay(
     private val pageBar = FrameLayout(context)
     private val dialog = HalfDialog(context)
     private val footer = FrameLayout(context)
-    private val stage = FrameLayout(context)
-    /** The critical alert's animated orb: one, kept while the stage's text is rebuilt, so its motion runs on. Public for tests. */
-    val criticalOrb = CriticalOrb(context, orbs)
-    /** Prepares the critical alert's orb ahead only while the pane is on: [file] is its settings. */
-    fun prepareWith(file: SharedPreferences) = NotificationsPrefs(file).let { prefs -> criticalOrb.prebake.onlyWhile(file) { prefs.enabled } }
-
-    /** The stage's text and buttons, rebuilt on each change. */
-    private val stageContent = FrameLayout(context)
+    private val stage = CriticalAlert(this) { syncVisibility() }
+    val criticalLampBytes: Int get() = stage.lampBytes
     private val sheetLayer = FrameLayout(context)
     private val live = LiveActivities(this)
 
@@ -202,12 +187,6 @@ class NotificationOverlay(
         addView(live, LayoutParams(-1, -1))
         addView(pageBar, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = px(MARGIN_DP) })
         addView(stage, LayoutParams(-1, -1))
-        stage.addView(View(context).apply { background = Backdrop(); alpha = 0.97f }, LayoutParams(-1, -1))
-        // The timer-done stage's layout: the orb's glow box (300 dp) centred on 162 dp.
-        stage.addView(criticalOrb, LayoutParams(px(OrbArt.GLOW_DP), px(OrbArt.GLOW_DP), Gravity.TOP or Gravity.CENTER_HORIZONTAL)
-            .apply { topMargin = px(162f - OrbArt.GLOW_DP / 2) })
-        stage.addView(stageContent, LayoutParams(-1, -1))
-        stage.visibility = View.GONE
         addView(sheetLayer, LayoutParams(-1, -1))
         render()
     }
@@ -275,13 +254,6 @@ class NotificationOverlay(
         if (palette == look.palette) return
         look = OverlayLook(palette)
         g = Glass(context, look.colors)
-        stageGlass = Glass(context, look.groundColors)
-        stage.getChildAt(0).background = when {
-            palette == Themes.DEFAULT.palette -> Backdrop()
-            ThemedBackdrop.textReads(palette) -> ThemedBackdrop(palette)
-            else -> ColorDrawable(palette.ground) // a custom mid-gray: the lights would hide the alert's words
-        }
-        criticalOrb.theme(look.light)
         column.removeView(pill)
         pill = pill()
         column.addView(pill, LinearLayout.LayoutParams(-2, -2))
@@ -334,17 +306,22 @@ class NotificationOverlay(
     private fun render() {
         main.removeCallbacks(refold)
         drawnScreenOn = screenOn()
-        criticalOrb.screenOn = drawnScreenOn
         // The critical alert is never folded, and covers the cards while it is up.
         val critical = state.cards.firstOrNull { it.notification.priority == Priority.CRITICAL }
-        val view = folds.update(state.cards.filter { it !== critical }, drawnScreenOn, now(), covered = critical != null)
+        val view = folds.update(state.cards.filter { it.notification.priority != Priority.CRITICAL }, drawnScreenOn, now(), covered = critical != null)
         view.nextFoldAt?.takeIf { !detached }?.let { main.postDelayed(refold, (it - now()).coerceAtLeast(0) + 50) }
         if (state.page?.id != shownPage) switchPage(state.page)
 
         val cards = view.cards
         cardsInView = cards.size
         renderStack(cards.take(Folds.IN_VIEW))
-        renderStage(critical)
+        if (critical != null) visibility = VISIBLE // Even a motion-free alert must be visible before TalkBack hears it.
+        if (stage.active != (critical != null)) {
+            // TalkBack should reach the alert's actions without passing through the cards hidden behind it.
+            val mode = if (critical != null) IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else IMPORTANT_FOR_ACCESSIBILITY_AUTO
+            for (i in 0 until indexOfChild(stage)) getChildAt(i).importantForAccessibility = mode
+        }
+        stage.show(critical)
         renderPage(state.page)
         renderLive()
     }
@@ -354,7 +331,11 @@ class NotificationOverlay(
         renderPill(cardsInView)
         live.update(state.live)
         renderList()
-        visibility = if (state.list.isEmpty() && state.page == null && !state.doNotDisturb && !listOpen) View.GONE else View.VISIBLE
+        syncVisibility()
+    }
+
+    private fun syncVisibility() {
+        visibility = if (stage.visibility == GONE && state.list.isEmpty() && state.page == null && !state.doNotDisturb && !listOpen) View.GONE else View.VISIBLE
     }
 
     private fun renderList() {
@@ -369,7 +350,7 @@ class NotificationOverlay(
     internal fun liveSpace(expanded: Boolean): Rect? {
         val margin = px(MARGIN_DP)
         val top = px(LIVE_TOP_DP)
-        if (state.page != null || stage.visibility == View.VISIBLE || listOpen) return null
+        if (state.page != null || stage.active || listOpen) return null
         if (stack.visibility == View.VISIBLE) {
             val right = px(CARD_DP) + margin
             return Rect(0, top, right, 0).takeIf { screenW() - right >= px(LIVE_MIN_DP) }
@@ -483,61 +464,6 @@ class NotificationOverlay(
         (pill.getChildAt(2) as TextView).text = text.second
         // Below the cards when there are some, at the top when there are none.
         (pill.layoutParams as LinearLayout.LayoutParams).topMargin = if (inView > 0) px(if (inView > 1) 34f else 12f) else 0
-    }
-
-    private fun renderStage(e: Entry?) {
-        stageContent.removeAllViews()
-        if (e == null) {
-            criticalOrb.stop()
-            stage.visibility = View.GONE
-            return
-        }
-        stage.visibility = View.VISIBLE
-        stage.isClickable = touch // nothing behind it takes a tap until it's answered
-        // The ripple and the pulse, until it's answered or dismissed; the orb pauses itself while the
-        // screen is off or the window hidden.
-        criticalOrb.start()
-        val n = e.notification
-        // The buttons sit at the bottom of the screen, so Dismiss is always there; the text gets the
-        // room between the orb and them, and scrolls if HA sent more than fits on 480 dp.
-        val text = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
-            addView(stageGlass.label(if (n.tag != null) notificationText("notifications.criticalTag", "tag" to n.tag.replace('_', ' ')) else notificationText("notifications.critical")).apply { setTextColor(look.groundRose); gravity = Gravity.CENTER })
-            val title = n.title.ifEmpty { n.message }
-            addView(stageGlass.heading(if (title.length > LONG_TITLE) 32f else 44f).apply { this.text = title; gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12f) })
-            if (n.title.isNotEmpty() && n.message.isNotEmpty()) addView(stageGlass.text(17f, stageGlass.colors.mu).apply { this.text = n.message; gravity = Gravity.CENTER },
-                LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(8f) })
-        }
-        // The text above, the buttons below; on a narrow screen the buttons take more rows and the text the rest.
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(ScrollView(context).apply {
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(px(20f))
-            addView(text, LayoutParams(-1, -2))
-        }, LinearLayout.LayoutParams(minOf(px(860f), screenW() - 2 * px(STAGE_SIDE_DP)), 0, 1f).apply {
-            gravity = Gravity.CENTER_HORIZONTAL
-            topMargin = px(STAGE_TEXT_TOP_DP)
-            bottomMargin = px(16f)
-        })
-        column.addView(ButtonRows(context, px(12f)).apply {
-            // A critical one's view opens from here, never by itself (#230): the stage is what can't be missed.
-            // Without touch, none: the alert stays until Home Assistant clears it, or its timeout (NotificationCenter).
-            if (!touch) return@apply
-            val buttons = listOfNotNull(
-                n.url?.let { OPEN_THE_VIEW to { hub.openView(e.id) } },
-            ) + n.actions.map { a -> a.title to { tap(e, a.id, a.uri) } }
-            buttons.forEachIndexed { i, (title, onTap) ->
-                addView((if (i == 0) stageGlass.primary(title) else stageGlass.ghost(title)).apply { setOnClickListener { onTap() } })
-            }
-            addView(stageGlass.ghost(notificationText("notifications.dismiss")).apply { setOnClickListener { hub.dismiss(e.id) } })
-        }, LinearLayout.LayoutParams(-1, -2).apply {
-            marginStart = px(STAGE_SIDE_DP)
-            marginEnd = px(STAGE_SIDE_DP)
-            bottomMargin = px(STAGE_BUTTONS_BOTTOM_DP)
-        })
-        stageContent.addView(column, LayoutParams(-1, -1))
     }
 
     /**
@@ -688,8 +614,8 @@ class NotificationOverlay(
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        // The half dialog and the stage's text column follow the screen's size.
-        if (shownHalf || stage.visibility == View.VISIBLE || state.live.isNotEmpty()) post { render() }
+        // The half dialog and live badges follow the screen's size.
+        if (shownHalf || state.live.isNotEmpty()) post { render() }
     }
 
     private fun renderPage(e: Entry?) {
@@ -1187,12 +1113,6 @@ class NotificationOverlay(
         const val LIVE_TOP_DP = 18f
         /** Less than this free beside the cards, and the live badges wait until they go. */
         const val LIVE_MIN_DP = 240f
-        /** The critical alert's layout: the text starts under the orb, the buttons end 28 dp above the bottom. */
-        const val STAGE_TEXT_TOP_DP = 236f
-        const val STAGE_BUTTONS_BOTTOM_DP = 28f
-        /** The stage's text and buttons keep this far from a narrow screen's sides. */
-        const val STAGE_SIDE_DP = 24f
-        const val LONG_TITLE = 32
         /** The list's scrim, and the one behind a half view. */
         val SCRIM = Color.argb(110, 10, 11, 15)
         /** The half view's bar, at the dialog's foot. */
