@@ -267,27 +267,46 @@ export function mount(
   const uart = f.uart;
   const header = uart && P(u(uart.at[0]), u(uart.at[1]));
   const pitch = 2.54;
-  const uartPad = (i: number) => `<g transform="translate(${i * pitch * C} ${i * pitch * SN})">
-    <ellipse rx=".95" ry=".55" fill="${M.brass}"/><ellipse rx=".48" ry=".27" fill="${M.dark}"/></g>`;
+  const uartPad = (i: number, square = false) => `<g transform="translate(${i * pitch * C} ${i * pitch * SN})">
+    ${square
+      ? `<polygon points="0,-.82 1.42,0 0,.82 -1.42,0" fill="${M.brass}"/>`
+      : `<ellipse rx=".95" ry=".55" fill="${M.brass}"/>`}<ellipse rx=".48" ry=".27" fill="${M.dark}"/></g>`;
   const supply = uart?.supply === 'before' ? -2 : 2;
+  const squareIndex = uart?.square === 'supply'
+    ? (uart.supply ? supply : null)
+    : uart?.square
+      ? uart.pins.indexOf(uart.square) - 1
+      : null;
+  const headerIndices = uart ? [-1, 0, 1, ...(uart.supply ? [supply] : [])] : [];
+  const headerOutline = (() => {
+    if (!headerIndices.length) return '';
+    const x0 = Math.min(...headerIndices) * pitch - 1.35;
+    const x1 = Math.max(...headerIndices) * pitch + 1.35;
+    const y0 = -1.35, y1 = 1.35;
+    const iso = (x: number, y: number) => `${((x - y) * C).toFixed(2)},${((x + y) * SN).toFixed(2)}`;
+    return `<polygon points="${iso(x0, y0)} ${iso(x1, y0)} ${iso(x1, y1)} ${iso(x0, y1)}" fill="none" stroke="${M.sweep}" stroke-opacity=".28" stroke-width=".18"/>`;
+  })();
   const row = uart?.adjacent;
   const uartArt = uart && header ? `<g transform="translate(${header.join(' ')}) scale(${k * s})">
     ${row ? `<g transform="translate(${-row.offset * C} ${row.offset * SN})" opacity=".8">
-      ${[-1, 0, 1, ...(uart.supply ? [supply] : [])].map(uartPad).join('')}
-      <text id="kr-adjacent" x="-6" y="-2.6" text-anchor="end" font-size=".95" fill="${M.sweep}"/>
+      ${headerOutline}
+      ${headerIndices.map((idx) => uartPad(idx, idx === squareIndex)).join('')}
+      <text id="kr-adjacent" x="-7.1" y="-2.5" text-anchor="end" font-size=".95" fill="${M.sweep}"/>
     </g>` : ''}
-    ${uart.supply ? `${uartPad(supply)}<text x="${supply * pitch * C}" y="${supply * pitch * SN - 1.1}" font-size=".95" text-anchor="middle" fill="${M.sweep}">VCC</text>` : ''}
+    ${headerOutline}
+    ${uart.supply ? `${uartPad(supply, supply === squareIndex)}<text x="${supply * pitch * C}" y="${supply * pitch * SN - 1.35}" font-size=".95" text-anchor="middle" fill="${M.sweep}">VCC</text>` : ''}
     ${uart.pins.map((pin, i) => {
-      const x = (i - 1) * pitch * C, y = (i - 1) * pitch * SN;
+      const idx = i - 1;
+      const x = idx * pitch * C, y = idx * pitch * SN;
       const colour = M.lead[pin];
-      return `${uartPad(i - 1)}<g transform="translate(${x} ${y})">
+      return `${uartPad(idx, idx === squareIndex)}<g transform="translate(${x} ${y})">
         <path d="M0 0V-2.6" stroke="${M.brass}" stroke-width=".45"/>
         <g id="kr-lead${i}" opacity="0">
           <path d="M0 -4 C0 -10 ${x * 3} -10 ${x * 4} -24" fill="none" stroke="${colour}" stroke-width=".78"/>
           <rect x="-.77" y="-4.4" width="1.54" height="4.4" rx=".2" fill="${M.caseSide}" stroke="${M.slot}" stroke-width=".08"/>
           <rect x="-.76" y="-3.9" width="1.52" height=".45" fill="${colour}"/>
         </g>
-        <text x="0" y="1.95" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
+        <text x="0" y="2.05" text-anchor="middle" font-size=".88" font-weight="600" fill="${colour}">${pin}</text>
       </g>`;
     }).join('')}
   </g>` : '';
