@@ -575,6 +575,12 @@ class HandoffTripTest {
             server.awaitReconnect("reconnected", tick = { after(50) }) { server.connectUrls.size > before }
         } else notifyConfig()
         awaitCondition("asked once $panel is listed", tick = { after(50) }) { "whenIdle" in doc.asked }
+        if (panel == "energy" && !reconnect) {
+            frontend.onLocationChange("$base/energy/setup")
+            repeat(10) { Thread.sleep(20); after(500) }
+            uncovered("HA navigated to its wizard before the page was idle")
+            frontend.onLocationChange(url)
+        }
         doc.says("frontendIdle")
         if (reconnect) {
             // Gas is still HA's to draw. The retry must return to exactly the same page.

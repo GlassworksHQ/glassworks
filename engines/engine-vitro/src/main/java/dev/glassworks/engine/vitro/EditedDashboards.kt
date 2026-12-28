@@ -141,6 +141,12 @@ internal class EditedDashboards(
         newer -= path.value // drawn from it now
     }
 
+    /** HA can replace the address while a retry is waiting, including a move to Energy's setup wizard. */
+    fun waitsForIdle(url: String): Boolean {
+        val path = LovelaceParser.parseRoute(url).first
+        return path in newer || path in failed
+    }
+
     /** The config of the dashboard [url] is of, as edited since Vitro last drew it, or null. HA's page says when it can go ([look]). */
     fun newer(url: String): DashboardConfig? = newer[LovelaceParser.parseRoute(url).first]
 
