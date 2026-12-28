@@ -79,6 +79,25 @@ class HomeChecksTest {
         assertEquals(listOf(remote), selected)
     }
 
+    @Test fun fourStalledChecksLeaveTimeForTheFifthAddress() {
+        val routes = (1..5).map { Way.At("https://home$it.example", home = false) }
+        val budgets = mutableListOf<Int>()
+        HomeChecks(routes, true, { route, ms ->
+            budgets += ms
+            route == routes.last()
+        }, Executor { jobs += it }) { selected += it }.start()
+        // All four workers start together and stay occupied until their respective timeouts.
+        jobs.take(4).forEach { it.run() }
+        val firstFree = budgets.minOrNull()!!
+        pass(firstFree.toLong())
+        assertTrue("the shared deadline is still open", selected.isEmpty())
+        answer(4)
+        assertTrue(budgets.last() in 1..(2_500 - firstFree))
+        assertEquals(listOf(routes.last()), selected)
+        pass(2_500)
+        assertEquals(1, selected.size)
+    }
+
     @Test fun withNoManifestGiveTheNormalDashboardOneChance() {
         start()
         pass(2_500)

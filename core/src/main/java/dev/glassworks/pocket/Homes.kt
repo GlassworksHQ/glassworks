@@ -276,7 +276,7 @@ class Homes internal constructor(
         }
         val destination = if (promote) {
             if (kept[id]?.let { HomeFacts.boundTo(it.clientId) } != null) return false
-            home.alternatives.firstOrNull { it.url == url && it.address.checked } ?: return false
+            home.alternatives.firstOrNull { it.url == url && home.canUseAlternate(it) } ?: return false
         } else HomeRoute(where ?: home.where, HomeAddress(url, source, checked = signIn == null, plain = plain))
         val replaced = replace ?: home.base.takeIf { signIn == null || where == null }
         val next = home.movedTo(destination, signIn != null, replaced)
@@ -507,6 +507,8 @@ class Homes internal constructor(
             .put("homes", JSONArray(s.homes.map { h ->
                 JSONObject().put("id", h.id).put("dashboard", h.dashboard).put("space", h.space).put("used", h.used)
                     .put("addresses", JSONArray(listOfNotNull(h.address?.let(::encode))))
+                    // An older build reads just one address, implicitly on the opposite side.
+                    .putOpt("other", h.alternatives.firstOrNull { it.where == h.where.opposite && h.canUseAlternate(it) }?.address?.let(::encode))
                     .put("alternatives", JSONArray(h.alternatives.map { encode(it.address).put("where", it.where.name.lowercase()) }))
                     .putOpt("base_index", h.baseIndex.takeIf { h.customOrder })
                     .putOpt("grouped_index", h.baseIndex.takeIf { !h.customOrder && it > 0 })

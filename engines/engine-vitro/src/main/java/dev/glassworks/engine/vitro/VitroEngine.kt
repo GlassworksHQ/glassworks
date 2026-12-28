@@ -1026,12 +1026,15 @@ class VitroEngine(
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
+            val returning = !nativeActive && firstPaintReported && origin == currentOrigin && client != null
             nativeActive = true
             val (dashPath, viewPath) = LovelaceParser.parseRoute(pageUrl)
             clarity.follow(origin, dashPath, viewPath)
             pendingViewPath = viewPath
             host.onPageStart(pageUrl)
             host.onLocationChange(pageUrl)
+            // While the browser was in front it owned connection reports. The cached socket may have changed.
+            if (returning) host.onDashboardConnection(haConnected)
 
             // A new sign-in on the same origin is seen by the token check ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}

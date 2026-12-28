@@ -884,16 +884,24 @@ class KioskPrefs(
      */
     fun engineHosts(): List<String> = homes?.let { h ->
         val known = h.all.flatMap { home ->
-            listOfNotNull(home.host, h.reach(home)?.let(Uri::parse)?.host) +
-                home.alternatives.mapNotNull { Uri.parse(it.url).host }
+            listOfNotNull(home.host, h.reach(home)?.let(Uri::parse)?.host)
         }
-        (secureHosts() + known.filter { it.isNotEmpty() }).distinct()
+        // Gecko grants this exception to an entire host. A saved suggestion needs none, nor does HTTPS.
+        // Only include an alternate for the HTTP page we're opening, while this network still allows it.
+        val current = h.current
+        val page = url
+        val origin = OAuth.origin(page)
+        val includePage = current == null || origin == null || current.alternatives.none { it.url == origin } ||
+            origin.startsWith("http://") && HomeReach.allowed(appContext, h, current, origin)
+        (secureHosts(page.takeIf { includePage }) + known.filter { it.isNotEmpty() }).distinct()
     } ?: secureHosts()
 
     /** Hosts that Gecko should treat as a secure context, so getUserMedia/AudioWorklet work over http. */
-    fun secureHosts(): List<String> {
+    fun secureHosts(): List<String> = secureHosts(url)
+
+    private fun secureHosts(page: String?): List<String> {
         val hosts = mutableListOf<String>()
-        Uri.parse(url).host?.let { hosts += it }
+        page?.let(Uri::parse)?.host?.let { hosts += it }
         extraSecureHosts.split(',').map { it.trim() }.filter { it.isNotEmpty() }.forEach { hosts += it }
         return hosts.distinct()
     }

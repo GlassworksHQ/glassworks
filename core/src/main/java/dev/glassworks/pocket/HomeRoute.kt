@@ -13,6 +13,10 @@ data class HomeRoute(val where: Where, val address: HomeAddress) {
     internal fun checked(value: Boolean) = copy(address = address.copy(checked = value))
 }
 
+/** A checked away address can become unavailable when the account is restricted to local access. */
+internal fun Home.canUseAlternate(route: HomeRoute) =
+    route.url != base && route.address.checked && !(localOnly && route.where == Where.AWAY)
+
 /** Editing the order must never put a different origin under an existing sign-in or transfer an address check. */
 internal fun Home.withRoutes(ordered: List<HomeRoute>, explicit: Boolean = customOrder): Home {
     val index = ordered.indexOfFirst { it.url == base }

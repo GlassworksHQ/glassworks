@@ -122,6 +122,28 @@ class HomeReachTest {
         assertEquals("a typed http:// at home stays at home", Way.Nowhere, atHome.on(cafe))
     }
 
+    @Test fun aSignedProofCanVerifyAnUncheckedAddressOnlyWhereItIsAllowed() {
+        val http = HomeRoute(Where.AWAY, HomeAddress("http://harbour.example", "manual"))
+        val https = HomeRoute(Where.AWAY, HomeAddress(remote, HomeFacts.SOURCE))
+        val tunnel = HomeRoute(Where.AWAY, HomeAddress("http://100.101.102.103:8123", "manual"))
+        val h = sure.copy(alternatives = listOf(http, https, tunnel))
+        fun allowed(route: HomeRoute, net: HomeNetwork, home: Home = h) =
+            HomeReach.mayVerify(home, route, route.url, HomeReach.seen(home, net))
+
+        assertFalse(allowed(http, mobile))
+        assertFalse(allowed(http, ours, h.copy(sure = null)))
+        assertFalse(allowed(http, ours, h.copy(byLink = true)))
+        assertTrue(allowed(http, ours))
+        assertTrue(allowed(https, cafe))
+        assertFalse(allowed(https, none))
+        assertFalse(allowed(https, cafe.copy(portal = true)))
+        assertFalse(allowed(https, ours, h.copy(localOnly = true)))
+        assertFalse(allowed(tunnel, mobile))
+        assertFalse(allowed(tunnel, mobile.vpn().copy(routes = emptyList())))
+        assertTrue(allowed(tunnel, mobile.vpn()))
+        assertFalse("the proof itself grants nothing", HomeReach.mayCarry(h, remote, cafe))
+    }
+
     /** Tailscale's VPN encrypts what goes to 100.64/10. Without it on, a phone's carrier may have that address. */
     @Test fun aTailscaleAddressIsForOutsideWhileAVpnIsOn() {
         val tail = "http://100.101.102.103:8123"

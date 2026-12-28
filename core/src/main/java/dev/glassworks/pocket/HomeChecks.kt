@@ -45,7 +45,11 @@ internal class HomeChecks(
             val job = FutureTask<Unit> {
                 val left = (TIMEOUT_MS - elapsed()).toInt()
                 if (ended || left <= 0) return@FutureTask
-                val up = runCatching { check(route, left) }.getOrDefault(false)
+                // Reserve time for the checks still queued behind these workers. Fast failures give
+                // their unused time back to the next group, always within the original deadline.
+                val groupsLeft = (routes.lastIndex / WORKERS) - (index / WORKERS) + 1
+                val budget = (left / groupsLeft).coerceAtLeast(1)
+                val up = runCatching { check(route, budget) }.getOrDefault(false)
                 if (!ended) main.post {
                     if (ended) return@post
                     answers[index] = up
@@ -93,7 +97,8 @@ internal class HomeChecks(
         private const val HEAD_START_MS = 500L
         private const val LOCAL_GRACE_MS = 100L
         private const val TIMEOUT_MS = 2_500L
-        private val pool = ThreadPoolExecutor(4, 4, 15L, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
+        private const val WORKERS = 4
+        private val pool = ThreadPoolExecutor(WORKERS, WORKERS, 15L, TimeUnit.SECONDS, LinkedBlockingQueue()) { work ->
             Thread(work, "pocket-address").apply { isDaemon = true }
         }.apply { allowCoreThreadTimeOut(true) }
 

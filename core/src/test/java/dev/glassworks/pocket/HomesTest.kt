@@ -160,6 +160,33 @@ class HomesTest {
         assertEquals(listOf("homeassistant.local"), prefs().secureHosts())
     }
 
+    @Test fun savingAnotherAddressDoesNotGiveItsHostASecureContext() {
+        val previous = HomeNetwork.read
+        try {
+            val net = HomeNetwork(any = true, local = true, look = "home", which = 7)
+            HomeNetwork.read = { net }
+            rawPocket()
+            val homes = prefs().homes!!
+            val h = homes.add(local, "manual", signIn = signIn("one"), on = net)!!
+            val pending = HomeRoute(Where.AWAY, HomeAddress("https://suggested.example", HomeFacts.SOURCE))
+            val other = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+            val secure = manualRoute(Where.AWAY, "https://harbour.example", false)
+            homes.change(h.id) { it.copy(alternatives = listOf(pending, other, secure)) }
+            val p = prefs()
+            p.extraSecureHosts = "explicit.example"
+            assertEquals(setOf("homeassistant.local", "explicit.example"), p.engineHosts().toSet())
+            homes.change(h.id) { it.shift(other.url, -1) }
+            assertEquals(other.url, (HomeReach.settle(app, homes, homes.current!!) as HomeReach.Way.At).url)
+            assertTrue("only when opening the local page", "cabin.local" in p.engineHosts())
+            HomeNetwork.read = { HomeNetwork(any = true, which = 8) }
+            assertFalse("a stale selection cannot keep permission", "cabin.local" in p.engineHosts())
+            assertEquals(secure.url, (HomeReach.settle(app, homes, homes.current!!) as HomeReach.Way.At).url)
+            assertFalse("HTTPS needs no HTTP exception", "harbour.example" in p.engineHosts())
+        } finally {
+            HomeNetwork.read = previous
+        }
+    }
+
     /** Before Android 12 a `.local` page loads through the address its Home Assistant was found at (#449). */
     @Test @Config(sdk = [30])
     fun theAddressEachHomeIsReachedAtIsKnownToTheEngineToo() {
@@ -319,11 +346,46 @@ class HomesTest {
         assertEquals(listOf(second, h.routes.single(), first, inside), after.routes)
         assertEquals(local, after.base)
         assertEquals(signIn("one"), homes.signIn(id))
-        assertFalse(JSONObject(saved.getString("homes", null)!!).getJSONArray("homes").getJSONObject(0).has("other"))
+        val oldReader = JSONObject(saved.getString("homes", null)!!).getJSONArray("homes").getJSONObject(0)
+        val other = oldReader.getJSONObject("other")
+        assertEquals(second.url, other.getString("url"))
+        assertTrue(other.getBoolean("plain"))
+        assertTrue(other.getBoolean("checked"))
         assertEquals(after, after.replaceRoute(inside, first))
         assertEquals(after, after.replaceRoute(inside.checked(true), null))
         assertTrue(homes.change(id) { it.replaceRoute(second, null) })
         assertEquals(listOf(h.routes.single(), first, inside), Homes(app, secrets).current!!.routes)
+    }
+
+    @Test fun anOlderBuildCanStillReadOneVerifiedAddressOnTheOtherSide() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val sameSide = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+        val pending = manualRoute(Where.AWAY, "https://pending.example", false).checked(false)
+        val other = manualRoute(Where.AWAY, "https://harbour.example", false)
+        homes.change(h.id) { it.copy(alternatives = listOf(sameSide, pending, other)) }
+        val saved = app.getSharedPreferences("homes", 0)
+        val old = JSONObject(saved.getString("homes", null)!!)
+        val record = old.getJSONArray("homes").getJSONObject(0)
+        assertEquals(other.url, record.getJSONObject("other").getString("url"))
+        for (field in listOf("alternatives", "base_index", "grouped_index", "hidden_suggestions")) record.remove(field)
+        saved.edit().putString("homes", old.toString()).commit()
+        assertEquals(listOf(other), Homes(app, secrets).current!!.alternatives)
+        assertEquals(signIn("one"), homes.signIn(h.id))
+    }
+
+    @Test fun anAwayAddressCannotBecomeALocalAccountsSignInAddress() {
+        val homes = Homes(app, secrets)
+        val h = homes.add(local, "manual", signIn = signIn("one"))!!
+        val away = manualRoute(Where.AWAY, "https://backup.example", false)
+        val inside = manualRoute(Where.AT_HOME, "http://cabin.local:8123", false)
+        homes.change(h.id) { it.copy(localOnly = true, alternatives = listOf(away, inside)) }
+        assertFalse(homes.move(h.id, away.url, "manual", promote = true))
+        assertEquals(local, homes.current!!.base)
+        assertEquals(signIn("one"), homes.signIn(h.id))
+        val saved = JSONObject(app.getSharedPreferences("homes", 0).getString("homes", null)!!)
+        assertFalse(saved.getJSONArray("homes").getJSONObject(0).has("other"))
+        assertTrue(homes.move(h.id, inside.url, "manual", promote = true))
     }
 
     @Test fun forgettingTheOriginalNeedsAVerifiedReplacementAndPreservesTheDashboard() {

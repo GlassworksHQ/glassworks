@@ -439,7 +439,7 @@ internal class HomeAddresses(context: Context, look: OverlayLook, private val ho
         save.setOnClickListener { check() }
         body.addView(save, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
         body.addView(signIn, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
-        if (previous != null && (now != h.base || h.alternatives.any { it.address.checked })) body.addView(ui.ghost(T("pocket.addresses.forget")).apply {
+        if (previous != null && (now != h.base || h.alternatives.any(h::canUseAlternate))) body.addView(ui.ghost(T("pocket.addresses.forget")).apply {
             setOnClickListener { actions.forget(previous); show(null) }
         }, LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = px(10) })
     }

@@ -1138,6 +1138,59 @@ class HomesSignInTest {
         assertEquals("nobody signed in: nothing to tell it by", HaAuth.Checked.NoAnswer, check(a, byName))
     }
 
+    @Test fun automaticChecksKeepSignedLinksOffHttpAwayUntilItIsAllowed() {
+        val (id, _) = two(first = secured("one"))
+        val pending = HomeRoute(Where.AWAY, HomeAddress(y.base, "manual"))
+        homes.change(id) { it.copy(alternatives = listOf(pending)) }
+        net = away
+        y.relays = x
+        HaAuth.homeFactsClient = { _, _ -> HomeFacts("Harbour", null, null, null) }
+        HaAuth.ensureHomeName()
+        until("received the name") { homes.get(id)!!.name == "Harbour" }
+        finished("ha-home-name")
+        assertTrue("no automatic probe at an unapproved address", y.asked.isEmpty())
+        assertEquals(pending, homes.get(id)!!.alternatives.single())
+
+        homes.change(id) { it.copy(alternatives = listOf(pending.copy(address = pending.address.copy(plain = true)))) }
+        HaAuth.askAgain(id)
+        until("an approved address can still prove itself") { homes.get(id)!!.alternatives.single().address.checked }
+        assertTrue(y.asked.any { it.startsWith("/api/config") })
+    }
+
+    @Test fun anAccountBecomingLocalWhileSigningStopsTheProofBeforeItLeaves() {
+        val (id, _) = two(first = secured("one"))
+        val pending = HomeRoute(Where.AWAY, HomeAddress(stranger, "manual"))
+        homes.change(id) { it.copy(alternatives = listOf(pending)) }
+        HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, null, null, null) }
+        HaAuth.homeProofClient = { _, _ ->
+            homes.change(id) { it.copy(localOnly = true) }
+            x.proof
+        }
+        HaAuth.ensureHomeName()
+        until("account restricted while signing") { homes.get(id)!!.localOnly }
+        finished("ha-home-name")
+        assertTrue(y.asked.none { it.startsWith("/api/config") })
+        assertEquals(pending, homes.get(id)!!.alternatives.single())
+    }
+
+    @Test fun aLateVerificationCannotReenableAnAwayRouteForALocalAccount() {
+        val (id, _) = two(first = secured("one"))
+        val pending = HomeRoute(Where.AWAY, HomeAddress(stranger, "manual"))
+        homes.change(id) { it.copy(alternatives = listOf(pending)) }
+        HaAuth.homeFactsClient = { _, _ -> HomeFacts(null, null, null, null) }
+        y.slow = "/api/config"
+        y.relays = x
+        HaAuth.ensureHomeName()
+        try {
+            assertTrue(y.waiting.await(10, TimeUnit.SECONDS))
+            homes.change(id) { it.copy(localOnly = true) }
+        } finally {
+            y.go.countDown()
+        }
+        finished("ha-home-name")
+        assertEquals(pending, homes.get(id)!!.alternatives.single())
+    }
+
     /** Home Assistant may still have an address that's somebody else's by now. */
     @Test fun anAddressHomeAssistantReportsIsCheckedToo() {
         val (a, _) = two()
@@ -1303,6 +1356,32 @@ class HomesSignInTest {
         HaAuth.onNetworkChanged()
         assertTrue(ask(force = true).get() is HaAuth.Access.Failed)
         assertEquals("no immediate retry", listOf("$secure/auth/token"), posts.toList())
+    }
+
+    @Test fun aBackupRefusalDoesNotDenyAccessToTheActiveDashboard() {
+        val (id, _) = two(first = secured("one"))
+        val backup = HomeRoute(Where.AWAY, HomeAddress(stranger, "manual", checked = true))
+        homes.change(id) { it.copy(alternatives = listOf(backup)) }
+        assertEquals(secure, (look() as HomeReach.Way.At).url)
+        val original = HaAuth.http
+        HaAuth.http = object : HttpPoster {
+            override fun get(url: String, maxBytes: Int) = original.get(url, maxBytes)
+            override fun postForm(url: String, body: String): Pair<Int, String> {
+                posts += url
+                if (url.startsWith(secure)) throw dev.glassworks.pocket.HomeConnection.Unreachable()
+                return 403 to """{"error":"access_denied","error_description":"Backup refused"}"""
+            }
+        }
+        val refused = ask().get() as HaAuth.Access.Failed
+        assertFalse(refused.signedOut)
+        assertNull(refused.deniedReason)
+        assertNull(HaAuth.accessDenied)
+        assertNull((ask(force = true).get() as HaAuth.Access.Failed).deniedReason)
+        assertEquals("keep the retry limit", listOf("$secure/auth/token", "$stranger/auth/token"), posts.toList())
+        assertEquals(secured("one"), homes.signIn(id))
+        HaAuth.http = original
+        assertTrue(HaAuth.retryNow())
+        assertEquals(secure, (ask(force = true).get() as HaAuth.Access.Ok).base)
     }
 
     @Test fun aDeniedHttpsRefreshKeepsRetriesAndSignOutOnHttps() {

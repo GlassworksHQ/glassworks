@@ -149,8 +149,11 @@ class PocketActivity : Activity() {
 
     /** The dashboard that's about to open needs an address the browser doesn't have as a safe one ([KioskPrefs.engineHosts]). */
     private fun lacksAddress(): Boolean {
-        val home = prefs.homes?.current ?: return false
-        return HaAuth.signedIn && prefs.haBase?.startsWith("http://") == true && runtime.engine.started?.secureHosts?.containsAll(prefs.secureHosts() + home.host) == false
+        val homes = prefs.homes ?: return false
+        val home = homes.current ?: return false
+        val base = prefs.haBase ?: return false
+        return HaAuth.signedIn && base.startsWith("http://") && HomeReach.allowed(this, homes, home, base) &&
+            runtime.engine.started?.secureHosts?.containsAll(prefs.secureHosts() + home.host) == false
     }
 
     /**
@@ -454,9 +457,15 @@ class PocketActivity : Activity() {
         stopChecks()
         failed = false
         if (!stopped && !signsInElsewhere && HaAuth.signedIn && !HaAuth.homeRefused && HaAuth.accessDenied == null &&
-            withHome { homes, home -> picker.opening(homes, home, ::openSelected) } == true
+            withHome { homes, home -> picker.opening(homes, home, ::openWinner) } == true
         ) return
         openSelected()
+    }
+
+    /** The manifest winner may need a different HTTP exception than the initial selection. */
+    private fun openWinner() {
+        withHome { homes, home -> HomeReach.settle(this, homes, home) }
+        withItsAddresses(::openSelected)
     }
 
     private fun openSelected() {
@@ -1260,7 +1269,7 @@ class PocketActivity : Activity() {
                 val h = prefs.homes?.get(id) ?: return
                 if (route !in h.routes) return
                 if (route.url == h.base) {
-                    val next = h.routes.firstOrNull { it.url != h.base && it.address.checked } ?: return
+                    val next = h.routes.firstOrNull(h::canUseAlternate) ?: return
                     changeHome {
                         if (!HaAuth.moveHome(id, next.url, where = next.where, plain = next.address.plain, promote = true)) toast(T("pocket.homes.notSaved"))
                     }

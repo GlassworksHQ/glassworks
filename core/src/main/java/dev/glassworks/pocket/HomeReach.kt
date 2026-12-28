@@ -35,7 +35,7 @@ object HomeReach {
     private fun destinations(home: Home, base: String?): List<Way.At> =
         home.routes.mapNotNull { route ->
             val primary = route.url == home.base
-            if (!primary && (!route.address.checked || home.localOnly && route.where == Where.AWAY)) return@mapNotNull null
+            if (!primary && !home.canUseAlternate(route)) return@mapNotNull null
             val url = if (primary) base ?: route.url else route.url
             Way.At(url, home = route.where == Where.AT_HOME || !open(route))
         }.distinctBy { it.url }
@@ -75,6 +75,18 @@ object HomeReach {
     /** Before every credential write, require membership as well as permission on this exact network. */
     fun mayCarry(home: Home, url: String, net: HomeNetwork, base: String? = home.base): Boolean =
         net.any && candidates(home, base, net).any { it.url == url }
+
+    /** Automatic verification can check an as-yet unverified origin. A signed link still needs permission to travel there. */
+    internal fun mayVerify(home: Home, route: HomeRoute, url: String, net: HomeNetwork): Boolean {
+        if (!net.any || net.portal && !sure(home, net, url)) return false
+        if (route.where == Where.AWAY && home.localOnly) return false
+        if (secure(url)) return true
+        if (needsVpn(home, url) && !carried(url, net)) return false
+        // An imported public HTTP address has no consent to be contacted away from home.
+        if (route.where == Where.AWAY) return open(route) || !home.byLink && sure(home, net, url)
+        // The link itself can confirm a familiar LAN. A VPN must actually carry this destination.
+        return looks(home, net) && (!net.vpn || !home.vpnHome || net.carries(TypedAddress.shown(url)))
+    }
 
     fun sure(home: Home, net: HomeNetwork, url: String? = inside(home)): Boolean {
         if (!net.any || net.stranger) return false

@@ -55,19 +55,23 @@ class HomeConnection internal constructor(
     override fun connect(host: String, port: Int, timeoutMs: Int): Socket {
         val network = on.active ?: throw IOException("No active network")
         check()
-        val connector = HappyEyeballs(
-            resolve = { name ->
-                fun lookup() = network.getAllByName(name).toList()
-                if (preferred) quickLookup(::lookup) else lookup()
-            },
-            connectOne = { socket, address, remaining ->
-                try { network.bindSocket(socket) } catch (e: IOException) { throw IOException("Cannot bind to network", e) }
-                check()
-                socket.connect(address, remaining)
-            },
-        )
         return try {
-            connector.connect(host, port, if (preferred) minOf(timeoutMs, CONNECT_MS) else timeoutMs)
+            // HappyEyeballs starts its timer after DNS. A short manifest check has one budget for both.
+            val start = System.nanoTime()
+            val found = if (preferred) quickLookup(minOf(LOOKUP_MS, timeoutMs.toLong())) {
+                network.getAllByName(host.removeSurrounding("[", "]")).toList()
+            } else null
+            val left = timeoutMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start).toInt()
+            if (preferred && left <= 0) throw SocketTimeoutException("Home address lookup timed out")
+            val connector = HappyEyeballs(
+                resolve = { name -> found ?: network.getAllByName(name).toList() },
+                connectOne = { socket, address, remaining ->
+                    try { network.bindSocket(socket) } catch (e: IOException) { throw IOException("Cannot bind to network", e) }
+                    check()
+                    socket.connect(address, remaining)
+                },
+            )
+            connector.connect(host, port, if (preferred) minOf(left, CONNECT_MS) else timeoutMs)
         } catch (e: IOException) {
             if (preferred && (e is UnknownHostException || e is ConnectException || e is NoRouteToHostException || e is SocketTimeoutException)) {
                 check()
@@ -80,11 +84,11 @@ class HomeConnection internal constructor(
     }
 
     /** Android's synchronous DNS lookup has no timeout parameter. Only the lookup can outlive this wait. */
-    private fun quickLookup(lookup: () -> List<InetAddress>): List<InetAddress> {
+    private fun quickLookup(timeoutMs: Long, lookup: () -> List<InetAddress>): List<InetAddress> {
         val task = FutureTask { lookup() }
         Thread(task, "pocket-dns").apply { isDaemon = true; start() }
         return try {
-            task.get(LOOKUP_MS, TimeUnit.MILLISECONDS)
+            task.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
             throw SocketTimeoutException("Home address lookup timed out")
         } catch (_: InterruptedException) {

@@ -1474,21 +1474,64 @@ class VitroEngineTest {
         assertFalse("the code dialog went with the page", dialog.isShowing)
     }
 
-    @Test
-    fun aLiveDashboardReportsItsSocketLossAndRecoveryWithoutFailingThePage() {
-        val changes = mutableListOf<Boolean>()
+    private fun listenToDashboard(changes: MutableList<Boolean>): Page {
         val listening = object : PageHost by host {
             override fun onDashboardConnection(connected: Boolean) { changes += connected }
         }
         val page = vitro().open(activity, listening, Color.BLACK).also { opened += it; idle() }
         page.load("$base/wall-test/living")
         awaitMain("the dashboard is on screen") { host.messages("ready").isNotEmpty() }
+        return page
+    }
+
+    @Test
+    fun aLiveDashboardReportsItsSocketLossAndRecoveryWithoutFailingThePage() {
+        val changes = mutableListOf<Boolean>()
+        listenToDashboard(changes)
         assertTrue(changes.isEmpty())
         server.dropConnection()
         server.awaitReconnect("the live page reconnected", tick = ::idle) { changes.lastOrNull() == true }
         assertEquals(listOf(false, true), changes)
         assertFalse(host.pageStops.contains(false))
         assertEquals(1, host.pageStarts.size)
+    }
+
+    @Test
+    fun returningToACachedDashboardReportsAReconnectBehindTheBrowser() {
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        server.refuseConnections = true
+        server.dropConnection()
+        awaitMain("disconnected") { changes.lastOrNull() == false }
+        page.load("$base/config/blueprint/import")
+        idle()
+        assertTrue(fallback.opens.isNotEmpty())
+        server.refuseConnections = false
+        server.awaitReconnect("reconnected behind the browser", tick = ::idle) { server.commands("get_config").size >= 2 }
+        idle()
+        assertEquals("the browser owns the page", listOf(false), changes)
+        page.load("$base/wall-test/living")
+        settleHandoff()
+        assertEquals(listOf(false, true), changes)
+        assertEquals("view", host.messages("ready").last().getString("why"))
+    }
+
+    @Test
+    fun returningToACachedDashboardReportsALossBehindTheBrowser() {
+        val changes = mutableListOf<Boolean>()
+        val page = listenToDashboard(changes)
+        page.load("$base/config/blueprint/import")
+        idle()
+        server.refuseConnections = true
+        server.dropConnection()
+        server.awaitReconnect("a reconnect attempt while the browser is up", tick = ::idle) {
+            server.timeline.any { "connect refused" in it }
+        }
+        assertTrue(changes.isEmpty())
+        page.load("$base/wall-test/living")
+        settleHandoff()
+        assertEquals(listOf(false), changes)
+        assertEquals("view", host.messages("ready").last().getString("why"))
     }
 
     @Test

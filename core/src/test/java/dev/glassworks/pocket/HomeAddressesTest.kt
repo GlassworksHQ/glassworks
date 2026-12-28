@@ -118,6 +118,17 @@ class HomeAddressesTest {
         layout()
     }
 
+    @Test fun aLocalOnlyAccountCannotForgetItsLastLocalAddress() {
+        home = home.copy(localOnly = true)
+        edit(local)
+        screenshot("restricted")
+        assertTrue(views().filterIsInstance<TextView>().none { it.text.toString() == "Forget this address" })
+        assertTrue(screen.back())
+        home = home.copy(alternatives = home.alternatives + manualRoute(Where.AT_HOME, "http://cabin.local:8123", false))
+        edit(local)
+        assertEquals(View.VISIBLE, text("Forget this address").visibility)
+    }
+
     @Test fun checkingASuggestionKeepsItsSourceAndFollowsFutureChanges() {
         val suggestion = home.alternatives.first().checked(false)
         home = home.copy(alternatives = listOf(suggestion))

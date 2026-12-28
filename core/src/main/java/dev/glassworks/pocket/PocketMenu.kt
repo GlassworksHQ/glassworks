@@ -127,10 +127,12 @@ internal class PocketMenu(context: Context, private val onDismiss: () -> Unit) :
 
     private fun settle() {
         progress = target
-        if (target == 0f) {
-            finish()
-            onDismiss()
-        } else draw()
+        if (target == 0f) finishAndNotify() else draw()
+    }
+
+    private fun finishAndNotify() {
+        finish()
+        onDismiss()
     }
 
     private val rtl get() = (place?.view ?: this).layoutDirection == LAYOUT_DIRECTION_RTL
@@ -174,7 +176,8 @@ internal class PocketMenu(context: Context, private val onDismiss: () -> Unit) :
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         // Turned or resized: the sidebar under it may be another one now, or none.
-        if (oldw > 0 && w != oldw && page != null) post { finish() }
+        val current = page ?: return
+        if (oldw > 0 && w != oldw) post { if (page === current) finishAndNotify() }
     }
 
     override fun onDetachedFromWindow() {

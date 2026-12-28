@@ -710,11 +710,10 @@ object HaAuth {
             val url = if (primary) homes.reach(h) ?: continue else route.url
             if (url == auth.haBase || primary && route.where != Where.AT_HOME) continue
             val local = route.where == Where.AT_HOME && url.startsWith("http://")
-            if (local && !HomeReach.looks(h, HomeReach.seen(h, net))) continue
-            if (local && net.vpn && h.vpnHome && !net.carries(TypedAddress.shown(url))) continue
-            if (HomeReach.needsVpn(h, url) && !net.carries(TypedAddress.shown(url))) continue
-            if (route.where == Where.AWAY && h.localOnly) continue
-            fun current() = signedInAs(home, auth) && homes.get(home)?.let { it.base == h.base && route in it.routes } == true
+            fun permitted(now: Home) = now.base == h.base && route in now.routes &&
+                HomeReach.mayVerify(now, route, url, HomeReach.seen(now, net))
+            if (!permitted(h)) continue
+            fun current() = signedInAs(home, auth) && homes.get(home)?.let(::permitted) == true
             if (!current() || !stillOn(net) || !stillFor(ok, auth.haBase, home)) return
             val same = when (compare(auth, auth.haBase, { ok }, route.where, listOf(url), clock() + CHECK_MS, net, going = ::current)) {
                 is Checked.Same -> true
@@ -724,6 +723,7 @@ object HaAuth {
             synchronized(homeLock) {
                 if (!current() || !stillOn(net)) return
                 if (!primary) homes.change(home) { now ->
+                    if (!permitted(now)) return@change now
                     val keep = same || route.address.source != HomeFacts.SOURCE
                     now.replaceRoute(route, if (keep) route.checked(same) else null)
                 }
@@ -1462,7 +1462,8 @@ object HaAuth {
                         synchronized(homeLock) {
                             if (stillHome(home) && cache.generation() == epoch) {
                                 recordAuthErrorLocked(r.code, automatic)
-                                if (r.isDenied) {
+                                // A backup can throttle this refresh, but only the dashboard can deny its own page.
+                                if (atDashboard && r.isDenied) {
                                     val reason = if (r.code == "access_denied" || r.code == "invalid_request") sanitizeDeniedReason(r.description) else ""
                                     deniedChanged = accessDenied != reason
                                     accessDenied = reason

@@ -18,6 +18,7 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
@@ -154,6 +155,48 @@ class HomeConnectionTest {
             assertEquals(1, lookup.boundSocketCount())
         } finally {
             blocked.countDown()
+        }
+    }
+
+    @Test fun aShortManifestBudgetAlsoBoundsTheNetworkLookup() {
+        val release = CountDownLatch(1)
+        val connection = HomeConnection(app, base, on, preferred = true)
+        lookup.lookup = {
+            release.await(5, TimeUnit.SECONDS)
+            arrayOf(InetAddress.getLoopbackAddress())
+        }
+        val worker = FutureTask {
+            assertThrows(HomeConnection.Unreachable::class.java) { connection.connect("homeassistant.local", server.localPort, 150) }
+        }
+        try {
+            Thread(worker, "test-lookup").apply { isDaemon = true; start() }
+            worker.get(1, TimeUnit.SECONDS)
+            assertEquals(0, lookup.boundSocketCount())
+        } finally {
+            release.countDown()
+        }
+    }
+
+    @Test fun fourSilentTlsPeersLeaveAWorkerForTheNextAddress() {
+        ServerSocket(0, 8, InetAddress.getLoopbackAddress()).use { silent ->
+            // Connections succeed but nobody speaks TLS. The fifth address has a real loopback server.
+            val stalled = (1..4).map { HomeReach.Way.At("https://home$it.example:${silent.localPort}", home = false) }
+            val last = HomeReach.Way.At(base, home = true)
+            val answered = CountDownLatch(1)
+            val checks = HomeChecks(stalled + last, ordered = true, check = { at, ms ->
+                val connection = HomeConnection(app, at.url, on, preferred = true)
+                val ok = UrlConnectionPoster().on(connection).getWithin(at.url + "/manifest.json", 1024, ms).first == 200
+                if (ok && at == last) answered.countDown()
+                ok
+            }) {}
+            try {
+                checks.start()
+                assertTrue("the last address answered before the common deadline", answered.await(2_500, TimeUnit.MILLISECONDS))
+                assertEquals(5, lookup.names.size)
+                assertEquals(listOf("/manifest.json"), paths.toList())
+            } finally {
+                checks.cancel()
+            }
         }
     }
 

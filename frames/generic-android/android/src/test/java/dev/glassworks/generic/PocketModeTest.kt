@@ -1799,6 +1799,35 @@ class PocketModeTest {
         assertTrue(ha.asked.none { it.endsWith("/manifest.json") })
     }
 
+    @Test fun theBrowserLearnsTheWinningHttpAlternateOnlyWhenOpeningIt() = withHomeAssistant { ha ->
+        val other = "http://cabin.local:8123"
+        ha.facts = null
+        activeHomeNetwork()
+        val answer = java.util.concurrent.CountDownLatch(1)
+        ha.answers = { url ->
+            if (url.endsWith("/manifest.json")) answer.await(10, TimeUnit.SECONDS)
+            url.startsWith(other)
+        }
+        try {
+            atHome(outside = other, wait = 0)
+            awaitStill("both checks started") { true.takeIf { ha.asked.containsAll(listOf("$local/manifest.json", "$other/manifest.json")) } }
+            assertFalse("cabin.local" in GeckoShadows.secureHosts.split(","))
+        } finally {
+            answer.countDown()
+        }
+        await("the backup opens") { loads().firstOrNull() }
+        assertEquals(listOf("$other/lovelace/0?external_auth=1"), loads())
+        assertTrue("cabin.local" in GeckoShadows.secureHosts.split(","))
+        val events = GeckoShadows.events
+        val changed = events.indexOfLast { it.startsWith("pref ") }
+        assertTrue(changed >= 0 && changed < events.indexOfLast { ".load $other/" in it })
+        on(null)
+        networkSays()
+        pass(3_000)
+        assertEquals("no further dashboard can open here", 1, loads().size)
+        assertFalse("cabin.local" in KioskPrefs(app).engineHosts())
+    }
+
     @Test fun aWinningLocalReplyCannotFollowThePhoneOffWifi() = withBothAddresses { ha ->
         activeHomeNetwork()
         val reply = java.util.concurrent.CountDownLatch(1)
@@ -2132,6 +2161,23 @@ class PocketModeTest {
     @Test fun closingSettingsResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = false)
 
     @Test fun closingTheFinderResumesALostConnectionPromptly() = lossBehindOverlay(finderOpen = true)
+
+    @Test fun resizingAnOpenMenuResumesALostConnectionPromptly() = withHomeAssistant { ha ->
+        val a = dashboardWithBackup(ha)
+        val before = closes()
+        val port = settings("$local/lovelace/0")
+        val menu = views(a.window.decorView).single { it.javaClass.simpleName == "PocketMenu" }
+        assertTrue("Opens with" in texts(a))
+        port.delegate!!.onPortMessage(JSONObject().put("type", "dashboardConnection").put("connected", false), port)
+        pass(3_000)
+        assertEquals(1, loads().size)
+        assertTrue(menu.width > 0)
+        menu.layout(menu.left, menu.top, menu.right + 10, menu.bottom)
+        idle()
+        assertFalse("Opens with" in texts(a))
+        awaitBackupSwitch(before)
+        assertEquals(listOf(local, remote), loads().map { it.substringBefore("/lovelace") })
+    }
 
     @Test fun anInFlightCheckAndAClosingMenuOpenTheBackupOnlyOnce() = withHomeAssistant { ha ->
         val a = dashboardWithBackup(ha)
