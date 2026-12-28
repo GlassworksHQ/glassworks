@@ -129,6 +129,11 @@ class Density1xGeometryTest {
 
     @Test
     fun timeLabelWordsDoNotKernAcrossSpaces() {
+        // GeckoView canvas.measureText, 12px Roboto at 60 and 40 app units per CSS pixel.
+        assertEquals(2651f / 60, ChartView.width("4:00 PM", density = 1f), 0.001f)
+        assertEquals(1767f / 40, ChartView.width("4:00 PM", density = 1.5f), 0.001f)
+        assertEquals(2557f / 60, ChartView.width("12 Tage", density = 1f), 0.001f)
+        assertEquals(1705f / 40, ChartView.width("12 Tage", density = 1.5f), 0.001f)
         for (dpi in allDpis) {
             val dp = dpi / 160f
             fun width(s: String) = ChartView.width(s, density = dp)
