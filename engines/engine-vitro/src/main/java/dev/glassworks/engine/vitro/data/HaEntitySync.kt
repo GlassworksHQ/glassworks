@@ -8,6 +8,7 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient.Companion.isValidEntit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * The entity states behind [HaDashboardClient]: which entities the page follows ([followEntities]), their
@@ -41,12 +42,19 @@ internal class HaEntitySync(
     private val onSnapshot: (Collection<String>) -> Unit,
     /** [everyEntityTooLarge] just became true. On the reader thread, under no lock. */
     private val onEveryEntityTooLarge: () -> Unit = {},
+    /** Every live `subscribe_entities` part of the current owner has received its first snapshot or been refused. Under no lock. */
+    private val onSnapshotsSettled: () -> Unit = {},
 ) {
     /**
      * The entity subscriptions allowed to write to the store: every part of one [EntitySubs] shares it, and a
-     * replacement ([replaceEntitySubs]) makes a new one.
+     * replacement ([replaceEntitySubs]) makes a new one. Tracks how many parts are still awaiting their first snapshot
+     * (or refusal) on connection [gen].
      */
-    @Volatile private var entityOwner: Any? = null
+    private class Owner(val gen: Int) {
+        val pending = AtomicInteger(0)
+    }
+
+    @Volatile private var entityOwner: Owner? = null
 
     /** Guards every change to the entity subscriptions (startup, view changes and config changes race otherwise). */
     private val entitySubLock = OrderedLock(OrderedLock.CLIENT, "entitySubLock")
@@ -270,8 +278,23 @@ internal class HaEntitySync(
                     when {
                         stale > cover.size - stale -> replaceEntitySubs()
                         added.isNotEmpty() -> {
-                            val id = subscribeEntityPart(added, entityOwner, live.gen)
-                            entitySubs = if (id > 0) EntitySubs(live.gen, live.ids + id, cover + added) else null
+                            // If a caller prioritizes part of the added set (e.g. tapping another view while the
+                            // rest of the dashboard was deferred), ask for its entities first so its build doesn't wait.
+                            val head = priorityEntities.filterTo(LinkedHashSet()) { it in added }
+                            val parts = if (head.isEmpty() || head.size == added.size) listOf(added)
+                            else listOf(head, added.filterTo(LinkedHashSet()) { it !in head })
+                            val ids = ArrayList(live.ids)
+                            var covered = cover
+                            for (part in parts) {
+                                val id = subscribeEntityPart(part, entityOwner, live.gen)
+                                if (id <= 0) {
+                                    entitySubs = null
+                                    return
+                                }
+                                ids += id
+                                covered = covered + part
+                            }
+                            entitySubs = EntitySubs(live.gen, ids, covered)
                         }
                     }
                 }
@@ -284,6 +307,32 @@ internal class HaEntitySync(
         if (scopeSelected) return false
         followEntities(wanted, first, additive = true)
         true
+    }
+
+    /** Whether the client's current scope already follows [id] (live on this connection, or queued for reconnect). */
+    fun coversEntity(id: String): Boolean = entitySubLock.locked { coversLocked(id) }
+
+    /** Whether the client's current scope already follows any entity in [ids]. */
+    fun coversAny(ids: Set<String>): Boolean = entitySubLock.locked {
+        scopeSelected && (everyEntity || ids.any(::coversLocked))
+    }
+
+    /**
+     * True while the page's current entity scope still has a `subscribe_entities` awaiting its first snapshot on this
+     * connection (or has not yet been subscribed on an authenticated connection). Refused parts do not keep this true,
+     * and stale states left in [EntityStore] from an earlier subscription do not clear it prematurely.
+     */
+    fun hasPendingSnapshots(): Boolean = entitySubLock.locked {
+        if (!scopeSelected || followsNothing()) return@locked false
+        val owner = entityOwner
+        owner == null || owner.gen != transport.generation || owner.pending.get() > 0
+    }
+
+    private fun coversLocked(id: String): Boolean {
+        if (!scopeSelected) return false
+        if (everyEntity) return true
+        val live = entitySubs?.takeIf { it.gen == transport.generation }
+        return if (live != null) live.cover.isEmpty() || id in live.cover else id in activeEntityFilter
     }
 
     /** The entities whose display data the client loads: the ones followed, or every one in the store. */
@@ -331,7 +380,7 @@ internal class HaEntitySync(
         // write lock: this runs on the UI thread when the view changes, and the reader can hold that lock for the
         // whole first snapshot (hundreds of ms on a panel). An old event mid-commit finishes its write, and its
         // snapshot mark, keyed to its owner, no longer lands.
-        val owner = Any()
+        val owner = Owner(gen)
         entityOwner = owner
         store.resetSnapshot(owner)
         markInvalidMissing(owner)
@@ -346,7 +395,10 @@ internal class HaEntitySync(
         for (part in parts) {
             val id = subscribeEntityPart(part, owner, gen)
             // Not sent: the connection is going, and the next one asks for everything again.
-            if (id <= 0) return
+            if (id <= 0) {
+                entityOwner = null
+                return
+            }
             ids += id
         }
         entitySubs = EntitySubs(gen, ids, filter)
@@ -357,10 +409,17 @@ internal class HaEntitySync(
      * first event is its snapshot: an entity of [filter] missing from it is gone (deleted while the panel was offline)
      * and leaves the store. Later events are diffs. The wire id, or -1 when it wasn't sent.
      */
-    private fun subscribeEntityPart(filter: Set<String>, owner: Any?, gen: Int): Int {
+    private fun subscribeEntityPart(filter: Set<String>, owner: Owner?, gen: Int): Int {
         val msg = JSONObject().put("type", "subscribe_entities")
         if (filter.isNotEmpty()) msg.put("entity_ids", JSONArray(filter.toList()))
         val first = AtomicBoolean(true)
+        val settled = AtomicBoolean(false)
+        owner?.pending?.incrementAndGet()
+        fun settlePart() {
+            if (settled.compareAndSet(false, true) && owner != null &&
+                owner.pending.decrementAndGet() == 0 && entityOwner === owner
+            ) onSnapshotsSettled()
+        }
         // Refused by HA: its ids are no longer counted as followed, so the next followEntities asks for them again.
         val onError: (JSONObject?) -> Unit = { _ ->
             entitySubLock.locked {
@@ -371,25 +430,34 @@ internal class HaEntitySync(
                     entitySubs = if (left.isEmpty()) null else EntitySubs(live.gen, live.ids, left)
                 }
             }
+            settlePart()
         }
-        return transport.subscribeWithId(msg, onError = onError) { subId, ev ->
+        val wireId = transport.subscribeWithId(msg, onError = onError) { subId, ev ->
             // An event over the socket's limit, never held: a stand-in came instead ([HaOversize]).
-            if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId, snapshot = first.get())
-            storeWriteLock.locked {
-                // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
-                if (closed.get() || entityOwner !== owner) return@subscribeWithId
-                val isFirst = first.getAndSet(false)
-                store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
-                if (isFirst) {
-                    // A new subscription forgot what was answered: the guests' still is.
-                    val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
-                    store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
-                    // One released since it was read: nobody follows it, so nothing is known of it.
-                    store.forget(notFollowed(theirs))
-                    onSnapshot(filter.ifEmpty { store.all().keys })
+            if (HaOversize.isStandIn(ev)) return@subscribeWithId oversized(filter, owner, gen, subId, snapshot = first.get(), settleParent = ::settlePart)
+            var didFirst = false
+            try {
+                storeWriteLock.locked {
+                    // Checked under the lock close() takes: a closed client never writes to the (shared) store again.
+                    if (closed.get() || entityOwner !== owner) return@subscribeWithId
+                    val isFirst = first.getAndSet(false)
+                    didFirst = isFirst
+                    store.applyCompressedEvent(ev, snapshotScope = if (isFirst) filter else null)
+                    if (isFirst) {
+                        // A new subscription forgot what was answered: the guests' still is.
+                        val theirs = guests.flatMapTo(LinkedHashSet()) { it.answered }
+                        store.markSnapshot(if (filter.isEmpty()) filter else filter + theirs, owner)
+                        // One released since it was read: nobody follows it, so nothing is known of it.
+                        store.forget(notFollowed(theirs))
+                        onSnapshot(filter.ifEmpty { store.all().keys })
+                    }
                 }
+            } finally {
+                if (didFirst) settlePart()
             }
         }
+        if (wireId <= 0 && settled.compareAndSet(false, true)) owner?.pending?.decrementAndGet()
+        return wireId
     }
 
     /**
@@ -410,9 +478,10 @@ internal class HaEntitySync(
      * On the reader thread, as its event. Its subscriptions change under [entitySubLock], which close() drains ([drain]);
      * the store's write under [storeWriteLock] after it, never inside it.
      */
-    private fun oversized(filter: Set<String>, owner: Any?, gen: Int, subId: Int, snapshot: Boolean) {
+    private fun oversized(filter: Set<String>, owner: Owner?, gen: Int, subId: Int, snapshot: Boolean, settleParent: () -> Unit) {
         var tooLarge = false
         var missing = false
+        var replacedWithParts = false
         entitySubLock.locked {
             val live = entitySubs
             // Replaced since, or the connection went: whatever followed it already unsubscribed it, or never will need to.
@@ -445,19 +514,23 @@ internal class HaEntitySync(
                     // Not sent: the connection is going, and the next one asks for everything again.
                     if (id <= 0) {
                         entitySubs = null
+                        entityOwner = null
                         return
                     }
                     ids += id
                 }
                 entitySubs = EntitySubs(gen, ids, live.cover)
+                replacedWithParts = true
             }
         }
+        if (replacedWithParts) settleParent()
         if (missing) {
             storeWriteLock.locked {
                 if (closed.get() || entityOwner !== owner) return
                 store.applyCompressedEvent(JSONObject().put("r", JSONArray(filter.toList())))
                 store.markSnapshot(filter, owner)
             }
+            settleParent()
         }
         if (tooLarge) onEveryEntityTooLarge()
     }

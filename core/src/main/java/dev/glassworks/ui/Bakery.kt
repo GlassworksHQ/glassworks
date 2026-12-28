@@ -12,7 +12,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
-/** One background thread for baking bitmaps (backdrop, voice orb layers); results come back on the main thread. */
+/** One background thread for baking bitmaps (the welcome letters and setup light); results come back on the main thread. */
 object Bakery {
     private val main = Handler(Looper.getMainLooper())
     private val exec = Executors.newSingleThreadExecutor { r ->

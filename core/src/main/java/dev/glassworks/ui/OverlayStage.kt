@@ -15,8 +15,8 @@ import android.widget.FrameLayout
 import dev.glassworks.theme.Themes
 
 /**
- * The one shared full-screen stage for overlays that take the panel for a moment: Assist, finished timers, and future
- * full-screen takeovers (calls, critical alerts).
+ * The one shared full-screen stage for overlays that take the panel for a moment: Assist, finished timers, calls and
+ * critical alerts.
  *
  * The theme's own ground rises over the dashboard as a soft veil, one lamp ([Uplight]) sits at the bottom edge, and
  * the caller's words and controls stand in [content]. On light homes the lamp bakes and draws no glow: only a crisp
@@ -25,7 +25,12 @@ import dev.glassworks.theme.Themes
  * Colors and neutral fallbacks come from [LampLight.forOverlay] (the single overlay color rule); callers may also pass
  * an explicit [LampLight] to [applyTheme]. Main thread only.
  */
-class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout(context) {
+class OverlayStage(
+    context: Context,
+    veilKind: Veil = Veil.ASSIST,
+    /** Keep dashboard clocks and cards out from behind a critical headline. */
+    opaqueFull: Boolean = false,
+) : FrameLayout(context) {
 
     /** How strongly the theme's ground rises over the dashboard. */
     enum class Veil {
@@ -91,7 +96,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         }
     }
 
-    private val veil = VeilView(context, veilKind)
+    private val veil = VeilView(context, veilKind, opaqueFull)
 
     /** The single shared lamp at the bottom edge. Reuses [Uplight]'s baking, sketching, and caching. */
     val lamp = Uplight(context)
@@ -238,7 +243,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
      * Rising theme-ground veil. Caches its vertical [LinearGradient]s per size and look so steady-state frames
      * allocate nothing.
      */
-    private class VeilView(context: Context, kind: Veil) : View(context) {
+    private class VeilView(context: Context, kind: Veil, private val opaqueFull: Boolean) : View(context) {
         var kind: Veil = kind
             set(v) { if (field != v) { field = v; dirty = true; invalidate() } }
         var look: StageLook? = null
@@ -259,6 +264,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
             val l = look ?: return
             val g = l.ground
             val opaque = g or 0xff000000.toInt()
+            fun full(alpha: Float) = if (opaqueFull) opaque else OverlayLook.withAlpha(g, alpha)
             if (!l.isLight) {
                 groundPaint.shader = when (kind) {
                     Veil.ASSIST -> LinearGradient(
@@ -269,7 +275,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
                     )
                     Veil.FULL -> LinearGradient(
                         0f, 0f, 0f, h,
-                        intArrayOf(OverlayLook.withAlpha(g, 0.90f), OverlayLook.withAlpha(g, 0.97f), opaque, opaque),
+                        intArrayOf(full(0.90f), full(0.97f), opaque, opaque),
                         floatArrayOf(0f, 0.38f, 0.62f, 1f),
                         Shader.TileMode.CLAMP,
                     )
@@ -292,7 +298,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
                     Veil.FULL -> LinearGradient(
                         0f, 0f, 0f, h,
                         intArrayOf(
-                            OverlayLook.withAlpha(g, 0.90f), OverlayLook.withAlpha(g, 0.985f), OverlayLook.withAlpha(g, 0.9905f),
+                            full(0.90f), full(0.985f), full(0.9905f),
                             l.tinted(b, 0.0137f), l.tinted(b, TINT_MID), l.tinted(a, TINT_FOOT),
                         ),
                         floatArrayOf(0f, 0.26f, 0.34f, 0.48f, 0.66f, 1f),
@@ -317,7 +323,7 @@ class OverlayStage(context: Context, veilKind: Veil = Veil.ASSIST) : FrameLayout
         private const val TINT_FOOT = 0.0549f
         private const val TINT_MID = 0.0314f
         private const val MAX_ASSIST_SCALE_Y = 0.84f
-        private const val MAX_FULL_SCALE_Y = 0.88f
+        private const val MAX_FULL_SCALE_Y = 0.94f
 
         /**
          * Two contrast-verified accent colors on [surface] (used for the light-mode 2 px accent line and quiet timer

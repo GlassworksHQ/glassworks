@@ -752,7 +752,7 @@ class ScreenPolicy(
         if (VOICE_RUN in stays || VOICE_SHOWN in stays) voiceAt = SystemClock.elapsedRealtime()
     }
 
-    /** The Assist look (the orb or the edge glow) shows a voice run, its closing moment included: as [voiceRunning]. */
+    /** Keep the screen on through the closing moments of the voice overlay, as in [voiceRunning]. */
     fun voiceShowing(on: Boolean) = voice(VOICE_SHOWN, on)
 
     private fun voice(reason: String, on: Boolean) {

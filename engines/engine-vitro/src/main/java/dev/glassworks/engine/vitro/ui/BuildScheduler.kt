@@ -125,6 +125,26 @@ internal class BuildScheduler(private val view: VitroView) {
     /** The wait in progress. Each wait is its own object: a late callback of an older wait never ends a newer one. */
     private var holding: Wait? = null
 
+    /**
+     * True while the other views' `subscribe_entities` is deferred until the active view is usable or waiting for its
+     * first snapshot. Off-screen view preparation (#4802 Part C) waits for this to clear so it never builds before the
+     * second snapshot lands.
+     */
+    var awaitingOtherViewsStates: Boolean = false
+        private set
+
+    /** Invoked on the main thread when [awaitingOtherViewsStates] flips from true to false. */
+    var onOtherViewsStatesReady: (() -> Unit)? = null
+
+    internal fun setAwaitingOtherViewsStates(awaiting: Boolean, notify: Boolean = true) {
+        VitroThreads.assertMain("BuildScheduler.setAwaitingOtherViewsStates")
+        if (awaitingOtherViewsStates == awaiting) return
+        awaitingOtherViewsStates = awaiting
+        if (!awaiting && notify) {
+            view.mainHandler.post { if (!awaitingOtherViewsStates) onOtherViewsStatesReady?.invoke() }
+        }
+    }
+
     /** Views of this dashboard that have waited once: past the wait (states or not), they build. */
     private val waited = HashSet<Int>()
 
