@@ -120,7 +120,6 @@ class MushroomPageChipsTest {
         go("list")
         assertEquals(listOf("$root/other"), tap(0))
         // A subview the panel opened on: its arrow has somewhere to go, history.back() doesn't.
-        host.messages("ready")
         page.loadHome("$root/list")
         idle()
         assertEquals(emptyList<String>(), tap(0))

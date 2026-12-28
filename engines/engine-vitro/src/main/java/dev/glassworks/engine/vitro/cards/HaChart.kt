@@ -500,6 +500,9 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         // The canvas begins at the inline start. In RTL the right edge stays put and the rounded clientWidth
         // is subtracted before snapping the left edge. At w498 this leaves columns 1..696 in a 697 px box.
         val rtl = pageRtl(this)
+        val prevLeft = canvasLeft
+        val prevShownW = shownWidth
+        val prevShownH = shownHeight
         canvasLeft = if (rtl) ExactOrigin.snap(ExactOrigin.of(this), (boxW.toDouble() - w) * density).toFloat() else 0f
         shownWidth = if (rtl) width - canvasLeft else ECharts.shownSize(w, density)
         shownHeight = ECharts.shownSize(h, density)
@@ -508,6 +511,8 @@ class ChartView(context: Context, private val density: Float) : View(context) {
         val sameScale = sx == scaleX && sy == scaleY
         sx = scaleX
         sy = scaleY
+        // Re-layout at unchanged bounds (e.g. horizontal origin change in RTL) doesn't invalidate on its own.
+        if (changed || prevLeft != canvasLeft || prevShownW != shownWidth || prevShownH != shownHeight || !sameScale) invalidate()
         // A failed allocation leaves the current text visible. Retry at a real layout, never from onDraw.
         if (!changed && sameScale && labels?.failed == false) return
         val previous = labels

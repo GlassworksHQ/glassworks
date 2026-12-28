@@ -459,7 +459,6 @@ class NativeCardsAndRowsTest {
     // ---- aliases ----
 
     @Test fun entityButtonIsTheButtonCardAndSectionIsHasErrorCard() {
-        val vv = VitroView(activity, store, Color.BLACK)
         assertEquals(HaCardSize.of(card("""{"type": "button", "entity": "light.a"}""")), HaCardSize.of(card("""{"type": "entity-button", "entity": "light.a"}""")), 0.0)
         assertEquals(HaGridSize(6, 2), HaGridSize.of(card("""{"type": "entity-button", "entity": "light.a"}""")))
         assertEquals("Configuration error", dev.glassworks.engine.vitro.cards.SmallCardConfigs.SECTION_CARD_ERROR)
@@ -468,7 +467,6 @@ class NativeCardsAndRowsTest {
         assertEquals(listOf("mdi:alert-circle-outline"), icons(err))
         user = JSONObject().put("id", "u2").put("is_admin", false)
         assertTrue("other users see the icon alone", texts(HaErrorCardView(ctx(), "x")).isEmpty())
-        assertNotNull(vv)
     }
 
     @Test fun aShoppingListCardShowsTheShoppingListOrTheFirstListByName() {

@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Someone's calling",
   "intercom.calling.title": "Calling",
-  "intercom.in_call": "On a call · {time}",
+  "intercom.in_call": "On a call",
   "intercom.answer": "Answer",
   "intercom.decline": "Decline",
   "intercom.hang_up": "Hang up",

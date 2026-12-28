@@ -132,7 +132,6 @@ class TileCoreFeaturesSlice4Test {
     private fun View.all(): List<View> =
         if (this is ViewGroup) listOf(this) + (0 until childCount).flatMap { getChildAt(it).all() } else listOf(this)
 
-    private fun View.shownIcons(): List<MdiIconView> = all().filterIsInstance<MdiIconView>().filter { it.isShown }
     private fun View.shownWith(label: String): View? = all().firstOrNull { it.isShown && it.contentDescription?.toString() == label }
 
     private fun View.shownSelectOptions(): List<View> =

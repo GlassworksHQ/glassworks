@@ -19,7 +19,7 @@ import kotlin.math.min
  * A dashboard in small, for the stack to hold up (#1878): a sketch in the panel's own proportions, of which only the name is
  * the home's own. The real one is only there once it opens. Main thread.
  */
-class DashboardSketch(context: Context) {
+class DashboardSketch(private val context: Context) {
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val words = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Glass.TX; typeface = Inter.typeface(context, Inter.MEDIUM, 14f) }
@@ -28,14 +28,21 @@ class DashboardSketch(context: Context) {
 
     /** They're drawn anew when somebody comes back. */
     fun letGo() = made.clear()
-    private val screen = context.resources.displayMetrics
+
+    /** Half the screen's width and height, which [made] is drawn for. */
+    private var size = 0 to 0
 
     /**
      * The one called [name], half as large as the screen: with the cards of its opening view, by kind and place, where they're
      * known ([DashboardOutline]), else the [seed]th made-up one.
      */
-    fun of(name: String, seed: Int, outline: List<String>? = null): Bitmap = made.getOrPut("$seed $name $outline") {
-        Bitmap.createBitmap((screen.widthPixels / 2).coerceAtLeast(1), (screen.heightPixels / 2).coerceAtLeast(1), Bitmap.Config.ARGB_8888).also { draw(Canvas(it), it.width.toFloat(), it.height.toFloat(), name, outline ?: LAYOUTS[Math.floorMod(seed, LAYOUTS.size)]) }
+    fun of(name: String, seed: Int, outline: List<String>? = null): Bitmap {
+        // Asked for each time: the panel may have turned since.
+        val now = context.resources.displayMetrics.let { (it.widthPixels / 2).coerceAtLeast(1) to (it.heightPixels / 2).coerceAtLeast(1) }
+        if (now != size) { made.clear(); size = now }
+        return made.getOrPut("$seed $name $outline") {
+            Bitmap.createBitmap(now.first, now.second, Bitmap.Config.ARGB_8888).also { draw(Canvas(it), it.width.toFloat(), it.height.toFloat(), name, outline ?: LAYOUTS[Math.floorMod(seed, LAYOUTS.size)]) }
+        }
     }
 
     private fun draw(c: Canvas, w: Float, h: Float, name: String, rows: List<String>) {

@@ -13,7 +13,8 @@ internal object MoreInfoPresenters {
     private val ALL: List<MoreInfoPresenter> = listOf(
         MoreInfoLightPresenter,
         MoreInfoTogglePresenter,
-        MoreInfoSheet.Presenters.HA_DIALOG_TOGGLE,
+        MoreInfoHumidifierPresenter,
+        MoreInfoWaterHeaterPresenter,
         MoreInfoFanPresenter,
         MoreInfoCameraPresenter,
         MoreInfoClimatePresenter,

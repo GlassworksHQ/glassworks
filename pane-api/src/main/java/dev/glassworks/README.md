@@ -242,7 +242,8 @@ is built the same way. The activity hands the app an `OverlayHost` (itself, open
 going back to the dashboard, closing the settings menu, the main thread), and the app returns its
 `PaneOverlay`s bottom first (`AppParts.overlays`). The activity adds them over the page, puts the ones that
 must never be covered above its menus, and tells each about screen changes, Back (topmost layer first) and
-its own end.
+its own end. A layer may build its view only when it first has something to show (`attach`), rather than
+during startup.
 
 These types live in the core (`:glassworks-core`):
 [`DeviceHost.kt`](../../../../../../core/src/main/java/dev/glassworks/device/DeviceHost.kt),

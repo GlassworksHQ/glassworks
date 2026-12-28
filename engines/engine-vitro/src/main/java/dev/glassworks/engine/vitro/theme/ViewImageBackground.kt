@@ -43,6 +43,7 @@ data class ViewImageBackground(
         fun at(align: Align, room: Float): Float = when (align) {
             is Align.Fraction -> room * align.fraction
             is Align.Px -> align.cssPx * dp
+            is Align.EndPx -> room - align.cssPx * dp
         }
         val aspect = natW / natH
         val scale = when (size) {
@@ -75,6 +76,12 @@ data class ViewImageBackground(
         /** `0f` = start/top, `0.5f` = center, `1f` = end/bottom (matches CSS `background-position` percentage math). */
         data class Fraction(val fraction: Float) : Align()
         data class Px(val cssPx: Float) : Align()
+
+        /** Inward offset from the end edge (`right 20px`, `bottom 20px`): `room - cssPx * dp`. */
+        data class EndPx(val cssPx: Float) : Align()
+
+        internal val hasGradientOffset: Boolean
+            get() = (this is Px && cssPx != 0f) || (this is EndPx && cssPx != 0f)
     }
 
     companion object {
@@ -157,6 +164,16 @@ data class ViewImageBackground(
             )
         }
 
+        /** Extracts the URL from a single `url(...)` token, or null if malformed or referencing a CSS `var()`. */
+        internal fun parseLayerUrl(token: String): String? {
+            val trimmed = token.trim()
+            if (CssVarCalls.contains(trimmed)) return null
+            val match = URL_TOKEN.matchEntire(trimmed) ?: return null
+            return (match.groupValues[1].ifEmpty { match.groupValues[2].ifEmpty { match.groupValues[3] } })
+                .trim()
+                .takeIf { it.isNotEmpty() }
+        }
+
         /** What stands beside the image in one layer of a CSS `background`. */
         internal class Rest(
             val color: Int?, val size: Size, val alignX: Align, val alignY: Align, val repeatX: Boolean, val repeatY: Boolean, val fixed: Boolean,
@@ -175,7 +192,7 @@ data class ViewImageBackground(
             var attachmentSeen = false
             var size: Size = Size.Auto
             var sizeSeen = false
-            val posTokens = ArrayList<String>(2)
+            val posTokens = ArrayList<String>(4)
 
             var i = 0
             while (i < tokens.size) {
@@ -215,7 +232,7 @@ data class ViewImageBackground(
                         fixed = low == "fixed"
                     }
                     low == "center" || low == "left" || low == "right" || low == "top" || low == "bottom" || parseLength(tok) != null -> {
-                        if (sizeSeen || posTokens.size >= 2) return null
+                        if (sizeSeen || posTokens.size >= 4) return null
                         posTokens += tok
                     }
                     else -> {
@@ -265,7 +282,8 @@ data class ViewImageBackground(
             parsePositionTokens(raw.trim().split(Regex("\\s+")).filter { it.isNotEmpty() })
 
         private fun parsePositionTokens(tokens: List<String>): Pair<Align, Align>? {
-            if (tokens.isEmpty() || tokens.size > 2) return null
+            if (tokens.isEmpty() || tokens.size > 4) return null
+            if (tokens.size >= 3) return parseEdgeOffsetPosition(tokens)
             fun axis(t: String): Pair<Char?, Align>? = when (t.lowercase(Locale.ROOT)) {
                 "left" -> 'x' to Align.Fraction(0f)
                 "right" -> 'x' to Align.Fraction(1f)
@@ -292,6 +310,59 @@ data class ViewImageBackground(
                 ax1 == 'x' && ax2 == 'x' -> null
                 ax1 == 'y' || ax2 == 'x' -> v2 to v1
                 else -> v1 to v2
+            }
+        }
+
+        /** CSS Backgrounds 3 §3.6 3- and 4-value `<bg-position>`: edge keywords (`left|right|top|bottom`) with offsets. */
+        private fun parseEdgeOffsetPosition(tokens: List<String>): Pair<Align, Align>? {
+            var x: Align? = null
+            var y: Align? = null
+            var center = false
+            var i = 0
+            while (i < tokens.size) {
+                val kw = tokens[i].lowercase(Locale.ROOT)
+                val isX = kw == "left" || kw == "right"
+                val isY = kw == "top" || kw == "bottom"
+                if (kw == "center") {
+                    if (tokens.size == 4 || center) return null
+                    center = true
+                    i++
+                    continue
+                }
+                if (!isX && !isY) return null
+                val len = tokens.getOrNull(i + 1)?.let(::parseLength)
+                if (tokens.size == 4 && len == null) return null
+                val align = if (len != null) {
+                    i += 2
+                    edgeOffset(kw, len)
+                } else {
+                    i++
+                    if (kw == "left" || kw == "top") Align.Fraction(0f) else Align.Fraction(1f)
+                }
+                if (isX) {
+                    if (x != null) return null
+                    x = align
+                } else {
+                    if (y != null) return null
+                    y = align
+                }
+            }
+            if (center) {
+                if (x == null && y != null) x = Align.Fraction(0.5f)
+                else if (y == null && x != null) y = Align.Fraction(0.5f)
+                else return null
+            }
+            return if (x != null && y != null) x to y else null
+        }
+
+        private fun edgeOffset(edge: String, len: Length): Align = when (edge) {
+            "left", "top" -> when (len) {
+                is Length.Px -> Align.Px(len.cssPx)
+                is Length.Percent -> Align.Fraction(len.fraction)
+            }
+            else -> when (len) {
+                is Length.Px -> Align.EndPx(len.cssPx)
+                is Length.Percent -> Align.Fraction(1f - len.fraction)
             }
         }
 

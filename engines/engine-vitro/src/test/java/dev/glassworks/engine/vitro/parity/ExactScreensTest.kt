@@ -124,14 +124,25 @@ class ExactScreensTest {
         // button-card's templates are the dashboard's, as the device run gives it every case's (lib/batches.mjs).
         val templates = JSONObject()
         for (id in cards.keys) if (!own.has(id)) JSONObject(root.resolve("corpus/$id.json").readText()).optJSONObject("button_card_templates")?.let { t -> t.keys().forEach { templates.put(it, t.get(it)) } }
-        fun render(activity: Activity, of: List<JSONArray>): VitroRender {
+        fun render(activity: Activity, of: List<JSONArray>, padToSix: Boolean = false): VitroRender {
+            val sections = JSONArray(of.map { section(cards.getValue(it.getString(0)), it.getInt(1)) })
+            // A lone 3-column section centers on a half pixel (436.5 in 1620), where a 497.8 CSS px
+            // card snaps to 746 px instead of the 6-column screen's 747 px. Fill the remaining columns
+            // so the solo reference shares the 6-column horizontal origin while testing vertical WholeTops.
+            if (padToSix) {
+                val span = (of.single().getInt(1) + 24) / 174
+                repeat((6 - span).coerceAtLeast(0)) {
+                    sections.put(JSONObject().put("type", "grid").put("column_span", 1)
+                        .put("cards", JSONArray().put(JSONObject().put("type", "heading").put("heading", " "))))
+                }
+            }
             val view = JSONObject().put("type", "sections").put("max_columns", 6).put("theme", GRID)
-                .put("sections", JSONArray(of.map { section(cards.getValue(it.getString(0)), it.getInt(1)) }))
+                .put("sections", sections)
             val case = ParityCase.parse(screen, JSONObject().put("view_config", view).put("button_card_templates", templates))
             return ParityRenderer(activity, FRAME, root, shared()).render(case, reference(cards.keys), drawBitmap = false, probeDisabledTaps = false)
         }
         Robolectric.buildActivity(Activity::class.java).setup().use {
-            then(cells, render(it.get(), cells)) { i -> render(it.get(), listOf(cells[i])).slotViews.single() }
+            then(cells, render(it.get(), cells)) { i -> render(it.get(), listOf(cells[i]), padToSix = true).slotViews.first() }
         }
     }
 

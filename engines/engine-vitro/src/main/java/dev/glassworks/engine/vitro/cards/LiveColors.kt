@@ -123,6 +123,9 @@ internal val VitroCardContext.primaryInk: Int get() = colorOverride("primary-tex
     ?: if (scope.hostInk != null && "primary-text-color" in theme.themeDeclared && CssColors.parse(theme.vars["primary-text-color"].orEmpty()) == null) {
         scope.hostInk?.invoke() ?: theme.hostText
     } else theme.primaryTextColor
+
+/** Computed CSS `color` of this card's own `ha-card` (`color:` from card_mod, else `--primary-text-color`). */
+internal val VitroCardContext.cardInk: Int get() = scope.surfaceColor ?: primaryInk
 internal val VitroCardContext.secondaryInk: Int get() = colorOverride("secondary-text-color") ?: theme.secondaryTextColor
 internal val VitroCardContext.iconInk: Int get() = colorOverride("state-icon-color") ?: theme.stateIconColor
 

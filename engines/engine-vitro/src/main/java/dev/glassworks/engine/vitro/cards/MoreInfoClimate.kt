@@ -16,9 +16,26 @@ import org.json.JSONObject
 internal object MoreInfoClimatePresenter : MoreInfoPresenter {
     override val domains = setOf("climate")
     override val padding = MoreInfoPadding.CONTENT
+    override val recheckOnUpdate = true
+
+    override fun handOff(entityId: String, state: EntityState?): String? {
+        MoreInfoRoute.customUi(state)?.let { return it }
+        state ?: return null
+        val attrs = if (state.supports(1) || state.attributes["temperature"] == null) state.attributes else state.attributes - "temperature"
+        val targets = ClimateTargets.of(attrs)
+        if (targets.value != null || targets.isRange) {
+            val min = state.reading("min_temp")
+            val max = state.reading("max_temp")
+            if (min == null || max == null || !min.isFinite() || !max.isFinite() || min >= max) {
+                return MoreInfoRoute.haDialog(state.domain, state)
+            }
+        }
+        return null
+    }
 
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoClimateView(host.ctx, entityId)
+        view.unclipBody(host.body)
         MoreInfoFlex.mount(host, view)
         return view
     }
@@ -73,9 +90,15 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         if (supports(TARGET_TEMPERATURE) || attributes["temperature"] == null) this
         else copy(attributes = attributes - "temperature")
 
-    private fun EntityState.limits(humidity: Boolean = false): ClosedFloatingPointRange<Double> {
-        val low = (attributes[if (humidity) "min_humidity" else "min_temp"] as? Number)?.toDouble() ?: if (humidity) 0.0 else 7.0
-        val high = (attributes[if (humidity) "max_humidity" else "max_temp"] as? Number)?.toDouble() ?: if (humidity) 100.0 else 35.0
+    private fun EntityState.temperatureLimits(): ClosedFloatingPointRange<Double>? {
+        val low = (attributes["min_temp"] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return null
+        val high = (attributes["max_temp"] as? Number)?.toDouble()?.takeIf { it.isFinite() } ?: return null
+        return if (low < high) low..high else null
+    }
+
+    private fun EntityState.humidityLimits(): ClosedFloatingPointRange<Double> {
+        val low = (attributes["min_humidity"] as? Number)?.toDouble() ?: 0.0
+        val high = (attributes["max_humidity"] as? Number)?.toDouble() ?: 100.0
         return low..high
     }
 
@@ -84,8 +107,8 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
             val s = live(temperature)?.temperatureControl()
             // Only while the store still holds a single target (HA's state, not the dial's last bind).
             if (s == null || s.state == "unavailable" || ClimateTargets.of(s.attributes).value == null) return@commit
-            val limits = s.limits()
-            if (limits.start >= limits.endInclusive || t !in limits) {
+            val limits = s.temperatureLimits()
+            if (limits == null || t !in limits) {
                 bindTemperatureDial(s)
                 return@commit
             }
@@ -94,9 +117,9 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         }
         temperature.onRangeCommit = commit@{ handle, low, high ->
             val s = live(temperature) ?: return@commit
-            val limits = s.limits()
+            val limits = s.temperatureLimits()
             // Reject an edited end outside the live limits. The untouched end comes from the store.
-            if (s.state == "unavailable" || limits.start >= limits.endInclusive ||
+            if (s.state == "unavailable" || limits == null ||
                 handle != ClimateHandle.HIGH && low !in limits || handle != ClimateHandle.LOW && high !in limits) {
                 bind(ctx.store[entityId])
                 return@commit
@@ -109,7 +132,7 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         temperature.onSelect = { styleTemperatureSteps(ctx.store[entityId]) }
         humidity.onCommit = commit@{ target ->
             val s = live(humidity) ?: return@commit
-            val limits = s.limits(humidity = true)
+            val limits = s.humidityLimits()
             if (s.state == "unavailable" || !s.supports(TARGET_HUMIDITY) || s.attributes["humidity"] !is Number ||
                 limits.start >= limits.endInclusive || target !in limits) {
                 bindHumidityDial(s)
@@ -127,7 +150,7 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         fun modeMenu(menu: HaControlSelectMenu, key: String, feature: Int? = null) {
             pick(menu, { if (feature == null) it.state else it.attributes[key] }, offered = { s, value ->
                 (feature == null || s.supports(feature)) && value in MoreInfoSheetLists.list(s, key + "s")
-            }) { value, data ->
+            }, turnsOff = { feature == null && it == "off" }) { value, data ->
                 data.put(key, value)
                 "set_$key"
             }
@@ -159,10 +182,10 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
     private fun bindTemperatureDial(s: EntityState): ClimateTargets {
         val attrs = s.attributes
         val targets = ClimateTargets.of(s.temperatureControl().attributes)
-        val limits = s.limits()
+        val limits = s.temperatureLimits()
         temperature.bind(
-            min = limits.start,
-            max = limits.endInclusive,
+            min = limits?.start ?: 7.0,
+            max = limits?.endInclusive ?: 35.0,
             step = ClimateTargets.stepOf(attrs, unit),
             current = (attrs["current_temperature"] as? Number)?.toDouble(),
             target = targets.value,
@@ -215,7 +238,7 @@ internal class MoreInfoClimateView(ctx: VitroCardContext, entityId: String) : Mo
         val unavailable = s.state == "unavailable"
         val target = num("humidity")?.takeIf { s.supports(TARGET_HUMIDITY) && !unavailable }
         // The humidifier's colors: `--state-humidifier-on-color` while the climate is active, never inverted.
-        val limits = s.limits(humidity = true)
+        val limits = s.humidityLimits()
         humidity.bind(
             min = limits.start,
             max = limits.endInclusive,

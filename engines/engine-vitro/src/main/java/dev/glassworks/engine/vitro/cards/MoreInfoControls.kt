@@ -31,6 +31,8 @@ import dev.glassworks.engine.vitro.theme.ResolvedTheme
 import dev.glassworks.engine.vitro.theme.ThemeBackground
 import dev.glassworks.engine.vitro.theme.ThemeDefaults
 import dev.glassworks.engine.vitro.ui.BackdropFilter
+import dev.glassworks.engine.vitro.ui.BoxShadow
+import dev.glassworks.engine.vitro.ui.BoxShadows
 import dev.glassworks.engine.vitro.ui.CardSurface
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.span
@@ -42,6 +44,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -239,65 +242,80 @@ internal class DialogSurface(
     }
 }
 
+/** A view that draws straight to its own surface or browser can go black or stop drawing on a transient hardware layer. */
+internal fun hasLayerUnsafeChild(view: View): Boolean = when (view) {
+    is android.view.SurfaceView, is android.view.TextureView, is android.webkit.WebView -> true
+    is android.view.ViewGroup -> (0 until view.childCount).any { hasLayerUnsafeChild(view.getChildAt(it)) }
+    else -> false
+}
+
 /**
  * HA's dialog shadow under a centred dialog's surface (`box-shadow: var(--wa-shadow-l)`, `--ha-box-shadow-l`): `0 6px
- * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), each a shadow layer on
- * the surface inset by its spread. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing
- * under the dialog, so a fading dialog shows no card of its own color. It follows [panel] as it moves, scales and
- * fades. Android 9 and later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
+ * 12px -3px` and `0 16px 32px -6px`, black at 12 % and 20 % (40 % and 55 % in a dark theme), and `--ha-box-shadow-m`
+ * when [medium] is true. As CSS draws an outer shadow, only outside the dialog's own rounded rect: nothing under the
+ * dialog, so a fading dialog shows no card of its own color. Backed by [BoxShadows]' cached tile so every frame copies
+ * the tile instead of clipping and blurring on the fly. It follows [panel] as it moves, scales and fades. Android 9 and
+ * later on a hardware canvas ([Platform.hasHardwareShapeShadows]); a software canvas always.
  */
 internal class DialogShadow(
     private val dark: Boolean,
     private val dp: Float,
     private val radiusPx: Float,
-    private val surface: Int,
     private val medium: Boolean = false,
 ) {
     class Layer(val dy: Float, val blur: Float, val spread: Float, val alpha: Float)
 
     companion object {
+        @Volatile private var warmed: DialogShadow? = null
+
         /** Both ha-dialog and ha-bottom-sheet use Web Awesome's --wa-shadow-l. */
         fun largeLayers(dark: Boolean) = if (dark) {
             listOf(Layer(6f, 12f, -3f, 0.4f), Layer(16f, 32f, -6f, 0.55f))
         } else {
             listOf(Layer(6f, 12f, -3f, 0.12f), Layer(16f, 32f, -6f, 0.2f))
         }
+
+        private fun mediumLayers(dark: Boolean) = if (dark) {
+            listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
+        } else {
+            listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
+        }
+
+        /** Pre-builds and retains one shared large-dialog shadow tile so opening a dialog never blurs on frame 1. */
+        fun prewarm(dark: Boolean, dp: Float, radiusPx: Float) {
+            if (!dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
+            val existing = warmed
+            if (existing != null && existing.dark == dark && existing.dp == dp && existing.radiusPx == radiusPx && existing.shadows.hasTile(radiusPx)) return
+            DialogShadow(dark, dp, radiusPx).also { it.warmUp(); warmed = it }
+        }
     }
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rect = RectF()
-    private val outside = Path()
-    private val layers = when {
-        medium && dark -> listOf(Layer(3f, 6f, -1f, 0.349f), Layer(8f, 16f, -2f, 0.451f))
-        medium -> listOf(Layer(3f, 6f, -1f, 0.102f), Layer(8f, 16f, -2f, 0.149f))
-        else -> largeLayers(dark)
-    }
+    private val radii = FloatArray(8) { radiusPx }
+    private val shadows = BoxShadows(
+        (if (medium) mediumLayers(dark) else largeLayers(dark)).map { l ->
+            BoxShadow(0f, l.dy, l.blur, l.spread, Color.argb((l.alpha * 255).roundToInt().coerceIn(0, 255), 0, 0, 0))
+        },
+        dp,
+        radiusPx,
+        keep = true,
+    )
+
+    /** Pre-builds the shared shadow tile for this dialog's corner radius before animation starts. */
+    fun warmUp() = shadows.warmUp(radiusPx)
 
     fun draw(canvas: Canvas, panel: View) {
-        if (panel.width <= 0 || panel.alpha <= 0f) return
+        if (panel.width <= 0 || panel.height <= 0 || panel.alpha <= 0f) return
         if (canvas.isHardwareAccelerated && !dev.glassworks.platform.Platform.hasHardwareShapeShadows) return
+        val tx = panel.left + panel.translationX
+        val ty = panel.top + panel.translationY
+        val scaled = panel.scaleX != 1f || panel.scaleY != 1f
+        val fractional = tx != floor(tx) || ty != floor(ty)
         canvas.save()
-        canvas.translate(panel.left + panel.translationX, panel.top + panel.translationY)
-        canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
-        // Everything but the dialog's own rounded rect: the shadow shows around it, never under it.
-        outside.reset()
+        canvas.translate(tx, ty)
+        if (scaled) canvas.scale(panel.scaleX, panel.scaleY, panel.width / 2f, panel.height / 2f)
         rect.set(0f, 0f, panel.width.toFloat(), panel.height.toFloat())
-        outside.addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
-        outside.fillType = Path.FillType.INVERSE_WINDING
-        canvas.clipPath(outside)
-        for (l in layers) {
-            // A CSS blur radius is twice the deviation; Android's shadow radius r is a deviation of 0.57735 r + 0.5.
-            val sigma = l.blur / 2f * dp
-            val r = ((sigma - 0.5f) / 0.57735f).coerceAtLeast(0.1f)
-            val a = (l.alpha * panel.alpha * 255).roundToInt().coerceIn(0, 255)
-            paint.color = surface
-            paint.setShadowLayer(r, 0f, l.dy * dp, Color.argb(a, 0, 0, 0))
-            val inset = -l.spread * dp
-            rect.set(inset, inset, panel.width - inset, panel.height - inset)
-            val corner = (radiusPx - inset).coerceAtLeast(0f)
-            canvas.drawRoundRect(rect, corner, corner, paint)
-        }
-        paint.clearShadowLayer()
+        shadows.draw(canvas, rect, radii, alpha = panel.alpha, filter = scaled || fractional)
         canvas.restore()
     }
 }
