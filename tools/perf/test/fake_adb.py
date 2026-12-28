@@ -37,7 +37,6 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import clock as C  # noqa: E402
-import perflib as P  # noqa: E402
 
 STATE = os.environ["FAKE_ADB_STATE"]
 PKG = "sh.edm.s1kiosk"
@@ -206,7 +205,8 @@ def test_dashboard_ok(url):
         return False
     if u.hostname in ("127.0.0.1", "localhost", "::1"):
         return True
-    return not os.environ.get("FAKE_TEST_DASH_LOOPBACK_ONLY") and P.local_address(u.hostname or "")
+    from perflib import local_address
+    return not os.environ.get("FAKE_TEST_DASH_LOOPBACK_ONLY") and local_address(u.hostname or "")
 
 
 def shell(cmd):
