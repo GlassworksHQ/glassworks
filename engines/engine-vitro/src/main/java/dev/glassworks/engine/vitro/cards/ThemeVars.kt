@@ -196,7 +196,7 @@ private const val LARGEST = 200f
 
 /** [cssVar] as a `line-height` in CSS px before the font scale: a number or a length, for text of [size]. */
 internal fun VitroCardContext.cssVarLine(name: String, size: Float): Float? =
-    cssVar(name)?.toFloatOrNull()?.takeIf { it > 0f }?.let { it * size } ?: cssVarFontSize(name, size)?.takeIf { it > 0f }
+    parseCssLineHeightPx(cssVar(name), size * theme.fontScale)?.div(theme.fontScale)
 
 /** [cssVar] as a length in CSS px as drawn, negative too; `em` is of a text of [size], which the font scale makes larger. */
 private fun VitroCardContext.cssVarLength(name: String, size: Float): Float? =

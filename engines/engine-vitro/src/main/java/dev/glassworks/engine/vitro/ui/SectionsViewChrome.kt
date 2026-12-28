@@ -78,11 +78,12 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
         // Built first, but numbered after the main grid in CardRouter.viewRoots.
         var cardOffset = view.sections.sumOf { it.cards.size }
         SidebarColumn(context, px(rowGap)).apply {
+            val sectionCtx = VitroCardContext(ctx.session, ctx.scope.copy(inGridSection = true))
             for ((i, sec) in sb.sections.withIndex()) {
                 // A sidebar section is one column wide, whatever its `column_span` (`hui-view-sidebar`'s flex column),
                 // and hidden with the sidebar: its pinned cards leave the overlay with it.
                 val inner = buildSection(
-                    sec, ctx, 1, cardOffset, sideSlices?.get(i), sideSteps,
+                    sec, sectionCtx, 1, cardOffset, sideSlices?.get(i), sideSteps,
                     outerVisibility = sb.visibility, drawBackground = drawSidebarBackground,
                 )
                 cardOffset += sec.cards.size

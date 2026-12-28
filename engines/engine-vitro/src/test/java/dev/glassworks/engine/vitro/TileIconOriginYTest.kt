@@ -986,10 +986,14 @@ class TileIconOriginYTest {
     }
 
     @Test fun moreInfoLeavesTheSectionEvenWithoutAPageThemeProvider() {
-        val base = ctx()
-        val section = VitroCardContext(base.session, base.scope.inGridSection())
-        assertTrue(section.scope.inGridSection)
-        assertEquals(false, section.forDialog().scope.inGridSection)
+        val page = ctx().theme
+        for (base in listOf(ctx(), ctx(theme = largeCatalog(), pageTheme = { page }))) {
+            val section = VitroCardContext(base.session, base.scope.copy(inGridSection = true))
+            val dialog = section.forDialog()
+            assertTrue(section.scope.inGridSection)
+            assertEquals(false, dialog.scope.inGridSection)
+            assertEquals(365, ExactOrigin.tileSvgInsetAu(dialog))
+        }
     }
 
     @Test fun labelsAndIconUseTheSameCalculatedLineHeight() {
