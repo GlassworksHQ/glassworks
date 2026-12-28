@@ -36,6 +36,7 @@ import dev.glassworks.pocket.HomeFacts
 import dev.glassworks.pocket.HomeNear
 import dev.glassworks.pocket.HomeNetwork
 import dev.glassworks.pocket.HomeProof
+import dev.glassworks.pocket.HomeReach
 import dev.glassworks.pocket.PocketActivity
 import dev.glassworks.pocket.PocketMode
 import dev.glassworks.pocket.setup.PocketSetupActivity
@@ -208,6 +209,60 @@ class PocketModeTest {
         }
         val launcher = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
         assertEquals("one icon, the panel's", listOf(GenericParts.LAUNCHER), launcher.map { it.activityInfo.name })
+    }
+
+    @Test fun thePanelCannotTakeTheLocalSignInOnAnotherNetwork() {
+        val prefs = KioskPrefs(app)
+        val local = "http://homeassistant.local:8123"
+        val away = "https://harbour.example"
+        val signed = StoredAuth(local, "$local/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$local/lovelace/0"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        val homes = prefs.homes!!
+        val id = prefs.homeId!!
+        assertTrue(homes.change(id) {
+            HomeReach.learnt(it, HomeNetwork.now(app)).copy(
+                alternatives = listOf(HomeRoute(Where.AWAY, HomeAddress(away, "manual", checked = true))))
+        })
+        on("cafe")
+        assertEquals(away, prefs.haBase)
+        assertFalse(choose(pocket = false))
+        assertTrue(prefs.pocket)
+        assertEquals(signed, homes.signIn(id))
+        assertFalse(app.getSharedPreferences("auth", 0).contains("refresh_token"))
+
+        on("home")
+        assertTrue(choose(pocket = false))
+        assertEquals(local, prefs.haBase)
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun aSignedLinkAloneCannotGiveThePanelAnHttpSignIn() {
+        val prefs = KioskPrefs(app)
+        prefs.urlSetting = "$base/"
+        assertTrue(choose(pocket = true))
+        val signed = StoredAuth(base, "$base/glassworks/", "made-up-refresh")
+        prefs.auth = signed
+        val here = HomeNetwork.now(app)
+        assertTrue(prefs.homes!!.change(prefs.homeId!!) { HomeReach.learnt(it, here, byLink = true) })
+        assertFalse(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+        assertTrue(HaAuth.imHome(here))
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
+    }
+
+    @Test fun thePanelCanStillTakeAnHttpsSignInAwayFromHome() {
+        val prefs = KioskPrefs(app)
+        val secure = "https://harbour.example"
+        val signed = StoredAuth(secure, "$secure/glassworks/", "made-up-refresh")
+        prefs.urlSetting = "$secure/"
+        prefs.auth = signed
+        assertTrue(choose(pocket = true))
+        on(null)
+        assertTrue(choose(pocket = false))
+        assertEquals(signed, prefs.auth)
     }
 
     @Test fun pickingItSwitchesTheLauncherEntriesAndBack() {
