@@ -8,9 +8,20 @@
 
 import { type MagiskAbi, type MagiskBinaries, extractMagiskBusybox, extractMagiskPayload } from './apk';
 import { loadCompressor } from './compress';
-import { type OverlayFile, type PatchImageInput, type PatchResult, openBoot, patchWith, ramdiskState } from './patch';
+import {
+  type OverlayFile,
+  type OverlayRamdiskInput,
+  type PatchImageInput,
+  type PatchResult,
+  buildMagiskOverlayRamdiskWith,
+  openBoot,
+  patchWith,
+  ramdiskState,
+} from './patch';
 
-export type { OverlayFile, PatchImageInput, PatchResult };
+export type { OverlayFile, OverlayRamdiskInput, PatchImageInput, PatchResult };
+export { buildMagiskOverlayRamdiskWith };
+export { S_IFDIR, S_IFLNK, S_IFMT, S_IFREG, readCpio, type CpioEntry, type Ramdisk } from './ramdisk';
 export { vbmetaFlags, withVbmetaFlags } from './vbmeta';
 export { readBootlogo, replaceBootlogo } from './bootlogo';
 export {
@@ -44,6 +55,29 @@ export async function patchBoot(input: PatchInput): Promise<PatchResult> {
   const { magiskinit, magisk, initLd } = await extractMagiskPayload(input.magiskApk, comp, input.abi);
   const binaries: MagiskBinaries = { magiskinit, magisk, initLd };
   return patchWith({ boot: input.boot, headerVersion: input.headerVersion, magisk: binaries, overlay: input.overlay, preinitDevice: input.preinitDevice }, comp);
+}
+
+export interface MagiskOverlayRamdiskApkInput {
+  magiskApk: Uint8Array;
+  overlay: OverlayFile[];
+  initSymlinkTarget: string;
+  preinitDevice?: string;
+  abi?: MagiskAbi;
+}
+
+/** Builds a standalone gzipped Magisk + overlay second initramfs archive directly from the pinned Magisk APK. */
+export async function buildMagiskOverlayRamdisk(input: MagiskOverlayRamdiskApkInput): Promise<Uint8Array> {
+  const comp = await loadCompressor();
+  const { magiskinit, magisk, initLd } = await extractMagiskPayload(input.magiskApk, comp, input.abi);
+  return buildMagiskOverlayRamdiskWith(
+    {
+      magisk: { magiskinit, magisk, initLd },
+      overlay: input.overlay,
+      initSymlinkTarget: input.initSymlinkTarget,
+      preinitDevice: input.preinitDevice,
+    },
+    comp,
+  );
 }
 
 /**

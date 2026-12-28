@@ -223,7 +223,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "humidity",
     "original_icon": null
    }
   },

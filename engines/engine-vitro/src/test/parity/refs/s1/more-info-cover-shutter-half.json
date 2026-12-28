@@ -4,6 +4,7 @@
  "source": "fakeha",
  "pngSha256": "85df6cb2157158b971afcb0d9b6cb8c17f6f0c0b0136589c92925f190948eb13",
  "captureEnv": 4,
+ "textRev": 5,
  "haVersion": "2026.12.2",
  "now": 1794499680000,
  "stable": true,
@@ -64,6 +65,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "Open · 50%",
    "x": 391.05,
    "y": 92,
@@ -77,6 +84,12 @@
   {
    "slot": 0,
    "clipped": false,
+   "scroll": {
+    "x": 0,
+    "y": 68,
+    "w": 960,
+    "h": 364
+   },
    "text": "30 minutes ago",
    "x": 423.81,
    "y": 142.19,
@@ -217,7 +230,7 @@
     "aliases": [],
     "capabilities": null,
     "device_class": null,
-    "original_device_class": null,
+    "original_device_class": "shutter",
     "original_icon": null
    }
   }
