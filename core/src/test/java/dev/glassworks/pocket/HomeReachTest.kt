@@ -216,6 +216,7 @@ class HomeReachTest {
         assertEquals("no IP to compare", outside, named.on(through))
         assertEquals("a .local name reached by its actual IP", routed, HomeReach.way(named, address, through))
         assertFalse(HomeReach.mayCarry(named, local, through))
+        assertFalse("a Wi-Fi confirmation cannot add a missing route", HomeReach.canConfirm(named, cafe.vpn()))
         assertFalse(HomeReach.mayCarry(v, address, through.copy(stranger = true)))
     }
 

@@ -101,7 +101,10 @@ class HomeTokensTest {
         assertNull(tokens.refresh(signIn))
         assertFalse(tokens.revoke(signIn))
         assertEquals(listOf("$away/auth/token", "$away/auth/revoke"), attempts)
-        assertFalse(HomeReach.learnt(automatic, network).byLink)
+        assertTrue(HomeReach.canConfirm(automatic, network))
+        val confirmed = HomeReach.learnt(automatic, network)
+        assertFalse(confirmed.byLink)
+        assertFalse(HomeReach.canConfirm(confirmed, network))
     }
 
     @Test fun aLocalAccountOrAnUncheckedAddressStaysLocal() {

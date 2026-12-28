@@ -18,6 +18,7 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketException
 import java.net.URI
@@ -135,6 +136,24 @@ class HomeConnectionTest {
         val lost = assertThrows(IOException::class.java) { connection.connect("harbour.example", 443, 1000) }
         assertFalse(lost is HomeConnection.Unreachable)
         assertTrue(paths.isEmpty())
+    }
+
+    @Test fun anHttpsEndpointThatAnswersWithoutTlsNeverGetsAnHttpRetry() {
+        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { listener ->
+            listener.soTimeout = 5_000
+            val peer = Thread({
+                listener.accept().use { it.getOutputStream().write("HTTP/1.1 400 Bad Request\r\n\r\n".toByteArray()) }
+            }, "test-https").apply { isDaemon = true; start() }
+            val remote = "https://harbour.example:${listener.localPort}"
+            val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
+                other = HomeAddress(remote, "manual", checked = true))
+            val request = HomeTokens(app, UrlConnectionPoster(3_000), null, h, on) { h }
+            assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
+            peer.join(6_000)
+            assertFalse(peer.isAlive)
+            assertEquals(listOf("harbour.example"), lookup.names.toList())
+            assertTrue(paths.isEmpty())
+        }
     }
 
     @Test fun aLateSocketCannotTakeTheTokenToAnotherOriginOrNetwork() {
