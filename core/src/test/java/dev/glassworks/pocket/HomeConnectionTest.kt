@@ -18,12 +18,15 @@ import dev.glassworks.web.HttpResponse
 import dev.glassworks.web.HttpServer
 import java.io.IOException
 import java.net.InetAddress
-import java.net.ServerSocket
 import java.net.URI
 import java.net.UnknownHostException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLSocket
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +99,19 @@ class HomeConnectionTest {
         assertTrue(paths.isEmpty())
     }
 
+    @Test fun deniedNetworkAccessDoesNotAuthorizeAnotherRoute() {
+        lookup.lookup = { throw SecurityException("network access denied") }
+        val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
+            other = HomeAddress("https://harbour.example", "manual", checked = true))
+        val request = HomeTokens(app, UrlConnectionPoster(), null, h, on) { h }
+        assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
+        assertEquals(listOf("harbour.example"), lookup.names.toList())
+        assertFalse(HaTokenClient(UrlConnectionPoster()).on(scoped).revoke(signIn))
+        assertEquals(listOf("harbour.example", "homeassistant.local"), lookup.names.toList())
+        assertEquals(0, lookup.boundSocketCount())
+        assertTrue(paths.isEmpty())
+    }
+
     @Test fun aChangeDuringDnsEndsTheRequestEvenIfTheVpnHandleSurvives() {
         lookup.lookup = {
             now = on.copy(routes = listOf(HomeNetwork.Route("192.0.2.0", 24, through = false)))
@@ -141,19 +157,24 @@ class HomeConnectionTest {
         }
     }
 
-    @Test fun anHttpsEndpointThatAnswersWithoutTlsNeverGetsAnHttpRetry() {
-        ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { listener ->
+    @Test fun aFailedTlsHandshakeNeverGetsAnHttpRetry() {
+        // No server certificate. TCP succeeds and the TLS handshake must fail.
+        val tls = SSLContext.getInstance("TLSv1.2").apply { init(emptyArray(), null, null) }
+        tls.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { listener ->
             listener.soTimeout = 5_000
-            val peer = Thread({
-                listener.accept().use { it.getOutputStream().write("HTTP/1.1 400 Bad Request\r\n\r\n".toByteArray()) }
-            }, "test-https").apply { isDaemon = true; start() }
+            val peer = FutureTask {
+                listener.accept().use { socket ->
+                    socket.soTimeout = 5_000
+                    assertThrows(SSLHandshakeException::class.java) { (socket as SSLSocket).startHandshake() }
+                }
+            }
+            Thread(peer, "test-https").apply { isDaemon = true; start() }
             val remote = "https://harbour.example:${listener.localPort}"
             val h = Home("test", addresses = listOf(HomeAddress(base, "manual")), sure = on.which,
                 other = HomeAddress(remote, "manual", checked = true))
             val request = HomeTokens(app, UrlConnectionPoster(3_000), null, h, on) { h }
             assertTrue(request.refresh(signIn)?.result is TokenResult.Error)
-            peer.join(6_000)
-            assertFalse(peer.isAlive)
+            peer.get(6, TimeUnit.SECONDS)
             assertEquals(listOf("harbour.example"), lookup.names.toList())
             assertTrue(paths.isEmpty())
         }

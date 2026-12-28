@@ -74,8 +74,8 @@ class HomeConnection internal constructor(
                 throw Unreachable()
             }
             throw e
-        } catch (e: RuntimeException) {
-            throw IOException("Network unavailable", e)
+        } catch (e: SecurityException) {
+            throw IOException("Network access denied", e)
         }
     }
 
