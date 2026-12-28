@@ -304,11 +304,13 @@ internal class TodoItemRow(context: Context, completed: Boolean, private val old
         super.dispatchDraw(canvas)
         val ink = strike ?: return
         val layout = summary.layout ?: return
-        // .completed .summary uses text-decoration: line-through. In the 1.5x Roboto crop
-        // GeckoView draws a solid pixel 5 px above the baseline at 21 px, while Android's
-        // strike flag straddles two pixels higher up. Snap the rule to the pixel grid.
-        val thickness = (summary.textSize / 20f).roundToInt().coerceAtLeast(1)
-        val rise = (summary.textSize / 4f).roundToInt()
+        // Gecko's SnapLineToPixels keeps the center of the strike when rounding its thickness.
+        // Roboto's OS/2 table gives a thickness of 102 and an offset of 512 in a 2048-unit em.
+        val dp = resources.displayMetrics.density
+        val em = summary.textSize / dp * 60f / GeckoSnap.perPx(dp)
+        val raw = em * (102f / 2048f)
+        val thickness = raw.roundToInt().coerceAtLeast(1)
+        val rise = (em / 4f + (thickness - raw) / 2f).roundToInt()
         ink.color = summary.currentTextColor
         summary.getDrawingRect(bounds)
         offsetDescendantRectToMyCoords(summary, bounds)
