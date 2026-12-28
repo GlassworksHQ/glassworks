@@ -4,7 +4,7 @@
 // `overflow-menu`, `sidebar`) with colour checks on `header`, `overflow-menu`, and `sidebar`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chromeState, pageProbe } from '../lib/devicepage.mjs';
+import { chromeState, pageProbe, panelState } from '../lib/devicepage.mjs';
 
 class Node {
   constructor(children = []) {
@@ -288,4 +288,14 @@ test('chromeState supports ha-top-app-bar-fixed strategy panels with menu or bac
   const byName = Object.fromEntries(res.regions.map((r) => [r.name, r]));
   assert.deepEqual(byName.header.box, { x: 0, y: 0, w: 720, h: 56 });
   assert.deepEqual(byName['header-toggle'].box, { x: 12, y: 4, w: 48, h: 48 });
+
+  // panelState waits while ha-panel-light still has blank lovelace-fragment headings or badges (#4870).
+  lightPanel._lovelace = { config: { views: [{ sections: [{ cards: [{ type: 'heading', heading: '' }] }] }] } };
+  assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while lovelace fragment is missing and heading is blank');
+  ha.__resources.en['ui.panel.lovelace.strategy.home.areas'] = 'Areas';
+  assert.ok(panelState({ panel: '/light' }).pending > 0, 'waits while generated strategy config still has blank heading');
+  lightPanel._lovelace = {
+    config: { views: [{ sections: [{ cards: [{ type: 'heading', heading: 'Areas', badges: [{ type: 'button', text: 'On' }] }] }] }] },
+  };
+  assert.equal(panelState({ panel: '/light' }).pending, 0, 'ready once lovelace fragment and strategy text settle');
 });

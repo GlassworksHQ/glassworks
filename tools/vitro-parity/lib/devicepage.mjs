@@ -2551,8 +2551,14 @@ export function panelState(opts) {
   if (ha && ha.__coreProgress) pending++;
   if (ha && ha.__inflightFragmentTranslations && ha.__inflightFragmentTranslations.size > 0) pending++;
   if (tag === 'ha-panel-energy' && !inside.some((e) => e.localName === 'hui-energy-date-selection-card')) pending++;
-  if ((tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security')
-      && !inside.some((e) => e.localName === 'hui-card')) pending++;
+  if (tag === 'ha-panel-light' || tag === 'ha-panel-climate' || tag === 'ha-panel-maintenance' || tag === 'ha-panel-security') {
+    const cards = el._lovelace?.config?.views?.[0]?.sections?.flatMap((s) => s.cards || []) || [];
+    const blankStrategyText = cards.some((c) => (c.type === 'heading' && !c.heading)
+      || (Array.isArray(c.badges) && c.badges.some((b) => b.type === 'button' && !b.text)));
+    const blankHeadingDom = inside.some((e) => e.localName === 'hui-heading-card' && !String(e.shadowRoot?.textContent || '').trim());
+    if (!hasKey('ui.panel.lovelace.strategy.home.areas') || !inside.some((e) => e.localName === 'hui-card')
+        || blankStrategyText || blankHeadingDom || el.isUpdatePending) pending++;
+  }
   if (tag === 'ha-panel-history' || tag === 'ha-panel-logbook') {
     if (!hasKey('ui.panel.config.devices.unnamed_device')) pending++;
   }
