@@ -683,7 +683,7 @@ class VitroView(
         // HA's page re-renders in place: the view stays where it was scrolled.
         val scrolledTo = currentScroll()?.scrollY ?: 0
         closeMoreInfo()
-        dropBuiltViews(keepIslands = false)
+        dropBuiltViews(keepIslands = false, rebuilding = true)
         dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
         if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
         reopen?.let {

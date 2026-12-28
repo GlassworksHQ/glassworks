@@ -473,6 +473,15 @@ class AutoEntitiesRefreshTest {
                  "filter":{"include":[{"domain":"switch","state":"on","options":{"color":"amber"}}]}}]}]}]}"""))
         assertEquals("unmatched stack card_mod rule stays native", null, view.fallbackDecision(stackModDash.views.single()))
 
+        val defaultDash = LovelaceParser.parseView(0, JSONObject("""{"cards":[
+            {"type":"custom:auto-entities","card":{"type":"entities","color":"amber",
+            "card_mod":{"style":"ha-card { --amber-color: oklch(0.7 0.1 150); }"}},
+            "filter":{"include":[{"domain":"switch","state":"on"}]}}]}"""))
+        assertEquals(null, view.fallbackDecision(defaultDash))
+        st.putLocal(EntityState("switch.a", "on", emptyMap()))
+        assertEquals("matched rows inherit the inner default", "entities", view.fallbackDecision(defaultDash)?.cardType)
+        st.putLocal(EntityState("switch.a", "off", emptyMap()))
+
         // Static entities: entry on auto-entities always draws, so it still falls back immediately.
         val staticRowDash = LovelaceParser.parseDashboard(JSONObject("""{"views":[{"title":"Home","cards":[
             {"type":"vertical-stack","card_mod":{"style":":host { --amber-color: oklch(0.7 0.1 150); }"},

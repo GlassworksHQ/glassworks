@@ -222,21 +222,36 @@ object WebFallback {
         scripts: IslandScripts,
         states: Collection<EntityState>,
         lookup: (String) -> EntityState?,
-    ): String? {
+    ): String? = matchedRowsDecision(view, scripts, states, lookup, null)?.reason
+
+    /** Reuse the actual matches for theme checks. A view without suspect colors needs no path or second evaluation. */
+    internal fun matchedRowsDecision(
+        view: ViewConfig,
+        scripts: IslandScripts,
+        states: Collection<EntityState>,
+        lookup: (String) -> EntityState?,
+        inspect: ((List<CardConfig>) -> Decision?)?,
+    ): Decision? {
         if (!view.hasAutoEntities) return null
-        fun walk(card: CardConfig): String? {
+        val path = if (inspect == null) null else ArrayList<CardConfig>()
+        fun walk(card: CardConfig, generated: Boolean, visible: Boolean): Decision? {
             if (card.inIsland(scripts)) return null
+            path?.add(card)
+            val shown = visible && path != null && !card.drawsNothing
             if (card.type == AUTO_ENTITIES) {
-                val inner = AutoEntitiesFilter.innerCard(card.raw, AutoEntitiesFilter.evaluate(card.raw, states, lookup))
-                matchedReason(inner)?.let { return it }
-                // The inner card can be (or hold) another auto-entities, which picks its own rows at run time from
-                // what this one wrote into it and its own filter: its matches are checked too, however deep.
-                return walk(inner)
+                val matches = AutoEntitiesFilter.evaluate(card.raw, states, lookup)
+                val inner = AutoEntitiesFilter.innerCard(card.raw, matches)
+                matchedReason(inner)?.let { return Decision(it, AUTO_ENTITIES) }
+                val displays = shown && (card.raw.optBoolean("show_empty", true) || matches.any { !it.isHiddenRow() })
+                walk(inner, true, displays)?.let { return it }
+            } else {
+                if (generated && shown && path != null) inspect?.invoke(path)?.let { return it }
+                for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value, generated, shown)?.let { return it }
             }
-            for (child in CardRouter.producedCards(card, perEntity = false)) walk(child.value)?.let { return it }
+            if (path != null) path.removeAt(path.lastIndex)
             return null
         }
-        for (root in CardRouter.viewRoots(view)) walk(root.card)?.let { return it }
+        for (root in CardRouter.viewRoots(view)) walk(root.card, false, true)?.let { return it }
         return null
     }
 

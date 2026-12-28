@@ -61,7 +61,7 @@ internal fun VitroView.rebuildForFonts() {
     if (cfg.views.getOrNull(currentViewIndex) == null) return
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
-    dropBuiltViews(keepIslands = true)
+    dropBuiltViews(keepIslands = true, rebuilding = true)
     renderView(currentViewIndex, forceRebuild = true, inPlace = true)
     if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
 }
@@ -74,7 +74,7 @@ internal fun VitroView.rebuildForTheme() {
     // HA's page re-renders in place: the view stays where it was scrolled.
     val scrolledTo = currentScroll()?.scrollY ?: 0
     keptViews.rememberAll()
-    dropBuiltViews(keepIslands = true)
+    dropBuiltViews(keepIslands = true, rebuilding = true)
     // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
     if (webViewIndex != null) return closePooledIslands()
     dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
@@ -191,20 +191,18 @@ internal fun VitroView.buildView(
     index: Int,
     viewCfg: ViewConfig,
     theme: ResolvedTheme,
-    iconWeb: List<IconWebCard>? = null,
+    iconWeb: List<IconWebCard> = emptyList(),
 ): BuiltView? {
     val clockAtStart = scheduler.sliceClock()
     // The view's body font rides on the cards' context, not only on VitroFonts.family: a card that builds a
     // child later (auto-entities' refresh) while another view is shown still gets this view's font.
     val hashes = popUps.linkHashes(viewCfg)
     val baseCtx = cardContext(theme, index, viewCfg.type)?.withFontFamily(VitroFonts.familyFor(theme)) ?: return null
-    val resolvedIconWeb = iconWeb ?: iconSetRoute(viewCfg, IslandScripts.of(baseCtx.resources)).islands
-    val iconSet = if (resolvedIconWeb.isEmpty()) emptySet() else resolvedIconWeb.mapTo(LinkedHashSet()) { it.card }
-    val cardCtx = if (hashes.isEmpty() && iconSet.isEmpty()) baseCtx else VitroCardContext(
+    val cardCtx = if (hashes.isEmpty() && iconWeb.isEmpty()) baseCtx else VitroCardContext(
         baseCtx.session,
         baseCtx.scope.copy(
             popUpHashes = hashes,
-            build = if (iconSet.isEmpty()) baseCtx.scope.build else baseCtx.scope.build.copy(iconWebCards = iconSet),
+            build = if (iconWeb.isEmpty()) baseCtx.scope.build else baseCtx.scope.build.copy(iconWebCards = iconWeb.map { it.card }),
         ),
     )
     val pinned = ArrayList<Pair<View, FrameLayout.LayoutParams>>()
@@ -236,7 +234,7 @@ internal fun VitroView.buildView(
     layers.roots += built
     viewCache[index] = built
     viewCache.builtScripts[index] = IslandScripts.of(cardCtx.resources)
-    if (resolvedIconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = resolvedIconWeb
+    if (iconWeb.isEmpty()) viewCache.builtIconWeb.remove(index) else viewCache.builtIconWeb[index] = iconWeb
     if (!foreground) {
         built.visibility = GONE
         viewCache.cardsHidden[built] = true
@@ -340,8 +338,11 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     scheduler.routeLog.onResourcesReady(this, cfg)
     // Before anything is selected or built: the page leaves for HA's frontend, and this view stays as it was. No
     // build follows, so no island a rebuild gave up waits for one.
+    val previousIcons = viewCache.builtIconWeb[index].orEmpty()
+    val route = if (inPlace && webViewIndex == null) null else iconSetRoute(viewCfg, IslandScripts.of(resourcesList))
+    val iconWeb = route?.islands ?: previousIcons
     onWebView?.let { show ->
-        fallbackDecision(viewCfg, icons = !inPlace || webViewIndex != null)?.let { decision ->
+        fallbackDecision(viewCfg, iconRoute = route, builtIcons = iconWeb)?.let { decision ->
             scheduler.cancelBuild(dropPartial = true)
             closePooledIslands()
             webViewIndex = index
@@ -369,8 +370,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     VitroFonts.family = VitroFonts.familyFor(theme)
     val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
     if (!scrollImageBg) applyBackdrop(theme)
-    val iconWeb = if (!inPlace) iconSetRoute(viewCfg, IslandScripts.of(resourcesList)).islands else null
-    val iconWebChanged = iconWeb != null && viewCache.builtIconWeb[index].orEmpty().map { it.card } != iconWeb.map { it.card }
+    val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val cached = if (!forceRebuild && !iconWebChanged && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
     var fontsChanged = false

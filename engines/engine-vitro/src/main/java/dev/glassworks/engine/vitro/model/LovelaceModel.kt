@@ -176,22 +176,8 @@ data class ViewConfig(
     /** The entities' attributes its cards show, whose values are checked at run time ([AttributeValues]). */
     internal val shownAttributes: List<AttributeValues.Shown> by lazy { AttributeValues.shownIn(this) }
 
-    /**
-     * Static icon colors of glance and entities cards by inherited theme, each with the type of a card that has it.
-     * `auto-entities` subtrees are evaluated against current matches at decision time (#4876).
-     */
-    internal val iconColors: List<Pair<List<CardConfig>, Map<String, String>>> by lazy {
-        val out = mutableListOf<Pair<List<CardConfig>, Map<String, String>>>()
-        fun walk(around: List<CardConfig>) {
-            val card = around.last()
-            if (card.type == "custom:auto-entities") return
-            val colors = card.ownIconColors()
-            if (colors.isNotEmpty()) out += around to colors
-            CardRouter.producedCards(card, perEntity = false).forEach { walk(around + it.value) }
-        }
-        CardRouter.viewRoots(this).forEach { walk(listOf(it.card)) }
-        out
-    }
+    /** Paths through auto-entities are candidates only. Check the rows it actually produced before falling back. */
+    internal val iconColors by lazy { IconColorPaths(this) }
 
     /**
      * [CardRouter.referencedEntities] and [CardRouter.followsAllEntities], each worked out once: a view's config never
@@ -446,19 +432,6 @@ data class CardConfig(
     fun gridOptionsColumns(): Int? = raw.optJSONObject("grid_options")?.let { g ->
         if (g.has("columns") && !g.isNull("columns")) g.optInt("columns", 0).takeIf { it > 0 } else null
     }
-}
-
-/** Custom icon colors declared on an `entities` or `glance` card's [rows], mapped to the card's type. */
-internal fun CardConfig.ownIconColors(rows: List<EntityRowConfig> = entities()): Map<String, String> {
-    if (type != "entities" && !(type == "glance" && raw.defaultOn("show_icon"))) return emptyMap()
-    val colors = mutableMapOf<String, String>()
-    val default = EntityRowConfig.explicitStateColor(raw)
-    fun record(row: EntityRowConfig) {
-        ((row.stateColor ?: default) as? RowStateColor.Custom)?.let { colors.putIfAbsent(it.value, type) }
-        row.inner?.let(::record)
-    }
-    rows.forEach(::record)
-    return colors
 }
 
 /** Classifies cards into Native Core, Native HACS Fast-Paths, or Micro-Web Islands. */

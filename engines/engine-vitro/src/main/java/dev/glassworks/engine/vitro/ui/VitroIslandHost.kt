@@ -9,7 +9,6 @@ import android.view.View
 import android.view.View.GONE
 import android.view.View.VISIBLE
 import dev.glassworks.engine.Page
-import dev.glassworks.engine.vitro.cards.AutoEntitiesFilter
 import dev.glassworks.engine.vitro.cards.HaStateColor
 import dev.glassworks.engine.vitro.cards.IslandCard
 import dev.glassworks.engine.vitro.cards.PictureCardView
@@ -59,15 +58,19 @@ internal fun VitroView.fallbackReason(view: ViewConfig, opening: Boolean = true)
 
 /**
  * [opening]: false for a view that's built already, which what an attribute holds now doesn't send away ([AttributeValues]).
- * [icons]: false for one that's only built again while it's open, which an icon set found missing meanwhile doesn't either.
+ * [iconRoute] is shared by the budget check and the build. In place, keep the current tree's islands.
  */
-internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = true, icons: Boolean = opening): WebFallback.Decision? {
+internal fun VitroView.fallbackDecision(
+    view: ViewConfig,
+    opening: Boolean = true,
+    iconRoute: IconSetRoute? = if (opening) iconSetRoute(view, IslandScripts.of(resourcesList)) else null,
+    builtIcons: List<IconWebCard> = iconRoute?.islands.orEmpty(),
+): WebFallback.Decision? {
     val scripts = IslandScripts.of(resourcesList)
-    val iconRoute = if (icons) iconSetRoute(view, scripts) else null
     return panelFrontendReason?.invoke(view)?.let { WebFallback.Decision(it) }
         ?: view.webFallback
         ?: NewerCards.decision(view, session?.haConfig?.invoke())
-        ?: iconThemeDecision(view, scripts)
+        ?: view.iconColors.fixed.firstNotNullOfOrNull { iconColorDecision(view, it.cards, it.colors) }
         ?: iconRoute?.fallback
         ?: analogFaceThemeDecision(view)
         ?: layoutGridDecision(view)
@@ -75,12 +78,11 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
         ?: islands.gaveUpDecision(view)
         ?: learnedDecision(view, resourcesList)
         ?: (if (opening) AttributeValues.reason(view, store::get) else null)?.let { WebFallback.Decision(it) }
-        ?: (if (view.hasAutoEntities) WebFallback.matchedRowsReason(view, scripts, store.ordered(), store::get) else null)
-            ?.let { WebFallback.Decision(it, WebFallback.AUTO_ENTITIES) }
+        ?: (if (view.hasAutoEntities) matchedDecision(view, scripts) else null)
         ?: WebFallback.haIframeDecision(view, haOrigin())
         ?: islands.scriptVerdict(view, resourcesList).let { v ->
             val themed = bubbleWebCards(view, v.bubbles)
-            val iconIslands = iconRoute?.islands.orEmpty().count { ic -> themed.none { it.card === ic.card } }
+            val iconIslands = builtIcons.count { ic -> themed.none { it.card === ic.card } }
             webCardReason(v.islands, themed.size, v.scripts, iconIslands)
                 ?: v.bubble?.let { WebFallback.Decision(it, "custom:bubble-card") }
         }
@@ -89,45 +91,14 @@ internal fun VitroView.fallbackDecision(view: ViewConfig, opening: Boolean = tru
 /** [NewerCards], for a view that isn't open yet. */
 internal fun VitroView.newerCardReason(view: ViewConfig): String? = NewerCards.decision(view, session?.haConfig?.invoke())?.reason
 
-/** Check theme-dependent options here, outside the view's cached config verdict. */
-private fun VitroView.iconThemeDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
-    for ((around, colors) in view.iconColors) {
-        iconColorDecision(view, around, colors)?.let { return it }
+/** Cheap config check first. Only inspect generated cards when some possible color needs the browser. */
+private fun VitroView.matchedDecision(view: ViewConfig, scripts: IslandScripts): WebFallback.Decision? {
+    val suspect = view.iconColors.generated.any { iconColorDecision(view, it.cards, it.colors) != null }
+    val inspect: ((List<CardConfig>) -> WebFallback.Decision?)? = if (!suspect) null else { path ->
+        val colors = path.last().ownIconColors()
+        if (colors.isEmpty()) null else iconColorDecision(view, path, colors)
     }
-    if (!view.hasAutoEntities) return null
-    val states = store.ordered()
-    fun walkMatched(around: List<CardConfig>): WebFallback.Decision? {
-        val card = around.last()
-        if (card.drawsNothing || card.inIsland(scripts)) return null
-        val colors = card.ownIconColors()
-        if (colors.isNotEmpty()) iconColorDecision(view, around, colors)?.let { return it }
-        if (card.type == WebFallback.AUTO_ENTITIES) {
-            val matches = AutoEntitiesFilter.evaluate(card.raw, states, store::get)
-            if ((matches.isEmpty() || matches.all { it.isHiddenRow() }) && !card.raw.optBoolean("show_empty", true)) return null
-            return walkMatched(around + AutoEntitiesFilter.innerCard(card.raw, matches))
-        }
-        for (child in CardRouter.producedCards(card, perEntity = false)) {
-            walkMatched(around + child.value)?.let { return it }
-        }
-        return null
-    }
-    fun walkRoots(around: List<CardConfig>): WebFallback.Decision? {
-        val card = around.last()
-        if (card.drawsNothing || card.inIsland(scripts)) return null
-        if (card.type == WebFallback.AUTO_ENTITIES) {
-            val matches = AutoEntitiesFilter.evaluate(card.raw, states, store::get)
-            if ((matches.isEmpty() || matches.all { it.isHiddenRow() }) && !card.raw.optBoolean("show_empty", true)) return null
-            return walkMatched(around + AutoEntitiesFilter.innerCard(card.raw, matches))
-        }
-        for (child in CardRouter.producedCards(card, perEntity = false)) {
-            walkRoots(around + child.value)?.let { return it }
-        }
-        return null
-    }
-    for (root in CardRouter.viewRoots(view)) {
-        walkRoots(listOf(root.card))?.let { return it }
-    }
-    return null
+    return WebFallback.matchedRowsDecision(view, scripts, store.ordered(), store::get, inspect)
 }
 
 private fun VitroView.iconColorDecision(
@@ -265,7 +236,7 @@ internal fun VitroView.forgetView(index: Int, keepIslands: Boolean): List<View> 
 }
 
 /** Drops every built view and the pinned cards. */
-internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
+internal fun VitroView.dropBuiltViews(keepIslands: Boolean, rebuilding: Boolean = false) {
     dev.glassworks.engine.vitro.cards.ChartLabels.drop()
     typedFields.note()
     scheduler.cancelBuild(dropPartial = false)
@@ -276,7 +247,9 @@ internal fun VitroView.dropBuiltViews(keepIslands: Boolean) {
     viewCache.clear()
     clarity?.keepCards(viewCache.keys)
     viewCache.builtScripts.clear()
+    val keep = if (rebuilding) viewCache.builtIconWeb[currentViewIndex] else null
     viewCache.builtIconWeb.clear()
+    if (keep != null) viewCache.builtIconWeb[currentViewIndex] = keep
     viewCache.builtReports.clear()
     contentHost.removeAllViews()
     clearOverlay()

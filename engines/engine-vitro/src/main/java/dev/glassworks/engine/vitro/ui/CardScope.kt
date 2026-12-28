@@ -32,7 +32,7 @@ data class ViewBuildTag(
     /** Whether this view is currently shown by Home Assistant. Read on the main thread. */
     val onFrontend: () -> Boolean = { false },
     /** Custom cards routed to web islands for this build because their icon set cannot be read natively (#4356). */
-    val iconWebCards: Set<dev.glassworks.engine.vitro.model.CardConfig> = emptySet(),
+    val iconWebCards: List<dev.glassworks.engine.vitro.model.CardConfig> = emptyList(),
 )
 
 /**

@@ -41,6 +41,11 @@ internal fun canIslandForIconSet(card: CardConfig, scripts: IslandScripts): Bool
         card.compat.innerTypes.none { it in VitroSupport.HACS_CARD_TYPES && !scripts.provides(it) }
 }
 
+private val noIconRoute = IconSetRoute(null, emptyList())
+
+internal fun List<IconWebCard>.sameCards(other: List<IconWebCard>): Boolean =
+    this === other || size == other.size && indices.all { this[it].card === other[it].card }
+
 private fun iconSetCardsRoute(
     roots: List<Pair<CardConfig, String>>,
     scripts: IslandScripts,
@@ -91,8 +96,11 @@ private fun iconSetCardsRoute(
 
 /** Routes unreadable icon sets on [view]: custom cards with their script become islands, built-in cards/badges fall back. */
 internal fun VitroView.iconSetRoute(view: ViewConfig, scripts: IslandScripts): IconSetRoute {
-    viewCache.onIconWalk?.invoke()
+    val names = view.namedIcons(scripts)
+    if (names.isEmpty()) return noIconRoute
     val urls = resourcesList.map { it.url }
+    if (IconSets.unread(names, urls) == null) return noIconRoute
+    viewCache.onIconWalk?.invoke()
     if (view.type != "panel" && view.layoutCardType == null) {
         for (badge in view.badges) {
             val own = NamedIcons.own(badge)
@@ -108,8 +116,11 @@ internal fun VitroView.iconSetRoute(view: ViewConfig, scripts: IslandScripts): I
 
 /** Routes unreadable icon sets on [popUp]: the pop-up header itself falls back; custom content cards with scripts become islands. */
 internal fun VitroView.iconSetPopUpRoute(popUp: BubblePopUp, scripts: IslandScripts): IconSetRoute {
-    viewCache.onIconWalk?.invoke()
+    val names = NamedIcons.of(popUp, scripts)
+    if (names.isEmpty()) return noIconRoute
     val urls = resourcesList.map { it.url }
+    if (IconSets.unread(names, urls) == null) return noIconRoute
+    viewCache.onIconWalk?.invoke()
     val headerIcons = NamedIcons.own(popUp.card)
     if (headerIcons.isNotEmpty()) {
         IconSets.unread(headerIcons, urls)?.let {
@@ -124,6 +135,9 @@ internal fun VitroView.iconSetPopUpRoute(popUp: BubblePopUp, scripts: IslandScri
  * unsupported in [ctx]'s theme/card_mod scope (#4876), so the open view re-evaluates fallback via `matchedNeedFrontend`.
  */
 internal fun matchedIconColorReason(inner: CardConfig, ctx: VitroCardContext): String? {
+    fun hasColors(card: CardConfig): Boolean =
+        card.ownIconColors().isNotEmpty() || CardRouter.producedCards(card, perEntity = false).any { hasColors(it.value) }
+    if (!hasColors(inner)) return null
     val scripts = IslandScripts.of(ctx.resources)
     fun walk(card: CardConfig, outer: Map<String, String>, parent: CardConfig?): String? {
         if (card.drawsNothing || card.inIsland(scripts)) return null
