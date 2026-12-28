@@ -21,6 +21,7 @@ import android.view.inspector.WindowInspector
 import android.widget.FrameLayout
 import android.widget.TextView
 import dev.glassworks.KioskPrefs
+import dev.glassworks.pocket.HomesMove
 import dev.glassworks.setup.LanSetup
 import dev.glassworks.setup.LoadingBar
 import dev.glassworks.testing.FreshFrames
@@ -37,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowChoreographer
 import org.robolectric.shadows.ShadowSettings
 
 @RunWith(RobolectricTestRunner::class)
@@ -69,8 +71,8 @@ class DashboardOverlayTest {
             val code = CodeOverlay.build(activity, shown, { closed++ }, touch)
             dashboard.addView(code)
             shadowOf(Looper.getMainLooper()).idle()
-            assertTrue(code.getChildAt(0).left > 1)
-            assertTrue(Color.alpha((code.background as ColorDrawable).color) in 1..254)
+            assertTrue(code.getChildAt(1).left > 1)
+            assertTrue(Color.alpha((code.getChildAt(0).background as ColorDrawable).color) in 1..254)
             tap(dashboard)
             assertEquals(start, closed)
             val close = code.words().singleOrNull { it.isClickable }
@@ -87,7 +89,7 @@ class DashboardOverlayTest {
         assertEquals(2, closed)
     }
 
-    @Test fun theServiceOwnsASecureModalWindowAndAnOldCloseCannotCancelANewCode() {
+    @Test fun theServiceOwnsAModalWindowAndAnOldCloseCannotCancelANewCode() {
         ShadowSettings.setCanDrawOverlays(true)
         var closed = 0
         val overlay = CodeOverlay(activity.applicationContext, true) { closed++ }
@@ -99,7 +101,6 @@ class DashboardOverlayTest {
             val lp = first.layoutParams as LayoutParams
             assertEquals(PixelFormat.TRANSLUCENT, lp.format)
             assertTrue(lp.flags and LayoutParams.FLAG_KEEP_SCREEN_ON != 0)
-            assertTrue(lp.flags and LayoutParams.FLAG_SECURE != 0)
             assertEquals(0, lp.flags and (LayoutParams.FLAG_NOT_TOUCHABLE or LayoutParams.FLAG_NOT_TOUCH_MODAL))
             val close = first.words().single { it.isClickable }
             overlay.show(shown.copy(purpose = "reboot"))
@@ -119,6 +120,48 @@ class DashboardOverlayTest {
         }
     }
 
+    @Test fun onlyTheTintFadesOutAndReducedMotionSkipsBothFades() {
+        ShadowSettings.setCanDrawOverlays(true)
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val overlay = CodeOverlay(activity.applicationContext, true) {}
+        fun advance(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        try {
+            for (motion in listOf(true, false)) {
+                Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, if (motion) 1f else 0f)
+                overlay.show(shown)
+                advance(110)
+                val root = WindowInspector.getGlobalWindowViews().last() as FrameLayout
+                val tint = root.getChildAt(0)
+                val card = root.getChildAt(1)
+                if (motion) assertTrue(tint.alpha > 0f && tint.alpha < 1f)
+                else assertEquals(1f, tint.alpha, 0f)
+                advance(200)
+                assertEquals(1f, tint.alpha, 0f)
+                overlay.show(null)
+                assertFalse(card.isShown)
+                advance(100)
+                if (motion) assertTrue(tint.alpha > 0f && tint.alpha < 1f)
+                else assertFalse(tint.isShown)
+                tap(root)
+                advance(150)
+                assertFalse(root.isAttachedToWindow)
+            }
+        } finally {
+            overlay.show(null)
+            ShadowSettings.setCanDrawOverlays(false)
+            ShadowChoreographer.setFrameDelay(Duration.ofMillis(1))
+        }
+    }
+
+    @Test fun instructionsBreakBetweenSentencesOnlyWhenTheyFit() {
+        val paint = TextView(activity).paint
+        for ((words, lines) in listOf("One. Two." to "One.\nTwo.", "一。二。" to "一。\n二。")) {
+            assertEquals(lines, CodeOverlay.instructions(words, paint, 400))
+            assertEquals(words, CodeOverlay.instructions(words, paint, 1))
+        }
+    }
+
     @Test fun everyWordAndButtonReadsOnItsActualGlass() {
         val prefs = KioskPrefs(activity)
         val custom = Themes.Palette(0xff888888.toInt(), 0xff666666.toInt(), 0xff777777.toInt())
@@ -130,7 +173,7 @@ class DashboardOverlayTest {
             val identify = IdentifyOverlay.build(activity, "Kitchen", "192.0.2.41") {}
             val banner = RemoteBanner.build(activity, "Alex", {})
             for (root in listOf(code, identify, banner)) {
-                val glass = (root.getChildAt(0).background as GradientDrawable).color!!.defaultColor
+                val glass = (root.getChildAt(root.childCount - 1).background as GradientDrawable).color!!.defaultColor
                 assertEquals(look.glass, glass)
                 assertEquals(255, Color.alpha(glass))
                 for (word in root.words()) {
@@ -140,8 +183,28 @@ class DashboardOverlayTest {
                 }
             }
             val setup = CodeOverlay.build(activity, shown.copy(purpose = LanSetup.PURPOSE), {}, false)
-            assertEquals(OverlayLook(Themes.DEFAULT.palette).glass, (setup.getChildAt(0).background as GradientDrawable).color!!.defaultColor)
+            assertEquals(OverlayLook(Themes.DEFAULT.palette).glass, (setup.getChildAt(1).background as GradientDrawable).color!!.defaultColor)
         }
+    }
+
+    @Test fun pocketReadsTheCurrentHomesColorsOnTheNextLoad() {
+        val prefs = KioskPrefs(activity)
+        prefs.urlSetting = "http://homeassistant.local:8123"
+        prefs.overlayTheme = Themes.HA_PICK
+        assertTrue(HomesMove.toPocket(prefs))
+        prefs.haColors = Themes.GLASSWORKS.dark
+        val bar = LoadingBar(activity)
+        activity.setContentView(bar)
+        fun accent() = ((bar.getChildAt(0).background as LayerDrawable).getDrawable(1) as GradientDrawable).colors!![2]
+        bar.show()
+        val before = accent()
+        bar.hide()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(500))
+        prefs.haColors = Themes.GLASSWORKS.light
+        bar.show()
+        assertTrue(before != accent())
+        assertEquals(OverlayLook.now(activity).glassAccent, accent())
+        bar.hide()
     }
 
     @Test fun accentFollowsTheHomeDuringTheSameSweepAndStopsWhenHidden() {

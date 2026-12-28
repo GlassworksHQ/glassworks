@@ -37,6 +37,7 @@ class RemoteBanner(
 
     /** [who]'s banner, or none for null; null, or why it can't show. [watches]: they only look, so the screen stays as it is, dark or on. */
     fun show(who: String?, watches: Boolean, stop: () -> Unit): String? {
+        if (who == null) raise = null // A code may already be ahead of put(null) in the main queue.
         if (who != null && !Settings.canDrawOverlays(context)) return manageText("manage.remote.noBanner")
         main.post { put(who, watches, stop) }
         return null
@@ -80,7 +81,7 @@ class RemoteBanner(
 
         // The service owns one banner. If a code arrives during a session, Android puts the
         // newest overlay on top. Replace the banner above it before retiring the old window.
-        private var raise: (() -> Unit)? = null
+        @Volatile private var raise: (() -> Unit)? = null
         internal fun aboveCode() { raise?.invoke() }
 
         private fun message(who: String, watches: Boolean) =

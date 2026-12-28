@@ -72,6 +72,7 @@ class LoadingBar(context: Context) : FrameLayout(context) {
     /** Fades in and starts the sweep (nothing changes if it's already up). */
     fun show() {
         if (isShowing) return
+        applyTheme() // Pocket stores the home's colors separately from the preferences we listen to.
         isShowing = true
         animate().cancel()
         visibility = View.VISIBLE

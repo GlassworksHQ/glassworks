@@ -85,8 +85,9 @@ class IdentifyOverlay(
     fun hide() {
         main.removeCallbacks(end)
         if (view == null) return
-        remove(softly = !saysWho())
-        if (wasAsked && !inControl()) screen.sleep(REASON)
+        val restoreDark = wasAsked && !inControl()
+        remove(softly = !restoreDark && !saysWho())
+        if (restoreDark) screen.sleep(REASON)
         wasAsked = false
     }
 
@@ -182,17 +183,23 @@ class IdentifyOverlay(
 
 /** A closing window owns any second quick tap. Its children stop accepting actions immediately. */
 internal fun WindowManager.takeDown(root: ViewGroup, softly: Boolean, privateContent: Boolean = false) {
-    fun remove() { runCatching { removeView(root) } }
-    val card = root.getChildAt(0)
-    card.animate().cancel()
+    fun remove() { runCatching { removeViewImmediate(root) } }
+    val fading = root.getChildAt(0)
+    fading.animate().cancel()
+    // A code window fades only its tint. Never leave the digits visible after dismissal.
+    if (privateContent) {
+        val card = root.getChildAt(1)
+        card.animate().cancel()
+        card.visibility = View.INVISIBLE
+    }
     if (!softly || !root.isAttachedToWindow || root.width == 0) return remove()
     root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
     root.setOnClickListener(null)
     root.isClickable = true
-    // Never make a copy of the code or keep it on screen after dismissal.
-    if (privateContent) card.visibility = View.INVISIBLE
-    else if (Motion.animatorsOn(root.context)) {
-        card.animate().translationY(-6 * root.resources.displayMetrics.density).alpha(0f).setDuration(180).start()
-    } else card.visibility = View.INVISIBLE
-    Handler(Looper.getMainLooper()).postDelayed({ card.animate().cancel(); remove() }, 200)
+    if (Motion.animatorsOn(root.context)) {
+        val exit = fading.animate().alpha(0f).setDuration(180)
+        if (!privateContent) exit.translationY(-6 * root.resources.displayMetrics.density)
+        exit.start()
+    } else fading.visibility = View.INVISIBLE
+    Handler(Looper.getMainLooper()).postDelayed({ fading.animate().cancel(); remove() }, 200)
 }

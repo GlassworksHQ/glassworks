@@ -6,8 +6,10 @@ package dev.glassworks.manage
 
 import android.app.Application
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import android.view.ViewGroup
+import android.view.WindowManager.LayoutParams
 import android.view.inspector.WindowInspector
 import android.widget.TextView
 import dev.glassworks.frame.SleepMode
@@ -83,11 +85,20 @@ class IdentifyThenWatchedTest {
     @Test fun identifyRestoresTheDarkScreenAtTwelveSeconds() {
         ShadowChoreographer.setPaused(true)
         nameOnADarkPanel()
+        val window = WindowInspector.getGlobalWindowViews().last()
+        assertTrue(window.isAttachedToWindow)
+        var attachedAtBlackout: Boolean? = null
+        policy.onBlackout = { if (it) attachedAtBlackout = window.isAttachedToWindow }
         assertEquals(12_000L, PanelScreen.IDENTIFY_MS)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(11))
         assertTrue(policy.screenOn)
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
         assertFalse(policy.screenOn)
+        assertEquals(false, attachedAtBlackout)
+    }
+
+    private fun banners() = WindowInspector.getGlobalWindowViews().filter {
+        it.isAttachedToWindow && (it.layoutParams as? LayoutParams)?.width == LayoutParams.WRAP_CONTENT
     }
 
     @Test fun aCodeDuringControlLeavesStopInTheTopWindow() {
@@ -104,10 +115,33 @@ class IdentifyThenWatchedTest {
         try {
             code.show(PanelCode.Shown("482913", "signin", "Sign in", 0))
             idle()
+            assertEquals(1, banners().size)
             old.performClick()
             assertEquals(0, stops)
             stop().performClick()
             assertEquals(1, stops)
+            panel.controlled(null) {}
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            assertTrue(banners().isEmpty())
+        } finally { code.show(null) }
+    }
+
+    @Test fun aQueuedCodeDoesNotRaiseTheBannerOfASessionThatAlreadyEnded() {
+        assertNull(panel.controlled("Alex") {})
+        idle()
+        val original = banners().single()
+        val code = CodeOverlay(context, true) {}
+        try {
+            Handler(Looper.getMainLooper()).post {
+                code.show(PanelCode.Shown("482913", "signin", "Sign in", 0))
+                // put(null) is next in the queue. The original banner should still be below the code.
+                assertTrue(original.isAttachedToWindow)
+                val top = WindowInspector.getGlobalWindowViews().last()
+                assertEquals(LayoutParams.MATCH_PARENT, top.layoutParams.width)
+            }
+            panel.controlled(null) {}
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(300))
+            assertTrue(banners().isEmpty())
         } finally { code.show(null) }
     }
 
