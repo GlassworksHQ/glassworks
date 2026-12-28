@@ -469,6 +469,43 @@ class LovelaceModelTest {
     }
 
     @Test
+    fun anEntityOrStatisticCardsFooterEntitiesAreReferenced() {
+        // hui-entity-card.ts and hui-statistic-card.ts make their `footer` with the entities card's
+        // createHeaderFooterElement: buttons, a graph or a picture. Nothing else on the view may name these entities.
+        for (type in listOf("entity", "statistic")) {
+            fun refs(footer: String) = CardRouter.referencedEntities(view("""{"cards": [{"type": "$type", "entity": "sensor.temp", "footer": $footer}]}"""))
+            assertEquals(
+                "$type, buttons",
+                setOf("sensor.temp", "light.desk", "scene.movie", "switch.fan", "sensor.fan_power"),
+                refs(
+                    """{"type": "buttons", "entities": ["light.desk", {"entity": "scene.movie", "name": "Movie"},
+                        {"entity": "switch.fan", "hold_action": {"action": "more-info", "entity": "sensor.fan_power"}}]}""",
+                ),
+            )
+            assertEquals("$type, graph", setOf("sensor.temp", "sensor.humidity"), refs("""{"type": "graph", "entity": "sensor.humidity"}"""))
+            assertEquals(
+                "$type, picture",
+                setOf("sensor.temp", "camera.porch", "lock.door"),
+                refs(
+                    """{"type": "picture", "image": "/local/a.png", "tap_action": {"action": "more-info", "entity": "camera.porch"},
+                        "double_tap_action": {"action": "more-info", "entity": "lock.door"}}""",
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun onlyAnEntitiesCardHasAHeader() {
+        // An entity or statistic card's `header` draws nothing in HA, so nothing is asked for it.
+        fun refs(type: String) = CardRouter.referencedEntities(
+            view("""{"cards": [{"type": "$type", "entity": "sensor.temp", "entities": [], "header": {"type": "buttons", "entities": ["light.desk"]}}]}"""),
+        )
+        assertTrue("light.desk" in refs("entities"))
+        assertEquals(setOf("sensor.temp"), refs("entity"))
+        assertEquals(setOf("sensor.temp"), refs("statistic"))
+    }
+
+    @Test
     fun referencedEntitiesReachCustomCardsInsideStacks() {
         val v = view(
             """{"cards": [{"type": "horizontal-stack", "cards": [
