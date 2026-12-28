@@ -6,11 +6,15 @@ package dev.glassworks.setup
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.view.View
 import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.FrameLayout
-import dev.glassworks.ui.Glass
+import dev.glassworks.KioskPrefs
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.OverlayLook
 
 /**
  * A browser's loading bar: a slim strip of light that runs along the top edge while a page loads over one already on
@@ -19,8 +23,7 @@ import dev.glassworks.ui.Glass
  * page starts ([MainActivity.LOADING_BAR_DELAY_MS]), so a page that is ready at once shows nothing.
  *
  * It sits at the very top of the window, [HEIGHT_DP] tall: over the top edge of Home Assistant's toolbar, whose icons
- * and title sit lower, and under every panel layer. It never takes a touch, and has no words. Its light is the brand's
- * "lit" gradient, sky to violet ([Glass.SKY], [Glass.INDIGO], [Glass.VIOLET]).
+ * and title sit lower, and under every panel layer. It never takes a touch, and has no words. Its light follows the home's accent.
  *
  * The light is one child moved by its translation, so a frame of the sweep redraws nothing, only moves a layer.
  */
@@ -29,11 +32,21 @@ class LoadingBar(context: Context) : FrameLayout(context) {
     var isShowing = false
         private set
 
-    private val light = View(context).apply {
-        background = GradientDrawable(
-            GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(transparent(Glass.SKY), Glass.SKY, Glass.INDIGO, Glass.VIOLET, transparent(Glass.VIOLET)),
-        )
+    private val light = View(context)
+    private val prefs by lazy { KioskPrefs(context) }
+    private val themeChanged = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key in KioskPrefs.THEME_KEYS) applyTheme()
+    }
+
+    private fun applyTheme() {
+        val look = OverlayLook.now(context)
+        fun band(color: Int) = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(transparent(color), color, color, color, transparent(color)))
+        // The page can have any color along its top. Carry one pixel of contrasting glass
+        // under the accent, both on the very same moving layer.
+        light.background = LayerDrawable(arrayOf(band(look.glass), band(look.glassAccent))).apply {
+            setLayerInset(1, 0, 0, 0, 1)
+        }
     }
 
     private var sweep: ValueAnimator? = null
@@ -53,6 +66,7 @@ class LoadingBar(context: Context) : FrameLayout(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         light.layoutParams = light.layoutParams.apply { width = (w * LIGHT_FRACTION).toInt() }
+        if (isShowing && !Motion.animatorsOn(context)) light.translationX = w * (1f - LIGHT_FRACTION) / 2f
     }
 
     /** Fades in and starts the sweep (nothing changes if it's already up). */
@@ -61,7 +75,8 @@ class LoadingBar(context: Context) : FrameLayout(context) {
         isShowing = true
         animate().cancel()
         visibility = View.VISIBLE
-        animate().alpha(1f).setDuration(FADE_IN_MS).start()
+        if (Motion.animatorsOn(context)) animate().alpha(1f).setDuration(FADE_IN_MS).start()
+        else alpha = 1f
         startSweep()
     }
 
@@ -70,6 +85,12 @@ class LoadingBar(context: Context) : FrameLayout(context) {
         if (!isShowing) return
         isShowing = false
         animate().cancel()
+        if (!Motion.animatorsOn(context) || !isAttachedToWindow) {
+            stopSweep()
+            visibility = View.GONE
+            alpha = 0f
+            return
+        }
         animate().alpha(0f).setDuration(FADE_OUT_MS).withEndAction {
             if (!isShowing) {
                 visibility = View.GONE
@@ -84,6 +105,10 @@ class LoadingBar(context: Context) : FrameLayout(context) {
     /** The sweep runs only while the bar is up and in a window: an activity that goes leaves no animator running. */
     private fun startSweep() {
         if (sweep != null || !isShowing || !isAttachedToWindow) return
+        if (!Motion.animatorsOn(context)) {
+            light.translationX = width * (1f - LIGHT_FRACTION) / 2f
+            return
+        }
         sweep = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = SWEEP_MS
             repeatCount = ValueAnimator.INFINITE
@@ -105,16 +130,23 @@ class LoadingBar(context: Context) : FrameLayout(context) {
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
+        prefs.registerListener(themeChanged)
+        applyTheme()
         startSweep() // back in a window while still up
     }
 
     override fun onDetachedFromWindow() {
+        prefs.unregisterListener(themeChanged)
+        animate().cancel()
         stopSweep()
+        visibility = if (isShowing) View.VISIBLE else View.GONE
+        alpha = if (isShowing) 1f else 0f
         super.onDetachedFromWindow()
     }
 
     /** For the mock-ups: the light held at [p] of its sweep (0 off the left edge, 1 off the right). */
     fun previewAt(p: Float) {
+        applyTheme()
         isShowing = true
         stopSweep()
         animate().cancel()

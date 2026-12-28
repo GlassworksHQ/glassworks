@@ -4,31 +4,32 @@
 
 package dev.glassworks.manage
 
-import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.Log
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.TextView
 import dev.glassworks.platform.OverlayWindow
 import dev.glassworks.platform.PanelAddress
 import dev.glassworks.screen.ScreenPolicy
-import dev.glassworks.ui.Inter
-import dev.glassworks.ui.Motion
-import dev.glassworks.ui.StackView
+import dev.glassworks.theme.Themes
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.GlassPill
+import dev.glassworks.ui.OverlayLook
+import dev.glassworks.ui.PlateStack
+import dev.glassworks.ui.QuietMotion
+import dev.glassworks.ui.dismissAction
 
 /**
  * "Which panel is this?" from the Manage page: the panel's name across its own screen for a few seconds, over whatever it
- * shows, with the Glassworks mark breathing so it catches the eye from across a room. A tap closes it. A screen that was
+ * shows, with a still Glassworks mark. A tap closes it. A screen that was
  * dark goes dark again after. [show] any thread, the rest main.
  */
 class IdentifyOverlay(
@@ -40,7 +41,7 @@ class IdentifyOverlay(
 ) {
     private val wm = context.getSystemService(WindowManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var view: View? = null
+    private var view: FrameLayout? = null
     private var wasAsked = false
     private val end = Runnable { hide() }
 
@@ -56,11 +57,12 @@ class IdentifyOverlay(
         remove()
         // Turned off by someone, not by idling: back to that once the name is gone.
         if (!again) wasAsked = !screen.screenOn && screen.offByRequest
-        val v = build(context, name, PanelAddress.now(context).orEmpty()) { hide() }
+        lateinit var v: FrameLayout
+        v = build(context, name, PanelAddress.now(context).orEmpty()) { if (view === v) hide() }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, OverlayWindow.type(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.OPAQUE,
+            PixelFormat.TRANSLUCENT,
         )
         screen.wake(REASON)
         runCatching { OverlayWindow.add(wm, v, lp) }.onFailure {
@@ -68,6 +70,9 @@ class IdentifyOverlay(
             return
         }
         view = v
+        val card = v.getChildAt(0)
+        QuietMotion(v, { true }, { true }).enter(card)
+        v.announceForAccessibility(v.contentDescription)
         main.removeCallbacks(end)
         main.postDelayed(end, PanelScreen.IDENTIFY_MS)
     }
@@ -76,13 +81,13 @@ class IdentifyOverlay(
     fun hide() {
         main.removeCallbacks(end)
         if (view == null) return
-        remove()
+        remove(softly = !saysWho())
         if (wasAsked && !inControl()) screen.sleep(REASON)
         wasAsked = false
     }
 
-    private fun remove() {
-        view?.let { runCatching { wm.removeView(it) } }
+    private fun remove(softly: Boolean = false) {
+        view?.let { wm.takeDown(it, softly) }
         view = null
     }
 
@@ -90,49 +95,91 @@ class IdentifyOverlay(
         private const val REASON = "identify"
 
         /** The overlay's view, also for the mock-ups. */
-        fun build(context: Context, name: String, address: String, onClose: () -> Unit): View {
-            val dp = context.resources.displayMetrics.density
-            fun text(s: String, sp: Float, weight: Int, color: Int) = TextView(context).apply {
-                text = s
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-                typeface = Inter.typeface(context, weight, sp)
-                setTextColor(color)
-                gravity = Gravity.CENTER
+        fun build(context: Context, name: String, address: String, onClose: () -> Unit): FrameLayout {
+            val look = OverlayLook.now(context)
+            val g = Glass(context, look.colors)
+            fun px(v: Int) = (v * g.dp).toInt()
+            val config = context.resources.configuration
+            val narrow = config.screenWidthDp < 680 && config.screenHeightDp >= 400
+            val compact = config.screenHeightDp < 400 || config.screenWidthDp < 400
+            val side = px(if (compact) 64 else if (narrow) 88 else 112)
+            val mark = PlateStack(context, 60f, 60f, 9f).apply {
+                setColors(look.glassAccent, Themes.mix(look.glassAccent, look.glass, .12f), look.glassAccent)
+                val at = PlateStack.Place(0f, 0f, side / 120f)
+                plates.forEachIndexed { i, plate -> stacked(i, at, plate.pose) }
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-            val mark = StackView(context).apply {
-                looks = listOf(StackView.Look.LIT, StackView.Look.OUTLINE, StackView.Look.OUTLINE)
-                if (Motion.animatorsOn(context)) addOnAttachStateChangeListener(Breathe(this))
+            val align = if (narrow) Gravity.CENTER_HORIZONTAL else Gravity.START
+            val gap = px(if (compact) 12 else if (narrow) 20 else 36)
+            val title = g.heading(if (narrow) 46f else 72f).apply {
+                text = name
+                gravity = align
+                breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+                hyphenationFrequency = android.text.Layout.HYPHENATION_FREQUENCY_NONE
             }
-            val col = LinearLayout(context).apply {
+            val words = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
-                val side = (132 * dp).toInt()
-                addView(mark, LinearLayout.LayoutParams(side, side).apply { bottomMargin = (26 * dp).toInt() })
-                addView(text(name, 48f, Inter.LIGHT, FG).apply { maxLines = 3 }, LinearLayout.LayoutParams(-2, -2))
-                addView(text(address, 17f, Inter.REGULAR, MUTED).apply { setPadding(0, (14 * dp).toInt(), 0, 0) }, LinearLayout.LayoutParams(-2, -2))
+                gravity = align
+                addView(title, LinearLayout.LayoutParams(-2, -2))
+                if (address.isNotEmpty()) addView(g.text(if (narrow) 18f else 21f, look.glassMu).apply {
+                    text = address
+                    gravity = align
+                    letterSpacing = .025f
+                }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = px(12) })
+            }
+            val card = object : LinearLayout(context) {
+                private val full = title.textSize
+                override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                    // Reserve the address, then fit even a long panel name on the remaining lines.
+                    val limit = minOf(MeasureSpec.getSize(widthMeasureSpec), px(if (narrow) 416 else 920))
+                    val width = MeasureSpec.makeMeasureSpec(limit, if (narrow) MeasureSpec.EXACTLY else MeasureSpec.AT_MOST)
+                    val height = MeasureSpec.getSize(heightMeasureSpec)
+                    var size = full
+                    while (true) {
+                        if (title.textSize != size) title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, size)
+                        super.onMeasure(width, MeasureSpec.UNSPECIFIED)
+                        if ((measuredHeight <= height && title.lineCount <= 3) || size <= px(18)) break
+                        size *= .9f
+                    }
+                }
+            }.apply {
+                orientation = if (narrow) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                background = GlassPill.quiet(look, 30 * g.dp)
+                val x = px(if (compact) 16 else if (narrow) 20 else 54)
+                val y = px(if (compact) 16 else if (narrow) 30 else 36)
+                setPadding(x, y, x, y)
+                addView(mark, LinearLayout.LayoutParams(side, side).apply {
+                    if (narrow) bottomMargin = gap else rightMargin = gap
+                })
+                addView(words, LinearLayout.LayoutParams(-2, -2))
+                importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             }
             return FrameLayout(context).apply {
-                setBackgroundColor(GROUND)
-                addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER).apply { leftMargin = (24 * dp).toInt(); rightMargin = (24 * dp).toInt() })
-                contentDescription = name
-                isClickable = true
+                val margin = px(16)
+                setPadding(margin, margin, margin, margin)
+                addView(card, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                contentDescription = listOf(name, address).filter { it.isNotEmpty() }.joinToString(", ")
                 setOnClickListener { onClose() }
+                dismissAction(onClose)
             }
         }
-
-        /** The mark's light, up and down while it's on screen. */
-        private class Breathe(private val mark: StackView) : View.OnAttachStateChangeListener {
-            private val light = ObjectAnimator.ofFloat(mark, "glow", 0.55f, 1f).apply {
-                duration = 900
-                repeatMode = ValueAnimator.REVERSE
-                repeatCount = ValueAnimator.INFINITE
-            }
-            override fun onViewAttachedToWindow(v: View) = light.start()
-            override fun onViewDetachedFromWindow(v: View) = light.cancel()
-        }
-
-        private val GROUND = 0xFF0A0B0F.toInt()
-        private val FG = 0xFFF4F4F5.toInt()
-        private val MUTED = 0xFFA1A1AA.toInt()
     }
+}
+
+/** A closing window owns any second quick tap. Its children stop accepting actions immediately. */
+internal fun WindowManager.takeDown(root: ViewGroup, softly: Boolean, privateContent: Boolean = false) {
+    fun remove() { runCatching { removeView(root) } }
+    val card = root.getChildAt(0)
+    card.animate().cancel()
+    if (!softly || !root.isAttachedToWindow || root.width == 0) return remove()
+    root.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    root.setOnClickListener(null)
+    root.isClickable = true
+    // Never make a copy of the code or keep it on screen after dismissal.
+    if (privateContent) card.visibility = View.INVISIBLE
+    else if (dev.glassworks.ui.Motion.animatorsOn(root.context)) {
+        card.animate().translationY(-6 * root.resources.displayMetrics.density).alpha(0f).setDuration(180).start()
+    } else card.visibility = View.INVISIBLE
+    Handler(Looper.getMainLooper()).postDelayed({ card.animate().cancel(); remove() }, 200)
 }
