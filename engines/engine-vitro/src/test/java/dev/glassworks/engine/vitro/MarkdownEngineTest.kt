@@ -520,6 +520,7 @@ class MarkdownEngineTest {
             ha-markdown-element { border-spacing: 7px 9px }
             ha-markdown-element p {
                 margin-top: 11px; margin-top: calc(2foo + 8px) !important;
+                margin-bottom: 3px; margin-bottom: calc(2px +);
                 padding: 4px; padding: 5px 3bogus;
                 border-radius: CALC(5px + 2px); border-radius: -2px;
                 border-spacing: 1px calc(2foo + 8px)
@@ -528,6 +529,7 @@ class MarkdownEngineTest {
         """.trimIndent())
         val p = root.find("p")!!.style!!
         assertEquals(11f, p.margin[0])
+        assertEquals(3f, p.margin[2])
         assertEquals(listOf(4f, 4f, 4f, 4f), p.padding.toList())
         assertEquals(7f, p.borderRadius)
         assertEquals(7f, p.borderSpacingH)

@@ -137,7 +137,7 @@ internal object LayoutCardTracks {
     ): List<LayoutCardView.Track> {
         val out = ArrayList<LayoutCardView.Track>()
         for (tok in splitTop(template.trim())) {
-            val repeat = Regex("""^repeat\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)
+            val repeat = Regex("""^repeat\(\s*([^,]+)\s*,\s*(.+)\)$""", RegexOption.IGNORE_CASE).find(tok)
             if (repeat != null) {
                 val count = repeat.groupValues[1].trim()
                 val inner = splitTop(repeat.groupValues[2].trim()).map { parseTrack(it, widthDp, emFontDp) }
@@ -155,7 +155,7 @@ internal object LayoutCardTracks {
     }
 
     private fun parseTrack(tok: String, widthDp: Float, emFontDp: Float): LayoutCardView.Track {
-        Regex("""^minmax\(\s*([^,]+)\s*,\s*(.+)\)$""").find(tok)?.let { m ->
+        Regex("""^minmax\(\s*([^,]+)\s*,\s*(.+)\)$""", RegexOption.IGNORE_CASE).find(tok)?.let { m ->
             val lo = parseTrack(m.groupValues[1].trim(), widthDp, emFontDp)
             val hi = parseTrack(m.groupValues[2].trim(), widthDp, emFontDp)
             return when {
