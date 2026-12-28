@@ -190,6 +190,51 @@ class WholeTopsTest {
             assertEquals(550, card.height)
         }
 
+        // 2c) RTL ChartView in a 150 CSS px cell at 1.5x (originFraction -0.5 -> 0, unchanged 225 px width):
+        // canvasLeft flips -1 -> 0 and sx flips to 1.0, so ensureScene() must still invalidate() the view.
+        RuntimeEnvironment.setQualifiers("w1080dp-h1600dp-hdpi")
+        val savedLocale = dev.glassworks.engine.vitro.data.HaLocale.current
+        try {
+            dev.glassworks.engine.vitro.data.HaLocale.set(dev.glassworks.engine.vitro.data.FrontendLocale(language = "he"), notify = false)
+            Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+                val activity = controller.get()
+                val grid = dev.glassworks.engine.vitro.ui.HaGridLayout(activity, 12, 12f, 12, stretch = true)
+                grid.sectionBounds(697.5, 225.0)
+                var invalidates = 0
+                val chart = dev.glassworks.engine.vitro.cards.ChartView(activity, 1.5f)
+                chart.setScene {
+                    dev.glassworks.engine.vitro.cards.ChartScene().apply {
+                        rect(dev.glassworks.engine.vitro.cards.ChartScene.Rect(android.graphics.RectF(0f, 0f, 10f, 10f), android.graphics.Color.RED))
+                    }
+                }
+                val card = object : android.widget.FrameLayout(activity) {
+                    override fun onDescendantInvalidated(child: View, target: View) {
+                        if (target === chart) invalidates++
+                        super.onDescendantInvalidated(child, target)
+                    }
+                }.apply {
+                    setPadding(25, 0, 25, 0)
+                    addView(chart, android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 150))
+                }
+                grid.addView(card, dev.glassworks.engine.vitro.ui.HaGridLayout.LayoutParams(12, full = true))
+                activity.setContentView(grid)
+                grid.measure(View.MeasureSpec.makeMeasureSpec(225, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+                grid.layout(0, 0, 225, 400)
+                assertEquals(-0.5f, dev.glassworks.engine.vitro.ui.ExactOrigin.of(card), 1e-4f)
+                assertEquals(175, chart.width)
+                fun pixel14(): Int = android.graphics.Bitmap.createBitmap(175, 20, android.graphics.Bitmap.Config.ARGB_8888)
+                    .also { chart.draw(android.graphics.Canvas(it)) }.getPixel(14, 5)
+                assertTrue("canvasLeft=-1 leaves px 14 mostly clear (edge at 14.09)", android.graphics.Color.alpha(pixel14()) < 32)
+                invalidates = 0
+                WholeTops(grid, WholeTops.Web.NONE).align(card)
+                assertEquals(0f, dev.glassworks.engine.vitro.ui.ExactOrigin.of(card), 1e-4f)
+                assertTrue("RTL ChartView invalidated when originFraction changed at unchanged width", invalidates > 0)
+                assertEquals("canvasLeft=0 draws red at px 14", android.graphics.Color.RED, pixel14())
+            }
+        } finally {
+            dev.glassworks.engine.vitro.data.HaLocale.set(savedLocale, notify = false)
+        }
+
         // 3) 1.25x zoom at 1620 px (6 cols, start=172.5): slot 3 (w150) starts at whole 825.0 and keeps width 188,
         // while aligned slot 2 (w498, start=172.5) zeroes originFraction to 0.
         withCentered("w1296dp-h1600dp-200dpi", 1620, 6, listOf(4, 2, 3, 1)) { vz, sz ->
