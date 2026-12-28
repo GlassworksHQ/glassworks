@@ -33,7 +33,6 @@
   "assist.modelFailure": "{message} La palabra de activación no funcionará hasta que el panel tenga el modelo. {retry}",
   "assist.mute": "Silenciar micrófono",
   "assist.muteDetail": "El panel deja de escuchar la palabra de activación",
-  "assist.muted": "Micrófono silenciado",
   "assist.noAnswer": "Home Assistant no respondió",
   "assist.noSelection": "Ninguno",
   "assist.noWakeWord": "Sin palabra de activación: inicia Assist desde Home Assistant",

@@ -317,7 +317,7 @@ app stops.
   and keeps it on until `letScreenSleep()`, your stop, or ten minutes; it's refused while Home Assistant keeps the
   screen off. `showView(path)` shows one of the dashboards' views, in place: only dashboard paths, never Home
   Assistant's own pages, a query or a fragment. `startVoiceTurn()` is a tap on the microphone, on a screen that's on.
-  Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent card
+  Each returns `false` when the panel says no: setup, the settings menu, a pane's card or another shard's urgent overlay
   is in front, or you asked too often (six wakes, six views and two voice turns a minute). The panel's log names your
   shard for each.
 - **Touch gestures** (`apiVersion` 2). Listen for `PanelEventKind.GESTURES` and `GestureMade` says which deliberate
@@ -332,7 +332,7 @@ app stops.
 
   The panel only watches. The dashboard gets every touch too, so a card under the fingers still reacts, and a two-finger
   swipe may scroll the page or move a map. You hear nothing about the touch that wakes the screen or ends the
-  screensaver, or one on a shard's card, nor while setup, the settings menu, a pane's card, an urgent shard card or a
+  screensaver, or one on a shard's card, nor while setup, the settings menu, a pane's card, an urgent shard overlay or a
   shard's full screen is in front. The first control you use within two seconds of a gesture doesn't count toward its limit a minute, so people can flip through views as
   fast as they like. Not every touchscreen follows two or three fingers: Android's
   `PackageManager.FEATURE_TOUCHSCREEN_MULTITOUCH_DISTINCT` and `…_JAZZHAND` say so.
@@ -362,6 +362,28 @@ app stops.
 On the main thread, use `context.overlays.showText(title, message, OverlayOptions(timeoutMs = 5_000))` for a
 short message. For a custom view, such as live video with Answer and Hang up buttons, use the same host.
 
+Ordinary views and every `showText` message appear at the top right, 16 dp from the edges. The card is
+360 dp wide with 324 dp for your view, or narrower if the screen needs it. On panels up to 520 dp in
+both directions, it leaves 12 dp on each side and 14 dp of padding inside (428 dp for your view on a
+480 dp square). Use `MATCH_PARENT` width and let text wrap. Core sizes default theme titles and body
+text to 18 and 14 sp on cards and keeps your custom sizes. Tall content scrolls. A wider fixed-width
+Android view, even inside a wrapper, makes the card scroll sideways. Handle overflow inside Compose
+yourself because Core sees only the Compose root. Updating with a new view starts at the top left.
+Updating the same view keeps its scroll position.
+
+The card makes room for timers and live activities. It sits below a notification, to its left if
+there’s more room there, or waits behind it until it leaves. A tap beside the card reaches the
+dashboard. Swipe right, use the × or choose Dismiss with a screen reader to close it.
+
+With `urgent = true`, `show(view, options)` fills the screen and takes all touches. Core keeps the shard name
+and gives your view a centered column up to 520 dp wide. Set the view’s layout height to `MATCH_PARENT` to
+use all the available space, for example to put video beside the controls. Allow for the header and margins.
+Older panels still show a card, so check that the controls fit at card width too.
+
+The light at the bottom can show a level, such as call volume. Give a determinate Android `ProgressBar`
+the ID `android.R.id.progress` and a positive maximum. Core reads `progress / max` when the view lays out,
+so call `requestLayout()` after changing the level. Use another ID to leave the light at full strength.
+
 Use `context.theme` on the main thread to match the panel. Its `title`, `body` and `button` helpers return
 ordinary Android text views. Choose `PRIMARY` for the main action, `QUIET` for a secondary one, or
 `POSITIVE` and `NEGATIVE` for a choice like Answer and Decline. For custom views the theme also supplies
@@ -379,9 +401,9 @@ decline.setOnClickListener { call.dismiss() }
 ```
 
 Set `ownDismiss = true` only when the view has a visible action that calls `dismiss()`. Core then hides
-Close. Back still dismisses the top card. The timeout still applies. When you call
+its close control. Back still dismisses the top overlay. The timeout still applies. When you call
 `call.update(connectedView, options)`, give that view its own Hang up button too, or pass fresh options
-with `ownDismiss = false` to bring Close back. `showText` always includes Close.
+with `ownDismiss = false` to bring it back. On touch panels, `showText` always includes the ×.
 See [Hello’s greeting](../shards/hello/src/main/kotlin/dev/glassworks/shard/hello/GreetingCard.kt) for a timed example.
 
 Core accepts six overlays per shard in any minute, including urgent ones. A new one replaces the previous one.

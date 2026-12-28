@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Någon ringer",
   "intercom.calling.title": "Ringer",
-  "intercom.in_call": "I samtal · {time}",
+  "intercom.in_call": "I samtal",
   "intercom.answer": "Svara",
   "intercom.decline": "Avvisa",
   "intercom.hang_up": "Lägg på",

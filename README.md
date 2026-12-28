@@ -116,8 +116,8 @@ Each device definition lives in `frames/<id>/design/frame.json` (see [the frame 
 Panes are optional features that a panel can enable or turn off at any time:
 
 - **Assist:** Home Assistant voice assistant with an on-device wake word (microWakeWord, plus custom model URLs) ([guide](docs/voice-and-timers.md)).
-- **Timers:** On-screen countdown orbs and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
-- **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay 1 audio and an opt-in What's playing audio halo ([AirPlay guide](docs/airplay.md)).
+- **Timers:** On-screen countdowns and completion chimes for Home Assistant voice timers ([guide](docs/voice-and-timers.md#voice-timers)).
+- **Music (Sendspin & AirPlay):** Native Music Assistant playback in sync with your other Sendspin speakers ([Sendspin guide](docs/sendspin.md)), plus AirPlay 1 audio and an optional What's playing card ([AirPlay guide](docs/airplay.md)).
 - **Video:** Play video or audio links from Home Assistant (`play_media` ESPHome actions) or cast from a phone over FCast ([guide](docs/video.md)).
 - **Notifications:** Rich Home Assistant alerts over your dashboard with camera snapshots, action buttons, chimes, and full-screen or half-screen views ([guide](docs/notifications.md)).
 - **Radio:** Exposes a panel's Zigbee/Thread radio (Aqara S1 Plus and SONOFF NSPanel Pro 120) as a Zigbee coordinator, Thread border router, or network repeater ([S1 Plus guide](frames/aqara-s1-plus/docs/radio-guide.md)).

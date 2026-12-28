@@ -69,7 +69,6 @@
   "assist.modelFailure": "{message} The wake word won't work until the panel has it. {retry}",
   "assist.mute": "Mute microphone",
   "assist.muteDetail": "The wake word stops listening",
-  "assist.muted": "Microphone muted",
   "assist.noAnswer": "Home Assistant didn't answer",
   "assist.noSelection": "None",
   "assist.noWakeWord": "No wake word: start Assist from Home Assistant",

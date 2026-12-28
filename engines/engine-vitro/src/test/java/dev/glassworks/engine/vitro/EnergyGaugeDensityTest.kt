@@ -86,7 +86,13 @@ class EnergyGaugeDensityTest {
         assertEquals(message, expected.roundToInt(), card.measuredHeight)
     }
 
-    private val scales = (densities + listOf(280, 360, 480, 520, 560).map { it / 160f }).distinct()
+    // GeckoView: distance in device pixels from the bottom of a baseline-aligned
+    // inline block to the bottom of its 14px/1.6 Roboto line box.
+    private val belowBaseline = mapOf(
+        1f to 6.7f, 4f / 3 to 8.43333f, 1.5f to 9.8f, 1.75f to 11.1f, 2f to 12.9f,
+        2.25f to 14.2f, 2.625f to 16.4f, 3f to 19.6f, 3.25f to 20.9f, 3.5f to 22.2f,
+    )
+    private val scales = belowBaseline.keys
 
     private val themed by lazy {
         val custom = ThemeCatalog.ThemeDefinition(base = mapOf("ha-card-header-font-size" to "21.25px", "ha-font-size-m" to "16px"))
@@ -127,10 +133,7 @@ class EnergyGaugeDensityTest {
                         val name = card.children().filterIsInstance<TextView>().single()
                         val available = (width - card.paddingLeft - card.paddingRight) / dp - 32
                         val svg = floor(available * 0.55 * 60 + 0.001).toFloat() / 60
-                        val ascent = (1900f / 2048 * 14 * dp).roundToInt()
-                        val descent = (500f / 2048 * 14 * dp).roundToInt()
-                        val leading = (22.4f * dp - ascent - descent) / 2
-                        (32 + 8 + svg) * dp + leading + descent + name.layout.height
+                        (32 + 8 + svg) * dp + belowBaseline.getValue(dp) + name.layout.height
                     }
                     // The shorter label stretches to share its row with the wrapped name.
                     val other = EnergyGaugeCardView(ctx, config("energy-self-sufficiency-gauge"), EnergyGaugeCardView.Kind.SUFFICIENCY)

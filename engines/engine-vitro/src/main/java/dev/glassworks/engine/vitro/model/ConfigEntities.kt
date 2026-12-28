@@ -39,6 +39,24 @@ internal object ConfigEntities {
     }
 
     /**
+     * The entities the actions in a card's config name themselves (HA's handleAction, `actionConfig.entity || config.entity`:
+     * More Info of another entity than the card's), which the sheet reads from the store. Any `…_action` of the card and
+     * of what it holds: rows, badges, elements, a header or footer, a tile's icon, an area's image. A card inside it
+     * (`cards`, `card`) has its own walk. Trimmed as ActionConfig.parse reads it.
+     */
+    fun actionTargets(v: Any?, out: MutableSet<String>) {
+        when (v) {
+            is JSONArray -> for (i in 0 until v.length()) actionTargets(v.opt(i), out)
+            is JSONObject -> for (k in v.keys()) {
+                if (k == "cards" || k == "card") continue
+                val value = v.opt(k)
+                if (!k.endsWith("_action")) actionTargets(value, out)
+                else ((value as? JSONObject)?.opt("entity") as? String)?.trim()?.takeIf { CardRouter.isEntityId(it) }?.let { out += it }
+            }
+        }
+    }
+
+    /**
      * The entity ids a template inside [s] names: a button-card JS template's `states['sensor.x']`, an apexcharts
      * `data_generator`'s `hass.states["sensor.x"]`, Jinja's `states('sensor.x')`, `is_state("sensor.x", …)` and
      * `states.sensor.x`. An id counts when it is quoted on both sides (`'`, `"` or a backtick) or follows `states.`, so

@@ -24,8 +24,8 @@ internal class BubbleSubButtons(
     /** [justify]: how the group places its buttons, null where CSS drops the value it was given. */
     class Group(val buttons: List<Button>, val column: Boolean, val justify: String?, val lane: Lane)
 
-    /** [fill]: `fill_width`, which a button along the bottom has unless it says otherwise. */
-    class Button(val raw: JSONObject, val fill: Boolean) {
+    /** [fill]: `fill_width`, which a button along the bottom has unless it says otherwise. [index]: 1-based class index (`.bubble-sub-button-N`, `changes.js`). */
+    class Button(val raw: JSONObject, val fill: Boolean, val index: Int = 0) {
         /** Its own `width`: px, or a share of its group along the bottom ([Lane.FILL]). */
         val width: Float? = if (fill) null else number("width")
         val height: Float = number("custom_height") ?: 36f
@@ -45,8 +45,9 @@ internal class BubbleSubButtons(
             val main = items(given as? JSONArray ?: sections?.optJSONArray("main"))
             val bottom = items(sections?.optJSONArray("bottom"))
             if (main.isEmpty() && bottom.isEmpty()) return null
+            val indices = numberButtons(main, bottom)
             return BubbleSubButtons(
-                groups(main, bottom = false), groups(bottom, bottom = true),
+                groups(main, bottom = false, indices), groups(bottom, bottom = true, indices),
                 mainRows = sections?.text("main_layout") == "rows", bottomRows = sections?.text("bottom_layout") == "rows",
                 apart = bottom.isEmpty() && sections?.text("main_layout") != "rows" && main.none { (it.opt("group") as? JSONArray)?.length().let { n -> n != null && n > 0 } },
             )
@@ -79,10 +80,29 @@ internal class BubbleSubButtons(
         private fun items(list: JSONArray?): List<JSONObject> = list?.let { a -> (0 until a.length()).mapNotNull(a::optJSONObject) }.orEmpty()
 
         /**
+         * Bubble 3.4.3's 1-based `.bubble-sub-button-N` numbering (`components/sub-button/changes.js`): explicit main
+         * groups, loose main buttons, explicit bottom groups, then loose bottom buttons.
+         */
+        private fun numberButtons(main: List<JSONObject>, bottom: List<JSONObject>): java.util.IdentityHashMap<JSONObject, Int> {
+            val map = java.util.IdentityHashMap<JSONObject, Int>()
+            var next = 1
+            for (section in listOf(main, bottom)) {
+                for (item in section) {
+                    val own = item.opt("group") as? JSONArray ?: continue
+                    for (b in items(own)) map[b] = next++
+                }
+                for (item in section) {
+                    if (item.opt("group") !is JSONArray) map[item] = next++
+                }
+            }
+            return map
+        }
+
+        /**
          * `createSubButtonStructure`: the buttons outside a group share one, in the place of the first of them; along the
          * bottom, beside other groups, each has its own. An empty group isn't there.
          */
-        private fun groups(items: List<JSONObject>, bottom: Boolean): List<Group> {
+        private fun groups(items: List<JSONObject>, bottom: Boolean, indices: java.util.IdentityHashMap<JSONObject, Int>): List<Group> {
             val (grouped, loose) = items.partition { it.opt("group") is JSONArray }
             val apart = bottom && grouped.any { it.getJSONArray("group").length() > 0 }
             var shared = false
@@ -96,7 +116,7 @@ internal class BubbleSubButtons(
                 }
                 val justify = if (own != null) item.text("justify_content") else null
                 Group(
-                    buttons.map { b -> Button(b, fill = if (b.has("fill_width") && !b.isNull("fill_width")) b.optBoolean("fill_width") else bottom) },
+                    buttons.map { b -> Button(b, fill = if (b.has("fill_width") && !b.isNull("fill_width")) b.optBoolean("fill_width") else bottom, index = indices[b] ?: 0) },
                     column = own != null && item.text("buttons_layout") == "column",
                     justify = if (justify == null) "end" else justify.takeIf { it in JUSTIFY },
                     lane = lane(justify),

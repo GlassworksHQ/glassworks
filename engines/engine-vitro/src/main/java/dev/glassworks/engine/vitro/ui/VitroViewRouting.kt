@@ -59,11 +59,15 @@ internal fun VitroView.rebuildForFonts() {
     sidebar.refresh()
     val cfg = dashboard ?: return
     if (cfg.views.getOrNull(currentViewIndex) == null) return
-    // HA's page re-renders in place: the view stays where it was scrolled.
-    val scrolledTo = currentScroll()?.scrollY ?: 0
-    dropBuiltViews(keepIslands = true, rebuilding = true)
-    renderView(currentViewIndex, forceRebuild = true, inPlace = true)
-    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    val run = {
+        // HA's page re-renders in place: the view stays where it was scrolled.
+        val scrolledTo = currentScroll()?.scrollY ?: 0
+        dropBuiltViews(keepIslands = true, rebuilding = true)
+        renderView(currentViewIndex, forceRebuild = true, inPlace = true)
+        if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    }
+    if (scheduler.hasDeferredRebuild) return
+    if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
 }
 
 /**
@@ -71,14 +75,31 @@ internal fun VitroView.rebuildForFonts() {
  * new theme over its bridge ([WebIslandCardView.handOff]).
  */
 internal fun VitroView.rebuildForTheme() {
-    // HA's page re-renders in place: the view stays where it was scrolled.
-    val scrolledTo = currentScroll()?.scrollY ?: 0
-    keptViews.rememberAll()
-    dropBuiltViews(keepIslands = true, rebuilding = true)
-    // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
-    if (webViewIndex != null) return closePooledIslands()
-    dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
-    if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+    val run = {
+        // HA's page re-renders in place: the view stays where it was scrolled.
+        val scrolledTo = currentScroll()?.scrollY ?: 0
+        keptViews.rememberAll()
+        dropBuiltViews(keepIslands = true, rebuilding = true)
+        // HA's frontend shows the view now, in its own theme: the native one behind it is built as it opens.
+        if (webViewIndex != null) closePooledIslands()
+        else {
+            dashboard?.let { renderView(currentViewIndex, forceRebuild = true, inPlace = true) }
+            if (scrolledTo > 0) currentScroll()?.let { scrollOnLayout(it, scrolledTo) }
+        }
+    }
+    if (scheduler.hasDeferredRebuild) return
+    if (coverLiveIslandsForRebuild()) scheduler.deferRebuild(replace = false, run) else run()
+}
+
+/** Drops the previous dashboard's views and builds [index], covering live islands one frame ahead when on screen. */
+internal fun VitroView.rebuildDashboard(index: Int) {
+    val run = {
+        dropBuiltViews(keepIslands = true)
+        header.clear()
+        renderView(index, forceRebuild = true)
+    }
+    if (isAttachedToWindow && (scheduler.hasDeferredRebuild || coverLiveIslandsForRebuild())) scheduler.deferRebuild(replace = true, run)
+    else run()
 }
 
 /**
@@ -314,6 +335,11 @@ internal fun VitroView.showView(
 
 /** [inPlace]: the view on screen is built again as it was, for a theme or a width: nobody opened it. */
 internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory: Boolean = true, inPlace: Boolean = false) {
+    if (scheduler.hasDeferredRebuild) {
+        keptViews.rememberAll()
+        dropBuiltViews(keepIslands = true)
+        header.clear()
+    }
     // Nothing to build: no island a rebuild gave up waits for it.
     val cfg = dashboard ?: return closePooledIslands()
     val viewCfg = cfg.views.getOrNull(index) ?: return closePooledIslands()
@@ -368,8 +394,8 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
 
     val theme = resolveViewTheme(viewCfg)
     VitroFonts.family = VitroFonts.familyFor(theme)
-    val scrollImageBg = (theme.background as? ThemeBackground.ImageUrl)?.style?.fixed == false
-    if (!scrollImageBg) applyBackdrop(theme)
+    val scrollBg = theme.background.hasScrollingLayers
+    if (!scrollBg) applyBackdrop(theme)
     val iconWebChanged = !previousIcons.sameCards(iconWeb)
     val cached = if (!forceRebuild && !iconWebChanged && index !in viewCache.staleViews) viewCache[index] else null
     // The title can be the first (or only) text asking for a face from a dashboard stylesheet.
@@ -390,7 +416,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
     // A first build waits for the view's states, as HA's frontend renders a view's cards once hass has them.
     // Only a first build waits: a stale view (a dead island, [islandPagesGone]) still has its tree, and builds now.
     if (cached == null && viewCache[index] == null && scheduler.holdForStates(index, viewCfg)) {
-        if (scrollImageBg) applyBackdrop(theme)
+        if (scrollBg) applyBackdrop(theme)
         // The previous view's cards don't stay on screen (and tappable) under this view's tab while it waits.
         for (i in 0 until contentHost.childCount) contentHost.getChildAt(i).visibility = GONE
         for (i in 0 until overlayLayer.childCount) overlayLayer.getChildAt(i).visibility = GONE
@@ -412,7 +438,7 @@ internal fun VitroView.renderView(index: Int, forceRebuild: Boolean, pushHistory
         built = buildView(index, viewCfg, theme, iconWeb) ?: return closePooledIslands()
         viewRoot = built.root
     }
-    showView(index, viewCfg, theme, scrollImageBg, t0, viewRoot, cached = cached != null, built = built)
+    showView(index, viewCfg, theme, scrollBg, t0, viewRoot, cached = cached != null, built = built)
 }
 
 /**
@@ -464,6 +490,16 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     )
     if (!cached) report.logIslands()
     onMetrics?.invoke(metrics)
+    if (dev.glassworks.platform.Platform.hasHardwareShapeShadows && isAttachedToWindow) {
+        android.os.Looper.myQueue().addIdleHandler {
+            if (isAttachedToWindow) {
+                val t = headerTheme()
+                val dialogDp = cardContext(t, viewIndex = -1)?.dp ?: context.resources.displayMetrics.density
+                dev.glassworks.engine.vitro.cards.DialogShadow.prewarm(t.dark, dialogDp, dev.glassworks.engine.vitro.cards.DialogCorners.dialog(t) * dialogDp)
+            }
+            false
+        }
+    }
 }
 
 /**

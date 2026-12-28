@@ -8,8 +8,7 @@ import android.graphics.Color
 import dev.glassworks.theme.Themes
 
 /**
- * The glass the players over the dashboard are made of, in a theme: the video pane's dock, chips and popovers, and the
- * audio halo's tab, peek and sheet both the video and music panes show ([dev.glassworks.ui.halo.AudioHalo]). Everything comes from the theme picked on
+ * The full-screen video player’s dock, chips and popovers follow the theme picked on
  * the Appearance page, so Home Assistant's theme and Custom work too. Status colors stay status: nothing here is
  * green, amber or rose.
  */

@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import dev.glassworks.engine.vitro.FrontendLinks
+import dev.glassworks.engine.vitro.cards.BubbleLook
 import dev.glassworks.engine.vitro.cards.BubblePopUpSheet
 import dev.glassworks.engine.vitro.compat.BubbleFallback
 import dev.glassworks.engine.vitro.compat.IslandBudget
@@ -88,9 +89,9 @@ internal class PopUpHost(private val owner: VitroView) {
         // One that's open stays as it is.
         val iconRoute = route(popUp, scripts)
         iconRoute.fallback?.let { return it.reason }
-        bubblePopUpReason(owner.viewTheme(view))?.let { return it }
+        bubblePopUpReason(owner.viewTheme(view), popUp)?.let { return it }
         // The view's own web cards stay open under the pop-up: both count.
-        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp.content, scripts)).also { themedIn[popUp] = it }).second
+        val inside = (themedIn[popUp]?.takeIf { it.first == scripts } ?: (scripts to ThemedBubbles.of(popUp, scripts)).also { themedIn[popUp] = it }).second
         val viewThemed = owner.bubbleWebCards(view)
         val popThemed = owner.bubbleWebCards(view, inside)
         val viewIcons = if (owner.viewCache[view.index] != null && owner.dashboard?.views?.getOrNull(view.index) === view)
@@ -255,9 +256,10 @@ internal class PopUpHost(private val owner: VitroView) {
         val ctx = context(view, popUp, icons) ?: return
         // A card in it that throws is HA's error card in its place ([buildCard]); the pop-up's own parts are guarded here.
         val built = owner.runGuarded("build") {
-            val cards = PopUpCards.of(owner, popUp, ctx)
+            val look = BubbleLook.of(ctx, popUp.card)
+            val cards = PopUpCards.of(owner, popUp, ctx, look)
             lateinit var made: Open
-            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset })
+            val sheet = BubblePopUpSheet(ctx, popUp, cards.view, onClose = { close() }, onClosed = { drop(made) }, aside = { owner.sidebar.inset }, look = look)
             made = Open(view.index, popUp.hash, sheet, cards, popUp, icons)
             open = made
             if (slides) cards.makeFirst(began) else cards.makeAll()

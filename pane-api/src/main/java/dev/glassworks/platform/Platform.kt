@@ -287,6 +287,16 @@ open class PlatformApi(
     /** No autofill service may read what's typed in [view] (or its children when a [ViewGroup]), or offer to keep it. */
     fun noAutofill(view: View) { if (hasAutofill) Api26.noAutofill(view) }
 
+    /** `View.setImportantForContentCapture` exists (Android 11). */
+    val hasContentCaptureImportance: Boolean get() = apiLevel >= 30
+
+    /**
+     * Keeps [view] (and its children when a [ViewGroup]) out of Android's Content Capture service on Android 11+,
+     * so dashboard cards aren't walked on layout or handed to Android's suggestions (#4869). TalkBack and autofill
+     * stay untouched.
+     */
+    fun noContentCapture(view: View) { if (hasContentCaptureImportance) Api30.noContentCapture(view) }
+
     /**
      * Keeps a window's root [view] (decor view, popup content, or overlay root) and its descendants out of autofill
      * on Android 11 builds that lack a working autofill service (#4660). Leaves every other device untouched.
@@ -772,6 +782,14 @@ open class PlatformApi(
     }
 
     private object Api30 {
+        fun noContentCapture(view: View) {
+            // Keep the SDK check next to the call so legacy NewApi lint can verify the boundary too.
+            if (Build.VERSION.SDK_INT >= 30) {
+                view.importantForContentCapture = if (view is ViewGroup) View.IMPORTANT_FOR_CONTENT_CAPTURE_NO_EXCLUDE_DESCENDANTS
+                    else View.IMPORTANT_FOR_CONTENT_CAPTURE_NO
+            }
+        }
+
         fun imeBottom(insets: WindowInsets): Int =
             if (Build.VERSION.SDK_INT >= 30) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
 

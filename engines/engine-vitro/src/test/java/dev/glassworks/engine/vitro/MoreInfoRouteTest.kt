@@ -36,14 +36,53 @@ class MoreInfoRouteTest {
 
     @Test
     fun domainsWithADialogTheSheetDoesntDrawGoToHomeAssistant() {
-        listOf("person.alex", "water_heater.tank", "valve.main", "lawn_mower.lawn",
+        listOf("person.alex", "valve.main", "lawn_mower.lawn",
             "counter.visits", "input_datetime.alarm", "input_text.note", "text.label", "remote.tv", "sun.sun",
-            "calendar.home", "group.all", "humidifier.bedroom", "date.day", "time.at",
+            "calendar.home", "group.all", "date.day", "time.at",
             "datetime.when", "image.map", "conversation.ha",
             // HA 2026.12's timer list.
             "timer_list.kitchen",
         ).forEach { web(it) }
         assertNotNull(MoreInfoRoute.handOff("person.alex", null))
+    }
+
+    @Test
+    fun humidifierOffersPowerAndOptionalModesButNoUnknownControls() {
+        val id = "humidifier.bedroom"
+        native(id)
+        native(id, "humidity" to 50)
+        native(id, "supported_features" to 1)
+        native(id, "supported_features" to 1, "available_modes" to listOf("auto", "sleep"))
+        web(id, "supported_features" to 3)
+        web(id, "supported_features" to 1, "available_modes" to listOf("auto", 4))
+        web(id, "min_humidity" to 40, "max_humidity" to 20)
+        web(id, "target_humidity_step" to 0)
+        web(id, "custom_ui_more_info" to "custom-humidity")
+    }
+
+    @Test
+    fun waterHeaterAcceptsItsFourBitsAndHandsOffUnknownControls() {
+        val id = "water_heater.tank"
+        native(id)
+        native(id, "supported_features" to 15, "operation_list" to listOf("eco", "off"))
+        native(id, "supported_features" to 1, "temperature" to 120, "min_temp" to 90, "max_temp" to 140)
+        native(id, "supported_features" to 8, "temperature" to 120)
+        web(id, "supported_features" to 1, "temperature" to 120)
+        web(id, "supported_features" to 1, "temperature" to 120, "min_temp" to 90)
+        web(id, "supported_features" to 1, "temperature" to 120, "max_temp" to 140)
+        web(id, "supported_features" to 16)
+        web(id, "supported_features" to 2, "operation_list" to listOf(1, "gas"))
+        web(id, "supported_features" to 4, "away_mode" to "vacation")
+        web(id, "custom_ui_more_info" to "custom-tank")
+    }
+
+    @Test
+    fun climateHandsOffWritableTemperatureWithoutLimits() {
+        val id = "climate.hall"
+        native(id, "supported_features" to 1, "temperature" to 72, "min_temp" to 50, "max_temp" to 90)
+        web(id, "supported_features" to 1, "temperature" to 72)
+        web(id, "supported_features" to 1, "temperature" to 72, "min_temp" to 50)
+        web(id, "supported_features" to 2, "target_temp_low" to 68, "target_temp_high" to 74)
     }
 
     @Test

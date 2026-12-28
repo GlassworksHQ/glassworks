@@ -1,0 +1,106 @@
+{
+ "title": "Bubble Card pop-up styles: container background fade and standalone gap (#3545)",
+ "frames": [],
+ "dark": true,
+ "device_viewports": [
+  "wide"
+ ],
+ "popup": "#kitchen",
+ "view_config": {
+  "title": "Pop-up container gap",
+  "type": "masonry",
+  "cards": [
+   {
+    "type": "tile",
+    "entity": "light.hall_lamp"
+   },
+   {
+    "type": "custom:bubble-card",
+    "card_type": "pop-up",
+    "hash": "#kitchen",
+    "name": "Kitchen",
+    "icon": "mdi:fridge",
+    "styles": ".bubble-pop-up-background { background: #0f172a } .bubble-pop-up-container { background: #263850; gap: 60px }",
+    "cards": [
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 1",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 2",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 3",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 4",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 5",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 6",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "tile",
+      "entity": "light.hall_lamp",
+      "name": "Row 7",
+      "grid_options": {
+       "columns": 12
+      }
+     },
+     {
+      "type": "markdown",
+      "content": "Pushes past 608px only with gap: 60px"
+     }
+    ]
+   }
+  ]
+ },
+ "fixture": {
+  "states": {
+   "light.hall_lamp": {
+    "state": "on",
+    "last_changed": "-90m",
+    "attributes": {
+     "friendly_name": "Hall lamp",
+     "brightness": 180,
+     "color_mode": "brightness",
+     "supported_color_modes": [
+      "brightness"
+     ],
+     "supported_features": 40
+    }
+   }
+  }
+ }
+}

@@ -27,6 +27,14 @@ internal class ScanView(context: Context, theme: ShardTheme, mirrored: Boolean) 
         addView(line, LayoutParams(-1, -2).apply { topMargin = gap })
     }
 
+    /** Main thread. False while the card waits for room, or the screen is off. */
+    var onVisibility: ((Boolean) -> Unit)? = null
+
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        onVisibility?.invoke(isVisible)
+    }
+
     /** Main thread. */
     fun say(text: String) { line.text = text }
 

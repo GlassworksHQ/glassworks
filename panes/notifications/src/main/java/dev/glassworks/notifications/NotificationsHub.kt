@@ -22,6 +22,9 @@ class NotificationsHub {
         val list: List<NotificationStore.Entry> = emptyList(),
         val doNotDisturb: Boolean = false,
     ) {
+        internal val critical get() = cards.firstOrNull { it.notification.priority == Priority.CRITICAL }
+        internal val nonLive get() = list.filterNot { it.isLive }
+
         /** How many views wait behind [page]: every view in the line is [NotificationStore.Entry.queued] (#230). */
         val waiting: Int get() = (list.count { it.queued } - 1).coerceAtLeast(0)
 

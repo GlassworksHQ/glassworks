@@ -220,7 +220,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
         var onClose: (() -> Unit)? = null
         private val messageView = TextView(context)
         /** `--wa-shadow-l`, which is `--ha-box-shadow-l`, as under a dialog. */
-        var shadow = DialogShadow(theme().dark, dp, 0f, Color.BLACK)
+        var shadow = DialogShadow(theme().dark, dp, 0f)
             private set
         private val actions = LinearLayout(context).apply {
             orientation = HORIZONTAL
@@ -261,7 +261,7 @@ class HaToastHost(context: Context, private val theme: () -> ResolvedTheme) : Fr
             background = GradientDrawable().apply {
                 setColor(t.color("ha-color-neutral-10"))
                 cornerRadius = radius
-                shadow = DialogShadow(t.dark, dp, radius, t.color("ha-color-neutral-10"))
+                shadow = DialogShadow(t.dark, dp, radius)
             }
             messageView.text = lines(toast.message)
             actions.removeAllViews()

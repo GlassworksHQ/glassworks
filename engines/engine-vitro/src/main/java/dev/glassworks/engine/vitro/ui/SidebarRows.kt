@@ -246,11 +246,15 @@ internal class SidebarRows(
     private fun frame(w: Int, h: Int, offset: Int, align: Int = Gravity.START) =
         FrameLayout.LayoutParams(w, h, align or Gravity.CENTER_VERTICAL).apply { marginStart = px(offset) }
 
+    private val menuRulePx = owner.px(1f).coerceAtLeast(1)
+
     private fun createMenuTitle(name: String): TextView {
+        // `.menu` uses `box-sizing: border-box` with `border-bottom: 1px solid`, so its flex
+        // content box is `header - border` tall (ha-sidebar.ts:673-685).
         val start = if (drawer) 20 else 55
         return label(name, theme.headerSize(true), 400,
             color("sidebar-menu-button-text-color", theme.primaryTextColor),
-            SidebarLabel(context, owner.dp * start, 0, headerAu / 2)).apply { ellipsize = null }
+            SidebarLabel(context, owner.dp * start, 0, (headerAu - menuRulePx * perPx) / 2)).apply { ellipsize = null }
     }
 
     private fun menu() = SidebarMenu(context) { owner.sidebar.editSidebar() }.apply {
@@ -284,9 +288,8 @@ internal class SidebarRows(
             labels += title
             bar.addView(title, frame(MATCH_PARENT, MATCH_PARENT, start))
         }
-        val rule = owner.px(1f).coerceAtLeast(1)
         addView(bar, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, rule, Gravity.BOTTOM))
+        addView(View(context).apply { setBackgroundColor(theme.dividerColor) }, FrameLayout.LayoutParams(MATCH_PARENT, menuRulePx, Gravity.BOTTOM))
     }
 
     private fun createRowLabel(name: String, hasUser: Boolean, centerAu: Int, active: Boolean): TextView {
