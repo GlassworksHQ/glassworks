@@ -5,8 +5,6 @@
 package dev.glassworks.engine.vitro.cards
 
 import android.content.Context
-import android.graphics.Rect
-import android.graphics.Canvas
 import android.graphics.drawable.GradientDrawable
 import android.text.SpannableString
 import android.text.Spanned
@@ -35,10 +33,10 @@ import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.ExactOrigin
 import dev.glassworks.engine.vitro.ui.CardSpill
 import dev.glassworks.engine.vitro.ui.CardSurface
-import dev.glassworks.engine.vitro.ui.DrawsInBox
 import dev.glassworks.engine.vitro.ui.haWarningColor
 import dev.glassworks.engine.vitro.ui.setGuardedClickListener
 import dev.glassworks.engine.vitro.ui.showTimestampOr
+import dev.glassworks.engine.vitro.ui.LocalRelayout
 import dev.glassworks.engine.vitro.ui.MdiIconView
 import dev.glassworks.engine.vitro.ui.MdiIcons
 import dev.glassworks.engine.vitro.ui.VitroAccess
@@ -65,6 +63,18 @@ private const val TITLE_LINE_HEIGHT = 1.2f
 
 /** Native HA `glance` card, in `hui-glance-card`'s order: name on top, icon in the middle, state at the bottom. */
 class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ctx), ExactHeight, LaysOutFromOriginY {
+    // Null during the superclass constructor. Warnings can rewrap whole rows and stay outside run.
+    private var local: LocalRelayout? = LocalRelayout(this)
+
+    override fun requestLayout() {
+        if (local?.take() != true) super.requestLayout()
+    }
+
+    override fun measureCard(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        local?.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        super.measureCard(widthMeasureSpec, heightMeasureSpec)
+    }
+
     private val root = Content(ctx.context)
     private val grid: GlanceGrid
     private val titleText = config.title
@@ -239,13 +249,15 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
                         ctx.showTimestampOr(state, null, e.entity)
                         return@observe
                     }
-                    // Set with a picture too, which it shows until one comes.
-                    icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tintOf(s))
-                    if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), e.entity)
-                    val label = e.nameFor(s) ?: s?.displayName ?: e.entity
-                    // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
-                    name.setTextIfChanged(label)
-                    ctx.showRelativeOr(state, s, s?.plainState() ?: "…", since)
+                    checkNotNull(local).run {
+                        // Set with a picture too, which it shows until one comes.
+                        icon.setIcon(MdiIcons.resolveIconName(e.icon, s), tintOf(s))
+                        if (showIcon) cell.setPicture(own ?: EntityRowSupport.rowPictureUrl(e, s), e.entity)
+                        val label = e.nameFor(s) ?: s?.displayName ?: e.entity
+                        // A fixed-height line: new text never lays the card out, but setting the same one builds its layout again.
+                        name.setTextIfChanged(label)
+                        ctx.showRelativeOr(state, s, s?.plainState() ?: "…", since)
+                    }
                 }
                 row.addView(cell, cellLp)
             }
@@ -308,35 +320,6 @@ class GlanceCardView(ctx: VitroCardContext, config: CardConfig) : CardSurface(ct
         // measure cache, and the title keep neither its breaks nor its direction mark (#3487).
         title.forceLayout()
         title.measure(fixed((title.parent as View).width), fixed(title.height))
-    }
-}
-
-/** One item of a glance: its icon gives way to the entity's picture, a 40 px `state-badge` round the icon's middle. */
-private class GlanceItem(private val ctx: VitroCardContext, private val icon: View) : LinearLayout(ctx.context), DrawsInBox {
-    private var picture: RowBadgePicture? = null
-    private val pictureBox = Rect()
-
-    fun setPicture(url: String?, entityId: String) {
-        if (url == null && picture == null) return
-        (picture ?: RowBadgePicture(this) { icon.visibility = if (picture?.hidesIcon == true) View.INVISIBLE else View.VISIBLE }
-            .also { picture = it }).bind(ctx, url, entityId)
-    }
-
-    /** The picture's box, before there's one too: one that comes later asks for no layout, and the card decides its clip in one. */
-    override val drawnBox: Rect?
-        get() {
-            if (icon.parent !== this) return null
-            val size = ctx.px(40f)
-            val left = icon.left + (icon.width - size) / 2
-            val top = icon.top + (icon.height - size) / 2
-            pictureBox.set(left, top, left + size, top + size)
-            return pictureBox
-        }
-
-    override fun dispatchDraw(canvas: Canvas) {
-        super.dispatchDraw(canvas)
-        val picture = picture ?: return
-        drawnBox?.let { picture.draw(canvas, it.left, it.top, it.width()) }
     }
 }
 
