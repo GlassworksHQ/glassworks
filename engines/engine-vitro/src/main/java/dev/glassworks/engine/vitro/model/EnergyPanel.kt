@@ -88,53 +88,16 @@ internal object EnergyPanel {
     }
 
     /** Null gives the entire page to HA, including setup, unimplemented tabs and missing translations. */
-    fun dashboard(prefs: EnergyPrefs, hidden: Set<String>, text: (String) -> String): JSONObject? {
+    fun dashboard(prefs: EnergyPrefs, hidden: Set<String>, areaOf: (String) -> String?, text: (String) -> String): JSONObject? {
         val tabs = Catalog(prefs, hidden).views
         val views = JSONArray()
         for ((path, cards) in tabs) {
             val view = when (path) {
-                "electricity" -> electricity(prefs, cards, text)
+                "electricity" -> ElectricityView.generate(prefs, cards, areaOf, text)
                 else -> null
             } ?: return null
             views.put(view.put("path", path))
         }
         return if (views.length() == 0) null else JSONObject().put("views", views)
-    }
-
-    private fun card(type: String) = JSONObject().put("type", type).put("collection_key", DATED)
-    private fun grid(cards: JSONArray, span: Int) = JSONObject().put("type", "grid").put("cards", cards).put("column_span", span)
-    private fun columns(bound: String, count: Int) = JSONArray().put(JSONObject().put("condition", "view_columns").put(bound, count))
-
-    private fun electricity(prefs: EnergyPrefs, cards: List<String>, text: (String) -> String): JSONObject? {
-        val source = prefs.sources.singleOrNull() ?: return null
-        if (source.type != "grid" || source.stat("stat_energy_from").isNullOrEmpty() || !source.stat("stat_energy_to").isNullOrEmpty() ||
-            prefs.deviceConsumption.isNotEmpty() || prefs.deviceConsumptionWater.isNotEmpty() || prefs.deviceConsumptionGas.isNotEmpty()) return null
-        val title = text("ui.panel.energy.title.electricity").ifEmpty { return null }
-        val sections = JSONArray()
-        val side = JSONArray()
-        val main = JSONArray()
-        val wide = JSONObject().put("columns", 36)
-        main.put(card("energy-compare").put("grid_options", wide))
-        for (type in cards) {
-            val item = card(type)
-            val key = when (type) {
-                "energy-distribution" -> "ui.panel.energy.cards.energy_distribution_title"
-                "energy-usage-graph" -> "ui.panel.energy.cards.energy_usage_graph_title"
-                "energy-sources-table" -> "ui.panel.energy.cards.energy_sources_table_title"
-                "energy-carbon-consumed-gauge" -> null
-                else -> return null
-            }
-            if (key != null) item.put("title", text(key).ifEmpty { return null })
-            if (type == "energy-sources-table") item.put("types", JSONArray(listOf("grid", "solar", "battery", "home")))
-            if (type == "energy-distribution" || type == "energy-carbon-consumed-gauge") {
-                val group = JSONArray().put(item)
-                side.put(if (type == "energy-distribution") item else JSONObject().put("type", "grid").put("columns", 1).put("cards", group))
-                sections.put(grid(group, 1).put("visibility", columns("max", 1)))
-            } else main.put(item.put("grid_options", wide))
-        }
-        val sidebar = JSONObject().put("sections", JSONArray().put(JSONObject().put("cards", side))).put("visibility", columns("min", 2))
-        val picker = card("energy-date-selection").put("opening_direction", "right").put("vertical_opening_direction", "up")
-        return JSONObject().put("title", title).put("type", "sections").put("sections", sections.put(grid(main, 3)))
-            .put("sidebar", sidebar).put("footer", JSONObject().put("card", picker))
     }
 }

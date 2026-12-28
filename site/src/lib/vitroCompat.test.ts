@@ -87,7 +87,7 @@ describe("the published compatibility manifest", () => {
     expect(published.nativeCoreTypes).toHaveLength(69);
     expect(published.haOnlyCoreTypes).toEqual(kotlinSet("HA_ONLY_CARD_TYPES"));
     expect(published.haOnlyCoreTypes).toEqual([...pythonSet("HA_ONLY_CARD_TYPES")].sort());
-    expect(published.nativeHacsTypes).toHaveLength(33);
+    expect(published.nativeHacsTypes).toHaveLength(34);
   });
 
   // Every list CardCompat routes with, so a card the engine learns to draw (or a new option, sheet or property)
@@ -1482,6 +1482,20 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
       "font-weight",
     );
     island({ type: "custom:mushroom-entity-card", entity: "light.a", card_mod: fw }, "font-weight");
+  });
+
+  it("sends Horizon Card --hc-* card_mod overrides and null defaults to the island", () => {
+    native({ type: "custom:horizon-card" });
+    native({ type: "custom:horizon-card", language: "sv" });
+    native({ type: "custom:horizon-card", language: null });
+    island({ type: "custom:horizon-card", moon: null }, "`moon`");
+    island({ type: "custom:horizon-card", now: null }, "`now`");
+    island({ type: "custom:horizon-card", title: null }, "`title`");
+    island({ type: "custom:horizon-card", time_zone: null }, "`time_zone`");
+    island(
+      { type: "custom:horizon-card", card_mod: { style: "ha-card { --hc-card-padding: 0; --hc-day-color: red; }" } },
+      "--hc-card-padding",
+    );
   });
 
   it("matches CSS var() case-insensitively and ignores strings, comments, and url() payloads", () => {

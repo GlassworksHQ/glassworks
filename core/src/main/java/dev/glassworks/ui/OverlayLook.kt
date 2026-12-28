@@ -5,7 +5,6 @@
 package dev.glassworks.ui
 
 import android.graphics.Color
-import dev.glassworks.assist.ThemedBackdrop
 import dev.glassworks.theme.Themes
 
 /**
@@ -70,32 +69,21 @@ open class OverlayLook(val palette: Themes.Palette) {
         tx = glassInk, mu = readableOn(glassMu, raised, 4.5), fa = readableOn(glassFa, raised, 4.5), primary = glassInk, a = glassProgressA, b = glassProgressB,
     )
 
-    /** [Glass]'s pieces straight on the theme's ground and its lights ([ThemedBackdrop]): a full screen alert. */
-    val groundColors by lazy {
-        val ink = palette.ink
-        Glass.Colors(
-            bg = palette.ground, s1 = withAlpha(ink, 0.045f), s2 = withAlpha(ink, 0.08f), bd = withAlpha(ink, if (light) 0.10f else 0.08f),
-            tx = ink, mu = ThemedBackdrop.readable(Themes.mix(ink, palette.ground, 0.35f), palette), fa = ThemedBackdrop.readable(Themes.mix(ink, palette.ground, 0.58f), palette),
-            primary = ink, a = glowA, b = glowB,
-        )
-    }
-
-    /** Rose text on the ground, in the middle of the screen, where the lights are weaker. Deeper on a light ground, to stay rose. */
-    val groundRose by lazy { ThemedBackdrop.readable(if (light) DEEP_ROSE else ROSE, palette, reach = 0.7f) }
-
     companion object {
         const val AMBER = 0xfffbbf24.toInt()
         private const val ROSE = 0xfffb7185.toInt()
-        private const val DEEP_ROSE = 0xffe11d48.toInt()
 
         fun withAlpha(c: Int, a: Float) = (c and 0x00ffffff) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
 
-        /** [c] if it reads on [bg] at [min]:1, else mixed toward black or white (whichever [bg] wants) until it does. */
+        /**
+         * [c] if it reads on [bg] at [min]:1, else mixed toward our near-black or near-white (whichever [bg] wants) until it
+         * does. On a mid gray where even those don't reach 4.5:1, pure black or white, the most any color can do there.
+         */
         fun readableOn(c: Int, bg: Int, min: Double): Int {
             if (Themes.contrast(c, bg) >= min) return c
             val ink = if (Themes.contrast(Themes.INK_DARK, bg) >= Themes.contrast(Themes.INK_LIGHT, bg)) Themes.INK_DARK else Themes.INK_LIGHT
             for (k in 1..20) { val m = Themes.mix(c, ink, k / 20f); if (Themes.contrast(m, bg) >= min) return m }
-            return ink
+            return Themes.Palette(bg, bg, bg).ink
         }
 
         private fun glassFor(palette: Themes.Palette, light: Boolean): Int {

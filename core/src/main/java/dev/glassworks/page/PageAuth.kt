@@ -57,8 +57,11 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
     @Volatile var signInNumber: Long = HaAuth.signInGeneration
         private set
 
+    /** True while the user chose "Use another account" over a denied sign-in: keeps the old sign-in until the new one finishes, without redirecting `/auth/authorize` back to the dashboard. */
+    @Volatile var switchingAccount: Boolean = false
+
     /** A new page, for the home that's open now. */
-    fun pageOpened() { home = prefs.homeId; signInNumber = HaAuth.signInGeneration; movedTo = null; loginOn = null }
+    fun pageOpened() { home = prefs.homeId; signInNumber = HaAuth.signInGeneration; movedTo = null; loginOn = null; switchingAccount = false }
 
     /** The page started loading under the current sign-in (panel reload or navigation after sign-in). */
     fun pageLoaded() { signInNumber = HaAuth.signInGeneration }
@@ -116,7 +119,7 @@ internal class PageAuth(private val prefs: KioskPrefs, private val host: Host) {
             finish(url)
             return "about:blank"
         }
-        if (!HaAuth.signedIn) return null
+        if (!HaAuth.signedIn || switchingAccount) return null
         val base = HaAuth.signedInBase
         return when {
             FrontendUrls.isAuthorizePage(url, base) -> {

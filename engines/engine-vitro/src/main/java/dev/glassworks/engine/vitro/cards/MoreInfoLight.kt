@@ -35,7 +35,7 @@ internal object MoreInfoLightPresenter : MoreInfoPresenter {
     override fun mount(host: MoreInfoHost, entityId: String, initial: EntityState?): MoreInfoBinding {
         val view = MoreInfoLightView(host, entityId)
         MoreInfoFlex.mount(host, view)
-        return object : MoreInfoBinding {
+        return object : LateStateBinding {
             override fun bind(state: EntityState?) = view.bind(state)
             override fun release() = view.release()
         }

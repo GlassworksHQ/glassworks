@@ -31,7 +31,6 @@ import dev.glassworks.OverlayHost
 import dev.glassworks.PaneOverlay
 import dev.glassworks.PaneFiles
 import dev.glassworks.TimerOverlay
-import dev.glassworks.EdgeGlowOverlay
 import dev.glassworks.VoiceOverlay
 import dev.glassworks.auth.FrontendUrls
 import dev.glassworks.auth.HaAuth
@@ -127,24 +126,24 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
      */
     override fun overlays(runtime: GlassworksRuntime, host: OverlayHost): List<PaneOverlay> {
         val activity = host.activity
-        val timers = TimerOverlay(activity, runtime.orbs).apply {
+        val timers = TimerOverlay(activity).apply {
             touch = { runtime.frame.input == Input.TOUCH }
             onDoneShown = host::hideMenu
         }
-        // The edge light the timers and the audio halo share (11 dp): one light per stretch of the edge.
+        // The edge light the audio halo uses (11 dp); timers publish dock bounds and Timer Done here too.
         val lights = EdgeLights(activity).apply { onCover = host::coverBottom }
         timers.edgeLights = lights
-        // Both Assist looks report whether they show; the timers and the screen hear one signal (either shows).
         val showing = VoiceShowing(onReveal = host::hideMenu) { showing ->
             timers.voiceShowing(showing)
             lights.spark(showing) // the halo's light yields, and its sheet closes on a wake word
-            runtime.screen.voiceShowing(showing) // the screen stays on while a run shows, either look
+            runtime.screen.voiceShowing(showing) // the screen stays on while a run shows
         }
         val voice = VoiceOverlay(activity).apply {
+            touch = { runtime.frame.input == Input.TOUCH }
             onCancel = { runtime.voiceCancel?.invoke() }
-            onShowingChanged = showing::orb
+            onShowingChanged = showing::showing
         }
-        val notes = NotificationOverlay(activity, notifications, notificationImages(activity), orbs = runtime.orbs).apply {
+        val notes = NotificationOverlay(activity, notifications, notificationImages(activity)).apply {
             screenOn = { runtime.screen.screenOn }
             input = runtime.frame.input
             onPage = host::openInPage
@@ -155,33 +154,21 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
             onActivity = host::userActivity
             onDoNotDisturb = { on -> NotificationsPrefs(paneFile(activity, "notifications")).doNotDisturb = on }
         }
-        // What a pane shows is prepared ahead only while the pane is on.
-        val assist = runtime.voiceSwitch(activity)
-        timers.prepareWith(assist)
-        voice.prepareWith(assist)
-        notes.prepareWith(paneFile(activity, "notifications"))
         // The live badges sit below the timers' dock when they would overlap it.
         timers.onDockBounds = { bounds -> notes.keepClear = bounds }
         val listener: (NotificationsHub.State) -> Unit = { s -> host.post { notes.update(s) } }
         notifications.addListener(listener)
         notifications.onOpenList = { host.post { host.hideMenu(); notes.openList() } }
         notifications.onReveal = { host.post { host.hideMenu() } }
-        // The Assist look picked on the Appearance page (#691): the orb, or Spark's edge glow. The other one hides.
-        val glow = EdgeGlowOverlay(activity).apply {
-            onCancel = { runtime.voiceCancel?.invoke() }
-            onShowingChanged = showing::glow
-        }
-        val kiosk = KioskPrefs(activity)
         runtime.onVoiceUi = {
             val enabled = VoicePrefs(paneFile(activity, "assist")).overlay
-            val edge = kiosk.assistLook == KioskPrefs.ASSIST_GLOW
-            showing.update(voice, glow, voiceUi, enabled, edge)
+            showing.update(voice, voiceUi, enabled)
         }
         // The music pane's audio halo, hidden while the video player shows anything.
         val musicCard = MusicWiring.overlay(runtime, host, music, paneFile(activity, "sendspin"), lights) { KioskPrefs(activity).overlayPick }
         return listOf(
             musicCard,
-            // The player over it: the timers, a notification and the voice orb show over both.
+            // The player over it: the timers, a notification and Assist show over both.
             VideoWiring.overlay(runtime, host, video, paneFile(activity, "video"), lights = lights, onShown = musicCard::covered),
             // The shared edge light, over the player and under the halo's tab (its layer rises to 11.5 dp) and the timers.
             object : PaneOverlay {
@@ -211,10 +198,6 @@ class GenericParts(pocketOffered: Boolean = true) : AppParts {
                     runtime.onVoiceUi = null
                     runtime.screen.voiceShowing(false) // gone with the activity: nothing shows a run now
                 }
-            },
-            object : PaneOverlay {
-                override val view = glow
-                override val layoutParams = FrameLayout.LayoutParams(-1, -1)
             },
             CameraWiring.dot(runtime, activity),
         )

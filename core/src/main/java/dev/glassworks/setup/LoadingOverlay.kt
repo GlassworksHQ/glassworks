@@ -50,15 +50,23 @@ class LoadingOverlay(
         /** Light rising: on the way. [detail] is the host, or a line of text when [host] is false. */
         data class Connecting(val title: String, val detail: String, val host: Boolean = true) : State
 
-        /** Nothing to wait for (Wi-Fi off, no network): dimmed plates and, when given, one way to fix it. */
-        data class Offline(val title: String, val detail: String, val action: String? = null) : State
+        /** Nothing to wait for (Wi-Fi off, no network, account denied): dimmed plates and, when given, one or two ways to fix it. */
+        data class Offline(
+            val title: String,
+            val detail: String,
+            val action: String? = null,
+            val secondaryAction: String? = null,
+        ) : State
 
         /** Home Assistant doesn't answer: the top plate rose and dashed, and when it tries again. [other]: another one does. */
         data class Unreachable(val host: String, val retryAt: Long, val other: Boolean = false) : State
     }
 
-    /** The [State.Offline] button. */
+    /** The [State.Offline] primary button. */
     var onAction: (() -> Unit)? = null
+
+    /** The [State.Offline] secondary button (e.g. "Use another account" on the denied screen). */
+    var onSecondaryAction: (() -> Unit)? = null
 
     var isShowing = false
         private set
@@ -93,6 +101,7 @@ class LoadingOverlay(
         if (scaleFloor > 0f) ellipsize = TextUtils.TruncateAt.END
     }
     private val action = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onAction?.invoke() } }
+    private val secondaryAction = g.ghost("").apply { visibility = View.GONE; setOnClickListener { onSecondaryAction?.invoke() } }
 
     /** The boot's device line, in its small spaced capitals ("" without a boot frame). */
     private val deviceLine = bootRest?.line?.uppercase().orEmpty()
@@ -113,6 +122,7 @@ class LoadingOverlay(
         addView(word)
         addView(line)
         addView(action, LayoutParams(-2, -2))
+        addView(secondaryAction, LayoutParams(-2, -2))
         addView(rest) // on top: the first frame is exactly the boot's; the live screen shows as it fades
         visibility = View.GONE
     }
@@ -154,11 +164,35 @@ class LoadingOverlay(
         val lineTop = (deviceMid - line.measuredHeight / 2f).coerceAtMost(h - LINE_CSS * 0.6f * scale - line.measuredHeight).toInt()
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
-        // Offline's one way out: between the wordmark and the line.
-        action.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        val ay = ((wordTop + word.measuredHeight + lineTop) / 2f - action.measuredHeight / 2f).toInt()
-        val ax = (w - action.measuredWidth) / 2
-        action.layout(ax, ay, ax + action.measuredWidth, ay + action.measuredHeight)
+        // Offline's action button(s): between the wordmark and the line.
+        if (action.visibility != View.VISIBLE) return
+        val side = (24f * scale).toInt().coerceAtLeast(16)
+        val gap = (12f * scale).toInt().coerceAtLeast(8)
+        val room = (w - 2 * side).coerceAtLeast(0)
+        val buttons = listOf(action, secondaryAction).filter { it.visibility == View.VISIBLE }
+        for (v in buttons) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        val beside = buttons.sumOf { it.measuredWidth } + gap * (buttons.size - 1) <= room
+        val tall = if (beside) buttons.maxOf { it.measuredHeight } else buttons.sumOf { it.measuredHeight } + gap * (buttons.size - 1)
+        // Two on top of each other don't fit under the mark on a small square panel: it makes room for them.
+        if (buttons.size > 1) makeRoom(lineTop - tall - 2 * gap, gap, (GAP_CSS * scale).toInt())
+        var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
+        var x = (w - buttons.sumOf { it.measuredWidth } - gap * (buttons.size - 1)) / 2
+        for (v in buttons) {
+            val left = if (beside) x else (w - v.measuredWidth) / 2
+            val top = if (beside) y + (tall - v.measuredHeight) / 2 else y
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            if (beside) x += v.measuredWidth + gap else y += v.measuredHeight + gap
+        }
+    }
+
+    /** Moves the wordmark up to end at [bottom] if it's lower, with the stack over it, smaller if it must be, from [top] down. */
+    private fun makeRoom(bottom: Int, top: Int, between: Int) {
+        if (word.bottom <= bottom) return
+        word.offsetTopAndBottom(maxOf(bottom - word.bottom, top - word.top))
+        val under = word.top - between
+        val size = minOf(stack.measuredHeight, under - top).coerceAtLeast(0)
+        val left = (width - size) / 2
+        stack.layout(left, under - size, left + size, under)
     }
 
     private fun measureExact(v: View, w: Int, h: Int) =
@@ -255,9 +289,11 @@ class LoadingOverlay(
         shownSince = now
         removeCallbacks(tick)
         action.visibility = View.GONE
-        val lines = if (s is State.Offline) 2 else if (s is State.Unreachable && s.other) 4 else 1
+        secondaryAction.visibility = View.GONE
+        val lines = if (s is State.Offline) (if (s.secondaryAction != null) 3 else 2) else if (s is State.Unreachable && s.other) 4 else 1
         line.setSingleLine(lines == 1)
         if (lines > 1) line.maxLines = lines
+        line.ellipsize = if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null // Home Assistant's own words can be cut
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
@@ -265,6 +301,7 @@ class LoadingOverlay(
                 stack.looks = listOf(Look.DIM, Look.DIM, Look.DIM)
                 stack.rising = false
                 s.action?.let { action.text = it; action.visibility = View.VISIBLE }
+                s.secondaryAction?.let { secondaryAction.text = it; secondaryAction.visibility = View.VISIBLE }
             }
             is State.Unreachable -> {
                 stack.looks = listOf(Look.PROBLEM, Look.OUTLINE, Look.OUTLINE)

@@ -35,7 +35,7 @@ class EdgeLights(context: Context) : FrameLayout(context) {
     private val listeners = ArrayList<() -> Unit>()
     private var seq = 0L
 
-    /** Whether Spark, the voice assistant's edge glow (or its orb), shows: every light here yields meanwhile. */
+    /** Every light here yields while the voice overlay is visible. */
     var sparkShowing = false
         private set
 
@@ -127,29 +127,31 @@ class EdgeLights(context: Context) : FrameLayout(context) {
         changed()
     }
 
-    /** Whether a timer's Done shows, whatever lights the edge (in Orb mode nothing does): set by the timers. */
+    /** Whether a timer's Done shows: set by the timers, yielding every edge light and closing the audio halo's sheet. */
     private var doneShowing = false
 
-    /** A timer's Done showed or went: the timers say so here even when their light claims nothing (Orb mode). */
+    /** A timer's Done showed or went. */
     fun done(showing: Boolean) {
         if (showing == doneShowing) return
         doneShowing = showing
+        apply()
         changed()
     }
 
     /** Whether a timer's Done shows now: the halo hides its tab and closes its sheet. */
-    val timerDone: Boolean get() = doneShowing || claims.values.any { it.claim.rank == Rank.TIMER_DONE }
+    val timerDone: Boolean get() = doneShowing
 
     /** Whether [owner]'s light yields now. */
-    fun yields(owner: String): Boolean = owner in lights && (sparkShowing || owner in EdgeClaims.yielding(claims.values, false))
+    fun yields(owner: String): Boolean = owner in lights && (sparkShowing || doneShowing || owner in EdgeClaims.yielding(claims.values, false))
 
     /** Hears every change here: a claim, Spark, the timers' dock. Main thread. */
     fun addListener(l: () -> Unit) { listeners += l }
     fun removeListener(l: () -> Unit) { listeners -= l }
 
     private fun apply() {
-        val out = EdgeClaims.yielding(claims.values, sparkShowing)
-        for ((owner, light) in lights) light.yielded = sparkShowing || owner in out
+        val suppressed = sparkShowing || doneShowing
+        val out = EdgeClaims.yielding(claims.values, suppressed)
+        for ((owner, light) in lights) light.yielded = suppressed || owner in out
     }
 
     private fun changed() {

@@ -1,7 +1,7 @@
 {
   "intercom.incoming.title": "Qualcuno ti sta chiamando",
   "intercom.calling.title": "Chiamata in corso",
-  "intercom.in_call": "In chiamata · {time}",
+  "intercom.in_call": "In chiamata",
   "intercom.answer": "Rispondi",
   "intercom.decline": "Rifiuta",
   "intercom.hang_up": "Riaggancia",

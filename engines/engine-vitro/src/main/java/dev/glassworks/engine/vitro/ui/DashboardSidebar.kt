@@ -30,7 +30,7 @@ internal class DashboardSidebar(private val owner: VitroView) : FrameLayout(owne
     /** What only HA's frontend draws, on the current page: its notification drawer, or its sidebar editor. */
     var frontendAction: (HeaderAction) -> Unit = {}
     var onEntitiesChanged: () -> Unit = {}
-    var entityIds: Set<String> = emptySet()
+    @Volatile var entityIds: Set<String> = emptySet()
         private set
 
     fun follow(ids: Set<String>) {

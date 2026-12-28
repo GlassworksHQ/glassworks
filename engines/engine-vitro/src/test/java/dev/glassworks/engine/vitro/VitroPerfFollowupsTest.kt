@@ -15,7 +15,6 @@ import android.view.View
 import com.sun.net.httpserver.HttpServer
 import dev.glassworks.engine.EngineSettings
 import dev.glassworks.engine.vitro.data.EntityStore
-import dev.glassworks.engine.vitro.data.HaFrontend
 import dev.glassworks.engine.vitro.data.HaToken
 import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
@@ -52,16 +51,15 @@ import java.util.concurrent.atomic.AtomicReference
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class)
 class VitroPerfFollowupsTest {
+    @get:org.junit.Rule val noFrontendFetch = NoHaFrontendFetch()
+
     private lateinit var activity: Activity
-    private val realFetch = HaFrontend.fetch
 
     @Before fun setUp() {
-        HaFrontend.fetch = { null }
         activity = Robolectric.buildActivity(Activity::class.java).setup().get()
     }
 
     @After fun tearDown() {
-        HaFrontend.fetch = realFetch
         VitroCardContext.clearImageCache()
     }
 

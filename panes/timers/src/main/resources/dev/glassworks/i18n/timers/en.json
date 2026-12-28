@@ -13,7 +13,6 @@
   "timers.done.length": "{length} timer",
   "timers.done.lengths": "{lengths} timers",
   "timers.done.still_running": "Still running",
-  "timers.done.tap_to_dismiss": "Tap anywhere to dismiss",
   "timers.done.closes_by_itself": "Closes by itself after a minute",
   "timers.running": "{name} {time}",
   "timers.running.paused": "{name} {time} paused",
@@ -24,5 +23,6 @@
   "timers.board.paused": "Paused",
   "timers.board.hide": "Hide",
   "timers.chip.hide": "Hide timers",
-  "timers.chip.drag": "Drag to move"
+  "timers.chip.drag": "Drag to move",
+  "timers.done.stop": "Stop"
 }
