@@ -430,7 +430,7 @@ internal class ConfirmView(
 ) : FrameLayout(ctx.context) {
     private val theme = ctx.theme
     private val scrim = MoreInfoScrim(theme.vars, wide = true)
-    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp, dialogSurface(theme, wide = true))
+    private val shadow = DialogShadow(theme.dark, ctx.dp, DialogCorners.dialog(theme) * ctx.dp)
     private var fade: android.animation.ValueAnimator? = null
 
     val titleView: TextView = cssText(ctx, 20f, theme.primaryTextColor, Inter.MEDIUM).apply {

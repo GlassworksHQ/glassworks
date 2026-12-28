@@ -38,10 +38,9 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
 }
 
 /**
- * The `box-shadow` of a card nothing fills (#3533), as CSS draws it: only outside the border box, so nothing of it shows
- * through the card. An Android elevation casts none there, for it's as strong as the card's fill.
- * [dev.glassworks.engine.vitro.cards.DialogShadow] is close, but its shape is painted over its shadow in the dialog's
- * color: here that would show, with no dialog over it. So the shape stays out of sight and only its shadow is drawn in
+ * The `box-shadow` of a card nothing fills (#3533), or a dialog ([dev.glassworks.engine.vitro.cards.DialogShadow]), as CSS
+ * draws it: only outside the border box, so nothing of it shows through the card or a fading dialog. An Android elevation
+ * casts none there, for it's as strong as the card's fill. So the shape stays out of sight and only its shadow is drawn in
  * place.
  *
  * A card's blurred one, whose corners are [radiusPx] round, is worked out once, on a bitmap of its corners and a strip of each side, and every frame after
@@ -58,7 +57,7 @@ internal data class BoxShadow(val dx: Float, val dy: Float, val blur: Float, val
  */
 internal class BoxShadows(
     private val layers: List<BoxShadow>, private val dp: Float, radiusPx: Float? = Float.POSITIVE_INFINITY, private val soft: Boolean = false,
-    private val inside: Boolean = false,
+    private val inside: Boolean = false, private val keep: Boolean = false,
 ) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val outside = Path()
@@ -135,30 +134,45 @@ internal class BoxShadows(
     private fun bytes(radius: Float): Long =
         (2L * (ceil(radius).toInt() + reach + margin) + 1).let { it * it * if (tint != null) 1 else 4 }
 
+    /** The bytes of the actual tile for a box clamped to [w] x [h] px. */
+    private fun tileBytes(w: Int, h: Int): Long = (w + 2L * margin) * (h + 2L * margin) * if (tint != null) 1 else 4
+
     private fun partsFor(radius: Float): List<Pair<BoxShadows, Int>>? {
         if (soft || radius == partsRadius) return parts
         partsRadius = radius
-        parts = if (bytes(radius) <= MOST_BYTES) null else layers.asReversed().map { l ->
-            val alone = BoxShadows(listOf(l), dp, radius, inside = inside)
-            if (alone.bytes(radius) <= MOST_BYTES) return@map alone to 1
-            for (by in intArrayOf(2, 4)) {
-                val smaller = BoxShadows(listOf(l), dp / by, radius / by, soft = true, inside = inside)
-                if (l.blur * dp / 2f / by >= FINEST && smaller.bytes(radius / by) <= MOST_BYTES) return@map smaller to by
+        parts = if (bytes(radius) <= MOST_BYTES) null else run {
+            // Single-color all-blurred shadows (such as dialogs at high density) keep one combined downscaled tile so
+            // alpha < 1 copies directly without a saveLayerAlpha pass.
+            if (tint != null && blurred) {
+                for (by in intArrayOf(2, 4)) {
+                    if (layers.all { it.blur * dp / 2f / by >= FINEST }) {
+                        val combined = BoxShadows(layers, dp / by, radius / by, soft = true, inside = inside, keep = keep)
+                        if (combined.bytes(radius / by) <= MOST_BYTES) return@run listOf(combined to by)
+                    }
+                }
             }
-            alone to 0
+            layers.asReversed().map { l ->
+                val alone = BoxShadows(listOf(l), dp, radius, inside = inside, keep = keep)
+                if (alone.bytes(radius) <= MOST_BYTES) return@map alone to 1
+                for (by in intArrayOf(2, 4)) {
+                    val smaller = BoxShadows(listOf(l), dp / by, radius / by, soft = true, inside = inside, keep = keep)
+                    if (l.blur * dp / 2f / by >= FINEST && smaller.bytes(radius / by) <= MOST_BYTES) return@map smaller to by
+                }
+                alone to 0
+            }
         }
         return parts
     }
 
-    private fun drawParts(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<Pair<BoxShadows, Int>>) {
+    private fun drawParts(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<Pair<BoxShadows, Int>>, alpha: Float = 1f, filter: Boolean = false) {
         for ((part, by) in parts) {
             if (by == 0) part.paint(canvas, box, radii)
-            if (by == 1) part.draw(canvas, box, radii)
+            if (by == 1) part.draw(canvas, box, radii, alpha = alpha, filter = filter)
             if (by <= 1) continue
             val saved = canvas.save()
             clip(canvas, box, radii)
             canvas.scale(by.toFloat(), by.toFloat())
-            part.draw(canvas, RectF(box.left / by, box.top / by, box.right / by, box.bottom / by), FloatArray(8) { radii[it] / by })
+            part.draw(canvas, RectF(box.left / by, box.top / by, box.right / by, box.bottom / by), FloatArray(8) { radii[it] / by }, alpha = alpha, filter = true)
             canvas.restoreToCount(saved)
         }
     }
@@ -174,22 +188,22 @@ internal class BoxShadows(
      * in place until the size has stayed for [SETTLED_MS], and [settle] is asked to have it drawn once more after that.
      * [only] in there, when given, and nothing in [except]. With an [alpha] the copies are paler; a layer is only for what's painted.
      */
-    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, settle: (() -> Unit)? = null) {
+    fun draw(canvas: Canvas, box: RectF, radii: FloatArray, only: RectF? = null, except: List<RectF> = emptyList(), alpha: Float = 1f, filter: Boolean = false, settle: (() -> Unit)? = null) {
         if (reach == 0) return // smaller than the box, all of it is under it, or, inside, a hole larger than the box
         fade = alpha
-        if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null)
+        if (only == null && except.isEmpty()) return drawIn(canvas, box, radii, settle, null, filter)
         val all = RectF(box).apply { inset(-reach.toFloat(), -reach.toFloat()) }
         if (only != null && !all.intersect(only)) return
-        drawIn(canvas, box, radii, settle, without(all, except))
+        drawIn(canvas, box, radii, settle, without(all, except), filter)
     }
 
     /** How strong it's drawn now ([draw]). */
     private var fade = 1f
 
-    private fun drawIn(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
-        if (parts == null || copies(canvas, box, radii)) return copyOrPaint(canvas, box, radii, settle, parts)
+    private fun drawIn(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?, filter: Boolean) {
+        if (parts == null || copies(canvas, box, radii, filter)) return copyOrPaint(canvas, box, radii, settle, parts, filter)
         // Not a copy, whose pieces are cut to size: cut by the canvas.
-        faded(canvas, box) { cutTo(canvas, parts) { copyOrPaint(canvas, box, radii, settle, null) } }
+        faded(canvas, box) { cutTo(canvas, parts) { copyOrPaint(canvas, box, radii, settle, null, filter) } }
     }
 
     private fun paintIn(canvas: Canvas, box: RectF, radii: FloatArray, parts: List<RectF>?) = faded(canvas, box) {
@@ -229,16 +243,48 @@ internal class BoxShadows(
         Color.alpha(l.color) / 255f * upTo(x / sigma) * upTo(y / sigma)
     } ?: 0f
 
-    private fun copyOrPaint(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?) {
+    /** Pre-builds the shared clamped tile for uniform [radiusPx] corners so the first animation frame only copies. */
+    fun warmUp(radiusPx: Float) {
+        if (!kept || !blurred || !Platform.hasHardwareShapeShadows) return
+        val radii = FloatArray(8) { radiusPx }
+        val corner = ceil(radiusPx).toInt() + reach
+        val side = 2 * corner + 1
+        if (tileBytes(side, side) > MOST_BYTES) {
+            partsFor(radiusPx)?.forEach { (part, by) -> if (by > 0) part.warmUp(radiusPx / by) }
+            return
+        }
+        val key = TileKey(layers, dp, soft, small && !soft, side, side, radii.toList(), inside)
+        val cached = tile?.takeIf { !it.dropped && it.key == key }
+        if (cached != null && tiles[key]?.get() === cached) return
+        tile(key, must = true)?.also {
+            it.lastDrawn = SystemClock.uptimeMillis()
+            tile = it
+        }
+    }
+
+    /** Whether the tile for [radiusPx] is already cached in [tiles] and not dropped. */
+    fun hasTile(radiusPx: Float): Boolean {
+        if (!kept || !blurred) return false
+        val corner = ceil(radiusPx).toInt() + reach
+        val side = 2 * corner + 1
+        if (tileBytes(side, side) > MOST_BYTES) {
+            val p = partsFor(radiusPx) ?: return false
+            return p.all { (part, by) -> by > 0 && part.hasTile(radiusPx / by) }
+        }
+        val key = TileKey(layers, dp, soft, small && !soft, side, side, List(8) { radiusPx }, inside)
+        return tiles[key]?.get()?.dropped == false
+    }
+
+    private fun copyOrPaint(canvas: Canvas, box: RectF, radii: FloatArray, settle: (() -> Unit)?, parts: List<RectF>?, filter: Boolean) {
         if (box.isEmpty) return
         val live = live(canvas)
         if (!live && !fits(radii)) {
             if (!blurred) return paintIn(canvas, box, radii, parts)
-            sharp?.let { it.fade = fade; it.copyOrPaint(canvas, box, radii, null, parts) }
+            sharp?.let { it.fade = fade; it.copyOrPaint(canvas, box, radii, null, parts, filter) }
             return
         }
-        // At a fraction of a px a copy would be moved to whole ones.
-        if (!kept || live && !blurred || live && !soft && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
+        // At a fraction of a px an unfiltered copy would be moved to whole ones.
+        if (!kept || live && !blurred || live && !soft && !filter && !(whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom))) return paintIn(canvas, box, radii, parts)
         val corner = ceil(radii.max()).toInt() + reach
         val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
         val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
@@ -251,15 +297,19 @@ internal class BoxShadows(
             if (changed) settle()
             return paintIn(canvas, box, radii, parts)
         }
-        partsFor(radii.max())?.let { return faded(canvas, box) { drawParts(canvas, box, radii, it) } }
+        if (tileBytes(w, h) > MOST_BYTES) partsFor(radii.max())?.let { p ->
+            return if (p.size == 1 && p[0].second > 0) drawParts(canvas, box, radii, p, fade, filter)
+            else faded(canvas, box) { drawParts(canvas, box, radii, p, 1f, filter) }
+        }
         val t = tile?.takeIf { !it.dropped && it.key.width == w && it.key.height == h && it.key.radii == radii.asList() }
-            ?: tile(TileKey(layers, dp, soft, small && !soft, w, h, radii.toList(), inside), must = !live || small)?.also { tile = it }
+            ?: tile(TileKey(layers, dp, soft, small && !soft, w, h, radii.toList(), inside), must = !live || small || keep)?.also { tile = it }
             ?: return paintIn(canvas, box, radii, parts)
         t.lastDrawn = now
         val bitmap = t.bitmap ?: return
+        copy.isFilterBitmap = soft || filter
         copy.color = tint ?: OPAQUE
         if (fade < 1f) copy.alpha = (fade * 255f + 0.5f).toInt()
-        val with = if (tint == null && !soft && fade >= 1f) null else copy
+        val with = if (tint == null && !soft && !filter && fade >= 1f) null else copy
         // The middle px of a side stands for all of it: what's past the corners is the same along it.
         val midX = margin + w / 2
         val midY = margin + h / 2
@@ -317,10 +367,15 @@ internal class BoxShadows(
     /** Whether one with corners of [radii] is copied on a panel that can't blur it in place. */
     private fun fits(radii: FloatArray) = small || softOnAnyCorner && bytes(radii.max()) <= MOST_BYTES
 
-    /** Whether [draw] copies a tile in whole px. */
-    private fun copies(canvas: Canvas, box: RectF, radii: FloatArray): Boolean =
-        kept && !soft && whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom) && partsFor(radii.max()) == null &&
+    /** Whether [draw] copies a tile without falling back to [paintIn]. */
+    private fun copies(canvas: Canvas, box: RectF, radii: FloatArray, filter: Boolean): Boolean {
+        val corner = ceil(radii.max()).toInt() + reach
+        val w = min(box.width().roundToInt().coerceAtLeast(1), 2 * corner + 1)
+        val h = min(box.height().roundToInt().coerceAtLeast(1), 2 * corner + 1)
+        return kept && !soft && (filter || whole(box.left) && whole(box.top) && whole(box.right) && whole(box.bottom)) &&
+            (tileBytes(w, h) <= MOST_BYTES || partsFor(radii.max()) == null) &&
             (if (live(canvas)) blurred else fits(radii))
+    }
 
     private fun whole(px: Float) = px == floor(px)
 

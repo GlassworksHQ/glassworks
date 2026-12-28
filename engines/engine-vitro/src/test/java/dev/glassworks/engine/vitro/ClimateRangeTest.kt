@@ -568,4 +568,20 @@ class ClimateRangeTest {
         }
     }
 
+    @Test
+    fun arrowKeysStepWithoutSnappingWhilePageKeysSnapToStepGrid() {
+        val sent = ArrayList<Double>()
+        val dial = ThermostatDialView(context(), "°C").apply { onCommit = { sent += it } }
+        dial.bind(30.0, 75.0, 2.0, null, 45.0, "heat", "idle")
+        fun press(code: Int) {
+            dial.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+            dial.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+        }
+        press(KeyEvent.KEYCODE_DPAD_RIGHT)
+        assertEquals(listOf(47.0), sent)
+        dial.bind(30.0, 75.0, 2.0, null, 45.0, "heat", "idle")
+        press(KeyEvent.KEYCODE_PAGE_UP)
+        assertEquals(listOf(47.0, 50.0), sent)
+    }
+
 }

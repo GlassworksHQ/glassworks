@@ -473,6 +473,16 @@ internal fun VitroView.finishBuild(index: Int, viewCfg: ViewConfig, t0: Long, ca
     )
     if (!cached) report.logIslands()
     onMetrics?.invoke(metrics)
+    if (dev.glassworks.platform.Platform.hasHardwareShapeShadows && isAttachedToWindow) {
+        android.os.Looper.myQueue().addIdleHandler {
+            if (isAttachedToWindow) {
+                val t = headerTheme()
+                val dialogDp = cardContext(t, viewIndex = -1)?.dp ?: context.resources.displayMetrics.density
+                dev.glassworks.engine.vitro.cards.DialogShadow.prewarm(t.dark, dialogDp, dev.glassworks.engine.vitro.cards.DialogCorners.dialog(t) * dialogDp)
+            }
+            false
+        }
+    }
 }
 
 /**

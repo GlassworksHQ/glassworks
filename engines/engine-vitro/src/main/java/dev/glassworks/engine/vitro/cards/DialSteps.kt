@@ -40,6 +40,15 @@ internal class DialSteps(private val main: Handler, private val waitMs: Long = W
         restart()
     }
 
+    /** Drop the whole pending change if either edited end would now be clamped. */
+    fun discardOutside(min: Double, max: Double): Boolean {
+        if (!waiting) return false
+        fun outside(v: Double?) = v != null && v !in min..max
+        if (!outside(target) && !outside(low) && !outside(high)) return false
+        clear()
+        return true
+    }
+
     fun restart() {
         hold()
         if (waiting) main.postDelayed(due, waitMs)
