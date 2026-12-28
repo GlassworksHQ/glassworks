@@ -20,6 +20,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.os.SystemClock
 import android.text.SpannableString
+import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.MotionEvent
@@ -79,7 +80,10 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
     }
 
     /** The seconds to the next try, under [line] and apart from it: TalkBack says what's wrong once, and not every second. */
-    private val wait = text(15f, Inter.REGULAR, Glass.MU).apply { setLineSpacing(0f, 1.2f) }
+    private val wait = text(15f, Inter.REGULAR, Glass.MU).apply {
+        setLineSpacing(0f, 1.2f)
+        ellipsize = TextUtils.TruncateAt.END
+    }
     private val again = button(T("pocket.loading.tryNow")) {
         val then = stuck
         if (then == null) { retrying(); changed(); tryNow() } else if (SystemClock.elapsedRealtime() - stuckAt > HomeWord.LATE_TAP_MS) then()
@@ -231,6 +235,8 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         wait.text = why
         again.text = act
         stuck = then
+        // The words over two buttons are partly Home Assistant's own: however long, the buttons stay on the screen.
+        wait.maxLines = if (secondAct != null) 5 else Int.MAX_VALUE
         if (secondAct != null && secondThen != null) {
             secondAction.text = secondAct
             stuckSecond = secondThen
@@ -243,6 +249,7 @@ internal class PocketLoading(context: Context, private val page: () -> View?, pr
         if (stuck == null) return
         stuck = null
         stuckSecond = null
+        wait.maxLines = Int.MAX_VALUE
         secondAction.text = ""
         secondAction.visibility = GONE
         clock.troubled = false

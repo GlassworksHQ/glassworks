@@ -99,6 +99,10 @@ object HaAuth {
      * toward `ip_ban`): at most 3 automatic retries (5 min, 30 min, 2 h), then only explicit or wake/network triggers.
      */
     internal val AUTH_ERROR_WAITS_MS = longArrayOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)
+    /** Minimum gap between scheduled denied-screen probes when a try fails without setting a longer wait (e.g. network_error). */
+    internal const val DENIED_PROBE_FLOOR_MS = 30_000L
+    /** Maximum length of Home Assistant's denied-reason text shown on screen (truncated on a Unicode code-point boundary). */
+    internal const val DENIED_REASON_MAX_CHARS = 160
     /** Minimum gap between foreground / screen-wake / real network-change retries after an auth-error refusal. */
     internal const val WAKE_RETRY_MIN_MS = 10 * 60_000L
     /** Growing waits for 5xx / unexpected 200 replies while HA restarts: 5 s doubling up to 30 s. */
@@ -555,13 +559,17 @@ object HaAuth {
         afterAuthChange(change)
         AuthLog.i("Refresh token stored")
         dev.glassworks.setup.SetupSignals.onPhone(null)
-        // The sign-in it replaced (Manage's sign-in, maybe as another user) is revoked, best effort: Home Assistant
-        // then closes every connection still authenticated with it, so none runs on as the old user.
-        val replaced = change.old
-        if (replaced != null && replaced.revokeWhenReplacedBy(auth, prefs.haBase)) {
-            onAuthThread { AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(replaced)) "confirmed" else "not confirmed"}") }
-        }
+        revokeReplaced(change.old, auth, prefs.haBase)
         fetchDashboards(auth, Access.Ok(first.accessToken, first.expiresIn, change.epoch, auth.haBase), waitMs = SIGNIN_DASHBOARDS_WAIT_MS, home())
+    }
+
+    /**
+     * A wall panel's sign-in that [next] replaced (maybe another user's) is revoked, best effort: Home Assistant then
+     * closes every connection still authenticated with it, so none runs on as the old user.
+     */
+    private fun revokeReplaced(old: StoredAuth?, next: StoredAuth, base: String?) {
+        if (old == null || !old.revokeWhenReplacedBy(next, base)) return
+        onAuthThread { AuthLog.i("Replaced sign-in revoke ${if (tokens.revoke(old)) "confirmed" else "not confirmed"}") }
     }
 
     /**
@@ -577,20 +585,25 @@ object HaAuth {
         notify: Boolean = true,
         target: KioskPrefs = prefs,
     ) {
+        var replaced: Triple<StoredAuth, HomeNetwork?, Home>? = null // Pocket's, and the network it may go over
         val change = synchronized(homeLock) {
             val homes = target.homes
+            replaced = homes?.get(home.orEmpty())?.let { h ->
+                val (old, net) = toRevoke(homes, h)
+                old?.takeIf { it.revokeWhenReplacedBy(auth, it.haBase) }?.let { Triple(it, net, h) }
+            }
             if (home != null && homes != null && homes.current?.id != home) {
                 homes.keepSignIn(home, auth)
                 homes.change(home) { it.copy(dashboards = "") }
                 null
-            } else {
-                changeAuthLocked(auth, target = target)
-            }
+            } else changeAuthLocked(auth, target = target)
         }
         if (home != null) signedInAt(home, auth.haBase, on)
+        replaced?.let { (old, net, h) -> revokeApart(old, net, h, "sign-in-replaced") }
         if (change == null) return
         afterAuthChange(change, notify = notify)
         AuthLog.i("$how${signedInBase?.takeIf { !inPocket }?.let { " for $it" } ?: ""}")
+        if (target.homes == null) revokeReplaced(change.old, auth, target.haBase)
         if (notify) {
             ensureDashboards()
             ensureHomeName()
@@ -934,9 +947,34 @@ object HaAuth {
         }
     }
 
+    /** Collapses whitespace and ISO control characters into single spaces and trims to [DENIED_REASON_MAX_CHARS] UTF-16 chars on a Unicode code-point boundary. */
+    internal fun sanitizeDeniedReason(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        val sb = StringBuilder(minOf(raw.length, DENIED_REASON_MAX_CHARS))
+        var pendingSpace = false
+        var i = 0
+        while (i < raw.length) {
+            val cp = raw.codePointAt(i)
+            val n = Character.charCount(cp)
+            i += n
+            if (Character.isWhitespace(cp) || Character.isISOControl(cp)) {
+                if (sb.isNotEmpty()) pendingSpace = true
+            } else {
+                val spaceCost = if (pendingSpace) 1 else 0
+                if (sb.length + spaceCost + n > DENIED_REASON_MAX_CHARS) break
+                if (pendingSpace) {
+                    sb.append(' ')
+                    pendingSpace = false
+                }
+                sb.appendCodePoint(cp)
+            }
+        }
+        return sb.toString()
+    }
+
     fun deniedTitle(): String = T("auth.denied.title")
     fun deniedMessage(reason: String?): String {
-        val clean = reason?.trim().orEmpty()
+        val clean = sanitizeDeniedReason(reason)
         return if (clean.isEmpty()) T("auth.denied.body") else T("auth.denied.reason", "reason" to clean)
     }
     fun deniedRetry(): String = T("auth.denied.retry")
@@ -989,16 +1027,22 @@ object HaAuth {
         }
     }
 
-    private fun recordAuthErrorLocked(code: String) {
-        val wait = AUTH_ERROR_WAITS_MS.getOrNull(authFailures)
-        authFailures++
+    private fun recordAuthErrorLocked(code: String, automatic: Boolean) {
         serverBackoffMs = 0L
         backoffCode = code
-        retryAfter = if (wait != null) clock() + wait else Long.MAX_VALUE
         cache.drop()
+        // Only automatic requests (and the initial error before any backoff) consume the 3 automatic tries:
+        // explicit "Try again" taps and wake/network probes never eat the scheduled 5 min / 30 min / 2 h tries (#4789).
+        if (automatic || authFailures == 0) {
+            val wait = AUTH_ERROR_WAITS_MS.getOrNull(authFailures)
+            authFailures++
+            retryAfter = if (wait != null) clock() + wait else Long.MAX_VALUE
+        }
     }
 
     private fun recordServerBackoffLocked(code: String, immediateCap: Boolean = false) {
+        // Once all 3 automatic auth-error tries are exhausted, a manual/wake 5xx must not restart automatic polling.
+        if (retryAfter == Long.MAX_VALUE) return
         val next = when {
             immediateCap -> SERVER_MAX_BACKOFF_MS
             serverBackoffMs == 0L -> SERVER_FIRST_BACKOFF_MS
@@ -1006,7 +1050,7 @@ object HaAuth {
         }
         serverBackoffMs = next
         backoffCode = code
-        retryAfter = clock() + next
+        retryAfter = maxOf(retryAfter, clock() + next)
     }
 
     private fun clearBackoffLocked() {
@@ -1226,6 +1270,7 @@ object HaAuth {
             var auth: StoredAuth? = null
             var owner: String? = null
             var net: HomeNetwork? = null
+            var automatic = false
             val at = synchronized(homeLock) {
                 if (!stillHome(asked)) return@synchronized ANOTHER_HOME
                 // Read before the sign-in and the cache: a token is never labelled with a later sign-in than its own, and a
@@ -1252,14 +1297,15 @@ object HaAuth {
                     refused?.let { clock() - it < REFUSED_WAIT_MS } == true -> Access.Failed("invalid_grant", signedOut = false, signIn = epoch)
                     else -> {
                         val now = clock()
-                        val blocked = when {
+                        val trigger = when {
                             manualRetryAllowed -> { manualRetryAllowed = false; false }
                             wakeRetryAllowed -> { wakeRetryAllowed = false; lastWakeRetryAt = now; false }
-                            retryAfter > now -> true
-                            else -> false
+                            retryAfter > now -> null
+                            else -> true
                         }
-                        if (blocked) Access.Failed(backoffCode ?: "backoff", signedOut = false, signIn = epoch, deniedReason = accessDenied)
+                        if (trigger == null) Access.Failed(backoffCode ?: "backoff", signedOut = false, signIn = epoch, deniedReason = accessDenied)
                         else {
+                            automatic = trigger
                             refreshInFlight = true
                             null
                         }
@@ -1370,9 +1416,9 @@ object HaAuth {
                         var deniedDesc: String? = null
                         synchronized(homeLock) {
                             if (stillHome(home) && cache.generation() == epoch) {
-                                recordAuthErrorLocked(r.code)
+                                recordAuthErrorLocked(r.code, automatic)
                                 if (r.isDenied) {
-                                    val reason = if (r.code == "access_denied") r.description.trim() else ""
+                                    val reason = if (r.code == "access_denied" || r.code == "invalid_request") sanitizeDeniedReason(r.description) else ""
                                     deniedChanged = accessDenied != reason
                                     accessDenied = reason
                                     deniedDesc = reason

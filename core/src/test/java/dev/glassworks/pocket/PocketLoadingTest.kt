@@ -22,6 +22,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import dev.glassworks.auth.HaAuth
 import dev.glassworks.testing.RepoFiles
 import dev.glassworks.ui.Inter
 import java.io.File
@@ -488,6 +489,41 @@ class PocketLoadingTest {
             File(dir).mkdirs()
             val bmp = picture()
             File(dir, "denied-pocket.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test @Config(qualifiers = "w280dp-h560dp-xhdpi") fun deniedLongWordsFitAt280dp() = deniedLongWords("280dp")
+    @Test fun deniedLongWordsFitAt360dp() = deniedLongWords("360dp")
+
+    /** However much Home Assistant says, and in the languages with the longest buttons, all of it is on the screen. */
+    private fun deniedLongWords(at: String) {
+        val all = dev.glassworks.i18n.Catalog("pocket")
+        fun check(what: String, reason: String) {
+            withElsewhere(all("pocket.homes.others"))
+            pass(2_000)
+            loading.stuck(HaAuth.deniedTitle(), HaAuth.deniedMessage(reason), HaAuth.deniedRetry(), 1L, HaAuth.deniedSwitchAccount(), {}) {}
+            loading.elsewhere(all("pocket.homes.others"), true)
+            pass(1_500)
+            System.getProperty("s1.mockupDir")?.let { dir ->
+                File(dir).mkdirs()
+                File(dir, "denied-pocket-$what-$at.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            val shown = texts().filter { it.isShown && it.alpha > 0.9f && it.text.isNotEmpty() }
+            for (words in listOf(HaAuth.deniedTitle(), HaAuth.deniedRetry(), HaAuth.deniedSwitchAccount(), all("pocket.homes.others"))) assertEquals("$what: $words", 1, shown.count { it.text.toString() == words })
+            assertEquals("$what: the reason too", 6, shown.size) // and the app's name
+            for (v in shown) assertTrue("$what: ${v.text} at ${v.left},${v.top}..${v.right},${v.bottom} of ${loading.width}x${loading.height}", v.left >= 0 && v.top >= 0 && v.right <= loading.width && v.bottom <= loading.height)
+            for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
+                assertFalse("$what: ${a.text} over ${b.text}", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            }
+        }
+        try {
+            check("long", "Denied:\n\t" + "made up words ".repeat(143))
+            for (language in listOf("de", "pl", "pt-BR")) {
+                dev.glassworks.i18n.Language.setProfile(language)
+                check(language, "User is not active")
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
         }
     }
 

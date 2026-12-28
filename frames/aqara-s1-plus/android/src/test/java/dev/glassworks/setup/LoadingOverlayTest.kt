@@ -283,4 +283,53 @@ class LoadingOverlayTest {
         assertEquals(2, primaryClicks)
         assertEquals(2, secondaryClicks)
     }
+
+    /** 480x480: the NSPanel Pro (gen 2) at its own scale and any other square panel at Android's 160 dpi, and once with larger buttons. */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w480dp-h480dp-land-mdpi")
+    @Test fun deniedLongWordsFitOnTheSmallestPanel() { for (floor in listOf(0f, 1.1f)) deniedLongWords(480, 480, floor, "480x480-$floor") }
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h320dp-land-hdpi")
+    @Test fun deniedLongWordsFitOnTheSmallestPanelWithLargerButtons() = deniedLongWords(480, 480, 1.1f, "480x480-hdpi")
+
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun deniedLongWordsFitOnTheS1() = deniedLongWords(1440, 720, 0f, "1440x720")
+
+    /** However much Home Assistant says, and in the languages with the longest buttons, nothing lies over anything else. */
+    private fun deniedLongWords(w: Int, h: Int, floor: Float, at: String) {
+        Mockup.interFromSources()
+        val auth = dev.glassworks.auth.HaAuth
+        fun check(what: String, reason: String) {
+            val s = LoadingOverlay.State.Offline(auth.deniedTitle(), auth.deniedMessage(reason), auth.deniedRetry(), auth.deniedSwitchAccount())
+            val o = LoadingOverlay(Mockup.activity(), scaleFloor = floor)
+            o.show(s)
+            o.previewBoot(LoadingOverlay.BOOT_END_MS)
+            Mockup.layout(o, w, h)
+            val line = Mockup.label(o, o.lineText)
+            line.requestLayout() // a new size set the text's size: a screen makes a second pass then
+            Mockup.layout(o, w, h)
+            Mockup.dir?.let { dir ->
+                val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                o.draw(android.graphics.Canvas(b))
+                java.io.File(dir).mkdirs()
+                java.io.File(dir, "denied-panel-$what-$at.png").outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            val shown = listOf(Mockup.label(o, LoadingOverlay.WORDMARK), Mockup.label(o, s.action!!), Mockup.label(o, s.secondaryAction!!), line)
+            for (v in shown) assertTrue("$what $at: ${v.text} at ${v.left},${v.top}..${v.right},${v.bottom}", v.left >= 0 && v.top >= 0 && v.right <= w && v.bottom <= h)
+            for ((n, a) in shown.withIndex()) for (b in shown.drop(n + 1)) {
+                assertFalse("$what $at: ${a.text} (${a.top}..${a.bottom}) over ${b.text} (${b.top}..${b.bottom})", a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)
+            }
+            for (b in shown.subList(1, 3)) assertEquals("$what $at: the whole of ${b.text}", b.text.length, b.layout.getLineEnd(b.lineCount - 1))
+        }
+        try {
+            check("long", "Denied:\r\n\t" + "made up words ".repeat(143))
+            for (language in listOf("de", "pl", "pt-BR")) {
+                dev.glassworks.i18n.Language.setProfile(language)
+                check(language, "User is not active")
+            }
+        } finally {
+            dev.glassworks.i18n.Language.reset()
+        }
+    }
 }

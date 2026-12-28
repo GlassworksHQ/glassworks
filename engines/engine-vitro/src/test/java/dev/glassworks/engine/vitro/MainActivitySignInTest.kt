@@ -489,4 +489,255 @@ class MainActivitySignInTest {
             cleanup.await(5, TimeUnit.SECONDS)
         }
     }
+
+    // ---- "Not allowed" (#4789), one thing at a time
+
+    private val clockField = HaAuth::class.java.getDeclaredField("clock").apply { isAccessible = true }
+    private var now = 100_000L
+    private val kept = StoredAuth(base, "http://192.0.2.20:8099/", "rt-kept")
+
+    /** What Home Assistant says to a refresh of the kept sign-in, how often it was asked, and what was revoked. */
+    @Volatile private var answer = NOT_ACTIVE
+    private val asked = java.util.concurrent.atomic.AtomicInteger()
+    private val revoked = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** [block] on a panel that shows "Not allowed", on a clock of its own ([later]). [web]: the page is that engine's, without Vitro. */
+    private fun denied(web: RecordingEngine? = null, block: (MainActivity) -> Unit) {
+        val realClock = clockField.get(HaAuth)
+        clockField.set(HaAuth, { now })
+        setHaHttp(object : HttpPoster {
+            override fun postForm(url: String, body: String): Pair<Int, String> = when {
+                url.endsWith("/auth/revoke") -> { revoked += body; 200 to "" }
+                "grant_type=authorization_code" in body -> 200 to """{"access_token":"tok-new","refresh_token":"rt-new","expires_in":1800}"""
+                "refresh_token=rt-new" in body -> 200 to """{"access_token":"tok-new","expires_in":1800}"""
+                else -> { asked.incrementAndGet(); answer }
+            }
+            override fun get(url: String, maxBytes: Int) = -1 to ""
+        })
+        server.acceptedTokens = setOf("tok-kept", "tok-new")
+        if (web != null) {
+            prefs.vitroEnabled = false
+            MainActivitySignInApp.engineProvider = { web }
+        }
+        prefs.auth = kept
+        HaAuth.signInStored("test")
+        try {
+            val activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { controller = it }.get()
+            if (web != null) HaAuth.accessToken(force = true) {}
+            awaitMain("Not allowed") { notAllowed(activity) && visibleTexts(activity).any { it.text.toString() == SWITCH } }
+            assertEquals(1, asked.get())
+            later(2_500)
+            block(activity)
+        } finally {
+            app.glassworks.pinLock(app).clear()
+            val done = CountDownLatch(1)
+            HaAuth.signOut("test") { done.countDown() }
+            done.await(5, TimeUnit.SECONDS)
+            clockField.set(HaAuth, realClock)
+        }
+    }
+
+    /** [ms] go by, and whatever the token thread was asked meanwhile is answered. */
+    private fun later(ms: Long) {
+        now += ms
+        idleFor(ms)
+        tokensAnswered()
+    }
+
+    private fun tokensAnswered() {
+        val thread = HaAuth::class.java.getDeclaredField("exec").apply { isAccessible = true }.get(HaAuth) as java.util.concurrent.ExecutorService
+        thread.submit {}.get(5, TimeUnit.SECONDS)
+        idle()
+    }
+
+    private fun notAllowed(activity: MainActivity) = visibleTexts(activity).any { it.text.startsWith("Not allowed") }
+    private fun tap(activity: MainActivity, words: String) { visibleTexts(activity).first { it.text.toString() == words }.performClick(); idle() }
+    private fun atLogin() = fallback.pages.lastOrNull()?.loads?.lastOrNull()?.startsWith("$base/auth/authorize?") == true
+
+    /** "Use another account", as far as Home Assistant's login page. */
+    private fun switching(activity: MainActivity) {
+        tap(activity, SWITCH)
+        assertTrue("the login page: ${fallback.pages.lastOrNull()?.loads}", atLogin())
+        later(1_500)
+        assertFalse("nothing over it", notAllowed(activity))
+    }
+
+    private fun back(activity: MainActivity, why: String) {
+        later(2_000)
+        assertTrue("$why: Not allowed again", notAllowed(activity))
+        assertTrue("both ways on", visibleTexts(activity).any { it.text.toString() == SWITCH })
+        assertEquals("the kept sign-in is as it was", kept, prefs.auth)
+    }
+
+    /** Someone signs in on Home Assistant's login page, which sends the page back with a code. */
+    private fun signsIn() {
+        val login = android.net.Uri.parse(fallback.pages.last().loads.last())
+        assertEquals("about:blank", fallback.opens.last().host.redirect("${login.getQueryParameter("redirect_uri")}?code=made-up&state=${login.getQueryParameter("state")}"))
+    }
+
+    @Test fun deniedAsksEveryHalfMinuteWhileHomeAssistantDoesntAnswer() = denied {
+        answer = NO_ANSWER
+        later(5 * 60_000L)
+        val before = asked.get()
+        repeat(60) { later(10_000) }
+        assertTrue("asked ${asked.get() - before} times in 10 minutes", asked.get() - before in 15..21)
+        // None of them was one of the three tries: those still come, half an hour and two hours apart.
+        answer = NOT_ACTIVE
+        later(30_000)
+        val denied = asked.get()
+        for (next in listOf(30 * 60_000L, 2 * 60 * 60_000L)) later(next)
+        assertEquals("the second and the third try", denied + 2, asked.get())
+        repeat(12) { later(60 * 60_000L) }
+        assertEquals("and no more", denied + 2, asked.get())
+    }
+
+    @Test fun deniedTapsLeaveTheAutomaticTries() = denied { activity ->
+        repeat(3) {
+            tap(activity, "Try again")
+            later(1_000)
+        }
+        assertEquals("one request a tap", 4, asked.get())
+        for (next in listOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)) later(next)
+        assertEquals("and all three tries", 7, asked.get())
+    }
+
+    @Test fun deniedLetsTheScreenSleep() = denied {
+        val stays = dev.glassworks.screen.ScreenPolicy::class.java.getDeclaredField("stays").apply { isAccessible = true }.get(app.glassworks.screen) as Set<*>
+        assertFalse("on without a presence sensor: $stays", "not ready" in stays)
+    }
+
+    @Test fun deniedSwitchLeftAloneEndsAfterThreeMinutes() = denied { activity ->
+        switching(activity)
+        later(2 * 60_000L)
+        val touch = android.view.MotionEvent.obtain(0, 0, android.view.MotionEvent.ACTION_DOWN, 10f, 10f, 0)
+        activity.dispatchTouchEvent(touch)
+        touch.recycle()
+        later(2 * 60_000L)
+        assertFalse("touched two minutes ago", notAllowed(activity))
+        fallback.opens.last().host.onTyped() // the keyboard on the screen: no touch and no key reaches the activity
+        later(2 * 60_000L)
+        assertFalse("typed two minutes ago", notAllowed(activity))
+        later(61_000)
+        back(activity, "three minutes")
+    }
+
+    @Test fun deniedSwitchGoesOnBehindAnotherApp() = denied { activity ->
+        switching(activity)
+        controller!!.pause().stop()
+        later(60_000)
+        controller!!.restart().resume()
+        later(1_000)
+        assertFalse("back from a password manager", notAllowed(activity))
+        assertTrue(atLogin())
+        // Left there for good, it ends, and nobody is asked while nobody looks.
+        controller!!.pause().stop()
+        val before = asked.get()
+        repeat(60) { later(60_000) }
+        assertEquals("no tries in the background", before, asked.get())
+        controller!!.restart().resume()
+        back(activity, "an hour later")
+    }
+
+    @Test fun deniedSwitchEndsAsTheScreenGoesOff() = denied { activity ->
+        switching(activity)
+        app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+        back(activity, "screen off")
+    }
+
+    @Test fun deniedSwitchEndsWithTheHomeKey() = denied { activity ->
+        switching(activity)
+        controller!!.newIntent(android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME))
+        back(activity, "Home key")
+    }
+
+    @Test fun deniedSwitchEndsWhenTheAccountIsAllowedAgain() = denied { activity ->
+        switching(activity)
+        answer = ALLOWED
+        assertTrue(HaAuth.retryNow())
+        HaAuth.accessToken(force = true) {}
+        val vitro = vitroViewOf(pageOf(activity))
+        awaitMain("the dashboard") { HaAuth.accessDenied == null && vitro.dashboard != null && vitro.contentHost.childCount > 0 }
+        assertEquals(kept, prefs.auth)
+    }
+
+    @Test fun deniedSwitchAsksForThePin() = denied { activity ->
+        // The fixture's address isn't one on this network, which the panel itself wants before it takes a PIN.
+        assertNull(dev.glassworks.settings.PinLock(app.getSharedPreferences("kiosk", Context.MODE_PRIVATE), home = { prefs.haBase }).set("1234"))
+        fun keypad() = (MainActivity::class.java.getDeclaredField("settingsOverlay").apply { isAccessible = true }.get(activity) as dev.glassworks.settings.KioskSettingsOverlay?)
+        fun enter() = listOf(android.view.KeyEvent.KEYCODE_1, android.view.KeyEvent.KEYCODE_2, android.view.KeyEvent.KEYCODE_3, android.view.KeyEvent.KEYCODE_4, android.view.KeyEvent.KEYCODE_ENTER)
+            .forEach { keypad()!!.onKeyDown(it, android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, it)) }
+        tap(activity, SWITCH)
+        assertTrue("the keypad", keypad()?.isShowing == true)
+        assertFalse("no login page before the PIN", atLogin())
+        @Suppress("DEPRECATION") activity.onBackPressed()
+        later(500)
+        assertFalse(keypad()!!.isShowing)
+        assertFalse("nor after Back", atLogin())
+        tap(activity, SWITCH)
+        enter()
+        awaitMain("the login page, and no menu") { atLogin() && !keypad()!!.isShowing }
+    }
+
+    @Test fun deniedNewSignInReplacesTheKeptOneAndLoadsOnce() = denied { activity ->
+        switching(activity)
+        val connections = server.connectUrls.size
+        signsIn()
+        val vitro = vitroViewOf(pageOf(activity))
+        awaitMain("the new account's dashboard") { prefs.auth?.refreshToken == "rt-new" && vitro.dashboard != null && vitro.contentHost.childCount > 0 }
+        later(2_000)
+        assertEquals("one load", connections + 1, server.connectUrls.size)
+        assertEquals("the replaced sign-in is revoked, and only that: $revoked", listOf(true), revoked.map { "rt-kept" in it })
+        assertFalse(notAllowed(activity))
+    }
+
+    @Test fun deniedNoLoginPageUnderneathWhenItEndedMeanwhile() = denied { activity ->
+        switching(activity)
+        app.sendBroadcast(android.content.Intent(android.content.Intent.ACTION_SCREEN_OFF))
+        later(1_000)
+        val before = fallback.pages.sumOf { it.loads.size }
+        val around = MainActivity::class.java.getDeclaredField("pageAround").apply { isAccessible = true }.get(activity)
+        around.javaClass.getMethod("signInFailed", String::class.java).apply { isAccessible = true }.invoke(around, "$base/auth/authorize?late")
+        assertEquals("the sign-in that failed too late", before, fallback.pages.sumOf { it.loads.size })
+        back(activity, "still")
+    }
+
+    @Test fun refusedClientIdIsNotAllowedToo() {
+        answer = 400 to """{"error":"invalid_request","error_description":"Invalid client id"}"""
+        denied { activity ->
+            assertTrue(visibleTexts(activity).any { "Invalid client id" in it.text })
+            assertEquals(kept, prefs.auth)
+            for (next in listOf(5 * 60_000L, 30 * 60_000L, 2 * 60 * 60_000L)) later(next)
+            assertEquals("the same three tries", 4, asked.get())
+        }
+    }
+
+    @Test fun deniedHomeAssistantMovedAndItsLoginPageShows() {
+        val web = RecordingEngine(paints = false)
+        denied(web) { activity ->
+            val moved = "http://192.0.2.99:8123"
+            prefs.setHaUrl(moved, "manual")
+            prefs.urlSetting = "$moved/lovelace/0"
+            assertTrue(HaAuth.movedAway)
+            MainActivity::class.java.getDeclaredMethod("onUsePanelLogin").apply { isAccessible = true }.invoke(activity) // "Sign in on this panel"
+            idle()
+            val page = web.pages.last()
+            assertTrue("its login page: ${page.loads}", page.loads.last().startsWith("$moved/auth/authorize?"))
+            val port = object : dev.glassworks.engine.PagePort {
+                override val url = page.loads.last()
+                override val topLevel = true
+                override fun post(message: org.json.JSONObject) = Unit
+            }
+            web.opens.last().host.onConnect(port)
+            web.opens.last().host.onPortMessage(port, org.json.JSONObject().put("type", "ready").put("signInPage", true))
+            later(2_000)
+            assertFalse("nothing over it", loadingOverlayOf(activity).isShowing)
+        }
+    }
+
+    private companion object {
+        const val SWITCH = "Use another account"
+        val NOT_ACTIVE = 403 to """{"error":"access_denied","error_description":"User is not active"}"""
+        val ALLOWED = 200 to """{"access_token":"tok-kept","expires_in":1800}"""
+        val NO_ANSWER = -1 to ""
+    }
 }

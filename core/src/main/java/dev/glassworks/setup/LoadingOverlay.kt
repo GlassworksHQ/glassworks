@@ -165,35 +165,34 @@ class LoadingOverlay(
         val lineLeft = (w - line.measuredWidth) / 2
         line.layout(lineLeft, lineTop, lineLeft + line.measuredWidth, lineTop + line.measuredHeight)
         // Offline's action button(s): between the wordmark and the line.
-        val wordBottom = wordTop + word.measuredHeight
-        val gap = (12f * scale).toInt().coerceAtLeast(8)
+        if (action.visibility != View.VISIBLE) return
         val side = (24f * scale).toInt().coerceAtLeast(16)
-        val maxButtonW = (w - 2 * side).coerceAtLeast(0)
-        action.measure(MeasureSpec.makeMeasureSpec(maxButtonW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-        if (secondaryAction.visibility == View.VISIBLE) {
-            secondaryAction.measure(MeasureSpec.makeMeasureSpec(maxButtonW, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
-            val bothW = action.measuredWidth + gap + secondaryAction.measuredWidth
-            if (bothW <= maxButtonW) {
-                val rowH = maxOf(action.measuredHeight, secondaryAction.measuredHeight)
-                val ay = ((wordBottom + lineTop) / 2f - rowH / 2f).toInt()
-                val x0 = (w - bothW) / 2
-                action.layout(x0, ay + (rowH - action.measuredHeight) / 2, x0 + action.measuredWidth, ay + (rowH + action.measuredHeight) / 2)
-                val x1 = x0 + action.measuredWidth + gap
-                secondaryAction.layout(x1, ay + (rowH - secondaryAction.measuredHeight) / 2, x1 + secondaryAction.measuredWidth, ay + (rowH + secondaryAction.measuredHeight) / 2)
-            } else {
-                val totalH = action.measuredHeight + gap + secondaryAction.measuredHeight
-                val y0 = ((wordBottom + lineTop) / 2f - totalH / 2f).toInt()
-                val ax = (w - action.measuredWidth) / 2
-                val sx = (w - secondaryAction.measuredWidth) / 2
-                action.layout(ax, y0, ax + action.measuredWidth, y0 + action.measuredHeight)
-                val y1 = y0 + action.measuredHeight + gap
-                secondaryAction.layout(sx, y1, sx + secondaryAction.measuredWidth, y1 + secondaryAction.measuredHeight)
-            }
-        } else {
-            val ay = ((wordBottom + lineTop) / 2f - action.measuredHeight / 2f).toInt()
-            val ax = (w - action.measuredWidth) / 2
-            action.layout(ax, ay, ax + action.measuredWidth, ay + action.measuredHeight)
+        val gap = (12f * scale).toInt().coerceAtLeast(8)
+        val room = (w - 2 * side).coerceAtLeast(0)
+        val buttons = listOf(action, secondaryAction).filter { it.visibility == View.VISIBLE }
+        for (v in buttons) v.measure(MeasureSpec.makeMeasureSpec(room, MeasureSpec.AT_MOST), MeasureSpec.makeMeasureSpec(h, MeasureSpec.AT_MOST))
+        val beside = buttons.sumOf { it.measuredWidth } + gap * (buttons.size - 1) <= room
+        val tall = if (beside) buttons.maxOf { it.measuredHeight } else buttons.sumOf { it.measuredHeight } + gap * (buttons.size - 1)
+        // Two on top of each other don't fit under the mark on a small square panel: it makes room for them.
+        if (buttons.size > 1) makeRoom(lineTop - tall - 2 * gap, gap, (GAP_CSS * scale).toInt())
+        var y = ((word.bottom + lineTop) / 2f - tall / 2f).toInt()
+        var x = (w - buttons.sumOf { it.measuredWidth } - gap * (buttons.size - 1)) / 2
+        for (v in buttons) {
+            val left = if (beside) x else (w - v.measuredWidth) / 2
+            val top = if (beside) y + (tall - v.measuredHeight) / 2 else y
+            v.layout(left, top, left + v.measuredWidth, top + v.measuredHeight)
+            if (beside) x += v.measuredWidth + gap else y += v.measuredHeight + gap
         }
+    }
+
+    /** Moves the wordmark up to end at [bottom] if it's lower, with the stack over it, smaller if it must be, from [top] down. */
+    private fun makeRoom(bottom: Int, top: Int, between: Int) {
+        if (word.bottom <= bottom) return
+        word.offsetTopAndBottom(maxOf(bottom - word.bottom, top - word.top))
+        val under = word.top - between
+        val size = minOf(stack.measuredHeight, under - top).coerceAtLeast(0)
+        val left = (width - size) / 2
+        stack.layout(left, under - size, left + size, under)
     }
 
     private fun measureExact(v: View, w: Int, h: Int) =
@@ -294,6 +293,7 @@ class LoadingOverlay(
         val lines = if (s is State.Offline) (if (s.secondaryAction != null) 3 else 2) else if (s is State.Unreachable && s.other) 4 else 1
         line.setSingleLine(lines == 1)
         if (lines > 1) line.maxLines = lines
+        line.ellipsize = if (scaleFloor > 0f || lines == 3) TextUtils.TruncateAt.END else null // Home Assistant's own words can be cut
         line.text = lineOf(s)
         when (s) {
             is State.Connecting -> { stack.looks = listOf(Look.LIT, Look.OUTLINE, Look.OUTLINE); stack.rising = true }
