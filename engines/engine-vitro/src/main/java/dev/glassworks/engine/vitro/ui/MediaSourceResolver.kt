@@ -207,7 +207,7 @@ internal object MediaSourceResolver {
             if (fullColor) append("#argb8888")
         }
         fun cacheKey(loaded: Bitmap? = null) =
-            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded)
+            plainKey + VitroImageCache.sizeKey(plainKey, maxDim, loaded) + VitroImageCache.boxKey(plainKey, box, loaded, fullColor = fullColor)
         val shape = if (box != null && cacheable) ShapeFirst(ctx, plainKey, plainKey, name = mediaId) else null
         if (shape?.waits(again = { loadCached(ctx, mediaId, maxDim, fullColor, box = box, done = done) }, none = done) == true) return
         val load = ImageLoads.start("image", mediaId)

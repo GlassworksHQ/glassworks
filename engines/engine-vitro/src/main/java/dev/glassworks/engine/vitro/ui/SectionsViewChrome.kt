@@ -97,8 +97,14 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     }
     val contentPinsFrom = pins?.size ?: 0
     var frame: SectionsViewLayout? = null
-    val content = buildSectionsLayout(view, ctx, widthDp, sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
-        onColumns = { total -> frame?.columnCount = total }, extraSteps = sideSteps)
+    var reflowGrid: ((nextMaxColumns: Int, nextColGapPx: Float) -> Boolean)? = null
+    val content = buildSectionsLayout(
+        view, ctx, widthDp,
+        sidebarShown = { sidebar != null && sidebar.visibility != View.GONE },
+        onColumns = { total -> frame?.columnCount = total },
+        extraSteps = sideSteps,
+        onReflowReady = { reflowGrid = it },
+    )
     val footer = buildViewFooter(view, ctx)
     // HA's Energy panel sets the maximum to 100% of the space available at each measure.
     val maxPx = if (drawnDashboard() == dev.glassworks.engine.vitro.model.EnergyPanel.PANEL) null
@@ -124,22 +130,7 @@ internal fun VitroView.buildSectionsView(view: ViewConfig, ctx: VitroCardContext
     content.onChildVisibilityChanged?.invoke(true)
     // The sidebar shown or hidden: the sections take its column or give it back, and its tab shows or goes.
     sidebar?.onShownChanged = { content.onChildVisibilityChanged?.invoke(true); built.sidebarShownChanged() }
-    // HA's `_maxColumns` follows the view's width (a rotation, a split screen, a dock), and its grid, its sidebar's place
-    // and its `view_columns` conditions with it. The view fills the window after the dock. When a layout
-    // finds that the space now fits a different column count than this tree was built for, the view is
-    // built again (#1646): rare, and it keeps all of them, and every other reader of the count, agreeing. The build and
-    // this check read the same width, so a rebuild settles at once. Asked once per tree, posted; a layout pass at the
-    // same count does nothing.
-    var asked = false
-    built.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-        if (asked) return@addOnLayoutChangeListener
-        val w = sectionsWidthDp()
-        val viewportNow = this@buildSectionsView.viewport.widthDp
-        val headerChanged = view.header.layout == "responsive" && (viewport >= 768) != (viewportNow >= 768)
-        if (w <= 0 || (!headerChanged && sectionsMaxColumns(view, ctx, w) == maxColumns)) return@addOnLayoutChangeListener
-        asked = true
-        post { if (built.isAttachedToWindow) rebuildForColumns(view.index) }
-    }
+    attachSectionsReflow(built, view, ctx, viewport, maxColumns, colGap * dp, reflowGrid)
     return built
 }
 
@@ -197,34 +188,8 @@ private fun VitroView.buildSidebarTabs(view: ViewConfig, ctx: VitroCardContext, 
     return tabs
 }
 
-/**
- * The sections view [index] laid out at a width with another column count ([buildSectionsView]): built again, the one
- * on screen now, one kept aside (the cache) when it's shown next.
- */
-internal fun VitroView.rebuildForColumns(index: Int) {
-    if (index != currentViewIndex || webViewIndex != null) {
-        viewCache.staleViews += index
-        return
-    }
-    // HA re-lays its sections out in place, so the page stays about where it was: the new tree keeps the same share of
-    // its scroll range, applied once it has laid out with a range to scroll.
-    fun range(s: android.widget.ScrollView) = (s.getChildAt(0)?.height ?: 0) - s.height
-    val share = currentScroll()?.let { s -> range(s).takeIf { it > 0 }?.let { s.scrollY.toFloat() / it } } ?: 0f
-    renderView(index, forceRebuild = true, pushHistory = false, inPlace = true)
-    if (share <= 0f) return
-    val scroll = currentScroll() ?: return
-    scroll.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-        override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-            val now = range(scroll)
-            if (now <= 0) return
-            scroll.removeOnLayoutChangeListener(this)
-            scroll.scrollTo(0, Math.round(share * now))
-        }
-    })
-}
-
 // Subtract physical pixels before rounding once, both at construction and on resize.
-private fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
+internal fun VitroView.sectionsWidthDp() = viewport.css(viewport.widthPx - sidebar.inset).toInt()
 
 /** `hui-sections-view.ts` `_maxColumns`: as many columns of `--column-min-width` as fit [widthDp], at most `max_columns`. */
 internal fun VitroView.sectionsMaxColumns(view: ViewConfig, ctx: VitroCardContext, widthDp: Int): Int {
@@ -457,7 +422,7 @@ internal class SidebarColumn(context: Context, rowGapPx: Int) : LinearLayout(con
  */
 internal class SectionsViewLayout(
     context: Context,
-    private val colGap: Float,
+    colGap: Float,
     private val rowGap: Int,
     private val columnMaxPx: Float?,
     val content: View,
@@ -549,8 +514,23 @@ internal class SectionsViewLayout(
             }
         }
 
+    /** Horizontal gap between columns, px; updated in place when crossing the narrow (600 dp) breakpoint. */
+    internal var colGap: Float = colGap
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
+
     /** `_maxColumns <= 1`: the sidebar goes under the sections. */
     var singleColumn = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
 
     init {
         // HA's `.wrapper` and `.container` clip nothing: a card spilling past its section paints over the view's

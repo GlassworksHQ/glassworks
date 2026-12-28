@@ -95,7 +95,7 @@ class EntityRowControlsTest {
         return true
     }
     private fun texts(v: View) = all(v).filterIsInstance<TextView>().filter { it !is EditText && shown(it, v) && it.text.isNotEmpty() }.map { it.text.toString() }
-    private fun button(v: View, label: String) = all(v).filterIsInstance<TextView>().first { it.text == label && shown(it, v) }
+    private fun button(v: View, label: String) = all(v).filterIsInstance<TextView>().first { it.text.toString() == label && shown(it, v) }
     private fun put(id: String, state: String, vararg attrs: Pair<String, Any?>) =
         store.putLocal(EntityState(id, state, mapOf(*attrs), lastChanged = (NOW - 5 * 60_000) / 1000.0))
     private fun entities(vararg rows: String) =

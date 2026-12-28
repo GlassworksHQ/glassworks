@@ -147,7 +147,7 @@ internal class EnergyChart(
     }
 
     /** The chart where it's laid out: its grid and what's at each place, CSS px. */
-    inner class Layout(val widthCss: Float, val heightCss: Float) {
+    inner class Layout(val widthCss: Float, val heightCss: Float, val density: Float = 0f) {
         val chart: EnergyChart get() = this@EnergyChart
         private val minutes = floor((axis.max - axis.min) / 60_000.0)
         private val ticks = TimeAxis.timeTicks(
@@ -160,10 +160,10 @@ internal class EnergyChart(
         private fun raw(ms: Long) = EDGE + share(ms) * (widthCss - 2 * EDGE)
 
         val grid: RectF = run {
-            var left = EDGE + (labels.maxOfOrNull { ChartView.width(it) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
+            var left = EDGE + (labels.maxOfOrNull { ChartView.width(it, density = density) + ChartText.LABEL_PAD_X + LABEL_GAP } ?: 0f)
             var right = EDGE
             // A time label past the grid as configured takes the grid in by its overflow over its share of the axis.
-            for (l in timeLabelLayout(ticks, ::raw, labelMinutes)) {
+            for (l in timeLabelLayout(ticks, ::raw, labelMinutes, density = density)) {
                 val p = share(l.tick.value)
                 val over = EDGE - l.left
                 val past = l.right - (widthCss - EDGE)
@@ -180,7 +180,7 @@ internal class EnergyChart(
         /** A place's width, and its bars ([columns]). */
         val bars = columns((band / span).toFloat() * grid.width())
 
-        val timeLabels = timeLabelLayout(ticks, { x(it).toDouble() }, labelMinutes, ::raw)
+        val timeLabels = timeLabelLayout(ticks, { x(it).toDouble() }, labelMinutes, ::raw, density = density)
 
         /** [pan]: fingers move it, and its series are drawn apart, on past the plot as far as their own window goes. */
         fun scene(ctx: VitroCardContext, pan: ChartPan? = null): ChartScene {

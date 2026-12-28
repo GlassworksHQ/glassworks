@@ -19,7 +19,7 @@
   "sendspin.sender": "the device that's playing",
   "sendspin.sendspinDetail": "Music Assistant plays to the panel, in sync with its other speakers",
   "sendspin.show": "Show what's playing",
-  "sendspin.showDetail": "A soft glow along the bottom edge while music plays. Pull it up to see the track",
+  "sendspin.showDetail": "Show each track briefly at the bottom. On a touchscreen, tap it or the handle for controls.",
   "sendspin.silent": "Not playing",
   "sendspin.starting": "Starting",
   "sendspin.stopped": "Stopped: {it}",

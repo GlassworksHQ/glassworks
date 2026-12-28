@@ -344,7 +344,7 @@ class EntityRowViewTest {
         val picture = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.MAGENTA) }
         // As a 40 CSS px picture is kept: in full color, for its size.
         val side = Math.round(40 * activity.resources.displayMetrics.density)
-        val key = "$url#argb8888" + VitroImageCache.boxKey(url, PictureBox(side, side, fills = true, most = 720, small = true))
+        val key = VitroImageCache.accessKey(url, false) + "#argb8888" + VitroImageCache.boxKey(url, PictureBox(side, side, fills = true, most = 720, small = true))
         VitroImageCache.putBitmap(key, picture, VitroImageCache.generation)
         return url
     }

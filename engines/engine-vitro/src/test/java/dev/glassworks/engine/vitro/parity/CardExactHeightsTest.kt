@@ -11,6 +11,7 @@ import android.view.View.MeasureSpec
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.TextView
 import dev.glassworks.engine.vitro.ui.ExactHeight
 import dev.glassworks.engine.vitro.ui.HaGridLayout
 import org.json.JSONObject
@@ -271,12 +272,18 @@ class CardExactHeightsTest {
         assertEquals(102.8 * 1.5 - 1, exact(vertical), 0.01)
     }
 
-    @Test fun aLightsNameLineFollowsTheThemesTextSize() {
+    @Test fun aLightsBrightnessAndNameKeepTheirRootEmSizeAcrossThemes() {
         entity("light.a", "on", "friendly_name" to "Lamp", "brightness" to 128, "supported_color_modes" to listOf("brightness"))
         val activity = screen()
-        for (scale in listOf(1f, 1.25f, 1.5f)) {
+        // hui-light-card sets both sizes to 1.2rem. The root stays 14px when --ha-font-size-m changes.
+        val line = 1.2f * 14 * 1.6f * activity.resources.displayMetrics.density
+        for (scale in listOf(1f, 1.25f, 1.5f, 20f / 14, 0.8f)) {
             val card = dev.glassworks.engine.vitro.cards.LightCardView(context(activity, scale), config("""{"type":"light","entity":"light.a"}""")).at(activity, 486)
             assertEquals("at $scale", card.measuredHeight.toDouble(), exact(card), 0.99)
+            val name = ParityViews.all(card).filterIsInstance<TextView>().single { it.text.toString() == "Lamp" }
+            val brightness = (name.parent as ViewGroup).getChildAt(0)
+            assertEquals("name starts at $scale", Math.round(line), name.top - brightness.top)
+            assertEquals("name ends at $scale", Math.round(2 * line), name.bottom - brightness.top)
         }
     }
 

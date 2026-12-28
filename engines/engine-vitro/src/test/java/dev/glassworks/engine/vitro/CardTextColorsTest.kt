@@ -1069,4 +1069,166 @@ class CardTextColorsTest {
         answer("btn_mask", "")
         assertEquals("withdrawal restores theme brand", 0xff226633.toInt(), maskedSurface.activeCardMod.backgroundColor)
     }
+
+    @Test fun buttonCardFollowsLiveCardModVariablesMaskingAndLateBuilds() {
+        view.setThemes(ThemeCatalog.parse(JSONObject("""{"themes":{"Page":{"brand":"#226633","modes":{"light":{},"dark":{}}}}}""")))
+        view.setUserTheme("Page", true)
+        val themed = ctx.withTheme(view.headerTheme())
+
+        val root = view.buildCard(LovelaceParser.parseCard(JSONObject("""{"type":"vertical-stack",
+            "card_mod":{"style":":host { {{ shade }} }"},
+            "cards":[
+                {"type":"custom:button-card","entity":"light.desk","name":"Lamp",
+                 "styles":{"card":[{"background":"var(--brand, #445566)"}],"icon":[{"color":"var(--brand, #112233)"}]}},
+                {"type":"custom:stack-in-card","cards":[
+                    {"type":"custom:button-card","entity":"light.desk","name":"Nested",
+                     "styles":{"card":[{"background":"var(--brand, #445566)"}]}}]},
+                {"type":"custom:auto-entities","card":{"type":"vertical-stack"},"card_param":"cards",
+                 "filter":{"include":[{"domain":"switch","state":"off","options":{
+                     "type":"custom:button-card","name":"Late",
+                     "styles":{"card":[{"background":"var(--brand, #445566)"}]}}}]}}]}""")), themed, false)
+        activity.setContentView(root)
+        val buttons = root.all<CustomButtonCardView>()
+        assertEquals(2, buttons.size)
+        val mainBtn = buttons[0]
+        val mainSurface = mainBtn.all<CardSurface>().single()
+        val mainIcon = mainBtn.all<MdiIconView>().single()
+        val nestedSurface = buttons[1].all<CardSurface>().single()
+        assertEquals("before answer uses theme brand", 0xff226633.toInt(), mainSurface.activeCardMod.backgroundColor)
+        assertEquals("icon before answer uses theme brand", 0xff226633.toInt(), mainIcon.tintColor)
+        assertEquals("name before answer uses theme text", themed.theme.primaryTextColor, mainBtn.text("Lamp"))
+
+        answer("shade", ":host { --brand: cyan; --primary-text-color: lime; --ha-card-border-radius: 5px; }")
+        assertEquals("background follows live stack var", Color.CYAN, mainSurface.activeCardMod.backgroundColor)
+        assertEquals("icon follows live stack var", Color.CYAN, mainIcon.tintColor)
+        assertEquals("name follows live primary-text-color", Color.GREEN, mainBtn.text("Lamp"))
+        assertEquals("surface radius follows live stack var", 5f, mainSurface.cardTheme.cardBorderRadiusDp)
+        assertEquals("nested stack-in-card button follows live stack var", Color.CYAN, nestedSurface.activeCardMod.backgroundColor)
+
+        // A button-card created after the stack already answered starts with the live values.
+        store.putLocal(EntityState("switch.late_btn", "off", mapOf("friendly_name" to "Late")))
+        shadowOf(Looper.getMainLooper()).idle()
+        val lateBtn = root.all<CustomButtonCardView>().first { it.all<TextView>().any { tv -> tv.text.toString() == "Late" } }
+        val lateSurface = lateBtn.all<CardSurface>().single()
+        assertEquals("late button starts with live background", Color.CYAN, lateSurface.activeCardMod.backgroundColor)
+        assertEquals("late button starts with live text color", Color.GREEN, lateBtn.text("Late"))
+        assertEquals("late button starts with live radius", 5f, lateSurface.cardTheme.cardBorderRadiusDp)
+
+        // Invalid variable masks the theme's brand with initial -> uses var() fallback, not theme #226633.
+        answer("shade", ":host { --brand: var(--missing); }")
+        assertEquals("masked brand uses fallback", 0xff445566.toInt(), mainSurface.activeCardMod.backgroundColor)
+        assertEquals("masked icon uses fallback", 0xff112233.toInt(), mainIcon.tintColor)
+        assertEquals("withdrawn radius restored", 12f, mainSurface.cardTheme.cardBorderRadiusDp)
+
+        // Withdrawal restores the theme's brand and text color.
+        answer("shade", "")
+        assertEquals("withdrawn background restores theme", 0xff226633.toInt(), mainSurface.activeCardMod.backgroundColor)
+        assertEquals("withdrawn late button restores theme", 0xff226633.toInt(), lateSurface.activeCardMod.backgroundColor)
+        assertEquals("withdrawn text restores theme", themed.theme.primaryTextColor, mainBtn.text("Lamp"))
+
+        // Button-card's own card_mod template updates its styles.card vars and withdraws cleanly.
+        val own = card("""{"type":"custom:button-card","entity":"light.desk","name":"Own",
+            "styles":{"card":[{"background":"var(--brand, #445566)"}]},
+            "card_mod":{"style":"ha-card { {% if own_brand %} --brand: magenta; {% endif %} }"}}""")
+        val ownSurface = own.all<CardSurface>().single()
+        assertEquals("own template before answer", 0xff445566.toInt(), ownSurface.activeCardMod.backgroundColor)
+        answer("own_brand", "ha-card { --brand: magenta; }")
+        assertEquals("own template after answer", Color.MAGENTA, ownSurface.activeCardMod.backgroundColor)
+        answer("own_brand", "")
+        assertEquals("own template after withdrawal", 0xff445566.toInt(), ownSurface.activeCardMod.backgroundColor)
+    }
+
+    @Test fun buttonCardStateFlipsDoNotPileUpStylesAndKeepBackgroundPictureAcrossLiveRefreshes() {
+        val px = Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
+        val pngBytes = java.io.ByteArrayOutputStream().also { px.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        val dataUrl = "data:image/png;base64," + android.util.Base64.encodeToString(pngBytes, android.util.Base64.NO_WRAP)
+
+        val root = card("""{"type":"vertical-stack","card_mod":{"style":":host { {{ stack_state }} }"},"cards":[
+            {"type":"custom:button-card","entity":"switch.a","name":"Toggle",
+             "card_mod":{"style":"ha-card { box-shadow: 0 2px 4px black; }"},
+             "state":[
+                {"value":"on","styles":{"card":[{"background":"var(--brand, #445566)"},{"border":"3px solid lime"}]}},
+                {"value":"off","styles":{"card":[{"background":"var(--brand, #223344)"}]}}]},
+            {"type":"custom:button-card","entity":"light.desk","name":"Photo",
+             "styles":{"card":[{"background-image":"url('$dataUrl')"},{"background-size":"cover"}]},
+             "card_mod":{"style":"ha-card { {% if pic_mod %} border-color: red; {% endif %} }"}}]}""")
+        activity.setContentView(root)
+        val (toggleBtn, picBtn) = root.all<CustomButtonCardView>()
+        val toggleSurface = toggleBtn.all<CardSurface>().single()
+        val picSurface = picBtn.all<CardSurface>().single()
+
+        // Measure/layout photo button so ButtonCardPicture.Behind loads and wraps its background.
+        root.measure(View.MeasureSpec.makeMeasureSpec(300, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST))
+        root.layout(0, 0, 300, root.measuredHeight)
+        fun hasPictureDrawable(d: android.graphics.drawable.Drawable?): Boolean = when (d) {
+            is dev.glassworks.engine.vitro.ui.CardPictureDrawable -> true
+            is android.graphics.drawable.LayerDrawable -> (0 until d.numberOfLayers).any { d.getDrawable(it) is dev.glassworks.engine.vitro.ui.CardPictureDrawable }
+            else -> false
+        }
+        val deadline = System.nanoTime() + 10_000_000_000L
+        do {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (hasPictureDrawable(picSurface.background)) break
+            Thread.sleep(5)
+        } while (System.nanoTime() < deadline)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("photo button loads CardPictureDrawable", hasPictureDrawable(picSurface.background))
+
+        // Interleave live stack answers with entity state flips: state "on" border must not leak into "off", and own card_mod box-shadow stays.
+        answer("stack_state", ":host { --brand: cyan; --ha-card-border-radius: 6px; }")
+        assertEquals("on background after live answer", Color.CYAN, toggleSurface.activeCardMod.backgroundColor)
+        assertEquals("on border present", 3f, toggleSurface.activeCardMod.borderWidthDp)
+        assertEquals("own card_mod shadow kept while on", "0 2px 4px black", toggleSurface.activeCardMod.boxShadow)
+
+        store.putLocal(EntityState("switch.a", "off", mapOf("friendly_name" to "Desk")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("off background keeps live brand", Color.CYAN, toggleSurface.activeCardMod.backgroundColor)
+        assertEquals("off state drops on border instead of piling up in cardModCss", null, toggleSurface.activeCardMod.borderWidthDp)
+        assertEquals("own card_mod shadow kept while off", "0 2px 4px black", toggleSurface.activeCardMod.boxShadow)
+
+        answer("stack_state", ":host { --brand: red; --ha-card-border-radius: 6px; }")
+        assertEquals("off background updates on next live answer", Color.RED, toggleSurface.activeCardMod.backgroundColor)
+        assertEquals("off state still has no on border after second live answer", null, toggleSurface.activeCardMod.borderWidthDp)
+        assertEquals("own card_mod shadow still kept", "0 2px 4px black", toggleSurface.activeCardMod.boxShadow)
+
+        store.putLocal(EntityState("switch.a", "on", mapOf("friendly_name" to "Desk")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("back to on restores border with new live brand", Color.RED, toggleSurface.activeCardMod.backgroundColor)
+        assertEquals("back to on restores 3px border", 3f, toggleSurface.activeCardMod.borderWidthDp)
+        assertEquals("own card_mod shadow still kept back on", "0 2px 4px black", toggleSurface.activeCardMod.boxShadow)
+
+        // Photo button keeps its background picture cleanly across live stack radius update and repeated own card_mod answer.
+        assertTrue("photo button has CardPictureDrawable after live stack answer", hasPictureDrawable(picSurface.background))
+        assertEquals("photo button took live stack radius", 6f, picSurface.cardTheme.cardBorderRadiusDp)
+        answer("pic_mod", "ha-card { border-color: red; }")
+        answer("pic_mod", "ha-card { border-color: red; }")
+        assertTrue("photo button keeps CardPictureDrawable after repeated own card_mod answer", hasPictureDrawable(picSurface.background))
+    }
+
+    @Test fun buttonCardLockIconAndRippleFollowLiveColors() {
+        val root = card("""{"type":"vertical-stack","card_mod":{"style":":host { {{ lock_ripple }} }"},"cards":[
+            {"type":"custom:button-card","entity":"light.desk","name":"Locked","lock":{"enabled":true}},
+            {"type":"custom:button-card","entity":"light.desk","name":"Filled","color_type":"card"}]}""")
+        val (lockedBtn, filledBtn) = root.all<CustomButtonCardView>()
+        val lockIcon = lockedBtn.getChildAt(1).all<MdiIconView>().single()
+        val ripple = filledBtn.all<CardSurface>().single().foreground as dev.glassworks.engine.vitro.cards.HaRipple
+
+        fun pressColor(): Int? {
+            ripple.state = intArrayOf(android.R.attr.state_pressed)
+            val c = ripple.lastColor
+            ripple.state = intArrayOf()
+            return c
+        }
+
+        assertEquals("lock icon before answer", ctx.theme.primaryTextColor, lockIcon.tintColor)
+        assertEquals("ripple before answer", dev.glassworks.engine.vitro.cards.cardRipple(ctx.theme.secondaryTextColor), pressColor())
+
+        answer("lock_ripple", ":host { --primary-text-color: cyan; --secondary-text-color: magenta; }")
+        assertEquals("lock icon follows live primary-text-color", Color.CYAN, lockIcon.tintColor)
+        assertEquals("ripple follows live secondary-text-color", dev.glassworks.engine.vitro.cards.cardRipple(Color.MAGENTA), pressColor())
+
+        answer("lock_ripple", "")
+        assertEquals("lock icon restores theme primary-text-color", ctx.theme.primaryTextColor, lockIcon.tintColor)
+        assertEquals("ripple restores theme secondary-text-color", dev.glassworks.engine.vitro.cards.cardRipple(ctx.theme.secondaryTextColor), pressColor())
+    }
 }

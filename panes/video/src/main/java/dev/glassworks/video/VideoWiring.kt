@@ -29,7 +29,6 @@ object VideoWiring {
         val ctx = host.paneContext
         val main = Handler(Looper.getMainLooper())
         val engine = ExoVideoEngine(ctx.context, "Glassworks/${ctx.build.versionName}")
-        hub.level = engine.loudness::take
         val screen = glassworks.screen
         return VideoPane(
             ctx, hub, engine,
@@ -56,7 +55,7 @@ object VideoWiring {
     /**
      * The player over the dashboard. Put it under the notifications and the voice orb: a doorbell still shows.
      * [onShown] hears whether it shows anything (main thread): the music pane's halo stays hidden meanwhile. [lights] is
-     * the shared edge layer the audio halo's light goes in.
+     * where the controls hear about timers and Assist.
      *
      * Built on demand on the first non-idle [VideoState], so a cold start with nothing playing pays none of
      * [VideoOverlay], [AudioHalo], or [Glassworks.volume].

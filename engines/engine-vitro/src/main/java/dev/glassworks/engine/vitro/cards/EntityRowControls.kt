@@ -9,6 +9,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.Spanned
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -360,33 +361,30 @@ internal object EntityRowControls {
             if (b.maxLines == 1) return
             b.maxLines = 1
             if (b.ellipsize != TextUtils.TruncateAt.END) b.ellipsize = TextUtils.TruncateAt.END
-            if (b.lineSpacingExtra != 0f || b.lineSpacingMultiplier != 1f) b.setLineSpacing(0f, 1f)
-            if (b.paddingTop != 0 || b.paddingBottom != 0) b.setPadding(b.paddingLeft, 0, b.paddingRight, 0)
+            if (b.text is Spanned) b.text = b.text.toString()
             (b.layoutParams as MarginLayoutParams).apply { width = ViewGroup.LayoutParams.WRAP_CONTENT; height = ctx.px(32f) }
         }
 
         /**
-         * Wraps [b]'s label in [width] px: lines of 14 px, centered in a box of 4 px above and below at least 32 px tall.
+         * Wraps [b]'s label in [width] px: lines of one em, centered in a box of 4 px above and below at least 32 px tall.
          * Each property is set only where it isn't already, so a button that stays wrapped asks its parents for no layout.
          */
         private fun wrap(b: TextView, width: Int) {
-            val line = (ctx.pageCssPx(PageSize.M) * ctx.dp).roundToInt()
-            // The font's own line height, as TextView's lineHeight answers with no line spacing (its extra is ours).
-            val natural = b.paint.getFontMetricsInt(null)
             if (b.maxLines != Int.MAX_VALUE) b.maxLines = Int.MAX_VALUE
             if (b.ellipsize != null) b.ellipsize = null
-            val extra = (line - natural).toFloat()
-            if (b.lineSpacingExtra != extra || b.lineSpacingMultiplier != 1f) b.setLineSpacing(extra, 1f)
-            // CSS centers the glyphs in a line box shorter than the font's own height: half the difference higher.
-            val bottom = max(0, natural - line)
-            if (b.paddingTop != 0 || b.paddingBottom != bottom) b.setPadding(b.paddingLeft, 0, b.paddingRight, bottom)
+            // Actions supply plain strings. Add one span per label, including when it changes while wrapped.
+            // Gecko's CSS px is 60 app units (60/23 device px at 420 dpi). Snap successive edges, not each step.
+            if (b.text !is Spanned) {
+                val cssPx = 60f / GeckoSnap.perPx(ctx.dp)
+                lineBox(ctx, b, ctx.pageSize(PageSize.M), cssPx / ctx.dp, gecko = true)
+            }
             val lp = b.layoutParams as MarginLayoutParams
             lp.width = width
             // The line count is read from the button's layout, which a measure answered from the cache leaves as the last
             // one made (the one-line measure above): one not made at this width is made again, in the button alone.
             if (b.layout?.width != width - b.compoundPaddingLeft - b.compoundPaddingRight) b.forceLayout()
             b.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
-            lp.height = max(ctx.px(32f), b.lineCount * line + ctx.px(8f))
+            lp.height = max(ctx.px(32f), b.layout.height + ctx.px(8f))
         }
     }
 
@@ -509,7 +507,7 @@ internal object EntityRowControls {
     }
 
     @SuppressLint("ViewConstructor")
-    private class SelectField(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context) {
+    private class SelectField(private val ctx: VitroCardContext, private val rowContentWidth: () -> Int) : ViewGroup(ctx.context), SnapsInRow {
         // Overline wraps (ha-combo-box-item `slot[name="overline"]`: 0.75rem / 1.15rem, ignores --ha-font-size-m / -scale).
         private val labelLineCss = ctx.fixedTextSize(LABEL_LINE) * ctx.theme.fontScale
         val label = text(ctx, ctx.fixedTextSize(10.5f), labelText(ctx)).apply {
@@ -565,6 +563,12 @@ internal object EntityRowControls {
             val text = max(value.paint.measureText(value.text.toString()), words)
             val content = (ctx.px(16f) + text + ctx.px(8f + 32f + 8f)).roundToInt()
             return max(given, min(row, content))
+        }
+
+        // FractionalColumn rounds both edges together. A 56 px field at 213 dpi can span 74 or 75 px
+        // depending on the preceding rows. Draw its underline at the bottom of the assigned row.
+        override fun snapIn(row: View, topAu: Int, boxAu: Int) {
+            if (top != 0 || bottom != row.height) layout(left, 0, right, row.height)
         }
 
         /** `ha-picker-field` min-height 56px (`padding-block: 0px`); grows when wrapped overline + headline exceed 56 px. */
@@ -980,10 +984,3 @@ internal object EntityRowControls {
         "none", "last-changed", "last-updated", "last-triggered", "entity-id", "brightness", "position", "tilt-position", "area",
     )
 }
-
-/**
- * An `ha-button`'s label in an entity row ([EntityRowControls]'s plain buttons): its line is centered in the row, as
- * the name's is, and the row puts its baseline where GeckoView snaps it from the row's unrounded top (`EntityRowLayout`,
- * [GeckoSnap]): a script's "Run" in a two-line row (`entities-secondary-info`) was a px high.
- */
-internal class RowButtonLabel(context: android.content.Context) : GeckoCutText(context)

@@ -27,13 +27,16 @@ import dev.glassworks.engine.vitro.theme.ThemeCatalog
 import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import org.json.JSONObject
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Entities and rows read their real HA typography tokens (`--ha-font-size-*`) while HA-fixed sizes follow only `--vitro-font-scale` (#4804). */
 @RunWith(RobolectricTestRunner::class)
@@ -109,7 +112,7 @@ class EntityRowFontTokensTest {
 
     @Test
     fun defaultThemeMatchesHaTokenDefaultsAcrossDensities() {
-        for (dpi in listOf(160, 213, 240, 320, 420, 480, 560)) {
+        for (dpi in listOf(160, 213, 240, 280, 320, 360, 420, 480, 520, 560)) {
             RuntimeEnvironment.setQualifiers("+${dpi}dpi")
             Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
                 val activity = controller.get()
@@ -141,6 +144,20 @@ class EntityRowFontTokensTest {
                 assertTextPx(all, "FixedHdr", 10f * dp)
                 val twoLine = allViews(card).filterIsInstance<TwoLineLabels>().first()
                 assertEquals("$dpi dpi TwoLineLabels height", 44.8f * dp, twoLine.exactHeight, 0.05f)
+
+                val selects = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject(
+                    """{"type":"entities","entities":["input_select.mode","input_select.mode","input_select.mode"]}""",
+                )))
+                layout(selects, 324)
+                val fields = texts(selects).filter { it.text.toString() == "Home" }.map { it.parent as View }
+                assertEquals(3, fields.size)
+                for ((index, field) in fields.withIndex()) {
+                    val row = field.parent as View
+                    assertEquals("$dpi dpi select $index top", 0, field.top)
+                    assertEquals("$dpi dpi select $index bottom", row.height, field.bottom)
+                    assertEquals("$dpi dpi select $index", 56f * dp, field.height.toFloat(), 1f)
+                }
+                if (dpi == 213) assertEquals("GeckoView at 324 CSS px", 75, fields.first().height)
 
                 val host = View(activity)
                 assertEquals("$dpi dpi ThumbLabel", 12f * dp, tipTextSize(ThumbLabel(ctx, host)), 0.05f)
@@ -247,6 +264,61 @@ class EntityRowFontTokensTest {
         }
     }
 
+    private fun layout(card: View, width: Int) {
+        val px = (width * card.resources.displayMetrics.density).roundToInt()
+        card.measure(View.MeasureSpec.makeMeasureSpec(px, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        card.layout(0, 0, card.measuredWidth, card.measuredHeight)
+    }
+
+    @Test
+    @Config(qualifiers = "213dpi")
+    fun aSelectTracksItsLabelOnTheFirstLayoutAndOnEachRename() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            val activity = controller.get()
+            val ctx = makeCtx(activity, mapOf("ha-font-size-m" to "20px"))
+            fun rename(label: String) {
+                store.putLocal(EntityState("input_select.mode", "Home", mapOf("friendly_name" to label, "options" to listOf("Home", "Away"))))
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            }
+            rename("House\nMode")
+            val card = EntitiesCardView(ctx, LovelaceParser.parseCard(JSONObject("""{"type":"entities","entities":["input_select.mode"]}""")))
+            activity.setContentView(card)
+            fun checkHeight(css: Float) {
+                layout(card, 324)
+                val field = texts(card).first { it.text.toString() == "Home" }.parent as View
+                assertEquals(css * ctx.dp, field.height.toFloat(), 1f)
+                assertEquals((field.parent as View).height, field.height)
+            }
+            checkHeight(64.2f)
+            rename("Mode")
+            checkHeight(56f)
+            rename("House\nMode")
+            checkHeight(64.2f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "420dpi")
+    fun aWrappedActionRoundsTheWholeRunOfLines() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
+            store.putLocal(EntityState("scene.test", "unknown", emptyMap()))
+            val words = "Start ".repeat(18).trim()
+            val config = JSONObject("""{"type":"entities","entities":[{"entity":"scene.test","action_name":"$words"}]}""")
+            val card = EntitiesCardView(makeCtx(controller.get(), emptyMap()), LovelaceParser.parseCard(config))
+            layout(card, 150)
+            val action = texts(card).first { it.text.toString() == words }
+            val lines = action.layout
+            assertTrue("enough lines to see rounding drift", lines.lineCount > 10)
+            // GeckoView uses 60 app units per CSS px and 23 per device px here. The first line's phase
+            // can move an edge one px, but reusing a rounded 37 px step gains almost five px in ten lines.
+            for (i in 1..lines.lineCount) {
+                assertEquals("line $i", i * 14f * 60 / 23, lines.getLineTop(i).toFloat(), 1f)
+            }
+            assertEquals((lines.lineCount * 14f * 60 / 23).roundToInt() + 21, action.height)
+        }
+    }
+
     @Test
     fun haFontSizeScaleLeavesFixedSizesAloneWhileVitroFontScaleScalesEverything() {
         Robolectric.buildActivity(Activity::class.java).setup().use { controller ->
@@ -256,6 +328,7 @@ class EntityRowFontTokensTest {
             val ctxScale = makeCtx(activity, mapOf("ha-font-size-scale" to "1.3"))
             val dp = ctxScale.dp
             val textsScale = texts(EntitiesCardView(ctxScale, LovelaceParser.parseCard(sampleEntitiesCard)))
+            assertTextPx(textsScale, "Living Temp", 18.2f * dp)
             assertTextPx(textsScale, "House Mode", 10.5f * dp)
             assertTextPx(textsScale, "LampChip", 12.25f * dp)
             assertTextPx(textsScale, "HumHdr", 10f * dp)
