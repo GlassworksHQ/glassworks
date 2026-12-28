@@ -19,7 +19,7 @@
   "sendspin.sender": "das Wiedergabegerät",
   "sendspin.sendspinDetail": "Music Assistant spielt Musik auf dem Panel ab, synchron mit den anderen Lautsprechern",
   "sendspin.show": "Aktuelle Wiedergabe anzeigen",
-  "sendspin.showDetail": "Bei der Musikwiedergabe leuchtet der untere Rand sanft. Ziehe ihn nach oben, um den Titel zu sehen",
+  "sendspin.showDetail": "Jeder Titel erscheint kurz am unteren Rand. Auf einem Touchscreen öffnest du die Steuerung über den Titel oder den Griff.",
   "sendspin.silent": "Keine Wiedergabe",
   "sendspin.starting": "Startet",
   "sendspin.stopped": "Angehalten: {it}",
