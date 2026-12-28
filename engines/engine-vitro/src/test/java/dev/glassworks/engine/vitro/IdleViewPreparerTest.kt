@@ -642,6 +642,7 @@ class IdleViewPreparerTest {
 
         // Start off-screen preparation, pause after 1 slice while lower cards remain in ViewCache.unfinished.
         idleMs(IdleViewPreparer.IDLE_DELAY_MS + 50)
+        while (pendingSlices.isNotEmpty() && vv.viewCache[1] == null) pendingSlices.removeFirst().run()
         assertNotNull(vv.viewCache[1])
         assertTrue(1 in vv.viewCache.unfinished)
         val builtRoot = vv.viewCache[1]!!

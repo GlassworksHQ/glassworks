@@ -654,6 +654,15 @@ class VitroDumpTest {
             store.putLocal(EntityState("light.hidden_sec", "on", mapOf("friendly_name" to "Hidden Section")))
             val view = VitroView(activity.get(), store, Color.BLACK)
             view.useTestSession(accessToken = { FakeHaServer.TOKEN })
+            view.resourcesList = emptyList()
+            view.idlePreparer.memoryInfo = {
+                dev.glassworks.engine.vitro.ui.IdleViewPreparer.MemorySnapshot(
+                    availMem = 2_048L shl 20,
+                    threshold = 256L shl 20,
+                    totalMem = 4_096L shl 20,
+                    lowMemory = false,
+                )
+            }
             view.darkMode = true
             view.holdFirstBuildForStatesMs = 0
             activity.get().setContentView(view)
@@ -691,6 +700,7 @@ class VitroDumpTest {
 
             view.measure(MeasureSpec.makeMeasureSpec(1080, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(800, MeasureSpec.EXACTLY))
             view.layout(0, 0, 1080, 800)
+            view.draw(Canvas(Bitmap.createBitmap(1080, 800, Bitmap.Config.ARGB_8888)))
 
             val slots = VitroDump.slots(view)
             assertEquals("VitroDump.slots must read the 2 shown cards, not hidden prepared views", 2, slots.size)
