@@ -110,7 +110,7 @@ internal class TodoRows(private val ctx: VitroCardContext, private val modern: B
     private var parsed = HashMap<String, Pair<List<TodoTextBlock>, Float>>()
 
     /** [markdown]'s blocks, parsed once while an item has it: every change to the list builds all its rows again. */
-    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx).blocks(markdown) }
+    private fun blocks(markdown: String) = parsed.getOrPut(markdown) { earlier[markdown] ?: TodoMarkdown(ctx, secondaryCss).blocks(markdown) }
 
     private fun dueColor(item: TodoItem, overdue: Boolean): Int =
         if (overdue && !item.completed) ctx.theme.color("warning-color") else ctx.theme.secondaryTextColor

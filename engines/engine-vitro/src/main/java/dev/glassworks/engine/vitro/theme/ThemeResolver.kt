@@ -7,6 +7,7 @@ package dev.glassworks.engine.vitro.theme
 import dev.glassworks.engine.vitro.data.HaChange
 import dev.glassworks.engine.vitro.data.HaRelease
 import dev.glassworks.engine.vitro.cards.CssSelector
+import dev.glassworks.engine.vitro.cards.MarkdownCalc
 import dev.glassworks.engine.vitro.model.text
 import org.json.JSONObject
 import java.util.Locale
@@ -250,7 +251,11 @@ data class ResolvedTheme(
     // Only legacy callers use M as a multiplier. A scale supplied directly on the theme
     // (without an M override) still applies to the whole page.
     internal val vitroFontScale = if ("ha-font-size-m" in vars) ThemeResolver.explicitFontScale(vars) ?: 1f else fontScale
-    internal val haFontScale = vars["ha-font-size-scale"]?.trim()?.toFloatOrNull()?.takeIf { it.isFinite() && it > 0f } ?: 1f
+    internal val haFontScale = vars["ha-font-size-scale"]?.trim()?.let { value ->
+        if (value.startsWith("calc(", ignoreCase = true) && value.endsWith(')')) {
+            MarkdownCalc(value.substring(5, value.length - 1).lowercase(), 0f, numbersOnly = true).parse()?.value
+        } else value.toFloatOrNull()
+    }?.takeIf { it.isFinite() && it > 0f } ?: 1f
 
     /** This theme with each shape its cards asked for ([cardShape]), the last 32: a template can go through any number of them. */
     internal val shapes: LinkedHashMap<Map<String, String>, ResolvedTheme> by lazy {

@@ -275,7 +275,7 @@ internal class LogbookDetailView(
     /** Exact screen top and height of an uncapped panel; null while scrolling (capped). */
     private fun uncappedPanel(containerHeight: Int): Pair<Float, Float>? {
         if (content.childCount == 0) return null
-        val exact = 92f * ctx.dp + content.exactHeight - content.paddingBottom
+        val exact = headerChromeView.measuredHeight + 24f * ctx.dp + content.exactHeight - content.paddingBottom
         val free = containerHeight - exact
         return when {
             wide && free >= 80f * ctx.dp -> free / 2 to exact
@@ -300,8 +300,8 @@ internal class LogbookDetailView(
         }
     }
 
-    /** Place both frames from the same unrounded panel top. The header and bottom padding
-     * occupy 68 and 24 CSS px. A capped panel keeps its actual screen position while scrolling. */
+    /** The scroll view already starts below the measured header. Only the panel top has a
+     * fraction left to carry into the body. A capped panel keeps its actual position. */
     override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
         super.onLayout(changed, l, t, r, b)
         val uncapped = uncappedPanel(height)
@@ -310,7 +310,7 @@ internal class LogbookDetailView(
             val snappedTop = Math.round(start)
             if (panel.top != snappedTop) panel.offsetTopAndBottom(snappedTop - panel.top)
         }
-        content.placeFrom(start - panel.top + 68f * ctx.dp - headerChromeView.height) { child, y, _ ->
+        content.placeFrom(start - panel.top) { child, y, _ ->
             when (child) {
                 is DialogColumn -> child.placeFrom(y - child.top, ::placeRow)
                 is TextView -> placeLine(child, y)
