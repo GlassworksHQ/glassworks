@@ -2,7 +2,7 @@
   "ui.slider": "Cursore",
   "ui.halo.tab": "In riproduzione: {title}. Apri i controlli",
   "ui.halo.controls_for": "Controlli per {title}",
-  "ui.halo.pull_up": "Scorri verso l’alto per i controlli",
+  "ui.halo.hide": "Nascondi fino al prossimo brano",
   "ui.halo.pause_and_skip": "Usa {source} per mettere in pausa e saltare i brani",
   "ui.halo.to_pause": "Per metterlo in pausa, usa {source}.",
   "ui.halo.to_play": "Per riprodurlo, usa {source}.",

@@ -40,7 +40,7 @@ object MusicWiring {
     /**
      * The halo over the dashboard. Put it at the bottom: it sits at 11.5 dp by elevation, over the edge light and under
      * the timers and notifications. [theme] is the overlays' theme picked on the Appearance page; [lights] the shared
-     * edge layer its light goes in.
+     * edge layer that reports timers and Assist.
      */
     fun overlay(glassworks: Glassworks, host: OverlayHost, hub: MusicHub, file: SharedPreferences, lights: EdgeLights?, theme: () -> Themes.Pick): MusicLayer {
         val prefs = SendspinPrefs(file)

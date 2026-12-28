@@ -62,7 +62,7 @@ class MusicOverlayTest {
 
     private fun draw(o: View) = o.draw(Canvas(Bitmap.createBitmap(o.width, o.height, Bitmap.Config.ARGB_8888)))
 
-    private fun tabY(o: View) = o.height - 12 * o.resources.displayMetrics.density
+    private fun tabY(o: View) = o.height - 36 * o.resources.displayMetrics.density
 
     private fun down(v: View, x: Float, y: Float): Boolean {
         val t = SystemClock.uptimeMillis()
@@ -191,12 +191,39 @@ class MusicOverlayTest {
         draw(o)
         val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
         tap(o, close.centerX(), close.centerY())
+        tap(o, close.centerX(), close.centerY())
+        Mockup.idle()
         assertEquals(View.GONE, o.visibility)
         clock += 1_000
         o.refresh()
         assertEquals("the same track: still closed", View.GONE, o.visibility)
         now = now.copy(title = "Low Tide")
         o.refresh()
+        assertEquals(View.VISIBLE, o.visibility)
+    }
+
+    @Test fun theMirrorKeepsAPausedTrackPastTheUsualLinger() {
+        val o = overlay(Input.NONE)
+        now = now.copy(playing = false)
+        o.refresh()
+        clock += 60_000
+        o.refresh()
+        assertEquals(View.VISIBLE, o.visibility)
+        assertTrue(o.halo.peeking)
+        assertNull(o.halo.accessibilityNodeProvider)
+    }
+
+    @Test fun talkBackDismissWaitsForANewStartEvenWithTheSameTitle() {
+        val o = overlay()
+        val nodes = o.halo.accessibilityNodeProvider!!
+        assertTrue(nodes.performAction(AudioHalo.Part.OPEN.ordinal, android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
+        o.refresh()
+        assertEquals(View.GONE, o.visibility)
+        now = now.copy(playing = false)
+        o.refresh()
+        now = now.copy(playing = true)
+        o.refresh()
+        assertTrue(o.halo.peeking)
         assertEquals(View.VISIBLE, o.visibility)
     }
 

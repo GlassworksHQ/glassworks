@@ -157,7 +157,7 @@ class VideoOverlayTest {
         val d = o.resources.displayMetrics.density
         o.halo.motion = { false }
         Mockup.layout(o); draw(o)
-        tap(o, o.halo.tabCenterX(), o.height - 12 * d)
+        tap(o, o.halo.tabCenterX(), o.height - 36 * d)
         draw(o)
     }
 
@@ -178,6 +178,34 @@ class VideoOverlayTest {
         assertEquals("Pause while it loads", 1, c.toggled)
     }
 
+    @Test fun hidingAnAudioLinkKeepsItPlayingAndCloseStillStopsIt() {
+        val c = Controls()
+        val hub = VideoHub().apply { attach(c) }
+        val o = Mockup.show(VideoOverlay(Mockup.activity(), hub))
+        val audio = playing.copy(hasVideo = false)
+        o.halo.motion = { false }
+        o.update(audio)
+        Mockup.layout(o)
+        val p = o.halo.accessibilityNodeProvider!!
+        assertTrue(p.performAction(AudioHalo.Part.OPEN.ordinal, android.view.accessibility.AccessibilityNodeInfo.ACTION_DISMISS, null))
+        o.update(audio)
+        assertEquals(0, c.closed)
+        assertEquals(View.GONE, o.visibility)
+        o.update(audio.copy(phase = Phase.PAUSED))
+        o.update(audio)
+        assertTrue(o.halo.peeking)
+        openSheet(o)
+        val hide = o.halo.rect(AudioHalo.Part.HIDE)!!
+        tap(o, hide.centerX(), hide.centerY())
+        assertEquals(0, c.closed)
+        assertEquals(null, o.halo.rect(AudioHalo.Part.OPEN))
+        o.update(audio.copy(generation = 2))
+        openSheet(o)
+        val close = o.halo.rect(AudioHalo.Part.CLOSE)!!
+        tap(o, close.centerX(), close.centerY())
+        assertEquals(1, c.closed)
+    }
+
     @Test fun theHaloLetsTouchesOutsideItsTabThrough() {
         val hub = VideoHub()
         hub.attach(Controls())
@@ -189,7 +217,7 @@ class VideoOverlayTest {
         val t = SystemClock.uptimeMillis()
         assertFalse("the dashboard takes a touch away from the tab", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, 50f, 50f, 0)))
         assertFalse("and in the corner where the card was", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.width - 60f, o.height - 60f, 0)))
-        assertTrue("the tab takes its own", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.halo.tabCenterX(), o.height - 12 * d, 0)))
+        assertTrue("the tab takes its own", o.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, o.halo.tabCenterX(), o.height - 36 * d, 0)))
     }
 
     @Test fun theLayerRisesForTheHaloAndItsSheet() {
