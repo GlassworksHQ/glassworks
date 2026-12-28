@@ -98,7 +98,12 @@ internal class SetupHome(
             FirstRun.done(context)
             KioskPrefs(context).homesFile.noteFirstRun(null)
             val homes = KioskPrefs(context).homes
-            homes?.current?.let { now -> homes.change(now.id) { h -> h.copy(name = home.name.ifEmpty { h.name }, addresses = h.addresses.map { if (it.url == home.url) it.copy(plain = home.plain) else it }) } }
+            homes?.current?.let { now ->
+                homes.change(now.id) { h ->
+                    val address = h.address?.let { if (it.url == home.url) it.copy(plain = home.plain) else it }
+                    h.copy(name = home.name.ifEmpty { h.name }, address = address)
+                }
+            }
             homes?.current?.takeIf { it.used }?.let { HaAuth.signedInAt(it.id, home.url, home.on) }
             return true
         }
@@ -153,7 +158,7 @@ internal class SetupHome(
 
         private fun known(context: Context, home: SetupHome): Home? {
             home.id?.let { id -> return KioskPrefs(context).homes?.get(id)?.let(HomeReach::known) }
-            val made = Home("", addresses = listOf(HomeAddress(home.url, home.source, plain = home.plain)), used = true)
+            val made = Home("", address = HomeAddress(home.url, home.source, plain = home.plain), used = true)
             return HomeReach.known(home.on?.let { HomeReach.learnt(made, it) } ?: made)
         }
 

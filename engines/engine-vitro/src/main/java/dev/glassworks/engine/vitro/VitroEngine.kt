@@ -980,12 +980,15 @@ class VitroEngine(
                 openInFallback(url, VitroDrawing.NOT_A_DASHBOARD_PAGE)
                 return
             }
+            val returning = !nativeActive && firstPaintReported && origin == currentOrigin && client != null
             nativeActive = true
             val (dashPath, viewPath) = LovelaceParser.parseRoute(pageUrl)
             clarity.follow(origin, dashPath, viewPath)
             pendingViewPath = viewPath
             host.onPageStart(pageUrl)
             host.onLocationChange(pageUrl)
+            // While the browser was in front it owned connection reports. The cached socket may have changed.
+            if (returning) host.onDashboardConnection(haConnected)
 
             // A new sign-in on the same origin is seen by the token check ([signInChanged]).
             if (origin == currentOrigin) client?.refreshToken(force = false) {}
@@ -1576,6 +1579,7 @@ class VitroEngine(
                 connectionIs(true, generation)
                 post {
                     signIn.connected()
+                    if (nativeActive && firstPaintReported) host.onDashboardConnection(true)
                     // A new connection tries again the dashboards whose config failed to read on the last one. The one
                     // HA's frontend shows for that reason now goes back to the native view; other fallback pages stay.
                     // Where HA's page is now: the user may have moved on from the failed dashboard inside it.
@@ -1814,6 +1818,7 @@ class VitroEngine(
                 post {
                     pendingHome = null
                     if (firstPaintReported) {
+                        if (nativeActive) host.onDashboardConnection(false)
                         vitroView.setConnectionBanner("Connection lost. Reconnecting…")
                     } else if (nativeActive) {
                         // Only the native dashboard's own load fails: the host is shared with the fallback page,
