@@ -6,7 +6,16 @@ package dev.glassworks
 
 import android.app.Activity
 import android.app.Application
+import android.os.Looper
 import android.view.View
+import android.widget.ListView
+import android.widget.ScrollView
+import android.widget.TextView
+import dev.glassworks.frame.Input
+import dev.glassworks.ui.LightInPlace
+import org.junit.Rule
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import android.view.ViewGroup
 import dev.glassworks.auth.ThreadJoin.State
 import dev.glassworks.i18n.Catalog
@@ -29,24 +38,79 @@ import org.robolectric.shadows.ShadowAlertDialog
 @Config(sdk = [34], application = Application::class, qualifiers = Mockup.LANDSCAPE)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class OwnScreenMockups {
-    @Before fun prepare() {
-        assumeTrue(Mockup.dir != null)
-        Mockup.interFromSources()
-    }
+    @get:Rule val light = LightInPlace()
+
+    @Before fun prepare() = Mockup.interFromSources()
 
     @Test fun wide() = screens(1440, 720)
     @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun square() = screens(480, 480)
     @Test @Config(qualifiers = "w480dp-h900dp-port-mdpi") fun upright() = screens(480, 900)
 
+    private fun views(v: View): Sequence<View> = sequence {
+        yield(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) yieldAll(views(v.getChildAt(i)))
+    }
+
+    @Test @Config(qualifiers = "w480dp-h480dp-mdpi") fun allLanguages() = fit()
+    @Test @Config(qualifiers = "w320dp-h320dp-hdpi") fun allLanguagesDense() = fit()
+
+    private fun fit() {
+        for (scale in listOf(1f, 1.3f)) {
+            RuntimeEnvironment.setFontScale(scale)
+            val a = Mockup.activity()
+            val dp = a.resources.displayMetrics.density
+            val join = ThreadJoinOverlay(a, Input.TOUCH)
+            a.setContentView(join)
+            val overlay = ImprovOverlay(a).apply { fallbackActivity = { a } }
+            for (lang in listOf("en", "de", "es", "fr", "it", "nl", "pl", "pt-BR", "sv")) {
+                Language.setProfile(lang)
+                fun checkPage(name: String, root: View) {
+                    for ((w, h) in listOf(480 to 480, 480 to 900, 1440 to 720)) {
+                        Mockup.layout(root, w, h)
+                        val what = "$name $lang $w x $h density $dp scale $scale"
+                        val scroll = views(root).filterIsInstance<ScrollView>().single()
+                        val content = scroll.getChildAt(0)
+                        if (h >= 720 || dp == 1f && scale == 1f) {
+                            check(content.height <= scroll.height) { "$what needs ${content.height} of ${scroll.height}" }
+                        }
+                        for (v in views(root).filter { it.isShown && it !== root }) {
+                            val p = v.parent as ViewGroup
+                            check(v.left >= 0 && v.right <= p.width && v.top >= 0 && (p is ScrollView || v.bottom <= p.height)) {
+                                "$what: $v in $p"
+                            }
+                            if (v is TextView) {
+                                Mockup.assertFullText(v)
+                                if (v.isClickable) check(v.height >= 48 * dp)
+                            }
+                        }
+                    }
+                }
+                for ((name, state) in threadStates()) {
+                    join.render(state, ADDRESS, 0)
+                    checkPage(name, join)
+                }
+                for ((name, model) in wifiStates()) {
+                    overlay.show(model)
+                    val decor = a.window.decorView as ViewGroup
+                    checkPage(name, decor.getChildAt(decor.childCount - 1))
+                }
+            }
+            overlay.hide()
+            join.hide()
+        }
+    }
+
     private fun screens(w: Int, h: Int) {
+        assumeTrue(Mockup.dir != null)
         val a = Mockup.activity()
         for (lang in if (w == h) listOf("en", "de") else listOf("en")) {
             Language.setProfile(lang)
             fun save(name: String, view: View) {
+                Mockup.layout(view, w, h)
                 Mockup.idle()
                 Mockup.save("$name-${w}x$h-$lang", view, w, h)
             }
-            val join = ThreadJoinOverlay(a)
+            val join = ThreadJoinOverlay(a, Input.TOUCH)
             a.setContentView(join)
             for ((name, state) in threadStates()) {
                 join.render(state, ADDRESS, 0)
@@ -73,7 +137,15 @@ class OwnScreenMockups {
                         .apply { isAccessible = true }.invoke(Licences, a, doc)
                 }
                 val dialog = ShadowAlertDialog.getLatestAlertDialog()
-                save("licenses-$name", dialog.window!!.decorView)
+                val root = dialog.window!!.decorView
+                val list = views(root).filterIsInstance<ListView>().first()
+                val deadline = System.nanoTime() + 5_000_000_000L
+                while (list.adapter == null && System.nanoTime() < deadline) {
+                    Thread.yield()
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                check(list.count > 0)
+                save("licenses-$name", root)
                 dialog.dismiss()
             }
         }

@@ -6,18 +6,31 @@ package dev.glassworks
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.graphics.Typeface
-import android.widget.ScrollView
+import android.graphics.drawable.ColorDrawable
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ListView
 import android.widget.TextView
 import dev.glassworks.engine.showForPanel
 import dev.glassworks.i18n.Catalog
+import dev.glassworks.platform.PaneTitle
+import dev.glassworks.settings.PageStage
+import dev.glassworks.ui.Glass
+import dev.glassworks.ui.Motion
+import dev.glassworks.ui.QuietMotion
+import kotlin.concurrent.thread
 
 private val T = Catalog("panel")
 
 /**
  * "Open source licences" in the hidden settings: THIRD-PARTY-NOTICES.md, the project's LICENSE and the
  * licence texts of LICENSES/, which frames/aqara-s1-plus/android/build.gradle.kts copies into assets/licenses/ at build time.
- * Shown as plain text, like the rest of the settings dialog.
  */
 object Licences {
     const val DIR = "licenses"
@@ -36,30 +49,124 @@ object Licences {
     fun show(activity: Activity) {
         val texts = try { activity.assets.list("$DIR/texts")?.toList().orEmpty() } catch (_: Exception) { emptyList() }
         val docs = documents(texts)
-        AlertDialog.Builder(activity)
-            .setTitle(T("panel.licenses.title"))
-            .setItems(docs.map { it.label }.toTypedArray()) { _, i -> showText(activity, docs[i]) }
-            .setNegativeButton(T("panel.close"), null)
-            .showForPanel(activity)
+        val page = Page(activity, T("panel.licenses.title"))
+        page.rows(docs.map { it.label }, menu = true)
+        page.list.setOnItemClickListener { _, _, index, _ ->
+            page.dismiss()
+            showText(activity, docs[index])
+        }
+        page.open()
     }
 
     private fun showText(activity: Activity, doc: Doc) {
-        val text = try {
-            activity.assets.open(doc.path).bufferedReader().use { it.readText() }
-        } catch (_: Exception) {
-            T("panel.licenses.unreadable")
+        val page = Page(activity, doc.label)
+        page.open()
+        // Don't measure the entire notices file, or read it on the UI thread.
+        val assets = activity.assets
+        thread(name = "license-reader") {
+            val paragraphs = try {
+                assets.open(doc.path).bufferedReader().use { paragraphs(it.readText()) }
+            } catch (_: Exception) {
+                listOf(T("panel.licenses.unreadable"))
+            }
+            Handler(Looper.getMainLooper()).post {
+                if (page.isShowing) page.rows(paragraphs, menu = false)
+            }
         }
-        val pad = (16 * activity.resources.displayMetrics.density).toInt()
-        val view = TextView(activity).apply {
-            this.text = text
-            textSize = 12f
-            typeface = Typeface.MONOSPACE
-            setPadding(pad, pad, pad, pad)
-        }
-        AlertDialog.Builder(activity)
-            .setTitle(doc.label)
-            .setView(ScrollView(activity).apply { addView(view) })
-            .setPositiveButton(T("panel.close"), null)
-            .showForPanel(activity)
     }
+
+    /** Reflow plain paragraphs only. Leave indented text, lists and Markdown tables in their original lines. */
+    internal fun paragraphs(text: String): List<String> =
+        text.replace("\r\n", "\n").split(Regex("\n[ \t]*\n+")).map { paragraph ->
+            val lines = paragraph.lines()
+            if (lines.any { it.firstOrNull()?.isLetterOrDigit() != true || it.endsWith("  ") }) paragraph
+            else lines.joinToString(" ")
+        }
+
+    private class Page(private val activity: Activity, name: String) :
+        AlertDialog(activity, android.R.style.Theme_Material_NoActionBar) {
+        private val g = Glass(activity)
+        private val narrow = activity.resources.configuration.screenWidthDp < 600
+        private val title = g.heading(35f).apply {
+            text = name
+            PaneTitle.heading(this)
+            breakStrategy = android.text.Layout.BREAK_STRATEGY_BALANCED
+        }
+        private val close = g.ghost(T("panel.close")).apply {
+            minHeight = g.px(48f)
+            setPadding(g.px(18f), g.px(8f), g.px(18f), g.px(8f))
+            setOnClickListener { cancel() }
+        }
+        val list = ListView(activity).apply {
+            divider = null
+            isVerticalScrollBarEnabled = false
+        }
+        private val column = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            val side = g.px(if (narrow) 20f else 36f)
+            setPadding(side, side, side, 0)
+            addView(PageStage(activity, g, title, close).apply {
+                shape = PageStage.Shape.of(resources.configuration.screenHeightDp.toFloat(), 0f, narrow)
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(View(activity).apply { setBackgroundColor(Glass.BD) },
+                LinearLayout.LayoutParams(-1, 1).apply { topMargin = g.px(18f) })
+            addView(list, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+        private var closing = false
+
+        fun open() {
+            create()
+            window?.apply {
+                setBackgroundDrawable(ColorDrawable(Glass.BG))
+                setWindowAnimations(0)
+                setLayout(-1, -1)
+            }
+            setContentView(FrameLayout(activity).apply {
+                val w = minOf(resources.displayMetrics.widthPixels, g.px(972f))
+                addView(column, FrameLayout.LayoutParams(w, -1, Gravity.CENTER_HORIZONTAL))
+            })
+            showForPanel(activity)
+            QuietMotion(column, { true }, { true }).enter(column)
+        }
+
+        override fun cancel() {
+            if (closing) return
+            closing = true
+            column.animate().cancel()
+            if (!Motion.animatorsOn(activity)) return super.cancel()
+            column.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+            list.onItemClickListener = null
+            column.animate().alpha(0f).translationY(-6 * g.dp).setDuration(180).withEndAction { super.cancel() }.start()
+        }
+
+        fun rows(lines: List<String>, menu: Boolean) {
+            if (menu) {
+                list.divider = ColorDrawable(Glass.BD)
+                list.dividerHeight = 1
+            }
+            list.adapter = object : BaseAdapter() {
+                override fun getCount() = lines.size
+                override fun getItem(i: Int) = lines[i]
+                override fun getItemId(i: Int) = i.toLong()
+                override fun areAllItemsEnabled() = menu
+                override fun isEnabled(i: Int) = menu
+                override fun getView(i: Int, old: View?, parent: ViewGroup): View {
+                    val row = old as? TextView ?: g.text(if (menu) 18f else 17f, if (menu) Glass.TX else INK).apply {
+                        gravity = Gravity.CENTER_VERTICAL
+                        setLineSpacing(0f, if (menu) 1.08f else 1.35f)
+                        if (menu) {
+                            minHeight = g.px(64f)
+                            setPadding(0, g.px(12f), 0, g.px(12f))
+                            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, activity.getDrawable(android.R.drawable.ic_media_next), null)
+                        }
+                    }
+                    if (!menu) row.setPadding(0, g.px(if (i == 0) 24f else 8f), 0, g.px(8f))
+                    row.text = lines[i]
+                    return row
+                }
+            }
+        }
+    }
+
+    private const val INK = 0xffd4d7df.toInt()
 }
