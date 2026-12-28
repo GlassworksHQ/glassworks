@@ -1089,29 +1089,27 @@ Review `libs/shard-sdk/api/shard-sdk.api` first — once published, `shard-sdk`'
 `shard-gradle-plugin` also publishes the `dev.glassworks.shard` plugin marker
 (`dev.glassworks.shard:dev.glassworks.shard.gradle.plugin`), which `check-lib-artifact.sh` checks.
 
-Then drop "nothing is on Maven Central yet" from the shard READMEs and `docs/shards-authoring.md`, and the
-`-Pglassworks.mavenLocal` steps there. Once a few releases have gone out cleanly,
-set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment itself and makes the
-GitHub release public.
+Once a few releases have gone out cleanly, set `MANUAL_PUBLISH: 'false'`. The workflow then publishes the deployment
+itself and makes the GitHub release(s) public.
 
 ### What the workflow does
 
 The job runs in the `maven-central` environment, which deploys from `libs/*/v*` tags (single library) and `main` (batch
 runs, admins only).
 
-1. Reads the library and version from the tag. It stops if the library doesn't apply the publish
-   plugin, if the version isn't `version` in its `gradle.properties`, if the commit isn't on `main`,
-   or if `CHANGELOG.md` has no section for it.
-2. Runs the library's tests (`./gradlew :<name>:test`).
-3. Publishes it to mavenLocal unsigned and checks the files with
-   `tools/release/check-lib-artifact.sh`: the jar or AAR, sources, KDoc, POM and licence, a Gradle plugin's marker,
-   and no class under the old `sh.edm` packages. It also checks that each `dev.glassworks` dependency in the POM is
-   released, as the code this library was built against (`tools/release/check-lib-deps.py`), and is on Central.
-4. Signs it and uploads it to the Central Portal (`publishToMavenCentral`). It then polls the Portal
-   for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it. (The
-   plugin validates only deployments it publishes itself.)
-5. Makes the GitHub release `<name> <version>`, with the changelog section as notes and
-   `--latest=false`, so `releases/latest` stays the S1 app's release.
+1. Resolves the library and version from the tag (`libs/<name>/v<version>`), or from each listed library's
+   `gradle.properties` on `main` in batch mode. It stops if any library doesn't apply the publish plugin, if the version
+   doesn't match `gradle.properties`, if the commit isn't on `main`, or if `CHANGELOG.md` has no section for it.
+2. Runs each library's tests (`./gradlew :<name>:test`).
+3. Publishes to mavenLocal unsigned and checks every artifact with `tools/release/check-lib-artifact.sh`: the jar or
+   AAR, sources, KDoc, POM and licence, a Gradle plugin's marker, and no class under the old `sh.edm` packages. It also
+   checks that every `dev.glassworks` dependency in each POM is either already on Central at the matching build
+   (`tools/release/check-lib-deps.py`) or included in the same batch.
+4. Signs and uploads to the Central Portal in **one** Gradle invocation (`publishToMavenCentral` for every selected
+   module), so batch runs zip into a single Central Portal deployment (1 release against the Portal's monthly quota). It
+   then polls the Portal for up to 60 minutes until the deployment is validated, and fails if the Portal refuses it.
+5. Creates a GitHub release `<name> <version>` (and tag `libs/<name>/v<version>` in batch mode) for each library, with
+   its changelog section as notes and `--latest=false`, so `releases/latest` stays the S1 app's release.
 
 Every PR that touches `libs/`, the Gradle build or these scripts runs a dry run (`libs-publish` in
 `pr.yml`). It needs no secrets, so it runs on forks too:
