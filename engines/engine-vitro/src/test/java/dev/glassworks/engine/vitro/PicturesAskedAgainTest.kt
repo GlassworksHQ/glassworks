@@ -20,6 +20,7 @@ import dev.glassworks.engine.vitro.cards.BubbleCardView
 import dev.glassworks.engine.vitro.cards.CustomButtonCardView
 import dev.glassworks.engine.vitro.cards.EntitiesCardView
 import dev.glassworks.engine.vitro.cards.MediaControlCardView
+import dev.glassworks.engine.vitro.cards.MiniMediaPlayerCardView
 import dev.glassworks.engine.vitro.cards.MushroomPersonCardView
 import dev.glassworks.engine.vitro.cards.PictureCardView
 import dev.glassworks.engine.vitro.cards.RoundedCoverDrawable
@@ -34,6 +35,7 @@ import dev.glassworks.engine.vitro.theme.ThemeResolver
 import dev.glassworks.engine.vitro.ui.LoadedPicture
 import dev.glassworks.engine.vitro.ui.PictureAsk
 import dev.glassworks.engine.vitro.ui.PicturesAgain
+import dev.glassworks.engine.vitro.ui.SmallPicture
 import dev.glassworks.engine.vitro.ui.VitroCardContext
 import dev.glassworks.engine.vitro.ui.VitroImageCache
 import org.json.JSONArray
@@ -60,6 +62,7 @@ class PicturesAskedAgainTest {
     private val activity: Activity by lazy { Robolectric.buildActivity(Activity::class.java).setup().get() }
     private val store = EntityStore()
     private val connection = ArrayList<(Boolean) -> Unit>()
+    private lateinit var renderTemplate: (String) -> Unit
     private var epoch = 1L
     private var up = true
     private val pending = VitroCardContext.pendingImageLoads.get()
@@ -94,7 +97,8 @@ class PicturesAskedAgainTest {
             context = activity, haBase = "http://127.0.0.1:${server.address.port}", store = store,
             theme = ThemeResolver.resolve(ThemeCatalog(), true), resources = emptyList(),
             accessToken = { FakeHaServer.TOKEN }, callService = { _, _, _, _ -> }, navigate = {}, openMoreInfo = {},
-            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, _ -> {} }, haConnectionEpoch = { epoch }, haConnected = { up },
+            fetchHistory = { _, _, _ -> }, subscribeTemplate = { _, render -> renderTemplate = render; {} },
+            haConnectionEpoch = { epoch }, haConnected = { up },
             callWs = { msg, done -> done(true, JSONObject().put("url", "/local/" + msg.getString("media_content_id").substringAfterLast('/')), null) },
             watchConnection = { heard -> connection += heard; { connection -= heard } },
         )
@@ -378,6 +382,182 @@ class PicturesAskedAgainTest {
             assertEquals("$name: and never again", first + 2, times(pic))
             (view.parent as ViewGroup).removeView(view)
         }
+    }
+
+    @Test fun aHiddenThumbnailOnlyRequestsTheLatestAddressOnReturn() {
+        val template = Case("template", """{"type":"custom:mushroom-template-card","icon":"mdi:account","picture":"{{ states('sensor.picture') }}"}""", ::TileCardView)
+        val tab = show(template, "unused")
+        renderTemplate("/local/previous.png")
+        settle()
+        assertTrue(hasPicture(tab))
+        asked.clear()
+        tab.visibility = View.GONE
+        repeat(64) { renderTemplate("/local/hidden$it.png") }
+        settle()
+        assertEquals(0, asked.size)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        assertFalse("no frame of the previous picture", hasPicture(tab))
+        settle()
+        assertEquals(listOf("/local/hidden63.png"), asked.toList())
+        assertTrue(hasPicture(tab))
+    }
+
+    @Test fun theLatestCachedThumbnailIsThereOnTheFirstVisibleFrame() {
+        val view = View(activity).also { activity.setContentView(it) }
+        settle()
+        val picture = SmallPicture(ctx, view) { 48 to 48 }
+        for (url in listOf("/local/warm.png", "media-source://media_source/local/warm-media.png")) {
+            var cached: Bitmap? = null
+            picture.load(url) { cached = it }
+            settle()
+            assertTrue(cached != null)
+            asked.clear()
+            val shown = mutableListOf<Bitmap?>()
+            view.visibility = View.GONE
+            picture.load("/local/obsolete.png") { shown += it }
+            picture.load(url) { shown += it }
+            view.visibility = View.VISIBLE
+            view.viewTreeObserver.dispatchOnPreDraw()
+            assertEquals(listOf(cached), shown)
+            settle()
+            assertEquals(0, asked.size)
+            assertEquals(1, shown.size)
+        }
+    }
+
+    @Test fun aHiddenPlayerKeepsOnlyItsLatestArtworkAndItsOwnPlaceholder() {
+        val view = show(cases.first { it.name == "media control" }, "initial", hidden = true)
+        val main = shadowOf(Looper.getMainLooper())
+        repeat(32) {
+            store.putLocal(EntityState("media_player.a", "playing", mapOf("entity_picture_local" to "/local/track$it.png")))
+            main.idle()
+        }
+        assertEquals(0, asked.size)
+        view.visibility = View.VISIBLE
+        view.viewTreeObserver.dispatchOnPreDraw()
+        settle()
+        assertEquals(listOf("/local/track31.png", "/static/images/card_media_player_bg.png"), asked.sorted())
+    }
+
+    @Test fun aPlayerThatLostItsArtworkWhileHiddenOnlyFetchesThePlaceholder() {
+        val view = show(cases.first { it.name == "media control" }, "gone", hidden = true)
+        store.putLocal(EntityState("media_player.a", "idle", emptyMap()))
+        settle()
+        view.visibility = View.VISIBLE
+        view.viewTreeObserver.dispatchOnPreDraw()
+        settle()
+        assertEquals(listOf("/static/images/card_media_player_bg.png"), asked.toList())
+    }
+
+    private fun changePicture(id: String, name: String?) {
+        val attrs = if (name == null) emptyMap() else mapOf("entity_picture" to "/local/$name.png")
+        store.putLocal(EntityState(id, if (id == "person.a") "home" else "playing", attrs))
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test fun aPictureEntityOnlyAsksForTheLastPictureAfterLayout() {
+        val tab = show(Case("person", """{"type":"picture-entity","entity":"person.a"}""", ::PictureCardView), "before")
+        assertTrue(hasPicture(tab))
+        asked.clear()
+        tab.visibility = View.GONE
+        repeat(24) { changePicture("person.a", "person$it") }
+        assertEquals(0, asked.size)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        val stale = hasPicture(tab)
+        settle()
+        assertEquals(listOf("/local/person23.png"), asked.toList())
+        assertFalse("the old portrait never draws", stale)
+        assertTrue(hasPicture(tab))
+    }
+
+    private fun miniPlayer(mode: String) = Case(mode,
+        """{"type":"custom:mini-media-player","entity":"media_player.a","artwork":"$mode"}""", ::MiniMediaPlayerCardView)
+
+    @Test fun compactArtworkWaitsOnlyForTheCurrentTrack() = changeTracks("default")
+
+    @Test fun fullCardArtworkWaitsOnlyForTheCurrentTrack() = changeTracks("cover")
+
+    private fun changeTracks(mode: String) {
+        val tab = show(miniPlayer(mode), "album")
+        val card = tab.getChildAt(0) as MiniMediaPlayerCardView
+        assertTrue(card.shownArt != null)
+        asked.clear()
+        tab.visibility = View.GONE
+        repeat(24) { changePicture("media_player.a", "album$it") }
+        assertEquals(0, asked.size)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        val stale = card.shownArt
+        settle()
+        assertEquals(listOf("/local/album23.png"), asked.toList())
+        assertEquals(null, stale)
+        assertTrue(card.shownArt != null)
+        asked.clear()
+        tab.visibility = View.GONE
+        changePicture("media_player.a", "discard")
+        changePicture("media_player.a", null)
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        settle()
+        assertEquals(0, asked.size)
+        assertEquals(null, card.shownArt)
+    }
+
+    @Test fun aCachedPlayerCoverDrawsBeforeItsColorsAreExtracted() {
+        val tab = show(cases.first { it.name == "media control" }, "old")
+        var cached: Bitmap? = null
+        ctx.loadImage("/local/now.png", fullColor = true) { cached = it }
+        settle()
+        assertTrue(cached != null)
+        asked.clear()
+        tab.visibility = View.GONE
+        changePicture("media_player.a", "now")
+        tab.visibility = View.VISIBLE
+        tab.viewTreeObserver.dispatchOnPreDraw()
+        val background = (tab.getChildAt(0) as MediaControlCardView).getChildAt(0)
+        val art = background.javaClass.getDeclaredField("artwork").apply { isAccessible = true }
+        assertTrue("the first draw uses the cached track", art.get(background) === cached)
+        assertEquals(0, asked.size)
+    }
+
+    @Test fun clearingAThumbnailRetiresBothPendingAndLateRetries() {
+        val view = View(activity).also { activity.setContentView(it) }
+        settle()
+        val picture = SmallPicture(ctx, view) { 48 to 48 }
+        answer = 503
+        picture.load("/local/first.png") {}
+        settle()
+        assertEquals(1, connection.size)
+        picture.load("/local/second.png") {}
+        picture.clear()
+        settle()
+        assertEquals(2, asked.size)
+        answer = 200
+        reconnect()
+        assertEquals("neither request should retry", 2, asked.size)
+        assertEquals(0, connection.size)
+    }
+
+    @Test fun aThumbnailReplacedDuringTheFirstDrawDoesNotLoadFromTheOldListenerSnapshot() {
+        val view = View(activity).also { activity.setContentView(it) }
+        settle()
+        view.visibility = View.GONE
+        val picture = SmallPicture(ctx, view) { 48 to 48 }
+        val observer = view.viewTreeObserver
+        observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                observer.removeOnPreDrawListener(this)
+                picture.load("/local/current.png") {}
+                return true
+            }
+        })
+        picture.load("/local/stale.png") {}
+        view.visibility = View.VISIBLE
+        observer.dispatchOnPreDraw()
+        settle()
+        assertEquals(listOf("/local/current.png"), asked.toList())
     }
 
     /** A card that asks again by itself, and one whose picture keeps changing, don't pile up waits. */

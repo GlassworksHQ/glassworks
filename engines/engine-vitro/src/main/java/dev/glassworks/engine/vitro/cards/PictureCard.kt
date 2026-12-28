@@ -379,6 +379,7 @@ class PictureCardView(ctx: VitroCardContext, private val config: CardConfig) : C
         fun showPicture(pic: String?) {
             val generation = ++pictureGeneration
             val had = !latestPicture.isNullOrBlank()
+            if (!isLive && !isShown && pic != latestPicture) filtered.show(null)
             latestPicture = pic
             broken?.asked(pic)
             // Live cards are refreshed by the feed; others load once per state change, and none while the camera is out.
