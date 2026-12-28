@@ -9,7 +9,6 @@ import dev.glassworks.engine.vitro.data.HaDashboardClient
 import dev.glassworks.engine.vitro.island.VitroIslandServer
 import dev.glassworks.engine.vitro.islandNavigateTarget
 import dev.glassworks.engine.vitro.sanitizeIslandAction
-import dev.glassworks.engine.vitro.model.ActionConfig
 import dev.glassworks.engine.vitro.model.CardConfig
 import dev.glassworks.engine.vitro.model.CardRouter
 import dev.glassworks.engine.vitro.model.ConfigEntities
@@ -374,6 +373,9 @@ abstract class WebIslandBridge internal constructor(
             "callWs" -> {
                 val callId = msg.optInt("id", -1)
                 val inner = msg.optJSONObject("msg") ?: return
+                if (inner.opt("type") == "call_service") {
+                    LockRequests.called(ctx.store, inner.opt("domain") as? String ?: "", inner.optJSONObject("service_data"), inner.optJSONObject("target"))
+                }
                 ctx.callWs(inner) { ok, result, error ->
                     val reply = JSONObject().put("type", "wsReply").put("id", callId).put("ok", ok)
                     if (ok) reply.put("result", result ?: JSONObject.NULL)
@@ -431,11 +433,9 @@ abstract class WebIslandBridge internal constructor(
                 if (id.isNotBlank()) ctx.main.post { ctx.openMoreInfo(id) }
             }
             "action" -> {
-                // An action with a `confirmation`: the native dialog asks first, as it does for native cards.
                 val raw = msg.optJSONObject("action") ?: return
                 val action = sanitizeIslandAction(raw, ctx.islandServer) ?: return
-                val entity = msg.optString("entity", "").ifEmpty { null }
-                ctx.main.post { ctx.performAction(ActionConfig.parse(action), entity) }
+                ctx.main.post { ctx.guarded { handleIslandAction(ctx, action, msg, send) } }
             }
             "navigate" -> {
                 // A card's `navigate` action / `history.pushState` + `location-changed` / pop-up anchor inside the island:
