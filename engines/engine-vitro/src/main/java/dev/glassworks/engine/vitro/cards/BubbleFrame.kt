@@ -50,7 +50,7 @@ internal class BubbleFrame private constructor(val border: BubbleLook.Border?, p
 
         fun of(ctx: VitroCardContext, type: String): BubbleFrame = of(type, ctx.theme, ctx.cardVars)
 
-        /** [type]: `button`, `separator`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
+        /** [type]: `button`, `separator`, `sub-buttons`, `media-player` or `pop-up`. [outer]: what the cards around it set. */
         fun of(type: String, theme: ResolvedTheme, outer: Map<String, String> = emptyMap()): BubbleFrame {
             val vars = if (outer.isEmpty()) theme.vars else CssVariables(theme.vars, outer)
             fun first(vararg names: String) = names.firstNotNullOfOrNull { vars[it]?.trim()?.ifEmpty { null } }

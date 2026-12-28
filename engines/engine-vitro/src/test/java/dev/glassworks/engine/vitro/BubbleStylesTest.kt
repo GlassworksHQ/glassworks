@@ -180,6 +180,19 @@ class BubbleStylesTest {
         assertTrue("by the entity's state", look(".bubble-name { color: var(--bubble-button-background-color) }").unreadable)
     }
 
+    @Test fun standaloneStylesSeeTheBaseContainerAndOnlyTheBottomControls() {
+        val theme = theme("glow" to "linear-gradient(90deg, red, blue)")
+        val buttons = """"sub_button":{"main":[{"entity":"light.lamp"}],"bottom":[{"icon":"mdi:home"}]},"""
+        fun web(css: String, extra: String = "") =
+            BubbleLook.of(LovelaceParser.parseCard(JSONObject(card(css, buttons + extra, "sub-buttons"))), theme).unreadable
+        assertFalse(web(".bubble-button-card-container { background: var(--glow) }"))
+        assertFalse(web(".bubble-name { color: var(--glow) }"))
+        assertTrue(web(".bubble-sub-button-1 { background: var(--glow) }"))
+        assertFalse(web(".bubble-sub-button-2 { background: var(--glow) }"))
+        assertTrue(web(":host { --bubble-main-background-color: var(--glow) }"))
+        assertFalse(web(":host { --bubble-main-background-color: var(--glow) }", """"hide_main_background":true,"""))
+    }
+
     @Test fun onAButtonBubblesInlineIconColorNeedsImportant() {
         val lampCard = """"entity": "light.lamp","""
         val plain = build(card(".bubble-name { color: #fff }", lampCard)).first<MdiIconView>().tintColor

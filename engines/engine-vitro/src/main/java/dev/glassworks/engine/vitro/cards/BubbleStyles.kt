@@ -548,6 +548,7 @@ internal class BubbleLook private constructor(private val styles: BubbleStyles?,
  * hide, says nothing about it.
  */
 internal class BubbleUses(private val raw: org.json.JSONObject, private val entity: String?) {
+    private val standalone = raw.text("card_type") == "sub-buttons"
     private val separator = raw.text("card_type") == "separator"
     private val media = raw.text("card_type") == "media-player"
     val popUp = raw.text("card_type") == "pop-up"
@@ -561,22 +562,22 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
     private val showsClose = popUp && showsHeader && raw.optBoolean("show_close_button", true)
     private val hasBackdrop = popUp && !raw.optBoolean("hide_backdrop", false)
 
-    private val icon = if (separator) raw.text("icon") != null else hasHeader && raw.optBoolean("show_icon", true)
+    private val icon = if (separator) raw.text("icon") != null else !standalone && hasHeader && raw.optBoolean("show_icon", true)
     private val isColorSlider = !separator && !media && !popUp && button == "slider" && entity?.startsWith("light.") == true &&
         raw.text("light_slider_type") in COLOR_SLIDERS
 
     /** Container selectors that hit this card's main block. */
-    val containerSelectors: Array<String> = if (separator || media) BubbleStyles.PLAIN_CONTAINER else BubbleStyles.BUTTON_CONTAINERS
+    val containerSelectors: Array<String> = if (separator || media || standalone) BubbleStyles.PLAIN_CONTAINER else BubbleStyles.BUTTON_CONTAINERS
 
     fun has(selector: String): Boolean = when (selector) {
         BubbleStyles.ICON -> icon
-        BubbleStyles.NAME -> if (separator) raw.text("name") != null else hasHeader && raw.optBoolean("show_name", true)
+        BubbleStyles.NAME -> if (separator) raw.text("name") != null else !standalone && hasHeader && raw.optBoolean("show_name", true)
         BubbleStyles.LINE -> separator
-        BubbleStyles.CONTAINER -> !separator && !media && hasHeader
+        BubbleStyles.CONTAINER -> !standalone && !separator && !media && hasHeader
         BubbleStyles.BUBBLE_CONTAINER -> hasHeader
-        BubbleStyles.BACKGROUND -> !separator && !media && hasHeader
+        BubbleStyles.BACKGROUND -> !standalone && !separator && !media && hasHeader
         BubbleStyles.CIRCLE -> !separator && icon
-        BubbleStyles.STATE -> !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
+        BubbleStyles.STATE -> !standalone && !separator && hasHeader && !BubbleStateLine.content(raw, button, entity).isNullOrEmpty()
         BubbleStyles.RANGE_FILL -> media || (!separator && !popUp && button == "slider" && entity != null && !isColorSlider)
         BubbleStyles.SUB_BUTTON -> hasHeader && subIndices.isNotEmpty()
         BubbleStyles.POP_UP, BubbleStyles.POP_UP_BACKGROUND, BubbleStyles.POP_UP_CONTAINER -> popUp
@@ -597,8 +598,12 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
                 add(listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color"))
             }
             if (hasHeader) {
-                val type = "bubble-" + if (media) "media-player" else "button"
-                if (!given(BubbleStyles.CONTAINER)) add(
+                val type = when {
+                    media -> "bubble-media-player"
+                    standalone -> "bubble-sub-buttons"
+                    else -> "bubble-button"
+                }
+                if (!(standalone && raw.optBoolean("hide_main_background", false)) && !given(BubbleStyles.CONTAINER)) add(
                     if (popUp) listOf("bubble-pop-up-main-background-color", "bubble-secondary-background-color", "background-color")
                     else listOf(type + "-main-background-color", "bubble-main-background-color"),
                 )
@@ -609,7 +614,7 @@ internal class BubbleUses(private val raw: org.json.JSONObject, private val enti
         }
         val subs = hasHeader && subIndices.isNotEmpty()
         val menus = subs && subsObj?.all.orEmpty().any { BubbleMenu.isMenu(it.raw, it.raw.text("entity") ?: entity) }
-        val own = !separator && hasHeader && entity != null && (media || button != "name")
+        val own = !standalone && !separator && hasHeader && entity != null && (media || button != "name")
         if (subs && !given(BubbleStyles.SUB_BUTTON)) add(listOf("bubble-sub-button-background-color") + CIRCLE)
         if (subs) {
             add(listOf("bubble-sub-button-light-text-color"))

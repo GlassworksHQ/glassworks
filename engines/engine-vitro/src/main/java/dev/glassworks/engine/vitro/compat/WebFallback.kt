@@ -141,6 +141,10 @@ object WebFallback {
             wrappedBuiltIn(card.raw)?.let { return Decision("a `$type` card wrapping the built-in `$it` card", type) }
         }
         energyFollower(card.raw)?.let { return Decision("a `$it` card that follows Home Assistant's energy date picker", it) }
+        // cards/sub-buttons/create.js reserves space on the dashboard outside the card's own slot.
+        if (type == BubblePopUps.TYPE && card.raw.opt("card_type") == "sub-buttons" && truthy(card.raw.opt("footer_mode"))) {
+            return Decision("a fixed Bubble Card footer needs the whole dashboard", type)
+        }
         if (type == "shortcut") shortcutReason(card)?.let { return Decision(it, type) }
         // An iframe of HA's own pages (a relative or root-relative `url`) needs HA's origin: HA sends
         // `X-Frame-Options: SAMEORIGIN`, so a frame in a loopback island page is refused. HA's frontend draws it.

@@ -1171,6 +1171,19 @@ describe("auditDashboard routes cards as the engine's CompatCheckerTest does", (
     expect(native({ type: "markdown", content: "x", card_mod: { style: "ha-card { color: red; font-size: 18px }" } })).toEqual([]);
   });
 
+  it("checks only visible standalone menus and keeps a fixed footer with the whole view", () => {
+    const main = [{ entity: "select.mode", content_layout: "icon-top" }];
+    const card = { type: "custom:bubble-card", card_type: "sub-buttons", sub_button: { main, bottom: [{ entity: "scene.movie" }] } };
+    native(card);
+    native({ ...card, sub_button: main });
+    island({ ...card, sub_button: { bottom: main } }, "squeezes the arrow");
+    island({ ...card, sub_button: { bottom: [{ sub_button_type: "slider", entity: "light.desk" }] } }, "sliders");
+    const footer = { ...card, footer_mode: true };
+    frontend(footer, "footer");
+    frontend({ type: "vertical-stack", cards: [footer] }, "footer");
+    frontend({ type: "custom:auto-entities", card: footer, filter: {} }, "footer");
+  });
+
   it("names both reasons of a Bubble card's sub-buttons", () => {
     const card = { type: "custom:bubble-card", card_type: "button", button_type: "state", entity: "select.mode", card_layout: "large-2-rows", sub_button: [{ icon: "mdi:cog", content_layout: "icon-top" }] };
     island(card, "squeezes the arrow");

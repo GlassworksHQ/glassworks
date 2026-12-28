@@ -436,6 +436,27 @@ class AuditVitroDashboardTest(unittest.TestCase):
             with self.subTest(css=css):
                 self.assertEqual(auditor.unsupported_sheet(css, "custom:mod-card", True), frontend)
 
+    def test_standalone_bottom_buttons_and_fixed_footers(self):
+        path = REPO / "engines/engine-vitro/src/test/resources/dev/glassworks/engine/vitro/compat/native-options-cases.json"
+        cases = [c for c in json.loads(path.read_text(encoding="utf-8"))["cards"] if c["what"].startswith("#4975:")]
+
+        def audit(value):
+            return run_audit({"views": [{"path": "home", "cards": [value]}]})[1]
+
+        for case in cases:
+            out = audit(case["card"])
+            if case["route"] == "native":
+                self.assertNotIn("TIER 3", out)
+            else:
+                self.assertIn("[GECKOVIEW]" if case["route"] == "island" else "[HA FRONTEND]", out)
+                self.assertIn(case["reason"], out)
+        footer = next(c["card"] for c in cases if c["route"] == "frontend")
+        for built in [footer, {"type": "vertical-stack", "cards": [footer]},
+                      {"type": "custom:auto-entities", "card": footer, "filter": {}}]:
+            out = audit(built)
+            self.assertIn("[HA FRONTEND]", out)
+            self.assertIn("footer", out)
+
     def test_a_bubble_card_names_both_reasons_of_its_sub_buttons(self):
         card = {"type": "custom:bubble-card", "card_type": "button", "button_type": "state", "entity": "select.mode",
                 "card_layout": "large-2-rows", "sub_button": [{"icon": "mdi:cog", "content_layout": "icon-top"}]}
