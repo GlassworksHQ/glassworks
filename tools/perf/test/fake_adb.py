@@ -792,6 +792,11 @@ def refdash(nonce, url):
             C.sleep(0.1)
         gw({"t": "input", "stage": tier, "method": "vitro-frame" if vitro() else "event-timing", "taps": state("taps.json", 0) - before,
             "values": [16, 48], "inp_ms": 48})
+        if os.environ.get("FAKE_TAP_DETAILS"):
+            detail = json.dumps({"t": "by_tap", "nonce": nonce, "by_tap": [{"n": 1, "ms": 48}, {"n": 2, "ms": 16}]})
+            line(PAGE_TAG, f"GWTAPS+ {nonce}:9 0/2 {detail[:20]}")
+            if tier != "heavy":
+                line(PAGE_TAG, f"GWTAPS+ {nonce}:9 1/2 {detail[20:]}")
     # Vitro logs no camera line unless its cameras report to Clarity (FAKE_VITRO_CAMERAS).
     n = 0 if vitro() and not os.environ.get("FAKE_VITRO_CAMERAS") else {"typical": 1, "heavy": 4}.get(page, 0)
     if n and vitro():

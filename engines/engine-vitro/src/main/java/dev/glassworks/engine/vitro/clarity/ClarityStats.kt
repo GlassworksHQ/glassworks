@@ -187,18 +187,22 @@ internal object ClarityStats {
 
     fun input(stage: String, method: String, n: Int, records: List<Taps.Record>): JSONObject {
         val all = records.map { it.ms }.sorted()
+        // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
+        // the run's tap is then not measured (inp_ms null), never faster than it was.
+        val incomplete = n - all.size
+        return JSONObject().put("t", "input").put("stage", stage).put("method", method).put("taps", n)
+            .put("values", JSONArray(all.map { it.roundToInt() })).put("incomplete", incomplete)
+            .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL)
+    }
+
+    fun tapDetails(records: List<Taps.Record>): JSONObject {
         val byTap = JSONArray().apply {
             for (rec in records) {
                 put(JSONObject().put("n", rec.index).put("at_ms", rec.atMs).put("ms", rec.ms.roundToInt())
                     .put("down_ms", rec.downMs).put("up_ms", rec.upMs))
             }
         }
-        // A tap still without its frame isn't given a time (the web harness fills only Event Timing's sub-16 ms ones):
-        // the run's tap is then not measured (inp_ms null), never faster than it was.
-        val incomplete = n - all.size
-        return JSONObject().put("t", "input").put("stage", stage).put("method", method).put("taps", n)
-            .put("values", JSONArray(all.map { it.roundToInt() })).put("by_tap", byTap).put("incomplete", incomplete)
-            .put("inp_ms", if (incomplete > 0) JSONObject.NULL else all.lastOrNull()?.roundToInt() ?: JSONObject.NULL)
+        return JSONObject().put("t", "by_tap").put("by_tap", byTap)
     }
 
     /**

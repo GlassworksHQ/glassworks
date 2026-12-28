@@ -271,9 +271,7 @@ class ClarityStatsTest {
     }
 
     @Test
-    fun inputLineWithMaxTapsSplitsUnderLogcatLimitAndRoundTrips() {
-        // perfrun.py MAX_TAPS = 50: VitroClarity.line() passes every payload through ClarityStats.consoleLines,
-        // so even a 50-tap by_tap payload splits into <= 1023-byte GWPERF+ chunks instead of being cut off.
+    fun maximumInputFitsOneLineAndOptionalTapDetailsRoundTripSeparately() {
         val taps = dev.glassworks.engine.vitro.clarity.Taps()
         taps.start()
         for (i in 0 until 50) {
@@ -287,18 +285,23 @@ class ClarityStatsTest {
         assertEquals(50, recs.size)
         val payload = ClarityStats.input("heavy", "vitro-frame", taps.count, recs)
             .put("run", 4).put("nonce", "a1b2c3d4").toString()
-        val lines = ClarityStats.consoleLines("GWPERF", "a1b2c3d4:9", payload)
-        assertTrue("50-tap input payload splits into multiple GWPERF+ lines", lines.size > 1)
+        val input = ClarityStats.consoleLines("GWPERF", "a1b2c3d4:9", payload)
+        assertEquals("graded input fits one line", 1, input.size)
+        assertFalse(JSONObject(payload).has("by_tap"))
+        assertEquals(144, JSONObject(payload).getInt("inp_ms"))
+        assertEquals(50, JSONObject(payload).getJSONArray("values").length())
+        val detail = ClarityStats.tapDetails(recs).put("run", 4).put("nonce", "a1b2c3d4")
+        val lines = ClarityStats.consoleLines("GWTAPS", "a1b2c3d4:10", detail.toString())
+        assertTrue(lines.size > 1)
         val joined = lines.mapIndexed { k, l ->
             assertTrue("chunk $k must fit logcat's 1023-byte cap (was ${l.toByteArray().size})", l.toByteArray().size <= 1023)
-            val m = Regex("^GWPERF\\+ a1b2c3d4:9 (\\d+)/(\\d+) (.*)$", RegexOption.DOT_MATCHES_ALL).find(l)!!
+            val m = Regex("^GWTAPS\\+ a1b2c3d4:10 (\\d+)/(\\d+) (.*)$", RegexOption.DOT_MATCHES_ALL).find(l)!!
             assertEquals(k, m.groupValues[1].toInt())
             assertEquals(lines.size, m.groupValues[2].toInt())
             m.groupValues[3]
         }.joinToString("")
         val parsed = JSONObject(joined)
-        assertEquals(144, parsed.getInt("inp_ms"))
-        assertEquals(50, parsed.getJSONArray("values").length())
+        assertEquals("by_tap", parsed.getString("t"))
         assertEquals(50, parsed.getJSONArray("by_tap").length())
         assertEquals(1, parsed.getJSONArray("by_tap").getJSONObject(0).getInt("n"))
         assertEquals(50, parsed.getJSONArray("by_tap").getJSONObject(49).getInt("n"))

@@ -232,13 +232,13 @@ class VitroClarity internal constructor(
     private var seq = 0
 
     /** One page line, as the web harness logs it (`GWPERF {json}`, split past 900 bytes). */
-    private fun line(obj: JSONObject) {
+    private fun line(obj: JSONObject, tag: String = "GWPERF") {
         val cmd = v
         val o = JSONObject().put("run", cmd.run).put("nonce", cmd.nonce)
         for (k in obj.keys()) o.put(k, obj.get(k))
         synchronized(this) {
             seq++
-            for (l in ClarityStats.consoleLines("GWPERF", "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
+            for (l in ClarityStats.consoleLines(tag, "${cmd.nonce.ifEmpty { "restart" }}:$seq", o.toString())) log(l)
         }
     }
 
@@ -847,6 +847,7 @@ class VitroClarity internal constructor(
         while (onMain { taps.unfinished } && now() < done) sleep(50.0)
         val (n, records) = onMain { taps.count to taps.records() }
         line(ClarityStats.input(v.tier, METHOD_TAPS, n, records))
+        line(ClarityStats.tapDetails(records), "GWTAPS")
     }
 
     // ---- scroll: the same flick down from the top, during the live updates
